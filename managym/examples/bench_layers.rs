@@ -57,11 +57,7 @@ fn root() -> (Env, PermanentId) {
                 name: "Moon witness".into(),
                 types: CardTypes::new([CardType::Enchantment]),
                 statics: vec![StaticAbility::SetsLandType(StaticLandType {
-                    predicate: CardPredicate {
-                        card_type: Some(CardType::Land),
-                        nonbasic: true,
-                        ..Default::default()
-                    },
+                    predicate: CardPredicate::nonbasic_land(),
                     subtype: "Mountain".into(),
                     condition: Condition::Always,
                 })],

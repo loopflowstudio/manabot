@@ -1,17 +1,21 @@
 //! Dragon's Maze.
+use std::sync::Arc;
+
+use managym_state::permission::{PlayScope, PlayTerms, StaticPlay};
 use managym_state::{
-    ability::{Condition, Effect, EffectValue, ObjectSelector, TargetSpec},
+    ability::{Condition, Effect, EffectValue, ObjectSelector, PaymentCost, TargetSpec},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
         PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
+    payment::How,
     predicate::CardPredicate,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![unflinching_courage(), mazes_end()]
+    vec![unflinching_courage(), mazes_end(), melek_izzet_paragon()]
 }
 
 fn mazes_end() -> CardDefinition {
@@ -24,26 +28,21 @@ fn mazes_end() -> CardDefinition {
             replacement_effects: vec![ReplacementEffect::EntersTapped],
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![Effect::add_mana(Mana::parse("C"))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    tap_source: true,
-                    return_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped), PaymentCost::source(How::Returned)],
                     mana_cost: ManaCost::parse("{3}"),
                     effects: vec![
                         Effect::search_library(
                             CardPredicate::subtype("Gate"),
                             EffectValue::Fixed(1),
-                            vec![Effect::return_to_battlefield(ObjectSelector::Selected, false)],
+                            vec![Effect::put_onto_battlefield(ObjectSelector::Selected, false)],
                         ),
                         Effect::If {
-                            condition: Condition::ControlsAtLeast {
-                                count: 10,
-                                predicate: CardPredicate::subtype("Gate"),
-                                distinct_names: true,
-                            },
+                            condition: Condition::ControlsDistinctNamesAtLeast { count: 10, predicate: CardPredicate::subtype("Gate") },
                             then: vec![Effect::WinGame],
                             otherwise: vec![],
                         },
@@ -72,11 +71,57 @@ fn unflinching_courage() -> CardDefinition {
                     Modification::pump(2, 2),
                 ],
             )],
-            spell_effects: vec![Effect::enchant(TargetSpec::Creature)],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             name: "Unflinching Courage".into(),
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],
             mana_cost: Some(ManaCost::parse("{1}{G}{W}")),
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn melek_izzet_paragon() -> CardDefinition {
+    use managym_state::{
+        ability::{Ability, Actor, TriggerCondition},
+        zone::ZoneType,
+    };
+
+    let text_box = "Play with the top card of your library revealed.\nYou may cast instant and sorcery spells from the top of your library.\nWhenever you cast an instant or sorcery spell from your library, copy it. You may choose new targets for the copy.";
+    CardDefinition {
+        key: "dgm.melek_izzet_paragon",
+        scryfall_id: "3e892d86-f443-4846-8049-40ec6b8c22b4",
+        printed: PrintedCharacteristics {
+            name: "Melek, Izzet Paragon".into(),
+            mana_cost: Some(ManaCost::parse("{4}{U}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Weird".into(), "Wizard".into()],
+            power: Some(2),
+            toughness: Some(4),
+            statics: vec![
+                StaticAbility::RevealLibraryTop,
+                StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                    PlayScope::LibraryTop { owner: Actor::You },
+                    PlayTerms {
+                        predicate: CardPredicate::instant_or_sorcery(),
+                        ..PlayTerms::default()
+                    },
+                ))),
+            ],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::FromZone {
+                    zone: ZoneType::Library,
+                    condition: Box::new(TriggerCondition::casts(
+                        Actor::You,
+                        CardPredicate::instant_or_sorcery(),
+                    )),
+                },
+                intervening_if: None,
+                effects: vec![Effect::CopyTriggeringObject],
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

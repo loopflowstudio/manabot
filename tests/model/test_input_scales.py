@@ -172,7 +172,7 @@ def test_player_mana_is_scalar_and_combat_stats_keep_their_thresholds() -> None:
     space = ObservationSpace()
     readings = fresh_readings(space)
     columns = published_columns(space)
-    for key, width, pools in (("agent_player", 101, 31), ("player_turn_state", 24, 6)):
+    for key, width, pools in (("agent_player", 104, 31), ("player_turn_state", 39, 6)):
         mana = [
             r
             for col, r in zip(columns[key], readings[key], strict=True)
@@ -180,6 +180,20 @@ def test_player_mana_is_scalar_and_combat_stats_keep_their_thresholds() -> None:
         ]
         assert mana == ["as_is"] * pools
         assert sum(map(input_width, readings[key])) == width
+    player = {
+        col.name: str(r)
+        for col, r in zip(
+            columns["agent_player"], readings["agent_player"], strict=True
+        )
+    }
+    assert (player["is_day"], player["is_night"]) == ("as_is", "as_is")
+    turn = {
+        col.name: str(r)
+        for col, r in zip(
+            columns["player_turn_state"], readings["player_turn_state"], strict=True
+        )
+    }
+    assert turn["cards_discarded"] == "log"
     for key, names in (
         (
             "agent_permanents",
@@ -232,7 +246,7 @@ def test_a_two_two_and_a_three_three_are_a_flag_apart(
 
 
 def test_an_x_decision_offers_numbers_apart_from_modes() -> None:
-    """Choosing X for United Front with three spare mana offers 0..3. Each
+    """Choosing X for United Front with five spare mana offers 0..5. Each
     offer is marked `has_x` and carries its value in `x`, so a fresh model
     reads X = 1 and X = 3 as different amounts rather than only as mode flags;
     a spell's cast offer at priority carries neither."""
@@ -245,7 +259,7 @@ def test_an_x_decision_offers_numbers_apart_from_modes() -> None:
     keep_opening_hands(env, raw)
     env.scenario_clear_hand(0)
     env.scenario_force_card_in_hand(0, "United Front")
-    for _ in range(5):
+    for _ in range(7):
         env.scenario_force_battlefield(0, "Plains", ready=True)
     obs = env.scenario_refresh()
 
@@ -257,14 +271,19 @@ def test_an_x_decision_offers_numbers_apart_from_modes() -> None:
         if action.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL
     )
     obs, *_ = env.step(cast)
-    assert [a.mode_index for a in obs.action_space.actions] == [0, 1, 2, 3]
+    assert [a.mode_index for a in obs.action_space.actions] == list(range(6))
     batch = observation_arrays(space, obs)
     rows = batch["actions"][batch["actions_valid"].astype(bool)]
     np.testing.assert_array_equal(rows[:, has_x], 1.0)
-    np.testing.assert_allclose(rows[:, x], [0.0, 0.1, 0.2, 0.3])
+    np.testing.assert_allclose(rows[:, x], np.arange(6) / 10)
 
+    native = encode_policy_batch(space, [obs])
     model = ActorCritic(space, ModelConfig())
-    features = model.prepare(encode_policy_batch(space, [obs])).action_features
+    features = model.prepare(native).action_features
+    legacy = ActorCritic(space, ModelConfig(), readings=legacy_readings(space))
+    # The legacy selector passes the raw mode index + 1 to the projection.
+    assert np.abs(legacy.prepare(native).action_features).max() > BOUND
+    assert np.abs(features).max() <= BOUND
     one, three = features[1], features[3]
     modes_only = features.copy()
     for column in (has_x, x):
@@ -361,9 +380,8 @@ def test_fresh_inputs_stay_within_the_bound(configuration: str) -> None:
     assert over == {}
 
 
-def test_legacy_inputs_exceed_the_bound() -> None:
-    """The same games under the legacy readings exceed it, so the bound bites."""
+def test_sampled_legacy_permanents_and_relations_exceed_the_bound() -> None:
+    """The sampled games exercise both legacy streams beyond the fresh bound."""
     maxima = sampled_maxima("default", legacy=True)
     assert maxima["permanents"] > BOUND
-    assert maxima["action_features"] > BOUND
     assert maxima["relation_features"] > BOUND

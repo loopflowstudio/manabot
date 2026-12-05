@@ -3,12 +3,15 @@
 use crate::support::game::move_card;
 use crate::support::{
     game::five_color_setup,
-    inspect::{counters, library_card, permanent_named},
+    inspect::{card_of, counters, library_card, permanent_named},
     play::{activate_first, choose, play_and_settle, settle, spend_colorless},
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
-    state::zone::ZoneType,
+    state::{
+        game_object::{ObjectId, PlayerId},
+        zone::ZoneType,
+    },
 };
 
 #[test]
@@ -46,9 +49,9 @@ fn landfall_creates_resources_and_counters() {
         }
     }
     assert_eq!(counters(&s, permanent_named(&s, "Sazh's Chocobo")), 1);
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
-    assert_eq!(s.battlefield_permanents_named(0, "Food").len(), 1);
-    let clue = permanent_named(&s, "Clue");
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    let clue = permanent_named(&s, "Clue Token");
     activate_first(&mut s, clue);
     settle(&mut s);
     assert_eq!(counters(&s, permanent_named(&s, "Tireless Tracker")), 1);
@@ -179,6 +182,192 @@ fn valakut_deals_three_when_a_sixth_mountain_enters() {
         }
         let _ = enter_and_settle;
         s.assert_life(1, if others == 5 { 17 } else { 20 });
+    }
+}
+
+/// Resolve Valakut triggers aimed at player 1, accepting each "you may".
+fn settle_valakut(s: &mut crate::support::game::Scenario) {
+    use crate::support::play::choose;
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::game_object::Target,
+    };
+    for _ in 0..80 {
+        let space = s.action_space();
+        if space
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseTarget { .. }))
+        {
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+        } else if space
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+        {
+            choose(s, |a| matches!(a, Action::PayCost { .. }));
+        } else if space.kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        } else if s.game().state.stack_objects.is_empty()
+            && s.game().state.pending_triggers.is_empty()
+        {
+            return;
+        } else {
+            s.pass_priority();
+        }
+    }
+    panic!("Valakut triggers did not settle");
+}
+
+/// Valakut, five other Mountains and a sixth entering, with its trigger on the
+/// stack aimed at player 1. Returns the entering Mountain and the others.
+fn valakut_trigger_waiting() -> (crate::support::game::Scenario, ObjectId, Vec<ObjectId>) {
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Valakut, the Molten Pinnacle"]);
+    s.force_permanent_on_battlefield(0, "Valakut, the Molten Pinnacle");
+    let others = (0..5)
+        .map(|_| {
+            let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+            card_of(&s, mountain)
+        })
+        .collect();
+    let entering = library_card(&s, 0, "Mountain");
+    let entering = move_card(&mut s, entering, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..4 {
+        if s.choose_target(Target::Player(PlayerId(1))) {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    (s, entering, others)
+}
+
+/// The intervening "if" counts Mountains other than the one that entered, so
+/// it still holds on resolution after that Mountain has left the battlefield.
+#[test]
+fn valakut_resolves_after_the_entering_mountain_leaves() {
+    let (mut s, entering, _) = valakut_trigger_waiting();
+    let entering = move_card(&mut s, entering, ZoneType::Hand);
+    settle_valakut(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, entering),
+        Some(ZoneType::Hand)
+    );
+    s.assert_life(1, 17);
+}
+
+/// The intervening "if" is checked again on resolution: when one of the five
+/// other Mountains leaves, four others remain and the trigger does nothing.
+#[test]
+fn valakut_does_nothing_after_another_mountain_leaves() {
+    let (mut s, _, others) = valakut_trigger_waiting();
+    move_card(&mut s, others[0], ZoneType::Hand);
+    settle_valakut(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Mountain").len(), 5);
+    s.assert_life(1, 20);
+}
+
+/// Six Mountains enter together and one returns to hand before the triggers
+/// resolve. Only the departed Mountain's trigger still sees five others; each
+/// remaining trigger excludes its own Mountain and sees four.
+#[test]
+fn valakut_counts_five_others_for_only_the_departed_mountain() {
+    use crate::support::{game::plant_in_graveyard, play::cast};
+    use managym::state::game_object::Target;
+    let valakut = "Valakut, the Molten Pinnacle";
+    let mut s = five_color_setup(&[valakut, "Splendid Reclamation"]);
+    for _ in 0..6 {
+        plant_in_graveyard(&mut s, 0, "Mountain");
+    }
+    s.force_permanent_on_battlefield(0, valakut);
+    cast(&mut s, "Splendid Reclamation");
+    spend_colorless(&mut s);
+    for _ in 0..80 {
+        let space = s.action_space();
+        if space
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseTarget { .. }))
+        {
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+        } else if space.kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        } else if s.game().state.stack_objects.len() == 6
+            && s.game().state.pending_triggers.is_empty()
+        {
+            break;
+        } else {
+            s.pass_priority();
+        }
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 6);
+    let departed = s.battlefield_permanents_named(0, "Mountain")[0];
+    let departed = card_of(&s, departed);
+    move_card(&mut s, departed, ZoneType::Hand);
+    settle_valakut(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Mountain").len(), 5);
+    s.assert_life(1, 17);
+}
+
+/// Energybending makes Valakut a Mountain, so with four Mountains beside it a
+/// fifth entering sees five others.
+#[test]
+fn valakut_counts_itself_when_it_is_a_mountain() {
+    use crate::support::{game::five_color_unfunded_setup, play::cast};
+    let valakut = "Valakut, the Molten Pinnacle";
+    let mut s = five_color_unfunded_setup(&[valakut, "Energybending"]);
+    s.force_permanent_on_battlefield(0, valakut);
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Mountain");
+    }
+    s.set_player_mana_pool(0, "2");
+    cast(&mut s, "Energybending");
+    settle(&mut s);
+    let mountain = library_card(&s, 0, "Mountain");
+    move_card(&mut s, mountain, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle_valakut(&mut s);
+    s.assert_life(1, 17);
+}
+
+/// Six Mountains entering at once each see the other five, so each of the
+/// six Valakut triggers deals 3. A Valakut entering with them sees them
+/// enter, and nonbasic Mountains count like basic ones.
+#[test]
+fn valakut_triggers_for_each_of_six_mountains_entering_together() {
+    use crate::support::{game::plant_in_graveyard, play::cast};
+    let valakut = "Valakut, the Molten Pinnacle";
+    let lonely = "The Lonely Mountain";
+    let arms: [(&[&str], bool); 3] = [
+        (&["Mountain"; 6], false),
+        (&["Mountain"; 6], true),
+        (
+            &["Mountain", "Mountain", "Mountain", lonely, lonely, lonely],
+            true,
+        ),
+    ];
+    for (lands, valakut_returns) in arms {
+        let mut s = five_color_setup(&[valakut, lonely, "Splendid Reclamation"]);
+        for land in lands {
+            plant_in_graveyard(&mut s, 0, land);
+        }
+        if valakut_returns {
+            plant_in_graveyard(&mut s, 0, valakut);
+        } else {
+            s.force_permanent_on_battlefield(0, valakut);
+        }
+        cast(&mut s, "Splendid Reclamation");
+        spend_colorless(&mut s);
+        settle_valakut(&mut s);
+        let mountains = lands.iter().filter(|land| **land == "Mountain").count();
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Mountain").len(),
+            mountains
+        );
+        assert_eq!(s.battlefield_permanents_named(0, valakut).len(), 1);
+        s.assert_life(1, 2);
     }
 }
 
@@ -459,7 +648,9 @@ fn foundations_5d_adventuring_gear() {
     moved.game_mut().state.permanents[gear]
         .as_mut()
         .unwrap()
-        .attached_to = Some(new_wearer);
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
+        new_wearer,
+    ));
     let mut gone = moved.clone();
     let source = card_of(&gone, gear);
     move_card(&mut gone, source, ZoneType::Graveyard);
@@ -495,4 +686,229 @@ fn gatekeeper_of_malakir_triggers_only_when_kicked() {
             assert!(s.game().state.permanents[foe].is_some());
         }
     }
+}
+
+#[test]
+fn goblin_bushwhacker_only_pumps_creatures_present_when_the_kicked_trigger_resolves() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{keywords, permanent_of, top_spell},
+        play::{attack_with_group, cast, cast_card, resolve_top},
+    };
+    use managym::{
+        agent::action::ActionType,
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::Target},
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Goblin Bushwhacker",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Embercleave",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let opponent = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "RR");
+    let card = cast(&mut s, "Goblin Bushwhacker");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+
+    let mut unkicked = s.clone();
+    assert!(unkicked.take_action_by_type(ActionType::DeclineChoice));
+    resolve_top(&mut unkicked);
+    assert!(unkicked.game().state.stack_objects.is_empty());
+    let plain = permanent_of(&unkicked, card).unwrap();
+    assert_eq!(unkicked.game().characteristics(plain).pt(), (1, 1));
+    assert!(!keywords(&unkicked, plain).has(Keyword::Haste));
+
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    resolve_top(&mut s);
+    let goblin = permanent_of(&s, card).unwrap();
+    assert_eq!(s.game().characteristics(goblin).pt(), (1, 1));
+
+    let mut removal = s.clone();
+    let bolt = force_new_card_in_hand(&mut removal, 1, "Lightning Bolt");
+    removal.set_player_mana_pool(1, "R");
+    removal.pass_priority();
+    cast_card(&mut removal, bolt);
+    assert!(removal.choose_target(Target::Permanent(goblin)));
+    settle(&mut removal);
+    assert!(permanent_of(&removal, card).is_none());
+    assert_eq!(removal.game().characteristics(ogre).pt(), (3, 2));
+    assert!(keywords(&removal, ogre).has(Keyword::Haste));
+
+    settle(&mut s);
+    let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for (id, pt, haste) in [
+        (goblin, (2, 1), true),
+        (ogre, (3, 2), true),
+        (late, (2, 2), false),
+        (opponent, (2, 2), false),
+    ] {
+        assert_eq!(s.game().characteristics(id).pt(), pt);
+        assert_eq!(keywords(&s, id).has(Keyword::Haste), haste);
+    }
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[goblin, ogre]);
+    let mut combat = s.clone();
+    combat.set_player_mana_pool(0, "2RR");
+    cast(&mut combat, "Embercleave");
+    assert_eq!(top_spell(&combat).spent.total(), 4);
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(s.game().characteristics(goblin).pt(), (1, 1));
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    assert!(!keywords(&s, goblin).has(Keyword::Haste));
+    assert!(!keywords(&s, ogre).has(Keyword::Haste));
+}
+
+#[test]
+fn cr_603_4_felidar_sovereign_checks_life_at_upkeep_and_resolution() {
+    use crate::support::{game::five_color_setup, play::resolve_top};
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+
+    let setup = |life| {
+        let mut s = five_color_setup(&["Felidar Sovereign"]);
+        s.force_permanent_on_battlefield(0, "Felidar Sovereign");
+        s.game_mut().scenario_set_life(PlayerId(0), life);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(s.game().state.stack_objects.is_empty(), "only your upkeep");
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        s
+    };
+
+    let low = setup(39);
+    assert!(low.game().state.stack_objects.is_empty());
+
+    let mut high = setup(40);
+    assert_eq!(high.game().state.stack_objects.len(), 1);
+    let mut lowered = high.clone();
+    lowered.game_mut().scenario_set_life(PlayerId(0), 39);
+    resolve_top(&mut lowered);
+    assert!(lowered.game().state.stack_objects.is_empty());
+    lowered.assert_life(0, 39);
+    assert!(!lowered.game().is_game_over());
+
+    resolve_top(&mut high);
+    high.assert_winner(0);
+}
+
+#[test]
+fn cr_111_4_rite_of_replication_copies_a_token_name() {
+    use crate::support::{inspect::card_of, play::cast};
+    use managym::state::game_object::{ObjectKind, Target};
+
+    // A Cadet is a Wizard Soldier named Cadet: a copy that re-derived its name
+    // from those subtypes would be "Wizard Soldier Token".
+    let mut s = five_color_setup(&["Rite of Replication"]);
+    let cadet = s
+        .game_mut()
+        .create_token("token.cadet", PlayerId(0))
+        .unwrap();
+    cast(&mut s, "Rite of Replication");
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    assert!(s.choose_target(Target::Permanent(cadet)));
+    settle(&mut s);
+    // CR 707.2: the copy takes the copied token's name, not one of its own.
+    let cadets = s.battlefield_permanents_named(0, "Cadet");
+    assert_eq!(cadets.len(), 2);
+    for id in cadets {
+        assert_eq!(s.game().state[card_of(&s, id)].kind(), ObjectKind::Token);
+        assert_eq!(s.game().characteristics(id).name, "Cadet");
+    }
+}
+
+/// With two Doubling Seasons, Rite of Replication's copy waits on the
+/// controller's replacement order. Its pending line names the copy, and
+/// either order makes four new Cadets (CR 616.1, 707.2).
+#[test]
+fn rite_of_replication_pending_copy_names_cadet_in_either_order() {
+    use crate::support::{inspect::card_of, play::cast};
+    use managym::state::game_object::{ObjectKind, Target};
+    use std::collections::BTreeSet;
+
+    for order in [0, 1] {
+        let mut s = five_color_setup(&["Rite of Replication", "Doubling Season"]);
+        // Placed before the Seasons, whose order the direct creation can't ask.
+        let cadet = s
+            .game_mut()
+            .create_token("token.cadet", PlayerId(0))
+            .unwrap();
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        cast(&mut s, "Rite of Replication");
+        choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+        assert!(s.choose_target(Target::Permanent(cadet)));
+        let mut pending = Vec::new();
+        for _ in 0..20 {
+            let context = s.game().decision_context(PlayerId(0));
+            let ordering = context
+                .as_ref()
+                .is_some_and(|context| context.stage == "order_replacement");
+            if ordering {
+                pending.extend(context.unwrap().pending);
+                s.step_action(order);
+                continue;
+            }
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            }
+            let index = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::PassPriority { .. }))
+                .unwrap_or(0);
+            s.step_action(index);
+        }
+        assert!(
+            pending.contains(&"Pending: create 1 token copy of Cadet.".to_owned()),
+            "order {order}: {pending:?}"
+        );
+        let cadets = s.battlefield_permanents_named(0, "Cadet");
+        let distinct: BTreeSet<_> = cadets.iter().copied().collect();
+        assert_eq!((cadets.len(), distinct.len()), (5, 5), "order {order}");
+        for id in cadets {
+            assert_eq!(s.game().state[card_of(&s, id)].kind(), ObjectKind::Token);
+            assert_eq!(s.game().characteristics(id).name, "Cadet");
+        }
+    }
+}
+
+/// With two Doubling Seasons the controller orders the replacements; the
+/// pending creation reads one Soldier token, in the singular.
+#[test]
+fn resolute_reinforcements_pending_token_is_counted_in_the_singular() {
+    use crate::support::play::cast;
+
+    let mut s = five_color_setup(&["Resolute Reinforcements", "Doubling Season"]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    cast(&mut s, "Resolute Reinforcements");
+    let mut lines = Vec::new();
+    for _ in 0..20 {
+        let context = s.game().decision_context(PlayerId(0));
+        lines.extend(
+            context
+                .into_iter()
+                .flat_map(|context| context.pending)
+                .filter(|line| line.starts_with("Pending: create")),
+        );
+        let settled = s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty();
+        if !lines.is_empty() || settled {
+            break;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    assert_eq!(lines, ["Pending: create 1 Soldier token."], "{lines:?}");
 }

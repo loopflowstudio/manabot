@@ -193,6 +193,12 @@ def test_slot_admission_precedes_publication_and_seed_consumption() -> None:
         (managym.SlotLoad.snapshot(0, other.snapshot()), "memory"),
         (
             managym.SlotLoad.snapshot(
+                0, root, managym.RestoreOptions.exact(enable_decision_memory=True)
+            ),
+            "memory",
+        ),
+        (
+            managym.SlotLoad.snapshot(
                 0, root, managym.RestoreOptions.exact(forced_first_action=999)
             ),
             "forced_first_action",
@@ -333,6 +339,67 @@ def test_last_snapshot_capacity_error_leaves_the_batch_untouched(
         assert vector.current_player_configs()[1][0].name == "b"
     finally:
         vector.close()
+
+
+def test_rejected_slot_output_keeps_games_and_recording_cursor(tmp_path: Path) -> None:
+    reject = getattr(managym.VectorEnv, "_reject_staged_slot_load", None)
+    if reject is None:
+        pytest.skip("slot output injection requires a debug extension")
+
+    cursor = tmp_path / "journal.jsonl"
+    space = ObservationSpace()
+    buffers = step_buffers(2)
+    with closing(
+        RecordedVectorEnv(num_envs=2, seed=42, threads=2, journal_path=cursor)
+    ) as vector:
+        vector.set_observation_layout(buffers, layout=space.layout)
+        vector.reset_all_into_buffers(setup())
+        vector.step_into_buffers([0, 0])
+        # A leaked opening write would zero these before the second slot rejects.
+        buffers["rewards"][:] = [1.0, -1.0]
+        buffers["terminated"][:] = 1
+        buffers["truncated"][:] = 1
+        outcomes = {name: value.copy() for name, value in buffers.items()}
+        rows = vector.observation_rows()
+        games = vector.state_digests()
+        seeds = vector.next_fresh_seeds()
+        recorded = read_record(cursor).games
+        assert all(game.actions == [0] for game in recorded)
+        requests = [
+            managym.SlotLoad.fresh(1, list(reversed(setup()))),
+            managym.SlotLoad.fresh(0),
+        ]
+
+        def reject_load(
+            native: managym.VectorEnv,
+            requests: list[managym.SlotLoad],
+            *,
+            isolated: bool,
+        ) -> list[managym.SlotLoadResult]:
+            assert not isolated
+            return reject(native, requests)
+
+        with patch.object(managym.VectorEnv, "load_slots_into_buffers", reject_load):
+            with pytest.raises(RuntimeError, match="slot output staging rejected"):
+                vector.load_slots_into_buffers(requests)
+        assert vector.observation_rows() == rows
+        assert vector.state_digests() == games
+        assert vector.next_fresh_seeds() == seeds == [44, 45]
+        for name, before in outcomes.items():
+            np.testing.assert_array_equal(buffers[name], before, err_msg=name)
+        after = read_record(cursor)
+        assert after.boundary is not None and after.boundary.phase == "ready"
+        assert after.games == recorded
+
+        loaded = vector.load_slots_into_buffers(requests)
+        assert [(entry.slot, entry.seed) for entry in loaded] == [(1, 45), (0, 44)]
+        assert vector.next_fresh_seeds() == [46, 47]
+        assert vector.state_digests() != games
+        (batch, first), (other, second) = vector.observation_rows()
+        assert batch is other and (first, second) == (0, 1)
+        assert all(not values.any() for values in buffers.values())
+        current = read_record(cursor).games
+        assert [(game.seed, game.actions) for game in current] == [(44, []), (45, [])]
 
 
 def test_detached_masked_capture_from_threaded_recording_vector() -> None:
@@ -767,3 +834,27 @@ def test_changed_outcome_shape_rejects_step_before_a_sibling_advances() -> None:
         vector.step_into_buffers([0, 0])
     assert vector.state_digests() == before
     assert vector.observation_rows() == retained
+
+
+def test_snapshot_only_vector_steps_without_a_fresh_deal() -> None:
+    source = managym.Env(seed=42)
+    source.reset(setup())
+    snapshot = source.snapshot()
+    vector = managym.VectorEnv(2, threads=2)
+    buffers = step_buffers(2)
+    vector.set_observation_layout(buffers, ObservationSpace().layout)
+    assert vector.winner_indices() == [-1, -1]
+    [loaded] = vector.load_slots_into_buffers([managym.SlotLoad.snapshot(1, snapshot)])
+    assert loaded.source_digest == snapshot.state_digest
+    assert vector.next_fresh_seeds() == [0, 1]
+    for _ in range(64):
+        _, _, done, truncated, _ = source.step(0)
+        vector.step_into_buffers([0, 0], [False, True])
+        assert not truncated and not buffers["truncated"][1]
+        assert bool(buffers["terminated"][1]) == done
+        if done:
+            break
+    else:
+        pytest.fail("fixture did not reach terminal")
+    assert vector.winner_indices() == [-1, source.winner_index()]
+    assert vector.state_digests([False, True]) == [None, source.state_digest()]

@@ -48,8 +48,13 @@ fn brasss_bounty_makes_a_treasure_for_each_land_you_control() {
     let lands = s.zone_size(0, managym::state::zone::ZoneType::Battlefield);
     cast(&mut s, "Brass's Bounty");
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Treasure").len(), lands);
-    assert!(s.battlefield_permanents_named(1, "Treasure").is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Treasure Token").len(),
+        lands
+    );
+    assert!(s
+        .battlefield_permanents_named(1, "Treasure Token")
+        .is_empty());
 }
 
 /// Ghalta costs {X} less where X is the total power of its caster's
@@ -84,13 +89,15 @@ fn token_producer_gleaming_barrier() {
     use crate::support::{game::five_color_setup, play::enter_and_settle};
     let mut s = five_color_setup(&["Gleaming Barrier"]);
     let barrier = enter_and_settle(&mut s, "Gleaming Barrier");
-    assert!(s.battlefield_permanents_named(0, "Treasure").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
     crate::support::play::move_and_settle(
         &mut s,
         barrier,
         managym::state::zone::ZoneType::Graveyard,
     );
-    assert_eq!(s.battlefield_permanents_named(0, "Treasure").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
 
 #[test]
@@ -236,5 +243,49 @@ fn etali_casts_exiled_spells_in_either_order_or_stops() {
             assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
             assert!(s.game().state.cast_caller.is_none());
         }
+    }
+}
+
+/// Etali exiles both top cards; lands are never offered, so two lands leave
+/// nothing to cast and one spell is the only offer.
+#[test]
+fn etali_offers_only_the_exiled_nonland_cards() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, pin_library_top},
+        inspect::{now, zone_of},
+        play::{attack_with, choose, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+    for bolt in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Etali, Primal Storm", "Lightning Bolt"]);
+        let etali = s.force_permanent_on_battlefield(0, "Etali, Primal Storm");
+        clear_summoning_sickness(&mut s, etali);
+        let top = if bolt { "Lightning Bolt" } else { "Forest" };
+        let mine = pin_library_top(&mut s, 0, &[top])[0];
+        let theirs = pin_library_top(&mut s, 1, &["Forest"])[0];
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, etali);
+        s.pass_priority();
+        s.pass_priority();
+        if bolt {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+            let bolt = now(&s, mine);
+            choose(
+                &mut s,
+                |a| matches!(a, Action::SelectCard { object, .. } if *object == bolt),
+            );
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+        }
+        assert_eq!(zone_of(&s, now(&s, theirs)), Some(ZoneType::Exile));
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.assert_life(1, if bolt { 20 - 6 - 3 } else { 20 - 6 });
     }
 }

@@ -1,13 +1,13 @@
 //! Avatar: The Last Airbender Eternal.
+use managym_state::payment::How;
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, Per, Scope, TargetRequirement,
-        TargetSpec, TriggerCondition, TriggerSubject,
+        Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, Per, Scope,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
         PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticKeywordGrant, StaticScope,
-        TapCost,
     },
     effect::Modification,
     mana::{Mana, ManaCost, SpendEffect},
@@ -87,20 +87,19 @@ fn the_cabbage_merchant() -> CardDefinition {
                         per: Per::Object,
                     },
                     effects: vec![Effect::Sacrifice {
+                        who: managym_state::ability::PlayerSelector::You,
                         optional: false,
+                        exploit: false,
                         what: ObjectSelector::chosen(CardPredicate {
                             subtype: Some("Food".into()),
-                            token: Some(true),
+                            token: true,
                             ..Default::default()
                         }),
                     }],
                 },
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_cost: Some(TapCost {
-                    predicate: CardPredicate::subtype("Food"),
-                    count: 2,
-                }),
+                costs: vec![PaymentCost::tap(CardPredicate::subtype("Food"), 2)],
                 effects: vec![Effect::mana_choice(
                     ["W", "U", "B", "R", "G"].map(Mana::parse),
                 )],
@@ -143,9 +142,9 @@ fn explosive_shot() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::deal_damage(
                 4,
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
             )],
-            targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -170,9 +169,7 @@ fn kindly_customer() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -276,9 +273,9 @@ fn zukos_offense() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::deal_damage(
                 2,
-                ObjectSelector::Target(TargetSpec::AnyTarget),
+                ObjectSelector::Target(TargetSpec::any_target()),
             )],
-            targeting: vec![TargetRequirement::one(TargetSpec::AnyTarget)],
+            targeting: vec![TargetRequirement::one(TargetSpec::any_target())],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -661,7 +658,7 @@ fn iroh_firebending_instructor() -> CardDefinition {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::each(
-                        Scope::Battlefield,
+                        Scope::BATTLEFIELD,
                         CardPredicate {
                             attacking: true,
                             ..CardPredicate::creature()
@@ -756,7 +753,7 @@ fn toucan_puffin() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                    ObjectSelector::Target(TargetSpec::creature_you_control()),
                     Modification::pump(2, 0),
                 )],
             }],
@@ -828,12 +825,12 @@ fn sokka_s_sword_training() -> CardDefinition {
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::pump(2, 2),
                 ),
                 Effect::create_tokens("token.clue", 1),
             ],
-            targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -857,7 +854,7 @@ fn animal_attendant() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 // One mode per color, W through G, each carrying the rider.
                 effects: vec![Effect::mana_choice((0..5).map(|slot| {
                     let mut amounts = [0; 6];
@@ -892,8 +889,8 @@ fn toph_greatest_earthbender() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 effects: vec![Effect::Earthbend {
-                    count: EffectValue::ManaSpentToCast,
-                    what: ObjectSelector::Target(TargetSpec::LandYouControl),
+                    count: EffectValue::ManaSpentToCast { color: None },
+                    what: ObjectSelector::Target(TargetSpec::land_you_control()),
                 }],
             }],
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
@@ -922,15 +919,14 @@ fn uncle_s_musings() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{G}{G}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
-                Effect::SelectCards {
-                    from: ObjectSelector::Zone(ZoneType::Graveyard),
-                    predicate: CardPredicate::permanent(),
-                    max_mana_value: None,
-                    min: 0,
-                    max: EffectValue::ColorsSpentToCast,
-                    effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                    if_declined: vec![],
-                },
+                Effect::select_cards(
+                    ObjectSelector::Zone(ZoneType::Graveyard),
+                    CardPredicate::permanent(),
+                    0,
+                    EffectValue::ColorsSpentToCast,
+                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    vec![],
+                ),
                 Effect::exile(ObjectSelector::This),
             ],
             text_box: text_box.into(),

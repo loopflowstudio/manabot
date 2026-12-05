@@ -65,7 +65,7 @@ fn consuming_aberration_mills_opponents_until_a_land_and_grows() {
 
 #[test]
 fn aurelia_first_declaration_tracks_each_appearance() {
-    use crate::fdn::assert_raid;
+    use crate::assert_raid;
     use crate::support::game::five_color_setup;
     use crate::support::game::move_card;
     use crate::support::inspect::card_of;
@@ -129,7 +129,9 @@ fn aurelia_first_declaration_tracks_each_appearance() {
     s.game_mut().state.permanents[aura]
         .as_mut()
         .unwrap()
-        .attached_to = Some(original);
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
+        original,
+    ));
     assert!(s.game().characteristics(aurelia).abilities_lost);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, aurelia);
@@ -158,7 +160,7 @@ fn aurelia_first_declaration_tracks_each_appearance() {
 
 #[test]
 fn aurelia_that_entered_attacking_still_gets_a_first_declaration() {
-    use crate::fdn::assert_raid;
+    use crate::assert_raid;
     use crate::support::game::five_color_setup;
     use crate::support::inspect::card_of;
     use crate::support::inspect::library_card;

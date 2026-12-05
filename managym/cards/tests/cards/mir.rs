@@ -69,3 +69,100 @@ fn foundations_5d_pacifism() {
         assert_eq!(attackers.contains(&target), allowed);
     }
 }
+
+#[test]
+fn cr_701_24g_gravebane_zombie_stays_above_the_shuffled_colossus() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, now, zone_of},
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    for reverse in [false, true] {
+        let mut s = five_color_setup(&[
+            "Gravebane Zombie",
+            "Darksteel Colossus",
+            "Black Sun's Zenith",
+            "Melek, Izzet Paragon",
+        ]);
+        let names = ["Gravebane Zombie", "Darksteel Colossus"];
+        let first = s.force_permanent_on_battlefield(1, names[usize::from(reverse)]);
+        let second = s.force_permanent_on_battlefield(1, names[usize::from(!reverse)]);
+        let (zombie, colossus) = if reverse {
+            (second, first)
+        } else {
+            (first, second)
+        };
+        let zombie = card_of(&s, zombie);
+        let colossus = card_of(&s, colossus);
+        let owner = PlayerId(1);
+        s.force_permanent_on_battlefield(owner.0, "Melek, Izzet Paragon");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let library = s.game().state.zones.zone_objects(ZoneType::Library, owner);
+        let revealed = *library.last().unwrap();
+        let revealed_card = s.game().state.card_of(revealed).unwrap();
+        let library_before: Vec<_> = library
+            .iter()
+            .map(|&object| s.game().state.card_of(object).unwrap())
+            .collect();
+        assert_eq!(
+            s.game().state.players[owner.0].known_library.public.get(&0),
+            Some(&s.game().state[revealed].definition_id)
+        );
+        s.set_player_mana_pool(0, "BB11");
+        cast(&mut s, "Black Sun's Zenith");
+        let snapshot = s.snapshot();
+        s.restore(&snapshot);
+        assert_eq!(
+            s.game().state.zones.top(ZoneType::Library, owner),
+            Some(revealed)
+        );
+        choose_mode(&mut s, 11);
+        settle(&mut s);
+
+        assert_eq!(zone_of(&s, zombie), Some(ZoneType::Library));
+        assert_eq!(zone_of(&s, colossus), Some(ZoneType::Library));
+        let top = s.game().state.zones.top(ZoneType::Library, owner).unwrap();
+        assert_eq!(s.game().state[top].name, "Gravebane Zombie");
+        assert!(s.game().state.object(revealed).is_err());
+        let renewed = s.game().state.object_of(revealed_card);
+        assert_eq!(zone_of(&s, renewed), Some(ZoneType::Library));
+        let arrivals = [now(&s, zombie), now(&s, colossus)];
+        let shuffled: Vec<_> = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, owner)
+            .iter()
+            .copied()
+            .filter(|object| !arrivals.contains(object))
+            .map(|object| s.game().state.card_of(object).unwrap())
+            .collect();
+        assert_ne!(shuffled, library_before);
+        assert_eq!(
+            s.game().state.players[1].known_library.public.get(&0),
+            Some(&s.game().state[top].definition_id)
+        );
+    }
+}
+
+#[test]
+fn cr_704_4_maro_reads_its_controllers_hand_in_each_zone() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::card_of,
+    };
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&["Maro", "Bear Cub"]);
+    let on_board = s.force_permanent_on_battlefield(0, "Maro");
+    let in_hand = move_to_hand(&mut s, "Maro");
+    assert_eq!(s.game().object_pt(in_hand), (1, 1));
+    assert_eq!(s.game().characteristics(on_board).pt(), (1, 1));
+
+    s.game_mut().draw_cards(PlayerId(0), 2);
+    assert_eq!(s.game().object_pt(in_hand), (3, 3));
+    assert_eq!(s.game().object_pt(card_of(&s, on_board)), (3, 3));
+    assert_eq!(s.game().characteristics(on_board).pt(), (3, 3));
+}

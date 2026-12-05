@@ -22,13 +22,13 @@ fn appeal_to_eirdu() -> CardDefinition {
             additional_costs: vec![AdditionalCost::Convoke],
             spell_effects: vec![Effect::ForEachTarget {
                 effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::pump(2, 1),
                 )],
             }],
             targeting: vec![TargetRequirement {
                 max: 2,
-                ..TargetRequirement::one(TargetSpec::Creature)
+                ..TargetRequirement::one(TargetSpec::creature())
             }],
             text_box: text_box.into(),
             ..Default::default()

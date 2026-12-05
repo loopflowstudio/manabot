@@ -5,7 +5,8 @@ after one more settled attempt. A ledger is an append-only JSONL file named by
 `GameErrorLedger`: `open_ledger` reads earlier attempts' ledgers into a state
 and creates this attempt's file, and `append_attempt` fsyncs a receipt before
 counting it, independently of saved learner state, so an interrupted update
-cannot erase its error allowance. Games cut off by the run itself (allocation
+cannot erase its error allowance. Non-completed receipts identify the engine
+build bound when the ledger opened. Games cut off by the run itself (allocation
 deadline, wall allowance, cancellation) are retained as abandoned attempts; they
 are not game errors and never enter the error window. The replay CLI executes
 only retained actions; it never samples a policy, trains, submits a job or
@@ -24,18 +25,20 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import MatchConfig, ObservationConfig
+from manabot.scene.rows import SceneSpace
 import managym
-from managym.recording import Intervention, read_record
+from managym.recording import Intervention, read_record, runtime_identities
 from managym.replay import (
     ReplayAgreement,
     apply_boundary,
+    check_replay_runtime,
     interventions_by_offset,
     matches_retained_error,
     replay_failure_inputs,
-    require_replay_runtime,
     run_bounded_replay,
 )
 
@@ -52,6 +55,7 @@ GameOutcome = Literal[
     "completed",
     "engine_error",
     "resource_limit",
+    "unreadable",
     "truncated",
     "action_limit",
     "deadline",
@@ -70,6 +74,9 @@ class GameErrorPolicy(BaseModel):
     warmup: int = Field(default=100, ge=1)
     max_game_actions: int = Field(default=40_000, ge=1, le=1_000_000)
     recover_capacity: bool = Field(default=False, exclude_if=lambda value: not value)
+    unreadable_threshold: float = Field(
+        default=0, ge=0, lt=1, exclude_if=lambda value: not value
+    )
 
     @model_validator(mode="after")
     def bounded_warmup(self) -> "GameErrorPolicy":
@@ -104,6 +111,12 @@ class GameAttempt(BaseModel):
     observation: ObservationConfig | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    scene_settings: DecisionSettings | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    unreadable_site: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     decision_memory: bool | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -115,10 +128,22 @@ class GameAttempt(BaseModel):
     seconds: float = 0
 
     @model_validator(mode="after")
-    def resource_limit_has_input_contract(self) -> "GameAttempt":
+    def failure_has_input_contract(self) -> "GameAttempt":
         if self.outcome == "resource_limit" and self.observation is None:
             raise ValueError("resource-limit replay requires observation configuration")
+        if self.outcome == "unreadable" and (
+            self.scene_settings is None or self.unreadable_site is None
+        ):
+            raise ValueError(
+                "unreadable replay requires Scene settings and a failure site"
+            )
         return self
+
+
+class UnreadableAttempt(GameAttempt):
+    """Collection evidence whose layout is serialized in the ledger context."""
+
+    card_frames: bool = Field(exclude=True)
 
 
 class GameErrorState(BaseModel):
@@ -139,6 +164,13 @@ class GameErrorState(BaseModel):
     learned_samples: int = Field(default=0, exclude_if=lambda value: not value)
     replacement_samples: int = 0
     window: list[bool] = []
+    # One-based settled game ordinals, excluding run interruptions.
+    unreadable_recent: list[int] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    unreadable_counts: dict[str, int] = Field(
+        default_factory=dict, exclude_if=lambda value: not value
+    )
     by_cell: dict[str, dict[str, int]] = {}
     stop_reason: str | None = None
 
@@ -192,6 +224,28 @@ def settle(
     exceeded = (
         len(window) >= policy.warmup and sum(window) / len(window) > policy.threshold
     )
+    settled = state.completed + state.crashed + 1
+    recent = [
+        index for index in state.unreadable_recent if index > settled - policy.window
+    ]
+    stop_reason = state.stop_reason
+    if attempt.outcome == "unreadable":
+        site = attempt.unreadable_site
+        assert site is not None
+        recent.append(settled)
+        update["unreadable_counts"] = {
+            **state.unreadable_counts,
+            site: state.unreadable_counts.get(site, 0) + 1,
+        }
+        if (
+            stop_reason is None
+            and len(recent) / policy.window > policy.unreadable_threshold
+        ):
+            stop_reason = (
+                f"unreadable_game_rate_exceeded ({len(recent)}/{policy.window} "
+                f"> {policy.unreadable_threshold:g}): "
+                f"{attempt.error or site}"
+            )
     return state.model_copy(
         update=update
         | {
@@ -201,22 +255,23 @@ def settle(
             "learned_samples": state.learned_samples + attempt.learned_samples,
             "replacement_samples": state.replacement_samples + repaid,
             "window": window,
-            "stop_reason": "game_error_rate_exceeded"
-            if exceeded
-            else state.stop_reason,
+            "unreadable_recent": recent,
+            "stop_reason": stop_reason
+            or ("game_error_rate_exceeded" if exceeded else None),
         }
     )
 
 
 @dataclass(frozen=True)
 class GameErrorLedger:
-    """One attempt's append-only receipt file and the policy it records.
+    """One run attempt's append-only receipts, bound to its policy and build.
 
     These paths are private trusted training artifacts.
     """
 
     path: Path
     policy: GameErrorPolicy
+    identities: Mapping[str, object]
 
 
 # Persists one settled game and returns the state that counts it.
@@ -242,9 +297,10 @@ def open_ledger(
                 state = settle(
                     state, GameAttempt.model_validate(entry["attempt"]), policy
                 )
+    ledger = GameErrorLedger(path, policy, runtime_identities().copy())
     path.parent.mkdir(parents=True, exist_ok=True)
     path.touch(mode=0o600, exist_ok=False)
-    return GameErrorLedger(path, policy), state
+    return ledger, state
 
 
 def append_attempt(
@@ -254,12 +310,17 @@ def append_attempt(
     context: Mapping[str, object],
 ) -> GameErrorState:
     """Fsync `attempt`'s receipt, then return the state that counts it."""
-    entry = {
+    saved_context = dict(context)
+    if isinstance(attempt, UnreadableAttempt):
+        saved_context["scene_card_frames"] = attempt.card_frames
+    entry: dict[str, object] = {
         "schema": 1,
         "policy": ledger.policy.model_dump(mode="json"),
         "attempt": attempt.model_dump(mode="json"),
-        "context": dict(context),
+        "context": saved_context,
     }
+    if attempt.outcome != "completed":
+        entry["identities"] = ledger.identities
     # Retain the original prefix before updating counters or resetting native
     # state. A crash after this fsync still counts on restart.
     with ledger.path.open("a") as stream:
@@ -305,7 +366,7 @@ def replay_attempt(attempt: GameAttempt) -> dict[str, object]:
     remaining_frames = set(attempt.object_candidate_frames)
     for index, action in enumerate(attempt.actions):
         apply_boundary(env, boundaries.get(index, ()), remaining_frames)
-        if index == len(attempt.actions) - 1:
+        if attempt.outcome != "unreadable" and index == len(attempt.actions) - 1:
             frame = env.semantic_decision_frame_json()
             if attempt.frame_json is not None:
                 agreement.matches_binding = frame == attempt.frame_json
@@ -372,6 +433,30 @@ def replay_attempt(attempt: GameAttempt) -> dict[str, object]:
     apply_boundary(env, boundaries.get(len(attempt.actions), ()), remaining_frames)
     if remaining_frames:
         raise ValueError("snapshot object candidate frame missing")
+    if attempt.outcome == "unreadable":
+        settings = attempt.scene_settings
+        assert settings is not None
+        frame = env.semantic_decision_frame_json()
+        agreement.matches_binding = frame == attempt.frame_json
+        agreement.at_retained_failure = agreement.matches_binding
+        if not agreement.matches_binding:
+            return {**asdict(agreement), "status": "binding_mismatch", "frame": frame}
+        try:
+            card_frames = isinstance(attempt, UnreadableAttempt) and attempt.card_frames
+            SceneSpace(settings, card_frames=card_frames).decision_rows(
+                env, env.observation_for_player(attempt.seat)
+            )
+        except managym.AgentError as error:
+            agreement.matches_error = matches_retained_error(
+                error, attempt.error_class, attempt.error
+            )
+            return {
+                **asdict(agreement),
+                "status": "failed",
+                "frame": frame,
+                "error_class": type(error).__name__,
+                "error": str(error),
+            }
     return {
         **asdict(agreement),
         "status": "advanced",
@@ -386,7 +471,12 @@ def main() -> None:
     parser.add_argument(
         "--attempt", type=int, required=True, help="One-based receipt line"
     )
-    parser.add_argument("--seconds", type=float, default=30)
+    parser.add_argument(
+        "--seconds",
+        type=float,
+        default=30,
+        help="Replay time limit in seconds (default %(default)s)",
+    )
     parser.add_argument("--allow-changed-runtime", action="store_true")
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -394,48 +484,53 @@ def main() -> None:
         parser.error("attempt must be positive and seconds in (0, 300]")
     if not args.worker:
         run_bounded_replay("manabot.training.state.game_errors", args.seconds)
-    with args.ledger.open() as stream:
-        line = next(islice(stream, args.attempt - 1, args.attempt), None)
+    try:
+        with args.ledger.open() as stream:
+            line = next(islice(stream, args.attempt - 1, args.attempt), None)
+    except FileNotFoundError:
+        parser.error(f"ledger file not found at {args.ledger}")
     if line is None:
         parser.error("attempt is beyond the end of the ledger")
     entry = json.loads(line)
-    evidence = (
-        read_record(args.ledger)
-        if entry.get("schema")
-        in {"managym-game-v1", "native-failure-v1", "training-game-checkpoint-v1"}
-        else None
-    )
-    if evidence is None:
-        attempt = GameAttempt.model_validate(entry["attempt"])
-        if attempt.outcome == "completed":
+    if entry.get("schema") in {
+        "managym-game-v1",
+        "native-failure-v1",
+        "training-game-checkpoint-v1",
+    }:
+        receipt = read_record(args.ledger)
+        identities = receipt.identities
+    else:
+        raw = entry["attempt"]
+        if isinstance(raw, dict) and raw.get("outcome") == "unreadable":
+            context = entry.get("context", {})
+            if not isinstance(context, dict):
+                parser.error("recorded attempt context must be an object")
+            card_frames = context.get("scene_card_frames", False)
+            if not isinstance(card_frames, bool):
+                parser.error("recorded scene_card_frames must be a boolean")
+            receipt = UnreadableAttempt(**raw, card_frames=card_frames)
+        else:
+            receipt = GameAttempt.model_validate(raw)
+        if receipt.outcome == "completed":
             parser.error("select a failed attempt")
-    identities = evidence.identities if evidence else entry["context"]["identities"]
-    try:
-        native = require_replay_runtime(
-            identities,
-            allow_changed_runtime=args.allow_changed_runtime,
-            require_source=evidence is not None,
-        )
-    except ValueError as error:
-        parser.error(str(error))
-    if evidence is not None:
-        print(
-            json.dumps(
-                {
-                    "status": "replayed",
-                    "results": replay_failure_inputs(evidence),
-                    "original_outcome": evidence.execution_outcome,
-                }
-            )
-        )
-        return
-    start = time.perf_counter()
-    result = replay_attempt(attempt)
-    print(
-        json.dumps(
-            {**result, "seconds": time.perf_counter() - start, "native_sha256": native}
-        )
-    )
+        identities = entry.get("identities")
+        if identities is not None and not isinstance(identities, dict):
+            parser.error("recorded runtime identities must be an object")
+    check = check_replay_runtime(identities, require_source=True)
+    if check.reason is not None and not args.allow_changed_runtime:
+        parser.error(check.reason)
+    if isinstance(receipt, GameAttempt):
+        start = time.perf_counter()
+        result = replay_attempt(receipt)
+        result["seconds"] = time.perf_counter() - start
+    else:
+        result = {
+            "status": "replayed",
+            "results": replay_failure_inputs(receipt),
+            "original_outcome": receipt.execution_outcome,
+        }
+    result.update(native_sha256=check.native_sha256, matches_runtime=check.matches)
+    print(json.dumps(result))
 
 
 if __name__ == "__main__":

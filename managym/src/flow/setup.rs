@@ -147,6 +147,8 @@ impl Game {
                 disclosure,
                 zones,
                 library_order_pins: Default::default(),
+                library_top_exposure: None,
+                library_top_announcement: None,
                 turn: TurnState::new(PlayerId(0)),
                 priority: PriorityState::default(),
                 stack_objects: Vec::new(),
@@ -185,7 +187,9 @@ impl Game {
             card_capture: None,
             committed_choices: None,
             statistics: None,
+            ability_coverage: None,
             presentation: None,
+            public_facts: None,
             capture_drawing: None,
             capture_originals: Default::default(),
         };
@@ -196,8 +200,11 @@ impl Game {
             if statistics {
                 game.statistics = Some(Box::new(Statistics::new(&initial, true)));
             }
-            game.card_capture = capture.map(|mode| CardCapture::new(&game, initial.clone(), mode));
-            game.capture_originals = initial.into_iter().map(|card| (card.copy, card)).collect();
+            game.card_capture =
+                capture.map(|mode| Box::new(CardCapture::new(&game, initial.clone(), mode)));
+            game.capture_originals = Some(std::sync::Arc::new(
+                initial.into_iter().map(|card| (card.copy, card)).collect(),
+            ));
         }
         #[cfg(test)]
         if FAIL_CONSTRUCTION.get() == Some(seed) {

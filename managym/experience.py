@@ -89,6 +89,7 @@ class BooleanCandidateValue(ProtocolModel):
     value: bool
 
 
+# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 CandidateValue: TypeAlias = Annotated[
     SubjectCandidateValue
     | ModeCandidateValue
@@ -98,6 +99,7 @@ CandidateValue: TypeAlias = Annotated[
 ]
 
 
+# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 class Candidate(ProtocolModel):
     id: UInt32
     value: CandidateValue
@@ -106,6 +108,7 @@ class Candidate(ProtocolModel):
     preview: str | None
 
 
+# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 class CandidateSource(ProtocolModel):
     id: UInt32
     depends_on: list[UInt16]
@@ -156,6 +159,7 @@ class PaymentChoiceStep(ProtocolModel):
     allow_auto: bool
 
 
+# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 ChoiceStep: TypeAlias = Annotated[
     SelectChoiceStep
     | NumberChoiceStep
@@ -187,6 +191,37 @@ class PaidView(ProtocolModel):
     )
 
 
+class KeepTargetView(ProtocolModel):
+    target: DecisionObjectView | None
+
+
+class RetargetStackView(ProtocolModel):
+    kind: Literal["stack"]
+    id: UInt64
+    label: str
+
+
+class RetargetCopyView(ProtocolModel):
+    kind: Literal["copy"]
+    label: str
+    original: UInt64 | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+
+RetargetSubjectView: TypeAlias = Annotated[
+    RetargetStackView | RetargetCopyView, Field(discriminator="kind")
+]
+
+
+class RetargetView(ProtocolModel):
+    subject: RetargetSubjectView
+    chosen: list[DecisionObjectView | None]
+    keep: KeepTargetView | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+
 class DecisionContextView(ProtocolModel):
     pending: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
     recent_facts: list[str]
@@ -203,9 +238,15 @@ class DecisionContextView(ProtocolModel):
     announcing: Literal["spell", "activated_ability"] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
-    # What objects have already paid toward the cost being paid, in paid order.
+    # Contributions paid or reserved for the pending cost, in chosen order.
     paid: list[PaidView] = Field(
         default_factory=list, exclude_if=lambda value: not value
+    )
+    copy_order: list[DecisionObjectView] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    retarget: RetargetView | None = Field(
+        default=None, exclude_if=lambda value: value is None
     )
 
 
@@ -265,6 +306,7 @@ class PaymentChoiceAnswer(ProtocolModel):
     plan: str
 
 
+# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 ChoiceAnswer: TypeAlias = Annotated[
     CandidatesChoiceAnswer
     | NumberChoiceAnswer
@@ -334,6 +376,7 @@ class LegacyCastPermissionView(ProtocolModel):
     prepared: bool = Field(default=False, exclude_if=lambda value: not value)
     face_down: bool = Field(default=False, exclude_if=lambda value: not value)
     play_lands: bool = Field(default=False, exclude_if=lambda value: not value)
+    pay_life: bool = Field(default=False, exclude_if=lambda value: not value)
     condition: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
@@ -364,6 +407,30 @@ class PlayerTurnHistoryView(ProtocolModel):
     )
     warped_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
     loyalty_abilities_activated: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
+    exhaust_abilities_activated: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
+    cards_discarded: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    cards_from_library_to_graveyard: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
+    scried: bool = Field(default=False, exclude_if=lambda value: not value)
+    surveilled: bool = Field(default=False, exclude_if=lambda value: not value)
+    proliferated: bool = Field(default=False, exclude_if=lambda value: not value)
+    plus_one_counters_put_on_creatures: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
+    searched_library: bool = Field(default=False, exclude_if=lambda value: not value)
+    noncombat_damage_taken: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
+    combat_damage_taken: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    equip_abilities_activated: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
+    max_attack_batch_power: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
     )
     life_lost: UInt32 = Field(default=0, exclude_if=lambda value: not value)
@@ -449,6 +516,8 @@ class PermanentRestriction(str, Enum):
     CANT_ATTACK_OR_BLOCK = "cant_attack_or_block"
     DOESNT_UNTAP = "doesnt_untap"
     MUST_ATTACK = "must_attack"
+    CANT_ATTACK_ALONE = "cant_attack_alone"
+    CANT_ATTACK = "cant_attack"
 
 
 class RestrictionView(ProtocolModel):
@@ -484,6 +553,9 @@ class LegacyPermanentView(ProtocolModel):
         default=False, exclude_if=lambda value: not value
     )
     transforms: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    back_face_up: bool | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     exhausted_abilities: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     loyalty_activated_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
@@ -519,6 +591,7 @@ class LegacyPermanentView(ProtocolModel):
     first_strike_participant: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    dealt_combat_damage: bool = Field(default=False, exclude_if=lambda value: not value)
     attacking: bool = Field(default=False, exclude_if=lambda value: not value)
     attacked_permanent: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
@@ -605,6 +678,7 @@ class LegacyPlayerView(ProtocolModel):
     no_maximum_hand_size: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    enduring_story: bool = Field(default=False, exclude_if=lambda value: not value)
     combat_mana: Int32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -653,13 +727,18 @@ class LegacyPlayerView(ProtocolModel):
         default_factory=PlayerTurnHistoryView,
         exclude_if=lambda value: value == PlayerTurnHistoryView(),
     )
+    noncombat_damage_taken_last_turn: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
     spells_cast: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    spells_cast_last_turn: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     extra_turns: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     additional_combats: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     hexproof: bool = Field(default=False, exclude_if=lambda value: not value)
     no_maximum_hand_size: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    enduring_story: bool = Field(default=False, exclude_if=lambda value: not value)
     effects: list[ContinuousEffectView] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
@@ -677,11 +756,17 @@ class LegacyTurnView(ProtocolModel):
     creature_died_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    day_night: Literal["day", "night"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     turn_number: UInt32
     phase: str
     step: str
     active_player_id: UInt32
     agent_player_id: UInt32
+    last_turn_player_id: UInt32 | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class StackEntryView(ProtocolModel):
@@ -694,7 +779,16 @@ class StackEntryView(ProtocolModel):
     kind: str
     controller: UInt8
     label: str
+    # A spell's object id: the `id` of its card in the owner's `stack` list.
+    object_id: UInt32 | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     source_permanent: UInt32 | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    # An ability's source while that exact appearance is in a public zone,
+    # a spell on the stack included: the `id` the board draws for it.
+    source_object: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     ability_index: UInt32 | None = Field(
@@ -776,6 +870,8 @@ class LegacyHeroObservation(ProtocolModel):
                 or self.decision_context.chosen_mode is not None
                 or self.decision_context.announcing is not None
                 or self.decision_context.paid
+                or self.decision_context.copy_order
+                or self.decision_context.retarget is not None
             )
         ):
             raise ValueError("decision context is not oriented to its acting viewer")
@@ -988,6 +1084,11 @@ class ExiledPresentation(ProtocolModel):
     objects: list[ObjectRenderId]
 
 
+class DayNightPresentation(ProtocolModel):
+    kind: Literal["day_night"]
+    to: Literal["day", "night"]
+
+
 class TokenCreatedPresentation(ProtocolModel):
     kind: Literal["token_created"]
     objects: list[ObjectRenderId]
@@ -1034,6 +1135,7 @@ PresentationKind: TypeAlias = Annotated[
     | LostPresentation
     | LifePresentation
     | ExiledPresentation
+    | DayNightPresentation
     | TokenCreatedPresentation
     | PtChangedPresentation
     | ControlChangedPresentation,

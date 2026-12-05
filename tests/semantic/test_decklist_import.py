@@ -7,7 +7,6 @@ records in configurations, the sim CLI and checkpoint execution.
 
 from pathlib import Path
 
-import numpy as np
 import pytest
 import torch
 from typer.testing import CliRunner
@@ -87,7 +86,7 @@ def test_decklist_novel_setup_resolves_same_identity_from_files(tmp_path: Path) 
 
 
 def test_decklist_errors_carry_each_failing_seat_with_line_issues() -> None:
-    source = "10 Forest\n1 Definitely Not A Card\nSideboard\n1 Crossroads of Destiny\n1 Ally\nMain\n1 Ally\n"
+    source = "10 Forest\n1 Definitely Not A Card\nSideboard\n1 Crossroads of Destiny\n1 Ally Token\nMain\n1 Ally Token\n"
     with pytest.raises(DeckImportError) as caught:
         _import_match(Decklist(source), Decklist(VILLAIN))
     assert list(caught.value.decklists) == ["hero"]
@@ -111,7 +110,7 @@ def test_sim_cli_preserves_overrides_with_optional_deck_files(
     def capture(
         config: SimulationConfig, runtime: RuntimeConfig, *, backend: Backend
     ) -> None:
-        assert backend.name == "torch"
+        assert backend is TORCH_BACKEND
         configs.append(config)
 
     monkeypatch.setattr(sim, "run_simulation", capture)
@@ -177,9 +176,18 @@ class _RecordingModel(ModelPlayer):
         self.actions = 0
         self.errors: list[Exception] = []
 
-    def get_action(self, obs: dict[str, np.ndarray]) -> int:
+    def get_action(
+        self,
+        obs: managym.Observation,
+        *,
+        space: ObservationSpace | None = None,
+        engine: managym.Env | None = None,
+        blank_decision_memory: bool = False,
+    ) -> int:
         try:
-            action = super().get_action(obs)
+            action = super().get_action(
+                obs, space=space, engine=engine, blank_decision_memory=blank_decision_memory
+            )
         except Exception as error:
             self.errors.append(error)
             raise

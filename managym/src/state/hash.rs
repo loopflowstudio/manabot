@@ -24,9 +24,10 @@ use crate::{
 
 /// Canonical encoding and identity contract used by [`GameState::deterministic_hash`].
 ///
-/// Increment this before changing field inclusion, field order, ordering rules,
-/// serialization, digest algorithm, or the meaning of an encoded identity.
-pub const MATCH_STATE_HASH_VERSION: u32 = 36;
+/// Increment this when changing the encoding of existing state values or the
+/// digest algorithm. Adding or removing state can keep the version when the
+/// encoding is byte-identical for states that do not use that state.
+pub const MATCH_STATE_HASH_VERSION: u32 = 42;
 
 /// A versioned BLAKE3 digest of canonical mutable match state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -69,6 +70,8 @@ struct CanonicalCard {
     /// shown `definition_id` does not name. Omitted on ordinary objects.
     #[serde(skip_serializing_if = "Option::is_none")]
     backing_definition_id: Option<CardDefId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    masked_copy_definition_id: Option<CardDefId>,
     /// A transformed object's front face (CR 712.8). Omitted on its front.
     #[serde(skip_serializing_if = "Option::is_none")]
     front_definition_id: Option<CardDefId>,
@@ -82,7 +85,8 @@ struct CanonicalTurn<'a> {
     active_player: PlayerId,
     turn_number: u32,
     lands_played: u32,
-    spells_cast: [Vec<crate::flow::turn::RecordedCast>; 2],
+    #[serde(flatten)]
+    casts: &'a crate::flow::turn::TurnCasts,
     #[serde(skip_serializing_if = "crate::flow::turn::DamageHistory::is_empty")]
     damage_pairs: &'a crate::flow::turn::DamageHistory,
     #[serde(
@@ -104,19 +108,25 @@ struct CanonicalTurn<'a> {
     used_trigger_grants: &'a crate::flow::turn::UsedTriggerGrants,
     #[serde(serialize_with = "crate::state::game_object::exact")]
     ability_resolutions_this_turn: Vec<(ObjectId, (CardDefId, usize), u32)>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    extra_turns: Vec<PlayerId>,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    extra_turns: &'a [crate::flow::turn::ExtraTurn],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    beginning: Option<&'a crate::flow::turn::ExtraTurn>,
     #[serde(skip_serializing_if = "Option::is_none")]
     resume_with: Option<PlayerId>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     additional_combats: Vec<crate::flow::turn::AdditionalCombat>,
     #[serde(skip_serializing_if = "Option::is_none")]
     combat_attackers: Option<crate::state::predicate::CardPredicate>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    day_night: Option<crate::state::ability::DayNight>,
     current_phase: usize,
     current_step: usize,
     step_initialized: bool,
     turn_based_actions_complete: bool,
     cleanup_priority: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    active_drew_this_step: bool,
 }
 
 impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
@@ -126,7 +136,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             active_player: turn.active_player,
             turn_number: turn.turn_number,
             lands_played: turn.lands_played,
-            spells_cast: turn.spells_cast.clone(),
+            casts: &turn.casts,
             damage_pairs: &turn.damage_pairs,
             attacks_this_turn: &turn.attacks_this_turn,
 
@@ -143,15 +153,18 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
                 .iter()
                 .map(|(&(object, face, ability), &count)| (object, (face, ability), count))
                 .collect(),
-            extra_turns: turn.extra_turns.clone(),
+            extra_turns: &turn.extra_turns,
+            beginning: turn.beginning.as_deref(),
             resume_with: turn.resume_with,
             additional_combats: turn.additional_combats.clone(),
-            combat_attackers: turn.combat_attackers.clone(),
+            combat_attackers: turn.combat_attackers.as_deref().cloned(),
+            day_night: turn.day_night,
             current_phase: turn.current_phase,
             current_step: turn.current_step,
             step_initialized: turn.step_initialized,
             turn_based_actions_complete: turn.turn_based_actions_complete,
             cleanup_priority: turn.cleanup_priority,
+            active_drew_this_step: turn.active_drew_this_step,
         }
     }
 }
@@ -163,6 +176,10 @@ struct CanonicalCombat {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     regular_damage_step: bool,
     attackers: Vec<PermanentId>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    attacker_removed: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    orphaned_blockers: Vec<PermanentId>,
     /// Omitted when every attacker attacks a player, preserving v31 player-only hashes.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     non_player_defenders: Vec<(PermanentId, Option<crate::flow::combat::AttackTarget>)>,
@@ -179,6 +196,8 @@ struct CanonicalCombat {
     declined_blockers: Vec<PermanentId>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     detached_declarers: BTreeSet<PermanentId>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    attack_tax_charged: bool,
 }
 
 impl From<&CombatState> for CanonicalCombat {
@@ -187,6 +206,8 @@ impl From<&CombatState> for CanonicalCombat {
             first_strikers: combat.first_strikers.clone(),
             regular_damage_step: combat.regular_damage_step,
             attackers: combat.attackers().collect(),
+            attacker_removed: combat.attacker_removed,
+            orphaned_blockers: combat.orphaned_blockers.clone(),
             non_player_defenders: combat
                 .attack_targets
                 .iter()
@@ -205,6 +226,7 @@ impl From<&CombatState> for CanonicalCombat {
             declined_attackers: combat.declined_attackers.clone(),
             declined_blockers: combat.declined_blockers.clone(),
             detached_declarers: combat.detached_declarers.clone(),
+            attack_tax_charged: combat.attack_tax_charged,
         }
     }
 }
@@ -233,6 +255,12 @@ struct CanonicalMatchState<'a> {
     spell_lki: Vec<(ObjectId, &'a crate::state::stack_object::SpellLki)>,
     players: &'a [crate::state::player::Player; 2],
     zones: &'a crate::state::zone::ZoneManager,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    library_top_exposure: Option<&'a [super::knowledge::LibraryExposure; 2]>,
+    // The pending operation and current tops already encode the unchanged
+    // case. Only the seats whose new top must stay hidden add state.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    library_top_announcement: Option<u8>,
     turn: CanonicalTurn<'a>,
     priority: &'a crate::flow::priority::PriorityState,
     stack_objects: &'a [crate::state::stack_object::StackObject],
@@ -271,6 +299,8 @@ impl<'a> CanonicalMatchState<'a> {
             cards: _,
             // Sampling history has no effect on ordinary rules execution.
             library_order_pins: _,
+            library_top_exposure,
+            library_top_announcement,
             objects,
             permanents,
             object_to_permanent,
@@ -303,10 +333,14 @@ impl<'a> CanonicalMatchState<'a> {
             .iter()
             .map(|object| CanonicalCard {
                 copied_characteristics: (!object.is_card()).then(|| content.object_row(object)),
-                copy: object.copy().cloned(),
+                copy: object
+                    .copy()
+                    .or(object.masked_copy().map(|(_, copy)| copy))
+                    .cloned(),
                 object_id: object.id,
                 definition_id: object.definition_id,
                 backing_definition_id: object.backing().map(|(id, _)| *id),
+                masked_copy_definition_id: object.masked_copy().map(|(id, _)| id),
                 front_definition_id: object
                     .form_faces()
                     .filter(|faces| faces.back_up)
@@ -342,6 +376,10 @@ impl<'a> CanonicalMatchState<'a> {
             spell_lki,
             players,
             zones,
+            library_top_exposure: library_top_exposure.as_deref(),
+            library_top_announcement: library_top_announcement
+                .as_ref()
+                .and_then(|announcement| announcement.changed()),
             turn: CanonicalTurn::from(turn),
             priority,
             stack_objects,

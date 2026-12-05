@@ -35,18 +35,13 @@ fn midnight_reaper() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
                 // Includes its own death (CR 603.10a).
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::you_control(CardPredicate {
-                        token: Some(false),
-                        ..CardPredicate::creature()
-                    }),
-                },
+                condition: TriggerCondition::dies(TriggerSubject::you_control(
+                    CardPredicate::creature().and_not(CardPredicate::token()),
+                )),
                 intervening_if: None,
                 effects: vec![
                     Effect::deal_damage(1, ObjectSelector::You),
-                    Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    },
+                    Effect::draw_cards(EffectValue::Fixed(1)),
                 ],
             }],
             text_box: text_box.into(),
@@ -142,10 +137,7 @@ fn circuitous_route() -> CardDefinition {
                     ..Default::default()
                 },
                 EffectValue::Fixed(2),
-                vec![Effect::return_to_battlefield(
-                    ObjectSelector::Selected,
-                    true,
-                )],
+                vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -194,18 +186,17 @@ fn affectionate_indrik() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::SelectCards {
-                    from: ObjectSelector::ExactSource,
-                    predicate: CardPredicate::creature(),
-                    max_mana_value: None,
-                    min: 0,
-                    max: 1.into(),
-                    effects: vec![Effect::Fight {
+                effects: vec![Effect::select_cards(
+                    ObjectSelector::ExactSource,
+                    CardPredicate::creature(),
+                    0,
+                    1.into(),
+                    vec![Effect::Fight {
                         first: ObjectSelector::Selected,
-                        second: ObjectSelector::Target(TargetSpec::CreatureOpponentControls),
+                        second: ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
                     }],
-                    if_declined: vec![],
-                }],
+                    vec![],
+                )],
             }],
             text_box: text_box.into(),
             ..Default::default()

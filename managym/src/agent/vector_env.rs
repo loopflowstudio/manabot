@@ -5,9 +5,7 @@ use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 mod slots;
 #[cfg(feature = "python")]
-pub(crate) use slots::SlotLoadError;
-#[cfg(feature = "python")]
-pub(crate) use slots::SlotReplacement;
+pub use slots::SlotLoadError;
 pub use slots::{SlotLoad, SlotLoadResult};
 
 use crate::{
@@ -28,6 +26,27 @@ use crate::{
 pub enum ObservationWriteError {
     Encoding(ObservationEncodeError),
     Buffer(AgentError),
+}
+
+impl ObservationWriteError {
+    fn into_slot_failure(self, recover_capacity: bool) -> Result<InfoDict, Self> {
+        match self {
+            Self::Encoding(error @ ObservationEncodeError::Capacity { .. }) if recover_capacity => {
+                Ok(InfoDict::from([
+                    ("game_error".into(), InfoValue::String(error.to_string())),
+                    (
+                        "game_error_class".into(),
+                        InfoValue::String("ObservationCapacity".into()),
+                    ),
+                    (
+                        "game_error_kind".into(),
+                        InfoValue::String("resource_limit".into()),
+                    ),
+                ]))
+            }
+            error => Err(error),
+        }
+    }
 }
 
 impl From<AgentError> for ObservationWriteError {
@@ -76,6 +95,7 @@ pub struct ObservationRead {
 struct RootRoster {
     players: Vec<PlayerConfig>,
     distinct: bool,
+    groups: Vec<std::ops::Range<usize>>,
     elemental: bool,
 }
 
@@ -85,6 +105,14 @@ impl RootRoster {
     }
 
     fn pair(&self, seed: u64) -> (usize, usize) {
+        if !self.groups.is_empty() {
+            let mut rng = ChaCha8Rng::seed_from_u64(seed ^ 0x67726f7570706169);
+            let mut seat = || {
+                let group = rng.gen_range(0..self.groups.len());
+                rng.gen_range(self.groups[group].clone())
+            };
+            return (seat(), seat());
+        }
         if !self.distinct {
             return uniform_pair(seed, self.players.len());
         }
@@ -109,33 +137,39 @@ enum SlotState {
     Poisoned,
 }
 
-fn isolate_gameplay<T>(call: impl FnOnce() -> Result<T, AgentError>) -> Result<T, InfoDict> {
-    let (class, message) = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(call)) {
-        Ok(Ok(result)) => return Ok(result),
-        Ok(Err(error)) => ("AgentError", error.to_string()),
-        Err(payload) => (
-            "NativePanic",
-            payload
-                .downcast_ref::<String>()
-                .cloned()
-                .or_else(|| payload.downcast_ref::<&str>().map(|s| s.to_string()))
-                .unwrap_or_else(|| "native gameplay panic".into()),
-        ),
-    };
-    Err(InfoDict::from([
+fn isolate_gameplay<T>(
+    env: &mut Env,
+    play: impl FnOnce(&mut Env) -> Result<T, AgentError>,
+) -> Result<T, InfoDict> {
+    let (class, message) =
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| play(env))) {
+            Ok(Ok(result)) => return Ok(result),
+            Ok(Err(error)) => ("AgentError", error.to_string()),
+            Err(payload) => (
+                "NativePanic",
+                payload
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .or_else(|| payload.downcast_ref::<&str>().map(|s| s.to_string()))
+                    .unwrap_or_else(|| "native gameplay panic".into()),
+            ),
+        };
+    let mut info = InfoDict::from([
         ("game_error".into(), InfoValue::String(message)),
         ("game_error_class".into(), InfoValue::String(class.into())),
         (
             "game_error_trace".into(),
             InfoValue::String(std::backtrace::Backtrace::force_capture().to_string()),
         ),
-    ]))
-}
-
-fn record_failure_seat(info: &mut InfoDict, env: &Env) {
+    ]);
     if let Some(seat) = env.gameplay_seat {
         info.insert("game_error_seat".into(), InfoValue::Int(seat as i64));
     }
+    Err(info)
+}
+
+fn decision_frame_json(env: &Env) -> Result<String, AgentError> {
+    serde_json::to_string(&env.semantic_decision_frame()?).map_err(|e| AgentError(e.to_string()))
 }
 
 impl SlotState {
@@ -152,7 +186,7 @@ impl SlotState {
 
 /// The same partition owns gameplay and the corresponding packed output rows.
 #[derive(Clone, Copy)]
-pub(crate) struct SlotRanges {
+pub struct SlotRanges {
     threads: usize,
     width: usize,
     wider: usize,
@@ -160,7 +194,7 @@ pub(crate) struct SlotRanges {
 
 impl SlotRanges {
     #[cfg(feature = "python")]
-    pub(crate) fn len(self) -> usize {
+    pub fn partitions(self) -> usize {
         self.threads
     }
 
@@ -177,14 +211,14 @@ impl SlotRanges {
     }
 
     #[cfg(feature = "python")]
-    pub(crate) fn active_count(self, mask: &[bool]) -> usize {
+    pub fn active_count(self, mask: &[bool]) -> usize {
         (0..self.threads)
             .filter(|&chunk| self.any_active(chunk, mask))
             .count()
     }
 
     #[cfg(feature = "python")]
-    pub(crate) fn owner(self, slot: usize) -> usize {
+    pub fn owner(self, slot: usize) -> usize {
         let wide_slots = self.start(self.wider);
         if slot < wide_slots {
             slot / (self.width + 1)
@@ -423,10 +457,7 @@ impl VectorEnv {
         self.selected_exposure(None)
     }
 
-    pub(crate) fn selected_exposure(
-        &self,
-        active: Option<&[bool]>,
-    ) -> Result<Vec<String>, AgentError> {
+    pub fn selected_exposure(&self, active: Option<&[bool]>) -> Result<Vec<String>, AgentError> {
         if let Some(mask) = active {
             self.validate_actions_len(mask.len())?;
         }
@@ -463,6 +494,7 @@ impl VectorEnv {
             players: roster,
             distinct: false,
             elemental: true,
+            groups: Vec::new(),
         };
         Ok(())
     }
@@ -480,6 +512,27 @@ impl VectorEnv {
         decks: Vec<PlayerConfig>,
         distinct_pairs: bool,
     ) -> Result<(), AgentError> {
+        self.set_training_decks_with_groups(decks, distinct_pairs, &[])
+    }
+
+    pub fn set_training_decks_with_groups(
+        &mut self,
+        decks: Vec<PlayerConfig>,
+        distinct_pairs: bool,
+        group_sizes: &[usize],
+    ) -> Result<(), AgentError> {
+        let mut groups = Vec::with_capacity(group_sizes.len());
+        let mut start = 0;
+        for &size in group_sizes {
+            if distinct_pairs || size == 0 || size > decks.len() - start {
+                return Err(AgentError("invalid independent deck group size".into()));
+            }
+            groups.push(start..start + size);
+            start += size;
+        }
+        if !groups.is_empty() && start != decks.len() {
+            return Err(AgentError("deck groups must cover the roster".into()));
+        }
         if self.uniform_roster.elemental {
             return Err(AgentError(
                 "the Elemental roster cannot be replaced by training decks".into(),
@@ -512,6 +565,7 @@ impl VectorEnv {
         self.uniform_roster = RootRoster {
             players: decks,
             distinct: distinct_pairs,
+            groups,
             elemental: false,
         };
         Ok(())
@@ -572,7 +626,7 @@ impl VectorEnv {
         Ok(self)
     }
 
-    pub(crate) fn slot_ranges(&self) -> SlotRanges {
+    pub fn slot_ranges(&self) -> SlotRanges {
         SlotRanges {
             threads: self.threads,
             width: self.len() / self.threads,
@@ -604,7 +658,7 @@ impl VectorEnv {
     }
 
     #[cfg(any(feature = "python", test))]
-    pub(crate) fn current_player_policies(&self) -> Vec<[PlayerPolicy; 2]> {
+    pub fn current_player_policies(&self) -> Vec<[PlayerPolicy; 2]> {
         self.envs.iter().map(Env::player_policies).collect()
     }
 
@@ -624,10 +678,18 @@ impl VectorEnv {
 
     pub fn enable_profiler(&mut self) {
         for env in &mut self.envs {
-            if !env.profiler.is_enabled() {
-                env.profiler = crate::infra::profiler::Profiler::new(true, 64);
-            }
+            env.set_profiler_enabled(true);
         }
+    }
+
+    pub fn disable_profiler(&mut self) {
+        for env in &mut self.envs {
+            env.set_profiler_enabled(false);
+        }
+    }
+
+    pub fn profiler_enabled(&self) -> bool {
+        self.envs.iter().any(|env| env.profiler.is_enabled())
     }
 
     /// Select terminal digest retention for the next step.
@@ -699,7 +761,7 @@ impl VectorEnv {
     }
 
     #[cfg(feature = "python")]
-    pub(crate) fn read_observations_for_players(
+    pub fn read_observations_for_players(
         &mut self,
         players: &[Option<usize>],
         write: impl Fn(usize, &Observation) -> Result<(), ObservationWriteError> + Sync,
@@ -756,6 +818,32 @@ impl VectorEnv {
             .collect()
     }
 
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn scene_rows(
+        &mut self,
+        active: &[bool],
+        capacity: usize,
+        overflow: crate::agent::observation_encoder::ActionOverflow,
+        card_frames: bool,
+    ) -> Result<Vec<Option<Result<crate::Scene, crate::SceneReadError>>>, ObservationWriteError>
+    {
+        self.validate_actions_len(active.len())?;
+        self.map_active_slots(
+            Some(active),
+            || None,
+            |_, env, state| {
+                state.readable()?;
+                let count = crate::agent::observation_encoder::policy_action_count(
+                    env.action_count()?,
+                    capacity,
+                    overflow,
+                )?;
+                Ok(Some(env.scene(count, card_frames)))
+            },
+        )
+    }
+
     /// Retain the exact surfaced offers before a strict batch can mutate any row.
     /// Paused streams need no frame and must not be queried for a live decision.
     pub fn semantic_decision_frames_json(
@@ -772,9 +860,7 @@ impl VectorEnv {
                 if active.is_some_and(|mask| !mask[index]) {
                     return Ok(None);
                 }
-                serde_json::to_string(&env.semantic_decision_frame()?)
-                    .map(Some)
-                    .map_err(|error| AgentError(error.to_string()))
+                decision_frame_json(env).map(Some)
             })
             .collect()
     }
@@ -795,7 +881,7 @@ impl VectorEnv {
         .map_err(Into::into)
     }
 
-    pub(crate) fn reset_seeds_with_writer(
+    pub fn reset_seeds_with_writer(
         &mut self,
         seeds: Vec<u64>,
         write: impl Fn(usize, &Observation, f64, bool, bool) -> Result<(), ObservationWriteError> + Sync,
@@ -828,6 +914,35 @@ impl VectorEnv {
                     env.current_agent_index().map_or(-1, |i| i as i64)
                 }
                 _ => -1,
+            })
+            .collect()
+    }
+
+    /// Per-slot winning seat, or -1 when there is no terminal winner.
+    pub fn winner_indices(&self) -> Vec<i64> {
+        self.envs
+            .iter()
+            .zip(&self.slots)
+            .map(|(env, state)| {
+                if matches!(state, SlotState::Terminal) {
+                    env.winner_index().map_or(-1, |i| i as i64)
+                } else {
+                    -1
+                }
+            })
+            .collect()
+    }
+
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn acting_player_clocks(&self, slots: &[usize]) -> Result<Vec<[i64; 3]>, AgentError> {
+        slots
+            .iter()
+            .map(|&slot| {
+                self.envs
+                    .get(slot)
+                    .and_then(Env::acting_player_clocks)
+                    .ok_or_else(|| AgentError(format!("no decision in slot {slot}")))
             })
             .collect()
     }
@@ -897,7 +1012,7 @@ impl VectorEnv {
         .map_err(Into::into)
     }
 
-    pub(crate) fn reset_with_writer<F, S: Into<GameSetup>>(
+    pub fn reset_with_writer<F, S: Into<GameSetup>>(
         &mut self,
         player_configs: Vec<S>,
         seeds: Option<Vec<u64>>,
@@ -1042,7 +1157,7 @@ impl VectorEnv {
             .map(|(infos, _)| infos)
     }
 
-    pub(crate) fn step_with_writer<T: Default + Send, E: From<AgentError> + Send>(
+    pub fn step_with_writer<T: Default + Send, E: From<AgentError> + Send>(
         &mut self,
         actions: &[i64],
         active: Option<&[bool]>,
@@ -1081,7 +1196,7 @@ impl VectorEnv {
             .map_err(Into::into)
     }
 
-    pub(crate) fn step_isolated_with_writer<F>(
+    pub fn step_isolated_with_writer<F>(
         &mut self,
         actions: &[i64],
         active: &[bool],
@@ -1093,40 +1208,26 @@ impl VectorEnv {
     {
         self.validate_step(actions, Some(active))?;
         self.map_active_slots(Some(active), InfoDict::new, |index, env, state| {
-            let frame = serde_json::to_string(&env.semantic_decision_frame()?)
-                .map_err(|error| AgentError(error.to_string()))?;
-            // A Rust unwind is contained only around gameplay of a disposable
-            // stream. Buffer errors and invalid setup must never be tolerated.
-            let out = match isolate_gameplay(|| Self::step_slot(env, state, actions[index])) {
-                Ok(out) => out,
-                Err(mut info) => {
-                    *state = SlotState::Poisoned;
-                    record_failure_seat(&mut info, env);
-                    info.insert("game_error_frame".into(), InfoValue::String(frame));
-                    return Ok(info);
+            let boundary = env.isolated_step_boundary()?;
+            // Only gameplay of a disposable slot is unwind-safe. Buffer integrity
+            // errors still fail the batch and its caller owns the output.
+            let step = isolate_gameplay(env, |env| Self::step_slot(env, state, actions[index]));
+            let mut info = match step {
+                Ok(out) => {
+                    match write(index, &out.obs, out.reward, out.terminated, out.truncated) {
+                        Ok(()) => return Ok(out.info),
+                        Err(error) => error.into_slot_failure(recover_capacity)?,
+                    }
                 }
+                Err(info) => info,
             };
-            match write(index, &out.obs, out.reward, out.terminated, out.truncated) {
-                Ok(()) => Ok(out.info),
-                Err(ObservationWriteError::Encoding(
-                    error @ ObservationEncodeError::Capacity { .. },
-                )) if recover_capacity => {
-                    *state = SlotState::Poisoned;
-                    Ok(InfoDict::from([
-                        ("game_error".into(), InfoValue::String(error.to_string())),
-                        (
-                            "game_error_class".into(),
-                            InfoValue::String("ObservationCapacity".into()),
-                        ),
-                        (
-                            "game_error_kind".into(),
-                            InfoValue::String("resource_limit".into()),
-                        ),
-                        ("game_error_frame".into(), InfoValue::String(frame)),
-                    ]))
-                }
-                Err(error) => Err(error),
-            }
+            *state = SlotState::Poisoned;
+            let before = env.replay_before_step(boundary)?;
+            info.insert(
+                "game_error_frame".into(),
+                InfoValue::String(decision_frame_json(&before)?),
+            );
+            Ok(info)
         })
     }
 
@@ -1160,7 +1261,6 @@ impl VectorEnv {
 
     fn validate_step(&self, actions: &[i64], active: Option<&[bool]>) -> Result<(), AgentError> {
         self.validate_actions_len(actions.len())?;
-        self.validate_ready_for_step()?;
         if let Some(mask) = active {
             self.validate_actions_len(mask.len())?;
         }
@@ -1241,12 +1341,9 @@ impl VectorEnv {
         if !isolated {
             return env.open_game().map(|(obs, info)| (Some(obs), info));
         }
-        Ok(match isolate_gameplay(|| env.open_game()) {
+        Ok(match isolate_gameplay(env, Env::open_game) {
             Ok((obs, info)) => (Some(obs), info),
-            Err(mut info) => {
-                record_failure_seat(&mut info, env);
-                (None, info)
-            }
+            Err(info) => (None, info),
         })
     }
 }
@@ -1262,6 +1359,7 @@ fn uniform_pair(seed: u64, size: usize) -> (usize, usize) {
 mod tests {
     use std::{collections::BTreeMap, sync::Mutex};
 
+    use super::{slots::SlotLoadError, ObservationWriteError, SlotState};
     use crate::{
         agent::{
             action::AgentError,
@@ -1271,12 +1369,17 @@ mod tests {
             vector_env::{SlotLoad, VectorEnv},
         },
         flow::setup::FAIL_CONSTRUCTION,
+        format,
         infra::profiler::InfoValue,
         state::{
             game_object::PlayerId,
             player::{GameSetup, PlayerConfig},
         },
     };
+
+    fn frame_json(env: &Env) -> InfoValue {
+        InfoValue::String(serde_json::to_string(&env.semantic_decision_frame().unwrap()).unwrap())
+    }
 
     fn load_fresh(vector: &mut VectorEnv, slot: usize, setup: Option<GameSetup>) {
         vector
@@ -1286,6 +1389,163 @@ mod tests {
                 |_, _, _| Ok(()),
             )
             .unwrap();
+    }
+
+    #[test]
+    fn slot_load_preserves_write_and_result_order() {
+        let mut vector = VectorEnv::new(2, 10, true, [PlayerPolicy::Agent; 2]);
+        vector.reset_all(sample_player_configs()).unwrap();
+        let requests = [
+            SlotLoad::Fresh(1, None, None, None),
+            SlotLoad::Fresh(0, None, None, None),
+        ];
+        let mut visited = Vec::new();
+        let loaded = vector
+            .load_slots_into(
+                &requests,
+                |_, _| Ok(()),
+                |slot, _, _| {
+                    visited.push(slot);
+                    Ok(())
+                },
+            )
+            .unwrap();
+        assert_eq!(visited, [1, 0]);
+        assert_eq!(
+            loaded.iter().map(|(row, _)| row.slot).collect::<Vec<_>>(),
+            [1, 0]
+        );
+    }
+
+    #[test]
+    fn slot_load_writer_failure_keeps_every_slot_available_for_retry() {
+        let mut vector = VectorEnv::new(2, 10, true, [PlayerPolicy::Agent; 2]);
+        let setup: GameSetup = sample_player_configs().into();
+        vector.reset_all(setup.clone()).unwrap();
+        vector.step(&[0, 0]).unwrap();
+        let games = vector.state_digests(None).unwrap();
+        let setups = vector.player_configs.clone();
+        let states = vector.slots.clone();
+        let seeds = vector.current_game_seeds();
+        let next_seeds = vector.next_fresh_seeds().to_vec();
+
+        let mut replacement = setup;
+        replacement.players.reverse();
+        let requests = [
+            SlotLoad::Fresh(1, Some(replacement.clone()), None, None),
+            SlotLoad::Fresh(0, Some(replacement.clone()), None, None),
+        ];
+        let mut admitted = Vec::new();
+        let mut written = Vec::new();
+        let rejected = vector.load_slots_into(
+            &requests,
+            |slot, _| {
+                admitted.push(slot);
+                Ok(())
+            },
+            |slot, _, _| {
+                written.push(slot);
+                if slot == 0 {
+                    return Err(AgentError("second slot write failed".into()).into());
+                }
+                Ok(())
+            },
+        );
+        assert!(matches!(
+            rejected,
+            Err(ObservationWriteError::Buffer(AgentError(message)))
+                if message == "second slot write failed"
+        ));
+        assert_eq!(admitted, [1, 0]);
+        assert_eq!(written, [1, 0]);
+        assert_eq!(vector.state_digests(None).unwrap(), games);
+        assert_eq!(vector.player_configs, setups);
+        assert_eq!(vector.slots, states);
+        assert_eq!(vector.current_game_seeds(), seeds);
+        assert_eq!(vector.next_fresh_seeds(), next_seeds);
+
+        let loaded = vector
+            .load_slots_into(&requests, |_, _| Ok(()), |_, _, _| Ok(()))
+            .unwrap();
+        assert_eq!(
+            loaded.iter().map(|(row, _)| row.slot).collect::<Vec<_>>(),
+            [1, 0]
+        );
+        assert_eq!(vector.current_game_seeds(), next_seeds);
+        assert_eq!(vector.next_fresh_seeds(), [14, 15]);
+        assert_eq!(vector.player_configs, [replacement.clone(), replacement]);
+        assert_eq!(
+            vector.slots,
+            [SlotState::FreshOpening {
+                automatic_seed: true
+            }; 2]
+        );
+    }
+
+    #[test]
+    fn staged_slot_load_rejection_keeps_every_slot_available_for_retry() {
+        let mut vector = VectorEnv::new(2, 10, true, [PlayerPolicy::Agent; 2]);
+        vector.reset_all(sample_player_configs()).unwrap();
+        vector.step(&[0, 0]).unwrap();
+        let games = vector.state_digests(None).unwrap();
+        let states = vector.slots.clone();
+        let next_seeds = vector.next_fresh_seeds().to_vec();
+        let requests = [
+            SlotLoad::Fresh(1, None, None, None),
+            SlotLoad::Fresh(0, None, None, None),
+        ];
+        let admit = |pending: &mut Vec<_>, result: &super::SlotLoadResult, obs: Option<&_>| {
+            assert!(obs.is_some());
+            pending.push(result.slot);
+            Ok(())
+        };
+        let rejected = vector.load_slots_staged(
+            &requests,
+            true,
+            Vec::new(),
+            admit,
+            |pending| {
+                assert_eq!(pending, [1, 0]);
+                Err::<(), _>("could not finalize slot outputs")
+            },
+            |_| panic!("admission should succeed"),
+        );
+        assert!(matches!(rejected, Err("could not finalize slot outputs")));
+        assert_eq!(vector.state_digests(None).unwrap(), games);
+        assert_eq!(vector.slots, states);
+        assert_eq!(vector.next_fresh_seeds(), next_seeds);
+
+        let (loaded, admitted) = vector
+            .load_slots_staged(
+                &requests,
+                true,
+                Vec::new(),
+                admit,
+                Ok,
+                std::convert::identity,
+            )
+            .unwrap();
+        assert_eq!(admitted, [1, 0]);
+        assert_eq!(
+            loaded.iter().map(|(row, _)| row.slot).collect::<Vec<_>>(),
+            admitted
+        );
+        assert_eq!(vector.current_game_seeds(), next_seeds);
+    }
+
+    #[test]
+    fn disabled_profiler_stays_disabled_across_root_replacements() {
+        let mut vector = VectorEnv::new(2, 10, true, [PlayerPolicy::Agent; 2]);
+        vector.reset_all(sample_player_configs()).unwrap();
+        assert!(!vector.profiler_enabled());
+
+        vector.enable_profiler();
+        assert!(vector.envs.iter().all(|env| env.profiler.is_enabled()));
+        vector.disable_profiler();
+
+        vector.reset_all(sample_player_configs()).unwrap();
+        load_fresh(&mut vector, 0, None);
+        assert!(!vector.profiler_enabled());
     }
 
     #[test]
@@ -1321,17 +1581,23 @@ mod tests {
         assert_eq!(vector.current_player_policies()[0], policies);
 
         FAIL_CONSTRUCTION.set(Some(50));
-        let prepared = vector
-            .prepare_slots(
+        let (loaded, admitted) = vector
+            .load_slots_staged(
                 &[
                     SlotLoad::Fresh(0, None, Some(50), Some(policies)),
                     SlotLoad::Fresh(1, None, Some(51), None),
                 ],
                 true,
-                |_, _| Ok(()),
+                Vec::new(),
+                |pending, result, obs| {
+                    pending.push((result.slot, obs.is_some()));
+                    Ok(())
+                },
+                Ok,
+                std::convert::identity,
             )
             .unwrap();
-        let loaded = vector.publish_slots(prepared, |_, _, _| Ok(())).unwrap();
+        assert_eq!(admitted, [(0, false), (1, true)]);
         assert_eq!(loaded[0].0.seed, 50);
         assert!(loaded[0].1.contains_key("game_error"));
         assert!(!loaded[1].1.contains_key("game_error"));
@@ -1342,10 +1608,13 @@ mod tests {
             .deck
             .main
             .insert("Unknown card".into(), 1);
-        let rejected = vector.prepare_slots(
+        let rejected = vector.load_slots_staged(
             &[SlotLoad::Fresh(1, Some(invalid), Some(60), None)],
             true,
-            |_, _| panic!("invalid deck reached the writer"),
+            (),
+            |_, _, _| panic!("invalid deck reached admission"),
+            |_| -> Result<(), SlotLoadError> { panic!("invalid deck reached finalization") },
+            std::convert::identity,
         );
         assert!(rejected.is_err());
         assert_eq!(vector.current_game_seeds(), [50, 51]);
@@ -1391,10 +1660,16 @@ mod tests {
             SlotLoad::Fresh(0, None, None, Some([bad, PlayerPolicy::Agent])),
             SlotLoad::Fresh(1, None, None, None),
         ];
-        let prepared = vector
-            .prepare_slots(&requests, true, |_, _| Ok(()))
+        let (loaded, ()) = vector
+            .load_slots_staged(
+                &requests,
+                true,
+                (),
+                |_, _, _| Ok(()),
+                Ok,
+                std::convert::identity,
+            )
             .unwrap();
-        let loaded = vector.publish_slots(prepared, |_, _, _| Ok(())).unwrap();
         assert_eq!(loaded[0].0.acting_player, None);
         assert!(!loaded[0].0.terminal);
         assert_eq!(loaded[0].1["game_error_seat"], InfoValue::Int(0));
@@ -1701,17 +1976,10 @@ mod tests {
             observation_encoder::{ActionOverflow, ObservationEncoderConfig},
             observation_rows::InputRows,
         };
-        let land_names: Vec<String> = crate::cards::content_pack::default_content_pack()
-            .definitions()
-            .filter(|def| {
-                def.kind == crate::state::game_object::ObjectKind::Card
-                    && def.printed.types.is_land()
-                    && crate::cards::content_pack::default_content_pack()
-                        .definition_id(&def.printed.name)
-                        .is_some()
-            })
-            .map(|def| def.printed.name.clone())
+        let land_names: Vec<String> = format::eligible_cards()
+            .filter(|card| card.types.is_land())
             .take(70)
+            .map(|card| card.name.clone())
             .collect();
         assert_eq!(land_names.len(), 70);
         let mut deck: BTreeMap<String, usize> =
@@ -1797,13 +2065,15 @@ mod tests {
 
         // A later root may use a deck nobody registered before training began.
         // An unadmitted replacement fails before any game and keeps prior decks.
+        // A token is never a deck entry, even under its full name (CR 111.4).
         let mut generated = deck("Island");
         generated.deck.main.insert("Cat-Gator".into(), 1);
         let mut invalid = generated.clone();
-        invalid.deck.main.insert("Ally".into(), 1);
-        assert!(vector
+        invalid.deck.main.insert("Ally Token".into(), 1);
+        let error = vector
             .set_training_decks(vec![decks[0].clone(), invalid], true)
-            .is_err());
+            .unwrap_err();
+        assert!(format!("{error:?}").contains("Ally Token"), "{error:?}");
         vector
             .reset_seeds_into(seeds.clone(), |_, _, _, _, _| Ok(()))
             .unwrap();
@@ -1854,6 +2124,35 @@ mod tests {
             .current_player_configs()
             .iter()
             .all(|pair| pair == &vec![first.clone(); 2]));
+    }
+
+    #[test]
+    fn group_balanced_pairs_draw_each_seat_then_each_entry_independently() {
+        // One entry in the first group, three in the second. Every group
+        // pairing has mass 1/4; each second-group entry has seat mass 1/6.
+        let mut deck = PlayerConfig::new("trophy", BTreeMap::from([("Plains".into(), 12)]));
+        deck.submitted = true;
+        let mut vector = VectorEnv::new(1, 21301, true, [PlayerPolicy::Agent; 2]);
+        vector
+            .set_training_decks_with_groups(vec![deck; 4], false, &[1, 3])
+            .unwrap();
+        let roster = &vector.uniform_roster;
+        let mut pairs = [[0; 2]; 2];
+        let mut entries = [[0; 4]; 2];
+        for seed in 0..4096 {
+            let (a, b) = roster.pair(seed);
+            pairs[usize::from(a != 0)][usize::from(b != 0)] += 1;
+            entries[0][a] += 1;
+            entries[1][b] += 1;
+        }
+        for count in pairs.into_iter().flatten() {
+            assert!((900..1150).contains(&count));
+        }
+        for seat in entries {
+            for count in &seat[1..] {
+                assert!((580..790).contains(count));
+            }
+        }
     }
 
     fn sample_player_configs() -> Vec<PlayerConfig> {
@@ -2111,6 +2410,117 @@ mod tests {
     }
 
     #[test]
+    fn isolated_panic_after_gameplay_recovers_only_the_attempted_frame() {
+        use crate::agent::env::{FRAME_PROJECTIONS, PANIC_AFTER_GAME_STEP};
+
+        let policies = [PlayerPolicy::Agent, PlayerPolicy::Random];
+        let mut vector = VectorEnv::new(2, 37, true, policies);
+        vector.reset_all(sample_player_configs()).unwrap();
+        let mut oracle = Env::new(37, true, false).with_player_policies(policies);
+        oracle.reset(sample_player_configs()).unwrap();
+        for _ in 0..4 {
+            vector
+                .step_isolated_into(&[0; 2], &[true; 2], false, |_, _, _, _, _| Ok(()))
+                .unwrap();
+            oracle.step(0).unwrap();
+        }
+        assert_eq!(FRAME_PROJECTIONS.get(), 0);
+        let expected = frame_json(&oracle);
+        PANIC_AFTER_GAME_STEP.set(true);
+        let info = vector
+            .step_isolated_into(&[0; 2], &[true; 2], false, |slot, _, _, _, _| {
+                assert_eq!(slot, 1);
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(
+            info[0]["game_error_class"],
+            InfoValue::String("NativePanic".into())
+        );
+        assert_eq!(info[0]["game_error_frame"], expected);
+        assert_ne!(
+            vector.envs[0].state_digest().unwrap(),
+            oracle.state_digest().unwrap()
+        );
+        assert_eq!(FRAME_PROJECTIONS.get(), 2);
+    }
+
+    #[test]
+    fn snapshot_slot_recovers_object_candidates_after_a_committed_suffix() {
+        use crate::agent::env::RestoreOptions;
+
+        let mut source = Env::new(7, true, false);
+        source
+            .reset(
+                ["a", "b"]
+                    .map(|name| {
+                        PlayerConfig::new(
+                            name,
+                            BTreeMap::from([
+                                ("Mountain".into(), 20),
+                                ("Lightning Bolt".into(), 10),
+                                ("Gray Ogre".into(), 10),
+                            ]),
+                        )
+                    })
+                    .to_vec(),
+            )
+            .unwrap();
+        let game = source.fixture_game_mut();
+        game.keep_opening_hands();
+        for seat in [PlayerId(0), PlayerId(1)] {
+            game.scenario_clear_hand(seat);
+            game.scenario_force_card_in_hand(seat, "Lightning Bolt")
+                .unwrap();
+            game.scenario_force_battlefield(seat, "Mountain", true)
+                .unwrap();
+            game.scenario_force_battlefield(seat, "Gray Ogre", true)
+                .unwrap();
+        }
+        game.scenario_refresh_priority().unwrap();
+        let issued = source.semantic_decision_frame().unwrap();
+        assert!(!issued.object_candidates.is_empty());
+        let root = std::sync::Arc::new(source.snapshot().unwrap());
+        let options = RestoreOptions::exact(Some(81));
+        let mut oracle = root.restore(options.clone()).unwrap();
+        let mut vector = VectorEnv::new(1, 71, true, [PlayerPolicy::Agent; 2]);
+        vector.reset_all(sample_player_configs()).unwrap();
+        vector
+            .load_slots_into(
+                &[SlotLoad::Snapshot(0, root, options)],
+                |_, _| Ok(()),
+                |_, _, _| Ok(()),
+            )
+            .unwrap();
+        let pass = issued
+            .offers
+            .iter()
+            .find(|offer| offer.verb == crate::agent::decision_surface::DecisionVerb::PassPriority)
+            .unwrap()
+            .id
+            .0 as i64;
+        oracle.step(pass).unwrap();
+        vector.step(&[pass]).unwrap();
+        let expected = oracle.semantic_decision_frame().unwrap();
+        assert!(!expected.object_candidates.is_empty());
+        assert_ne!(expected.fingerprint, issued.fingerprint);
+        let info = vector
+            .step_isolated_into(&[0], &[true], true, |_, _, _, _, _| {
+                Err(ObservationEncodeError::Capacity {
+                    field: "facts",
+                    capacity: 2,
+                    actual: 3,
+                }
+                .into())
+            })
+            .unwrap();
+        assert_eq!(
+            info[0]["game_error_frame"],
+            InfoValue::String(serde_json::to_string(&expected).unwrap())
+        );
+    }
+
+    #[test]
     fn isolated_encoding_recovers_only_opted_in_capacity_errors() {
         for recover in [false, true] {
             for kind in 0..3 {
@@ -2142,7 +2552,7 @@ mod tests {
                 assert!(
                     matches!(info[1].get("game_error_kind"), Some(InfoValue::String(kind)) if kind == "resource_limit")
                 );
-                assert!(info[1].contains_key("game_error_frame"));
+                assert_eq!(info[1]["game_error_frame"], frame_json(&control.envs[1]));
                 assert!(!info[0].contains_key("game_error"));
                 assert!(!info[2].contains_key("game_error"));
                 control.step(&[0; 3]).unwrap();
@@ -2162,8 +2572,26 @@ mod tests {
     fn isolated_encoding_recovers_capacity_error_on_terminal_step() {
         let mut vector = VectorEnv::new(1, 7, true, [PlayerPolicy::Agent; 2]);
         vector.reset_all(sample_player_configs()).unwrap();
-        let mut saw_terminal = false;
+        let mut oracle = Env::new(7, true, false);
+        oracle.reset(sample_player_configs()).unwrap();
+        // A loaded journal already includes the action forced during restore.
+        oracle.step(0).unwrap();
+        let root = std::sync::Arc::new(oracle.snapshot().unwrap());
+        let options = crate::agent::env::RestoreOptions {
+            forced_first_action: Some(0),
+            ..Default::default()
+        };
+        vector
+            .load_slots_into(
+                &[SlotLoad::Snapshot(0, root, options)],
+                |_, _| Ok(()),
+                |_, _, _| Ok(()),
+            )
+            .unwrap();
+        oracle.step(0).unwrap();
         for _ in 0..500 {
+            let expected = frame_json(&oracle);
+            let (_, _, terminal, _, _) = oracle.step(0).unwrap();
             let infos = vector
                 .step_isolated_into(
                     &[0],
@@ -2183,18 +2611,20 @@ mod tests {
                     },
                 )
                 .unwrap();
-            if matches!(
-                infos[0].get("game_error_class"),
-                Some(InfoValue::String(class)) if class == "ObservationCapacity"
-            ) {
-                saw_terminal = true;
-                assert_eq!(vector.slots[0], super::SlotState::Poisoned);
+            if terminal {
+                assert_eq!(
+                    infos[0]["game_error_class"],
+                    InfoValue::String("ObservationCapacity".into())
+                );
+                assert_eq!(infos[0]["game_error_frame"], expected);
+                assert_eq!(vector.slots[0], SlotState::Poisoned);
                 load_fresh(&mut vector, 0, None);
-                assert_ne!(vector.slots[0], super::SlotState::Poisoned);
-                break;
+                assert_ne!(vector.slots[0], SlotState::Poisoned);
+                return;
             }
+            assert!(!infos[0].contains_key("game_error"));
         }
-        assert!(saw_terminal, "expected to reach a terminal step");
+        panic!("expected to reach a terminal step");
     }
 
     #[test]
@@ -2223,6 +2653,7 @@ mod tests {
 
             let expected = "empty non-terminal action space: Modal";
             let mut strict = prepared_vector();
+            let pre_step_frame = frame_json(&strict.envs[0]);
             let error = strict
                 .step_into(&[0, 0], None, |_, _, _, _, _| {
                     panic!("strict step must return the first slot error")
@@ -2242,6 +2673,7 @@ mod tests {
                 })
                 .unwrap();
             assert_eq!(*writes.lock().unwrap(), [1]);
+            assert_eq!(outcomes[0]["game_error_frame"], pre_step_frame);
             assert_eq!(
                 outcomes[0]["game_error_class"],
                 InfoValue::String("AgentError".into())

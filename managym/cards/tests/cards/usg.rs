@@ -60,10 +60,8 @@ fn confiscate_competes_with_later_control_and_releases_its_permanent() {
     };
     use managym::{
         agent::{
-            observation::Observation,
-            observation_encoder::ObservationEncoderConfig,
-            observation_layout::permanent as columns,
-            observation_rows::InputRows,
+            observation::Observation, observation_encoder::ObservationEncoderConfig,
+            observation_layout::permanent as columns, observation_rows::InputRows,
         },
         state::{
             effect::{EffectDuration, Modification},
@@ -224,4 +222,35 @@ fn blanchwood_armor_counts_the_auras_controllers_forests() {
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
     s.force_permanent_on_battlefield(0, "Forest");
     assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+}
+
+#[test]
+fn cr_707_2_clone_copies_chimeric_staff_without_its_animation() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent_of,
+        play::{activate, cast_clone_as, choose_mode, offers_ability, settle, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Chimeric Staff", "Clone"]);
+    let staff = s.force_permanent_on_battlefield(0, "Chimeric Staff");
+    let animate = |s: &mut crate::support::game::Scenario, id, x| {
+        activate(s, id, 0);
+        choose_mode(s, x);
+        spend_colorless(s);
+        settle(s);
+    };
+    animate(&mut s, staff, 5);
+    let original = s.game().characteristics(staff);
+    assert_eq!(original.pt(), (5, 5));
+    assert!(original.subtypes.iter().any(|name| name == "Construct"));
+    let clone = cast_clone_as(&mut s, staff);
+    let copy = permanent_of(&s, clone).unwrap();
+    let view = s.game().characteristics(copy);
+    assert!(view.types.is_artifact());
+    assert!(!view.types.is_creature());
+    assert!(view.subtypes.is_empty());
+    assert!(offers_ability(&mut s, copy, 0));
+    animate(&mut s, copy, 3);
+    assert_eq!(s.game().characteristics(copy).pt(), (3, 3));
 }

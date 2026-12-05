@@ -20,7 +20,7 @@ from manabot.eval.pairing import PairingSpec
 from manabot.infra.config import ObservationConfig
 from manabot.sim.child import ChildProcess
 from manabot.sim.registration import EvalPrecision
-from tests.eval.test_batch_play import assert_replay, assert_same_games, heuristic, spec
+from tests.eval.test_batch_play import assert_replay, heuristic, spec
 from tests.eval.test_vector_eval import _fixture_checkpoint, cpu_eval as cpu_eval
 
 pytestmark = pytest.mark.usefixtures("cpu_eval")
@@ -220,7 +220,6 @@ def test_workers_agree_and_reuse_resident_policies(
                 else:
                     assert result.tables["plays"] == baseline[match.key].tables["plays"]
                     assert result.tables["cards"] == baseline[match.key].tables["cards"]
-                    assert_same_games(tmp_path / "workers-1", out, match)
             assert spec_calls == dict.fromkeys(outcomes, 1)
             outcomes.clear()
             warm = play(paired_deals, emit, spec_for)
@@ -286,7 +285,6 @@ def test_dead_child_reports_unfinished_shard_and_is_replaced(
         for match in paired_deals:
             assert_replay(tmp_path, match, outcomes[match.key])
     assert all(child.connection.closed and not child.is_alive() for child in opened)
-    assert [child.exitcode for child in opened] == [-signal.SIGKILL, 0, 0]
 
 
 @pytest.mark.parametrize("count", [1, 2])

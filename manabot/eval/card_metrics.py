@@ -11,9 +11,16 @@ card rows."""
 from __future__ import annotations
 
 from etude.eval.records import Rollup
+from etude.eval.result import Row
 
 from manabot.infra.identity import StrictModel
-from manabot.sim.card_evidence import GameEvidence, Seat
+from manabot.infra.source import source_commit, source_dirty
+from manabot.sim.card_evidence import (
+    CAPTURE_VERSION,
+    EvidenceRef,
+    GameEvidence,
+    Seat,
+)
 from managym.statistics import reduce_cards as count_cards
 
 METRIC_VERSION = "gih-copies-v1"
@@ -133,6 +140,30 @@ def normalize(rows: list[CardGame]) -> CardRows:
     return CardRows(
         plays=list(plays.values()), counts=counts, cards=list(cards.values())
     )
+
+
+def game_card_tables(
+    ref: EvidenceRef, game: GameEvidence, participants: tuple[str, str]
+) -> dict[str, list[Row]]:
+    """One game's normalized card rows, with evidence and provenance on `card_plays`."""
+    rows = normalize(reduce_cards(game, participants))
+    evidence = {
+        "evidence_sha256": ref.sha256,
+        "evidence_bytes": ref.bytes,
+        "trace_sha256": game.trace_sha256,
+        "replay_sha256": game.replay_sha256,
+        "capture_version": CAPTURE_VERSION,
+        "source_commit": source_commit(),
+        "source_dirty": source_dirty(),
+    }
+    return {
+        "card_plays": [
+            {**play, **evidence, "participant": participants[int(play["seat"] or 0)]}
+            for play in rows.plays
+        ],
+        "card_counts": list(rows.counts),
+        "cards": list(rows.cards),
+    }
 
 
 # ---- Rollups ------------------------------------------------------------------

@@ -12,9 +12,9 @@ import torch
 
 from experiments import eval_precision_profile as experiment
 from manabot.backends.torch.checkpoint import save_checkpoint
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.placement import load_torch_policy
+from manabot.backends.torch.policy import ActorCritic, GameObjectAttention
 from manabot.env.observation import ObservationSpace
-from manabot.eval.agent_loader import load_torch_policy
 from manabot.eval.pairing import PairingSpec
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import file_sha256
@@ -63,6 +63,26 @@ def test_cuda_trace_charges_nested_casts_to_attention_and_kernel_overlap_once() 
     )
     assert cuda == pytest.approx({"attention": 40e-6, "casts_and_copies": 10e-6})
     assert kernels == {"attention_kernel": 1}
+
+
+@pytest.mark.parametrize("qk_norm_scale", [None, 1.3])
+def test_each_object_attention_call_has_one_profile_scope(
+    qk_norm_scale: float | None,
+) -> None:
+    layer = GameObjectAttention(16, 4, qk_norm_scale=qk_norm_scale)
+    objects = torch.randn(1, 2, 16)
+    absent = torch.zeros(1, 2, dtype=torch.bool)
+    with (
+        experiment.profile_modules(layer),
+        torch.profiler.profile(
+            activities=[torch.profiler.ProfilerActivity.CPU]
+        ) as trace,
+    ):
+        layer(objects, ~absent, absent)
+    (attention,) = [
+        event for event in trace.events() if event.name == experiment.ATTENTION
+    ]
+    assert attention.cpu_children
 
 
 def test_capture_replays_arena_logits_and_builds_grid(

@@ -27,7 +27,11 @@ use super::ContentError;
 use crate::cards::content_pack::ContentPack;
 use crate::state::{
     ability::{Effect, TargetRequirement},
-    card::{CardDefId, ObjectDefinition, PrintedCharacteristics},
+    card::{
+        ActivatedAbilityDefinition, CardDefId, ObjectDefinition, PrintedCharacteristics,
+        QualityLeaf,
+    },
+    mana::SpendingContext,
 };
 
 /// What a token's value means. Numbering is part of the learning schema.
@@ -46,6 +50,13 @@ pub enum TokenKind {
     DefinitionRef = 7,
     Null = 8,
     ProgramKind = 9,
+}
+
+pub(crate) fn quality_token(leaf: &QualityLeaf) -> (TokenKind, &str) {
+    match leaf {
+        QualityLeaf::Variant(name) => (TokenKind::Variant, name),
+        QualityLeaf::Text(name) => (TokenKind::Text, name),
+    }
 }
 
 impl TokenKind {
@@ -136,6 +147,19 @@ pub fn definition_tokens(
         .collect())
 }
 
+/// The effective cost and instructions in catalog form. Layers stamp payment
+/// context and grant provenance onto a live ability; object references belong
+/// in the viewer's joins, outside its text.
+pub(crate) fn public_activation(
+    ability: &ActivatedAbilityDefinition,
+) -> ActivatedAbilityDefinition {
+    let mut public = ability.clone();
+    public.mana_cost.purpose = SpendingContext::Resolving;
+    public.granted_by = None;
+    public.acquired = None;
+    public
+}
+
 /// Serialize a resolved rules value with the same vocabulary as card programs.
 pub fn rules_tokens<T: Serialize>(
     value: &T,
@@ -146,8 +170,7 @@ pub fn rules_tokens<T: Serialize>(
     Ok(writer.into_rules_tokens())
 }
 
-/// Serialize a definition for the exhaustive witness that aggregates missing pairs.
-#[cfg(feature = "fixtures")]
+/// Serialize a definition for a caller that admits its own vocabulary.
 #[doc(hidden)]
 pub fn definition_tokens_unchecked(
     definition: &ObjectDefinition,
@@ -158,8 +181,7 @@ pub fn definition_tokens_unchecked(
     Ok(writer.tokens)
 }
 
-/// Serialize rules for the exhaustive witness that aggregates missing pairs.
-#[cfg(feature = "fixtures")]
+/// Serialize rules for a caller that admits its own vocabulary.
 #[doc(hidden)]
 pub fn rules_tokens_unchecked<T: Serialize>(
     value: &T,
@@ -286,7 +308,8 @@ enum StringField {
 
 /// Writes tokens in their final `(kind, value)` form; no second pass converts
 /// them, and names are hashed in place without temporary strings.
-pub(crate) struct TokenWriter<'p> {
+pub(crate) struct TokenWriter<'p, N = ()> {
+    names: N,
     pack: &'p ContentPack,
     tokens: Vec<(u16, i32)>,
     /// Positions of definition reference tokens and their target rows.
@@ -303,7 +326,40 @@ pub(crate) struct TokenWriter<'p> {
 
 impl<'p> TokenWriter<'p> {
     pub(crate) fn new(pack: &'p ContentPack) -> Self {
+        Self::with_names(pack, ())
+    }
+}
+
+pub(crate) trait TokenNames {
+    fn record(&mut self, kind: TokenKind, name: impl FnOnce() -> String);
+}
+
+impl TokenNames for () {
+    #[inline]
+    fn record(&mut self, _: TokenKind, _: impl FnOnce() -> String) {}
+}
+
+impl TokenNames for Vec<(TokenKind, String)> {
+    fn record(&mut self, kind: TokenKind, name: impl FnOnce() -> String) {
+        self.push((kind, name()));
+    }
+}
+
+/// Discover names through the same Serde path as runtime projection, before
+/// the vocabulary exists. The ordinary writer's name sink is a zero-sized no-op.
+pub(crate) fn rules_token_names<T: Serialize>(
+    value: &T,
+    pack: &ContentPack,
+) -> Result<Vec<(TokenKind, String)>, ContentError> {
+    let mut writer = TokenWriter::with_names(pack, Vec::new());
+    writer.append_rules(value)?;
+    Ok(writer.names)
+}
+
+impl<'p, N: TokenNames> TokenWriter<'p, N> {
+    fn with_names(pack: &'p ContentPack, names: N) -> Self {
         Self {
+            names,
             pack,
             tokens: Vec::new(),
             references: Vec::new(),
@@ -316,6 +372,11 @@ impl<'p> TokenWriter<'p> {
     /// Append to one retained-program stream without allocating a writer per field.
     pub(crate) fn append_rules<T: Serialize>(&mut self, value: &T) -> Result<(), ContentError> {
         value.serialize(self)
+    }
+
+    /// Append a complete rules value already encoded with this writer's pack.
+    pub(crate) fn append_rules_tokens(&mut self, tokens: &[(u16, i32)]) {
+        self.tokens.extend_from_slice(tokens);
     }
 
     fn field_value<T: ?Sized + Serialize>(
@@ -395,10 +456,13 @@ impl<'p> TokenWriter<'p> {
     }
 
     fn open(&mut self, name: &'static str) {
+        self.names.record(TokenKind::Structure, || name.to_owned());
         self.push(TokenKind::Structure, Self::path_value(name, None, false));
     }
 
     fn variant(&mut self, name: &'static str, variant: &'static str) {
+        self.names
+            .record(TokenKind::Variant, || format!("{name}::{variant}"));
         self.push(
             TokenKind::Variant,
             Self::path_value(name, Some(variant), false),
@@ -406,6 +470,10 @@ impl<'p> TokenWriter<'p> {
     }
 
     fn close(&mut self, name: &'static str, variant: Option<&'static str>) {
+        self.names.record(TokenKind::Structure, || match variant {
+            Some(variant) => format!("/{name}::{variant}"),
+            None => format!("/{name}"),
+        });
         self.push(TokenKind::Structure, Self::path_value(name, variant, true));
     }
 
@@ -429,16 +497,16 @@ fn unsupported<T>(what: &str) -> Result<T, ContentError> {
     )))
 }
 
-impl<'a, 'p> ser::Serializer for &'a mut TokenWriter<'p> {
+impl<'a, 'p, N: TokenNames> ser::Serializer for &'a mut TokenWriter<'p, N> {
     type Ok = ();
     type Error = ContentError;
-    type SerializeSeq = Compound<'a, 'p>;
-    type SerializeTuple = Compound<'a, 'p>;
-    type SerializeTupleStruct = Compound<'a, 'p>;
-    type SerializeTupleVariant = Compound<'a, 'p>;
-    type SerializeMap = Compound<'a, 'p>;
-    type SerializeStruct = Compound<'a, 'p>;
-    type SerializeStructVariant = Compound<'a, 'p>;
+    type SerializeSeq = Compound<'a, 'p, N>;
+    type SerializeTuple = Compound<'a, 'p, N>;
+    type SerializeTupleStruct = Compound<'a, 'p, N>;
+    type SerializeTupleVariant = Compound<'a, 'p, N>;
+    type SerializeMap = Compound<'a, 'p, N>;
+    type SerializeStruct = Compound<'a, 'p, N>;
+    type SerializeStructVariant = Compound<'a, 'p, N>;
 
     fn serialize_bool(self, value: bool) -> Result<(), ContentError> {
         self.push(TokenKind::Boolean, i32::from(value));
@@ -502,6 +570,7 @@ impl<'a, 'p> ser::Serializer for &'a mut TokenWriter<'p> {
             self.references.push((self.tokens.len(), row as i32));
             self.push(TokenKind::DefinitionRef, row as i32);
         } else {
+            self.names.record(TokenKind::Text, || value.to_owned());
             self.push(TokenKind::Text, name_value(value));
         }
         Ok(())
@@ -563,11 +632,11 @@ impl<'a, 'p> ser::Serializer for &'a mut TokenWriter<'p> {
         self.close(name, Some(variant));
         Ok(())
     }
-    fn serialize_seq(self, _: Option<usize>) -> Result<Compound<'a, 'p>, ContentError> {
+    fn serialize_seq(self, _: Option<usize>) -> Result<Compound<'a, 'p, N>, ContentError> {
         self.open("[");
         Ok(Compound::new(self, "[", None, false))
     }
-    fn serialize_tuple(self, _: usize) -> Result<Compound<'a, 'p>, ContentError> {
+    fn serialize_tuple(self, _: usize) -> Result<Compound<'a, 'p, N>, ContentError> {
         self.open("[");
         Ok(Compound::new(self, "[", None, false))
     }
@@ -575,7 +644,7 @@ impl<'a, 'p> ser::Serializer for &'a mut TokenWriter<'p> {
         self,
         name: &'static str,
         _: usize,
-    ) -> Result<Compound<'a, 'p>, ContentError> {
+    ) -> Result<Compound<'a, 'p, N>, ContentError> {
         self.open(name);
         Ok(Compound::new(self, name, None, false))
     }
@@ -585,19 +654,23 @@ impl<'a, 'p> ser::Serializer for &'a mut TokenWriter<'p> {
         _: u32,
         variant: &'static str,
         _: usize,
-    ) -> Result<Compound<'a, 'p>, ContentError> {
+    ) -> Result<Compound<'a, 'p, N>, ContentError> {
         self.variant(name, variant);
         Ok(Compound::new(self, name, Some(variant), false))
     }
-    fn serialize_map(self, _: Option<usize>) -> Result<Compound<'a, 'p>, ContentError> {
+    fn serialize_map(self, _: Option<usize>) -> Result<Compound<'a, 'p, N>, ContentError> {
         unsupported("maps")
     }
     fn serialize_struct(
         self,
         name: &'static str,
         _: usize,
-    ) -> Result<Compound<'a, 'p>, ContentError> {
-        self.open(name);
+    ) -> Result<Compound<'a, 'p, N>, ContentError> {
+        // A modal variant already delimits these fields. Keep the printed
+        // program identical when a spell or trigger still chooses one mode.
+        if name != "Modes" {
+            self.open(name);
+        }
         self.depth += 1;
         let top = self.depth == 1 && name == "CardDefinition";
         Ok(Compound::new(self, name, None, top))
@@ -608,24 +681,24 @@ impl<'a, 'p> ser::Serializer for &'a mut TokenWriter<'p> {
         _: u32,
         variant: &'static str,
         _: usize,
-    ) -> Result<Compound<'a, 'p>, ContentError> {
+    ) -> Result<Compound<'a, 'p, N>, ContentError> {
         self.variant(name, variant);
         self.depth += 1;
         Ok(Compound::new(self, name, Some(variant), false))
     }
 }
 
-pub(crate) struct Compound<'a, 'p> {
-    writer: &'a mut TokenWriter<'p>,
+pub(crate) struct Compound<'a, 'p, N> {
+    writer: &'a mut TokenWriter<'p, N>,
     name: &'static str,
     variant: Option<&'static str>,
     /// The definition's own struct: identity and program fields are skipped.
     definition: bool,
 }
 
-impl<'a, 'p> Compound<'a, 'p> {
+impl<'a, 'p, N: TokenNames> Compound<'a, 'p, N> {
     fn new(
-        writer: &'a mut TokenWriter<'p>,
+        writer: &'a mut TokenWriter<'p, N>,
         name: &'static str,
         variant: Option<&'static str>,
         definition: bool,
@@ -660,6 +733,9 @@ impl<'a, 'p> Compound<'a, 'p> {
         {
             return Ok(());
         }
+        self.writer
+            .names
+            .record(TokenKind::Field, || key.to_owned());
         self.writer.push(TokenKind::Field, name_value(key));
         let field = match (self.name, self.variant, key) {
             ("Effect", Some("ExileNamed"), "name") => StringField::ChosenCardName,
@@ -670,7 +746,9 @@ impl<'a, 'p> Compound<'a, 'p> {
 
     fn end_struct(self) -> Result<(), ContentError> {
         self.writer.depth -= 1;
-        self.writer.close(self.name, self.variant);
+        if self.name != "Modes" {
+            self.writer.close(self.name, self.variant);
+        }
         Ok(())
     }
 
@@ -680,7 +758,7 @@ impl<'a, 'p> Compound<'a, 'p> {
     }
 }
 
-impl ser::SerializeSeq for Compound<'_, '_> {
+impl<N: TokenNames> ser::SerializeSeq for Compound<'_, '_, N> {
     type Ok = ();
     type Error = ContentError;
     fn serialize_element<T: ?Sized + Serialize>(&mut self, value: &T) -> Result<(), ContentError> {
@@ -693,7 +771,7 @@ impl ser::SerializeSeq for Compound<'_, '_> {
     }
 }
 
-impl ser::SerializeTuple for Compound<'_, '_> {
+impl<N: TokenNames> ser::SerializeTuple for Compound<'_, '_, N> {
     type Ok = ();
     type Error = ContentError;
     fn serialize_element<T: ?Sized + Serialize>(&mut self, value: &T) -> Result<(), ContentError> {
@@ -704,7 +782,7 @@ impl ser::SerializeTuple for Compound<'_, '_> {
     }
 }
 
-impl ser::SerializeTupleStruct for Compound<'_, '_> {
+impl<N: TokenNames> ser::SerializeTupleStruct for Compound<'_, '_, N> {
     type Ok = ();
     type Error = ContentError;
     fn serialize_field<T: ?Sized + Serialize>(&mut self, value: &T) -> Result<(), ContentError> {
@@ -715,7 +793,7 @@ impl ser::SerializeTupleStruct for Compound<'_, '_> {
     }
 }
 
-impl ser::SerializeTupleVariant for Compound<'_, '_> {
+impl<N: TokenNames> ser::SerializeTupleVariant for Compound<'_, '_, N> {
     type Ok = ();
     type Error = ContentError;
     fn serialize_field<T: ?Sized + Serialize>(&mut self, value: &T) -> Result<(), ContentError> {
@@ -726,7 +804,7 @@ impl ser::SerializeTupleVariant for Compound<'_, '_> {
     }
 }
 
-impl ser::SerializeMap for Compound<'_, '_> {
+impl<N: TokenNames> ser::SerializeMap for Compound<'_, '_, N> {
     type Ok = ();
     type Error = ContentError;
     fn serialize_key<T: ?Sized + Serialize>(&mut self, _: &T) -> Result<(), ContentError> {
@@ -740,7 +818,7 @@ impl ser::SerializeMap for Compound<'_, '_> {
     }
 }
 
-impl ser::SerializeStruct for Compound<'_, '_> {
+impl<N: TokenNames> ser::SerializeStruct for Compound<'_, '_, N> {
     type Ok = ();
     type Error = ContentError;
     fn serialize_field<T: ?Sized + Serialize>(
@@ -755,7 +833,7 @@ impl ser::SerializeStruct for Compound<'_, '_> {
     }
 }
 
-impl ser::SerializeStructVariant for Compound<'_, '_> {
+impl<N: TokenNames> ser::SerializeStructVariant for Compound<'_, '_, N> {
     type Ok = ();
     type Error = ContentError;
     fn serialize_field<T: ?Sized + Serialize>(
@@ -774,6 +852,7 @@ impl ser::SerializeStructVariant for Compound<'_, '_> {
 mod tests {
     use super::*;
     use crate::cards::content_pack::default_content_pack;
+    use crate::state::ability::{Aggregate, EffectValue, HistoryTurn, PlayerSelector, TurnCount};
 
     #[cfg(debug_assertions)]
     #[test]
@@ -830,6 +909,39 @@ mod tests {
                 pack.token_id(key).unwrap().0 as i32
             )));
         }
+    }
+
+    #[test]
+    fn default_turn_history_keeps_two_field_program_tokens() {
+        #[derive(serde::Serialize)]
+        #[serde(rename = "EffectValue")]
+        enum TwoFieldEffectValue {
+            TurnHistory {
+                who: PlayerSelector,
+                count: TurnCount,
+            },
+        }
+
+        let short = TwoFieldEffectValue::TurnHistory {
+            who: PlayerSelector::You,
+            count: TurnCount::SpellsCast,
+        };
+        let current = EffectValue::TurnHistory {
+            who: PlayerSelector::You,
+            count: TurnCount::SpellsCast,
+            turn: HistoryTurn::ThisTurn,
+            aggregate: Aggregate::Sum,
+        };
+        let pack = default_content_pack();
+        assert_eq!(
+            rules_tokens(&current, pack).unwrap(),
+            rules_tokens(&short, pack).unwrap(),
+        );
+        let saved = serde_json::to_value(short).unwrap();
+        assert_eq!(
+            serde_json::from_value::<EffectValue>(saved).unwrap(),
+            current
+        );
     }
 
     #[test]

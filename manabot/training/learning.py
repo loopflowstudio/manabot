@@ -6,11 +6,11 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from manabot.infra.config import (
-    BF16_MIN_HIDDEN_DIM,
     ModelConfig,
     cuda_bf16_model_supported,
 )
 from manabot.infra.schema import Strict
+from manabot.policy.credit_clock import Clock
 
 BatchClosure = Literal["exact-quota", "complete-games"]
 
@@ -31,12 +31,10 @@ class Learning(Strict):
     """PPO settings. Schedules read `update / horizon`, clamped at 1.
 
     Live self-play requires the horizon, so extending a run's target leaves
-    earlier rates unchanged. Retained regime records omit it and keep their bytes.
+    earlier rates unchanged. Historical settings may omit the horizon.
     """
 
-    horizon: int | None = Field(
-        default=None, ge=1, strict=True, exclude_if=lambda value: value is None
-    )
+    horizon: int | None = Field(default=None, ge=1, strict=True)
     gradient: Literal["ppo"] = "ppo"
     gamma: float = Field(default=1, ge=0, le=1)
     policy_lambda: float = Field(default=0.95, ge=0, le=1)
@@ -44,9 +42,7 @@ class Learning(Strict):
     filter_kind: Literal["top_count", "quantile"] = "top_count"
     filter_scope: Literal["actor_critic", "actor"] = "actor_critic"
     retained_fraction: float = Field(default=0.5, gt=0, le=1)
-    root_actor_weight: float = Field(
-        default=1.0, ge=0, exclude_if=lambda value: value == 1.0
-    )
+    root_actor_weight: float = Field(default=1.0, ge=0)
     min_advantage: float = Field(default=0, ge=0)
     reference: Literal["uniform", "action_type_uniform"] = "uniform"
     learning_rate: Schedule = Schedule(initial=2.5e-4, decay=9)
@@ -58,6 +54,7 @@ class Learning(Strict):
     epochs: int = Field(default=4, ge=1)
     minibatches: int = Field(default=4, ge=1)
     ema: float | None = Field(default=None, ge=0, lt=1)
+    ema_warmup: bool = False
 
 
 class IterationSchedule(Strict):
@@ -112,12 +109,8 @@ class Kickstart(Strict):
     policy_weight: float = Field(default=0.0, ge=0)
     value_weight: float = Field(default=0.0, ge=0)
     schedule: Literal["linear", "cosine"] = "linear"
-    fade_updates: int | None = Field(
-        default=None, ge=1, strict=True, exclude_if=lambda value: value is None
-    )
-    fade_transitions: int | None = Field(
-        default=None, ge=1, strict=True, exclude_if=lambda value: value is None
-    )
+    fade_updates: int | None = Field(default=None, ge=1, strict=True)
+    fade_transitions: int | None = Field(default=None, ge=1, strict=True)
 
     @model_validator(mode="after")
     def valid_fade_horizon(self) -> "Kickstart":
@@ -164,47 +157,45 @@ class DampedPolicyLearning(Strict):
     gradient: Literal["damped_policy"]
     policy_lambda: float = Field(default=0.5, ge=0, le=1)
     value_lambda: float = Field(default=0.8, ge=0, le=1)
+    policy_lambda_clock: Clock = "decision"
+    value_lambda_clock: Clock = "decision"
+    selection_lambda: float | None = Field(default=None, ge=0, le=1)
+    selection_lambda_clock: Clock | None = None
+    advantage_scale: float = Field(default=1.0, gt=0, allow_inf_nan=False)
     filter_kind: Literal["quantile", "top_count"] = "quantile"
     filter_scope: Literal["actor_critic", "actor"] = "actor_critic"
+    filter_stratify: Literal["none", "action_type"] = "none"
     advantage_quantile: float = Field(default=0.75, ge=0, le=1)
-    root_actor_weight: float = Field(
-        default=1.0, ge=0, exclude_if=lambda value: value == 1.0
-    )
+    root_actor_weight: float = Field(default=1.0, ge=0)
     min_advantage: float = Field(default=0.01, ge=0)
     reference: Literal["uniform", "action_type_uniform"] = "action_type_uniform"
     clip: float = Field(default=0.2, gt=0, lt=1)
     collection_kl: float = Field(default=0.1, ge=0)
-    reference_forward_kl: float = Field(
-        default=0, ge=0, exclude_if=lambda value: value == 0
-    )
+    reference_forward_kl: float = Field(default=0, ge=0)
     # Optional penalty on the legal policy log-partition. WDL logits are excluded.
-    logit_z_loss: float = Field(
-        default=0, ge=0, allow_inf_nan=False, exclude_if=lambda value: value == 0
-    )
-    kickstart: Kickstart | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
+    logit_z_loss: float = Field(default=1e-4, ge=0, allow_inf_nan=False)
+    kickstart: Kickstart | None = None
     learning_rate_scale: float = Field(default=0.5, gt=0)
     learning_rate_power: float = Field(default=1.1, ge=0)
     learning_rate_min: float = Field(default=5e-6, gt=0)
     learning_rate_max: float = Field(default=1e-4, gt=0)
+    warmup_updates: int = Field(default=0, ge=0, strict=True)
     tau_scale: float = Field(default=0.05, ge=0)
     tau_power: float = Field(default=0.3, ge=0)
     max_grad_norm: float = Field(default=0.267, gt=0)
-    max_log_ratio: float | None = Field(
-        default=None, gt=0, exclude_if=lambda value: value is None
-    )
-    minibatch_rows: int | None = Field(
-        default=None, ge=1, strict=True, exclude_if=lambda value: value is None
-    )
-    epochs: int = Field(default=1, ge=1, exclude_if=lambda value: value == 1)
+    max_log_ratio: float | None = Field(default=None, gt=0)
+    minibatch_rows: int | None = Field(default=None, ge=1, strict=True)
+    epochs: int = Field(default=1, ge=1)
     ema: float | None = Field(default=0.999, ge=0, lt=1)
-    iteration_schedule: IterationSchedule | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    decision_schedule: LearnerDecisionSchedule | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
+    ema_warmup: bool = False
+    iteration_schedule: IterationSchedule | None = None
+    decision_schedule: LearnerDecisionSchedule | None = None
+
+    @model_validator(mode="after")
+    def valid_selection_trace(self) -> "DampedPolicyLearning":
+        if (self.selection_lambda is None) != (self.selection_lambda_clock is None):
+            raise ValueError("set selection_lambda and selection_lambda_clock together")
+        return self
 
     @model_validator(mode="after")
     def valid_learning_rate_bounds(self) -> "DampedPolicyLearning":
@@ -221,6 +212,7 @@ class DampedPolicyLearning(Strict):
 
         `iteration` is the one-based collection/update iteration. A decision
         schedule reads `learner_transitions`, the decisions learned before it.
+        Warmup scales the clamped rate using the absolute update number.
         """
         if iteration < 1:
             raise ValueError("Damped policy iteration must be positive")
@@ -237,10 +229,10 @@ class DampedPolicyLearning(Strict):
                 else iteration
             )
         rate = self.learning_rate_scale / position**self.learning_rate_power
-        return (
-            min(self.learning_rate_max, max(self.learning_rate_min, rate)),
-            self.tau_scale / position**self.tau_power,
-        )
+        rate = min(self.learning_rate_max, max(self.learning_rate_min, rate))
+        if iteration <= self.warmup_updates:
+            rate *= (iteration - 1) / self.warmup_updates
+        return rate, self.tau_scale / position**self.tau_power
 
 
 # float32 is exact single precision. tf32 lets CUDA matmul and cuDNN use TF32
@@ -248,31 +240,15 @@ class DampedPolicyLearning(Strict):
 # (manabot.backends.torch.learner).
 Precision = Literal["float32", "tf32", "bf16"]
 TrainingDevice = Literal["cpu", "mps", "cuda"]
-TrainingBackend = Literal["torch", "mlx"]
 
 
 def recommended_training_precision(
     device: TrainingDevice,
     model: ModelConfig,
-    *,
-    backend: TrainingBackend = "torch",
 ) -> Precision:
-    """Choose training precision from backend, device family, and model shape.
-
-    Never selects `"tf32"` (always explicit) and returns `"float32"` on CPU so
-    `SelfPlay.valid_settings` accepts it. Raises `ValueError` for invalid
-    backend/device pairs such as `backend="mlx", device="cuda"`.
-    """
-    if backend not in ("torch", "mlx"):
-        raise ValueError(f"unsupported training backend: {backend!r}")
+    """Use bf16 for compatible CUDA models and float32 on CPU and MPS."""
     if device not in ("cpu", "mps", "cuda"):
         raise ValueError(f"unsupported training device: {device!r}")
-    if backend == "mlx":
-        if device == "cuda":
-            raise ValueError("MLX training does not support CUDA")
-        if device == "mps" and model.hidden_dim >= BF16_MIN_HIDDEN_DIM:
-            return "bf16"
-        return "float32"
     if device == "cuda" and cuda_bf16_model_supported(model):
         return "bf16"
     return "float32"

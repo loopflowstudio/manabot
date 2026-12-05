@@ -34,7 +34,6 @@ def case(args: argparse.Namespace) -> None:
     import torch
 
     import manabot
-    import manabot.backends.torch as backend
     from manabot.backends.torch.collection import CollectionSession
     from manabot.backends.torch.learner import Learner
     from manabot.backends.torch.policy import ActorCritic
@@ -106,7 +105,7 @@ def case(args: argparse.Namespace) -> None:
             started = time.perf_counter()
             batch = collect(collector, model, 64)
             collected = time.perf_counter()
-            update_damped_iteration(backend, learner, batch, learning, iteration)
+            update_damped_iteration(learner, batch, learning, iteration)
             if args.device.startswith("cuda"):
                 torch.cuda.synchronize()
             finished = time.perf_counter()

@@ -4,9 +4,8 @@
 // FOR TEST AND MEASUREMENT HARNESSES ONLY — these methods mutate zones and
 // player state directly, bypassing the rules engine (no events, no triggers,
 // no costs). They mirror the Scenario helpers in managym/tests/rules/
-// helpers.rs so the Python competency harness (manabot/verify/competency.py)
-// can construct mid-game positions and score agents against known-correct
-// lines. Injection clears derived history: there is no authentic transition
+// helpers.rs so Python harnesses (manabot/env/target_practice.py) can
+// construct mid-game positions. Injection clears derived history: there is no authentic transition
 // into an injected position. Never call these from gameplay code paths.
 
 use std::{
@@ -91,6 +90,14 @@ impl Game {
         self.policy_history = Default::default();
         self.decision_memory = Default::default();
         self.state.players[player.0].life = life;
+    }
+
+    /// Make it day or night (CR 732.2); daybound and nightbound permanents
+    /// turn over as through the rules.
+    pub fn scenario_set_day_night(&mut self, to: crate::state::ability::DayNight) {
+        self.policy_history = Default::default();
+        self.decision_memory = Default::default();
+        self.set_day_night(to);
     }
 
     /// Direct placement bypasses the knowledge hooks of ordinary zone moves;
@@ -210,6 +217,8 @@ impl Game {
             })?;
         self.clear_staged_announced_actions();
         self.refresh_control();
+        self.sync_enduring_story();
+        self.refresh_visible_cards();
         self.publish_action_space(self.priority_action_space(player));
         Ok(())
     }

@@ -124,7 +124,10 @@ impl Game {
     /// permanent (`ANONYMOUS` gives `None`).
     pub(crate) fn observed_source_definition(&self, object: ObjectId) -> Option<CardDefId> {
         if self.state.live(object).is_some() {
-            return self.state[object].definition_id.catalog_id();
+            return match self.state.effects.copy_on(object) {
+                Some((values, _)) => values.definition_id,
+                None => self.state[object].definition_id.catalog_id(),
+            };
         }
         match self.object_lki(object) {
             Some(lki) => lki.definition_id.catalog_id(),
@@ -185,22 +188,15 @@ impl Game {
     pub(crate) fn snapshot_current_permanent(&self, object: ObjectId) -> Option<ObjectLki> {
         let permanent_id = self.lookup_current_permanent(object).ok()?;
         let permanent = self.state.permanents[permanent_id].as_ref()?;
-        let definition = &self.state[object];
-        let characteristics = self.characteristics(permanent_id);
+        let definition = self.copiable_object(object);
+        // LKI records whether activations exist. Their prices and mana outputs
+        // are only needed when using the abilities.
+        let characteristics = self.layer_view(permanent_id);
         Some(ObjectLki {
             copiable: None,
             transforms: permanent.transforms,
             inherited_from: self.inherited_definition_id(permanent_id),
-            granted_abilities: characteristics
-                .triggered_abilities
-                .iter()
-                .skip(if characteristics.abilities_lost {
-                    0
-                } else {
-                    definition.abilities.len()
-                })
-                .cloned()
-                .collect(),
+            granted_abilities: characteristics.granted_triggers(&definition).into(),
             keywords: characteristics.keywords,
             creature_types: characteristics.creature_types.clone(),
             permanent: permanent_id,
@@ -211,18 +207,20 @@ impl Game {
                 colors: characteristics.colors.clone(),
                 name: characteristics.name.clone(),
                 mana_value: self.object_mana_value(object),
+                has_no_abilities: !characteristics.has_abilities(None, &definition),
                 is_legendary: characteristics.is_legendary,
                 token: !definition.is_card(),
                 attacking: permanent.attacking,
                 in_combat: self.permanent_in_combat(permanent_id),
                 tapped: permanent.tapped,
+                entry_turn: permanent.entry_turn,
                 manifested: permanent.manifested,
                 face_down: definition.is_face_down(),
             }),
             attached_to: permanent.attached_to,
             meld_partner: None,
             abilities_lost: characteristics.abilities_lost,
-            dealt_damage_this_turn: permanent.dealt_damage_this_turn,
+            dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),
             power: characteristics.power,
             toughness: characteristics.toughness,
             counters: permanent.counters.clone(),

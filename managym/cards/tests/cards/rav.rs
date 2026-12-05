@@ -4,7 +4,7 @@ use crate::support::game::move_card;
 use crate::support::{
     game::{
         enters_battlefield_with_triggers, five_color_setup, five_color_unfunded_setup,
-        force_new_card_in_hand,
+        force_new_card_in_hand, Scenario,
     },
     inspect::{card_of, offer_labels, tapped, top_spell},
     play::{activate, cast_card, choose, choose_mode, pass_until, pay_rest, resolve_everything},
@@ -12,7 +12,7 @@ use crate::support::{
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     state::{
-        game_object::PlayerId,
+        game_object::{ObjectId, PlayerId},
         mana::Color,
         payment::{How, Toward},
         permanent::CounterKind,
@@ -36,7 +36,7 @@ fn doubling_season_doubles_entry_lore_and_tokens_but_not_precombat_lore() {
     );
     s.game_mut().scenario_refresh_priority().unwrap();
     resolve_everything(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Food").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 2);
     // Use a second Saga with enough chapters remaining after its doubled entry.
     // Removing Doubling Season while placing then returning it isolates the
     // actual next precombat turn action from entry replacement.
@@ -62,6 +62,187 @@ fn doubling_season_doubles_entry_lore_and_tokens_but_not_precombat_lore() {
         2
     );
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+}
+
+#[test]
+fn doubling_season_doubles_upkeep_counters_and_tokens_from_spending_them() {
+    use crate::support::{
+        game::combat_priority_setup,
+        inspect::counters_of,
+        play::{offers_ability, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            ability::{
+                Ability, Actor, Effect, ObjectSelector, PaymentCost, TriggerCondition, TurnStep,
+            },
+            card::ActivatedAbilityDefinition,
+        },
+    };
+
+    let mut s = combat_priority_setup(&["Doubling Season", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    let creature = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let object = card_of(&s, creature);
+    // Pallid Mycoderm's spore counters have no inherent rules meaning.
+    let kind = CounterKind::Incubation;
+    s.game_mut().state[object]
+        .abilities
+        .push(Ability::Triggered {
+            condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+            intervening_if: None,
+            effects: vec![Effect::put_counters(ObjectSelector::This, kind, 1)],
+        });
+    s.game_mut().state[object]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::remove_counters(kind, 3)],
+            effects: vec![Effect::create_tokens("token.saproling", 1)],
+            ..Default::default()
+        });
+
+    let next_main = |s: &mut Scenario| {
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+    };
+    next_main(&mut s);
+    assert_eq!(counters_of(&s, creature, kind), 2);
+    assert!(!offers_ability(&mut s, creature, 0));
+    next_main(&mut s);
+    assert_eq!(counters_of(&s, creature, kind), 4);
+    activate(&mut s, creature, 0);
+    assert_eq!(counters_of(&s, creature, kind), 1);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Saproling Token").len(),
+        2
+    );
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn doubling_season_preserves_all_ten_kicked_copy_enters_triggers() {
+    use crate::support::{
+        game::response_priority_setup,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = response_priority_setup(&[
+        "Doubling Season",
+        "Rite of Replication",
+        "Cloudblazer",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    let original = s.force_permanent_on_battlefield(1, "Cloudblazer");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Rite of Replication");
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert!(s.choose_target(Target::Permanent(original)));
+    settle(&mut s);
+
+    assert_eq!(s.battlefield_permanents_named(0, "Cloudblazer").len(), 10);
+    assert_eq!(s.battlefield_permanents_named(1, "Cloudblazer"), [original]);
+    s.assert_life(0, 40);
+    s.assert_life(1, 20);
+    s.assert_zone_size(0, ZoneType::Hand, hand + 20);
+}
+
+#[test]
+fn doubling_season_leaves_existing_loyalty_alone() {
+    use crate::support::{
+        game::response_priority_setup,
+        inspect::{counters_of, permanent_of},
+        play::{cast, settle},
+    };
+
+    let mut s = response_priority_setup(&["Doubling Season", "Chandra, Torch of Defiance"]);
+    let spell = cast(&mut s, "Chandra, Torch of Defiance");
+    settle(&mut s);
+    let walker = permanent_of(&s, spell).unwrap();
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 4);
+    cast(&mut s, "Doubling Season");
+    settle(&mut s);
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 4);
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn additive_counter_replacement_applies_to_entry_and_loyalty_costs() {
+    use crate::support::play::settle;
+
+    let (mut s, card) = cast_chandra_with_additive_counter_replacement(false);
+    settle(&mut s);
+    check_chandra_loyalty_cost(&mut s, card, 5, 2);
+}
+
+#[test]
+fn doubling_season_rechecks_loyalty_cost_after_an_additive_replacement() {
+    use crate::support::inspect::mode_labels;
+    use crate::support::play::{resolve_top, settle};
+
+    let (mut s, card) = cast_chandra_with_additive_counter_replacement(true);
+    resolve_top(&mut s);
+    let labels = mode_labels(&s);
+    assert_eq!(labels.len(), 2);
+    for (first, entry_loyalty) in [("Doubling Season", 9), ("Gray Ogre", 10)] {
+        let mut branch = s.clone();
+        let index = labels
+            .iter()
+            .position(|label| label.contains(first))
+            .unwrap();
+        branch.step_action(index);
+        settle(&mut branch);
+        check_chandra_loyalty_cost(&mut branch, card, entry_loyalty, 4);
+    }
+}
+
+fn cast_chandra_with_additive_counter_replacement(season: bool) -> (Scenario, ObjectId) {
+    use crate::support::{game::response_priority_setup, play::cast};
+    use managym::state::{card::ReplacementEffect, predicate::CardPredicate};
+
+    let mut s =
+        response_priority_setup(&["Doubling Season", "Gray Ogre", "Chandra, Torch of Defiance"]);
+    if season {
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+    }
+    let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, source);
+    // Pir's replacement applies to all placements, including activation costs.
+    s.game_mut().state[card]
+        .replacement_effects
+        .push(ReplacementEffect::ModifyCounters {
+            effects_only: false,
+            kind: None,
+            predicate: CardPredicate::default(),
+            multiplier: 1,
+            additional: 1,
+        });
+    let spell = cast(&mut s, "Chandra, Torch of Defiance");
+    (s, spell)
+}
+
+fn check_chandra_loyalty_cost(s: &mut Scenario, card: ObjectId, starting: i32, added: i32) {
+    use crate::support::{
+        inspect::{counters_of, permanent_of},
+        play::settle,
+    };
+
+    let walker = permanent_of(s, card).unwrap();
+    assert_eq!(counters_of(s, walker, CounterKind::Loyalty), starting);
+    activate(s, walker, 1);
+    assert_eq!(
+        counters_of(s, walker, CounterKind::Loyalty),
+        starting + added
+    );
+    settle(s);
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
 }
 
 #[test]
@@ -185,4 +366,140 @@ fn guardian_of_vitu_ghazi_convoker_chooses_which_owed_color_it_pays() {
             [card_of(&s, convoker)]
         );
     }
+}
+
+#[test]
+fn cr_613_6_svogthos_keeps_the_additive_modifier_over_live_base_power() {
+    use crate::support::{
+        game::{deck, move_card, until_end_of_turn, Scenario},
+        play::{activate, settle, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{effect::Modification, zone::ZoneType},
+    };
+
+    let mut s = Scenario::new(
+        deck(&[
+            ("Forest", 25),
+            ("Swamp", 25),
+            ("Gray Ogre", 11),
+            ("Svogthos, the Restless Tomb", 1),
+        ]),
+        deck(&[("Forest", 40)]),
+        613_064,
+    );
+    s.advance_to_active_step(0, StepKind::Main);
+    let tomb = s.force_permanent_on_battlefield(0, "Svogthos, the Restless Tomb");
+    let creatures: Vec<_> = s
+        .game()
+        .state
+        .latest_objects()
+        .filter_map(|(id, object)| (object.name == "Gray Ogre").then_some(id))
+        .collect();
+    for &card in &creatures[..10] {
+        move_card(&mut s, card, ZoneType::Graveyard);
+    }
+    let animate = |s: &mut Scenario| {
+        until_end_of_turn(s, tomb, Modification::BecomeCreature);
+        until_end_of_turn(
+            s,
+            tomb,
+            Modification::SetBasePt {
+                power: Some(3),
+                toughness: Some(3),
+            },
+        );
+    };
+    animate(&mut s);
+    until_end_of_turn(&mut s, tomb, Modification::pump(1, 1));
+    assert_eq!(s.game().characteristics(tomb).pt(), (4, 4));
+    s.set_player_mana_pool(0, "3BG");
+    activate(&mut s, tomb, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let land = s.game().characteristics(tomb);
+    assert!(land.types.is_land() && land.types.is_creature());
+    assert!(land.colors.contains(&Color::Black) && land.colors.contains(&Color::Green));
+    assert_eq!(land.pt(), (11, 11));
+    move_card(&mut s, creatures[10], ZoneType::Graveyard);
+    assert_eq!(s.game().characteristics(tomb).pt(), (12, 12));
+    move_card(&mut s, creatures[0], ZoneType::Hand);
+    assert_eq!(s.game().characteristics(tomb).pt(), (11, 11));
+    animate(&mut s);
+    assert_eq!(s.game().characteristics(tomb).pt(), (4, 4));
+}
+
+#[test]
+fn cr_702_51b_siege_wurm_convokes_after_heartless_summoning() {
+    let mut s = five_color_unfunded_setup(&[
+        "Heartless Summoning",
+        "Siege Wurm",
+        "Runeclaw Bear",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Heartless Summoning");
+    let convokers = ["Runeclaw Bear", "Runeclaw Bear", "Gray Ogre"]
+        .map(|name| s.force_permanent_on_battlefield(0, name));
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(0, "Mountain");
+    }
+    let wurm = force_new_card_in_hand(&mut s, 0, "Siege Wurm");
+    cast_card(&mut s, wurm);
+    for id in convokers {
+        choose(
+            &mut s,
+            |action| matches!(action, Action::WaterbendTap { permanent, .. } if *permanent == id),
+        );
+        // If a green creature could pay a generic pip, choose its green pip.
+        if offer_labels(&s)
+            .iter()
+            .any(|label| label.ends_with("pays {G} (convoke)"))
+        {
+            let index = offer_labels(&s)
+                .iter()
+                .position(|label| label.ends_with("pays {G} (convoke)"))
+                .unwrap();
+            s.step_action(index);
+        }
+    }
+    if s.game().state.stack_objects.is_empty() {
+        pay_rest(&mut s);
+    }
+    let spent = &top_spell(&s).spent;
+    assert_eq!(spent.total(), 2);
+    assert_eq!(
+        spent
+            .contributed(How::Tapped, Toward::Convoke)
+            .collect::<Vec<_>>(),
+        convokers.map(|id| card_of(&s, id))
+    );
+    resolve_everything(&mut s);
+    let wurm = s.battlefield_permanents_named(0, "Siege Wurm")[0];
+    assert_eq!(s.game().characteristics(wurm).pt(), (4, 4));
+}
+
+#[test]
+fn last_gasp_is_a_fra_reprint_and_reduces_both_power_and_toughness() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::pt_modifications,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+
+    assert!(managym_cards::cards_printed_in("fra")
+        .unwrap()
+        .contains("rav.last_gasp"));
+    let mut s = five_color_setup(&["Last Gasp", "Undulating Witness", "Gray Ogre"]);
+    let witness = s.force_permanent_on_battlefield(1, "Undulating Witness");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Last Gasp");
+    assert!(s.choose_target(Target::Permanent(witness)));
+    settle(&mut s);
+    assert_eq!(pt_modifications(&s, witness), (-3, -3));
+    cast(&mut s, "Last Gasp");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
 }

@@ -15,7 +15,7 @@ fn rhys_the_redeemed_makes_elf_warriors_and_copies_each_creature_token() {
     clear_summoning_sickness(&mut s, rhys);
     activate(&mut s, rhys, 0);
     settle(&mut s);
-    let elves = s.battlefield_permanents_named(0, "Elf Warrior");
+    let elves = s.battlefield_permanents_named(0, "Elf Warrior Token");
     assert_eq!(elves.len(), 1);
     let elf = s.game().state.permanents[elves[0]].as_ref().unwrap().object;
     let colors = s.game().characteristics(elves[0]).colors.len();
@@ -25,7 +25,10 @@ fn rhys_the_redeemed_makes_elf_warriors_and_copies_each_creature_token() {
     s.game_mut().state.permanents[rhys].as_mut().unwrap().tapped = false;
     activate(&mut s, rhys, 1);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Elf Warrior").len(), 2);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Elf Warrior Token").len(),
+        2
+    );
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
     assert_eq!(
         s.battlefield_permanents_named(0, "Rhys the Redeemed").len(),
@@ -117,4 +120,45 @@ fn wilt_leaf_enters_when_paying_an_opponents_ward_discard() {
     settle(&mut s);
     assert_eq!(zone_of(&s, liege), Some(ZoneType::Battlefield));
     assert_eq!(permanent(&s, dragon).damage, 3);
+}
+
+#[test]
+fn cr_707_10_dawnglow_infusion_copy_spent_no_mana() {
+    use crate::support::play::{cast, choose_mode, resolve_top, spend_named};
+    use managym::state::stack_object::StackObject;
+
+    let mut s = five_color_setup(&["Dawnglow Infusion", "Fork"]);
+    s.set_player_mana_pool(0, "GW");
+    cast(&mut s, "Dawnglow Infusion");
+    choose_mode(&mut s, 1);
+    choose_mode(&mut s, 0);
+    if matches!(
+        s.game()
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|pending| &pending.decision),
+        Some(managym::flow::decision::Decision::ManaSpend { .. })
+    ) {
+        spend_named(&mut s, |label| label.starts_with("Spend {G}"));
+    }
+    let original = s.game().state.stack_objects.last().unwrap().as_target();
+
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(original));
+    resolve_top(&mut s);
+    let [StackObject::Spell(infusion), StackObject::Spell(copy)] =
+        s.game().state.stack_objects.as_slice()
+    else {
+        panic!("expected Dawnglow Infusion and its copy");
+    };
+    assert_eq!(infusion.spent.total(), 2);
+    assert_eq!(copy.x, 1);
+    assert!(copy.spent.mana().is_empty());
+
+    resolve_top(&mut s);
+    s.assert_life(0, 20);
+    resolve_top(&mut s);
+    s.assert_life(0, 22);
 }

@@ -1,14 +1,11 @@
 //! Journey into Nyx.
+use managym_cards_shared::temple;
 use managym_state::{
-    ability::{
-        Ability, Actor, Effect, EffectValue, PlayerSelector, TargetSpec, TriggerCondition, TurnStep,
-    },
+    ability::{Ability, Actor, Effect, PlayerSelector, TargetSpec, TriggerCondition, TurnStep},
     card::{CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics},
     mana::ManaCost,
     predicate::CardPredicate,
 };
-
-use super::ths::temple;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
@@ -50,11 +47,9 @@ fn dictate_of_kruphix() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Draw, Actor::AnyPlayer),
                 intervening_if: None,
-                effects: vec![Effect::ForPlayer {
-                    player: PlayerSelector::TriggeringPlayer,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                effects: vec![Effect::DrawCards {
+                    who: PlayerSelector::TriggeringPlayer,
+                    count: 1.into(),
                 }],
             }],
             text_box: text_box.into(),
@@ -74,12 +69,7 @@ fn banishing_light() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{W}")),
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![Ability::enters(vec![Effect::exile_until_source_leaves(
-                TargetSpec::PermanentOpponentControls {
-                    predicate: CardPredicate {
-                        not_card_types: vec![CardType::Land],
-                        ..Default::default()
-                    },
-                },
+                TargetSpec::permanent_opponent_controls(CardPredicate::nonland()),
                 1,
             )])],
             text_box: text_box.into(),

@@ -261,6 +261,9 @@ columns! { player {
     73: DECKLISTS_OPEN => ("decklists_open", ValueLayout::FLAG),
     74: STEP_FIRST_STRIKE_COMBAT_DAMAGE => ("step_first_strike_combat_damage", ValueLayout::FLAG),
     75: HEXPROOF => ("hexproof", ValueLayout::FLAG),
+    76: IS_DAY => ("is_day", ValueLayout::FLAG),
+    77: IS_NIGHT => ("is_night", ValueLayout::FLAG),
+    78: ENDURING_STORY => ("enduring_story", ValueLayout::FLAG),
 } }
 
 // One turn-state row per seat, viewer first.
@@ -281,6 +284,21 @@ columns! { turn_state {
     13: NONLAND_PERMANENTS_LEFT => ("nonland_permanents_left", ValueLayout::COUNT),
     14: WARPED_THIS_TURN => ("warped_this_turn", ValueLayout::FLAG),
     15: LOYALTY_ABILITIES_ACTIVATED => ("loyalty_abilities_activated", ValueLayout::COUNT),
+    16: CARDS_DISCARDED => ("cards_discarded", ValueLayout::COUNT),
+    17: CARDS_FROM_LIBRARY_TO_GRAVEYARD => ("cards_from_library_to_graveyard", ValueLayout::COUNT),
+    18: SCRIED => ("scried", ValueLayout::FLAG),
+    19: SURVEILLED => ("surveilled", ValueLayout::FLAG),
+    20: NONCOMBAT_DAMAGE_TAKEN => ("noncombat_damage_taken", ValueLayout::COUNT),
+    21: NONCOMBAT_DAMAGE_TAKEN_LAST_TURN => ("noncombat_damage_taken_last_turn", ValueLayout::COUNT),
+    22: SEARCHED_LIBRARY => ("searched_library", ValueLayout::FLAG),
+    23: SPELLS_CAST_LAST_TURN => ("spells_cast_last_turn", ValueLayout::COUNT),
+    24: EXHAUST_ABILITIES_ACTIVATED => ("exhaust_abilities_activated", ValueLayout::COUNT),
+    25: WAS_ACTIVE_LAST_TURN => ("was_active_last_turn", ValueLayout::FLAG),
+    26: PROLIFERATED => ("proliferated", ValueLayout::FLAG),
+    27: PLUS_ONE_COUNTERS_PUT_ON_CREATURES => ("plus_one_counters_put_on_creatures", ValueLayout::COUNT),
+    28: COMBAT_DAMAGE_TAKEN => ("combat_damage_taken", ValueLayout::COUNT),
+    29: EQUIP_ABILITIES_ACTIVATED => ("equip_abilities_activated", ValueLayout::COUNT),
+    30: MAX_ATTACK_BATCH_POWER => ("max_attack_batch_power", ValueLayout::COUNT),
 } }
 
 columns! { card {
@@ -407,6 +425,11 @@ columns! { permanent {
     59: PRINTED_LOYALTY => ("printed_loyalty", ValueLayout::COUNT),
     60: LOYALTY_ACTIVATED_THIS_TURN => ("loyalty_activated_this_turn", ValueLayout::FLAG),
     61: ATTACKED_PERMANENT => ("attacked_permanent", ValueLayout::OBJECT_REFERENCE),
+    62: DEALT_COMBAT_DAMAGE => ("dealt_combat_damage", ValueLayout::FLAG),
+    63: DOUBLE_FACED_ORIENTATION => ("double_faced_orientation", ValueLayout::new(ValueKind::Category { size: 3 }, "Physical face up for a double-faced permanent", "0 neither, 1 front, 2 back")),
+    // An Aura enchanting a player (CR 303.4, 702.5d), relative to the viewer.
+    64: ATTACHED_TO_ME => ("attached_to_me", ValueLayout::FLAG),
+    65: ATTACHED_TO_OPPONENT => ("attached_to_opponent", ValueLayout::FLAG),
 } }
 
 // One row per spell or ability on the stack, top first (input v11). The
@@ -495,8 +518,8 @@ columns! { action {
     25: HAS_ROUTE_COST => ("has_route_cost", ValueLayout::FLAG),
     26: ROUTE_MANA_VALUE => ("route_mana_value", ValueLayout::COUNT_TENTHS),
     27: QUOTA_TYPE => ("quota_type", ValueLayout::new(ValueKind::Category {size:9}, "Permanent type spent by this play (CardType + 1)", "0 absent; 1..9")),
-    28: SPELL_PROFILE => ("spell_profile", ValueLayout::new(ValueKind::Category {size:4}, "Printed spell this offer casts (spell_profile_code): 1 Adventure, 2 Omen, 3 back face", "0 front face or no spell; 1..3")),
-    29: PLAY_ROUTE => ("play_route", ValueLayout::new(ValueKind::Category {size:10}, "Permission this play uses (play_route_code): 1 hand, 2 free from hand, 3 library top, 4 printed flashback, 5 granted flashback, 6 grant, 7 graveyard type, 8 exile counter, 9 printed graveyard", "0 ordinary hand play or not a play; 1..9")),
+    28: SPELL_PROFILE => ("spell_profile", ValueLayout::new(ValueKind::Category {size:5}, "Printed spell this offer casts (spell_profile_code): 1 Adventure, 2 Omen, 3 back face, 4 cleaved", "0 front face or no spell; 1..4")),
+    29: PLAY_ROUTE => ("play_route", ValueLayout::new(ValueKind::Category {size:13}, "Permission this play uses (play_route_code): 1 hand, 2 free from hand, 3 library top, 4 printed flashback, 5 granted flashback, 6 grant, 7 graveyard type, 8 exile counter, 9 printed graveyard, 10 disturb, 11 library top once, 12 exiled with source", "0 ordinary hand play or not a play; 1..12")),
     30: DIVISION => ("division", ValueLayout::COUNT),
 } }
 
@@ -505,6 +528,7 @@ columns! { name {
     1: DEFINITION => ("definition", ValueLayout::DEFINITION),
     2: GROUP_FIRST => ("group_first", ValueLayout::new(ValueKind::Reference, "Inclusive naming_catalog row + 1; 0 absent", "nonnegative integers; 0 absent")),
     3: GROUP_LAST => ("group_last", ValueLayout::new(ValueKind::Reference, "Inclusive naming_catalog row + 1; 0 absent", "nonnegative integers; 0 absent")),
+    4: ARTIFACT_ONLY => ("artifact_only", ValueLayout::FLAG),
 } }
 
 columns! { known_library {
@@ -667,7 +691,7 @@ columns! { fact {
     5: DETAIL_LOW => ("detail_low", ValueLayout::TOKEN_HALF),
     6: VALUE => ("value", ValueLayout::new(ValueKind::Tagged, "Kind-dependent payload; see row_kinds. Counts and effect power/toughness / 10; program kinds/ordinals and transforms unscaled", "signed; no fixed bound")),
     7: VALUE_2 => ("value_2", ValueLayout::new(ValueKind::Tagged, "Kind-dependent payload; see row_kinds. Counts and effect power/toughness / 10; program kinds/ordinals and transforms unscaled", "signed; no fixed bound")),
-    8: DURATION => ("duration", ValueLayout::new(ValueKind::Category { size: 4 }, "0 absent, 1 end of turn, 2 indefinite, 3 while source controlled, 4 until your next turn", "0..4")),
+    8: DURATION => ("duration", ValueLayout::new(ValueKind::Category { size: 7 }, "0 absent, 1 end of turn, 2 indefinite, 3 while source controlled, 4 until your next turn, 5 until source cast from exile, 6 controller's next untap step, 7 while source on the battlefield", "0..7")),
     9: TIMESTAMP => ("timestamp", ValueLayout::TIMESTAMP),
     10: SOURCE_DEFINITION => ("source_definition", ValueLayout::DEFINITION),
     11: VALID => ("valid", ValueLayout::FLAG),
@@ -682,7 +706,7 @@ columns! { effect {
     5: HAS_POWER => ("has_power", ValueLayout::FLAG),
     6: HAS_TOUGHNESS => ("has_toughness", ValueLayout::FLAG),
     7: HAS_AMOUNT => ("has_amount", ValueLayout::FLAG),
-    8: DURATION => ("duration", ValueLayout::new(ValueKind::Category { size: 4 }, "1 end of turn, 2 indefinite, 3 while source controlled, 4 until your next turn", "1..4; 0 padding")),
+    8: DURATION => ("duration", ValueLayout::new(ValueKind::Category { size: 7 }, "1 end of turn, 2 indefinite, 3 while source controlled, 4 until your next turn, 5 until source cast from exile, 6 controller's next untap step, 7 while source on the battlefield", "1..7; 0 padding")),
     9: TIMESTAMP => ("timestamp", ValueLayout::TIMESTAMP),
     10: CONTROLLER => ("controller", ValueLayout::OBJECT_REFERENCE),
     11: SOURCE_DEFINITION => ("source_definition", ValueLayout::DEFINITION),
@@ -732,7 +756,7 @@ columns! { relation {
     23: REFERENCE_DEFINITION => ("reference_definition", ValueLayout::DEFINITION),
     24: REFERENCE => ("reference", ValueLayout::OBJECT_REFERENCE),
     25: REFERENCE_PLAYER => ("reference_player", ValueLayout::new(ValueKind::Category { size: 2 }, "0 absent, 1 agent, 2 opponent", "0..2")),
-    26: HYBRID_FIRST => ("hybrid_first", ValueLayout::new(ValueKind::Category { size: 6 }, "Color index + 1; 0 absent", "0..6")),
+    26: HYBRID_FIRST => ("hybrid_first", ValueLayout::new(ValueKind::Category { size: 7 }, "Color index + 1; 7 means two generic", "0..7")),
     27: HYBRID_SECOND => ("hybrid_second", ValueLayout::new(ValueKind::Category { size: 6 }, "Color index + 1; 0 absent", "0..6")),
     28: DECISION => ("decision", ValueLayout::new(ValueKind::Category { size: MAX_DECISION_CODE as u16 }, "Frame decision code. Kind-9 rows: delayed frequency 1 once / 2 each match", "nonnegative integer codes")),
     29: ORDINAL => ("ordinal", ValueLayout::new(ValueKind::Selector, "Reference ordinal + 1; kind 10 is effect-execution reference slot", "nonnegative integers; 0 absent")),
@@ -755,7 +779,7 @@ columns! { relation {
     46: HEXPROOF => ("hexproof", ValueLayout::FLAG),
     47: INDESTRUCTIBLE => ("indestructible", ValueLayout::FLAG),
     48: THIS_TURN => ("this_turn", ValueLayout::FLAG),
-    49: SPELL_PROFILE => ("spell_profile", ValueLayout::new(ValueKind::Category {size:4}, "Printed spell an announcement frame casts (spell_profile_code): 1 Adventure, 2 Omen, 3 back face", "0 front face or no spell; 1..3")),
+    49: SPELL_PROFILE => ("spell_profile", ValueLayout::new(ValueKind::Category {size:5}, "Printed spell an announcement frame casts (spell_profile_code): 1 Adventure, 2 Omen, 3 back face, 4 cleaved", "0 front face or no spell; 1..4")),
     50: UNTIL_NEXT_TURN => ("until_next_turn", ValueLayout::FLAG),
     51: DIVISION => ("division", ValueLayout::COUNT),
 } }
@@ -887,6 +911,8 @@ fn fact_row_kind(kind: FactKind) -> (&'static str, &'static str) {
         FactKind::ChosenColor => ("chosen_color","id: chosen color token; value: 1"),
         FactKind::ChosenSubtype => ("chosen_subtype","id: chosen creature type token; value: 1"),
         FactKind::ChosenName => ("chosen_name","id: chosen card name; value: 1"),
+        FactKind::ChosenOpponent => ("chosen_opponent", "id: viewer-relative chosen opponent token; value: 1"),
+        FactKind::ChosenParity => ("chosen_parity", "id: Parity::Odd or Parity::Even token; value: 1"),
         FactKind::SetName => ("set_name", "id: set-name token; value: 1"),
         FactKind::Keyword => ("keyword", "id: keyword token; value: 1"),
         FactKind::SetCreatureType => ("set_creature_type", "id: creature-type token; value: 1"),
@@ -1175,9 +1201,10 @@ mod tests {
             }
             // Numeric ABI: changing a width is a layout change that checkpoints see.
             for (key, width, abi) in [
-                ("agent_player", player::WIDTH, 76),
+                ("agent_player", player::WIDTH, 79),
                 ("agent_cards", card::WIDTH, 58),
-                ("agent_permanents", permanent::WIDTH, 62),
+                ("agent_permanents", permanent::WIDTH, 66),
+                ("player_turn_state", turn_state::WIDTH, 31),
                 ("actions", action::WIDTH, 31),
                 (
                     "events",
@@ -1193,7 +1220,7 @@ mod tests {
                 ("effects", effect::WIDTH, 18),
                 ("effect_details", detail::WIDTH, 3),
                 ("effect_members", member::WIDTH, 2),
-                ("name_candidates", name::WIDTH, 4),
+                ("name_candidates", name::WIDTH, 5),
                 ("decklists", decklist::WIDTH, 5),
                 ("known_hand", known_hand::WIDTH, 2),
             ] {
@@ -1203,7 +1230,6 @@ mod tests {
             assert_eq!(layout["stack"].columns.len(), stack::WIDTH);
             assert_eq!(stack::WIDTH, 48);
             assert_eq!(stack::VALID - stack::FLYING, KEYWORD_COUNT);
-            assert_eq!(layout["player_turn_state"].columns.len(), turn_state::WIDTH);
             assert_eq!(relation::THIS_TURN - relation::FLYING, KEYWORD_COUNT);
             assert_eq!(layout["agent_permanents"].columns[24].name, "definition");
             assert_eq!(

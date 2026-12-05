@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use crate::{
-    card::{CardDefId, Keyword, Keywords},
+    card::{CardDefId, Keywords},
     game_object::{exact, ObjectId},
     mana::{Color, SpendEffect},
 };
@@ -46,6 +46,7 @@ pub enum How {
     Exiled,
     Discarded,
     Returned,
+    Beheld,
 }
 
 /// The part of the cost an object paid.
@@ -73,6 +74,8 @@ pub enum Toward {
     Forage,
     /// The creature tapped to station (CR 702.184a).
     Station,
+    /// A card reserved for a printed cost that exiles cards from a graveyard.
+    GraveyardExile,
 }
 
 /// An object that paid part of a cost instead of, or beside, mana. `object`
@@ -176,6 +179,20 @@ impl PaymentReceipt {
     /// The units spent, in spend order.
     pub fn mana(&self) -> &[SpentMana] {
         &self.paid().mana
+    }
+
+    /// CR 707.10: a spell copy carries the original's contributing objects
+    /// but was never cast with the original's mana.
+    pub fn without_mana(&self) -> Self {
+        if self.mana().is_empty() {
+            return self.clone();
+        }
+        let mut receipt = Self::default();
+        for paid in self.contributions() {
+            receipt.contribute(paid.object, paid.how, paid.toward);
+        }
+        receipt.pay_life(self.life());
+        receipt
     }
 
     /// Append the units one spending choice committed.
@@ -296,15 +313,13 @@ impl PaymentReceipt {
     /// Keywords the spell gained from the mana spent on it, which the
     /// permanent it becomes keeps until end of turn (`SpellGainsKeyword`).
     pub fn keywords_gained(&self) -> Keywords {
-        let gained: Vec<Keyword> = self
-            .mana()
-            .iter()
-            .filter_map(|unit| match unit.effect {
-                Some(SpendEffect::SpellGainsKeyword { keyword, .. }) => Some(keyword),
-                _ => None,
-            })
-            .collect();
-        Keywords::of(&gained)
+        let mut gained = Keywords::of(&[]);
+        for unit in self.mana() {
+            if let Some(SpendEffect::SpellGainsKeyword { keyword, .. }) = unit.effect {
+                gained.insert(keyword);
+            }
+        }
+        gained
     }
 
     /// The origin of each unit whose `CopySpell` rider applied: one copy

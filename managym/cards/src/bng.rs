@@ -1,14 +1,14 @@
 //! Born of the Gods.
+use managym_cards_shared::temple;
 use managym_state::{
     ability::{
         DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, ObjectSelector,
         PlayerSelector, TargetRequirement, TargetSpec,
     },
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
+    effect::Modification,
     mana::ManaCost,
 };
-
-use super::ths::temple;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
@@ -16,6 +16,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         temple_of_enlightenment(),
         temple_of_malice(),
         temple_of_plenty(),
+        arbiter_of_the_ideal(),
     ]
 }
 
@@ -28,21 +29,23 @@ fn searing_blood() -> CardDefinition {
             name: "Searing Blood".into(),
             mana_cost: Some(ManaCost::parse("{R}{R}")),
             types: CardTypes::new([CardType::Instant]),
-            targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             // The watcher is created before the damage, so a creature this
             // damage kills is still watched as it dies.
             spell_effects: vec![
                 Effect::CreateDelayedTrigger {
-                    remember: Some(ObjectSelector::Target(TargetSpec::Creature)),
+                    x: None,
+                    remember: Some(ObjectSelector::Target(TargetSpec::creature())),
                     event: DelayedEvent::Dies,
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::ThisTurn,
                     effects: vec![Effect::DealDamageToPlayer {
+                        by: None,
                         player: PlayerSelector::TriggeringPlayer,
                         amount: EffectValue::Fixed(3),
                     }],
                 },
-                Effect::deal_damage(2, ObjectSelector::Target(TargetSpec::Creature)),
+                Effect::deal_damage(2, ObjectSelector::Target(TargetSpec::creature())),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -76,4 +79,72 @@ fn temple_of_plenty() -> CardDefinition {
         "Temple of Plenty",
         ["G", "W"],
     )
+}
+
+fn arbiter_of_the_ideal() -> CardDefinition {
+    use managym_state::{
+        ability::{Ability, Condition, TriggerCondition, TriggerSubject},
+        card::{Keyword, Keywords},
+        permanent::CounterKind,
+        predicate::CardPredicate,
+        zone::ZoneType,
+    };
+
+    let text_box = "Flying\nInspired — Whenever this creature becomes untapped, reveal the top card of your library. If it's an artifact, creature, or land card, you may put it onto the battlefield with a manifestation counter on it. That permanent is an enchantment in addition to its other types.";
+    CardDefinition {
+        key: "bng.arbiter_of_the_ideal",
+        scryfall_id: "32e58ba3-4202-4f91-b27f-7528d27c1d5c",
+        printed: PrintedCharacteristics {
+            name: "Arbiter of the Ideal".into(),
+            mana_cost: Some(ManaCost::parse("{4}{U}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Sphinx".into()],
+            keywords: Keywords::of(&[Keyword::Flying]),
+            power: Some(4),
+            toughness: Some(5),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::BecomesUntapped {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: None,
+                effects: vec![
+                    Effect::RevealLibraryTop,
+                    Effect::If {
+                        condition: Condition::CardsThisWayMatch(CardPredicate {
+                            card_types_any: vec![
+                                CardType::Artifact,
+                                CardType::Creature,
+                                CardType::Land,
+                            ],
+                            ..Default::default()
+                        }),
+                        then: vec![Effect::choose_one(vec![
+                            vec![Effect::Move {
+                                what: ObjectSelector::LibraryTop(Box::new(1.into())),
+                                to: ZoneType::Battlefield,
+                                with_counter: Some(CounterKind::Manifestation.into()),
+                                entry_modifications: vec![Modification::AddTypes(vec![
+                                    CardType::Enchantment,
+                                ])],
+                                unrevealed: false,
+                                face_down: false,
+                                library_end: None,
+                                tapped: false,
+                                transformed: false,
+                                attacking: false,
+                                under: None,
+                                linked: None,
+                                attach_to: None,
+                            }],
+                            vec![],
+                        ])],
+                        otherwise: vec![],
+                    },
+                ],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

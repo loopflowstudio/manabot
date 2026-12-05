@@ -1,13 +1,15 @@
+use managym_cards_shared::temple;
+use managym_state::ability::{Aggregate, ObjectProperty};
 use managym_state::{
     ability::{
-        Ability, Condition, Effect, EffectValue, ObjectSelector, Per, TargetRequirement,
-        TargetSpec, TriggerCondition, TriggerSubject,
+        Ability, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, PrintedCharacteristics,
-        ReplacementEffect,
     },
-    mana::{Mana, ManaCost},
+    mana::ManaCost,
+    payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
 };
@@ -26,45 +28,6 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     ]
 }
 
-/// A Temple of the ten-card cycle: enters tapped, scries 1 on entering and
-/// taps for either of two colors. The other five are filed in `bng.rs` and
-/// `jou.rs`.
-pub(super) fn temple(
-    key: &'static str,
-    scryfall_id: &'static str,
-    name: &str,
-    colors: [&str; 2],
-) -> CardDefinition {
-    let text_box = format!(
-        "This land enters tapped.\nWhen this land enters, scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{{T}}: Add {{{}}} or {{{}}}.",
-        colors[0], colors[1]
-    );
-    CardDefinition {
-        key,
-        scryfall_id,
-        printed: PrintedCharacteristics {
-            name: name.into(),
-            types: CardTypes::new([CardType::Land]),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
-                effects: vec![Effect::Scry { count: 1 }],
-            }],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
-                ..Default::default()
-            }],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
-            text_box,
-            ..Default::default()
-        },
-        ..Default::default()
-    }
-}
-
 fn lightning_strike() -> CardDefinition {
     let text_box = "Lightning Strike deals 3 damage to any target.";
 
@@ -77,7 +40,7 @@ fn lightning_strike() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::deal_damage(
                 3,
-                ObjectSelector::Target(TargetSpec::AnyTarget),
+                ObjectSelector::Target(TargetSpec::any_target()),
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -97,10 +60,8 @@ fn ordeal_of_nylea() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{G}")),
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],
-            targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
-            spell_effects: vec![Effect::AttachSourceTo {
-                what: ObjectSelector::Target(TargetSpec::Creature),
-            }],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             abilities: vec![
                 Ability::Triggered {
                     intervening_if: None,
@@ -112,10 +73,13 @@ fn ordeal_of_nylea() -> CardDefinition {
                             1,
                         ),
                         Effect::If {
-                            condition: Condition::AttachedCountersAtLeast {
-                                kind: CounterKind::PlusOnePlusOne,
-                                count: 3,
-                            },
+                            condition: Condition::at_least(
+                                ObjectSelector::Attached.property(
+                                    ObjectProperty::Counters(CounterKind::PlusOnePlusOne),
+                                    Aggregate::Sum,
+                                ),
+                                3,
+                            ),
                             then: vec![Effect::sacrifice_this()],
                             otherwise: Vec::new(),
                         },
@@ -129,10 +93,7 @@ fn ordeal_of_nylea() -> CardDefinition {
                     effects: vec![Effect::search_library(
                         CardPredicate::basic_land(),
                         EffectValue::Fixed(2),
-                        vec![Effect::return_to_battlefield(
-                            ObjectSelector::Selected,
-                            true,
-                        )],
+                        vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                     )],
                 },
             ],
@@ -202,14 +163,11 @@ fn burnished_hart() -> CardDefinition {
             toughness: Some(2),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}"),
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::search_library(
                     CardPredicate::basic_land(),
                     EffectValue::Fixed(2),
-                    vec![Effect::return_to_battlefield(
-                        ObjectSelector::Selected,
-                        true,
-                    )],
+                    vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                 )],
                 ..Default::default()
             }],
@@ -230,9 +188,7 @@ fn heros_downfall() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}{B}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate::creature_or_planeswalker(),
-                },
+                TargetSpec::permanent(CardPredicate::creature_or_planeswalker()),
             ))],
             text_box: text_box.into(),
             ..Default::default()

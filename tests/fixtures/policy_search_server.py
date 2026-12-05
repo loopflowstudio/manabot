@@ -18,9 +18,10 @@ from managym.academy.watch import WatchRequest, create_watch, step_watch
 from managym.bots import passive_policy
 from managym.policy import PolicySpec
 from managym.search import SearchConfig
+from tests.academy.socket_messages import commit_action_index
 from tests.academy.test_policy_runtime import IndependentFactory
 from tests.academy.test_policy_search_play import SearchFactory
-from tests.academy.test_search_baseline import write_search_checkpoint
+from tests.fixtures.search_checkpoint import write_search_checkpoint
 from tests.semantic.test_policy_search import Clock
 
 
@@ -70,7 +71,7 @@ def _finished_play(key: str) -> str:
             assert game.env is not None and game.obs is not None
             if game.obs.game_over:
                 return game.match_id
-            game.hero_action(passive_policy(game.env, game.obs))
+            commit_action_index(game, passive_policy(game.env, game.obs))
         raise RuntimeError("Fixture game did not finish")
     finally:
         game.close("proof")

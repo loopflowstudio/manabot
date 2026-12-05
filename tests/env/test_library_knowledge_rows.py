@@ -156,7 +156,8 @@ def test_torch_distinguishes_known_hand_from_known_library_top() -> None:
     hand_input = device_input(policy, hand)
     library_input = device_input(policy, library)
     definitions = policy.name_candidates.public_definitions(
-        encoder.definitions(hand_input.programs)
+        encoder.definitions(hand_input.programs),
+        bucketed=hand_input.bucket_needs is not None,
     )
     _, hand_knowledge = encoder(hand_input, definitions)
     _, library_knowledge = encoder(library_input, definitions)

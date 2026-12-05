@@ -31,11 +31,10 @@ fn dark_depths() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}"),
-                effects: vec![Effect::RemoveCounters {
-                    from: ObjectSelector::This,
-                    up_to: 1,
-                    chosen: Some(CounterKind::Ice),
-                }],
+                effects: vec![Effect::remove_counter(
+                    ObjectSelector::This,
+                    CounterKind::Ice,
+                )],
                 ..Default::default()
             }],
             abilities: vec![Ability::Triggered {
@@ -63,14 +62,12 @@ fn flashfreeze() -> CardDefinition {
             name: "Flashfreeze".into(),
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::CounterSpell {
-                what: ObjectSelector::Target(TargetSpec::SpellMatching {
-                    predicate: CardPredicate {
-                        colors_any: vec![Color::Red, Color::Green],
-                        ..Default::default()
-                    },
-                }),
-                exile: false,
+            spell_effects: vec![Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::spell_matching(CardPredicate {
+                    colors_any: vec![Color::Red, Color::Green],
+                    ..Default::default()
+                })),
+                exile_if: None,
             }],
             text_box: "Counter target red or green spell.".into(),
             ..Default::default()
@@ -89,12 +86,10 @@ fn deathmark() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{B}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        colors_any: vec![Color::Green, Color::White],
-                        ..CardPredicate::creature()
-                    },
-                },
+                TargetSpec::permanent(CardPredicate {
+                    colors_any: vec![Color::Green, Color::White],
+                    ..CardPredicate::creature()
+                }),
             ))],
             text_box: text_box.into(),
             ..Default::default()

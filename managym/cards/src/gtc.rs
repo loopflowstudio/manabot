@@ -1,12 +1,12 @@
 //! Gatecrash.
-use super::rtr::guildgate;
+use managym_cards_shared::guildgate;
 use managym_state::ability::{
-    Ability, Actor, AttackSize, Effect, EffectValue, ObjectSelector, Per, PlayerSelector, Scope,
-    TargetSpec, TriggerCondition, TriggerSubject,
+    Ability, Actor, Aggregate, AttackSize, Effect, ObjectProperty, ObjectSelector, Per,
+    PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
-    CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords, LayerCount, LayerValue,
-    PrintedCharacteristics, ReplacementEffect, StaticAbility,
+    CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords, PrintedCharacteristics,
+    ReplacementEffect, StaticAbility,
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
@@ -114,10 +114,7 @@ fn aurelia_the_warleader() -> CardDefinition {
 
 fn consuming_aberration() -> CardDefinition {
     let text_box = "Consuming Aberration's power and toughness are each equal to the number of cards in your opponents' graveyards.\nWhenever you cast a spell, each opponent reveals cards from the top of their library until they reveal a land card, then puts those cards into their graveyard.";
-    let count = LayerValue::count(LayerCount::Graveyard {
-        who: Actor::Opponent,
-        predicate: CardPredicate::default(),
-    });
+    let count = ObjectSelector::graveyard(Actor::Opponent, CardPredicate::default()).count();
     CardDefinition {
         key: "gtc.consuming_aberration",
         scryfall_id: "6354de66-f7f8-4e33-98d0-52624d3d7828",
@@ -157,12 +154,10 @@ fn angelic_edict() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{4}{W}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::exile(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        card_types_any: vec![CardType::Creature, CardType::Enchantment],
-                        ..Default::default()
-                    },
-                },
+                TargetSpec::permanent(CardPredicate {
+                    card_types_any: vec![CardType::Creature, CardType::Enchantment],
+                    ..Default::default()
+                }),
             ))],
             text_box: "Exile target creature or enchantment.".into(),
             ..Default::default()
@@ -180,7 +175,7 @@ fn aetherize() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{3}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::return_to_hand(ObjectSelector::each(
-                Scope::Battlefield,
+                Scope::BATTLEFIELD,
                 CardPredicate {
                     attacking: true,
                     ..CardPredicate::creature()
@@ -202,22 +197,20 @@ fn boros_charm() -> CardDefinition {
             name: "Boros Charm".into(),
             mana_cost: Some(ManaCost::parse("{R}{W}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::deal_damage(
-                        4,
-                        ObjectSelector::Target(TargetSpec::PlayerOrPlaneswalker),
-                    )],
-                    vec![Effect::until_end_of_turn(
-                        ObjectSelector::each_you_control(CardPredicate::permanent()),
-                        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
-                    )],
-                    vec![Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::Creature),
-                        Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
-                    )],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::deal_damage(
+                    4,
+                    ObjectSelector::Target(TargetSpec::player_or_planeswalker()),
+                )],
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::permanent()),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+                )],
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::creature()),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
+                )],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -241,16 +234,16 @@ fn prime_speaker_zegana() -> CardDefinition {
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
                 on: EntryScope::This,
                 kind: CounterKind::PlusOnePlusOne,
-                count: EffectValue::GreatestPowerYouControl {
-                    predicate: CardPredicate::creature(),
-                },
+                count: ObjectSelector::each_you_control(CardPredicate::creature())
+                    .property(ObjectProperty::Power, Aggregate::Max)
+                    .non_negative(),
                 condition: None,
             }],
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
-                vec![Effect::DrawCards {
-                    count: EffectValue::SourcePower,
-                }],
+                vec![Effect::draw_cards(
+                    ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                )],
             )],
             text_box: text_box.into(),
             ..Default::default()

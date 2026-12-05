@@ -38,7 +38,7 @@ fn mana_activation_keeps_the_nonactive_players_priority() {
     s.game_mut().create_token("token.treasure", PlayerId(1));
     s.game_mut().scenario_refresh_priority().unwrap();
     s.pass_priority();
-    let source = s.battlefield_permanents_named(1, "Treasure")[0];
+    let source = s.battlefield_permanents_named(1, "Treasure Token")[0];
     activate_first(&mut s, source);
     choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
@@ -94,7 +94,7 @@ fn creature_token_ceases_to_exist_after_dying() {
     let mut s = Scenario::new(deck(&[("Plains", 40)]), deck(&[("Plains", 40)]), 37);
     s.game_mut().create_token("token.ally", PlayerId(0));
     resolve_until_priority(&mut s);
-    let token = s.battlefield_permanents_named(0, "Ally")[0];
+    let token = s.battlefield_permanents_named(0, "Ally Token")[0];
     let token_card = permanent(&s, token).object;
 
     s.game_mut().state.permanents[token]
@@ -103,7 +103,7 @@ fn creature_token_ceases_to_exist_after_dying() {
         .damage = 1;
     s.pass_priority();
 
-    assert!(s.battlefield_permanents_named(0, "Ally").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Ally Token").is_empty());
     assert_eq!(zone_of(&s, token_card), None);
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
 }
@@ -130,6 +130,7 @@ fn attack_trigger_creates_tapped_and_attacking_token() {
                 count: EffectValue::Fixed(1),
                 tapped_and_attacking: true,
                 tapped: false,
+                base_pt: None,
             }],
         },
     );
@@ -138,7 +139,7 @@ fn attack_trigger_creates_tapped_and_attacking_token() {
     s.declare_attack();
     resolve_until_priority(&mut s);
 
-    let tokens = s.battlefield_permanents_named(0, "Ally");
+    let tokens = s.battlefield_permanents_named(0, "Ally Token");
     assert_eq!(tokens.len(), 1, "attack trigger should create one token");
     assert!(permanent(&s, tokens[0]).tapped);
     assert!(permanent(&s, tokens[0]).attacking);
@@ -444,9 +445,7 @@ fn dies_trigger_fires_on_death() {
         ogre_card,
         Ability::Triggered {
             intervening_if: None,
-            condition: TriggerCondition::Dies {
-                subject: TriggerSubject::This,
-            },
+            condition: TriggerCondition::dies(TriggerSubject::This),
             effects: vec![Effect::gain_life(1)],
         },
     );
@@ -470,9 +469,7 @@ fn bounce_is_not_death() {
         ogre_card,
         Ability::Triggered {
             intervening_if: None,
-            condition: TriggerCondition::Dies {
-                subject: TriggerSubject::This,
-            },
+            condition: TriggerCondition::dies(TriggerSubject::This),
             effects: vec![Effect::gain_life(1)],
         },
     );
@@ -610,7 +607,7 @@ fn observation_encodes_counters_tokens_and_type_tags() {
     // A token with counters on the battlefield.
     s.game_mut().create_token("token.ally", PlayerId(0));
     resolve_until_priority(&mut s);
-    let token = s.battlefield_permanents_named(0, "Ally")[0];
+    let token = s.battlefield_permanents_named(0, "Ally Token")[0];
     set_counters(&mut s, token, CounterKind::PlusOnePlusOne, 3);
 
     // A Lesson in the graveyard (subtype injected — no Lesson spell is
@@ -633,7 +630,7 @@ fn observation_encodes_counters_tokens_and_type_tags() {
     let all_cards = obs.object_records();
     let token_card = all_cards
         .clone()
-        .find(|object| object.name == "Ally")
+        .find(|object| object.name == "Ally Token")
         .expect("token card should be observable");
     assert!(token_card.is_ally);
     assert!(!token_card.is_lesson);

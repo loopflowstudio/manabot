@@ -3,10 +3,15 @@ extends: builtin
 ---
 ## In this repository
 
+Trace the operations a downstream caller needs across the process boundary.
 Check hot paths for throughput, cache and memory ownership, thread safety,
-statistical validity and composability. When the execution model changes,
-revisit the wrappers, caps and batch layouts it justified. Trace a downstream
-caller across the process boundary to see which operations it still needs.
+statistical validity and composability. Revisit wrappers, caps and batch
+layouts when their execution model changes.
+
+Before adding history to a policy input, walk two successive decisions from
+the viewer's seat using only the observations the policy already receives.
+Which public choice, or detail of the board when it was made, disappears
+between them? Use that example to decide what extra history to capture.
 
 Model Comprehensive Rules state directly. Before splitting a format into types,
 apply its rules to the same deck with and without a known pool. Pass the pool
@@ -22,12 +27,33 @@ and have the heuristic supply its inputs from the viewer's observation.
 
 **Finish the rule on every surface it touches.** A finding that leaves the
 change's own rule unapplied on a surface callers still reach, or that a test
-works around (an oracle that stops early), is a slice of this Task, not a
-deferral or a follow-up Task.
+works around (an oracle that stops early), is a slice of this Task.
 
-**Skip a pass that adds no concept.** In a headless run, when the work since
-the last review only authored cards or moved callers onto already-reviewed
-types, records and APIs, report "nothing to change" in one line and leave
-`scratch/concept-review.html` alone. Review, and rewrite the page to match
-`HEAD`, when the work added or changed a rules type, an observation or token
-kind, a Command or a decision shape.
+**Close splits the branch extends.** Compare the branch to its base. Use
+`Fix here` when the diff duplicates a representation that current callers
+can share. For a card batch, name the card and reachable interaction that
+needs each proposed extension. Drop machinery whose only caller would be a
+hypothetical card. Give other deferred findings a concrete reason:
+
+- Another open Task is changing the same type. Name that Task.
+- The diff neither adds to nor edits the mechanism.
+- The fix needs a break beyond what a person approved (pilot, public API or
+  engine budget). Fold related token changes covered by an approved pilot
+  break into one recording. Compatible token renames need no break.
+
+**Verify each new or reshaped shared rules mechanism.** Compare how active
+and recently landed card-coverage and engine work represent the same mechanic.
+Identify what the implementations can share and which rules require a distinction.
+Read the mechanism's note in `## Shared mechanisms` or recover it from the
+introducing slice's commit. Check its reasoning against Phase, Forge and
+XMage using the [card-batch entry points](card-batch.md). Verify that the
+directed Rust test exercises the cited scenario. Fill any gaps in the
+realignment finding, including where an engine has no precedent.
+
+**Skip a pass that adds no concept.** Review and rewrite the page to match
+`HEAD` if work since the last review added a unification slice to the plan,
+grew a list, flag set or variant family by hand, or added or changed a rules
+type, an observation or token kind, a Command or a decision shape. Otherwise,
+in a headless run that only authored cards or moved callers onto reviewed types,
+records and APIs, report "nothing to change" in one line and leave the existing
+review page untouched.

@@ -37,7 +37,6 @@ impl FloatSlab {
         self.0.len() * FLOATS_PER_BLOCK
     }
 
-    #[cfg(feature = "python")]
     pub fn raw_parts(&mut self) -> (*mut f32, usize) {
         (self.0.as_mut_ptr().cast(), self.element_count())
     }
@@ -67,24 +66,15 @@ pub(crate) struct Array {
     pub shape: Vec<usize>,
 }
 
-pub(crate) struct CompactAttention {
-    pub batches: Vec<i64>,
-    pub slots: Vec<i64>,
-    pub key_mask: Vec<f32>,
-    pub width: usize,
-}
-
 #[derive(Default)]
 pub(crate) struct Prepared {
     pub arrays: Vec<Array>,
     pub floats: FloatSlab,
     pub indexes: Vec<i64>,
-    pub groups: Vec<i32>,
     pub masks: Vec<u8>,
     pub fact_lengths: Vec<usize>,
     pub effect_lengths: Vec<usize>,
     pub definitions: Option<Vec<i64>>,
-    pub compact_attention: Option<CompactAttention>,
     pub legal_support: bool,
 }
 
@@ -108,8 +98,7 @@ macro_rules! slab {
 
 impl Prepared {
     slab!(index, indexes, 1, i64);
-    slab!(group, groups, 2, i32);
-    slab!(mask, masks, 3, u8);
+    slab!(mask, masks, 2, u8);
 
     pub fn float(&mut self, name: impl Into<String>, shape: &[usize], fill: f32) -> usize {
         let start = self.floats.append(shape.iter().product(), fill);

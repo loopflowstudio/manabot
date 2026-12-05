@@ -1,4 +1,7 @@
 //! Return to Ravnica.
+use managym_cards_shared::guildgate;
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Effect, ObjectSelector, PlayerSelector, TargetSpec, TriggerCondition,
@@ -6,7 +9,7 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        ManaAbility, PrintedCharacteristics, ReplacementEffect,
+        ManaAbility, PrintedCharacteristics,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
@@ -58,38 +61,6 @@ fn desecration_demon() -> CardDefinition {
                 ],
             }],
             text_box: text_box.into(),
-            ..Default::default()
-        },
-        ..Default::default()
-    }
-}
-
-/// A Gate of the ten-card cycle: enters tapped and taps for either of its
-/// guild's two colors. The Gatecrash five are filed in `gtc.rs`.
-pub(super) fn guildgate(
-    key: &'static str,
-    scryfall_id: &'static str,
-    name: &str,
-    colors: [&str; 2],
-) -> CardDefinition {
-    let text_box = format!(
-        "This land enters tapped.\n{{T}}: Add {{{}}} or {{{}}}.",
-        colors[0], colors[1]
-    );
-    CardDefinition {
-        key,
-        scryfall_id,
-        printed: PrintedCharacteristics {
-            name: name.into(),
-            types: CardTypes::new([CardType::Land]),
-            subtypes: vec!["Gate".into()],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
-                ..Default::default()
-            }],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
-            text_box,
             ..Default::default()
         },
         ..Default::default()
@@ -179,6 +150,7 @@ fn guttersnipe() -> CardDefinition {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::instant_or_sorcery()),
                 intervening_if: None,
                 effects: vec![Effect::DealDamageToPlayer {
+                    by: None,
                     player: PlayerSelector::EachOpponent,
                     amount: 2.into(),
                 }],
@@ -201,10 +173,10 @@ fn rogues_passage() -> CardDefinition {
                 mana: Mana::parse("C"),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{4}"),
                 effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::CantBeBlocked,
                 )],
                 ..Default::default()

@@ -1,8 +1,9 @@
 # Development
 
 How to develop in this repository: commands, required checks, CI, releases,
-the clean-machine play proof, and where retained evidence lives. Conventions
-are in [AGENTS.md](../AGENTS.md); test-resource rules in [TESTING.md](../TESTING.md).
+the clean-machine play proof, and where retained evidence lives. Repo-wide
+conventions and links to subsystem guides live in [AGENTS.md](../AGENTS.md).
+Test-resource rules are in [TESTING.md](../TESTING.md).
 
 - [Environment and commands](#environment-and-commands)
 - [Validation by change area](#validation-by-change-area)
@@ -28,11 +29,8 @@ Keep shared Python source compatible with 3.12. Free-threaded builds and newer
 interpreters are outside the supported contract.
 
 Every Python command runs through uv (`uv run ...`). `uv sync` builds the local
-engine extension; CI and existing scripts
-also use `uv run --extra play maturin develop --manifest-path managym/Cargo.toml`
-(add `--features python`, and `--release` for timing-sensitive use). After
-changing Rust, rebuild as described in AGENTS.md and replace the `.so`
-atomically.
+engine extension. After changing Rust, rebuild the wheel from `managym/` and
+replace the `.so` atomically. [Extension rebuild instructions](../managym/AGENTS.md#rust-commands-and-bindings)
 
 - `./scripts/play` installs the locked play runtime and starts backend and
   frontend; it is the only clean-machine-certified play command.
@@ -67,21 +65,176 @@ Retained experiments keep their original source and lock, including the v7
 representation study's historical Git source pin. Never downgrade the current
 launcher to reproduce a historical experiment; use its isolated frozen source.
 
+### Rust worktrees and build cache
+
+When working across multiple Git worktrees on one machine, manabot uses
+Loopflow's shared build cache. Install or refresh the hook from any manabot
+checkout using a Loopflow revision that includes nested Cargo target discovery.
+Older revisions look for `target/` at the repository root. Manabot's Cargo
+workspace and target are under `managym/`.
+[LOO-1142](https://linear.app/loopflow/issue/LOO-1142/discover-nested-cargo-targets-when-seeding-fresh-worktrees)
+
+```bash
+uv run --no-project --with tomlkit python /path/to/loopflow/scripts/build_cache.py install
+```
+
+`install` configures the pinned `sccache` wrapper in `~/.cargo/config.toml`,
+records this repository's worktrees in `~/.cache/loopflow/sccache.json`, and
+installs the shared Git `post-checkout` hook. Create a worktree and check its
+cache status from inside the new checkout:
+
+```bash
+git worktree add --detach ../manabot.try-seed HEAD
+cd ../manabot.try-seed
+uv run --no-project python "$(git rev-parse --git-path hooks/loopflow-build-cache.py)" status
+```
+
+```text
+wrapper  ~/.local/share/loopflow/sccache/<rev>/bin/sccache (pinned)
+daemon   pid 7397, ~/.local/share/loopflow/sccache/<rev>/bin/sccache, up 18:09; configured idle timeout sccache default (600s) (next start)
+roots    87 of 87 loaded; this checkout loaded
+seed     managym/target from ../manabot at cbcfcdc923
+Rust     55 hits, 107 misses
+cache    10.0 GiB of 10.0 GiB
+```
+
+The hook registers the checkout root for `sccache`. If registration stopped
+the shared daemon, the next build starts its successor with the root loaded.
+Separately, the hook finds `managym/Cargo.lock` and attempts to copy-on-write
+clone an idle sibling's `managym/target/debug/{.fingerprint,build,deps}`.
+Each checkout builds its own executables and owns its incremental state.
+
+The `seed` line reports the clone receipt in `managym/target/.loopflow-seed`.
+Cargo decides which units it can reuse. Checkout gives every source file a new
+modification time, so the first build in a fresh checkout recompiles every
+workspace crate even after a one-card edit; the seed supplies the third-party
+units. Later edits in that checkout rebuild only what depends on them. Run a
+directed test with verbose output and look for `Fresh` units:
+
+```bash
+cd managym
+CARGO_BUILD_JOBS=2 cargo test --locked -v -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
+```
+
+On a fresh checkout, an absent seed receipt or a seed reported for root
+`target/` means Cargo starts with a cold `managym/target`. A registered
+checkout can still get `sccache` hits on that build. Cloning requires APFS
+(macOS) or a reflink-capable Linux filesystem and an idle, built sibling.
+For an existing worktree created before the hook was installed, or after
+clearing `managym/target`, run the hook directly from the checkout root:
+
+```bash
+HOOK="$(git rev-parse --git-path hooks/loopflow-build-cache.py)"
+uv run --no-project python "$HOOK" seed           # no-op if managym/target already exists
+uv run --no-project python "$HOOK" register       # refreshes ~/.cache/loopflow/sccache.json
+uv run --no-project python "$HOOK" status --json  # machine-readable status and seed target
+```
+
+[Paired worktree measurements](benchmarks/worktree-seeding.md)
+
 ## Validation by change area
+
+### Verify a diff locally
+
+From the repository root, preview or run the focused checks for the current
+diff. Install `cargo-nextest`, then prepare the checkout once. The verifier
+builds the dev extension when needed, so this sync skips the release build.
+
+```bash
+uv sync --locked --python 3.13 --extra dev --extra artifacts --extra play --no-install-package managym
+uv run --no-sync python scripts/verify_plan.py plan
+uv run --no-sync python scripts/verify_plan.py run
+```
+
+The default base is the merge base of `HEAD` and `origin/main`. To verify one
+implementation pass, use `uv run --no-sync python scripts/verify_plan.py run
+--base <pass-start-commit>`, with the commit from before the pass began. Use
+`--base HEAD` while the whole pass is uncommitted. Both forms include staged,
+unstaged and non-ignored untracked files.
+
+The preview lists runnable commands, required test names and the CI jobs selected
+for each changed path (`gate_jobs`). Use it to see the exact scope of a mixed
+diff. The common Rust routes appear below.
+
+| Change | Focused checks |
+| --- | --- |
+| Card source or behavior test | Its module in the owning Cargo test binary |
+| Card test root, set registration or bucket manifest | The owning binary |
+| Printing data (`reprints.tsv`, `boosters.tsv`) | Catalog tests |
+| Rules, game state, shared card or token code, test support | All card targets, plus representative Rust or Python checks where CI selects them |
+| Observation rows, encoding, history, effects or vocabulary | Native observation and card observability tests, named-layout and capacity checks. Effect projection and vocabulary also select Python effect-token and admission tests. |
+| Vector or snapshot handling | Vector slot-load or replay-divergence tests and the corresponding Python checks |
+| A Cargo-tested example | The example with its required features. Curated inputs select `bench_search` and `bench_layers`. Engine `benchmark_*.rs` modules select every tested example requiring `benchmark`. |
+| Clone allocation test or its shared engine inputs | The named allocation test, alongside ordinary checks for shared inputs |
+| Shared Cargo or nextest configuration | All card targets, the allocation test and all Cargo-tested examples |
+
+Paths without a focused route follow the CI selector. Rust Tests adds
+representative rules, conformance and vector checks. Python Unit Tests or
+Integration adds four representative Python files. If the diff selects only
+CI jobs, the runner prints them and leaves the receipt absent.
+
+**Rust checks** run serially from `managym/` with two Cargo build jobs and two
+nextest test threads. Card targets share one invocation. The verifier and CI
+use the checked-in `ci` timeouts and pass `--ignore-default-filter` so every
+explicit selection runs. Each invocation gets a fresh nextest store and reads
+the JUnit path from `[profile.ci.junit]`. Every selected card module needs a
+pass in its owning binary. Observability also requires the exact exhaustive
+effect test. See [card test roots](../managym/cards/tests/cards/README.md#test-roots).
+
+CI checks ordinary examples and card tests in the same suite report. A second
+run covers the allocation test and feature-gated examples. Each selected
+example must report a pass. The footprint example and allocation binary must
+pass their named tests. Cargo metadata identifies tested examples and their
+features for both CI and local checks.
+
+**Python checks** follow Rust checks. The context, CI selection, release and
+verifier tests can run without building the engine. When other Python tests
+are selected, Maturin builds a dev wheel from `managym/` with the root uv
+project so Cargo sees the workspace configuration and embedded data. The runner
+atomically installs the extension before starting pytest from the repository root.
+
+**The receipt** at `.cache/verify-plan.json` records the resolved base and head,
+Git-visible checkout digest, plan, executed commands, result and elapsed time.
+Each selected Python file gets `passed`, `skipped` or `no-tests`. One passing
+test makes a file count as passed. Failed or interrupted checks, an empty plan
+or a Git-visible edit during the run leave no passing receipt.
+
+For debugging, run a command from the preview in its listed directory. After
+the fix, rerun the original `run --base` scope. Each retry executes the checks
+and reuses warm build artifacts because the Git digest covers only source.
+[Warm verifier timings](benchmarks/engine-rebuild.md#warm-card-verification-with-junit-proof)
+
+### Targeted checks
 
 Polish and validate only the current branch scope. **NEVER intentionally induce
 load for testing**; follow [TESTING.md](../TESTING.md) for resources and
 subprocesses, including benchmarks, debugging and demos.
 
-**Rust managym workspace** (`managym/Cargo.toml`, `managym/src/**`,
-`managym/state/**`, `managym/cards/**`):
+**Rust managym workspace** (`managym/Cargo.toml`,
+`managym/src/**`, `managym/state/**`, `managym/cards/**`, `managym/tests/**`):
 
 ```bash
 cd managym
-cargo fmt --check
+cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
 cargo nextest run   # or cargo test
 ```
+
+For a card edit, run these from `managym/`.
+
+```bash
+cargo check -p managym-cards
+CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test h_l lea::ancestral_recall_draws_three -- --exact
+```
+
+Pass every affected `--test <root>` in one invocation. Add directed rules,
+conformance or scenario tests when `state/` or `src/` changes. CI runs the
+full debug suite. The `dev` and `test` profiles use `incremental = false` so
+ordinary builds reuse `sccache` entries across worktrees. The
+`managym-cards` catalog crate enables incremental compilation for tests.
+[Card test workflow and test roots](../managym/cards/tests/cards/README.md) ·
+[Card rebuild measurements](benchmarks/card-rebuild.md) ·
+[Test-profile and Python binding rebuild measurements](benchmarks/engine-rebuild.md)
 
 The dev profile builds at opt-level 1, keeping debug assertions and overflow
 checks while running the suite about 3x faster; release-only passes are not
@@ -115,7 +268,7 @@ including semantic-kernel conformance, and focused browser interactions. Also:
   (its Learn fixture pins manifest and state digests) and
   `uv run --extra dev pytest tests/model/ -q` (checkpoint loading, the
   [pinned pilots](#pinned-pilots) and refusals by column, key and input
-  version). AGENTS.md lists the arena-admission and monitoring suite for world
+  version). [manabot/AGENTS.md](../manabot/AGENTS.md) lists the arena-admission and monitoring suite for world
   or observation-shape changes.
 - Trigger-order browser cases need the test-only ASGI root in
   `academy/ui/playwright.release.config.ts`. After building the frontend, run
@@ -123,9 +276,9 @@ including semantic-kernel conformance, and focused browser interactions. Also:
   with isolated `ACADEMY_RELEASE_API_PORT` and `ACADEMY_RELEASE_FRONTEND_PORT`.
 
 **Training resume and game errors.**
-`uv run --extra dev --extra artifacts pytest tests/training/test_self_play_loop.py tests/training/test_recipe_etude.py tests/training/test_game_errors.py tests/training/test_training_game_journals.py -q`.
-Run `uv run --extra dev --extra mlx pytest tests/training/test_cross_backend_continuation.py -q`
-for portable state, sampling-domain changes and historical Torch saves.
+`uv run --extra dev --extra artifacts pytest tests/training/test_self_play_loop.py tests/training/test_training_run_record.py tests/training/test_recipe_etude.py tests/training/test_game_errors.py tests/training/test_training_game_journals.py -q`.
+Run `uv run --extra dev pytest tests/training/test_torch_continuation.py -q`
+for portable state, sampling-domain changes, retired MLX save refusal, and historical Torch saves.
 On Apple Silicon, run the Metal subprocess cases serially. Resume restores
 learner state and native streams at the saved update boundary.
 Changes to observation encoding or action selection also require
@@ -172,11 +325,7 @@ Inspect collector fixtures before selecting laptop-safe model tests:
 `open_collector` defaults to `batch_closure="complete-games"`, so even
 `collect(collector, model, 1)` can play a complete game.
 
-**Tracking and offline reports.** Checkpoint imports or managed evaluation
-adapters:
-`uv run pytest tests/eval/test_local_evaluation.py::test_cli_completes_without_training_cloud_or_callback -q`
-(a fresh process rejecting managed evaluation imports; adapter-only tests cannot
-establish that boundary). Tracking or report discovery:
+**Tracking and offline reports.** Tracking or report discovery:
 `uv run pytest tests/training/test_time_cohort.py tests/training/test_recipe_etude.py -q`;
 the recipe proof checks local tracking, stop/resume, immutable checkpoints and
 belief output provenance.
@@ -208,9 +357,7 @@ These cover checkpoint admission consumers outside Academy's test directory and
 browser fixture imports, which Svelte checks and Vitest do not collect. Run the
 affected browser specs against the built frontend after collection succeeds.
 Package initializer changes also require
-`uv run --extra dev --extra artifacts --extra evaluation pytest tests/test_package_boundaries.py tests/eval/test_inference_receipts.py -q`;
-offline receipt reports must work without probing the native engine, even to
-diagnose an installation problem.
+`uv run --extra dev --extra artifacts --extra evaluation pytest tests/test_package_boundaries.py -q`.
 Training CLI changes need the installed-wheel smoke from
 [Build and verify](#build-and-verify); a source-tree smoke cannot verify the
 installed entry point.
@@ -233,21 +380,31 @@ For non-breaking additions on the current `0.Y.x` line, update
 `tests/public_api.json` with `uv run python scripts/public_api.py record`. See
 [Patch-clean main](#patch-clean-main) for breaking changes and minor rollovers.
 
-**Policy backends.** Shared damped-update or backend changes need
-`uv run --extra dev pytest tests/training/test_update_backend_protocols.py tests/training/test_update_backends.py tests/model/test_torch_backend_protocol.py tests/model/test_torch_container_load.py tests/model/test_prepare_rows.py tests/model/test_mlx_backend.py tests/test_package_boundaries.py -q`.
-The installed-backend tests run the real update, force gradient clipping,
-compare every post-Adam weight and reject malformed raw rollout rows. MLX
-cases skip where it is unavailable; run them on Apple Silicon with the `mlx`
-extra before claiming MLX parity. For a changed forward or parameter mapping,
-also run the [captured parity check](../manabot/backends/README.md#parity-check)
-against a capture whose world binding still matches; it gates the optimizer
-step as well as forward, loss and gradients.
+**Policy backends.** Update, policy-input, or backend changes need
+`uv run --extra dev --extra evaluation python -m pytest tests/model/test_torch_backend_protocol.py tests/model/test_torch_container_load.py tests/model/test_prepare_rows.py tests/model/test_mlx_backend.py tests/eval/test_etude_agents.py tests/test_package_boundaries.py -q`.
+MLX cases skip where `mlx` is unavailable; run them on Apple Silicon with
+`--extra mlx` to verify MLX Metal forward parity (`float32` and `bfloat16`),
+`ModelConfig` field classification, and unsupported-checkpoint fallback to MPS.
 
 **Loopflow workflows.** With `lf` installed, run
 `uv run python scripts/check_loopflow_workflows.py` for graph/skill changes.
 It uses real compilation/discovery and checks iteration, delivery and experiment
 review boundaries without launching agents, games or training. The
 [work boundaries](workflows.md) document defaults and migration limits.
+
+**Context guides, research and experiment ledger.** Put each rule in the
+deepest guide covering its code. List each scoped guide in the root routing
+table and give every guide a sibling `CLAUDE.md -> AGENTS.md` symlink. Keep
+root within 18,000 bytes and each scoped guide within 23,000 bytes. Split a
+guide by directory as it approaches its limit.
+
+For guide, symlink, ledger and research edits, the diff verifier selects the
+test below. It checks guide sizes, routes, symlinks, linked headings, ledger
+fields and report paths. Release archives exclude the guides, symlinks and ledger.
+
+```bash
+uv run --no-sync python -m pytest tests/infra/test_context_docs.py -q
+```
 
 **New Python test modules.** Basenames must be unique across unpackaged test
 directories. Collect new modules with the existing tests of their CI invocation
@@ -264,8 +421,37 @@ built SPA/ASGI instance
 including empty results, visible request errors and retry, replay and resume.
 Replay-projection changes add the relevant history and replay cases; match
 terminal traces by the live game's id (replays omit the deal seed). Treat failures in frozen
-advice evidence as gate blockers; never regenerate fixtures or relax historical
+conformance receipts as gate blockers; never regenerate frozen receipts or relax historical
 checkpoint validation to pass.
+
+**Academy drift gates.** `tests/academy/test_academy_drift_gates.py` runs in
+Protocol v1 Conformance, Academy UI and Academy Integration to keep the server,
+browser and `protocol/` surfaces aligned without a manual list of retired paths:
+
+```bash
+uv run --no-sync python -m pytest tests/academy/test_academy_drift_gates.py -v
+```
+
+```text
+tests/academy/test_academy_drift_gates.py::test_http_routes_match_ui_callers PASSED
+tests/academy/test_academy_drift_gates.py::test_ws_play_request_types_have_ui_senders PASSED
+tests/academy/test_academy_drift_gates.py::test_protocol_schemas_and_fixtures_are_consumed PASSED
+```
+
+The gate matches route paths in `managym/academy/server.py` with `/api/` and
+`/ws/` paths in non-test `academy/ui/src/` in both directions. Every
+`/ws/play` discriminator in the `PlayRequest` union must have a sender in
+`academy/ui/src/`, and each sender must have a server request type. Every
+`protocol/*.schema.json` must have a production consumer, and every
+`protocol/fixtures/*.json` must have Rust, Python, and TypeScript conformance
+consumers. Compatibility removal deadlines
+(`# compatibility: remove in X.Y.Z (...)`) stay enforced by
+`tests/infra/test_release.py::test_compatibility_removal_deadlines`, and
+`tests/infra/test_module_hygiene.py` requires such a marker above every
+`DeprecationWarning`, `@deprecated` and `sys.modules` alias. The same test
+fails when only tests reach a module under `manabot/` or `managym/academy/`:
+delete it, move it to `tests/fixtures/`, or give a reason in its `TEST_ONLY`
+table.
 
 **Website** (`website/**`): from `website/`, run
 `uv run --extra test pytest tests/ -q`. Keep coverage for
@@ -284,6 +470,42 @@ service reaps the other and the browser runner. Exercise orchestration with
 native preparation initially unavailable, since pack validation imports the
 engine and a warm launch cannot expose serialized startup.
 
+### Card-batch handoff checks
+
+Run these checks on the final card slice. Together they cover registered cards
+against the Scryfall fixture, printings and set tables, native state edits,
+decision and field labels in LLM text, and policy input readings. Add new checks
+here when they enumerate a whole vocabulary.
+
+Run the Rust commands in `managym/` so Cargo picks up the workspace configuration.
+
+```bash
+(cd managym && cargo test --test conformance_tests)
+(cd managym && cargo test -p managym-cards --test catalog scryfall::)
+(cd managym && cargo test -p managym-engine --lib state_edit)
+```
+
+Rebuild and atomically install the native extension to check the current
+catalog, then run the Python commands from the repository root.
+[Extension rebuild instructions](../managym/AGENTS.md#rust-commands-and-bindings)
+
+```bash
+uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
+uv run --extra dev pytest tests/model/test_input_scales.py -q
+```
+
+When Python edit surfaces also changed, run:
+
+```bash
+uv run --extra dev pytest tests/env/test_game_state_edits.py -q
+```
+
+Each check must pass. `card-implement` records results and the tested commit
+in `scratch/plan.md`. A result is stale if files outside `scratch/` differ
+from that commit. Run missing or stale checks at each handoff. `card-review`
+reports failures on its review page. A `card-implement` fix pass and the final
+`compress` step update the plan's record.
+
 ## CI
 
 `.github/workflows/ci.yml` runs on pull requests, pushes to main and manual
@@ -292,22 +514,33 @@ PR revision cancels its obsolete run; main and manual runs do not cancel.
 
 | Job | Runs |
 |---|---|
-| Rust Tests | debug `cargo nextest run --profile ci` in `managym/`, including `semantic_conformance_tests`; JUnit timings uploaded |
+| Rust Tests | Debug nextest in `managym/`, including `semantic_conformance_tests`. The ordinary suite and feature-gated targets bypass the `ci` profile's default filter and keep its timeouts. |
 | Python Unit Tests | `tests/infra/`, clean-machine verifier, website |
 | Integration | `manabot-integration.yml` (one runner per matrix group; Perf report proof and training smoke in `evaluation`) |
-| Academy Integration | `academy-integration.yml` (two matrix groups: world bindings, Elemental admission, replay/study contracts, play, recovery, game records and card art) |
-| Protocol v1 Conformance | Rust, Python and TypeScript experience protocol; launcher contracts |
-| Semantic Kernel Conformance | bounded valid-action fuzzing only, over `semantic-kernel-w17-v6` |
-| Academy UI | `npm test`, `npm run check`, `npm run test:e2e:release` |
+| Academy Integration | `academy-integration.yml` (two matrix groups: world bindings, Elemental admission, replay contracts, drift gates, play, recovery, game records and card art) |
+| Protocol v1 Conformance | Rust, Python and TypeScript experience protocol; Academy drift gates; launcher contracts |
+| Semantic Kernel Conformance | bounded valid-action fuzzing over `semantic-kernel-w17-v6`, plus ability coverage fuzzing over Journey into Nyx (`jou`, including reprints) and a deterministic regression canary (`--cards`) that replays the cards the full sweep flagged. The log prints each resolution rate, and both coverage gates fail on execution failures or step timeouts. |
+| Academy UI | `npm test`, `npm run check`, `npm run test:e2e:release`, Academy drift gates |
 | Clean-machine Play | `./scripts/verify-clean-machine` |
 | Engine Budget | `engine-budget.yml` (release `bench_search` and `bench_steps`, candidate against the reference commit of `managym/perf/baseline.json` on one runner) |
+
+The card test ownership check reads the full suite's JUnit report. Rust Tests
+uploads that report as `rust-test-junit` and the feature-gated report as
+`rust-benchmark-junit`. Each report is uploaded when nextest writes it,
+including when a test fails.
 
 Semantic-kernel conformance is recorded as manifest seeds plus a per-case
 `trace_sha256` in `evidence.json` ([conformance](../conformance/README.md)). A
 drifted case is written to `target/semantic-conformance/<corpus>/`, which Rust
-Tests uploads on failure; fuzz failures keep exact seeds under
-`target/semantic-conformance/failures/`. Rust Tests runs whenever the fuzzing
-job does.
+Tests uploads on failure; fuzz failures keep exact receipts under
+`target/semantic-conformance/failures/`, and
+[ability coverage fuzzing](../managym/README.md#ability-coverage-fuzzing) writes
+its `jou` report to `target/semantic-conformance/ability-coverage.json` (failure
+receipts under `target/semantic-conformance/coverage-failures/`) and its
+regression canary report to `target/semantic-conformance/ability-coverage-canary.json`
+(receipts under `target/semantic-conformance/canary-failures/`). The conformance
+job uploads all of them as `semantic-conformance-ability-coverage`, including the
+reports on a successful run. Rust Tests runs whenever the conformance job does.
 
 **Job time.** Pull-request jobs have an 8-minute budget on the ordinary
 Ubuntu runner, measured from job start to job end, so installation and
@@ -364,6 +597,8 @@ neither skipped nor succeeded.
 | Native engine, `content/`, `conformance/`, shared Python/Cargo dependencies, CI selector or `ci.yml` | All |
 | `managym/tests/` | Rust, semantic conformance |
 | `managym/.config/nextest.toml` | Rust |
+| `managym/examples/bench_footprint.rs` | Rust |
+| Other `managym/examples/bench_*.rs`, `managym/examples/curated/` | Rust, engine budget |
 | `protocol/` | Rust, protocol, UI, semantic conformance |
 | Curated packs and UI fixtures | All but Python unit |
 | UI dependency, build config, scripts, static assets, card art | UI, clean-machine |
@@ -374,11 +609,14 @@ neither skipped nor succeeded.
 | `scripts/play`, `scripts/play.py`, `tests/academy/test_play_launcher.py`, `scripts/verify-clean-machine` | Python unit, protocol, clean-machine |
 | `tests/academy/test_clean_machine_verifier.py` | Python unit, clean-machine |
 | `manabot/env/`, world and flat-search/structured-action modules | Integration, Academy integration, protocol, UI |
-| `manabot/README.md` (published API table), other `manabot/`, other training/eval/sim/belief/semantic/model/verify/config tests, `tests/academy/test_qwen_policy.py`, `tests/test_public_api_contract.py`, `tests/public_api.json`, `scripts/`, `experiments/`, `ops/`, benchmark docs, `docs/experiment-metrics.md` | Integration |
+| `manabot/README.md` (published API table), other `manabot/`, other training/eval/sim/belief/semantic/model/verify/config tests, `tests/academy/test_qwen_policy.py`, `tests/test_public_api_contract.py`, `tests/public_api.json`, other `scripts/`, `experiments/`, `ops/`, benchmark docs, `docs/experiment-metrics.md` | Integration |
 | `manabot/infra/`, `tests/infra/test_external_consumer.py` | Python unit, integration |
-| `engine-budget.yml`, `managym/examples/bench_*.rs`, `managym/examples/curated/`, `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `bench_search.rs` also Rust digest tests; `scripts/engine_budget.py` also Python unit) |
+| `scripts/verify_plan.py`, `scripts/card_tests.py` | Rust, Python unit |
+| `scripts/bench_card_rebuild.py` | Python unit |
+| `engine-budget.yml`, `managym/examples/curated/`, `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `scripts/engine_budget.py` also Python unit) |
+| `AGENTS.md`, `CLAUDE.md`, `*/AGENTS.md`, `*/CLAUDE.md`, `experiments/ledger.tsv`, `manabot/RESEARCH.md` | Python unit |
 | `website/`, `tests/infra/`, rules audit | Python unit |
-| Docs, Markdown, `.lf/`, `paper/`, `scratch/`, other workflows | Detection and aggregate only |
+| Other docs and Markdown, `.lf/`, `paper/`, `scratch/`, other workflows | Detection and aggregate only |
 
 Runtime inputs such as experiment Markdown and benchmark data are not prose-only.
 `tests/infra/test_ci_selection.py` covers these boundaries, the aggregate, and the
@@ -387,11 +625,14 @@ job that `.github/ci/select-tests.sh` selects when that file changes; update bot
 when adding a package or consumer.
 
 **Other workflows.** `macos-nightly.yml` reruns both integration suites on
-`macos-latest` nightly. `baseline.yml` trains the CPU test variant nightly on
-seeds 197, 281 and 419 and combines them with `manabot.verify.learning_regression`.
-`card-evaluation.yml` (manual) verifies 1024 native games with
-`manabot.eval.cards verify` (see [evaluation](evaluation.md)).
-`release.yml` is described next.
+`macos-latest` nightly. `ability-coverage-nightly.yml` runs the full-catalog
+debug `semantic_conformance coverage --sets all` sweep nightly (and on manual
+dispatch) on `ubuntu-latest`, uploading its JSON report and any failure
+receipts as `ability-coverage-nightly`. `baseline.yml` trains the CPU test
+variant nightly on seeds 197, 281 and 419 and combines them with
+`manabot.verify.learning_regression`. `card-evaluation.yml` (manual) verifies
+1024 native games with `manabot.eval.cards verify` (see
+[evaluation](evaluation.md)). `release.yml` is described next.
 
 ## Pinned pilots
 
@@ -427,7 +668,12 @@ using a recorded index. It also checks the winner and the player-column
 prefix the model reads, including columns that were zero throughout this game.
 The save/load regression in `tests/model/test_checkpoint_binding.py` also
 checks that appended card, stack, action, history and decklist columns preserve the
-saved pilot’s logits and value after it is loaded and exported again.
+saved pilot’s logits and value after it is loaded and exported again. The
+champion regression binds the checkpoint's token keys against the running
+catalog and checks that its record-name keys remain live or classified in
+[`managym/src/cards/token_renames.rs`](../managym/src/cards/token_renames.rs).
+When a new champion takes over, add its key tables to the regression alongside the
+[TLA champion u800 fixture](../tests/fixtures/checkpoint-vocabulary-tla-fdn-champion-u800.json).
 
 Probabilities agree within 1e-5 and the chosen action keeps its rank; bit
 equality across Linux and macOS is not claimed.
@@ -519,6 +765,11 @@ same PR like any other move. For a commit that has no PR, the `measure`
 dispatch input on `ci.yml` selects only Engine Budget, benchmarks that commit
 with the dispatched ref's benchmarks and uploads the same artifact without
 comparing (`gh workflow run ci.yml --ref <branch> -f measure=<commit>`).
+
+After syncing a sibling Task, compare the candidate commit in
+`measurement.json` with `git rev-parse HEAD`. If they differ, publish the
+integrated head to the PR and wait for its Engine Budget comparison before
+acting on a regression or moving the reference.
 
 **Current reference: smart automatic payments with manual source choices.**
 Commit `657deddd8f` is adopted from
@@ -702,7 +953,8 @@ measure the last priority pass before resolution and the next decision.
 `collector-food` and `mixed-life-gain` open trigger ordering, `fumigate-panda`
 opens graveyard targeting, `blast-discard` opens the optional discard and
 `venom-team` grants the team deathtouch on the second resolution. `lathril-elves` measures each
-successive tap with 10, 11 and 12 other Elves by default. Combat states put
+successive tap with 10, 11 and 12 other Elves by default. Distinct +1/+1
+counter counts keep each Elf available as a separate choice. Combat states put
 creatures on both sides and measure the pass that resolves damage; payment
 states isolate one player. Every state is constructed; none replays a recorded
 game ([the reported game](#the-reported-game) says why).
@@ -920,7 +1172,10 @@ During a `0.Y.x` release cycle, `main` stays patch-compatible with `0.Y.0` so a
 - **Renames and replacements** keep the old API working on `0.Y.x` behind a
   `DeprecationWarning` shim targeting `0.(Y+1).0` (decorated with
   `@typing_extensions.deprecated` where applicable) and tag the whole deletable
-  compatibility graph with that version.
+  compatibility graph with that version. Use a standalone source comment
+  of the form `# compatibility: remove in X.Y.Z (graph name)` (`//` in Rust).
+  Use the same graph name at each removal site. The release preflight test
+  lists every remaining marker whose deadline the project version has reached.
 - **Next-minor removals** wait in their own PRs and merge together immediately
   before cutting `0.(Y+1).0`. Do not merge un-shimmed removals of published APIs
   onto `main` while it is still on `0.Y.x`.
@@ -951,8 +1206,10 @@ unless `--allow-break --reason "<why>"` is passed explicitly.
 
 ### Build and verify
 
-Before publishing a release PR, update both Python project versions, all three
-Rust crate versions and the exact `managym` dependency together. Refresh
+Before publishing a release PR, update both Python project versions, the Rust
+workspace version (`[workspace.package]` in `managym/Cargo.toml`, plus any
+workspace member that sets `version` directly) and the exact `managym`
+dependency together. Refresh
 `uv.lock` with `uv lock` and `managym/Cargo.lock` with
 `cargo metadata --manifest-path managym/Cargo.toml --format-version 1`, then run
 the release metadata check and `tests/infra/test_release.py` command below.

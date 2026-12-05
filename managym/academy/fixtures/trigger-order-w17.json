@@ -1,5 +1,5 @@
 {
-  "recipe": "manabot.verify.trigger_order.configure_root",
+  "recipe": "tests.fixtures.trigger_order.configure_root",
   "setup": "Clear both hands; set life to 1/20; put Deadly Dispute in Hero hand and ready Bastion of Remembrance, Callous Inspector and two Swamps on Hero battlefield.",
   "seed": 7,
   "hero_deck": {

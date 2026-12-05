@@ -1,10 +1,10 @@
 //! Urza's Saga.
 use managym_state::{
-    ability::{Actor, Effect, TargetRequirement, TargetSpec},
+    ability::{Actor, Effect, EffectValue, ObjectSelector, TargetRequirement, TargetSpec},
     card::{
-        CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
-        Keyword, Keywords, LayerCount, LayerValue, PrintedCharacteristics, ReplacementEffect,
-        StaticAbility, StaticScope,
+        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, DamageRecipient,
+        DamageSource, DamageTransform, Keyword, Keywords, PrintedCharacteristics,
+        ReplacementEffect, StaticAbility, StaticScope,
     },
     effect::Modification,
     mana::ManaCost,
@@ -12,13 +12,18 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![blanchwood_armor(), confiscate(), duress(), fog_bank()]
+    vec![
+        blanchwood_armor(),
+        confiscate(),
+        duress(),
+        fog_bank(),
+        chimeric_staff(),
+        telepathy(),
+    ]
 }
 
 fn confiscate() -> CardDefinition {
-    let permanent = TargetSpec::Permanent {
-        predicate: CardPredicate::default(),
-    };
+    let permanent = TargetSpec::permanent(CardPredicate::default());
     CardDefinition {
         key: "usg.confiscate",
         scryfall_id: "7cba6d4a-58d0-42d6-b49b-65c72b86007f",
@@ -81,11 +86,15 @@ fn duress() -> CardDefinition {
         scryfall_id: "ca367f49-0f4a-4b7f-8104-851893fbcd8a",
         printed: PrintedCharacteristics {
             spell_effects: vec![Effect::RevealHandDiscardChosen {
-                target: TargetSpec::Opponent,
+                target: TargetSpec::opponent(),
                 predicate: CardPredicate {
-                    not_card_types: vec![CardType::Land, CardType::Creature],
+                    none_of: vec![
+                        CardPredicate::card_type(CardType::Land),
+                        CardPredicate::card_type(CardType::Creature),
+                    ],
                     ..Default::default()
                 },
+                optional: false,
             }],
             name: "Duress".into(),
             types: CardTypes::new([CardType::Sorcery]),
@@ -99,7 +108,7 @@ fn duress() -> CardDefinition {
 
 fn blanchwood_armor() -> CardDefinition {
     let text_box = "Enchant creature\nEnchanted creature gets +1/+1 for each Forest you control.";
-    let bonus = LayerValue::count(LayerCount::YouControl(CardPredicate::subtype("Forest")));
+    let bonus = ObjectSelector::each_you_control(CardPredicate::subtype("Forest")).count();
     CardDefinition {
         key: "usg.blanchwood_armor",
         scryfall_id: "9b5f3776-74f4-4626-833b-e1b0921d3cbc",
@@ -116,9 +125,63 @@ fn blanchwood_armor() -> CardDefinition {
                     toughness: bonus,
                 }],
             )],
-            spell_effects: vec![Effect::enchant(TargetSpec::Creature)],
-            targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn chimeric_staff() -> CardDefinition {
+    let text_box =
+        "{X}: This artifact becomes an X/X Construct artifact creature until end of turn.";
+    CardDefinition {
+        key: "usg.chimeric_staff",
+        scryfall_id: "a27c228b-8339-49d1-af0c-05e7d7ba4c9d",
+        printed: PrintedCharacteristics {
+            name: "Chimeric Staff".into(),
+            mana_cost: Some(ManaCost::parse("{4}")),
+            types: CardTypes::new([CardType::Artifact]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{X}"),
+                effects: vec![
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::AddTypes(vec![CardType::Artifact, CardType::Creature]),
+                    ),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::SetCreatureTypes(vec!["Construct".into()]),
+                    ),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::SetBasePt {
+                            power: Some(EffectValue::X),
+                            toughness: Some(EffectValue::X),
+                        },
+                    ),
+                ],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn telepathy() -> CardDefinition {
+    CardDefinition {
+        key: "usg.telepathy",
+        scryfall_id: "51729f36-0a0c-47fb-a3bf-22afc78df7a4",
+        printed: PrintedCharacteristics {
+            name: "Telepathy".into(),
+            mana_cost: Some(ManaCost::parse("{U}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            statics: vec![StaticAbility::OpponentsRevealHands],
+            text_box: "Your opponents play with their hands revealed.".into(),
             ..Default::default()
         },
         ..Default::default()

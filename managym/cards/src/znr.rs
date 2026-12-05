@@ -1,14 +1,15 @@
 //! Zendikar Rising.
+use managym_state::ability::Modes;
 use managym_state::ability::{
-    Ability, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
-    PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject,
+    Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
+    PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
-    Keywords, ManaAbility, PrintedCharacteristics,
+    Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect,
 };
-use managym_state::effect::Modification;
-use managym_state::mana::{Mana, ManaCost};
+use managym_state::effect::{CopyException, Modification};
+use managym_state::mana::{Color, Mana, ManaCost};
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 
@@ -41,6 +42,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
             ..Default::default()
         },
         nullpriest_of_oblivion(),
+        glasspool_mimic(),
     ]
 }
 
@@ -59,7 +61,7 @@ fn felidar_retreat() -> CardDefinition {
                     card_type: Some(CardType::Land),
                     ..Default::default()
                 }),
-                vec![Effect::TriggerModes {
+                vec![Effect::TriggerModes(Modes {
                     min: 0,
                     up_to: None,
                     unchosen: false,
@@ -73,7 +75,7 @@ fn felidar_retreat() -> CardDefinition {
                             ),
                         ],
                     ],
-                }],
+                })],
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -85,12 +87,10 @@ fn felidar_retreat() -> CardDefinition {
 fn feed_the_swarm() -> CardDefinition {
     let text_box = "Destroy target creature or enchantment an opponent controls. You lose life equal to that permanent's mana value.";
     let target = || {
-        ObjectSelector::Target(TargetSpec::PermanentOpponentControls {
-            predicate: CardPredicate {
-                card_types_any: vec![CardType::Creature, CardType::Enchantment],
-                ..Default::default()
-            },
-        })
+        ObjectSelector::Target(TargetSpec::permanent_opponent_controls(CardPredicate {
+            card_types_any: vec![CardType::Creature, CardType::Enchantment],
+            ..Default::default()
+        }))
     };
     CardDefinition {
         key: "znr.feed_the_swarm",
@@ -140,21 +140,19 @@ fn broken_wings() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{G}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        any_of: vec![
-                            CardPredicate {
-                                card_types_any: vec![CardType::Artifact, CardType::Enchantment],
-                                ..Default::default()
-                            },
-                            CardPredicate {
-                                keyword: Some(Keyword::Flying),
-                                ..CardPredicate::creature()
-                            },
-                        ],
-                        ..Default::default()
-                    },
-                },
+                TargetSpec::permanent(CardPredicate {
+                    any_of: vec![
+                        CardPredicate {
+                            card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+                            ..Default::default()
+                        },
+                        CardPredicate {
+                            keyword: Some(Keyword::Flying),
+                            ..CardPredicate::creature()
+                        },
+                    ],
+                    ..Default::default()
+                }),
             ))],
             text_box: "Destroy target artifact, enchantment, or creature with flying.".into(),
             ..Default::default()
@@ -182,25 +180,23 @@ fn crawling_barrens() -> CardDefinition {
                         CounterKind::PlusOnePlusOne,
                         2,
                     ),
-                    Effect::Modal {
-                        modes: vec![
-                            vec![
-                                Effect::until_end_of_turn(
-                                    ObjectSelector::ExactSource,
-                                    Modification::BecomeCreature,
-                                ),
-                                Effect::until_end_of_turn(
-                                    ObjectSelector::ExactSource,
-                                    Modification::AddSubtypes(vec!["Elemental".into()]),
-                                ),
-                                Effect::until_end_of_turn(
-                                    ObjectSelector::ExactSource,
-                                    Modification::base_pt(Some(0), Some(0)),
-                                ),
-                            ],
-                            vec![],
+                    Effect::choose_one(vec![
+                        vec![
+                            Effect::until_end_of_turn(
+                                ObjectSelector::ExactSource,
+                                Modification::BecomeCreature,
+                            ),
+                            Effect::until_end_of_turn(
+                                ObjectSelector::ExactSource,
+                                Modification::AddSubtypes(vec!["Elemental".into()]),
+                            ),
+                            Effect::until_end_of_turn(
+                                ObjectSelector::ExactSource,
+                                Modification::base_pt(Some(0), Some(0)),
+                            ),
                         ],
-                    },
+                        vec![],
+                    ]),
                 ],
                 ..Default::default()
             }],
@@ -229,6 +225,7 @@ fn spitfire_lagac() -> CardDefinition {
                     ..Default::default()
                 }),
                 vec![Effect::DealDamageToPlayer {
+                    by: None,
                     player: PlayerSelector::EachOpponent,
                     amount: 1.into(),
                 }],
@@ -259,10 +256,10 @@ fn nullpriest_of_oblivion() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: Some(Condition::Kicked),
-                effects: vec![Effect::return_to_battlefield(
-                    ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
-                        predicate: CardPredicate::creature(),
-                    }),
+                effects: vec![Effect::put_onto_battlefield(
+                    ObjectSelector::Target(TargetSpec::graveyard_card_you_own(
+                        CardPredicate::creature(),
+                    )),
                     false,
                 )],
             }],
@@ -290,7 +287,7 @@ toughness: Some(2),
 additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{2}{G}"))],
 replacement_effects: vec![ReplacementEffect::EntersWithCounters { on: EntryScope::This, kind: CounterKind::PlusOnePlusOne, count: 2.into(), condition: Some(Condition::Kicked) }],
 statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-scope: StaticScope::YouControl(CardPredicate { with_counter: true, ..CardPredicate::creature() }),
+scope: StaticScope::YouControl(CardPredicate { with_counter: Some(CounterKind::PlusOnePlusOne), ..CardPredicate::creature() }),
 keywords: Keywords::of(&[Keyword::Trample]), condition: None,
 })],
 text_box: "Kicker {2}{G} (You may pay an additional {2}{G} as you cast this spell.)\nIf this creature was kicked, it enters with two +1/+1 counters on it.\nEach creature you control with a +1/+1 counter on it has trample. (It can deal excess combat damage to the player or planeswalker it's attacking.)".into(),
@@ -298,4 +295,45 @@ text_box: "Kicker {2}{G} (You may pay an additional {2}{G} as you cast this spel
 },
 ..Default::default()
 }
+}
+
+fn glasspool_mimic() -> CardDefinition {
+    let back_text = "This land enters tapped.\n{T}: Add {U}.";
+    let text_box = "You may have this creature enter as a copy of a creature you control, except it's a Shapeshifter Rogue in addition to its other types.";
+    CardDefinition {
+        key: "znr.glasspool_mimic",
+        scryfall_id: "5adcb500-8c77-4925-8e2c-1243502827d1",
+        printed: PrintedCharacteristics {
+            name: "Glasspool Mimic".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Shapeshifter".into(), "Rogue".into()],
+            power: Some(0),
+            toughness: Some(0),
+            modal_back: true,
+            replacement_effects: vec![ReplacementEffect::EntersAsCopy {
+                on: managym_state::card::EntryCopyScope::This {
+                    scope: Scope::controlled_by(Actor::You),
+                    predicate: CardPredicate::creature(),
+                },
+                exceptions: vec![CopyException::AddSubtypes(vec![
+                    "Shapeshifter".into(),
+                    "Rogue".into(),
+                ])],
+                additional_counters: None,
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Glasspool Shore".into(),
+            types: CardTypes::new([CardType::Land]),
+            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            mana_abilities: vec![ManaAbility {
+                mana: Mana::single(Color::Blue),
+            }],
+            text_box: back_text.into(),
+            ..Default::default()
+        })),
+    }
 }

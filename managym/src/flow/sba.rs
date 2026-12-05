@@ -7,11 +7,12 @@ use crate::{
         decision::{EffectFrame, FrameCompletion},
         game::{Game, GameOutcome, GameProcedure, LossCauses},
         proposed_event::{EventBinding, ProposedEvent},
-        statics::Characteristics,
+        statics::{Asker, Characteristics},
     },
     state::{
-        ability::{Ability, TriggerCondition},
+        ability::{Ability, TargetSpec, TriggerCondition},
         card::{Keyword, StateBasedAction, StaticAbility},
+        effect::Modification,
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
         permanent::CounterKind,
         stack_object::StackObject,
@@ -30,7 +31,6 @@ impl Game {
     /// Duplicate legendary names (layered `is_legendary` and `name`),
     /// grouped by controller in APNAP order.
     fn legend_groups(&self) -> Vec<Vec<ObjectId>> {
-        let _scan = self.board_scan();
         self.with_layer_board(|board| {
             let mut groups = Vec::new();
             for player in [self.active_player(), self.non_active_player()] {
@@ -38,9 +38,7 @@ impl Game {
                 for id in self.iter_battlefield_permanents(player) {
                     let characteristics = board.view(id);
                     if characteristics.is_legendary
-                        && !characteristics
-                            .exempt_sbas
-                            .contains(StateBasedAction::LegendRule)
+                        && !self.sba_exempt(characteristics, player, StateBasedAction::LegendRule)
                     {
                         let permanent = self.state.permanents[id].as_ref().expect("battlefield");
                         names
@@ -55,8 +53,21 @@ impl Game {
         })
     }
 
+    fn sba_exempt(
+        &self,
+        view: &Characteristics,
+        controller: PlayerId,
+        action: StateBasedAction,
+    ) -> bool {
+        view.exempt_sbas.contains(action)
+            || self.player_has(
+                controller,
+                &crate::state::effect::Modification::StateBasedActionDoesntApply(action),
+            )
+    }
+
     pub(crate) fn protected_from_loss(&self, player: PlayerId) -> bool {
-        self.has_functioning_static(Some(player), |ability| {
+        self.has_functioning_static(Some(player), |_, ability| {
             matches!(ability, StaticAbility::CantLoseAndOpponentsCantWin)
         })
     }
@@ -173,7 +184,6 @@ impl Game {
         // storage slot is resolved only while inspecting the current object;
         // no later commit can accidentally follow a re-entered card.
         let (events, rules): (Vec<_>, Vec<_>) = {
-            let _scan = self.board_scan();
             let board = self.layer_board();
             let mut candidates = Vec::new();
             let mut rules = Vec::new();
@@ -188,9 +198,11 @@ impl Game {
                 // is introduced, its pending trigger must delay this battle SBA.
                 let zero_counters = (characteristics.types.is_planeswalker()
                     && permanent.counter_count(CounterKind::Loyalty) == 0
-                    && !characteristics
-                        .exempt_sbas
-                        .contains(StateBasedAction::ZeroLoyalty))
+                    && !self.sba_exempt(
+                        characteristics,
+                        permanent.controller,
+                        StateBasedAction::ZeroLoyalty,
+                    ))
                     || (characteristics.types.is_battle()
                         && permanent.counter_count(CounterKind::Defense) == 0);
                 let legend_loser = legend_losers.contains(&permanent.object);
@@ -362,6 +374,7 @@ impl Game {
             let from = self.state.zones.zone_of(object_id);
             match from {
                 Some(ZoneType::Library) => {
+                    self.state.forget_library_appearance(owner, object_id);
                     self.state.library_order_pins_mut(owner).remove(&object_id);
                     // A token's departure is public. Shift known positions at
                     // that position without forgetting unrelated identities.
@@ -433,6 +446,19 @@ impl Game {
         })
     }
 
+    /// Whether an Aura with `enchant`, controlled by `controller`, can
+    /// enchant `player` (CR 303.4, 702.5d); protection from everything
+    /// forbids it (CR 702.16j).
+    pub(crate) fn can_enchant_player(
+        &self,
+        player: PlayerId,
+        enchant: &TargetSpec,
+        controller: PlayerId,
+    ) -> bool {
+        !self.player_has(player, &Modification::ProtectionFromEverything)
+            && enchant.matches_player(controller, player)
+    }
+
     /// Whether something that is an Aura now (its layered `view`) is
     /// unattached, attached to itself or to an object its enchant ability
     /// doesn't allow, has lost that ability, or is also a creature
@@ -457,10 +483,18 @@ impl Game {
         let Some(enchant) = enchant else {
             return true;
         };
+        if let Some(player) = permanent.attached_player() {
+            return !self.can_enchant_player(player, enchant, permanent.controller);
+        }
         !self.attached_permanent(aura).is_some_and(|object| {
             object != aura
                 && !self.protected_from_permanent(object, aura)
-                && self.permanent_matches_spec(object, enchant, permanent.controller)
+                && self.permanent_matches_spec(
+                    object,
+                    enchant,
+                    permanent.controller,
+                    Asker::Source(permanent.object),
+                )
         })
     }
 }

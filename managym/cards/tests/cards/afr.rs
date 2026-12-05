@@ -23,7 +23,7 @@ fn dispute_sacrifices_before_responses_draws_two_and_makes_live_treasure() {
     let mut s = five_color_setup(&["Deadly Dispute", "Unlucky Cabbage Merchant"]);
     s.allow_priority_floats();
     play_and_settle(&mut s, "Unlucky Cabbage Merchant");
-    let food = permanent_named(&s, "Food");
+    let food = permanent_named(&s, "Food Token");
     let food_card = s.game().state.permanents[food].as_ref().unwrap().object;
     cast(&mut s, "Deadly Dispute");
     let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
@@ -35,12 +35,14 @@ fn dispute_sacrifices_before_responses_draws_two_and_makes_live_treasure() {
         s.game().state.zones.size(ZoneType::Hand, PlayerId(0)),
         hand + 1
     );
-    let treasure = permanent_named(&s, "Treasure");
+    let treasure = permanent_named(&s, "Treasure Token");
     let stack = s.game().state.stack_objects.len();
     activate_first(&mut s, treasure);
     assert_eq!(s.game().state.stack_objects.len(), stack);
     choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 4, .. }));
-    assert!(s.battlefield_permanents_named(0, "Treasure").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
 }
 
 #[test]
@@ -55,7 +57,7 @@ fn selected_sacrifice_cannot_also_fund_the_announced_spell() {
             enter_and_settle(&mut s, "Callous Inspector");
         }
         s.game_mut().create_token("token.treasure", PlayerId(0));
-        let treasure = permanent_named(&s, "Treasure");
+        let treasure = permanent_named(&s, "Treasure Token");
         let treasure_card = s.game().state.permanents[treasure].as_ref().unwrap().object;
         s.set_player_mana_pool(0, if mode == 1 { "BB" } else { "B" });
         let dispute = library_card(&s, 0, "Deadly Dispute");
@@ -93,7 +95,7 @@ fn selected_sacrifice_cannot_also_fund_the_announced_spell() {
                 &mut s,
                 |a| matches!(a, Action::SelectCard { object, .. } if *object == inspector_card),
             );
-            activate_named(&mut s, "Treasure", 0);
+            activate_named(&mut s, "Treasure Token", 0);
             choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
         }
         assert!(s.game().state.permanents[treasure].is_none());
@@ -169,4 +171,58 @@ fn foundations_5f_vampire_spawn() {
     let mut s = five_color_setup(&["Vampire Spawn"]);
     enter_and_settle(&mut s, "Vampire Spawn");
     assert_eq!((s.life(0), s.life(1)), (22, 18));
+}
+
+#[test]
+fn cr_111_4_minsc_names_the_hamster_boo() {
+    use crate::support::{
+        inspect::{card_of, offered_targets},
+        play::{activate, choose_mode},
+    };
+    use managym::state::{
+        card::Keyword,
+        game_object::{ObjectKind, Target},
+        mana::{Color, Colors},
+    };
+
+    let mut s = five_color_setup(&["Minsc, Beloved Ranger", "Gray Ogre"]);
+    cast(&mut s, "Minsc, Beloved Ranger");
+    settle(&mut s);
+    let minsc = permanent_named(&s, "Minsc, Beloved Ranger");
+    let boo = permanent_named(&s, "Boo");
+    let original = s.game().characteristics(boo);
+    assert_eq!(s.game().state[card_of(&s, boo)].kind(), ObjectKind::Token);
+    assert_eq!(original.name, "Boo");
+    assert_eq!(original.subtypes, ["Hamster"]);
+    assert_eq!(original.pt(), (1, 1));
+    assert_eq!(original.colors, Colors::from_iter([Color::Red]));
+    assert!(original.is_legendary);
+    assert!(original.keywords.has(Keyword::Trample));
+    assert!(original.keywords.has(Keyword::Haste));
+
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    activate(&mut s, minsc, 0);
+    choose_mode(&mut s, 3);
+    assert!(!offered_targets(&s).contains(&Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(boo)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let changed = s.game().characteristics(boo);
+    assert_eq!(changed.name, "Boo");
+    assert!(changed.creature_types.contains("Hamster"));
+    assert!(changed.creature_types.contains("Giant"));
+    assert_eq!(changed.pt(), (3, 3));
+}
+
+/// A changeling has every creature type, Angel, Demon and Dragon included,
+/// so it is never a legal Power Word Kill target.
+#[test]
+fn power_word_kill_cannot_target_a_changeling() {
+    use crate::support::{game::move_to_hand, play::castable};
+    let mut s = five_color_setup(&["Power Word Kill", "Taurean Mauler", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Taurean Mauler");
+    let kill = move_to_hand(&mut s, "Power Word Kill");
+    assert!(!castable(&mut s, kill));
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert!(castable(&mut s, kill));
 }

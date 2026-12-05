@@ -239,24 +239,20 @@ def test_simulation_imports_and_plays_without_training() -> None:
     subprocess.run([sys.executable, "-c", probe], cwd=REPO_ROOT, check=True)
 
 
-# Game, replay and supervisor processes under shared inference. They must not
-# load Torch: a served game child would otherwise hold ~200 MB for nothing.
+# Replay and Academy-facing modules. They must not load Torch: a replay or
+# import child would otherwise hold ~200 MB for nothing.
 _TORCH_FREE_MODULES = (
     "manabot.sim.child",
     "manabot.sim.frames",
-    "manabot.sim.match",
-    "manabot.sim.native_game",
     "manabot.sim.replay",
     "manabot.sim.table_bots",
     "managym.academy.launch",
-    "manabot.sim.supervision",
     "manabot.sim.threads",
-    "manabot.eval.game",
     "manabot.recipes.tla_trophy_pools",
     "manabot.recipes.tla_trophy_cohort",
     "manabot.eval.tla_control",
+    "manabot.eval.tla_trophy_deals",
     "manabot.verify.games",
-    "manabot.verify.scenarios",
 )
 
 
@@ -270,6 +266,8 @@ def test_evaluation_child_modules_import_without_array_framework() -> None:
         heavy = sorted(m for m in ("torch", "mlx", "etude.train") if m in sys.modules)
         assert not heavy, heavy
         import manabot.eval.agents
+        import manabot.eval.credit_assignment_probe
+        import manabot.eval.timing_drift
         import manabot.eval.vector
         import manabot.eval.workers
         heavy = sorted(
@@ -366,10 +364,46 @@ def test_backends_never_import_each_other() -> None:
     assert violations == []
 
 
+def test_checkpoint_evaluation_and_collection_own_backend_forwards() -> None:
+    """Keep the backend dispatch behind checkpoint loading and live collection."""
+    allowed = {
+        "forward_inference": {
+            "backends/torch/collection.py": "CollectionScope.",
+            "backends/torch/placement.py": "load_forward.",
+        },
+        "host_forward": {"backends/inference.py": "load_evaluator."},
+        "load_forward": {
+            "backends/inference.py": ("load_evaluator.", "load_scene_evaluator.")
+        },
+    }
+    package = REPO_ROOT / "manabot"
+    violations: list[str] = []
+
+    def visit(path: str, node: ast.AST, scope: str = "") -> None:
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            scope += node.name + "."
+        if isinstance(node, ast.Call):
+            name = (
+                node.func.attr
+                if isinstance(node.func, ast.Attribute)
+                else node.func.id
+                if isinstance(node.func, ast.Name)
+                else None
+            )
+            if name in allowed and not scope.startswith(allowed[name].get(path, ())):
+                violations.append(f"{path}:{node.lineno}: {name}")
+        for child in ast.iter_child_nodes(node):
+            visit(path, child, scope)
+
+    for path in package.rglob("*.py"):
+        visit(path.relative_to(package).as_posix(), ast.parse(path.read_text()))
+    assert violations == []
+
+
 def test_only_the_mlx_backend_imports_mlx() -> None:
     # MLX is an optional Apple Silicon extra: the PyTorch path, training and
     # every other module import neither it nor its backend, eagerly or lazily.
-    # Outside `manabot/backends/`, only the torch backend is imported.
+    # Composition roots can import shared placement and the Torch backend.
     mlx = _BACKENDS / "mlx"
     violations = [
         f"{path.relative_to(REPO_ROOT)}:{line}: {module}"
@@ -377,33 +411,24 @@ def test_only_the_mlx_backend_imports_mlx() -> None:
         if (module.split(".")[0] == "mlx" and mlx not in path.parents)
         or (
             module.startswith("manabot.backends.")
-            and module.split(".")[2] != "torch"
+            and module.split(".")[2] not in {"torch", "inference"}
             and _BACKENDS not in path.parents
         )
     ]
     assert violations == []
 
 
-# The minimal tutorial loop directly uses Torch.
-_TORCH_LOOPS = frozenset({"manabot/training/loops/minimal.py"})
+_TRAINING = REPO_ROOT / "manabot/training"
 
-# Modules outside the torch backend that still import torch. Training,
-# evaluation, search and the model's components move behind a backend in later
-# changes; the list only shrinks, and a module that stops importing torch
-# leaves it.
+# Modules outside Torch training and inference that need Torch directly.
 _TORCH_NOT_YET_MOVED = frozenset(
     (
-        "manabot/backends/parity.py",
         "manabot/belief/population.py",
-        "manabot/eval/evaluate.py",
-        "manabot/eval/agent_loader.py",
         "manabot/experiment/numerics.py",
         "manabot/infra/torch.py",
         "manabot/llm/transformers_runtime.py",
         "manabot/sim/qwen_provider.py",
         "manabot/reports/belief.py",
-        *_TORCH_LOOPS,
-        "manabot/training/mps.py",
     )
 )
 
@@ -413,7 +438,9 @@ def test_only_listed_modules_import_torch_outside_its_backend() -> None:
     importing = {
         str(path.relative_to(REPO_ROOT))
         for path, _, module in _manabot_imports()
-        if module.split(".")[0] == "torch" and torch_backend not in path.parents
+        if module.split(".")[0] == "torch"
+        and torch_backend not in path.parents
+        and _TRAINING not in path.parents
     }
     assert sorted(importing - _TORCH_NOT_YET_MOVED) == []
     assert sorted(_TORCH_NOT_YET_MOVED - importing) == []
@@ -423,16 +450,19 @@ def test_only_listed_modules_import_torch_outside_its_backend() -> None:
 # unchanged, so they never reach the game, its observations, the player model,
 # collection or the engine.
 _GENERIC = (
+    "manabot/backends/torch/precision.py",
     "manabot/backends/torch/rl.py",
     "manabot/backends/torch/learner.py",
     "manabot/backends/torch/arrays.py",
 )
 _GENERIC_ALLOWED = (
+    "manabot.backends.torch.precision",
     "manabot.backends.torch.rl",
     "manabot.backends.torch.arrays",
     "manabot.infra.profiler",
     "manabot.policy.returns",
     "manabot.training.updates.objective",
+    "manabot.training.updates.decision_weights",
     "manabot.training.updates.health",
 )
 
@@ -450,8 +480,6 @@ def test_generic_learning_pieces_import_only_themselves() -> None:
     # Role-specific types appear only in annotations (under TYPE_CHECKING);
     # the runtime probe below holds both the learner and array transfer to that.
     assert violations == [
-        "manabot/backends/torch/learner.py: manabot.backends.torch.policy",
-        "manabot/backends/torch/learner.py: manabot.policy.checkpoint",
         "manabot/backends/torch/learner.py: manabot.training.learning",
         "manabot/backends/torch/arrays.py: manabot.policy.prepare",
     ]
@@ -498,36 +526,14 @@ def test_generic_learning_pieces_import_without_the_player() -> None:
     subprocess.run([sys.executable, "-c", probe], cwd=REPO_ROOT, check=True)
 
 
-# The updates are written once and take the backend module as an argument,
-# typed by the Protocols in `manabot.training.updates.backend`, so they import
-# neither a framework nor a backend, not even for annotations.
-_WRITTEN_ONCE = (
-    "manabot/training/updates/backend.py",
-    "manabot/training/updates/objective.py",
-    "manabot/training/updates/damped_policy.py",
-    "manabot/training/updates/ppo.py",
-)
-
-
-def test_updates_take_the_backend_as_an_argument() -> None:
-    violations = [
-        f"{relative}: {module}"
-        for relative in _WRITTEN_ONCE
-        for _, module in _imported_modules(
-            ast.parse((REPO_ROOT / relative).read_text(), relative)
-        )
-        if module.split(".")[0] in _FRAMEWORKS or module.startswith("manabot.backends")
-    ]
-    assert violations == []
-
-
 def test_backend_resolver_selects_configured_backends_and_names_missing_extras(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from manabot.backends import resolve
+    from manabot.backends.torch.checkpoint import BACKEND
 
-    assert resolve("torch").name == "torch"
-    assert resolve("torch", precision="float32").name == "torch"
+    assert resolve("torch") is BACKEND
+    assert resolve("torch", precision="float32") is BACKEND
     with pytest.raises(ValueError, match="only for the MLX backend"):
         resolve("torch", precision="bfloat16")
     with pytest.raises(ValueError, match="available backends: torch, mlx"):
@@ -552,26 +558,19 @@ _BACKEND_ROOTS = frozenset(
         "manabot/cli.py",
         "manabot/eval/cards.py",
         "manabot/eval/agent_loader.py",
-        "manabot/eval/evaluate.py",
-        "manabot/eval/local.py",
-        "manabot/sim/native_game.py",
         "manabot/sim/sim.py",
     )
 )
 # Only these actual CLI/child entry-point scopes choose a backend in mixed modules.
 _BACKEND_ENTRYPOINTS = {
     "manabot/belief/demo.py": {"main"},
-    "manabot/recipes/baseline.py": {"train", "evaluate"},
+    "manabot/recipes/baseline.py": {"evaluate", "train"},
     "manabot/recipes/elemental.py": {"train"},
     "manabot/recipes/local.py": {"train"},
     "manabot/recipes/tla_trophy.py": {"train_settings"},
-    "manabot/training/loops/self_play.py": {"default_backend"},
     "manabot/recipes/belief_policy.py": {"train"},
     "manabot/recipes/belief_sampler.py": {"train"},
     "manabot/reports/belief.py": {"main"},
-    "manabot/verify/checkpoint_scenarios.py": {"main"},
-    "manabot/verify/competency.py": {"_scenario_worker", "_micro_worker", "main"},
-    "manabot/verify/decision_profile.py": {"main"},
     "manabot/verify/learning_regression.py": {"main"},
     "manabot/verify/llm_game.py": {"main"},
     "manabot/verify/record_coverage.py": {"main"},
@@ -592,7 +591,11 @@ def _backend_violations(path: str, source: str) -> list[int]:
                     "manabot.backends."
                 ):
                     if (
-                        path not in _BACKEND_ROOTS | _TORCH_LOOPS
+                        path not in _BACKEND_ROOTS
+                        and not (
+                            module.startswith("manabot.backends.torch")
+                            and _TRAINING in (REPO_ROOT / path).parents
+                        )
                         and scope not in _BACKEND_ENTRYPOINTS.get(path, set())
                     ):
                         violations.append(line)
@@ -616,7 +619,7 @@ def test_only_composition_roots_choose_a_backend() -> None:
 
 
 def test_mixed_cli_does_not_make_library_functions_backend_roots() -> None:
-    path = "manabot/verify/competency.py"
+    path = "manabot/verify/llm_game.py"
     assert (
         _backend_violations(
             path, "def main():\n    from manabot.backends import resolve\n"
@@ -691,11 +694,7 @@ _ROLLOUT_IMPORTS = tuple(
     ".".join(path.relative_to(REPO_ROOT).with_suffix("").parts)
     for path in sorted((REPO_ROOT / "manabot/training/rollout").rglob("*.py"))
 )
-_UPDATE_IMPORTS = (
-    "manabot.sim.search.sampling",
-    "manabot.training.updates.ppo",
-    "manabot.training.updates.damped_policy",
-)
+_UPDATE_IMPORTS = ("manabot.sim.search.sampling",)
 
 _TORCH_FREE_IMPORTS = (
     *_ROLLOUT_IMPORTS,
@@ -706,12 +705,14 @@ _TORCH_FREE_IMPORTS = (
     "manabot.belief.deck_mixture",
     "manabot.belief.deck_data",
     "manabot.belief.deck_eval",
+    "manabot.belief.demo",
     "manabot.belief.hand_checkpoint",
     "manabot.belief.hand_prediction",
     "manabot.belief.hand_training",
     "manabot.belief.hand_trajectories",
     "manabot.belief.protocol",
     "manabot.sim.search.deck_worlds",
+    "manabot.verify.record_coverage",
 )
 
 
@@ -743,76 +744,3 @@ assert 'torch' not in sys.modules
         text=True,
     )
     assert result.returncode == 0, result.stderr
-
-
-def test_mlx_choice_inspection_without_torch(tmp_path: Path) -> None:
-    if importlib.util.find_spec("mlx") is None:
-        pytest.skip("requires MLX")
-    probe = """
-import sys
-from pathlib import Path
-sys.modules['torch'] = None
-from tests.test_package_boundaries import exercise_choice_inspection
-
-exercise_choice_inspection(Path(sys.argv[1]))
-"""
-    subprocess.run(
-        [sys.executable, "-c", probe, str(tmp_path)],
-        cwd=REPO_ROOT,
-        check=True,
-        timeout=90,
-    )
-
-
-def exercise_choice_inspection(out: Path) -> None:
-    from itertools import count
-    from unittest.mock import Mock, patch
-
-    import numpy as np
-
-    from manabot.backends import resolve
-    from manabot.env.observation import ObservationSpace
-    from manabot.infra.config import ModelConfig
-    from manabot.verify import choice_corpus
-    from manabot.verify.learning_regression import inspect_policy, score_choices
-    import managym
-
-    # Freeze the prefix at 32 native decisions, independent of runner speed.
-    with patch.object(choice_corpus, "time") as clock:
-        clock.perf_counter.side_effect = count()
-        cases, _, findings = choice_corpus.collect_choices(out, 0, deadline=32)
-    assert len(cases) >= 2 and not findings
-    with np.load(out / "observations.npz", allow_pickle=False) as stored:
-        for case in cases:
-            restored_batch = managym.ObservationBatch.from_bytes(
-                stored[case.name].tobytes()
-            )
-            assert restored_batch.tables() == case.obs.batch.tables()
-
-    backend = resolve("mlx", precision="float32")
-    space = ObservationSpace()
-    model = ModelConfig(
-        world="world",
-        hidden_dim=16,
-        num_attention_heads=2,
-        value_aggregation="masked_mean",
-    )
-    policy = backend.runtime.create_policy(space, model)
-    checkpoint = out / "policy.safetensors"
-    decks = [
-        managym.authored_deck_setup(choice_corpus.PACK, key)
-        for key in ("ur_lessons", "gw_allies")
-    ]
-    backend.save_policy(policy, space, checkpoint, player_configs=decks)
-    snapshot = inspect_policy(checkpoint, cases[:2], 0, backend=backend)
-    assert [choice.case for choice in snapshot.choices] == [
-        case.name for case in cases[:2]
-    ]
-    assert snapshot.maximum_invariance_error <= 1e-4
-
-    # A finite original and a nonfinite reload must fail the comparison.
-    restored = Mock(wraps=policy)
-    logits, values = policy.evaluate(policy.prepare(cases[0].obs, inference=True))
-    restored.evaluate.return_value = logits, np.full_like(values, np.nan)
-    with pytest.raises(ValueError, match="nonfinite frozen checkpoint output"):
-        score_choices(policy, restored, cases[:1])

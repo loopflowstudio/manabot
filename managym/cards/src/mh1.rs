@@ -1,8 +1,8 @@
 //! Modern Horizons.
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec,
-        TriggerCondition, TriggerSubject, TurnStep,
+        Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector,
+        TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
@@ -10,6 +10,7 @@ use managym_state::{
     },
     effect::Modification,
     mana::{Color, Mana, ManaCost},
+    payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
 };
@@ -52,10 +53,7 @@ fn springbloom_druid() -> CardDefinition {
                     Effect::if_you_do(vec![Effect::search_library(
                         CardPredicate::basic_land(),
                         2.into(),
-                        vec![Effect::return_to_battlefield(
-                            ObjectSelector::Selected,
-                            true,
-                        )],
+                        vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                     )]),
                 ],
             )],
@@ -82,11 +80,11 @@ fn force_of_negation() -> CardDefinition {
                 },
                 not_your_turn: true,
             }],
-            spell_effects: vec![Effect::CounterSpell {
-                what: ObjectSelector::Target(TargetSpec::SpellMatching {
-                    predicate: CardPredicate::noncreature(),
-                }),
-                exile: true,
+            spell_effects: vec![Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::spell_matching(
+                    CardPredicate::noncreature(),
+                )),
+                exile_if: Some(CardPredicate::default()),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -106,18 +104,19 @@ fn fists_of_flame() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                },
+                Effect::draw_cards(EffectValue::Fixed(1)),
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::ModifyPt {
-                        power: EffectValue::CardsDrawnMinus { subtract: 0 },
+                        power: EffectValue::this_turn_count(
+                            PlayerSelector::You,
+                            TurnCount::CardsDrawn,
+                        ),
                         toughness: EffectValue::Fixed(0),
                     },
                 ),
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
                 ),
             ],
@@ -138,13 +137,15 @@ fn prismatic_vista() -> CardDefinition {
             name: "Prismatic Vista".into(),
             types: CardTypes::new([CardType::Land]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                life_cost: 1,
-                tap_source: true,
-                sacrifice_source: true,
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                    PaymentCost::Life(1),
+                ],
                 effects: vec![Effect::search_library(
                     CardPredicate::basic_land(),
                     EffectValue::Fixed(1),
-                    vec![Effect::return_to_battlefield(
+                    vec![Effect::put_onto_battlefield(
                         ObjectSelector::Selected,
                         false,
                     )],
@@ -168,18 +169,17 @@ fn sunbaked_canyon() -> CardDefinition {
             types: CardTypes::new([CardType::Land]),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
-                    life_cost: 1,
+                    costs: vec![PaymentCost::source(How::Tapped), PaymentCost::Life(1)],
                     effects: vec![Effect::mana_choice(["R", "W"].map(Mana::parse))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{1}"),
-                    tap_source: true,
-                    sacrifice_source: true,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
             ],
@@ -234,6 +234,7 @@ fn ravenous_giant() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 effects: vec![Effect::DealDamageToPlayer {
+                    by: None,
                     player: PlayerSelector::You,
                     amount: 1.into(),
                 }],

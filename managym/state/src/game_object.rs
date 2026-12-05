@@ -8,7 +8,7 @@ use std::{collections::BTreeMap, num::NonZeroU32, sync::Arc};
 
 use super::zone::ZoneType;
 use super::{
-    ability::{Effect, TargetSpec},
+    ability::{Effect, ObjectSelector, TargetSpec},
     card::{CardDefId, PrintedCharacteristics, SpellProfile},
     mana::ManaCost,
 };
@@ -49,7 +49,7 @@ impl ObjectId {
         self.slot as usize
     }
 
-    /// How many zone changes preceded this appearance in its slot.
+    /// The generation of this appearance within its slot.
     #[inline]
     pub fn generation(self) -> u32 {
         self.generation
@@ -119,6 +119,12 @@ impl<T: ExactIds> ExactIds for [T] {
 impl<T: ExactIds> ExactIds for Vec<T> {
     fn serialize_exact<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.as_slice().serialize_exact(serializer)
+    }
+}
+
+impl<T: ExactIds + Ord> ExactIds for std::collections::BTreeSet<T> {
+    fn serialize_exact<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.iter().map(Exact))
     }
 }
 
@@ -302,6 +308,9 @@ pub struct CopiableValues {
     /// transforming token (CR 707.8a).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub faces: Option<TransformingFaces>,
+    /// One copy effect supplies the copiable values of both physical faces.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub copy_overrides_faces: bool,
     pub copy: Option<crate::effect::CopyEffect>,
 }
 
@@ -314,11 +323,16 @@ pub struct BattlefieldFacts {
     pub colors: crate::mana::Colors,
     pub name: String,
     pub mana_value: u8,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_no_abilities: bool,
     pub is_legendary: bool,
     pub token: bool,
     pub attacking: bool,
     pub in_combat: bool,
     pub tapped: bool,
+    /// The exact object's battlefield entry turn, zero for a preexisting object.
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub entry_turn: u32,
     /// It entered as a manifest (CR 701.40), so references to it keep the
     /// permanent alias after it was turned face up and left.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -327,6 +341,14 @@ pub struct BattlefieldFacts {
     /// catalog definition: a face-up copy of a manifest has none either.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub face_down: bool,
+}
+
+impl BattlefieldFacts {
+    /// Whether this object entered the battlefield on `turn` (never a
+    /// preexisting object, whose entry turn is zero).
+    pub fn entered_this_turn(&self, turn: u32) -> bool {
+        turn != 0 && self.entry_turn == turn
+    }
 }
 
 /// Battlefield facts retained for a departed exact object.
@@ -355,7 +377,7 @@ pub struct ObjectLki {
     pub permanent: PermanentId,
     pub battlefield: Arc<BattlefieldFacts>,
     #[serde(serialize_with = "exact")]
-    pub attached_to: Option<ObjectId>,
+    pub attached_to: Option<AttachmentTarget>,
     /// Second component's slot appearance immediately before the meld separates.
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "exact")]
     pub meld_partner: Option<ObjectId>,
@@ -392,6 +414,19 @@ impl ObjectLki {
 
     pub fn was_land(&self) -> bool {
         self.battlefield.types.is_land()
+    }
+
+    /// The acquired trigger an occurrence came from: its acquiring effect
+    /// and slot within that grant (CR 607.5).
+    pub fn granted_trigger(
+        &self,
+        acquired: Option<crate::ability::GrantKey>,
+        ability_index: usize,
+    ) -> Option<&crate::ability::EffectiveTrigger> {
+        let acquired = acquired?;
+        self.granted_abilities
+            .iter()
+            .find(|grant| grant.acquired == Some(acquired) && grant.ability_index == ability_index)
     }
 }
 
@@ -485,6 +520,53 @@ pub struct PermanentId(pub usize);
 )]
 pub struct PlayerId(pub usize);
 
+/// What an Aura or Equipment is attached to (CR 301.5, 303.4): an exact
+/// battlefield object, or a player for an Aura with enchant player (CR
+/// 303.4, 702.5d). A 32-bit seat keeps the permanent row compact.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AttachmentTarget {
+    Permanent(ObjectId),
+    Player(u32),
+}
+
+impl AttachmentTarget {
+    pub fn of_player(player: PlayerId) -> Self {
+        Self::Player(u32::try_from(player.0).expect("seat fits in u32"))
+    }
+
+    /// The attached object, when attached to a permanent.
+    pub fn object(self) -> Option<ObjectId> {
+        match self {
+            Self::Permanent(object) => Some(object),
+            Self::Player(_) => None,
+        }
+    }
+
+    /// The enchanted player, when attached to a player.
+    pub fn player(self) -> Option<PlayerId> {
+        match self {
+            Self::Player(seat) => Some(PlayerId(seat as usize)),
+            Self::Permanent(_) => None,
+        }
+    }
+}
+
+/// A permanent attachment records its exact object as before; a player
+/// attachment records `{"player": seat}`.
+impl ExactIds for AttachmentTarget {
+    fn serialize_exact<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Permanent(object) => object.serialize_exact(serializer),
+            Self::Player(seat) => {
+                use serde::ser::SerializeStruct;
+                let mut attached = serializer.serialize_struct("AttachedPlayer", 1)?;
+                attached.serialize_field("player", seat)?;
+                attached.end()
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Target {
     Player(PlayerId),
@@ -524,7 +606,7 @@ impl ObjectVec<Object> {
         self.get(object.slot()).map(Object::retained_base)
     }
 
-    /// Viewer identity and ownership are stable across appearances.
+    /// Current viewer identity, ownership and kind of this storage slot.
     pub fn provenance(&self, object: ObjectId) -> Option<(PublicId, PlayerId, ObjectKind)> {
         self.get(object.slot())
             .map(|row| (row.id, row.owner, row.kind()))
@@ -667,11 +749,17 @@ pub struct ObjectForm {
     /// A transforming object's raw faces. A double-faced card that has not
     /// transformed reads them from the catalog instead.
     faces: Option<TransformingFaces>,
-    /// Face down (CR 708.2): `backing` holds the hidden printing.
-    face_down: bool,
+    /// Face down (CR 708.2): a copy can be masked over the physical printing.
+    face_down: Option<FaceDown>,
     /// The copy effect that made this object a copy (CR 707.2); the shown
     /// face is then the copiable values that effect produced.
     copy: Option<crate::effect::CopyEffect>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum FaceDown {
+    Printed,
+    Copy(Face),
 }
 
 /// One object in a game: a card, a token or a copy of a spell, told apart
@@ -742,6 +830,14 @@ impl Object {
         );
         if values.faces.is_some() || values.copy.is_some() {
             object.form = Some(Box::new(ObjectForm {
+                backing: values.copy_overrides_faces.then(|| {
+                    values
+                        .faces
+                        .as_ref()
+                        .expect("copy over two faces")
+                        .front
+                        .clone()
+                }),
                 faces: values.faces.clone(),
                 copy: values.copy.clone(),
                 ..Default::default()
@@ -750,20 +846,51 @@ impl Object {
         object
     }
 
-    /// Enter as a copy of `source` (CR 707.5): take its shown copiable values
-    /// and copy chain, then `exceptions` (CR 707.9b). The copy is backed by
-    /// this object's own single printing, so it cannot transform and its mana
-    /// value is the copied face's (CR 712.8e, 712.9). Token status is not
-    /// copiable. The printing returns at [`Object::mint_appearance`].
+    /// Copy a shown face, retaining any physical faces in this object's form.
     pub fn become_copy_of(&mut self, source: &Object, exceptions: &[crate::effect::CopyException]) {
+        self.become_copy(
+            source.definition_id,
+            source.copiable_definition(),
+            source.copy().cloned(),
+            self.form_faces().cloned(),
+            exceptions,
+        );
+    }
+
+    /// Same copy operation when the source is known by its current or last
+    /// known copiable values (CR 608.2h).
+    pub fn become_copy_of_values(
+        &mut self,
+        values: CopiableValues,
+        faces: Option<TransformingFaces>,
+        exceptions: &[crate::effect::CopyException],
+    ) {
+        self.become_copy(
+            values.definition_id.unwrap_or(CardDefId::ANONYMOUS),
+            values.definition.printed,
+            values.copy,
+            faces,
+            exceptions,
+        );
+    }
+
+    fn become_copy(
+        &mut self,
+        definition_id: CardDefId,
+        definition: Arc<PrintedCharacteristics>,
+        copy: Option<crate::effect::CopyEffect>,
+        faces: Option<TransformingFaces>,
+        exceptions: &[crate::effect::CopyException],
+    ) {
         let (id, row) = self.retained_definition();
         let backing = (id, Arc::clone(row));
-        self.definition_id = source.definition_id;
-        self.registry_key = PublicId(source.definition_id.0);
-        self.definition = source.copiable_definition();
+        self.definition_id = definition_id;
+        self.registry_key = PublicId(definition_id.0);
+        self.definition = definition;
         self.form = Some(Box::new(ObjectForm {
             backing: Some(backing),
-            copy: source.copy().cloned(),
+            faces,
+            copy,
             ..Default::default()
         }));
         self.apply_copy_exceptions(exceptions);
@@ -788,7 +915,17 @@ impl Object {
 
     /// The copy effect that made this object a copy (CR 707.2).
     pub fn copy(&self) -> Option<&crate::effect::CopyEffect> {
-        self.form.as_deref()?.copy.as_ref()
+        let form = self.form.as_deref()?;
+        form.copy.as_ref().filter(|_| form.face_down.is_none())
+    }
+
+    /// The copy effect under a face-down appearance, for canonical state.
+    pub fn masked_copy(&self) -> Option<(CardDefId, &crate::effect::CopyEffect)> {
+        let form = self.form.as_deref()?;
+        match form.face_down.as_ref()? {
+            FaceDown::Printed => None,
+            FaceDown::Copy((id, _)) => form.copy.as_ref().map(|copy| (*id, copy)),
+        }
     }
 
     /// The printing behind a face-down, melded or entry-copy form.
@@ -805,7 +942,9 @@ impl Object {
 
     /// Face down (CR 708.2).
     pub fn is_face_down(&self) -> bool {
-        self.form.as_deref().is_some_and(|form| form.face_down)
+        self.form
+            .as_deref()
+            .is_some_and(|form| form.face_down.is_some())
     }
 
     /// Whether two objects are identical in everything except their unique `id`
@@ -923,14 +1062,25 @@ impl Object {
         self.kind == ObjectKind::Card
     }
 
-    /// Mana value uses the front face of a nonmodal double-faced permanent
-    /// (CR 712.8e). A modal permanent uses its showing face.
+    /// A copy can cover both physical faces with one set of copiable values.
+    pub fn copy_overrides_faces(&self) -> bool {
+        self.form_faces().is_some() && self.backing().is_some() && self.copy().is_some()
+    }
+
+    /// The front face sets mana value for a nonmodal back face (CR 202.3b).
+    pub fn front_face_mana_cost_applies(&self) -> bool {
+        self.form_faces()
+            .is_some_and(|faces| faces.back_up && !faces.front.1.modal_back)
+            && !self.copy_overrides_faces()
+            && !self.is_face_down()
+    }
+
     pub fn mana_value_cost(&self) -> Option<&ManaCost> {
-        match self.form_faces() {
-            Some(faces) if faces.back_up && !faces.front.1.modal_back => {
-                faces.front.1.mana_cost.as_ref()
-            }
-            _ => self.mana_cost.as_ref(),
+        if self.front_face_mana_cost_applies() {
+            self.form_faces()
+                .and_then(|faces| faces.front.1.mana_cost.as_ref())
+        } else {
+            self.mana_cost.as_ref()
         }
     }
 
@@ -949,9 +1099,11 @@ impl Object {
     /// once to that raw face (CR 707.8a, 707.9b, 712.8). Whether the object
     /// may transform at all is the caller's question (CR 712.9, 712.10).
     pub fn show_transforming_face(&mut self, faces: TransformingFaces) {
-        let (id, row) = faces.shown().clone();
+        let shown = (!self.copy_overrides_faces()).then(|| faces.shown().clone());
         self.form.get_or_insert_with(Default::default).faces = Some(faces);
-        self.show(id, row);
+        if let Some((id, row)) = shown {
+            self.show(id, row);
+        }
         self.settle_form();
     }
 
@@ -964,8 +1116,15 @@ impl Object {
     /// Turn face down as `definition`, the face-down characteristics
     /// (CR 708.2), hiding this object's printing behind it.
     pub fn turn_face_down(&mut self, definition: Arc<PrintedCharacteristics>) {
-        self.show_over_backing(CardDefId::ANONYMOUS, definition);
-        self.form.as_deref_mut().expect("backed form").face_down = true;
+        let masked = if self.copy().is_some() {
+            let copy = (self.definition_id, Arc::clone(&self.definition));
+            self.assign_definition(CardDefId::ANONYMOUS, definition);
+            FaceDown::Copy(copy)
+        } else {
+            self.show_over_backing(CardDefId::ANONYMOUS, definition);
+            FaceDown::Printed
+        };
+        self.form.as_deref_mut().expect("backed form").face_down = Some(masked);
     }
 
     /// Show an inset spell while keeping the underlying card for its next move.
@@ -979,13 +1138,17 @@ impl Object {
     /// Turn a face-down object face up in place, showing its hidden printing
     /// (CR 708.8). False when it is not face down.
     pub fn turn_face_up(&mut self) -> bool {
-        if !self.is_face_down() {
+        let Some(form) = self.form.as_deref_mut() else {
             return false;
+        };
+        match form.face_down.take() {
+            None => return false,
+            Some(FaceDown::Printed) => {
+                let (id, definition) = form.backing.take().expect("face down over a printing");
+                self.show(id, definition);
+            }
+            Some(FaceDown::Copy((id, definition))) => self.assign_definition(id, definition),
         }
-        let form = self.form.as_deref_mut().expect("face-down form");
-        let (id, definition) = form.backing.take().expect("face down over a printing");
-        form.face_down = false;
-        self.show(id, definition);
         self.settle_form();
         true
     }
@@ -1000,9 +1163,7 @@ impl Object {
     /// either face), and the copy effect's exceptions apply to it once,
     /// keeping the copy's root (CR 707.8a, 707.9b).
     fn show(&mut self, id: CardDefId, definition: Arc<PrintedCharacteristics>) {
-        self.definition_id = id;
-        self.registry_key = PublicId(id.0);
-        self.definition = definition;
+        self.assign_definition(id, definition);
         if let Some(copy) = self.form.as_deref_mut().and_then(|form| form.copy.take()) {
             for exception in &copy.exceptions {
                 exception.apply(self);
@@ -1011,12 +1172,18 @@ impl Object {
         }
     }
 
+    fn assign_definition(&mut self, id: CardDefId, definition: Arc<PrintedCharacteristics>) {
+        self.definition_id = id;
+        self.registry_key = PublicId(id.0);
+        self.definition = definition;
+    }
+
     /// Drop a form that says nothing the catalog does not: a double-faced
     /// card back on its front face with no copy, backing or orientation.
     fn settle_form(&mut self) {
         let ordinary = self.form.as_deref().is_some_and(|form| {
             form.backing.is_none()
-                && !form.face_down
+                && form.face_down.is_none()
                 && form.copy.is_none()
                 && form
                     .faces
@@ -1037,6 +1204,15 @@ impl Object {
         }
     }
 
+    /// Set the base power and toughness of a token being created, as the
+    /// creating effect defines them (CR 111.3). They are part of its face
+    /// and so of its copiable values (CR 707.2).
+    pub fn define_base_pt(&mut self, power: i32, toughness: i32) {
+        let face = Arc::make_mut(&mut self.definition);
+        face.power = Some(power);
+        face.toughness = Some(toughness);
+    }
+
     /// Snapshot the current copiable face without copying its ability programs.
     pub fn copiable_definition(&self) -> Arc<PrintedCharacteristics> {
         Arc::clone(self.copiable_face())
@@ -1049,13 +1225,14 @@ impl Object {
     pub fn shares_definition_with(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.definition, &other.definition)
     }
+}
 
+impl PrintedCharacteristics {
     pub fn is_legendary(&self) -> bool {
         self.supertypes
             .iter()
             .any(|kind| kind.eq_ignore_ascii_case("legendary"))
     }
-
     /// An Aura's enchant restriction (CR 303.4a, 702.5c): what its spell
     /// targets and what its attached object must keep matching (CR 704.5m).
     pub fn enchant(&self) -> Option<&TargetSpec> {
@@ -1063,7 +1240,11 @@ impl Object {
             return None;
         }
         self.spell_effects.iter().find_map(|effect| match effect {
-            Effect::AttachSourceTo { what } => what.target_spec(),
+            Effect::Attach {
+                attachment: ObjectSelector::This,
+                what,
+                ..
+            } => what.target_spec(),
             _ => None,
         })
     }

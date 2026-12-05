@@ -1,4 +1,6 @@
 //! Magic Origins.
+use managym_state::ability::Modes;
+use managym_state::ability::PaymentCost;
 use managym_state::ability::{
     Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, Per, TargetSpec,
     TriggerCondition, TriggerSubject, TurnStep,
@@ -9,6 +11,7 @@ use managym_state::card::{
 };
 use managym_state::effect::Modification;
 use managym_state::mana::{Color, Mana, ManaCost, SpendEffect};
+use managym_state::payment::How;
 use managym_state::predicate::CardPredicate;
 use std::sync::Arc;
 
@@ -23,7 +26,48 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         elemental_bond(),
         pyromancers_goggles(),
         skyraker_giant(),
+        sphinx_s_tutelage(),
     ]
+}
+
+fn sphinx_s_tutelage() -> CardDefinition {
+    CardDefinition {
+        key: "ori.sphinx_s_tutelage",
+        scryfall_id: "4d90c3b0-f958-4a15-94a1-9bf1b0a9ac2a",
+        printed: PrintedCharacteristics {
+            name: "Sphinx's Tutelage".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Draws {
+                    who: Actor::You,
+                    nth: None,
+                },
+                intervening_if: None,
+                effects: vec![Effect::RepeatWhile {
+                    effects: vec![Effect::MillCards {
+                        count: EffectValue::Fixed(2),
+                        target: Some(TargetSpec::opponent()),
+                        player: None,
+                    }],
+                    condition: Condition::ObjectsShareColor {
+                        of: Box::new(ObjectSelector::Matching {
+                            of: Box::new(ObjectSelector::CardsThisWay),
+                            predicate: CardPredicate::nonland(),
+                        }),
+                    },
+                }],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{5}{U}"),
+                effects: vec![Effect::draw_cards(1.into()), Effect::discard()],
+                ..Default::default()
+            }],
+            text_box: "Whenever you draw a card, target opponent mills two cards. If two nonland cards that share a color were milled this way, repeat this process.\n{5}{U}: Draw a card, then discard a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn boggart_brute() -> CardDefinition {
@@ -64,9 +108,7 @@ fn elemental_bond() -> CardDefinition {
                         ..CardPredicate::creature()
                     }),
                 },
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -92,7 +134,7 @@ fn pyromancers_goggles() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             supertypes: vec!["Legendary".into()],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::add_mana(Mana::of_class(
                     effect.into(),
                     [0, 0, 0, 1, 0, 0],
@@ -118,17 +160,17 @@ fn demonic_pact() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
-                effects: vec![Effect::TriggerModes {
+                effects: vec![Effect::TriggerModes(Modes {
                     min: 0,
                     up_to: None,
                     unchosen: true,
                     modes: vec![
-                        vec![Effect::deal_damage(4, ObjectSelector::Target(TargetSpec::AnyTarget)), Effect::gain_life(4)],
-                        vec![Effect::Discard { what: ObjectSelector::Target(TargetSpec::Opponent), count: 2 }],
-                        vec![Effect::DrawCards { count: EffectValue::Fixed(2) }],
+                        vec![Effect::deal_damage(4, ObjectSelector::Target(TargetSpec::any_target())), Effect::gain_life(4)],
+                        vec![Effect::Discard { what: ObjectSelector::Target(TargetSpec::opponent()), count: 2 }],
+                        vec![Effect::draw_cards(EffectValue::Fixed(2))],
                         vec![Effect::LoseGame],
                     ],
-                }],
+                })],
             }],
             ..Default::default()
         },
@@ -188,12 +230,10 @@ fn skyraker_giant() -> CardDefinition {
 
 fn harbinger_of_the_tides() -> CardDefinition {
     let text = "You may cast this spell as though it had flash if you pay {2} more to cast it. (You may cast it any time you could cast an instant.)\nWhen this creature enters, you may return target tapped creature an opponent controls to its owner's hand.";
-    let target = TargetSpec::PermanentOpponentControls {
-        predicate: CardPredicate {
-            tapped: true,
-            ..CardPredicate::creature()
-        },
-    };
+    let target = TargetSpec::permanent_opponent_controls(CardPredicate {
+        tapped: true,
+        ..CardPredicate::creature()
+    });
     CardDefinition {
         key: "ori.harbinger_of_the_tides",
         scryfall_id: "94ca53de-cffb-4740-b318-a4ebfb3a31af",
@@ -213,15 +253,14 @@ fn harbinger_of_the_tides() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::TargetClause {
                     requirement: managym_state::ability::TargetRequirement::one(target.clone()),
-                    effects: vec![Effect::SelectCards {
-                        from: ObjectSelector::Target(target),
-                        predicate: CardPredicate::default(),
-                        max_mana_value: None,
-                        min: 0,
-                        max: EffectValue::Fixed(1),
-                        effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                        if_declined: vec![],
-                    }],
+                    effects: vec![Effect::select_cards(
+                        ObjectSelector::Target(target),
+                        CardPredicate::default(),
+                        0,
+                        EffectValue::Fixed(1),
+                        vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                        vec![],
+                    )],
                 }],
             }],
             ..Default::default()
@@ -282,9 +321,13 @@ fn dwynen_gilt_leaf_daen() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
-                effects: vec![Effect::gain_life(EffectValue::AttackingMatching {
-                    predicate: elf,
-                })],
+                effects: vec![Effect::gain_life(
+                    ObjectSelector::each_you_control(CardPredicate {
+                        attacking: true,
+                        ..elf
+                    })
+                    .count(),
+                )],
             }],
             text_box: text_box.into(),
             ..Default::default()

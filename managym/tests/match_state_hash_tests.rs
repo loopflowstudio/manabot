@@ -1,12 +1,15 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use rand::{RngCore, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use managym::{
     cards::content_pack::{default_content_pack, ContentPack},
+    flow::turn::RecordedCast,
     state::{
-        card::{CardDefId, CardDefinition, Keyword, Keywords, PrintedCharacteristics},
+        card::{
+            CardDefId, CardDefinition, Keyword, Keywords, PrintedCharacteristics, SpellProfile,
+        },
         game_object::{PlayerId, PublicId},
         permanent::{CounterKind, Counters},
         stack_object::{SpellOnStack, StackObject},
@@ -182,6 +185,27 @@ fn meaningful_mutable_facts_change_the_hash() {
         CardDefId((original_id.0 + 1) % default_content_pack().len() as u32);
     assert_ne!(baseline, definition.state.deterministic_hash());
 
+    let mut previous_cast = game.clone();
+    Arc::make_mut(&mut previous_cast.state.turn.casts).previous =
+        Some(Arc::new(managym::flow::turn::CompletedTurn {
+            active_player: PlayerId(0),
+            casts: Default::default(),
+            history: Default::default(),
+        }));
+    let without_previous_cast = previous_cast.state.deterministic_hash();
+    assert_ne!(baseline, without_previous_cast);
+    let casts = Arc::make_mut(&mut previous_cast.state.turn.casts);
+    let previous = Arc::make_mut(casts.previous.as_mut().unwrap());
+    previous.casts[0].push(RecordedCast {
+        object,
+        profile: SpellProfile::Front,
+    });
+    assert_ne!(
+        without_previous_cast,
+        previous_cast.state.deterministic_hash()
+    );
+    assert_eq!(baseline, game.state.deterministic_hash());
+
     let mut rng = game.clone();
     rng.state.rng = ChaCha8Rng::seed_from_u64(0xd1ff_e2e1);
     assert_ne!(baseline, rng.state.deterministic_hash());
@@ -226,11 +250,10 @@ fn card_names_are_compatibility_data_not_state_identity() {
 
 #[test]
 fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
-    let spell = SpellOnStack {
+    let mut spell = SpellOnStack {
         profile: Default::default(),
-        exile_instead_of_graveyard: false,
+        leave_stack: managym::state::permission::LeaveStack::Normal,
         cast_from: managym::state::zone::ZoneType::Hand,
-        flashback: false,
         from_prepared: false,
         id: PublicId(101),
         object: make_game(23).state.zones.latest().nth(3).unwrap(),
@@ -243,7 +266,7 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
         kicked: false,
         x: 0,
         spent: Default::default(),
-        mode: None,
+        chosen_modes: Vec::new(),
     };
     let stack_object = StackObject::Spell(spell.clone());
 
@@ -252,7 +275,14 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
     assert_eq!(stack_object.source_definition_id(), CardDefId(7));
     assert_eq!(stack_object.source_card_registry_key(), PublicId(7));
 
-    let serialized = serde_json::to_value(spell).expect("stack spell serializes");
+    let serialized = serde_json::to_value(&spell).expect("stack spell serializes");
+    assert_eq!(serialized.get("mode"), Some(&serde_json::Value::Null));
+    spell.chosen_modes.push(2);
+    assert_eq!(serde_json::to_value(&spell).unwrap()["mode"], 2);
+    spell.chosen_modes.push(4);
+    let multiple = serde_json::to_value(&spell).unwrap();
+    assert!(multiple.get("mode").is_none());
+    assert_eq!(multiple["chosen_modes"], serde_json::json!([2, 4]));
     assert_eq!(serialized["source_card_registry_key"], 7);
     assert!(serialized.get("source_definition_id").is_none());
 }
@@ -276,7 +306,10 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
     let baseline = make_game(17);
     let hash = baseline.state.deterministic_hash();
     let mut first = baseline.clone();
-    first.state.turn.extra_turns = vec![PlayerId(0), PlayerId(1)];
+    first.state.turn.extra_turns = vec![
+        managym::flow::turn::ExtraTurn::plain(PlayerId(0)),
+        managym::flow::turn::ExtraTurn::plain(PlayerId(1)),
+    ];
     assert_ne!(first.state.deterministic_hash(), hash);
     let mut reordered = first.clone();
     reordered.state.turn.extra_turns.reverse();
@@ -300,7 +333,9 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
     combat.state.turn.additional_combats[0].attackers =
         Some(managym::state::predicate::CardPredicate::creature());
     let restricted = combat.state.deterministic_hash();
-    combat.state.turn.combat_attackers = Some(managym::state::predicate::CardPredicate::creature());
+    combat.state.turn.combat_attackers = Some(Box::new(
+        managym::state::predicate::CardPredicate::creature(),
+    ));
     assert_ne!(combat.state.deterministic_hash(), restricted);
 
     let mut gy_from_bf = baseline.clone();
@@ -349,6 +384,7 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
 
     let mut activated = ActivatedAbilityOnStack {
         effects: Vec::new(),
+        copiable_ability: None,
         program: false,
         source_transforms: 0,
         inherited_from: None,
@@ -390,6 +426,7 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
         ability_index: 0,
         targets: Vec::new(),
         target_req_indices: Vec::new(),
+        target_divisions: Vec::new(),
         context: None,
         player: None,
         kicked: false,
@@ -397,11 +434,13 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
         spent: Default::default(),
         chosen_modes: Vec::new(),
         inline_effects: None,
+        intervening_if: None,
         acquired: None,
     };
     let printed_trig = serde_json::to_value(&triggered).unwrap();
     assert!(printed_trig.get("acquired").is_none());
     assert!(printed_trig.get("ability_set").is_none());
+    assert!(printed_trig.get("intervening_if").is_none());
     triggered.acquired = Some(key);
     assert!(serde_json::to_value(&triggered)
         .unwrap()
@@ -417,6 +456,7 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
     let printed_pending = serde_json::to_value(&pending).unwrap();
     assert!(printed_pending.get("acquired").is_none());
     assert!(printed_pending.get("ability_set").is_none());
+    assert!(printed_pending.get("intervening_if").is_none());
     pending.acquired = Some(key);
     assert!(serde_json::to_value(&pending)
         .unwrap()

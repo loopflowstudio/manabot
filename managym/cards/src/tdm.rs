@@ -1,8 +1,9 @@
 //! Tarkir: Dragonstorm.
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        Ability, Actor, Aggregate, Effect, EffectValue, ObjectProperty, ObjectSelector,
+        PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, TargetsTogether,
+        TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
@@ -45,10 +46,11 @@ fn scavenger_regent() -> CardDefinition {
         types: CardTypes::new([CardType::Sorcery]),
         subtypes: vec!["Omen".into()],
         spell_effects: vec![Effect::until_end_of_turn(
-            ObjectSelector::each(Scope::Battlefield, CardPredicate {
-                not_subtypes: vec!["Dragon".into()], ..CardPredicate::creature()
-            }),
-            Modification::ModifyPt { power: EffectValue::NegativeX, toughness: EffectValue::NegativeX },
+            ObjectSelector::each(
+                Scope::BATTLEFIELD,
+                CardPredicate::creature().and_not(CardPredicate::subtype("Dragon")),
+            ),
+            Modification::ModifyPt { power: EffectValue::X.negated(), toughness: EffectValue::X.negated() },
         )],
         text_box: "Each non-Dragon creature gets -X/-X until end of turn. (Then shuffle this card into its owner's library.)".into(),
         ..Default::default()
@@ -83,23 +85,10 @@ fn claim_territory() -> PrintedCharacteristics {
         mana_cost: Some(ManaCost::parse("{2}{G}")),
         types: CardTypes::new([CardType::Sorcery]),
         subtypes: vec!["Omen".into()],
-        // The found cards are chosen between once both are known: one enters
-        // tapped, and "the other" is whichever of them is still in the library.
         spell_effects: vec![Effect::search_library(
             basic_forest,
             EffectValue::Fixed(2),
-            vec![
-                Effect::SelectCards {
-                    from: ObjectSelector::Selected,
-                    predicate: CardPredicate::default(),
-                    max_mana_value: None,
-                    min: 1,
-                    max: EffectValue::Fixed(1),
-                    effects: vec![Effect::return_to_battlefield(ObjectSelector::Selected, true)],
-                    if_declined: vec![],
-                },
-                Effect::return_to_hand(ObjectSelector::Selected),
-            ],
+            Effect::one_tapped_other_to_hand(),
         )],
         text_box: "Search your library for up to two basic Forest cards, reveal them, put one onto the battlefield tapped and the other into your hand, then shuffle. (Also shuffle this card.)".into(),
         ..Default::default()
@@ -164,12 +153,9 @@ fn twinmaw_stormbrood() -> CardDefinition {
 
 fn charring_bite() -> PrintedCharacteristics {
     use managym_state::ability::{ObjectSelector, TargetSpec};
-    let target = TargetSpec::Permanent {
-        predicate: CardPredicate {
-            not_flying: true,
-            ..CardPredicate::creature()
-        },
-    };
+    let target = TargetSpec::permanent(
+        CardPredicate::creature().and_not(CardPredicate::keyword(Keyword::Flying)),
+    );
     PrintedCharacteristics {
         name: "Charring Bite".into(),
         mana_cost: Some(ManaCost::parse("{1}{R}")),
@@ -204,7 +190,8 @@ fn teval_arbiter_of_virtue() -> CardDefinition {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
                 effects: vec![Effect::LoseLife {
                     player: PlayerSelector::You,
-                    amount: EffectValue::TriggeringManaValue,
+                    amount: ObjectSelector::Triggering
+                        .property(ObjectProperty::ManaValue, Aggregate::Sum),
                 }],
             }],
             text_box: text_box.into(),
@@ -224,12 +211,10 @@ fn dirgur_island_dragon() -> CardDefinition {
         subtypes: vec!["Omen".into()],
         spell_effects: vec![
             Effect::TargetClause {
-                requirement: TargetRequirement::up_to(1, TargetSpec::Creature),
-                effects: vec![Effect::tap(ObjectSelector::Target(TargetSpec::Creature))],
+                requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
+                effects: vec![Effect::tap(ObjectSelector::Target(TargetSpec::creature()))],
             },
-            Effect::DrawCards {
-                count: EffectValue::Fixed(1),
-            },
+            Effect::draw_cards(EffectValue::Fixed(1)),
         ],
         text_box: rules_text.into(),
         ..Default::default()
@@ -301,24 +286,20 @@ fn disruptive_stormbrood() -> CardDefinition {
     let rules_text = "Destroy target creature with power 3 or less. (Then shuffle this card into its owner's library.)";
     let other_face_text =
         "Flying\nWhen this creature enters, destroy up to one target artifact or enchantment.";
-    let target = TargetSpec::Permanent {
-        predicate: CardPredicate {
-            card_types_any: vec![CardType::Artifact, CardType::Enchantment],
-            ..Default::default()
-        },
-    };
+    let target = TargetSpec::permanent(CardPredicate {
+        card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+        ..Default::default()
+    });
     let inset = PrintedCharacteristics {
         name: "Petty Revenge".into(),
         mana_cost: Some(ManaCost::parse("{1}{B}")),
         types: CardTypes::new([CardType::Sorcery]),
         subtypes: vec!["Omen".into()],
         spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-            TargetSpec::Permanent {
-                predicate: CardPredicate {
-                    max_power: Some(3),
-                    ..CardPredicate::creature()
-                },
-            },
+            TargetSpec::permanent(CardPredicate {
+                max_power: Some(3),
+                ..CardPredicate::creature()
+            }),
         ))],
         text_box: rules_text.into(),
         ..Default::default()
@@ -361,14 +342,14 @@ fn purging_stormbrood() -> CardDefinition {
         types: CardTypes::new([CardType::Instant]),
         subtypes: vec!["Omen".into()],
         spell_effects: vec![Effect::TargetClause {
-            requirement: TargetRequirement::one(TargetSpec::Creature),
+            requirement: TargetRequirement::one(TargetSpec::creature()),
             effects: vec![
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::pump(2, 2),
                 ),
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::AddKeywords(Keywords::of(&[
                         Keyword::Lifelink,
                         Keyword::Hexproof,
@@ -397,9 +378,10 @@ fn purging_stormbrood() -> CardDefinition {
                 },
                 intervening_if: None,
                 effects: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::up_to(1, TargetSpec::Creature),
+                    requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
                     effects: vec![Effect::RemoveAllCounters {
-                        from: ObjectSelector::Target(TargetSpec::Creature),
+                        from: ObjectSelector::Target(TargetSpec::creature()),
+                        kind: None,
                     }],
                 }],
             }],
@@ -421,7 +403,7 @@ fn whirlwing_stormbrood() -> CardDefinition {
         types: CardTypes::new([CardType::Sorcery]),
         subtypes: vec!["Omen".into()],
         spell_effects: vec![Effect::put_counters(
-            ObjectSelector::Target(TargetSpec::CreatureYouControl),
+            ObjectSelector::Target(TargetSpec::creature_you_control()),
             CounterKind::PlusOnePlusOne,
             3,
         )],
@@ -439,7 +421,7 @@ fn whirlwing_stormbrood() -> CardDefinition {
             power: Some(4),
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Flash]),
-            statics: vec![StaticAbility::CastSpellsAsThoughFlash(CardPredicate {
+            statics: vec![StaticAbility::cast_as_though_flash(CardPredicate {
                 any_of: vec![
                     CardPredicate {
                         card_type: Some(CardType::Sorcery),
@@ -488,10 +470,10 @@ fn riling_dawnbreaker() -> CardDefinition {
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
                         another: true,
-                        ..TargetRequirement::one(TargetSpec::CreatureYouControl)
+                        ..TargetRequirement::one(TargetSpec::creature_you_control())
                     },
                     effects: vec![Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                        ObjectSelector::Target(TargetSpec::creature_you_control()),
                         Modification::pump(1, 0),
                     )],
                 }],
@@ -507,24 +489,14 @@ fn marang_river_regent() -> CardDefinition {
     let front_text="Flying\nWhen this creature enters, return up to two other target nonland permanents to their owners' hands.";
     let spell_text =
         "Draw three cards, then discard a card. (Then shuffle this card into its owner's library.)";
-    let nonland = TargetSpec::Permanent {
-        predicate: CardPredicate {
-            not_card_types: vec![CardType::Land],
-            ..Default::default()
-        },
-    };
+    let nonland = TargetSpec::permanent(CardPredicate::nonland());
     let inset = PrintedCharacteristics {
         name: "Coil and Catch".into(),
         mana_cost: Some(ManaCost::parse("{3}{U}")),
         types: CardTypes::new([CardType::Instant]),
         subtypes: vec!["Omen".into()],
         text_box: spell_text.into(),
-        spell_effects: vec![
-            Effect::DrawCards {
-                count: EffectValue::Fixed(3),
-            },
-            Effect::discard(),
-        ],
+        spell_effects: vec![Effect::draw_cards(EffectValue::Fixed(3)), Effect::discard()],
         ..Default::default()
     };
     CardDefinition {
@@ -575,9 +547,7 @@ fn stormshriek_feral() -> CardDefinition {
                 condition: managym_state::ability::Condition::CardsThisWayMatch(
                     CardPredicate::default(),
                 ),
-                then: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(2),
-                }],
+                then: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                 otherwise: vec![],
             },
         ],
@@ -620,14 +590,12 @@ fn runescale_stormbrood() -> CardDefinition {
         types: CardTypes::new([CardType::Instant]),
         subtypes: vec!["Omen".into()],
         text_box: spell_text.into(),
-        spell_effects: vec![Effect::CounterSpell {
-            what: ObjectSelector::Target(TargetSpec::SpellMatching {
-                predicate: CardPredicate {
-                    max_mana_value: Some(2),
-                    ..Default::default()
-                },
-            }),
-            exile: false,
+        spell_effects: vec![Effect::Counter {
+            what: ObjectSelector::Target(TargetSpec::spell_matching(CardPredicate {
+                max_mana_value: Some(2),
+                ..Default::default()
+            })),
+            exile_if: None,
         }],
         ..Default::default()
     };
@@ -648,10 +616,7 @@ fn runescale_stormbrood() -> CardDefinition {
                     Actor::You,
                     CardPredicate {
                         any_of: vec![
-                            CardPredicate {
-                                not_card_types: vec![CardType::Creature],
-                                ..Default::default()
-                            },
+                            CardPredicate::noncreature(),
                             CardPredicate::subtype("Dragon"),
                         ],
                         ..Default::default()
@@ -678,16 +643,14 @@ fn feral_deathgorger() -> CardDefinition {
         text_box: "Put a +1/+1 counter on up to one target creature. Draw a card. (Then shuffle this card into its owner's library.)".into(),
         spell_effects: vec![
             Effect::TargetClause {
-                requirement: TargetRequirement::up_to(1,TargetSpec::Creature),
-                effects: vec![Effect::put_counters(ObjectSelector::Target(TargetSpec::Creature), CounterKind::PlusOnePlusOne,1)],
+                requirement: TargetRequirement::up_to(1,TargetSpec::creature()),
+                effects: vec![Effect::put_counters(ObjectSelector::Target(TargetSpec::creature()), CounterKind::PlusOnePlusOne,1)],
             },
-            Effect::DrawCards { count: 1.into() },
+            Effect::draw_cards(1.into()),
         ],
         ..Default::default()
     };
-    let grave_card = TargetSpec::GraveyardCard {
-        predicate: CardPredicate::default(),
-    };
+    let grave_card = TargetSpec::graveyard_card(CardPredicate::default());
     CardDefinition {
         key: "tdm.feral_deathgorger",
         scryfall_id: "a147b94f-dfcf-44ce-8a73-b2fe6c4efc0e",
@@ -707,7 +670,7 @@ fn feral_deathgorger() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
-                        same_graveyard: true,
+                        together: Some(TargetsTogether::SameGraveyard),
                         ..TargetRequirement::up_to(2, grave_card.clone())
                     },
                     effects: vec![Effect::exile(ObjectSelector::Targets(grave_card))],

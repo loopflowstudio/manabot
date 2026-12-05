@@ -1,15 +1,24 @@
 //! Adventures in the Forgotten Realms.
 use managym_state::{
-    ability::{Ability, Effect, EffectValue, ObjectSelector, TargetSpec, TriggerSubject},
-    card::{
-        AdditionalCost, CardDefinition, CardType, CardTypes, PrintedCharacteristics, SacrificeCost,
+    ability::{
+        Ability, Effect, EffectValue, ObjectSelector, PaymentCost, TargetSpec, TriggerSubject,
     },
+    card::{
+        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
+        CardType, CardTypes, PrintedCharacteristics, SacrificeCost,
+    },
+    effect::Modification,
     mana::ManaCost,
     predicate::CardPredicate,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![vampire_spawn(), deadly_dispute(), power_word_kill()]
+    vec![
+        vampire_spawn(),
+        deadly_dispute(),
+        power_word_kill(),
+        minsc_beloved_ranger(),
+    ]
 }
 
 fn deadly_dispute() -> CardDefinition {
@@ -22,18 +31,16 @@ fn deadly_dispute() -> CardDefinition {
             name: "Deadly Dispute".into(),
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Instant]),
-            additional_costs: vec![AdditionalCost::Sacrifice(Box::new(SacrificeCost {
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
+                count: 1,
                 predicate: CardPredicate {
                     card_types_any: vec![CardType::Artifact, CardType::Creature],
                     ..Default::default()
                 },
                 another: false,
-                or_mana: None,
             }))],
             spell_effects: vec![
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(2),
-                },
+                Effect::draw_cards(EffectValue::Fixed(2)),
                 Effect::create_tokens("token.treasure", 1),
             ],
             text_box: text_box.into(),
@@ -54,18 +61,16 @@ fn power_word_kill() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        not_subtypes: vec![
-                            "Angel".into(),
-                            "Demon".into(),
-                            "Devil".into(),
-                            "Dragon".into(),
-                        ],
-                        card_type: Some(CardType::Creature),
-                        ..Default::default()
-                    },
-                },
+                TargetSpec::permanent(CardPredicate {
+                    none_of: vec![
+                        CardPredicate::subtype("Angel"),
+                        CardPredicate::subtype("Demon"),
+                        CardPredicate::subtype("Devil"),
+                        CardPredicate::subtype("Dragon"),
+                    ],
+                    card_type: Some(CardType::Creature),
+                    ..Default::default()
+                }),
             ))],
             text_box: text_box.into(),
             ..Default::default()
@@ -93,6 +98,48 @@ fn vampire_spawn() -> CardDefinition {
                 }],
             )],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn minsc_beloved_ranger() -> CardDefinition {
+    CardDefinition {
+        key: "afr.minsc_beloved_ranger",
+        scryfall_id: "72405607-a60e-42af-b523-64008d3f89b9",
+        printed: PrintedCharacteristics {
+            name: "Minsc, Beloved Ranger".into(),
+            mana_cost: Some(ManaCost::parse("{R}{G}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Ranger".into()],
+            power: Some(3),
+            toughness: Some(3),
+
+            abilities: vec![Ability::enters(vec![Effect::create_tokens("token.boo", 1)])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{X}"),
+                restrictions: ActivationRestrictions {
+                    sorcery_timing: true,
+                    ..Default::default()
+                },
+                effects: vec![
+                    Effect::until_end_of_turn(
+                        ObjectSelector::Target(TargetSpec::creature_you_control()),
+                        Modification::SetBasePt {
+                            power: Some(EffectValue::X),
+                            toughness: Some(EffectValue::X),
+                        },
+                    ),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::Target(TargetSpec::creature_you_control()),
+                        Modification::AddSubtypes(vec!["Giant".into()]),
+                    ),
+                ],
+                ..Default::default()
+            }],
+            text_box: "When Minsc enters, create Boo, a legendary 1/1 red Hamster creature token with trample and haste.\n{X}: Until end of turn, target creature you control has base power and toughness X/X and becomes a Giant in addition to its other types. Activate only as a sorcery.".into(),
             ..Default::default()
         },
         ..Default::default()

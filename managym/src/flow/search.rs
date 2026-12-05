@@ -10,7 +10,7 @@ use rand_chacha::ChaCha8Rng;
 use crate::{
     agent::action::{ActionSpace, ActionSpaceKind, AgentError},
     flow::{
-        decision::{Decision, FrameCompletion, ResolutionRef, SpendCompletion},
+        decision::{Decision, FrameCompletion, ResolutionRef, SelectionDomain, SpendCompletion},
         game::{Game, PendingChoice},
         selection_sampling::HiddenCommitments,
     },
@@ -22,7 +22,7 @@ use crate::{
 };
 
 #[derive(Debug)]
-pub(crate) enum DeterminizeError {
+pub enum DeterminizeError {
     Agent(AgentError),
     Exhausted(SamplingExhausted),
 }
@@ -65,7 +65,7 @@ impl Game {
     pub fn shuffle_unseen_libraries(&mut self, seed: u64) {
         let mut rng = ChaCha8Rng::seed_from_u64(seed);
         let fixed = self.pending_library_objects();
-        let visible_tops = self.visible_library_tops();
+        let visible_tops = self.library_top_access();
         for owner in [PlayerId(0), PlayerId(1)] {
             let knowledge = &self.state.players[owner.0].known_library;
             let library = self.state.zones.zone_objects(ZoneType::Library, owner);
@@ -74,7 +74,8 @@ impl Game {
                 .enumerate()
                 .filter_map(|(index, object)| {
                     let rank = library.len() - 1 - index;
-                    let pinned = (rank == 0 && visible_tops[owner.0])
+                    let pinned = (rank == 0
+                        && visible_tops[owner.0] != super::statics::LibraryTopAccess::Hidden)
                         || knowledge.public.contains_key(&rank)
                         || knowledge.own.contains_key(&rank)
                         || self.state.library_order_pins[owner.0].contains(object)
@@ -102,12 +103,11 @@ impl Game {
                     ResolutionRef::Frame(frame) => fixed.extend(&frame.selected),
                     ResolutionRef::Decision(decision) => {
                         fixed.extend(decision.revealed_objects());
-                        if let Some((_, inspected)) = decision.inspected_library_objects() {
+                        if let Some((_, inspected)) = decision.library_inspection() {
                             fixed.extend(inspected);
                         }
                         let searched = match decision {
-                            Decision::SearchNamed { owner, .. }
-                            | Decision::SearchDistinctNames { player: owner, .. } => Some(*owner),
+                            Decision::SearchNamed { owner, .. } => Some(*owner),
                             Decision::SelectCards {
                                 from,
                                 candidates,
@@ -117,6 +117,7 @@ impl Game {
                                 fixed.extend(candidates);
                                 fixed.extend(selected);
                                 from.as_ref()
+                                    .and_then(SelectionDomain::whole_zone)
                                     .filter(|s| s.zone == ZoneType::Library)
                                     .map(|s| s.owner)
                             }
@@ -186,9 +187,11 @@ impl Game {
                 mix_seed(seed, attempt)
             };
             self.determinize_zones(perspective, commitments, sample_seed);
+            self.rebind_announced_library_tops();
             let mut rng = ChaCha8Rng::seed_from_u64(mix_seed(sample_seed, 241));
             if self.rebind_commitments(commitments, &mut rng) {
                 self.refresh_sampled_library_knowledge(perspective);
+                self.refresh_visible_library_tops();
                 self.assert_library_knowledge();
                 self.refresh_sampled_decision(perspective);
                 return Ok(());
@@ -220,8 +223,7 @@ impl Game {
     ) {
         let viewer = commitments.viewer;
         let slots = commitments.hidden_slots(self, owner);
-        let known_hand = self.shares_information(viewer, owner)
-            || self.inspects_zone(viewer, owner, ZoneType::Hand);
+        let known_hand = self.sees_entire_hand(viewer, owner);
         let library_only = known_hand && slots.len() == 0;
         if library_only
             && self.state.suspended_decision.is_none()
@@ -287,11 +289,9 @@ impl Game {
                                 | Decision::ManifestDread { .. }
                                 | Decision::PartitionPiles { .. }
                                 | Decision::Surveil { .. }
-                                | Decision::LookAndSelect { .. }
                                 | Decision::OrderLibrary { .. }
                                 | Decision::Learn { .. }
                                 | Decision::Discard { .. }
-                                | Decision::SearchDistinctNames { .. }
                                 | Decision::SearchNamed { .. }
                                 | Decision::CastDuringResolution { .. }
                         )
@@ -388,14 +388,6 @@ impl Game {
                     }
                     _ => {}
                 },
-                ResolutionRef::Decision(Decision::SearchDistinctNames {
-                    player, selected, ..
-                }) if private_choices && *player == opponent && !selected.is_empty() => {
-                    return Err(AgentError(
-                        "cannot sample after the opponent has selected distinct names in a private search"
-                            .into(),
-                    ));
-                }
                 ResolutionRef::Frame(frame) => {
                     let mut completion = &frame.completion;
                     while let FrameCompletion::StateBased { next } = completion {

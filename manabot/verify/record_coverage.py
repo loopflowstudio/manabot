@@ -20,13 +20,10 @@ from dataclasses import dataclass
 import random
 from typing import Literal
 
-from manabot.env.observation import (
-    ObservationSpace,
-)
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig, ObservationConfig
-from manabot.policy.protocol import BackendPolicy
+from manabot.policy.protocol import BackendPolicy, FreshPolicies
 from manabot.policy.spans import BatchRow, ObservationSelection
-from manabot.training.state.backend import FreshPolicies
 import managym
 
 _BASICS = ("Plains", "Island", "Swamp", "Mountain", "Forest")
@@ -95,9 +92,13 @@ def coverage_sweep(
     *,
     backend: FreshPolicies,
     decks: Literal["world", "elemental"] = "world",
+    start_game: int = 0,
 ) -> CoverageReport:
-    """Play `games` seeded random games and embed every decision through a
-    catalog policy; raises `ValueError` naming the game on an unknown id."""
+    """Embed every decision in a slice of seeded games through a catalog policy.
+
+    A game's deal and actions depend on its index, so slices can run independently.
+    Raise `ValueError` naming the game on an unknown id.
+    """
     backend.seed(seed)
     space = ObservationSpace(ObservationConfig())
     model = backend.runtime.create_policy(
@@ -105,7 +106,6 @@ def coverage_sweep(
         ModelConfig(hidden_dim=8, num_attention_heads=2, world=managym.WORLD_SETUP),
     ).eval()
     assert model.config.record_vocabulary == "catalog"
-    rng = random.Random(seed)
     decisions = facts = effects = overflows = 0
     played: set[str] = set()
     if decks == "elemental":
@@ -118,18 +118,20 @@ def coverage_sweep(
                 managym.authored_deck_setup("elemental-world-v2", key)
                 for key in pairs[game % len(pairs)]
             ]
-            for game in range(games)
+            for game in range(start_game, start_game + games)
         ]
     else:
         players = [
             [_player("first", first), _player("second", second)]
-            for first, second in _decks(games, seed)
+            for first, second in _decks(start_game + games, seed)[start_game:]
         ]
-    for game, seats in enumerate(players):
+    for game, seats in enumerate(players, start_game):
         first, second = [sorted(set(seat.decklist) - set(_BASICS)) for seat in seats]
         played.update(first, second)
+        game_seed = seed * 100_003 + game
+        rng = random.Random(game_seed)
         env = managym.Env(
-            seed=seed * 100_003 + game,
+            seed=game_seed,
             decision_memory=space.config.max_decision_records > 0,
         )
         env.reset(seats)

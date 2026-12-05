@@ -300,8 +300,8 @@ fn foundations_5e_bake_into_a_pie() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
-    assert_eq!(s.battlefield_permanents_named(0, "Food").len(), 1);
-    assert!(s.battlefield_permanents_named(1, "Food").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    assert!(s.battlefield_permanents_named(1, "Food Token").is_empty());
 }
 
 #[test]
@@ -502,4 +502,120 @@ fn wishclaw_talisman_counters_and_opponent_turn_only() {
     settle(&mut s);
     assert_eq!(counters_of(&s, talisman, CounterKind::Wish), 1);
     assert_eq!(permanent(&s, talisman).controller, PlayerId(0));
+}
+
+#[test]
+fn embercleave_counts_attacking_creatures_and_keeps_its_printed_mana_value() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::top_spell,
+        play::{attack_with_group, cast_card, castable},
+    };
+    use managym::flow::turn::StepKind;
+
+    let names = [
+        "Gray Ogre",
+        "Hill Giant",
+        "Bear Cub",
+        "Savannah Lions",
+        "Giant Spider",
+    ];
+    let mut cards = names.to_vec();
+    cards.push("Embercleave");
+    let mut s = five_color_unfunded_setup(&cards);
+    let embercleave = move_to_hand(&mut s, "Embercleave");
+    let attackers = names.map(|name| {
+        let id = s.force_permanent_on_battlefield(0, name);
+        clear_summoning_sickness(&mut s, id);
+        id
+    });
+    s.advance_to_step(StepKind::DeclareAttackers);
+
+    for (count, generic) in [4, 3, 2, 1, 0, 0].into_iter().enumerate() {
+        let mut combat = s.clone();
+        attack_with_group(&mut combat, &attackers[..count]);
+        let short = if generic == 0 {
+            "5R".into()
+        } else {
+            format!("{}RR", generic - 1)
+        };
+        combat.set_player_mana_pool(0, &short);
+        assert!(!castable(&mut combat, embercleave), "{count} attackers");
+        combat.set_player_mana_pool(0, &format!("{generic}RR"));
+        cast_card(&mut combat, embercleave);
+        let spell = top_spell(&combat);
+        assert_eq!(spell.spent.total(), generic + 2);
+        assert_eq!(combat.game().state[spell.object].mana_value_with_x(0), 6);
+    }
+}
+
+#[test]
+fn embercleave_flashes_in_after_blockers_and_tramples_in_both_damage_steps() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{keywords, permanent},
+        play::{attack_with, offers_ability, resolve_top},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::Target},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Embercleave", "Hill Giant", "Bear Cub"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, giant);
+    let blocker = s.force_permanent_on_battlefield(1, "Bear Cub");
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, giant);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    choose(&mut s, |a| {
+        matches!(a, Action::DeclareBlocker {
+        blocker: id, attacker: Some(target), ..
+    } if *id == blocker && *target == giant)
+    });
+    assert_eq!(s.current_step(), StepKind::DeclareBlockers);
+
+    s.set_player_mana_pool(0, "6RR");
+    let equipment = cast(&mut s, "Embercleave");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    let equipment = permanent_of(&s, equipment).unwrap();
+    assert_eq!(
+        permanent(&s, equipment).attached_object(),
+        Some(crate::support::inspect::card_of(&s, giant))
+    );
+    assert_eq!(s.game().characteristics(giant).pt(), (4, 4));
+    assert!(keywords(&s, giant).has(Keyword::DoubleStrike));
+    assert!(keywords(&s, giant).has(Keyword::Trample));
+    assert!(!offers_ability(&mut s, equipment, 0));
+
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(s.life(1), 14);
+    assert!(s.game().state.permanents[blocker].is_none());
+    assert_eq!(permanent(&s, giant).damage, 0);
+
+    s.advance_to_step(StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "2");
+    assert!(!offers_ability(&mut s, equipment, 0));
+    s.set_player_mana_pool(0, "3");
+    assert!(offers_ability(&mut s, equipment, 0));
+}
+
+#[test]
+fn embercleave_has_a_legend_rule_choice() {
+    use crate::support::inspect::card_of;
+    use crate::support::play::resolve_top;
+
+    let mut s = five_color_unfunded_setup(&["Embercleave"]);
+    let original = s.force_permanent_on_battlefield(0, "Embercleave");
+    let keep = card_of(&s, original);
+    s.set_player_mana_pool(0, "4RR");
+    let second = cast(&mut s, "Embercleave");
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
+    select_card(&mut s, keep);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Embercleave"), [original]);
 }

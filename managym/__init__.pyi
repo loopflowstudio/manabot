@@ -76,7 +76,7 @@ class ObservationLimits:
         stack_objects: int = 32,
         actions: int = 512,
         events: int = 32,
-        facts: int = 512,
+        facts: int = 2048,
         relations: int = 256,
         effects: int = 128,
         effect_details: int = 4096,
@@ -176,6 +176,9 @@ class PoolDefinition(TypedDict):
     key: str | None
     scryfall_id: str | None
     registry_name: str
+    # Native pool rows always include both fields.
+    kind: NotRequired[Literal["card", "back_face", "meld_result", "token", "emblem"]]
+    fixture: NotRequired[bool]
     eligibility: Literal["eligible", "unsupported"]
     reason: str | None
 
@@ -318,6 +321,12 @@ class GameSnapshot:
     def seed(self) -> int: ...
     @property
     def state_digest(self) -> str: ...
+    @property
+    def skip_trivial(self) -> bool: ...
+    @property
+    def decision_memory_enabled(self) -> bool: ...
+    @property
+    def decision_memory_include_own(self) -> bool: ...
     def restore(self, options: RestoreOptions | None = None) -> Env: ...
     def metadata(self) -> SnapshotMetadata: ...
     def to_replay_json(self) -> str: ...
@@ -328,6 +337,8 @@ class RestoreOptions:
     @property
     def forced_first_action(self) -> int | None: ...
     def __init__(self) -> None: ...
+    @staticmethod
+    def _rollout() -> RestoreOptions: ...
     @staticmethod
     def exact(
         *,
@@ -396,6 +407,9 @@ class Env:
     def statistics(self) -> GameStatistics | None: ...
     def take_statistics(self) -> list[GameStatistics]: ...
     def enable_profiler(self) -> None: ...
+    def disable_profiler(self) -> None: ...
+    @property
+    def profiler_enabled(self) -> bool: ...
     def enable_exposure_capture(self) -> None: ...
     def enable_card_capture(self) -> None: ...
     def card_capture_json(self) -> str: ...
@@ -494,7 +508,7 @@ class Env:
     def winner_index(self) -> Optional[int]: ...
     def action_count(self) -> int: ...
     # Scenario / state-injection helpers — test & measurement harnesses only
-    # (manabot/verify/competency.py). Bypass the rules engine: no events,
+    # (manabot/env/target_practice.py). Bypass the rules engine: no events,
     # no triggers, no costs. Inject at a priority decision, then call
     # scenario_refresh() once.
     def scenario_naming_vocabulary(self) -> list[NameCandidate]:
@@ -750,16 +764,24 @@ class VectorEnv:
     def current_action_summaries(self) -> list[tuple[int, str]]: ...
     def set_uniform_roster(self, roster: Sequence[PlayerConfig]) -> None: ...
     def set_training_decks(
-        self, decks: Sequence[PlayerConfig], distinct: bool = True
+        self,
+        decks: Sequence[PlayerConfig],
+        distinct: bool = True,
+        *,
+        group_sizes: Sequence[int] | None = None,
     ) -> None: ...
     def current_player_configs(self) -> list[GameSetup]:
         """Current games with resolved open/closed disclosure, never mixed."""
     def current_matchup_indices(self) -> list[tuple[int, int]]: ...
     def current_agent_indices(self) -> list[int]: ...
+    def winner_indices(self) -> list[int]: ...
     def reset_seeds_into_buffers(self, seeds: list[int]) -> None: ...
     def skip_trivial_counts(self) -> List[int]: ...
     def get_last_info(self) -> List[Dict[str, Any]]: ...
     def enable_profiler(self) -> None: ...
+    def disable_profiler(self) -> None: ...
+    @property
+    def profiler_enabled(self) -> bool: ...
     def enable_exposure_capture(self) -> None: ...
     def take_exposure(self) -> list[list[str]]: ...
     def current_exposure(self, active: Sequence[bool] | None = None) -> list[str]: ...
@@ -1028,6 +1050,7 @@ class EventEntityKindEnum(IntEnum):
 
 class ManaCost:
     hybrid: List[tuple[int, int]]
+    monocolored_hybrid: list[int]
     cost: List[int]
     mana_value: int
     # Number of {X} symbols; mana_value counts none of them (CR 202.3e).
@@ -1063,6 +1086,10 @@ class Keywords:
     hexproof: bool
     indestructible: bool
     changeling: bool
+    split_second: bool
+    daybound: bool
+    nightbound: bool
+    storied: bool
 
 class Player:
     player_index: int
@@ -1085,10 +1112,13 @@ class Player:
     counters: dict[str, int]
     hexproof: bool
     no_maximum_hand_size: bool
+    enduring_story: bool
     # What this player has done this turn.
     turn_history: PlayerTurnHistory
+    noncombat_damage_taken_last_turn: int
     # Spells this player cast this turn.
     spells_cast: int
+    spells_cast_last_turn: int
     # Extra turns this player will take after this one (CR 500.7).
     extra_turns: int
     # Additional combat phases still to come this turn (active player only).
@@ -1121,6 +1151,18 @@ class PlayerTurnHistory:
     nonland_permanents_left: int
     warped_this_turn: bool
     loyalty_abilities_activated: int
+    exhaust_abilities_activated: int
+    cards_discarded: int
+    cards_from_library_to_graveyard: int
+    scried: bool
+    surveilled: bool
+    proliferated: bool
+    plus_one_counters_put_on_creatures: int
+    searched_library: bool
+    noncombat_damage_taken: int
+    combat_damage_taken: int
+    equip_abilities_activated: int
+    max_attack_batch_power: int
     life_lost: int
 
 class RestrictedMana:
@@ -1159,6 +1201,8 @@ class CastPermission:
     face_down: bool
     # "You may play": a land face may be played; otherwise only spells are cast.
     play_lands: bool
+    # Casting with it pays life equal to mana value rather than the mana cost.
+    pay_life: bool
     condition: Optional[str]
 
 class ObservationCharacteristics:
@@ -1267,6 +1311,7 @@ class Permanent:
     is_token: bool
     colors: list[str] | None
     keyword_counter_timestamps: dict[str, int]
+    back_face_up: bool | None
     transforms: int
     id: int
     registry_key: int
@@ -1283,6 +1328,7 @@ class Permanent:
     blocked: bool
     entry_controller_id: int | None
     first_strike_participant: bool
+    dealt_combat_damage: bool
     exhausted_abilities: int
     attacked_permanent: int | None
     loyalty_activated_this_turn: bool
@@ -1321,11 +1367,14 @@ class Permanent:
 
 class Turn:
     creature_died_this_turn: bool
+    # "day", "night", or None while it is neither (CR 732.1).
+    day_night: str | None
     turn_number: int
     phase: PhaseEnum
     step: StepEnum
     active_player_id: int
     agent_player_id: int
+    last_turn_player_id: int | None
 
 class Action:
     action_type: ActionEnum
@@ -1337,6 +1386,7 @@ class Action:
     name_index: int | None
     # First and last vocabulary rows of a naming group choice.
     name_group: tuple[int, int] | None
+    name_group_artifact_only: bool
     ability_index: int | None
     continuation_index: int | None
     # The tap pays part of the cost itself (convoke, improvise, waterbend)

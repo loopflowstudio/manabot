@@ -11,7 +11,6 @@ import numpy as np
 import pytest
 import torch
 
-import manabot.backends.torch as torch_backend
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
@@ -268,7 +267,6 @@ def test_two_seat_exact_quota_zero_idle_mixed_spans_and_cross_update_finish(
         learner = Learner(agent, "cpu", minibatch_rows=collector.num_envs)
         if kind == "categorical_wdl":
             result = update_damped_iteration(
-                torch_backend,
                 learner,
                 first,
                 DampedPolicyLearning(
@@ -278,7 +276,6 @@ def test_two_seat_exact_quota_zero_idle_mixed_spans_and_cross_update_finish(
             )
         else:
             result = update_iteration(
-                torch_backend,
                 learner,
                 first,
                 Learning(epochs=1, minibatches=2),
@@ -582,7 +579,6 @@ def test_two_seat_exact_quota_handles_all_terminal_boundary_with_zero_cuts() -> 
         assert batch.bootstrapped_tail_fraction() == 0.0
         learner = Learner(agent, "cpu", minibatch_rows=2)
         result = update_iteration(
-            torch_backend,
             learner,
             batch,
             Learning(epochs=1, minibatches=2),

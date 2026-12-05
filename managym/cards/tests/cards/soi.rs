@@ -9,6 +9,70 @@ use crate::support::{
 use managym::agent::action::ActionSpaceKind;
 
 #[test]
+fn cr_707_9e_second_entry_copy_supersedes_altered_egos_counters() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{counters, now},
+        play::{cast, choose_mode, resolve_top, spend_colorless},
+    };
+    use managym::{agent::action::ActionType, state::game_object::Target};
+
+    let mut s =
+        five_color_unfunded_setup(&["Altered Ego", "Clone", "Hill Giant", "Anthem of Champions"]);
+    s.force_permanent_on_battlefield(0, "Anthem of Champions");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "3U");
+    let clone = cast(&mut s, "Clone");
+    resolve_top(&mut s);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    let clone = permanent_of(&s, clone).unwrap();
+
+    s.set_player_mana_pool(0, "4GU");
+    let ego = cast(&mut s, "Altered Ego");
+    choose_mode(&mut s, 2);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let mut direct = s.clone();
+    assert!(direct.choose_target(Target::Permanent(giant)));
+    assert_eq!(counters(&direct, permanent_of(&direct, ego).unwrap()), 2);
+
+    assert!(s.choose_target(Target::Permanent(clone)));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(s.game().state[now(&s, ego)].name, "Clone");
+    assert_choice_contract(&s);
+    let mut declined = s.clone();
+    assert!(declined.take_action_by_type(ActionType::DeclineChoice));
+    let kept = permanent_of(&declined, ego).unwrap();
+    assert_eq!(declined.game().characteristics(kept).name, "Clone");
+    assert_eq!(counters(&declined, kept), 2);
+
+    assert!(s.choose_target(Target::Permanent(giant)));
+    let copied = permanent_of(&s, ego).unwrap();
+    assert_eq!(s.game().characteristics(copied).name, "Hill Giant");
+    assert_eq!(counters(&s, copied), 0);
+}
+
+/// Altered Ego's counters are part of its copy exception, so declining to
+/// copy leaves a 0/0 that dies.
+#[test]
+fn altered_ego_without_a_copy_enters_without_counters_and_dies() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::zone_of,
+        play::{cast, choose_mode, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Altered Ego"]);
+    s.set_player_mana_pool(0, "5GU");
+    let ego = cast(&mut s, "Altered Ego");
+    choose_mode(&mut s, 3);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ego), Some(ZoneType::Graveyard));
+}
+
+#[test]
 fn fetch_land_counts_the_found_land_and_triggers_tracker_twice() {
     let mut s = five_color_setup(&["Fabled Passage", "Tireless Tracker"]);
     for _ in 0..3 {
@@ -18,7 +82,7 @@ fn fetch_land_counts_the_found_land_and_triggers_tracker_twice() {
     play_and_settle(&mut s, "Fabled Passage");
     s.pass_priority();
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
     let fetch = permanent_named(&s, "Fabled Passage");
     activate_first(&mut s, fetch);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
@@ -28,7 +92,7 @@ fn fetch_land_counts_the_found_land_and_triggers_tracker_twice() {
     settle(&mut s);
     let id = permanent_of(&s, found).unwrap();
     assert!(!s.game().state.permanents[id].as_ref().unwrap().tapped);
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 2);
 }
 
 #[test]
@@ -74,4 +138,50 @@ fn foundations_5f_crow_of_dark_tidings() {
     move_and_settle(&mut s, crow, ZoneType::Graveyard);
     s.assert_zone_size(0, ZoneType::Library, library - 5);
     s.assert_zone_size(0, ZoneType::Graveyard, 5);
+}
+
+#[test]
+fn tireless_tracker_ignores_lands_entering_under_an_opponents_control() {
+    use crate::support::play::move_and_settle;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Tireless Tracker"]);
+    s.force_permanent_on_battlefield(0, "Tireless Tracker");
+    let theirs = library_card(&s, 1, "Forest");
+    move_and_settle(&mut s, theirs, ZoneType::Battlefield);
+    assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Clue Token").is_empty());
+    let ours = library_card(&s, 0, "Forest");
+    move_and_settle(&mut s, ours, ZoneType::Battlefield);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+}
+
+/// Altered Ego copying an X creature: the copied "enters with X counters"
+/// reads the X chosen for Ego's spell (CR 107.3m) on top of Ego's own X
+/// counters. Current rules supersede XMage's 3/3 expectation. Wildwood
+/// Scourge stands in for Endless One.
+#[test]
+fn altered_ego_copying_an_x_creature_reads_its_own_spells_x_twice() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, set_counters},
+        inspect::counters,
+        play::{cast, choose_mode, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+
+    let mut s = five_color_unfunded_setup(&["Altered Ego", "Wildwood Scourge"]);
+    let scourge = s.force_permanent_on_battlefield(1, "Wildwood Scourge");
+    set_counters(&mut s, scourge, CounterKind::PlusOnePlusOne, 2);
+    s.set_player_mana_pool(0, "5GU");
+    let ego = cast(&mut s, "Altered Ego");
+    choose_mode(&mut s, 3);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(scourge)));
+    settle(&mut s);
+    let copy = permanent_of(&s, ego).unwrap();
+    assert_eq!(s.game().characteristics(copy).name, "Wildwood Scourge");
+    assert_eq!(counters(&s, copy), 6);
+    assert_eq!(s.game().characteristics(copy).pt(), (6, 6));
+    assert_eq!(s.game().characteristics(scourge).pt(), (2, 2));
 }

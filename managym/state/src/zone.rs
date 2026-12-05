@@ -18,6 +18,94 @@ pub enum ZoneType {
     Command = 6,
 }
 
+impl ZoneType {
+    pub const ALL: [Self; 7] = [
+        Self::Library,
+        Self::Hand,
+        Self::Battlefield,
+        Self::Graveyard,
+        Self::Stack,
+        Self::Exile,
+        Self::Command,
+    ];
+
+    /// CR 400.2 classifies a zone independently of which cards are revealed.
+    pub const fn is_public(self) -> bool {
+        !matches!(self, Self::Library | Self::Hand)
+    }
+}
+
+/// A set of zones, serialized in zone order independently of insertion order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct ZoneSet(u8);
+
+impl ZoneSet {
+    pub const EMPTY: Self = Self(0);
+
+    pub const fn single(zone: ZoneType) -> Self {
+        Self(1 << zone as u8)
+    }
+
+    pub const fn of(zones: &[ZoneType]) -> Self {
+        let mut set = Self::EMPTY;
+        let mut index = 0;
+        while index < zones.len() {
+            set = set.union(Self::single(zones[index]));
+            index += 1;
+        }
+        set
+    }
+
+    pub const fn is_empty(&self) -> bool {
+        self.0 == 0
+    }
+
+    pub const fn contains(self, zone: ZoneType) -> bool {
+        self.0 & Self::single(zone).0 != 0
+    }
+
+    pub const fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    pub fn iter(self) -> impl Iterator<Item = ZoneType> {
+        ZoneType::ALL
+            .into_iter()
+            .filter(move |&zone| self.contains(zone))
+    }
+}
+
+impl serde::Serialize for ZoneSet {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.iter())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for ZoneSet {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let zones = Vec::<ZoneType>::deserialize(deserializer)?;
+        Ok(Self::of(&zones))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ZoneSet, ZoneType};
+
+    #[test]
+    fn zone_set_serializes_unique_members_in_declaration_order() {
+        let set = ZoneSet::of(&[ZoneType::Stack, ZoneType::Battlefield, ZoneType::Stack]);
+        assert_eq!(
+            set,
+            ZoneSet::single(ZoneType::Battlefield).union(ZoneSet::single(ZoneType::Stack))
+        );
+        let serialized = serde_json::to_string(&set).unwrap();
+        assert_eq!(serialized, r#"["Battlefield","Stack"]"#);
+        assert_eq!(serde_json::from_str::<ZoneSet>(&serialized).unwrap(), set);
+        assert_eq!(std::mem::size_of::<ZoneSet>(), 1);
+    }
+}
+
 /// An occupant of a card zone. Non-cards are visitors until state-based actions;
 /// they keep their position but can never be returned by a card-only scan.
 #[derive(Clone, Copy, Debug)]
@@ -240,6 +328,15 @@ impl ZoneManager {
         })
     }
 
+    /// Number of slots marked as present, independent of the ordered zone lists.
+    pub fn placed_count(&self) -> usize {
+        self.slots
+            .states
+            .iter()
+            .filter(|slot| slot.zone.is_some())
+            .count()
+    }
+
     /// The zone holding this exact appearance; `None` once it has moved.
     #[inline]
     pub fn zone_of(&self, object: ObjectId) -> Option<ZoneType> {
@@ -315,6 +412,20 @@ impl ZoneManager {
             self.remove_from_zone(object, zone);
             self.slots.states[object.slot()].zone = None;
         }
+    }
+
+    /// Renew a revealed appearance in place (CR 401.6, 701.20d).
+    pub fn renew_library_appearance(&mut self, owner: PlayerId, object: ObjectId) -> ObjectId {
+        let entry = self.library[owner.0]
+            .iter_mut()
+            .rev()
+            .find(|entry| entry.object == object)
+            .expect("revealed library object");
+        let state = &mut self.slots.states[object.slot()];
+        state.advance_generation();
+        let renewed = ObjectId::in_slot(object.slot(), state.generation);
+        entry.object = renewed;
+        renewed
     }
 
     /// Retire the appearance leaving a zone (CR 400.7). Its slot can back
@@ -467,6 +578,31 @@ impl ZoneManager {
         match self.store_mut(zone, player) {
             ZoneStore::Cards(entries) => entries.shuffle(rng),
             ZoneStore::Objects(objects) => objects.shuffle(rng),
+        }
+    }
+
+    /// Shuffle `player`'s library except `excluded`, which keep their ranks
+    /// and stay in the library throughout: "shuffle and put that card on
+    /// top" shuffles only the other cards (CR 701.24b). The remainder draws
+    /// from `rng` exactly as a library of only those cards would.
+    pub fn shuffle_library_excluding<R: rand::Rng + ?Sized>(
+        &mut self,
+        player: PlayerId,
+        excluded: &[ObjectId],
+        rng: &mut R,
+    ) {
+        let library = &mut self.library[player.0];
+        if excluded.is_empty() {
+            library.shuffle(rng);
+            return;
+        }
+        let ranks: Vec<usize> = (0..library.len())
+            .filter(|&rank| !excluded.contains(&library[rank].object))
+            .collect();
+        let mut rest: Vec<CardZoneEntry> = ranks.iter().map(|&rank| library[rank]).collect();
+        rest.shuffle(rng);
+        for (rank, entry) in ranks.into_iter().zip(rest) {
+            library[rank] = entry;
         }
     }
 

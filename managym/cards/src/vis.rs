@@ -4,12 +4,42 @@ use managym_state::{
         Ability, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec, TriggerCondition,
         TriggerSubject,
     },
-    card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
+    card::{CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics},
+    effect::{EffectDuration, Modification},
     mana::ManaCost,
+    predicate::CardPredicate,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![man_o_war(), prosperity()]
+    vec![man_o_war(), prosperity(), emerald_charm()]
+}
+
+fn emerald_charm() -> CardDefinition {
+    let permanent = ObjectSelector::Target(TargetSpec::permanent(CardPredicate::default()));
+    let non_aura = ObjectSelector::Target(TargetSpec::permanent(
+        CardPredicate::card_type(CardType::Enchantment).and_not(CardPredicate::subtype("Aura")),
+    ));
+    CardDefinition {
+        key: "vis.emerald_charm",
+        scryfall_id: "e9c9199b-61b3-4794-878b-f065058f50f3",
+        printed: PrintedCharacteristics {
+            name: "Emerald Charm".into(),
+            mana_cost: Some(ManaCost::parse("{G}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::Untap { what: permanent }],
+                vec![Effect::Destroy { what: non_aura }],
+                vec![Effect::ApplyContinuous {
+                    affected: ObjectSelector::Target(TargetSpec::creature()),
+                    modification: Modification::LoseKeywords(Keywords::of(&[Keyword::Flying])),
+                    duration: EffectDuration::EndOfTurn,
+                }],
+            ])],
+            text_box: "Choose one —\n• Untap target permanent.\n• Destroy target non-Aura enchantment.\n• Target creature loses flying until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn man_o_war() -> CardDefinition {
@@ -31,7 +61,7 @@ fn man_o_war() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 effects: vec![Effect::return_to_hand(ObjectSelector::Target(
-                    TargetSpec::Creature,
+                    TargetSpec::creature(),
                 ))],
             }],
             text_box: text_box.into(),
@@ -51,14 +81,10 @@ fn prosperity() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{X}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
+                Effect::draw_cards(EffectValue::X),
                 Effect::DrawCards {
+                    who: PlayerSelector::EachOpponent,
                     count: EffectValue::X,
-                },
-                Effect::ForPlayer {
-                    player: PlayerSelector::EachOpponent,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::X,
-                    }],
                 },
             ],
             text_box: text_box.into(),

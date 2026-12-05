@@ -2,7 +2,10 @@
 
 use crate::support::{
     game::{deck, deck_of, five_color_setup, move_card, ready, Scenario},
-    inspect::{card_of, current_object, library_card, now, permanent_named, permanent_of, zone_of},
+    inspect::{
+        card_of, current_object, library_card, now, offered_targets, permanent_named, permanent_of,
+        zone_of,
+    },
     play::{
         activate_named, cast, cast_card, cast_clone_as, choose, enter_and_settle, resolve_top,
         settle, spend_colorless,
@@ -16,14 +19,14 @@ use managym::{
     flow::turn::StepKind,
     state::{
         card::EntryScope,
-        game_object::{PlayerId, Target},
+        game_object::{ObjectId, PlayerId, Target},
         zone::ZoneType,
     },
 };
 
 /// CR 121.1 — Resolving a draw spell moves cards from library to hand.
 #[test]
-fn ancestral_recall_draws_three() {
+fn ancestral_recall_draws_three_for_the_target_player() {
     let mut s = Scenario::new(
         deck_of("Island", "Ancestral Recall"),
         deck(&[("Island", 40)]),
@@ -35,18 +38,23 @@ fn ancestral_recall_draws_three() {
     s.force_card_in_hand(0, "Ancestral Recall");
     assert!(s.take_action_by_type(ActionType::PriorityPlayLand));
     assert!(s.take_action_by_type(ActionType::PriorityCastSpell));
+    let targets = offered_targets(&s);
+    assert_eq!(targets.len(), 2);
+    assert!(targets.contains(&Target::Player(PlayerId(0))));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
 
-    // Spell is on the stack; snapshot zone sizes before resolution.
     s.assert_zone_size(0, ZoneType::Stack, 1);
-    let hand_before = s.zone_size(0, ZoneType::Hand);
-    let library_before = s.zone_size(0, ZoneType::Library);
+    let caster_hand = s.zone_size(0, ZoneType::Hand);
+    let hand_before = s.zone_size(1, ZoneType::Hand);
+    let library_before = s.zone_size(1, ZoneType::Library);
 
     s.pass_priority();
     s.pass_priority();
 
     s.assert_zone_size(0, ZoneType::Stack, 0);
-    s.assert_zone_size(0, ZoneType::Hand, hand_before + 3);
-    s.assert_zone_size(0, ZoneType::Library, library_before - 3);
+    s.assert_zone_size(0, ZoneType::Hand, caster_hand);
+    s.assert_zone_size(1, ZoneType::Hand, hand_before + 3);
+    s.assert_zone_size(1, ZoneType::Library, library_before - 3);
     // The spell itself goes to the graveyard.
     s.assert_zone_size(0, ZoneType::Graveyard, 1);
 }
@@ -80,6 +88,7 @@ fn ancestral_recall_decking_loses_game() {
     }
 
     assert!(s.take_action_by_type(ActionType::PriorityCastSpell));
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
     s.pass_priority();
     s.pass_priority();
 
@@ -105,6 +114,7 @@ fn counterspell_counters_ancestral_recall() {
     s.force_card_in_hand(1, "Counterspell");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(s.take_action_by_type(ActionType::PriorityCastSpell));
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
     let hand_before = s.zone_size(0, ZoneType::Hand);
     let library_before = s.zone_size(0, ZoneType::Library);
     s.pass_priority();
@@ -133,11 +143,89 @@ fn counterspell_counters_ancestral_recall() {
 }
 
 #[test]
+fn cr_120_5_lightning_bolt_marks_damage_before_state_based_destruction() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, top_spell, zone_of},
+        play::{cast, resolve_top},
+    };
+    use managym::{
+        flow::event::{DamageTarget, GameEvent},
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Lightning Bolt", "Bear Cub"]);
+    let bear = s.force_permanent_on_battlefield(1, "Bear Cub");
+    let bear_card = card_of(&s, bear);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(bear)));
+    let bolt = top_spell(&s).object;
+    resolve_top(&mut s);
+
+    let events = s.drain_events();
+    let damage = events.iter().position(|event| matches!(event,
+        GameEvent::DamageDealt { source: Some(source), target: DamageTarget::Permanent(target), amount: 3, combat: false }
+        if *source == bolt && *target == bear
+    )).expect("Bolt dealt three to the Bear");
+    let resolved = events
+        .iter()
+        .position(|event| {
+            matches!(
+                event, GameEvent::SpellResolved { object_id } if *object_id == bolt
+            )
+        })
+        .expect("Bolt resolved");
+    let died = events.iter().position(|event| matches!(
+        event, GameEvent::CardMoved { departed: Some(card), from: Some(ZoneType::Battlefield), to: ZoneType::Graveyard, .. }
+            if *card == bear_card
+    )).expect("Bear died");
+    assert!(damage < resolved && resolved < died);
+    assert_eq!(zone_of(&s, bear_card), Some(ZoneType::Graveyard));
+}
+
+/// Lightning Bolt deals 3 to whichever player it targets, its caster included.
+#[test]
+fn lightning_bolt_deals_three_to_either_player() {
+    for player in [0, 1] {
+        let mut s = five_color_setup(&["Lightning Bolt"]);
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(player))));
+        settle(&mut s);
+        s.assert_life(player, 17);
+        s.assert_life(1 - player, 20);
+    }
+}
+
+/// Damage stays marked: one Bolt leaves a Craw Wurm (toughness 4) alive and
+/// a second Bolt in the same turn destroys it.
+#[test]
+fn second_lightning_bolt_destroys_a_craw_wurm_the_first_did_not() {
+    let mut s = five_color_setup(&["Lightning Bolt", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let wurm_card = card_of(&s, wurm);
+    for (bolts, survives) in [(1, true), (2, false)] {
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, wurm_card),
+            Some(if survives {
+                ZoneType::Battlefield
+            } else {
+                ZoneType::Graveyard
+            }),
+            "after {bolts} Bolts"
+        );
+    }
+}
+
+#[test]
 fn an_announced_tap_cannot_be_used_to_fund_itself() {
     use managym::state::{
-        ability::{Effect, EffectValue},
+        ability::{Effect, EffectValue, PaymentCost},
         card::ActivatedAbilityDefinition,
         mana::ManaCost,
+        payment::How,
     };
 
     for tap_source in [false, true] {
@@ -149,11 +237,14 @@ fn an_announced_tap_cannot_be_used_to_fund_itself() {
             .activated_abilities
             .push(ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("1"),
-                tap_source,
-                sacrifice_source: true,
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                costs: [
+                    tap_source.then_some(PaymentCost::source(How::Tapped)),
+                    Some(PaymentCost::source(How::Sacrificed)),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
             });
         s.set_player_mana_pool(0, "0");
@@ -359,6 +450,69 @@ fn clone_copy_survives_suspended_entry_and_keeps_its_printed_base() {
     assert!(s.game().state[clone].copy().is_none());
 }
 
+/// A Clone of Ravenous Giant has the Giant's upkeep trigger for its own
+/// controller, so each Giant damages its controller in that player's upkeep.
+/// Once the Clone is sacrificed it is a Clone card again and only the
+/// original Giant's trigger remains.
+#[test]
+fn clone_copies_an_upkeep_trigger_until_it_is_sacrificed() {
+    use crate::support::game::move_from_library;
+    for sacrificed in [false, true] {
+        let mut s = five_color_setup(&["Clone", "Ravenous Giant", "Crude Bent Blade"]);
+        let giant = s.force_permanent_on_battlefield(1, "Ravenous Giant");
+        let clone = cast_clone_as(&mut s, giant);
+        assert_eq!(current_object(&s, clone).name, "Ravenous Giant");
+        if sacrificed {
+            move_from_library(&mut s, 1, "Crude Bent Blade", ZoneType::Battlefield);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            crate::support::play::resolve_everything(&mut s);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, clone), Some(ZoneType::Graveyard));
+            assert_eq!(current_object(&s, clone).name, "Clone");
+        }
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::Draw);
+        s.assert_life(1, 19);
+        s.assert_life(0, if sacrificed { 20 } else { 19 });
+    }
+}
+
+/// A Clone of Mirkwood Pathmaker copies its characteristic-defining ability,
+/// which counts the lands of the copy's controller. Returned to hand, the
+/// card is a 0/0 Clone again and the original keeps its own count.
+#[test]
+fn clone_of_a_land_counting_creature_counts_its_controllers_lands() {
+    use crate::support::game::force_lands;
+    let mut s = five_color_setup(&["Clone", "Mirkwood Pathmaker", "Into the Roil"]);
+    force_lands(&mut s, 0, "Forest", 2);
+    force_lands(&mut s, 1, "Forest", 4);
+    let pathmaker = s.force_permanent_on_battlefield(1, "Mirkwood Pathmaker");
+    let original = s.game().characteristics(pathmaker).pt();
+    let clone = cast_clone_as(&mut s, pathmaker);
+    let copy = permanent_of(&s, clone).expect("entered");
+    assert_eq!(
+        (original, s.game().characteristics(copy).pt()),
+        ((4, 4), (2, 2))
+    );
+    force_lands(&mut s, 0, "Forest", 1);
+    assert_eq!(s.game().characteristics(copy).pt(), (3, 3));
+    assert_eq!(s.game().characteristics(pathmaker).pt(), original);
+
+    cast(&mut s, "Into the Roil");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert!(s.choose_target(Target::Permanent(copy)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, clone), Some(ZoneType::Hand));
+    let card = current_object(&s, clone);
+    assert_eq!(card.name, "Clone");
+    assert!(card.copy().is_none());
+    assert_eq!(card.power, Some(0));
+    assert_eq!(s.game().characteristics(pathmaker).pt(), original);
+}
+
 #[test]
 fn departed_clone_creates_joo_dee_before_the_sacrifice_choice() {
     use crate::support::{
@@ -434,24 +588,397 @@ fn departed_clone_horde_trigger_survives_a_new_form_and_snapshot() {
 }
 
 #[test]
-fn clone_legion_offers_the_entering_clone_token_as_focus() {
+fn cr_707_8a_token_created_as_clone_cannot_acquire_a_second_face_at_entry() {
     use crate::support::{game::set_counters, play::target_opponent};
-    use managym::state::permanent::CounterKind;
+    use managym::{cards::content_pack::default_content_pack, state::permanent::CounterKind};
 
-    let mut s = five_color_setup(&["Clone Legion", "Clone", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Clone Legion", "Clone", "Aang, Swift Savior"]);
     let clone = s.force_permanent_on_battlefield(1, "Clone");
     set_counters(&mut s, clone, CounterKind::PlusOnePlusOne, 1);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let aang = s.force_permanent_on_battlefield(0, "Aang, Swift Savior");
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        aang,
+        managym::state::effect::Modification::Nonlegendary,
+    );
     cast(&mut s, "Clone Legion");
     target_opponent(&mut s);
     spend_colorless(&mut s);
     resolve_top(&mut s);
     let focus = s.action_space().focus.clone();
-    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(aang)));
     settle(&mut s);
-    let copies = s.battlefield_permanents_named(0, "Gray Ogre");
+    let copies = s.battlefield_permanents_named(0, "Aang, Swift Savior");
     assert_eq!(copies.len(), 2);
-    let token = card_of(&s, *copies.iter().find(|id| **id != ogre).unwrap());
+    let copy = *copies.iter().find(|id| **id != aang).unwrap();
+    let token = card_of(&s, copy);
     assert!(!s.game().state[token].is_card());
     assert_eq!(focus, [s.game().state[token].id]);
+    let pack = default_content_pack();
+    assert!(pack
+        .transforming_faces(&s.game().state[card_of(&s, aang)])
+        .is_some());
+    assert!(pack.transforming_faces(&s.game().state[token]).is_none());
+    s.game_mut()
+        .transform_permanent(copy, managym::flow::zones::TransformCause::Instruction);
+    assert_eq!(s.game().state[token].name, "Aang, Swift Savior");
+}
+
+#[test]
+fn howling_mine_gives_the_active_player_an_extra_draw() {
+    use crate::support::{game::five_color_setup, play::settle};
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Howling Mine"]);
+    s.force_permanent_on_battlefield(0, "Howling Mine");
+    s.advance_to_active_step(1, StepKind::Draw);
+    settle(&mut s);
+
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+    s.assert_zone_size(1, ZoneType::Hand, 2);
+}
+
+#[test]
+fn cr_707_10_fork_changes_the_copy_color_and_keeps_the_mode() {
+    use crate::support::{inspect::keywords, play::choose_mode};
+    use managym::state::{card::Keyword, mana::Color, stack_object::StackObject};
+
+    let mut s = five_color_setup(&["Fork", "Emerald Charm", "Serra Angel", "Shivan Dragon"]);
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    let dragon = s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    s.set_player_mana_pool(0, "G");
+    cast(&mut s, "Emerald Charm");
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    let original = s.game().state.stack_objects.last().unwrap().as_target();
+
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(original));
+    let announced = s.game().state.stack_objects.clone();
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects, announced);
+    assert!(s.choose_target(Target::Permanent(dragon)));
+    let [StackObject::Spell(charm), StackObject::Spell(copy)] =
+        s.game().state.stack_objects.as_slice()
+    else {
+        panic!("expected Emerald Charm and its copy");
+    };
+    assert_eq!(charm.chosen_modes, [2]);
+    assert_eq!(copy.chosen_modes, charm.chosen_modes);
+    assert_eq!(s.game().state[charm.object].colors(), [Color::Green].into());
+    assert_eq!(s.game().state[copy.object].colors(), [Color::Red].into());
+    resolve_top(&mut s);
+    assert!(keywords(&s, angel).has(Keyword::Flying));
+    assert!(!keywords(&s, dragon).has(Keyword::Flying));
+    settle(&mut s);
+    assert!(!keywords(&s, angel).has(Keyword::Flying));
+}
+
+#[test]
+fn fork_publishes_after_restoring_the_choice_to_keep_an_illegal_target() {
+    use managym::{
+        decision::{Command, SemanticError},
+        search_state::witness,
+    };
+
+    let mut s = five_color_setup(&[
+        "Arc Trail",
+        "Fork",
+        "Lightning Bolt",
+        "Gray Ogre",
+        "Shivan Dragon",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let dragon = s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    let departed = Target::Permanent(ogre);
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Arc Trail");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(departed));
+    spend_colorless(&mut s);
+    let original = s.game().state.stack_objects.last().unwrap().as_target();
+    s.set_player_mana_pool(0, "R");
+    let bolt = crate::support::game::move_to_hand(&mut s, "Lightning Bolt");
+    let exposed_targets = s
+        .game()
+        .semantic_decision_frame()
+        .unwrap()
+        .object_candidates;
+    assert!(!exposed_targets.is_empty());
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(departed));
+    resolve_top(&mut s);
+    assert!(s.game().permanent_object(ogre).is_none());
+
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(original));
+    let announced = s.game().state.stack_objects.clone();
+    resolve_top(&mut s);
+
+    let command = |branch: &Scenario, matches: fn(&Action) -> bool| {
+        let frame = branch.game().semantic_decision_frame().unwrap();
+        let offer_id = branch
+            .action_space()
+            .actions
+            .iter()
+            .position(matches)
+            .unwrap() as u32;
+        Command {
+            command_id: format!("fork-{}-{offer_id}", frame.revision),
+            expected_revision: frame.revision,
+            offer_id,
+            object_preconditions: frame
+                .object_candidates
+                .into_iter()
+                .filter(|address| address.offer_id == offer_id)
+                .collect(),
+        }
+    };
+    let first = command(&s, |action| {
+        matches!(
+            action,
+            Action::ChooseTarget {
+                target: Target::Player(PlayerId(0)),
+                ..
+            }
+        )
+    });
+    s.assert_zone_size(0, ZoneType::Stack, 2);
+    assert_eq!(s.game().state.stack_objects, announced);
+    s.game_mut().execute_semantic_command(&first).unwrap();
+    s.assert_zone_size(0, ZoneType::Stack, 2);
+    assert_eq!(s.game().state.stack_objects, announced);
+
+    let frame = s.game().semantic_decision_frame().unwrap();
+    let keep = command(&s, |action| matches!(action, Action::Decline { .. }));
+    let stale_object = Command {
+        object_preconditions: exposed_targets,
+        ..keep.clone()
+    };
+    let snapshot = s.snapshot();
+    let mut restored = s.clone();
+    restored.restore(&snapshot);
+    assert_eq!(
+        serde_json::to_value(restored.game().semantic_decision_frame().unwrap()).unwrap(),
+        serde_json::to_value(frame).unwrap()
+    );
+    for branch in [&mut s, &mut restored] {
+        let context = branch.game().decision_context(PlayerId(0)).unwrap();
+        let retarget = context.retarget.unwrap();
+        let [Some(chosen)] = retarget.chosen.as_slice() else {
+            panic!("expected the first target slot to contain seat 1");
+        };
+        assert_eq!(
+            chosen.subject,
+            managym::experience::SubjectRef::Player {
+                id: managym::experience::PlayerId(0),
+            }
+        );
+        assert!(retarget.keep.unwrap().target.0.is_none());
+        assert!(
+            branch.game().decision_offer_subjects(PlayerId(0))[keep.offer_id as usize].is_empty()
+        );
+        assert!(branch
+            .game()
+            .decision_context(PlayerId(1))
+            .unwrap()
+            .retarget
+            .is_none());
+        let before = witness(branch.game());
+        assert!(matches!(
+            branch.game_mut().execute_semantic_command(&first),
+            Err(SemanticError::StaleRevision { .. })
+        ));
+        assert_eq!(witness(branch.game()), before);
+        assert!(matches!(
+            branch.game_mut().execute_semantic_command(&stale_object),
+            Err(SemanticError::StaleObject)
+        ));
+        assert_eq!(witness(branch.game()), before);
+        branch.game_mut().execute_semantic_command(&keep).unwrap();
+        branch.assert_zone_size(0, ZoneType::Stack, 2);
+        let stack = &branch.game().state.stack_objects;
+        assert_eq!(stack.len(), 2);
+        assert_eq!(stack[0].as_target(), original);
+        assert_eq!(stack[1].targets(), [Target::Player(PlayerId(0)), departed]);
+    }
+    assert_eq!(witness(s.game()), witness(restored.game()));
+    resolve_top(&mut s);
+    assert!(s.game().permanent_object(dragon).is_some());
+}
+
+#[test]
+fn cr_707_9b_copy_artifact_adds_a_copiable_enchantment_type() {
+    use managym::state::card::CardType;
+
+    let mut s = five_color_setup(&["Copy Artifact", "Juggernaut", "Clone"]);
+    let juggernaut = s.force_permanent_on_battlefield(0, "Juggernaut");
+    s.set_player_mana_pool(0, "1U");
+    cast(&mut s, "Copy Artifact");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(juggernaut)));
+    settle(&mut s);
+    let copy = s
+        .battlefield_permanents_named(0, "Juggernaut")
+        .into_iter()
+        .find(|&id| id != juggernaut)
+        .unwrap();
+
+    s.set_player_mana_pool(0, "3U");
+    let clone = cast_clone_as(&mut s, copy);
+    for id in [copy, permanent_of(&s, clone).expect("Clone entered")] {
+        assert_eq!(
+            s.game().characteristics(id).types.types,
+            [
+                CardType::Artifact,
+                CardType::Creature,
+                CardType::Enchantment
+            ]
+            .into()
+        );
+    }
+}
+
+/// The five basic lands each tap for their own color, and Reality Fracture
+/// reprints them with Unsummon.
+#[test]
+fn basic_lands_tap_for_their_color_and_are_fra_reprints() {
+    use crate::support::play::tap_for_mana;
+    use managym::state::mana::Mana;
+
+    let printed = managym_cards::cards_printed_in("fra").unwrap();
+    for (land, color) in [
+        ("Plains", "W"),
+        ("Island", "U"),
+        ("Swamp", "B"),
+        ("Mountain", "R"),
+        ("Forest", "G"),
+    ] {
+        let key = format!("lea.{}", land.to_lowercase());
+        assert!(printed.contains(key.as_str()), "{key}");
+        let mut s = five_color_setup(&[]);
+        let id = s.force_permanent_on_battlefield(0, land);
+        s.set_player_mana_pool(0, "");
+        s.allow_priority_floats();
+        tap_for_mana(&mut s, id);
+        assert_eq!(
+            *s.game().state.players[0].mana_pool.mana(),
+            Mana::parse(color)
+        );
+    }
+    assert!(printed.contains("lea.unsummon"));
+}
+
+#[test]
+fn unsummon_returns_a_creature_to_its_owners_hand() {
+    let mut s = five_color_setup(&["Unsummon", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let back = now(&s, card);
+    assert_eq!(zone_of(&s, back), Some(ZoneType::Hand));
+    assert_eq!(current_object(&s, back).owner, PlayerId(1));
+}
+
+/// Give the opponent `count` creature cards in hand, cast Mind Twist at
+/// them for `x` and return the discarded cards.
+fn mind_twist_at_opponent(s: &mut Scenario, count: usize, x: usize) -> Vec<ObjectId> {
+    use crate::support::{game::force_new_card_in_hand, inspect::hand, play::choose_mode};
+    let before: Vec<_> = ["Gray Ogre", "Hill Giant"]
+        .iter()
+        .cycle()
+        .take(count)
+        .map(|name| force_new_card_in_hand(s, 1, name))
+        .collect();
+    cast(s, "Mind Twist");
+    choose_mode(s, x);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(s);
+    let after = hand(s, 1);
+    before
+        .into_iter()
+        .filter(|card| !after.contains(card))
+        .collect()
+}
+
+/// "Target player discards X cards at random" (CR 701.9b): X distinct
+/// cards leave the hand together, a smaller hand is discarded whole, and
+/// X = 0 discards nothing.
+#[test]
+fn mind_twist_discards_x_distinct_random_cards_clamped_to_hand_size() {
+    for (count, x, expected) in [(4, 2, 2), (2, 5, 2), (3, 0, 0)] {
+        let mut s = five_color_setup(&["Mind Twist", "Gray Ogre", "Hill Giant"]);
+        let discarded = mind_twist_at_opponent(&mut s, count, x);
+        assert_eq!(discarded.len(), expected, "{count} cards, X = {x}");
+        assert_eq!(s.zone_size(1, ZoneType::Hand), count - expected);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), expected);
+    }
+}
+
+/// The random choice comes from the game's seeded generator, so replaying
+/// the same game discards the same cards.
+#[test]
+fn mind_twist_random_discard_replays_from_the_seed() {
+    let run = || {
+        let mut s = five_color_setup(&["Mind Twist", "Gray Ogre", "Hill Giant"]);
+        mind_twist_at_opponent(&mut s, 6, 3)
+    };
+    let first = run();
+    assert_eq!(first.len(), 3);
+    assert_eq!(first, run());
+}
+
+/// The discards are one simultaneous event through the opponent's
+/// Necrodominance: each discarded card is exiled instead.
+#[test]
+fn mind_twist_discards_through_necrodominance_into_exile() {
+    let mut s = five_color_setup(&["Mind Twist", "Gray Ogre", "Hill Giant", "Necrodominance"]);
+    s.force_permanent_on_battlefield(1, "Necrodominance");
+    let discarded = mind_twist_at_opponent(&mut s, 4, 3);
+    assert_eq!(discarded.len(), 3);
+    for card in discarded {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
+}
+
+/// Fork's copy of a counterspell may target the original counterspell. The
+/// copy counters it (Force of Negation exiles it), and Lightning Bolt resolves.
+#[test]
+fn fork_copy_of_a_counterspell_counters_the_original() {
+    use crate::support::{game::force_new_card_in_hand, inspect::top_spell, play::target_opponent};
+    for (counter, mana, zone) in [
+        ("Counterspell", "UU", ZoneType::Graveyard),
+        ("Force of Negation", "UUU", ZoneType::Exile),
+    ] {
+        let mut s = five_color_setup(&["Lightning Bolt", "Fork", counter]);
+        s.set_player_mana_pool(1, mana);
+        let counter_card = force_new_card_in_hand(&mut s, 1, counter);
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        let bolt = top_spell(&s).object;
+        s.pass_priority();
+
+        choose(
+            &mut s,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == counter_card),
+        );
+        assert!(s.choose_target(Target::StackSpell(bolt)));
+        let original = top_spell(&s).object;
+
+        cast(&mut s, "Fork");
+        assert!(s.choose_target(Target::StackSpell(original)));
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::StackSpell(original)));
+        settle(&mut s);
+
+        assert_eq!(zone_of(&s, original), Some(zone), "{counter}");
+        s.assert_life(1, 17);
+        s.assert_life(0, 20);
+    }
 }

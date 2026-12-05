@@ -5,17 +5,18 @@
 use std::sync::Arc;
 
 use crate::agent::continuation::ProgramProjection;
+use crate::flow::targeting::TargetAnnouncement;
 
 use crate::state::binding::ObjectBinding;
 
 use crate::state::{
-    ability::{DelayedExpiry, DelayedFrequency, Effect},
+    ability::{Condition, DelayedExpiry, DelayedFrequency, Effect},
     game_object::{AbilitySource, ObjectId, ObjectLki, PlayerId, Target},
     predicate::CardPredicate,
 };
 
 /// Stable occurrence identity; never a strategic ordering preference.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct TriggerId(pub u64);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -60,11 +61,9 @@ pub struct PendingTrigger {
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
     pub remembered: Vec<ObjectBinding>,
     pub source_identity: AbilitySource,
-    pub targets: Vec<Target>,
-    pub target_req_indices: Vec<usize>,
-    pub requirement_index: usize,
-    /// Definition/controller/presentation facts for that exact source.
-    pub source_lki: Option<ObjectLki>,
+    pub targets: TargetAnnouncement,
+    /// Event-time facts shared by occurrences and forks of this exact source.
+    pub source_lki: Option<Arc<ObjectLki>>,
     pub ability_index: usize,
     pub controller: PlayerId,
     pub id: TriggerId,
@@ -86,7 +85,7 @@ pub struct PendingTrigger {
     pub spent: crate::state::payment::PaymentReceipt,
     /// The attacking creature whose attack triggered its own ability.
     pub attacker: Option<crate::state::game_object::PermanentId>,
-    /// The modes of a printed modal ability chosen so far (CR 700.2b).
+    /// The modes chosen so far (CR 700.2b).
     pub chosen_modes: Vec<usize>,
     /// Whether the modal choice is complete, so `chosen_modes` is final;
     /// distinguishes an "up to" ability that chose none from one not yet
@@ -96,6 +95,8 @@ pub struct PendingTrigger {
     /// their effects inline instead of referencing `Object::abilities`
     /// (`ability_index` is unused when set).
     pub inline_effects: Option<Vec<Effect>>,
+    /// CR 603.4 condition captured alongside an inline program.
+    pub intervening_if: Option<Box<Condition>>,
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited this
     /// trigger, or `None` for printed / Layer-1 copied triggers.
     pub acquired: Option<crate::state::ability::GrantKey>,
@@ -116,6 +117,10 @@ pub struct DelayedTrigger {
     pub effects: DelayedEffects,
     pub frequency: DelayedFrequency,
     pub expiry: DelayedExpiry,
+    /// The X captured when the creating instruction resolved
+    /// (`Effect::CreateDelayedTrigger::x`); the fired ability's X.
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub x: i32,
 }
 
 /// A delayed trigger's instructions, fixed when it is created, with their
@@ -175,6 +180,7 @@ pub enum DelayedTriggerEvent {
     },
     /// "When you cast a [predicate] spell"; that spell is the context.
     YouCastSpell(Box<CardPredicate>),
+    TappedForMana(Box<CardPredicate>),
     /// "At the beginning of upkeep".
     Upkeep,
     /// Any ordinary [`TriggerCondition`], matched by the shared trigger matcher.
@@ -218,6 +224,10 @@ fn is_true(value: &bool) -> bool {
 }
 
 impl PendingTrigger {
+    pub(crate) fn final_modes(&self) -> Option<&[usize]> {
+        self.modes_chosen.then_some(&self.chosen_modes)
+    }
+
     /// A newly fired occurrence, before its controller chooses modes or targets.
     pub fn new(
         id: TriggerId,
@@ -233,12 +243,11 @@ impl PendingTrigger {
             source_lki: None,
             ordering_class: TriggerOrderingClass::Ordinary,
             inline_effects: None,
+            intervening_if: None,
             acquired: None,
             program: false,
             remembered: Vec::new(),
-            targets: Vec::new(),
-            target_req_indices: Vec::new(),
-            requirement_index: 0,
+            targets: TargetAnnouncement::default(),
             chosen_modes: Vec::new(),
             modes_chosen: false,
             context: None,
@@ -249,15 +258,6 @@ impl PendingTrigger {
             x: 0,
             spent: Default::default(),
         }
-    }
-
-    /// Targets already committed to the requirement being filled.
-    pub(super) fn clause_targets(&self) -> impl Iterator<Item = Target> + Clone + '_ {
-        self.targets
-            .iter()
-            .zip(&self.target_req_indices)
-            .filter(|(_, index)| **index == self.requirement_index)
-            .map(|(target, _)| *target)
     }
 
     pub fn source_object(&self) -> ObjectId {
@@ -290,9 +290,12 @@ impl serde::Serialize for PendingTrigger {
             map.serialize_entry("remembered", &self.remembered)?;
         }
         map.serialize_entry("source_card", &self.source_identity.object())?;
-        map.serialize_entry("targets", &self.targets)?;
-        map.serialize_entry("target_req_indices", &self.target_req_indices)?;
-        map.serialize_entry("requirement_index", &self.requirement_index)?;
+        map.serialize_entry("targets", &self.targets.chosen)?;
+        map.serialize_entry("target_req_indices", &self.targets.clauses)?;
+        if !self.targets.divisions.is_empty() {
+            map.serialize_entry("target_divisions", &self.targets.divisions)?;
+        }
+        map.serialize_entry("requirement_index", &self.targets.clause)?;
         let source_ref = self.source_identity.reference();
         map.serialize_entry("source_ref", &crate::state::game_object::Exact(&source_ref))?;
         map.serialize_entry("source_lki", &self.source_lki)?;
@@ -326,6 +329,9 @@ impl serde::Serialize for PendingTrigger {
             map.serialize_entry("modes_chosen", &true)?;
         }
         map.serialize_entry("inline_effects", &self.inline_effects)?;
+        if let Some(condition) = &self.intervening_if {
+            map.serialize_entry("intervening_if", condition)?;
+        }
         if self.acquired.is_some() {
             map.serialize_entry("acquired", &self.acquired)?;
         }

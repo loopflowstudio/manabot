@@ -9,13 +9,15 @@ pub mod heuristic;
 pub mod observation;
 pub mod observation_encoder;
 #[cfg(feature = "python")]
-pub(crate) mod observation_extents;
+pub mod observation_extents;
 pub mod observation_json;
 pub mod observation_layout;
 pub mod observation_limits;
 pub mod observation_rows;
+pub(crate) mod play_grant;
 pub mod player_policy;
 pub mod policy_history;
+pub(crate) mod public_facts;
 pub mod record_vocabulary;
 pub mod rollout_pool;
 pub mod shared_effects;

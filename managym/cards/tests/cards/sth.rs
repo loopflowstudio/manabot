@@ -25,3 +25,111 @@ fn intruder_alarm_stops_untapping_until_a_creature_enters() {
     settle(&mut s);
     assert!(!tapped(&s, ogre));
 }
+
+#[test]
+fn cr_608_2k_wall_of_tears_returns_a_blocked_noncreature() {
+    use crate::support::{
+        game::{clear_summoning_sickness, until_end_of_turn},
+        inspect::{card_of, zone_of},
+        play::resolve_top,
+    };
+    use managym::state::{card::CardType, effect::Modification, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Wall of Tears", "Bear Cub"]);
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let card = card_of(&s, cub);
+    s.force_permanent_on_battlefield(1, "Wall of Tears");
+    clear_summoning_sickness(&mut s, cub);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    s.declare_attack();
+    s.advance_to_step(StepKind::DeclareBlockers);
+    s.declare_block();
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    until_end_of_turn(
+        &mut s,
+        cub,
+        Modification::SetTypes {
+            types: vec![CardType::Artifact],
+            subtypes: vec![],
+        },
+    );
+    assert!(!s.game().characteristics(cub).is_creature());
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+}
+
+#[test]
+fn cr_707_10_fling_copy_uses_the_original_sacrifice() {
+    use crate::support::{
+        game::{five_color_setup, until_end_of_turn},
+        inspect::{card_of, zone_of},
+        play::{cast, choose, resolve_top, select_card, settle, spend_colorless, target_opponent},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{effect::Modification, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Fling", "Teach by Example", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let sacrifice = card_of(&s, ogre);
+    until_end_of_turn(&mut s, ogre, Modification::pump(3, 0));
+    s.set_player_mana_pool(0, "UU");
+    cast(&mut s, "Teach by Example");
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Fling");
+    target_opponent(&mut s);
+    if zone_of(&s, sacrifice) != Some(ZoneType::Graveyard) {
+        select_card(&mut s, sacrifice);
+    }
+    spend_colorless(&mut s);
+    assert_eq!(zone_of(&s, sacrifice), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    if s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. }))
+    {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    s.assert_life(1, 15);
+    resolve_top(&mut s);
+    s.assert_life(1, 10);
+}
+
+/// Mulch puts the revealed lands into the hand and the rest into the
+/// graveyard.
+#[test]
+fn mulch_keeps_the_lands_of_the_top_four() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{now, zone_of},
+        play::{cast, spend_colorless},
+    };
+    use managym::state::zone::ZoneType::{Graveyard, Hand};
+    for top in [
+        ["Forest", "Gray Ogre", "Island", "Hill Giant"],
+        ["Gray Ogre", "Hill Giant", "Gray Ogre", "Hill Giant"],
+    ] {
+        let mut s = five_color_setup(&["Mulch", "Gray Ogre", "Hill Giant"]);
+        let cards = pin_top(&mut s, &top);
+        cast(&mut s, "Mulch");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        for (name, card) in top.iter().zip(cards) {
+            let expected = if ["Forest", "Island"].contains(name) {
+                Hand
+            } else {
+                Graveyard
+            };
+            assert_eq!(zone_of(&s, now(&s, card)), Some(expected), "{name}");
+        }
+    }
+}

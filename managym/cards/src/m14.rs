@@ -12,7 +12,12 @@ use managym_state::predicate::CardPredicate;
 use managym_state::zone::ZoneType;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![mindsparker(), primeval_bounty(), rise_of_the_dark_realms()]
+    vec![
+        mindsparker(),
+        primeval_bounty(),
+        rise_of_the_dark_realms(),
+        banisher_priest(),
+    ]
 }
 
 fn mindsparker() -> CardDefinition {
@@ -39,6 +44,7 @@ fn mindsparker() -> CardDefinition {
                 ),
                 intervening_if: None,
                 effects: vec![Effect::DealDamageToPlayer {
+                    by: None,
                     player: PlayerSelector::TriggeringPlayer,
                     amount: EffectValue::Fixed(2),
                 }],
@@ -69,7 +75,7 @@ fn primeval_bounty() -> CardDefinition {
                     condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                     intervening_if: None,
                     effects: vec![Effect::put_counters(
-                        ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                        ObjectSelector::Target(TargetSpec::creature_you_control()),
                         CounterKind::PlusOnePlusOne,
                         3,
                     )],
@@ -102,7 +108,7 @@ fn rise_of_the_dark_realms() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             // One move of every card: the creatures enter together and see
             // each other enter (CR 603.6a).
-            spell_effects: vec![Effect::return_to_battlefield(
+            spell_effects: vec![Effect::put_onto_battlefield(
                 ObjectSelector::ZoneMatching {
                     except: None,
                     zone: ZoneType::Graveyard,
@@ -111,6 +117,29 @@ fn rise_of_the_dark_realms() -> CardDefinition {
                 },
                 false,
             )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn banisher_priest() -> CardDefinition {
+    let text_box = "When this creature enters, exile target creature an opponent controls until this creature leaves the battlefield.";
+    CardDefinition {
+        key: "m14.banisher_priest",
+        scryfall_id: "06823bf8-2fca-49e1-ba40-9b61c9ae55b3",
+        printed: PrintedCharacteristics {
+            name: "Banisher Priest".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Cleric".into()],
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![Ability::enters(vec![Effect::exile_until_source_leaves(
+                TargetSpec::creature_opponent_controls(),
+                1,
+            )])],
             text_box: text_box.into(),
             ..Default::default()
         },

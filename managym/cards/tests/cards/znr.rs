@@ -233,7 +233,7 @@ fn felidar_retreat_landfall_creates_cat_beast_or_counters_and_vigilance() {
     pass_until(&mut s, ActionSpaceKind::Modal);
     choose_mode(&mut s, 0);
     settle(&mut s);
-    let tokens = s.battlefield_permanents_named(0, "Cat Beast");
+    let tokens = s.battlefield_permanents_named(0, "Cat Beast Token");
     assert_eq!(tokens.len(), 1);
     let token = tokens[0];
     let view = s.game().characteristics(token);
@@ -252,4 +252,59 @@ fn felidar_retreat_landfall_creates_cat_beast_or_counters_and_vigilance() {
     let their_land = library_card(&s, 1, "Plains");
     move_and_settle(&mut s, their_land, ZoneType::Battlefield);
     assert_eq!(counters(&s, token), 1);
+}
+
+#[test]
+fn cr_707_9d_glasspool_mimic_keeps_changeling() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{offered_targets, permanent_of},
+        play::{cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::subtype::CreatureTypes;
+
+    let mut s = five_color_setup(&["Chameleon Colossus", "Glasspool Mimic"]);
+    let colossus = s.force_permanent_on_battlefield(0, "Chameleon Colossus");
+    let opposing = s.force_permanent_on_battlefield(1, "Chameleon Colossus");
+    let mimic = cast(&mut s, "Glasspool Mimic");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(offered_targets(&s).contains(&Target::Permanent(colossus)));
+    assert!(!offered_targets(&s).contains(&Target::Permanent(opposing)));
+    assert!(s.choose_target(Target::Permanent(colossus)));
+    settle(&mut s);
+    let copy = permanent_of(&s, mimic).unwrap();
+    let view = s.game().characteristics(copy);
+    assert!(view.keywords.has(Keyword::Changeling));
+    assert!(view.subtypes.iter().any(|name| name == "Rogue"));
+    assert_eq!(view.creature_types, CreatureTypes::All);
+}
+
+/// Glasspool Mimic put onto the battlefield from hand, not cast, still
+/// chooses its copy as it enters (CR 614.12). Howlpack Piper stands in for
+/// Aether Vial.
+#[test]
+fn glasspool_mimic_put_onto_the_battlefield_enters_as_a_copy() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        inspect::permanent_of,
+        play::{activate, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&["Howlpack Piper", "Glasspool Mimic", "Runeclaw Bear"]);
+    let piper = s.force_permanent_on_battlefield(0, "Howlpack Piper");
+    clear_summoning_sickness(&mut s, piper);
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let mimic = force_new_card_in_hand(&mut s, 0, "Glasspool Mimic");
+    activate(&mut s, piper, 0);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, mimic);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    settle(&mut s);
+    let copy = permanent_of(&s, mimic).expect("entered");
+    assert_eq!(&*s.game().characteristics(copy).name, "Runeclaw Bear");
+    assert_eq!(s.battlefield_permanents_named(0, "Runeclaw Bear").len(), 2);
 }

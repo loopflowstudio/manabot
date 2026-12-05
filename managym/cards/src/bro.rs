@@ -6,11 +6,12 @@ use managym_state::{
         TriggerCondition, TriggerSubject,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationZone, CardDefinition, CardType, CardTypes, Keyword,
-        Keywords, ManaAbility, PrintedCharacteristics, StaticAbility,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CardDefinition,
+        CardType, CardTypes, Keyword, Keywords, ManaAbility, PrintedCharacteristics, StaticAbility,
     },
     effect::{EffectDuration, Modification},
     mana::{Mana, ManaCost},
+    payment::How,
     predicate::CardPredicate,
     zone::ZoneType,
 };
@@ -34,7 +35,7 @@ fn demolition_field() -> CardDefinition {
         if_paid: vec![Effect::search_library(
             CardPredicate::basic_land(),
             1.into(),
-            vec![Effect::return_to_battlefield(
+            vec![Effect::put_onto_battlefield(
                 ObjectSelector::Selected,
                 false,
             )],
@@ -52,17 +53,13 @@ fn demolition_field() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}"),
-                tap_source: true,
-                sacrifice_source: true,
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
                 effects: vec![
                     Effect::destroy(ObjectSelector::Target(
-                        TargetSpec::PermanentOpponentControls {
-                            predicate: CardPredicate {
-                                card_type: Some(CardType::Land),
-                                nonbasic: true,
-                                ..Default::default()
-                            },
-                        },
+                        TargetSpec::permanent_opponent_controls(CardPredicate::nonbasic_land()),
                     )),
                     Effect::ForPlayer {
                         player: PlayerSelector::TargetController,
@@ -92,13 +89,14 @@ fn unearth(cost: &str) -> ActivatedAbilityDefinition {
     };
     ActivatedAbilityDefinition {
         zone: ActivationZone::Graveyard,
-        sorcery_timing: true,
+        restrictions: ActivationRestrictions::sorcery(),
         mana_cost: ManaCost::parse(cost),
         effects: vec![
             Effect::move_to(ObjectSelector::This, ZoneType::Battlefield),
             returned(Modification::AddKeywords(Keywords::of(&[Keyword::Haste]))),
             returned(Modification::ExileIfWouldLeave),
             Effect::CreateDelayedTrigger {
+                x: None,
                 remember: Some(ObjectSelector::Moved),
                 event: DelayedEvent::EndStep { your_turn: false },
                 frequency: DelayedFrequency::Once,
@@ -112,12 +110,7 @@ fn unearth(cost: &str) -> ActivatedAbilityDefinition {
 
 fn cityscape_leveler() -> CardDefinition {
     let text_box = "Trample\nWhen you cast this spell and whenever this creature attacks, destroy up to one target nonland permanent. Its controller creates a tapped Powerstone token.\nUnearth {8}";
-    let nonland = TargetSpec::Permanent {
-        predicate: CardPredicate {
-            not_card_types: vec![CardType::Land],
-            ..Default::default()
-        },
-    };
+    let nonland = TargetSpec::permanent(CardPredicate::nonland());
     // The token's creator is the target's controller as it last existed, so
     // an indestructible or already-destroyed permanent's controller still
     // gets one.
@@ -133,6 +126,7 @@ fn cityscape_leveler() -> CardDefinition {
                         count: EffectValue::Fixed(1),
                         tapped_and_attacking: false,
                         tapped: true,
+                        base_pt: None,
                     }],
                 },
             ],
@@ -203,12 +197,12 @@ fn goblin_firebomb() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flash]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{7}"),
-                tap_source: true,
-                sacrifice_source: true,
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
                 effects: vec![Effect::destroy(ObjectSelector::Target(
-                    TargetSpec::Permanent {
-                        predicate: CardPredicate::default(),
-                    },
+                    TargetSpec::permanent(CardPredicate::default()),
                 ))],
                 ..Default::default()
             }],
@@ -228,27 +222,25 @@ fn bushwhack() -> CardDefinition {
             name: "Bushwhack".into(),
             mana_cost: Some(ManaCost::parse("{G}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::search_library(
-                        CardPredicate::basic_land(),
-                        1.into(),
-                        vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                    )],
-                    vec![
-                        Effect::TargetClause {
-                            requirement: TargetRequirement::one(TargetSpec::CreatureYouControl),
-                            effects: vec![],
-                        },
-                        Effect::TargetClause {
-                            requirement: TargetRequirement::one(
-                                TargetSpec::CreatureOpponentControls,
-                            ),
-                            effects: vec![Effect::fight_last_target()],
-                        },
-                    ],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::search_library(
+                    CardPredicate::basic_land(),
+                    1.into(),
+                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                )],
+                vec![
+                    Effect::TargetClause {
+                        requirement: TargetRequirement::one(TargetSpec::creature_you_control()),
+                        effects: vec![],
+                    },
+                    Effect::TargetClause {
+                        requirement: TargetRequirement::one(
+                            TargetSpec::creature_opponent_controls(),
+                        ),
+                        effects: vec![Effect::fight_last_target()],
+                    },
                 ],
-            }],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -268,12 +260,10 @@ fn deadly_riposte() -> CardDefinition {
             spell_effects: vec![
                 Effect::deal_damage(
                     3,
-                    ObjectSelector::Target(TargetSpec::Permanent {
-                        predicate: CardPredicate {
-                            tapped: true,
-                            ..CardPredicate::creature()
-                        },
-                    }),
+                    ObjectSelector::Target(TargetSpec::permanent(CardPredicate {
+                        tapped: true,
+                        ..CardPredicate::creature()
+                    })),
                 ),
                 Effect::gain_life(2),
             ],
@@ -287,12 +277,10 @@ fn deadly_riposte() -> CardDefinition {
 fn obliterating_bolt() -> CardDefinition {
     let text_box = "Obliterating Bolt deals 4 damage to target creature or planeswalker. If that creature or planeswalker would die this turn, exile it instead.";
     let target = || {
-        ObjectSelector::Target(TargetSpec::Permanent {
-            predicate: CardPredicate {
-                card_types_any: vec![CardType::Creature, CardType::Planeswalker],
-                ..Default::default()
-            },
-        })
+        ObjectSelector::Target(TargetSpec::permanent(CardPredicate {
+            card_types_any: vec![CardType::Creature, CardType::Planeswalker],
+            ..Default::default()
+        }))
     };
     CardDefinition {
         key: "bro.obliterating_bolt",

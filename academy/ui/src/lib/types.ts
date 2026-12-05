@@ -65,6 +65,8 @@ export interface CastPermission {
   face_down?: boolean;
   /** A land face may be played with it; otherwise it casts spells only. */
   play_lands?: boolean;
+  /** Casting with it pays life equal to mana value rather than the mana cost. */
+  pay_life?: boolean;
   /** What must hold to use it, such as "you control a Wizard". */
   condition?: string;
 }
@@ -114,7 +116,9 @@ export type PermanentRestriction =
   | 'cant_block'
   | 'cant_attack_or_block'
   | 'doesnt_untap'
-  | 'must_attack';
+  | 'must_attack'
+  | 'cant_attack_alone'
+  | 'cant_attack';
 
 export interface RestrictionView {
   kind: PermanentRestriction;
@@ -156,7 +160,7 @@ export interface PermanentState {
   plus1_counters: number;
   /** Counters other than +1/+1, by kind (stun, fire, double_strike). */
   counters?: Record<string, number>;
-  /** The permanent this Aura or Equipment is attached to. */
+  /** The permanent or player this Aura or Equipment is attached to (CR 303.4). */
   attached_to?: number;
   /** Creature types set by an effect; `name` is then the set name. */
   creature_types?: string[];
@@ -168,6 +172,7 @@ export interface PermanentState {
   /** Public player ID of the controller this permanent entered under (CR 110.2), omitted while unchanged. */
   entry_controller_id?: number;
   first_strike_participant?: boolean;
+  dealt_combat_damage?: boolean;
   attacked_this_turn?: boolean;
   /** The attacking permanent this one blocks. */
   blocking?: number;
@@ -177,6 +182,8 @@ export interface PermanentState {
   hexproof_from?: string[];
   /** Face down (CR 708.2). */
   face_down?: boolean;
+  /** The orientation of a face-up double-faced permanent. */
+  back_face_up?: boolean;
   /** Keywords it has after continuous effects; absent when it has none. */
   keywords?: string[];
   /** Activated abilities (indices in its ability list) whose limit is spent. */
@@ -223,7 +230,19 @@ export interface PlayerTurnHistory {
   nonland_permanents_left?: number;
   warped_this_turn?: boolean;
   loyalty_abilities_activated?: number;
+  exhaust_abilities_activated?: number;
   mana_spent_casting?: number;
+  cards_discarded?: number;
+  cards_from_library_to_graveyard?: number;
+  scried?: boolean;
+  surveilled?: boolean;
+  proliferated?: boolean;
+  plus_one_counters_put_on_creatures?: number;
+  searched_library?: boolean;
+  noncombat_damage_taken?: number;
+  combat_damage_taken?: number;
+  equip_abilities_activated?: number;
+  max_attack_batch_power?: number;
 }
 
 export type ManaExpiry = 'step' | 'end_of_combat' | 'end_of_turn';
@@ -239,6 +258,7 @@ export interface PlayerState {
   hand_only_until?: number;
   hexproof?: boolean;
   no_maximum_hand_size?: boolean;
+  enduring_story?: boolean;
   counters?: Record<string, number>;
   combat_mana?: number;
   inspected?: CardState[];
@@ -264,8 +284,11 @@ export interface PlayerState {
   keeps_red_mana?: boolean;
   /** What this player has done this turn. */
   turn_history?: PlayerTurnHistory;
+  noncombat_damage_taken_last_turn?: number;
   /** Spells this player cast this turn. */
   spells_cast?: number;
+  /** Spells this player cast during the preceding turn. */
+  spells_cast_last_turn?: number;
   /** Extra turns this player will take after this one. */
   extra_turns?: number;
   /** Additional combat phases still to come this turn. */
@@ -304,6 +327,21 @@ export interface PaidView {
   object?: DecisionObjectView;
 }
 
+export interface KeepTargetView {
+  target: DecisionObjectView | null;
+}
+
+export type RetargetSubjectView =
+  | { kind: 'stack'; id: number; label: string }
+  | { kind: 'copy'; label: string; original?: number | null };
+
+export interface RetargetView {
+  subject: RetargetSubjectView;
+  /** Chosen slots in order, including slots without a live reference. */
+  chosen: (DecisionObjectView | null)[];
+  keep?: KeepTargetView | null;
+}
+
 export interface DecisionContextView {
   pending?: string[];
   recent_facts: string[];
@@ -317,8 +355,11 @@ export interface DecisionContextView {
   chosen_mode: number | null;
   /** `source` is being announced, so it is on the stack by the rules (CR 601.2a, 602.2a). */
   announcing?: 'spell' | 'activated_ability';
-  /** What objects have already paid toward the cost being paid, in paid order. */
+  /** Contributions paid or reserved for the pending cost, in chosen order. */
   paid?: PaidView[];
+  /** Targets of committed spell copies, in resolution order. */
+  copy_order?: DecisionObjectView[];
+  retarget?: RetargetView | null;
 }
 
 export interface StackEntryView {
@@ -329,7 +370,12 @@ export interface StackEntryView {
   kind: string;
   controller: number;
   label: string;
+  /** A spell's object id: the `id` of its card in the owner's `stack` list. Absent in older frames. */
+  object_id?: number;
   source_permanent?: number;
+  /** An ability's source while that exact appearance is in a public zone other
+   *  than the stack: the `id` the board draws for it. Absent once it has left. */
+  source_object?: number;
   ability_index?: number;
   chosen_mode?: number;
   /** What the spell or ability targets, in the order chosen. */
@@ -375,9 +421,11 @@ export interface Observation {
   turn: {
     turn_number: number;
     creature_died_this_turn?: boolean;
+    day_night?: 'day' | 'night';
     phase: string;
     step: string;
     active_player_id: number;
+    last_turn_player_id?: number | null;
     agent_player_id: number;
   };
   agent: PlayerState;
@@ -425,12 +473,14 @@ export const OFFER_VERBS = [
 
 export type OfferVerb = (typeof OFFER_VERBS)[number];
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 export type CandidateValue =
   | { kind: 'subject'; subject: SubjectRef }
   | { kind: 'mode'; key: string }
   | { kind: 'payment_plan'; id: string }
   | { kind: 'boolean'; value: boolean };
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 export interface Candidate {
   id: number;
   value: CandidateValue;
@@ -439,12 +489,14 @@ export interface Candidate {
   preview: string | null;
 }
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 export interface CandidateSource {
   id: number;
   depends_on: number[];
   initial: Candidate[] | null;
 }
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 export type ChoiceStep =
   | {
       kind: 'select';
@@ -475,6 +527,7 @@ export type ChoiceStep =
       allow_auto: boolean;
     };
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 export type ChoiceAnswer =
   | { kind: 'candidates'; role: number; candidates: number[] }
   | { kind: 'number'; role: number; value: number }
@@ -583,6 +636,7 @@ export const PRESENTATION_KIND_NAMES = [
   'lost',
   'life',
   'exiled',
+  'day_night',
   'token_created',
   'pt_changed',
   'control_changed',
@@ -739,6 +793,11 @@ export type PresentationKind =
   | {
       kind: 'exiled';
       objects: ObjectRenderId[];
+    }
+  | {
+      /** It became day or night (CR 732.2). */
+      kind: 'day_night';
+      to: 'day' | 'night';
     }
   | {
       kind: 'token_created';
@@ -933,7 +992,6 @@ export interface SettingsFitReport {
 }
 
 export interface OpponentCatalog {
-  advice_available?: boolean;
   extension?: string | null;
   watch_players?: string[];
   default_opponent?: string;
@@ -1064,37 +1122,14 @@ export type WorkStatus = {
 export type ServerMessage = (
   | { type: 'work_status'; game: string | null; work: WorkStatus }
 
-  | {
-      type: 'observation';
-      data: Observation;
-      actions: ActionOption[];
-      // ActionSpaceEnum name (PRIORITY, SCRY, PAY_OR_NOT, MODAL, ...) — what
-      // kind of decision the hero is being asked to make.
-      action_space?: string;
-      log?: LogLine[];
-      stops?: StopsConfig;
-      deck_names?: DeckNames;
-      asset_pack?: AssetPackReference | null;
+  | ({
+      recovery: RecoveryEnvelope;
       auto_passed?: number;
       boards?: StepBoardPatch[];
-      frame?: ExperienceFrame;
-      recovery?: RecoveryEnvelope;
-      /** Present while a live analysis is shown in this game. */
-      analysis?: { policy: import('./analysis').AnalysisPolicy };
-    }
-  | {
-      type: 'game_over';
-      data: Observation;
-      winner: number | null;
-      log?: LogLine[];
-      stops?: StopsConfig;
-      deck_names?: DeckNames;
-      asset_pack?: AssetPackReference | null;
-      auto_passed?: number;
-      boards?: StepBoardPatch[];
-      frame?: ExperienceFrame;
-      recovery?: RecoveryEnvelope;
-    }
+    } & (
+      | { type: 'observation'; analysis?: { policy: import('./analysis').AnalysisPolicy } }
+      | { type: 'game_over' }
+    ))
   | ({ type: 'command_outcome' } & (
       | { status: 'accepted'; update: FrameUpdate }
       | {
@@ -1154,7 +1189,6 @@ export type ClientMessage =
   | { type: 'swap_sides'; request_id: string; match_id: string; expected_revision: number }
   | { type: 'command'; command: Command }
   | { type: 'decision_group_command'; command: import('./decision-group').DecisionGroupCommand }
-  | { type: 'action'; index: number }
   | { type: 'pass_turn' }
   | { type: 'retry_mirror'; match_id: string; expected_revision: number }
   | { type: 'set_stops'; stops?: Record<string, string[]> | null; stop_on_stack?: boolean | null; auto_pass?: boolean | null }

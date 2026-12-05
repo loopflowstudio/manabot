@@ -337,6 +337,119 @@ def test_disabled_logging_has_no_writer_or_extra_native_reads(
     assert not scope.journal_directory.exists()
 
 
+def test_slow_collection_journals_only_recovery_updates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    point = {"update": 133}
+    scope = CaptureScope(
+        tmp_path / "failures",
+        context=lambda: dict(point),
+        settings=RunSettings(stall_seconds=60),
+    )
+    frame_requests: list[int] = []
+    read_frames = managym.VectorEnv.semantic_decision_frames_json
+
+    def track_frames(
+        native: managym.VectorEnv, active: list[bool] | None = None
+    ) -> list[str | None]:
+        frame_requests.append(point["update"])
+        return read_frames(native, active)
+
+    monkeypatch.setattr(
+        managym.VectorEnv, "semantic_decision_frames_json", track_frames
+    )
+    with capture_scope(scope):
+        diagnostics = scope._diagnostics
+        assert diagnostics is not None
+        now = [diagnostics._clock()]
+        monkeypatch.setattr(diagnostics, "_clock", lambda: now[0])
+        vector = RecordedVectorEnv(num_envs=1, seed=24)
+        vector.set_observation_layout(_buffers(1), layout=_SPACE.layout)
+        vector.reset_all_into_buffers(_players())
+        directory = scope.journal_directory
+        marker = directory / "operation.json"
+        journal = directory / "vector-0.jsonl"
+
+        for update, duration in enumerate([1, 20, 20, 1, 20, 20, 1], start=133):
+            point["update"] = update
+            recovering = update in (135, 138)
+            if update == 137:
+                vector.load_slots_into_buffers([managym.SlotLoad.fresh(0)])
+            with scope.operation("collection") as collection:
+                before = marker.read_bytes()
+                with scope.operation("predict", per_step=True):
+                    assert (marker.read_bytes() != before) == recovering
+                vector.step_isolated_into_buffers([0])
+                assert vector.native.profiler_enabled == recovering
+                if recovering:
+                    scope.retire_cursors()
+                    retained = journal.read_bytes()
+                    record = read_record(journal)
+                    assert record.boundary is not None
+                    assert record.boundary.phase == "ready"
+                    assert record.boundary.sequence == 1
+                    assert record.games[0].actions == [0] * (3 if update == 135 else 2)
+                    assert replay_failure_inputs(record)[0]["status"] == "advanced"
+                now[0] += duration
+                collection.progress(100)
+            assert diagnostics.level == (
+                "detailed" if update in (134, 137) else "standard"
+            )
+
+        scope.retire_cursors()
+        vector.close()
+        assert journal.read_bytes() == retained
+        assert vector.snapshot().boundary is None
+        assert frame_requests == [135, 138]
+        [snapshot] = read_record(directory / "vector-0.snapshot.json").games
+        assert snapshot.seed == 25 and snapshot.actions == [0]
+        events = [
+            json.loads(row)
+            for row in (directory / "escalations.jsonl").read_text().splitlines()
+        ]
+        assert [(event["event"], event["operation"]) for event in events] == [
+            ("escalate", "collection"),
+            ("stand_down", "collection"),
+        ] * 2
+
+
+def _interrupt_recovery_child(directory: str) -> None:
+    scope = CaptureScope(
+        Path(directory) / "failures", settings=RunSettings(stall_seconds=10)
+    )
+    with capture_scope(scope):
+        diagnostics = scope._diagnostics
+        assert diagnostics is not None
+        now = [diagnostics._clock()]
+        diagnostics._clock = lambda: now[0]
+        capture = ScalarCapture(24)
+        env = managym.Env(seed=24)
+        capture.reset(env, _players())
+        with scope.operation("collection"):
+            now[0] += 11
+            diagnostics.check()
+        with scope.operation("collection"):
+            capture.step(_ExitNative(env, "step"), 0)
+    raise AssertionError("injected step boundary was not reached")
+
+
+def test_crash_in_recovery_leaves_attempted_step_bound_to_its_frame(
+    tmp_path: Path,
+) -> None:
+    _run_child("_interrupt_recovery_child", str(tmp_path))
+    directory = tmp_path / "game-journals"
+    event = json.loads((directory / "escalations.jsonl").read_text())
+    assert event["event"] == "escalate" and event["automatic"]
+    assert read_record(directory / "scalar.snapshot.json").games[0].actions == []
+    record = read_record(directory / "scalar.jsonl")
+    assert record.boundary is not None and record.boundary.phase == "executing"
+    assert record.games[0].actions == [0]
+    [result] = replay_failure_inputs(record)
+    assert result["status"] == "advanced"
+    assert result["at_retained_failure"] is True
+    assert result["matches_binding"] is True
+
+
 @pytest.mark.parametrize("operation", ["step", "step_isolated"])
 @pytest.mark.parametrize("binding", ["fresh", "missing", "inactive"])
 def test_executing_replay_requires_active_fresh_step_binding(
@@ -501,7 +614,7 @@ def test_atomic_replacement_retains_complete_old_bytes_on_error(
 def test_recipe_forwards_runtime_flag(recipe: str) -> None:
     from manabot.recipes.baseline import BaselineConfig, settings
     from manabot.recipes.local import LocalConfig
-    from manabot.training.loops.self_play import learner_digest
+    from manabot.training.state.policy_sources import learner_digest
 
     config_type = LocalConfig if recipe == "local" else BaselineConfig
     plain = config_type(device="cpu")
@@ -513,7 +626,9 @@ def test_recipe_forwards_runtime_flag(recipe: str) -> None:
         diagnostics="detailed", record_games=0.25, statistics=True
     )
     assert settings(enabled).run_settings == restored.run_settings
-    assert "run_settings" not in settings(plain).model_dump(mode="json")
+    assert settings(plain).model_dump(mode="json")[
+        "run_settings"
+    ] == plain.run_settings.model_dump(mode="json")
     assert learner_digest(settings(enabled)) == learner_digest(settings(plain))
 
 

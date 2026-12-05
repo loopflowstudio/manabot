@@ -1,11 +1,16 @@
 use std::collections::BTreeSet;
 
-use super::{GameStateEdit, GameStateEdit::*, PermanentDestination::*, SourceZone};
+use crate::state::permission::{PlayDuration, PlayTerms};
+
+use super::{
+    validate_edit_card, GameStateEdit, GameStateEdit::*, PermanentDestination::*, SourceZone,
+};
 use crate::{
     agent::{
         observation::Observation,
         policy_history::{HistoryReference, HISTORY_LIMIT},
     },
+    cards::content_pack::default_content_pack,
     flow::{
         card_capture::{snapshots, CaptureMode, CardCapture},
         cast_permission::PlayGrant,
@@ -28,6 +33,16 @@ use crate::{
 
 const HERO: PlayerId = PlayerId(0);
 const OPPONENT: PlayerId = PlayerId(1);
+
+#[test]
+fn battlefield_edit_accepts_fixture_fronts_only() {
+    let pack = default_content_pack();
+    assert!(validate_edit_card(pack, "Kelp Hollow", None).is_ok());
+    assert!(validate_edit_card(pack, "Tidal Haven", None)
+        .unwrap_err()
+        .0
+        .ends_with("is not a front-face card"));
+}
 
 fn game() -> Game {
     let deck = [
@@ -345,7 +360,11 @@ fn quiet_entry_refuses_invalid_batches_without_publishing_changes() {
 fn enable_exposure_and_statistics(game: &mut Game) {
     let initial = snapshots(game);
     game.statistics = Some(Box::new(Statistics::new(&initial, true)));
-    game.card_capture = Some(CardCapture::new(game, initial, CaptureMode::Exposure));
+    game.card_capture = Some(Box::new(CardCapture::new(
+        game,
+        initial,
+        CaptureMode::Exposure,
+    )));
 }
 
 #[test]
@@ -636,7 +655,7 @@ fn quiet_token_records_its_later_sacrifice_resolution() {
     game.activate_ability_action(HERO, clue, 0).unwrap();
     game.resolve_top_of_stack();
     let rows = game.statistics.as_ref().unwrap().rows();
-    let row = rows.iter().find(|row| row.name == "Clue").unwrap();
+    let row = rows.iter().find(|row| row.name == "Clue Token").unwrap();
     assert_eq!(row.resolutions, Some(1));
     let retained =
         reduce_capture(&serde_json::to_string(game.card_capture.as_ref().unwrap()).unwrap())
@@ -708,12 +727,17 @@ fn quiet_move_preserves_exile_cards_and_defers_an_unattached_aura() {
     let mut game = game();
     let source = put_on_board(&mut game, HERO, "Gleaming Barrier");
     let host = game.permanent_object(source).unwrap();
-    let aura = put_on_board(&mut game, OPPONENT, "Pacifism");
+    // An Aura entering without being cast chooses its object (CR 303.4f), so
+    // this fixture places it quietly and attaches it by hand.
+    let aura = game
+        .scenario_force_battlefield(OPPONENT, "Pacifism", true)
+        .unwrap();
     let aura_card = game
         .state
         .card_of(game.permanent_object(aura).unwrap())
         .unwrap();
-    game.state.permanents[aura].as_mut().unwrap().attached_to = Some(host);
+    game.state.permanents[aura].as_mut().unwrap().attached_to =
+        Some(crate::state::game_object::AttachmentTarget::Permanent(host));
     let ogre = put_on_board(&mut game, OPPONENT, "Gray Ogre");
     let exiled = game.move_object(game.permanent_object(ogre).unwrap(), ZoneType::Exile);
     let ability_set = AbilitySet::Printed(game.state[host].definition_id);
@@ -845,7 +869,12 @@ fn quiet_exile_departure_ignores_a_grant_whose_source_left() {
     let source_object = game.permanent_object(source);
     game.state.cast_permissions.grants.push(PlayGrant {
         source: source_object,
-        ..PlayGrant::new(exiled, HERO)
+        ..PlayGrant::new(
+            exiled,
+            HERO,
+            PlayDuration::WhileControllingSource,
+            PlayTerms::default(),
+        )
     });
     let source = observed_id(&game, source);
     game.refresh_priority_actions(HERO);
@@ -887,6 +916,7 @@ fn quiet_exile_departure_skips_a_card_a_waiting_trigger_will_return() {
         effects: DelayedEffects::new(Vec::new()),
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::Never,
+        x: 0,
     });
     let plain = game.move_object(outside_battlefield(&game, HERO, name), ZoneType::Exile);
     game.refresh_priority_actions(HERO);
@@ -1091,7 +1121,7 @@ fn scalar_edits_preserve_turn_facts_and_validate_the_entire_batch() {
     assert_eq!(row.damage, 0);
     assert!(!row.tapped);
     assert!(!row.deathtouch_damage);
-    assert!(row.dealt_damage_this_turn);
+    assert!(row.damage_history.taken_this_turn());
     assert!(row
         .keyword_counter_timestamps
         .contains_key(&CounterKind::Trample));
@@ -1112,4 +1142,59 @@ fn scalar_edits_preserve_turn_facts_and_validate_the_entire_batch() {
         .unwrap_err()
         .0
         .contains("phased out"));
+}
+
+#[test]
+fn card_edits_move_a_known_library_card_to_hand_or_graveyard() {
+    use super::CardDestination;
+
+    let mut game = game();
+    let top = game.state.zones.top(ZoneType::Library, HERO).unwrap();
+    let card = game.state.card_of(top).unwrap();
+    let definition = game.state[top].definition_id;
+    let name = game.state[top].name.clone();
+    game.state
+        .known_library_mut(HERO)
+        .public
+        .insert(0, definition);
+    let mut to_hand = game.clone();
+    let edit = |to| MoveCard {
+        player: HERO.0,
+        name: name.clone(),
+        zone: Some(SourceZone::Library),
+        to,
+    };
+    // Request the marked card by leaving only one copy of its name in the
+    // library. The edit prefers unmarked copies when there is a choice.
+    let matching = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, HERO)
+        .iter()
+        .filter(|&&object| game.state[object].definition_id == definition)
+        .count();
+    for _ in 1..matching {
+        game.edit_game_state(&[edit(CardDestination::Graveyard)])
+            .unwrap();
+        to_hand
+            .edit_game_state(&[edit(CardDestination::Graveyard)])
+            .unwrap();
+    }
+    game.edit_game_state(&[edit(CardDestination::Graveyard)])
+        .unwrap();
+    to_hand
+        .edit_game_state(&[edit(CardDestination::Hand)])
+        .unwrap();
+    assert_eq!(
+        game.state.zones.zone_of(game.state.object_of(card)),
+        Some(ZoneType::Graveyard)
+    );
+    assert_eq!(
+        to_hand.state.zones.zone_of(to_hand.state.object_of(card)),
+        Some(ZoneType::Hand)
+    );
+    assert!(!game.state.players[HERO.0]
+        .known_hand
+        .contains_key(&definition));
+    assert_eq!(to_hand.state.players[HERO.0].known_hand[&definition], 1);
 }

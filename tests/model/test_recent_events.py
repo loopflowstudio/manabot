@@ -245,7 +245,9 @@ def test_checkpoint_player_fixed_view_history_hidden_worlds_and_reset(
     assert not len(previous)
     retained = False
     nonempty_calls = 0
-    for _ in range(32):
+    # An untrained policy may mulligan for dozens of decisions, so play until
+    # public history has accumulated rather than for a fixed opening window.
+    for _ in range(128):
         actor = env._engine.current_agent_index()
         np.testing.assert_array_equal(
             previous, events(env._engine.observation_for_player(actor))
@@ -270,7 +272,7 @@ def test_checkpoint_player_fixed_view_history_hidden_worlds_and_reset(
                 )
             )
         previous = current
-        if terminated or truncated:
+        if terminated or truncated or (nonempty_calls > 2 and retained):
             break
     assert nonempty_calls > 2 and retained
     fresh, _ = env.reset(seed=112)
@@ -287,10 +289,8 @@ def test_history_off_preserves_model_identity_and_outputs() -> None:
         ObservationSpace(), ModelConfig(hidden_dim=16, recent_events=False)
     )
     assert baseline.config.model_dump() == explicit.config.model_dump()
-    assert "recent_events" not in explicit.config.model_dump()
-    assert (
-        "policy_history_version" not in explicit.observation_space.config.model_dump()
-    )
+    assert explicit.config.model_dump()["recent_events"] is False
+    assert explicit.observation_space.config.model_dump()["policy_history_version"] == 0
     assert baseline.architecture_receipt() == explicit.architecture_receipt()
     for name, weights in baseline.state_dict().items():
         assert "recent_events" not in name

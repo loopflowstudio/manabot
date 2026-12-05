@@ -1,4 +1,4 @@
-//! Atomic, representation-neutral input for one acting decision. Capture v6
+//! Atomic, representation-neutral input for one acting decision. Capture v7
 //! combines schema-8 observations with native continuation, content and public-history
 //! authorities. The digest covers every serialized fact, excluding itself.
 
@@ -19,8 +19,8 @@ use crate::{
 
 /// Changes to capture field inclusion, ordering or digest semantics require a
 /// new version. Embedded Observation follows SEMANTIC_DECISION_VERSION.
-/// Version 6 dropped the world label; the content digest identifies the cards.
-pub const DECISION_CAPTURE_VERSION: u16 = 6;
+/// Version 7 binds the opponent hand objects this viewer may identify.
+pub const DECISION_CAPTURE_VERSION: u16 = 7;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct DecisionCapture {
@@ -32,6 +32,7 @@ pub struct DecisionCapture {
     pub definitions: BTreeMap<u32, Value>,
     /// Visible physical-card/display-object joins; IDs never confer authorization.
     pub objects: BTreeMap<i32, Value>,
+    pub opponent_hand: Vec<i32>,
     pub history: PublicHistory,
     pub digest: String,
 }
@@ -61,7 +62,7 @@ impl Game {
         }
         // Captured frames carry the effect execution text the LLM view and
         // pending summaries read; the policy observation itself never does.
-        self.describe_effect_execution(viewer, &mut agent.continuation);
+        self.project_effect_execution(viewer, &mut agent.continuation, true);
         // Capture admits only policy history, not the presentation's prose suffix.
         let continuation = self.decision_context_from_frames(viewer, &agent.continuation);
         let mut objects = BTreeMap::new();
@@ -233,6 +234,13 @@ impl Game {
             content_digest: default_content_pack().content_digest(),
             observation,
             objects,
+            opponent_hand: self
+                .visible_objects(viewer)
+                .opponent_hand()
+                .iter()
+                .copied()
+                .map(|object| self.observed_object_id(object).0 as i32)
+                .collect(),
             continuation,
             frames: agent.continuation,
             definitions,
@@ -471,7 +479,7 @@ mod tests {
     fn a_turned_up_manifest_keeps_its_alias_after_it_leaves() {
         use crate::{
             agent::observation::{EventEntityKind, EventType, Observation},
-            flow::{event::DamageTarget, zones::FormTransition},
+            flow::event::DamageTarget,
             state::zone::ZoneType,
         };
         let deck = BTreeMap::from([("Gray Ogre".into(), 4), ("Mountain".into(), 36)]);
@@ -496,7 +504,7 @@ mod tests {
         let manifest = game.manifest(card, owner);
         let alias = game.observed_object_id(manifest).0 as i32;
         assert_ne!(alias, card_id);
-        assert!(game.turn_over(manifest, FormTransition::TurnFaceUp));
+        assert!(game.state[manifest].turn_face_up());
         game.take_observation_events();
         game.emit(GameEvent::DamageDealt {
             source: Some(manifest),
@@ -556,7 +564,7 @@ mod tests {
         let cecil = game
             .scenario_force_battlefield(PlayerId(0), "Cecil, Dark Knight", true)
             .unwrap();
-        game.transform_permanent(cecil);
+        game.transform_permanent(cecil, crate::flow::zones::TransformCause::Instruction);
         let object = game.permanent_object(cecil).unwrap();
         let mut sacrifice = EffectFrame::new(PlayerId(0), vec![Effect::sacrifice_this()]);
         sacrifice.bind_source(Some(object), Some(object));

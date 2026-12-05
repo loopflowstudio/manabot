@@ -27,9 +27,7 @@ fn wary_thespian() -> CardDefinition {
             abilities: vec![
                 Ability::when_enters(TriggerSubject::This, vec![Effect::Surveil { count: 1 }]),
                 Ability::Triggered {
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::This),
                     intervening_if: None,
                     effects: vec![Effect::Surveil { count: 1 }],
                 },
@@ -44,12 +42,10 @@ fn wary_thespian() -> CardDefinition {
 fn elspeths_smite() -> CardDefinition {
     let text_box = "Elspeth's Smite deals 3 damage to target attacking or blocking creature. If that creature would die this turn, exile it instead.";
     let target = || {
-        ObjectSelector::Target(TargetSpec::Permanent {
-            predicate: CardPredicate {
-                in_combat: true,
-                ..CardPredicate::creature()
-            },
-        })
+        ObjectSelector::Target(TargetSpec::permanent(CardPredicate {
+            in_combat: true,
+            ..CardPredicate::creature()
+        }))
     };
     CardDefinition {
         key: "mom.elspeths_smite",

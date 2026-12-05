@@ -1,9 +1,10 @@
 //! Zendikar.
+use managym_state::ability::{Aggregate, ObjectProperty, PlayerQuantity};
 use managym_state::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per,
+        Ability, Actor, Condition, Effect, EffectValue, Except, ObjectSelector, PaymentCost, Per,
         PlayerSelector, Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-        TurnStep,
+        TurnCount, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
@@ -12,6 +13,7 @@ use managym_state::{
     },
     effect::Modification,
     mana::{Mana, ManaCost},
+    payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
 };
@@ -31,7 +33,41 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         lotus_cobra(),
         valakut_the_molten_pinnacle(),
         rite_of_replication(),
+        goblin_bushwhacker(),
+        felidar_sovereign(),
     ]
+}
+
+fn goblin_bushwhacker() -> CardDefinition {
+    let text_box = "Kicker {R} (You may pay an additional {R} as you cast this spell.)\nWhen this creature enters, if it was kicked, creatures you control get +1/+0 and gain haste until end of turn.";
+    CardDefinition {
+        key: "zen.goblin_bushwhacker",
+        scryfall_id: "4085a5bf-a71b-4c73-9b39-0dcc328fe11b",
+        printed: PrintedCharacteristics {
+            name: "Goblin Bushwhacker".into(),
+            mana_cost: Some(ManaCost::parse("{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Goblin".into(), "Warrior".into()],
+            power: Some(1),
+            toughness: Some(1),
+            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{R}"))],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: Some(Condition::Kicked),
+                effects: Effect::pump_and_grant_until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::creature()),
+                    1,
+                    0,
+                    Keyword::Haste,
+                ),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn lotus_cobra() -> CardDefinition {
@@ -93,10 +129,11 @@ fn beastmaster_ascension() -> CardDefinition {
             }],
             statics: vec![StaticAbility::continuous(
                 StaticScope::YouControl(CardPredicate::creature()),
-                Some(Condition::SourceCountersAtLeast {
-                    kind: CounterKind::Quest,
-                    count: 7,
-                }),
+                Some(Condition::at_least(
+                    ObjectSelector::This
+                        .property(ObjectProperty::Counters(CounterKind::Quest), Aggregate::Sum),
+                    7,
+                )),
                 vec![Modification::pump(5, 5)],
             )],
             text_box: text_box.into(),
@@ -123,7 +160,11 @@ fn bloodchief_ascension() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![
                 Ability::Triggered {
-                    intervening_if: Some(Condition::OpponentLostLifeThisTurnAtLeast { amount: 2 }),
+                    intervening_if: Some(Condition::this_turn_at_least(
+                        PlayerSelector::EachOpponent,
+                        TurnCount::LifeLost,
+                        2,
+                    )),
                     condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
                     effects: vec![may(vec![Effect::put_counters(
                         ObjectSelector::This,
@@ -132,13 +173,15 @@ fn bloodchief_ascension() -> CardDefinition {
                     )])],
                 },
                 Ability::Triggered {
-                    intervening_if: Some(Condition::SourceCountersAtLeast {
-                        kind: CounterKind::Quest,
-                        count: 3,
-                    }),
+                    intervening_if: Some(Condition::at_least(
+                        ObjectSelector::This
+                            .property(ObjectProperty::Counters(CounterKind::Quest), Aggregate::Sum),
+                        3,
+                    )),
                     condition: TriggerCondition::PutIntoGraveyard {
                         whose: Actor::Opponent,
                         predicate: CardPredicate::default(),
+                        except_from: None,
                     },
                     effects: vec![may(vec![
                         Effect::LoseLife {
@@ -158,6 +201,14 @@ fn bloodchief_ascension() -> CardDefinition {
 
 fn valakut_the_molten_pinnacle() -> CardDefinition {
     let text_box = "This land enters tapped.\nWhenever a Mountain you control enters, if you control at least five other Mountains, you may have this land deal 3 damage to any target.\n{T}: Add {R}.";
+    let mountain = CardPredicate::subtype("Mountain");
+    let other_mountains = ObjectSelector::Each {
+        of: Scope::controlled_by(Actor::You),
+        predicate: mountain.clone(),
+        except: Some(Except::Triggering),
+        max_mana_value: None,
+        exact_mana_value: None,
+    };
     CardDefinition {
         key: "zen.valakut_the_molten_pinnacle",
         scryfall_id: "37bce60d-2cb0-4772-9f5c-122a7ed426a0",
@@ -169,24 +220,17 @@ fn valakut_the_molten_pinnacle() -> CardDefinition {
                 mana: Mana::parse("R"),
             }],
             abilities: vec![Ability::Triggered {
-                // The entering Mountain and at least five others.
-                intervening_if: Some(Condition::ControlsAtLeast {
-                    distinct_names: false,
-                    count: 6,
-                    predicate: CardPredicate::subtype("Mountain"),
-                }),
+                intervening_if: Some(Condition::at_least(other_mountains.count(), 5)),
                 condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::another_you_control(CardPredicate::subtype(
-                        "Mountain",
-                    )),
+                    subject: TriggerSubject::you_control(mountain),
                 },
                 effects: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(TargetSpec::AnyTarget),
+                    requirement: TargetRequirement::one(TargetSpec::any_target()),
                     effects: vec![Effect::OptionalPayment {
                         cost: PaymentCost::Mana(ManaCost::default()),
                         if_paid: vec![Effect::deal_damage(
                             3,
-                            ObjectSelector::Target(TargetSpec::AnyTarget),
+                            ObjectSelector::Target(TargetSpec::any_target()),
                         )],
                         if_declined: vec![],
                     }],
@@ -213,11 +257,11 @@ fn burst_lightning() -> CardDefinition {
                 condition: Condition::Kicked,
                 then: vec![Effect::deal_damage(
                     4,
-                    ObjectSelector::Target(TargetSpec::AnyTarget),
+                    ObjectSelector::Target(TargetSpec::any_target()),
                 )],
                 otherwise: vec![Effect::deal_damage(
                     2,
-                    ObjectSelector::Target(TargetSpec::AnyTarget),
+                    ObjectSelector::Target(TargetSpec::any_target()),
                 )],
             }],
             text_box: text_box.into(),
@@ -238,8 +282,10 @@ fn expedition_map() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}"),
-                tap_source: true,
-                sacrifice_source: true,
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
                 effects: vec![Effect::search_library(
                     CardPredicate {
                         card_type: Some(CardType::Land),
@@ -268,17 +314,12 @@ fn into_the_roil() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{1}{U}"))],
             spell_effects: vec![
-                Effect::return_to_hand(ObjectSelector::Target(TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        not_card_types: vec![CardType::Land],
-                        ..Default::default()
-                    },
-                })),
+                Effect::return_to_hand(ObjectSelector::Target(TargetSpec::permanent(
+                    CardPredicate::nonland(),
+                ))),
                 Effect::If {
                     condition: Condition::Kicked,
-                    then: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    then: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     otherwise: vec![],
                 },
             ],
@@ -345,7 +386,7 @@ fn day_of_judgment() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{W}{W}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::destroy(ObjectSelector::each(
-                Scope::Battlefield,
+                Scope::BATTLEFIELD,
                 CardPredicate::creature(),
             ))],
             text_box: "Destroy all creatures.".into(),
@@ -386,7 +427,7 @@ fn adventuring_gear() -> CardDefinition {
 fn rite_of_replication() -> CardDefinition {
     let text_box = "Kicker {5} (You may pay an additional {5} as you cast this spell.)\nCreate a token that's a copy of target creature. If this spell was kicked, create five of those tokens instead.";
     let copy =
-        |count| Effect::create_token_copies(ObjectSelector::Target(TargetSpec::Creature), count);
+        |count| Effect::create_token_copies(ObjectSelector::Target(TargetSpec::creature()), count);
     CardDefinition {
         key: "zen.rite_of_replication",
         scryfall_id: "4530fe45-8a3d-48e9-a7a5-abf8fb1485e3",
@@ -395,7 +436,7 @@ fn rite_of_replication() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{U}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
             additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{5}"))],
-            targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             spell_effects: vec![Effect::If {
                 condition: Condition::Kicked,
                 then: vec![copy(5)],
@@ -423,11 +464,36 @@ additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{B}"))],
 abilities: vec![Ability::Triggered {
 condition: TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This },
 intervening_if: Some(Condition::Kicked),
-effects: vec![Effect::ForPlayer { player: PlayerSelector::Target(Box::new(TargetSpec::Player)), effects: vec![Effect::sacrifice(CardPredicate::creature())] }]
+effects: vec![Effect::ForPlayer { player: PlayerSelector::Target(Box::new(TargetSpec::player())), effects: vec![Effect::sacrifice(CardPredicate::creature())] }]
 }],
 text_box: "Kicker {B} (You may pay an additional {B} as you cast this spell.)\nWhen this creature enters, if it was kicked, target player sacrifices a creature of their choice.".into(),
 ..Default::default()
 },
 ..Default::default()
 }
+}
+
+fn felidar_sovereign() -> CardDefinition {
+    CardDefinition {
+        key: "zen.felidar_sovereign",
+        scryfall_id: "cc3c93e6-af75-4d7e-86b0-8a38425f51a1",
+        printed: PrintedCharacteristics {
+            name: "Felidar Sovereign".into(),
+            mana_cost: Some(ManaCost::parse("{4}{W}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Cat".into(), "Beast".into()],
+            power: Some(4),
+            toughness: Some(6),
+
+            keywords: Keywords::of(&[Keyword::Vigilance, Keyword::Lifelink]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                intervening_if: Some(Condition::at_least(EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal), 40)),
+                effects: vec![Effect::WinGame],
+            }],
+            text_box: "Vigilance (Attacking doesn't cause this creature to tap.)\nLifelink (Damage dealt by this creature also causes you to gain that much life.)\nAt the beginning of your upkeep, if you have 40 or more life, you win the game.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

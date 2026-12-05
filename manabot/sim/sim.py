@@ -33,11 +33,11 @@ import numpy as np
 from manabot.backends import resolve
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace
 from manabot.infra.artifacts import fetch_etude_checkpoint
-from manabot.infra.config import ObservationConfig, RuntimeConfig, SimulationConfig
+from manabot.infra.config import RuntimeConfig, SimulationConfig
 from manabot.infra.log import getLogger, setGlobalLogLevel
 from manabot.model.world import validate_agent_setup
+from manabot.policy.game_input import GamePolicyInput, game_input
 from manabot.policy.protocol import PolicyLoader, SimulationBackend
 from manabot.sim.player import (
     DefaultPlayer,
@@ -208,20 +208,18 @@ def determine_outcome(terminated: bool, info: Mapping[str, object]) -> GameOutco
 # -----------------------------------------------------------------------------
 
 
-def _shared_observation_config(*players: Player) -> ObservationConfig | None:
-    """The one policy input every model player reads; the default when none does.
+def _game_input(*players: Player) -> GamePolicyInput:
+    """The environment's policy input for every model player; the default when none plays.
 
-    Both seats are encoded with one space, so models bound to different inputs
-    cannot meet in one game.
+    Both seats share one environment and its mana settings, so models must agree
+    on strides, decisions and mana; the environment takes the larger row budgets.
     """
-    configs = [
-        player.agent.observation_space.config
+    spaces = [
+        player.agent.observation_space
         for player in players
         if isinstance(player, ModelPlayer)
     ]
-    if any(config != configs[0] for config in configs):
-        raise ValueError("players have different observation ABIs")
-    return configs[0] if configs else None
+    return game_input(*spaces, seat_mana=True)
 
 
 def simulate_models(
@@ -231,21 +229,21 @@ def simulate_models(
 ) -> list[GameRecord]:
     """Run games in parallel threads after admitting each model to the match setup.
 
-    Games are returned in completion order. Each model's catalog is cached for
-    the lifetime of the workers.
+    Games are returned in completion order. Each player's catalog scope lasts
+    until the workers finish.
     """
     logger = getLogger("manabot.sim.sim").getChild("simulate_parallel")
 
     sim_config = sim_config or SimulationConfig()
     player_configs = Match(sim_config.match).to_rust()
-    agents = {
-        id(player.agent): player.agent
+    model_players = {
+        id(player.catalog_owner): player
         for player in (hero_player, villain_player)
         if isinstance(player, ModelPlayer)
     }
-    for agent in agents.values():
-        validate_agent_setup(agent, player_configs)
-    observation_config = _shared_observation_config(hero_player, villain_player)
+    for player in model_players.values():
+        validate_agent_setup(player.agent, player_configs)
+    game = _game_input(hero_player, villain_player)
 
     num_threads = min(sim_config.num_threads, sim_config.num_games)
     logger.info(f"Starting simulation: {hero_player.name} vs {villain_player.name}")
@@ -263,7 +261,7 @@ def simulate_models(
     def run_worker(thread_id: int) -> None:
         env = Env(
             Match(sim_config.match),
-            ObservationSpace(observation_config),
+            game,
             Reward(sim_config.reward),
             enable_profiler=True,
         )
@@ -289,8 +287,8 @@ def simulate_models(
 
     with ExitStack() as scopes:
         # Workers must finish using their catalogs before inference scopes close.
-        for agent in agents.values():
-            scopes.enter_context(agent.inference_scope()).cache_programs()
+        for player in model_players.values():
+            scopes.enter_context(player.catalog_scope())
         pool = scopes.enter_context(ThreadPoolExecutor(max_workers=num_threads))
         scopes.callback(stopped.set)
         pending = {pool.submit(run_worker, i) for i in range(num_threads)}
@@ -361,7 +359,12 @@ def _simulate_game(
     while steps < max_steps and not (terminated or truncated):
         seat = env.last_raw_obs.agent.player_index
         player = hero_player if seat == 0 else villain_player
-        obs, _, terminated, truncated, info = env.step(player.get_action(obs))
+        action = (
+            player.get_action(obs, space=env.obs_space, engine=env._engine)
+            if isinstance(player, ModelPlayer)
+            else player.get_action(obs)
+        )
+        obs, _, terminated, truncated, info = env.step(action)
         steps += 1
 
     outcome = determine_outcome(terminated, info)

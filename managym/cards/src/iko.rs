@@ -1,14 +1,18 @@
 //! Ikoria: Lair of Behemoths.
+use managym_state::payment::How;
 use managym_state::{
     ability::{
-        Ability, Effect, EffectValue, ObjectSelector, TargetSpec, TriggerCondition, TriggerSubject,
+        Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, TargetSpec,
+        TriggerCondition, TriggerSubject,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, SacrificeCost, StaticAbility,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        Keyword, Keywords, PrintedCharacteristics, SacrificeCost, StaticAbility, StaticScope,
     },
+    effect::Modification,
     mana::ManaCost,
     predicate::CardPredicate,
+    zone::ZoneType,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -18,7 +22,64 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         bastion_of_remembrance(),
         drannith_magistrate(),
         weaponize_the_monsters(),
+        fiend_artisan(),
     ]
+}
+
+fn fiend_artisan() -> CardDefinition {
+    let text_box = "This creature gets +1/+1 for each creature card in your graveyard.\n{X}{B/G}, {T}, Sacrifice another creature: Search your library for a creature card with mana value X or less, put it onto the battlefield, then shuffle. Activate only as a sorcery.";
+    let bonus = ObjectSelector::graveyard(Actor::You, CardPredicate::creature()).count();
+    CardDefinition {
+        key: "iko.fiend_artisan",
+        scryfall_id: "6cd9d800-6d31-42e2-87d2-772db0ff95ed",
+        printed: PrintedCharacteristics {
+            name: "Fiend Artisan".into(),
+            mana_cost: Some(ManaCost::parse("{B/G}{B/G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Nightmare".into()],
+            power: Some(1),
+            toughness: Some(1),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                None,
+                vec![Modification::ModifyPt {
+                    power: bonus.clone(),
+                    toughness: bonus,
+                }],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::Sacrifice(SacrificeCost {
+                        count: 1,
+                        predicate: CardPredicate::creature(),
+                        another: true,
+                    }),
+                ],
+                mana_cost: ManaCost::parse("{X}{B/G}"),
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![Effect::SelectCards {
+                    from: ObjectSelector::Zone(ZoneType::Library),
+                    predicate: CardPredicate::creature(),
+                    max_mana_value: Some(Box::new(EffectValue::X)),
+                    min: 0,
+                    max: 1.into(),
+                    may: false,
+                    distinct_names: false,
+                    random: false,
+                    effects: vec![
+                        Effect::put_onto_battlefield(ObjectSelector::Selected, false),
+                        Effect::ShuffleLibrary,
+                    ],
+                    if_declined: vec![Effect::ShuffleLibrary],
+                }],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn bastion_of_remembrance() -> CardDefinition {
@@ -41,12 +102,10 @@ fn bastion_of_remembrance() -> CardDefinition {
                 },
                 Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::you_control(CardPredicate {
-                            card_type: Some(CardType::Creature),
-                            ..Default::default()
-                        }),
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::you_control(CardPredicate {
+                        card_type: Some(CardType::Creature),
+                        ..Default::default()
+                    })),
                     effects: vec![Effect::DrainLife {
                         amount: EffectValue::Fixed(1),
                     }],
@@ -70,18 +129,18 @@ fn weaponize_the_monsters() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{R}")),
             types: CardTypes::new([CardType::Enchantment]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                sacrifice: Some(SacrificeCost {
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
+                    count: 1,
                     predicate: CardPredicate {
                         card_type: Some(CardType::Creature),
                         ..Default::default()
                     },
                     another: false,
-                    or_mana: None,
-                }),
+                })],
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::deal_damage(
                     2,
-                    ObjectSelector::Target(TargetSpec::AnyTarget),
+                    ObjectSelector::Target(TargetSpec::any_target()),
                 )],
                 ..Default::default()
             }],
@@ -144,14 +203,12 @@ fn voracious_greatshark() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flash]),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
-                vec![Effect::CounterSpell {
-                    what: ObjectSelector::Target(TargetSpec::SpellMatching {
-                        predicate: CardPredicate {
-                            card_types_any: vec![CardType::Artifact, CardType::Creature],
-                            ..Default::default()
-                        },
-                    }),
-                    exile: false,
+                vec![Effect::Counter {
+                    what: ObjectSelector::Target(TargetSpec::spell_matching(CardPredicate {
+                        card_types_any: vec![CardType::Artifact, CardType::Creature],
+                        ..Default::default()
+                    })),
+                    exile_if: None,
                 }],
             )],
             text_box: text_box.into(),

@@ -17,6 +17,7 @@ from manabot.policy.checkpoint import (
     read_metadata,
 )
 import managym
+from tests.fixtures.layouts import layout
 from tests.model.checkpoint_fixture import read_checkpoint
 from tests.model.prepared_routes import device_input
 
@@ -49,29 +50,26 @@ def test_pt_and_container_load_the_same_policy(tmp_path: Path, optimized: bool) 
     # Retain a real historical-format fixture: only the legacy reader uses pickle.
     torch.save(read_checkpoint(container), pt)
 
-    legacy, legacy_space = load_checkpoint(
-        str(pt), bucketed_shapes=optimized, live_tokens=optimized
-    )
-    shared, shared_space = load_checkpoint(
-        str(container), bucketed_shapes=optimized, live_tokens=optimized
-    )
+    legacy, legacy_space = load_checkpoint(str(pt))
+    shared, shared_space = load_checkpoint(str(container))
     assert shared_space.shapes == legacy_space.shapes == space.shapes
     assert shared.world_binding == legacy.world_binding
     expected = model.state_dict()
     for loaded in (legacy, shared):
-        assert loaded.bucketed_shapes is optimized
-        assert loaded.live_tokens is optimized
         state = loaded.state_dict()
         assert state.keys() == expected.keys()
         for name, value in expected.items():
             assert torch.equal(state[name], value), name
 
     observation = _observation()
+    served = layout(bucketed=True, live_tokens=True) if optimized else None
     with torch.no_grad():
         reference = model(device_input(model, observation))
         for loaded in (legacy, shared):
             for actual, wanted in zip(
-                loaded(device_input(loaded, observation)), reference, strict=True
+                loaded(device_input(loaded, observation, served)),
+                reference,
+                strict=True,
             ):
                 torch.testing.assert_close(
                     actual, wanted, atol=1e-6 if optimized else 0, rtol=0
@@ -93,7 +91,12 @@ def test_container_preserves_general_policy_and_metadata(
     tmp_path: Path, configuration: str
 ) -> None:
     torch.set_num_threads(1)
-    model = ModelConfig(hidden_dim=8, num_attention_heads=2, world=managym.WORLD_SETUP)
+    model = ModelConfig(
+        hidden_dim=8,
+        num_attention_heads=2,
+        world=managym.WORLD_SETUP,
+        attention_on=configuration != "no-attention",
+    )
     observation = ObservationConfig()
     if configuration == "hashed":
         model.record_vocabulary = "hashed"
@@ -106,8 +109,6 @@ def test_container_preserves_general_policy_and_metadata(
         model.value_kind = "categorical_wdl"
     elif configuration == "film":
         model.policy_film = True
-    elif configuration == "no-attention":
-        model.attention_on = False
     space = ObservationSpace(observation)
     agent = ActorCritic(space, model)
     path = tmp_path / "policy.safetensors"
@@ -119,6 +120,10 @@ def test_container_preserves_general_policy_and_metadata(
     save_checkpoint(agent, space, path, player_configs=Match().to_rust(), extra=extra)
     loaded, loaded_space = load_checkpoint(str(path))
     metadata = read_metadata(path)
+    assert metadata["hypers"]["agent_hypers"] == model.model_dump(mode="json")
+    assert metadata["hypers"]["observation_hypers"] == observation.model_dump(
+        mode="json"
+    )
     assert metadata["hypers"]["training_setup"] == {
         "mana_payment": ["manual", "manual"],
         "mana_floats": ["off", "off"],
@@ -149,3 +154,19 @@ def test_container_refuses_parameter_casts(tmp_path: Path) -> None:
             tmp_path / "policy.safetensors",
             player_configs=Match().to_rust(),
         )
+
+
+def test_execution_shape_keywords_are_deprecated(tmp_path: Path) -> None:
+    space = ObservationSpace()
+    model = ActorCritic(
+        space,
+        ModelConfig(
+            hidden_dim=8, value_aggregation="masked_mean", world=managym.WORLD_SETUP
+        ),
+    )
+    container = tmp_path / "policy.safetensors"
+    save_checkpoint(model, space, container, player_configs=Match().to_rust())
+    with pytest.warns(DeprecationWarning, match="InferenceLayout"):
+        load_checkpoint(str(container), bucketed_shapes=True)
+    with pytest.warns(DeprecationWarning, match="InferenceLayout"):
+        ActorCritic(space, model.config, live_tokens=True)

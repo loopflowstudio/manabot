@@ -33,12 +33,10 @@ use crate::state::zone::ZoneType;
 mod combat;
 mod library;
 
-pub(crate) use combat::{
-    AttackPlanNormalizer, BlockPlanNormalizer, PlannedAttackEntry, PlannedBlockEntry,
-};
 use library::{OrderLibraryGroup, PartitionPilesGroup, ScryGroup, SurveilGroup};
 
-/// Which end of a library receives ordered cards (`snake_case` wire spelling).
+/// Which end of a library receives ordered cards (`snake_case` wire spelling):
+/// the end a placement is nearest. Only whole ends are ever ordered.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LibraryEnd {
@@ -49,8 +47,8 @@ pub enum LibraryEnd {
 impl From<StateLibraryEnd> for LibraryEnd {
     fn from(end: StateLibraryEnd) -> Self {
         match end {
-            StateLibraryEnd::Top => Self::Top,
-            StateLibraryEnd::Bottom => Self::Bottom,
+            StateLibraryEnd::Top | StateLibraryEnd::FromTop(_) => Self::Top,
+            StateLibraryEnd::Bottom | StateLibraryEnd::BottomRandom => Self::Bottom,
         }
     }
 }
@@ -168,6 +166,8 @@ pub enum DecisionSpec {
     },
     PartitionPiles {
         items: Vec<DecisionCard>,
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        public: bool,
         committed_face_up: Vec<DecisionCard>,
         committed_face_down: Vec<DecisionCard>,
     },
@@ -420,7 +420,7 @@ fn active_spec(game: &Game, viewer: PlayerId) -> DecisionSpec {
 }
 
 /// Every hidden-zone object `viewer` can currently see: hands of seats sharing
-/// information with `viewer`, plus `inspected_library_objects` across the
+/// information with `viewer`, plus `library_inspection` across the
 /// suspended decision continuation.
 fn visible_hidden_objects(game: &Game, viewer: PlayerId) -> BTreeSet<ObjectId> {
     let mut visible = BTreeSet::new();
@@ -434,7 +434,7 @@ fn visible_hidden_objects(game: &Game, viewer: PlayerId) -> BTreeSet<ObjectId> {
     if let Some(suspended) = &game.state.suspended_decision {
         for (player, objects) in suspended
             .decisions()
-            .filter_map(Decision::inspected_library_objects)
+            .filter_map(Decision::library_inspection)
         {
             if game.shares_information(viewer, player) {
                 visible.extend(objects.iter().copied());
@@ -607,14 +607,16 @@ fn format_offer_label(
                 None => format!("Don't block with {blocker_name}"),
             }
         }
-        Action::ChooseTarget { target, .. } => {
-            let label = subjects
-                .first()
-                .map(|subject| subject.object.label.clone())
-                .or_else(|| game.decision_target(target).map(|view| view.label))
-                .unwrap_or_else(|| "target".to_string());
-            format!("Target {label}")
-        }
+        Action::ChooseTarget { .. } => match subjects.first() {
+            Some(subject) if matches!(subject.object.subject, SubjectRef::Stack { .. }) => {
+                format!(
+                    "Target {} · #{}",
+                    subject.object.label, subject.object.display_id
+                )
+            }
+            Some(subject) => format!("Target {}", subject.object.label),
+            None => "Choose target".into(),
+        },
         Action::ActivateAbility { permanent, .. } => format!("Activate {}", perm_name(*permanent)),
         Action::ActivateCardAbility { object, .. } => {
             format!("Activate {}", game.observed_object_name(*object))
@@ -650,6 +652,22 @@ fn format_offer_label(
             format!("Discard {} to draw", game.observed_object_name(*object))
         }
         Action::PayCost { .. } => "Pay cost".to_string(),
+        Action::Decline { .. }
+            if game
+                .state
+                .suspended_decision
+                .as_ref()
+                .is_some_and(|s| matches!(s.decision, Decision::Retarget { .. })) =>
+        {
+            let Some(subject) = subjects.first() else {
+                return "Keep unavailable target".into();
+            };
+            let target = &subject.object;
+            match target.subject {
+                SubjectRef::Player { .. } => format!("Keep {}", target.label),
+                _ => format!("Keep {} · #{}", target.label, target.display_id),
+            }
+        }
         Action::Decline { .. } => "Decline".to_string(),
         Action::ChooseMode { mode, .. } => format!("Mode {}", mode + 1),
         Action::WaterbendTap { permanent, .. } | Action::TapForMana { permanent, .. } => {

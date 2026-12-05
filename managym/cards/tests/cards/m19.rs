@@ -61,7 +61,7 @@ fn token_producer_heroic_reinforcements() {
         .keywords
         .has(managym::state::card::Keyword::Haste));
     s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
-    for id in s.battlefield_permanents_named(0, "Soldier") {
+    for id in s.battlefield_permanents_named(0, "Soldier Token") {
         let face = s.game().characteristics(id);
         assert_eq!(face.pt(), (1, 1));
         assert!(!face.keywords.has(managym::state::card::Keyword::Haste));
@@ -86,7 +86,7 @@ fn token_producer_lathliss_dragon_queen() {
     crate::support::play::activate(&mut s, queen, 0);
     crate::support::play::settle(&mut s);
     assert_eq!(s.game().characteristics(queen).pt(), (7, 6));
-    for name in ["Shivan Dragon", "Dragon"] {
+    for name in ["Shivan Dragon", "Dragon Token"] {
         let dragon = crate::support::inspect::permanent_named(&s, name);
         assert_eq!(s.game().characteristics(dragon).pt(), (6, 5));
     }
@@ -350,4 +350,63 @@ fn entry_choice_each_controller_answers_in_apnap_order() {
             Some(&managym::state::permanent::EntryChoice::Color(color))
         );
     }
+}
+
+#[test]
+fn cr_201_2b_contract_excludes_a_nameless_demon() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::permanent_of,
+        play::{cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            effect::{EffectDuration, Modification},
+            game_object::PlayerId,
+            zone::ZoneType,
+        },
+    };
+
+    let demons = ["Desecration Demon", "Abyssal Harvester", "Arbiter of Woe"];
+    let mut s = five_color_setup(&[
+        "Liliana's Contract",
+        "Gray Ogre",
+        "Rune-Scarred Demon",
+        demons[0],
+        demons[1],
+        demons[2],
+    ]);
+    for demon in demons {
+        s.force_permanent_on_battlefield(0, demon);
+    }
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Liliana's Contract");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 4);
+    s.assert_life(0, 16);
+    let hidden = pin_top(&mut s, &["Gray Ogre"])[0];
+    let manifest = s.game_mut().manifest(hidden, PlayerId(0));
+    let manifest = permanent_of(&s, manifest).unwrap();
+    let affected = s.game().affected_permanent(manifest).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [affected],
+        Modification::AddSubtypes(vec!["Demon".into()]),
+        EffectDuration::Indefinite,
+    );
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    let view = s.game().characteristics(manifest);
+    assert!(view.name.is_empty());
+    assert!(view.subtypes.iter().any(|name| name == "Demon"));
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(s.game().state.pending_triggers.is_empty());
+
+    s.force_permanent_on_battlefield(0, "Rune-Scarred Demon");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_top(&mut s);
+    s.assert_winner(0);
 }

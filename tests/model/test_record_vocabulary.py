@@ -29,9 +29,9 @@ from manabot.model.architecture import architecture_identity
 from manabot.policy.binding import packed
 from manabot.policy.prepare import RecordNamespace
 from manabot.policy.spans import batch_layout
-from manabot.verify.representation import kellan_upgrade_root
 import managym
 from tests.fixtures.observation_rows import observation_arrays
+from tests.fixtures.representation import kellan_upgrade_root
 from tests.model.checkpoint_fixture import read_checkpoint, write_checkpoint
 from tests.model.prepared_routes import (
     admit_record_rows,
@@ -346,8 +346,7 @@ def test_architecture_identity_names_catalog_only_where_it_applies() -> None:
     assert identity(managym.WORLD_SETUP, "catalog") != identity(
         managym.WORLD_SETUP, "hashed"
     )
-    # Regimes keep their bytes: the fresh default is omitted.
-    assert "record_vocabulary" not in ModelConfig().model_dump()
+    assert ModelConfig().model_dump()["record_vocabulary"] == "catalog"
 
 
 def test_fresh_regimes_can_select_hashed_ids() -> None:
@@ -369,8 +368,8 @@ def test_fresh_regimes_can_select_hashed_ids() -> None:
 def test_checkpoints_without_the_field_read_hashed_only_with_a_world() -> None:
     world = {"world": managym.WORLD_SETUP}
     assert ModelConfig.from_checkpoint(world).record_vocabulary == "hashed"
-    # Without a world both layouts build one model; omission equals the regime's.
-    assert ModelConfig.from_checkpoint({}) == ModelConfig()
+    # Without a world the record-vocabulary selector uses the fresh default.
+    assert ModelConfig.from_checkpoint({}).record_vocabulary == "catalog"
     explicit = ModelConfig(**world).checkpoint_payload()
     assert ModelConfig.from_checkpoint(explicit).record_vocabulary == "catalog"
 
@@ -378,9 +377,9 @@ def test_checkpoints_without_the_field_read_hashed_only_with_a_world() -> None:
 def test_checkpoints_without_definition_names_add_them_only_with_a_world() -> None:
     world = {"world": managym.WORLD_SETUP}
     assert ModelConfig.from_checkpoint(world).definition_names
-    assert ModelConfig.from_checkpoint({}) == ModelConfig()
+    assert not ModelConfig.from_checkpoint({}).definition_names
     fresh = ModelConfig(**world)
-    assert "definition_names" not in fresh.model_dump()
+    assert fresh.model_dump()["definition_names"] is False
     assert not ModelConfig.from_checkpoint(fresh.checkpoint_payload()).definition_names
     assert architecture_identity(
         ModelConfig(**world, definition_names=True), ObservationSpace()

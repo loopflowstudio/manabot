@@ -1,4 +1,6 @@
 //! Invasion.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{Effect, EffectValue, ObjectSelector},
     card::{
@@ -9,7 +11,7 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![opt(), captain_sisay()]
+    vec![opt(), captain_sisay(), fact_or_fiction()]
 }
 
 fn captain_sisay() -> CardDefinition {
@@ -26,7 +28,7 @@ fn captain_sisay() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::search_library(
                     CardPredicate {
                         supertype: Some("Legendary".into()),
@@ -53,10 +55,27 @@ fn opt() -> CardDefinition {
             name: "Opt".into(),
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![
-                Effect::Scry { count: 1 },
-                Effect::DrawCards { count: 1.into() },
-            ],
+            spell_effects: vec![Effect::Scry { count: 1 }, Effect::draw_cards(1.into())],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn fact_or_fiction() -> CardDefinition {
+    let text_box = "Reveal the top five cards of your library. An opponent separates those cards into two piles. Put one pile into your hand and the other into your graveyard.";
+    CardDefinition {
+        key: "inv.fact_or_fiction",
+        scryfall_id: "7fd4d018-dcf3-4439-8445-02d66e44f7d3",
+        printed: PrintedCharacteristics {
+            name: "Fact or Fiction".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::SeparatePiles {
+                look: 5,
+                public: true,
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

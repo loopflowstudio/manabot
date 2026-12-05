@@ -82,21 +82,34 @@ jobs:
         with:
           tool: nextest
 
-      # nextest runs every test of every binary in parallel and reports each
-      # failure as it happens; the `ci` profile (managym/.config/nextest.toml)
-      # kills any single test after 5 minutes. The suite has no doctests.
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+
+      # Run every test of every binary, retaining the ci profile's timeouts.
       - name: Rust tests
-        working-directory: managym
-        run: |
-          cargo nextest run --profile ci
-          cargo test --locked --features benchmark --test content_pack_clone_allocations --example bench_footprint
+        id: rust-tests
+        run: uv run --no-project python scripts/verify_plan.py rust-suite
+
+      - name: Run benchmark feature tests
+        id: rust-benchmark
+        run: uv run --no-project python scripts/verify_plan.py benchmark-check
 
       - name: Upload Rust test timings
-        if: always()
+        if: ${{ always() && steps.rust-tests.outputs.junit != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: rust-test-junit
-          path: managym/target/nextest/ci/junit.xml
+          path: ${{ steps.rust-tests.outputs.junit }}
+          if-no-files-found: ignore
+
+      - name: Upload Rust benchmark test results
+        if: ${{ always() && steps.rust-benchmark.outputs.junit != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-benchmark-junit
+          path: ${{ steps.rust-benchmark.outputs.junit }}
           if-no-files-found: ignore
 
       - name: Preserve regenerated conformance cases
@@ -114,6 +127,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup cargo-nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
 
       - name: Setup uv
         uses: astral-sh/setup-uv@v6
@@ -184,6 +205,11 @@ jobs:
       - name: Build Python extension
         run: uv run --python 3.13 --extra play maturin develop --release --manifest-path managym/Cargo.toml --features python
 
+      - name: Check Academy protocol drift, compatibility deadlines and module hygiene
+        run: |
+          uv run --no-sync python -m pytest tests/academy/test_academy_drift_gates.py -q
+          uv run --no-sync python -m pytest tests/infra/test_release.py::test_compatibility_removal_deadlines tests/infra/test_module_hygiene.py -q
+
       - name: Certify Rust and Python
         run: |
           cargo test --manifest-path managym/Cargo.toml --test experience_protocol_tests
@@ -230,6 +256,37 @@ jobs:
           path: target/semantic-conformance/failures/*.json
           if-no-files-found: ignore
 
+      - name: Run bounded ability coverage on Journey into Nyx cards
+        run: |
+          cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+            coverage --sets jou --seed 24301 --max-commands 128 \
+            --report target/semantic-conformance/ability-coverage.json \
+            --failure-dir target/semantic-conformance/coverage-failures
+
+      # Cards the full sweep flagged. The step fails only on execution failures
+      # or step timeouts (Krenko's wide-board timeout); Felidar's attribution is
+      # pinned by a unit test, and Firebrand and Lantern are correct fizzles.
+      - name: Run ability coverage regression canary
+        if: success() || failure()
+        run: |
+          cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+            coverage --cards m13.krenko_mob_boss,zen.felidar_sovereign,rix.fanatical_firebrand,vow.lantern_of_the_lost \
+            --seed 24301 --max-commands 128 \
+            --report target/semantic-conformance/ability-coverage-canary.json \
+            --failure-dir target/semantic-conformance/canary-failures
+
+      - name: Preserve ability coverage report and replay seeds
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: semantic-conformance-ability-coverage
+          path: |
+            target/semantic-conformance/ability-coverage.json
+            target/semantic-conformance/coverage-failures/*.json
+            target/semantic-conformance/ability-coverage-canary.json
+            target/semantic-conformance/canary-failures/*.json
+          if-no-files-found: ignore
+
   frontend:
     name: Academy UI
     needs: [changes]
@@ -268,6 +325,11 @@ jobs:
         run: |
           uv run --no-sync maturin develop --release --manifest-path managym/Cargo.toml --features python
           uv pip install --python .venv/bin/python --no-deps --editable .
+
+      - name: Check Academy protocol drift, compatibility deadlines and module hygiene
+        run: |
+          uv run --no-sync python -m pytest tests/academy/test_academy_drift_gates.py -q
+          uv run --no-sync python -m pytest tests/infra/test_release.py::test_compatibility_removal_deadlines tests/infra/test_module_hygiene.py -q
 
       - name: Install frontend and Chromium
         working-directory: academy/ui

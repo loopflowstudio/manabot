@@ -1,14 +1,16 @@
 //! Kaladesh.
 use managym_state::ability::{
-    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Scope,
-    TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+    Ability, Actor, Aggregate, Condition, Effect, ObjectProperty, ObjectSelector, PaymentCost,
+    Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
 };
+use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::card::{
-    ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-    PrintedCharacteristics, StaticAbility,
+    ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntersUnder, Keyword,
+    Keywords, PrintedCharacteristics, StaticAbility,
 };
 use managym_state::effect::Modification;
 use managym_state::mana::{Mana, ManaCost};
+use managym_state::payment::How;
 use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -21,6 +23,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         cloudblazer(),
         brazen_scourge(),
         authority_of_the_consuls(),
+        veteran_motorist(),
     ]
 }
 
@@ -38,14 +41,14 @@ fn cultivators_caravan() -> CardDefinition {
             toughness: Some(5),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![Effect::mana_choice(
                         ["W", "U", "B", "R", "G"].map(Mana::parse),
                     )],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    crew: Some(3),
+                    costs: vec![PaymentCost::crew(3)],
                     effects: vec![Effect::until_end_of_turn(
                         ObjectSelector::This,
                         Modification::BecomeCreature,
@@ -70,10 +73,7 @@ fn dramatic_reversal() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::untap(ObjectSelector::each_you_control(
-                CardPredicate {
-                    not_card_types: vec![CardType::Land],
-                    ..Default::default()
-                },
+                CardPredicate::nonland(),
             ))],
             text_box: text_box.into(),
             ..Default::default()
@@ -94,7 +94,7 @@ fn fumigate() -> CardDefinition {
             text_box: text_box.into(),
             spell_effects: vec![
                 Effect::destroy(ObjectSelector::each(
-                    Scope::Battlefield,
+                    Scope::BATTLEFIELD,
                     CardPredicate::creature(),
                 )),
                 Effect::gain_life(ObjectSelector::Moved.count()),
@@ -124,15 +124,18 @@ fn noxious_gearhulk() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 effects: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::another(TargetSpec::Creature),
+                    requirement: TargetRequirement::another(TargetSpec::creature()),
                     effects: vec![Effect::OptionalPayment {
                         cost: PaymentCost::Mana(ManaCost::default()),
                         if_paid: vec![
-                            Effect::destroy(ObjectSelector::Target(TargetSpec::Creature)),
+                            Effect::destroy(ObjectSelector::Target(TargetSpec::creature())),
                             // Its last known toughness, only if it was destroyed.
                             Effect::If {
                                 condition: Condition::Moved,
-                                then: vec![Effect::gain_life(EffectValue::TargetToughness)],
+                                then: vec![Effect::gain_life(
+                                    ObjectSelector::Target(TargetSpec::creature())
+                                        .property(ObjectProperty::Toughness, Aggregate::Sum),
+                                )],
                                 otherwise: vec![],
                             },
                         ],
@@ -155,7 +158,10 @@ fn authority_of_the_consuls() -> CardDefinition {
             name: "Authority of the Consuls".into(),
             mana_cost: Some(ManaCost::parse("{W}")),
             types: CardTypes::new([CardType::Enchantment]),
-            statics: vec![StaticAbility::OpponentsEnterTapped(CardPredicate::creature())],
+            statics: vec![StaticAbility::EntersTapped {
+                under: EntersUnder::Opponent,
+                predicate: CardPredicate::creature(),
+            }],
             abilities: vec![Ability::when_enters(
                 TriggerSubject::matching(Actor::Opponent, CardPredicate::creature(), false),
                 vec![Effect::gain_life(1)],
@@ -203,7 +209,7 @@ fn cloudblazer() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
-                vec![Effect::gain_life(2), Effect::DrawCards { count: 2.into() }],
+                vec![Effect::gain_life(2), Effect::draw_cards(2.into())],
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -231,13 +237,14 @@ fn chandra_torch_of_defiance() -> CardDefinition {
                     1,
                     vec![
                         Effect::exile(ObjectSelector::LibraryTop(Box::new(1.into()))),
-                        Effect::MayCastExiled {
-                            what: ObjectSelector::Moved,
-                            if_declined: vec![Effect::DealDamageToPlayer {
+                        Effect::MayCast(CastWindow {
+                            if_none_cast: vec![Effect::DealDamageToPlayer {
+                                by: None,
                                 player: managym_state::ability::PlayerSelector::EachOpponent,
                                 amount: 2.into(),
                             }],
-                        },
+                            ..CastWindow::new(CastFrom::Exiled(ObjectSelector::Moved))
+                        }),
                     ],
                 ),
                 loyalty(1, vec![Effect::add_mana(Mana::parse("RR"))]),
@@ -245,7 +252,7 @@ fn chandra_torch_of_defiance() -> CardDefinition {
                     -3,
                     vec![Effect::deal_damage(
                         4,
-                        ObjectSelector::Target(TargetSpec::Creature),
+                        ObjectSelector::Target(TargetSpec::creature()),
                     )],
                 ),
                 loyalty(
@@ -255,6 +262,35 @@ fn chandra_torch_of_defiance() -> CardDefinition {
                     }],
                 ),
             ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn veteran_motorist() -> CardDefinition {
+    CardDefinition {
+        key: "kld.veteran_motorist",
+        scryfall_id: "3f5be9c1-cb28-42bd-b159-5548124ba8d1",
+        printed: PrintedCharacteristics {
+            name: "Veteran Motorist".into(),
+            mana_cost: Some(ManaCost::parse("{R}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Dwarf".into(), "Pilot".into()],
+            power: Some(3),
+            toughness: Some(1),
+            abilities: vec![
+                Ability::when_enters(TriggerSubject::This, vec![Effect::Scry { count: 2 }]),
+                Ability::Triggered {
+                    condition: TriggerCondition::Crews { subject: TriggerSubject::This },
+                    intervening_if: None,
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::Triggering,
+                        Modification::pump(1, 1),
+                    )],
+                },
+            ],
+            text_box: "When this creature enters, scry 2.\nWhenever this creature crews a Vehicle, that Vehicle gets +1/+1 until end of turn.".into(),
             ..Default::default()
         },
         ..Default::default()

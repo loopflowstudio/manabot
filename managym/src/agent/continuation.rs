@@ -2,12 +2,16 @@
 //! References link only to exact, visible incarnations. Tensor rows and portable
 //! text evidence consume these same facts; no strings or JSON enter encoding.
 
+#[cfg(test)]
+use crate::state::permission::{PlayDuration, PlayTerms};
+
 use super::observation_layout::relation;
 use super::{
     observation_encoder::{check_capacity, ObservationEncodeError},
     observation_rows::{Cell, RowWriter, Table},
 };
 
+use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::state::ability::LibraryEnd;
 use serde::{Deserialize, Serialize};
 
@@ -15,8 +19,9 @@ use crate::{
     agent::observation::{spell_profile_code, KeywordData, KEYWORD_COUNT},
     flow::{
         decision::{Decision, EffectFrame, ManaProduction, ResolutionRef, SuspendedResolution},
-        game::{ActivationSource, Game, PendingChoice},
+        game::{ActivationSource, DivisionParent, Game, PendingChoice},
         payment::{AnnouncedSpell, CostComponent, Operation},
+        selection_sampling::VisibleObjects,
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
@@ -31,7 +36,7 @@ use crate::{
 
 /// Relation row width, with columns named by `observation_layout::relation`.
 /// Overflow is an admission error, never truncation. Zero is padding/absence
-/// for selectors. Granted keywords follow `KeywordData` field order.
+/// for selectors. Granted keywords follow `Keyword::ALL` order.
 pub const RELATION_DIM: usize = relation::WIDTH;
 const _: () = assert!(relation::THIS_TURN == relation::FLYING + KEYWORD_COUNT);
 
@@ -64,9 +69,19 @@ pub(crate) mod obligation {
     pub(crate) const DISTRIBUTE_COUNTERS: u8 = 19;
     pub(crate) const SURVEIL: u8 = 22;
     pub(crate) const ORDER_LIBRARY_BOTTOM: u8 = 23;
-    pub(crate) const CHOOSE_TO_EXILE: u8 = 26;
+    // Retired code 26 means "choose a permanent to exile" in saved rows.
     pub(crate) const ORDER_LIBRARY_TOP: u8 = 27;
     pub(crate) const ASSIGN_COMBAT_DAMAGE: u8 = 32;
+    pub(crate) const ORDER_SPELL_COPIES: u8 = 40;
+    pub(crate) const ANNOUNCE_HYBRID: u8 = 41;
+    pub(crate) const PROLIFERATE: u8 = 42;
+    pub(crate) const EACH_PLAYER_MAY: u8 = 43;
+    pub(crate) const ATTACH_ON_ENTRY: u8 = 44;
+    /// A turn in an "each player chooses" walk (`SelectCards` with a walk):
+    /// what the chosen objects suffer (exile, sacrifice, keep) is the
+    /// resolving effect's, not the code's.
+    pub(crate) const EACH_PLAYER_CHOOSES: u8 = 45;
+    pub const BEHOLD: u8 = 46;
 }
 
 pub(crate) mod opening {
@@ -100,6 +115,13 @@ impl VisibleReference {
             ..Self::default()
         }
     }
+}
+
+/// A target's exact viewer reference. A stack entry carries its own ID;
+/// its source remains available independently through the entry.
+pub(crate) struct VisibleTarget<'a> {
+    pub(crate) reference: VisibleReference,
+    pub(crate) stack: Option<&'a StackObject>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -145,8 +167,7 @@ pub struct ContinuationFrame {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effect_execution_references: Vec<VisibleReference>,
     /// Every retained fact as `name: value` text. Filled only by
-    /// `Game::describe_effect_execution` (decision context and capture); a policy
-    /// observation leaves it absent.
+    /// decision context and capture. Policy observations leave it absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effect_execution_description: Option<String>,
     /// Plain-language pending work for the same viewer-safe Academy decision,
@@ -166,7 +187,7 @@ pub struct ContinuationFrame {
     /// Amount actually dealt in the damage event that fired this trigger.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub trigger_damage: i32,
-    /// Transform count captured for this ability's source (CR 701.27f).
+    /// Transform count captured for this ability's source (CR 701.27g).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub source_transforms: u32,
     /// 1 spell, 2 activated stack ability, 3 triggered stack ability,
@@ -215,7 +236,7 @@ pub struct ContinuationFrame {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub division_remaining: i32,
     /// Keywords a static grants this spell on the stack (a Lesson's lifelink),
-    /// in `KeywordData` field order.
+    /// in `Keyword::ALL` order.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub granted_keywords: [bool; KEYWORD_COUNT],
     /// Waiting frequency: 1 once, 2 each match. Missing historical data is unknown.
@@ -254,6 +275,7 @@ pub fn delayed_event_code(event: &DelayedTriggerEvent) -> u8 {
         DelayedTriggerEvent::YouCastSpell(_) => 5,
         DelayedTriggerEvent::Upkeep => 6,
         DelayedTriggerEvent::Whenever(_) => 8,
+        DelayedTriggerEvent::TappedForMana(_) => 9,
     }
 }
 
@@ -285,6 +307,18 @@ impl ProgramProjection {
 }
 
 impl ContinuationFrame {
+    /// v11 can join one printed mode by index. Several modes need their selected program.
+    fn spell_modes(
+        &mut self,
+        spell: &crate::state::card::PrintedCharacteristics,
+        chosen: &[usize],
+    ) {
+        self.mode = crate::state::ability::single_mode(chosen);
+        if chosen.len() > 1 {
+            self.program(&spell.spell_effects_for_modes(chosen));
+        }
+    }
+
     fn program(&mut self, effects: &[crate::state::ability::Effect]) {
         let ProgramProjection {
             tokens,
@@ -300,6 +334,11 @@ impl ContinuationFrame {
             .iter()
             .map(|pair| [pair[0] as u8, pair[1] as u8])
             .collect();
+        self.hybrid.extend(
+            cost.monocolored_hybrid()
+                .iter()
+                .map(|&color| [crate::state::mana::Color::Generic as u8, color as u8]),
+        );
         self.lesson = !cost.purpose.is_resolving();
     }
 }
@@ -339,6 +378,113 @@ pub(super) fn stack_receipt(object: &StackObject) -> Option<&PaymentReceipt> {
     .then_some(spent)
 }
 
+impl<'a> VisibleObjects<'a> {
+    pub(crate) fn reference(&self, object: ObjectId) -> VisibleReference {
+        let (game, viewer) = (self.game, self.viewer);
+        if game.state.live(object).is_none() {
+            if let Some(card) = game.state.card_id(object).filter(|card| {
+                let owner = game.state.cards[*card].owner;
+                game.outside_game_card(owner, object).is_some()
+                    && (owner == viewer || game.revealed_outside_game().contains(&object))
+            }) {
+                let card = &game.state.cards[card];
+                return VisibleReference {
+                    object: Some(card.public_id.0 as i32),
+                    definition: Some(card.definition.0),
+                    player: None,
+                };
+            }
+            return VisibleReference {
+                definition: game
+                    .object_lki(object)
+                    .and_then(|lki| lki.definition_id.catalog_id())
+                    .map(|id| id.0),
+                ..VisibleReference::default()
+            };
+        }
+        let record = &game.state[object];
+        let zone = game.state.zones.zone_of(object);
+        // Ordinary visibility needs no walk of retained event batches. Only
+        // otherwise hidden objects need the prospective-entry permission.
+        let visible = matches!(
+            zone,
+            Some(ZoneType::Battlefield | ZoneType::Graveyard | ZoneType::Stack | ZoneType::Command)
+        ) || match zone {
+            Some(ZoneType::Exile) => !game.hides_face_down_exile(object, viewer),
+            Some(ZoneType::Hand) => {
+                game.shares_information(viewer, record.owner)
+                    || self.opponent_hand().contains(&object)
+            }
+            Some(ZoneType::Library) => self.library(record.owner).binary_search(&object).is_ok(),
+            _ => false,
+        };
+        if !visible && self.public().binary_search(&object).is_err() {
+            return VisibleReference::default();
+        }
+        let permanent = game
+            .state
+            .permanent_of(object)
+            .and_then(|id| game.state.permanents[id].as_ref());
+        VisibleReference {
+            object: Some(permanent.map_or(record.id, |p| p.id).0 as i32),
+            definition: permanent
+                .map_or_else(
+                    || record.definition_id.catalog_id(),
+                    |p| game.observed_permanent_definition(viewer, p),
+                )
+                .map(|id| id.0),
+            player: None,
+        }
+    }
+
+    pub(crate) fn object_reference(&self, object_id: ObjectId) -> VisibleReference {
+        self.game
+            .state
+            .live(object_id)
+            .map(|object| self.reference(object))
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn target(&self, target: Target) -> VisibleTarget<'a> {
+        let game = self.game;
+        let stack = if matches!(target, Target::StackSpell(_) | Target::StackAbility(_)) {
+            game.stack_index_of(target)
+                .map(|index| &game.state.stack_objects[index])
+        } else {
+            None
+        };
+        let reference = match target {
+            Target::Player(player) => VisibleReference::player(player.0),
+            // A departed permanent keeps its public definition (CR 603.10a).
+            Target::Permanent(id) => match game.permanent_object(id) {
+                Some(object) => self.reference(object),
+                None => VisibleReference::definition(
+                    game.departed_permanent_lki(id)
+                        .map(|lki| lki.definition_id.0),
+                ),
+            },
+            Target::StackSpell(_) | Target::StackAbility(_) => match stack {
+                Some(entry) => VisibleReference {
+                    object: Some(entry.id().0 as i32),
+                    definition: entry.source_definition_id().catalog_id().map(|id| id.0),
+                    player: None,
+                },
+                // A departed spell keeps its public definition (CR 608.2h).
+                None => VisibleReference::definition(match target {
+                    Target::StackSpell(object) => game
+                        .state
+                        .spell_lki
+                        .get(&object)
+                        .map(|spell| spell.definition_id.0),
+                    _ => None,
+                }),
+            },
+            Target::GraveyardCard(object) => self.reference(object),
+        };
+        VisibleTarget { reference, stack }
+    }
+}
+
 impl Game {
     /// Whether retained inputs can recover an activation from catalog joins.
     /// Execution always consumes the captured effects, regardless of this answer.
@@ -369,67 +515,11 @@ impl Game {
         definition.is_some_and(|definition| definition.effects == effects)
     }
     pub(crate) fn visible_reference(&self, object: ObjectId, viewer: PlayerId) -> VisibleReference {
-        if self.state.live(object).is_none() {
-            return VisibleReference {
-                definition: self
-                    .object_lki(object)
-                    .and_then(|lki| lki.definition_id.catalog_id())
-                    .map(|id| id.0),
-                ..VisibleReference::default()
-            };
-        }
-        let record = &self.state[object];
-        let zone = self.state.zones.zone_of(object);
-        // Ordinary visibility needs no walk of retained event batches. Only
-        // otherwise hidden objects need the prospective-entry permission.
-        let visible = matches!(
-            zone,
-            Some(ZoneType::Battlefield | ZoneType::Graveyard | ZoneType::Stack | ZoneType::Command)
-        ) || match zone {
-            Some(ZoneType::Exile) => !self.hides_face_down_exile(object, viewer),
-            Some(ZoneType::Hand) => {
-                self.shares_information(viewer, record.owner)
-                    || self.exposed_opponent_hand(viewer).contains(&object)
-            }
-            Some(ZoneType::Library) => self
-                .exposed_library(viewer, record.owner)
-                .binary_search(&object)
-                .is_ok(),
-            _ => false,
-        };
-        if !visible
-            && self
-                .pending_public_entries()
-                .binary_search(&object)
-                .is_err()
-        {
-            return VisibleReference::default();
-        }
-        let permanent = self
-            .state
-            .permanent_of(object)
-            .and_then(|id| self.state.permanents[id].as_ref());
-        VisibleReference {
-            object: Some(permanent.map_or(record.id, |p| p.id).0 as i32),
-            definition: permanent
-                .map_or_else(
-                    || record.definition_id.catalog_id(),
-                    |p| self.observed_permanent_definition(viewer, p),
-                )
-                .map(|id| id.0),
-            player: None,
-        }
+        self.visible_objects(viewer).reference(object)
     }
 
-    pub(crate) fn object_reference(
-        &self,
-        object_id: ObjectId,
-        viewer: PlayerId,
-    ) -> VisibleReference {
-        self.state
-            .live(object_id)
-            .map(|object| self.visible_reference(object, viewer))
-            .unwrap_or_default()
+    pub(crate) fn object_reference(&self, object: ObjectId, viewer: PlayerId) -> VisibleReference {
+        self.visible_objects(viewer).object_reference(object)
     }
 
     pub(crate) fn sees_printing(&self, object: ObjectId, viewer: PlayerId) -> bool {
@@ -452,35 +542,11 @@ impl Game {
     }
 
     pub(crate) fn target_reference(&self, target: Target, viewer: PlayerId) -> VisibleReference {
-        match target {
-            Target::Player(player) => VisibleReference::player(player.0),
-            // A departed permanent keeps its public definition (CR 603.10a).
-            Target::Permanent(id) => match self.permanent_object(id) {
-                Some(object) => self.visible_reference(object, viewer),
-                None => VisibleReference::definition(
-                    self.departed_permanent_lki(id)
-                        .map(|lki| lki.definition_id.0),
-                ),
-            },
-            // A departed spell keeps its public definition (CR 608.2h).
-            Target::StackSpell(object_id) => {
-                if self.state.zones.zone_of(object_id) == Some(ZoneType::Stack) {
-                    self.object_reference(object_id, viewer)
-                } else {
-                    VisibleReference::definition(
-                        self.state
-                            .spell_lki
-                            .get(&object_id)
-                            .map(|spell| spell.definition_id.0),
-                    )
-                }
-            }
-            Target::StackAbility(id) => self
-                .stack_ability_source(id)
-                .map(|object_id| self.object_reference(object_id, viewer))
-                .unwrap_or_default(),
-            Target::GraveyardCard(object) => self.visible_reference(object, viewer),
-        }
+        self.visible_target(target, viewer).reference
+    }
+
+    pub(crate) fn visible_target(&self, target: Target, viewer: PlayerId) -> VisibleTarget<'_> {
+        self.visible_objects(viewer).target(target)
     }
 
     fn clause_targets(
@@ -505,6 +571,14 @@ impl Game {
     /// The native observation owns the result. Nonacting viewers receive only
     /// public stack facts, never another player's announced private choices.
     pub fn continuation_frames(&self, viewer: PlayerId) -> Vec<ContinuationFrame> {
+        self.build_continuation_frames(viewer, false)
+    }
+
+    pub(crate) fn build_continuation_frames(
+        &self,
+        viewer: PlayerId,
+        text: bool,
+    ) -> Vec<ContinuationFrame> {
         // Same top-to-bottom ordering as Observation.stack_objects.
         let mut frames = Vec::new();
         if let Some(opening) = self.state.opening() {
@@ -525,19 +599,24 @@ impl Game {
         // Scheduled phases/turns are public. Newest insertions happen first;
         // mode is the ordinal, not a raw object identity. A resume turn is
         // retained after queued extra turns, and current combat uses mode 0.
-        for (index, player) in self
+        // An extra turn's program is what its creator arranged for that turn.
+        for (index, (player, during)) in self
             .state
             .turn
             .extra_turns
             .iter()
             .rev()
-            .chain(self.state.turn.resume_with.iter())
+            .map(|turn| (turn.player, turn.during.as_slice()))
+            .chain(self.state.turn.resume_with.map(|player| (player, &[][..])))
             .enumerate()
         {
+            let program = ProgramProjection::of(during);
             frames.push(ContinuationFrame {
                 kind: kind::SCHEDULED_TURN,
                 controller: player.0,
                 mode: Some(index),
+                program: program.tokens,
+                program_description: program.description,
                 ..Default::default()
             });
         }
@@ -597,6 +676,7 @@ impl Game {
                 });
             }
         }
+        self.project_effect_execution(viewer, &mut frames, text);
         frames
     }
 
@@ -623,6 +703,7 @@ impl Game {
             | DelayedTriggerEvent::CreatureDies
             | DelayedTriggerEvent::YouCastSpell(_)
             | DelayedTriggerEvent::Upkeep
+            | DelayedTriggerEvent::TappedForMana(_)
             | DelayedTriggerEvent::Whenever(_) => None,
         };
         let mut frame = ContinuationFrame {
@@ -638,11 +719,26 @@ impl Game {
             }),
             this_turn: trigger.expiry == DelayedExpiry::ThisTurn,
             until_next_turn: trigger.expiry == DelayedExpiry::UntilYourNextTurn,
+            x: trigger.x,
             ..ContinuationFrame::default()
         };
         let program = trigger.effects.projection();
         frame.program = program.tokens.clone();
         frame.program_description = program.description.clone();
+        if let DelayedTriggerEvent::TappedForMana(predicate) = &trigger.event {
+            let mut predicate_program = crate::cards::tokens::rules_tokens(
+                predicate.as_ref(),
+                crate::cards::content_pack::default_content_pack(),
+            )
+            .expect("delayed mana trigger predicate");
+            predicate_program.append(&mut frame.program);
+            frame.program = predicate_program;
+            if let Some(description) = &mut frame.program_description {
+                let permanent =
+                    super::ability_description::predicate_description(predicate, "a permanent");
+                *description = format!("Whenever you tap {permanent} for mana, {description}");
+            }
+        }
         frame
     }
 
@@ -655,6 +751,17 @@ impl Game {
             .iter()
             .map(|binding| self.visible_reference(binding.object, viewer))
             .collect()
+    }
+
+    pub(super) fn viewer_pending_triggers(
+        &self,
+        viewer: PlayerId,
+    ) -> impl Iterator<Item = &crate::flow::trigger::PendingTrigger> {
+        self.state
+            .trigger_placement
+            .iter()
+            .flat_map(|placement| placement.remaining.iter().chain(placement.placing.iter()))
+            .filter(move |trigger| self.decision_controller(trigger.controller) == viewer)
     }
 
     /// The acting viewer's announcement, resolution and placement frames.
@@ -681,12 +788,25 @@ impl Game {
                 controller: placement.controller().0,
                 ..ContinuationFrame::default()
             });
-            for trigger in placement
-                .remaining
-                .iter()
-                .chain(placement.placing.iter())
-                .filter(|t| self.decision_controller(t.controller) == viewer)
-            {
+            for trigger in self.viewer_pending_triggers(viewer) {
+                let placing = placement
+                    .placing
+                    .as_ref()
+                    .is_some_and(|placing| placing.id == trigger.id);
+                let mut active_clause = trigger.targets.clause;
+                if placing
+                    && matches!(
+                        &self.pending_choice,
+                        Some(PendingChoice::DivideAmount { parent, .. })
+                            if matches!(parent.as_ref(), DivisionParent::Trigger { .. })
+                    )
+                {
+                    // The placement frame keeps its v11 end-of-clauses marker
+                    // during division. The announcement frame carries each target's clause.
+                    if let Some(rule) = self.pending_trigger_rule(trigger) {
+                        active_clause = rule.target_requirements(trigger.final_modes()).len();
+                    }
+                }
                 let mut source = trigger
                     .source_ref()
                     .map(|r| self.visible_reference(r, viewer))
@@ -696,11 +816,7 @@ impl Game {
                     .catalog_id()
                     .map(|id| id.0);
                 let mut frame = ContinuationFrame {
-                    kind: if placement
-                        .placing
-                        .as_ref()
-                        .is_some_and(|t| t.id == trigger.id)
-                    {
+                    kind: if placing {
                         kind::PLACING_TRIGGER
                     } else {
                         kind::WAITING_TRIGGER
@@ -722,10 +838,10 @@ impl Game {
                         trigger.triggering_amount,
                     ),
                     source_transforms: trigger.source_lki.as_ref().map_or(0, |lki| lki.transforms),
-                    active_clause: Some(trigger.requirement_index),
+                    active_clause: Some(active_clause),
                     targets: self.clause_targets(
-                        &trigger.targets,
-                        &trigger.target_req_indices,
+                        &trigger.targets.chosen,
+                        &trigger.targets.clauses,
                         &[],
                         viewer,
                     ),
@@ -737,7 +853,6 @@ impl Game {
                     frame.program(&effects);
                 }
                 frame.mode = crate::flow::triggers::pending_trigger_mode(trigger);
-                super::effect_execution::project_pending_trigger(self, trigger, viewer, &mut frame);
                 frames.push(frame);
             }
         }
@@ -777,7 +892,7 @@ impl Game {
             StackObject::Spell(spell) => {
                 frame.kind = kind::SPELL;
                 frame.source = self.object_reference(spell.object, viewer);
-                frame.mode = spell.mode;
+                frame.spell_modes(&self.state[spell.object], &spell.chosen_modes);
                 frame.granted_keywords = KeywordData::from_keywords(
                     &self.spell_keywords(spell.object, spell.controller),
                 )
@@ -807,9 +922,6 @@ impl Game {
                     ability.ability_index,
                     ability.triggering_amount,
                 );
-                if frame.trigger_damage > 0 {
-                    super::effect_execution::project_trigger_damage(self, viewer, &mut frame);
-                }
                 frame.inherited_from = ability
                     .source_lki
                     .as_ref()
@@ -838,7 +950,6 @@ impl Game {
             object.target_divisions(),
             viewer,
         );
-        super::effect_execution::project_stack_object(self, object, viewer, &mut frame, false);
         frame
     }
 
@@ -852,12 +963,15 @@ impl Game {
         frame.kicked = targeting.cast.kicked;
         frame.spell_profile = spell_profile_code(targeting.cast.profile);
         frame.x = i32::from(targeting.cast.x);
-        frame.mode = targeting.mode;
-        frame.active_clause = Some(targeting.requirement_index);
+        frame.spell_modes(
+            targeting.cast.spell(&self.state[targeting.object]),
+            &targeting.chosen_modes,
+        );
+        frame.active_clause = Some(targeting.targets.clause);
         frame.targets = self.clause_targets(
-            &targeting.chosen,
-            &targeting.chosen_req_indices,
-            &targeting.target_divisions,
+            &targeting.targets.chosen,
+            &targeting.targets.clauses,
+            &targeting.targets.divisions,
             viewer,
         );
     }
@@ -871,11 +985,11 @@ impl Game {
         frame.source = self.activation_reference(targeting.source, viewer);
         frame.x = targeting.x;
         frame.ability = Some(targeting.ability_index);
-        frame.active_clause = Some(targeting.requirement);
+        frame.active_clause = Some(targeting.targets.clause);
         frame.targets = self.clause_targets(
-            &targeting.chosen,
-            &targeting.target_req_indices,
-            &targeting.target_divisions,
+            &targeting.targets.chosen,
+            &targeting.targets.clauses,
+            &targeting.targets.divisions,
             viewer,
         );
     }
@@ -903,6 +1017,7 @@ impl Game {
                         frame.waterbend = payment.waterbends();
                         frame.cost(payment.mana().0);
                     }
+                    CostComponent::Behold(_) => frame.decision = obligation::BEHOLD,
                     // A cost of several taps shows how many are still owed.
                     CostComponent::Tap(cost, _)
                         if cost.count
@@ -916,13 +1031,6 @@ impl Game {
                     }
                     _ => {}
                 }
-                // What this payment still owes beyond its mana and has already
-                // committed: mana as it was produced, and the objects that
-                // paid, as references. The source's own printed cost is paid
-                // as the payment completes.
-                super::effect_execution::project_pending_payment(
-                    self, payment, viewer, &mut frame, false,
-                );
             }
             PendingChoice::ChooseTargets { targeting, .. } => {
                 self.fill_spell_targeting(targeting, viewer, &mut frame);
@@ -940,11 +1048,23 @@ impl Game {
                     .get(slots[*next])
                     .map(|t| self.target_reference(*t, viewer));
                 match parent.as_ref() {
-                    crate::flow::game::DivisionParent::Spell(targeting) => {
+                    DivisionParent::Spell(targeting) => {
                         self.fill_spell_targeting(targeting, viewer, &mut frame);
                     }
-                    crate::flow::game::DivisionParent::Activation(targeting) => {
+                    DivisionParent::Activation(targeting) => {
                         self.fill_activated_targeting(targeting, viewer, &mut frame);
+                    }
+                    // The placement frame shows the trigger; this frame shows its shares.
+                    DivisionParent::Trigger {
+                        chosen, divisions, ..
+                    } => {
+                        let clauses = self
+                            .state
+                            .trigger_placement
+                            .as_ref()
+                            .and_then(|placement| placement.placing.as_ref())
+                            .map_or(&[][..], |trigger| &trigger.targets.clauses);
+                        frame.targets = self.clause_targets(chosen, clauses, divisions, viewer);
                     }
                 }
             }
@@ -953,22 +1073,43 @@ impl Game {
                 frame.kicked = spell.cast.kicked;
                 frame.spell_profile = spell_profile_code(spell.cast.profile);
                 frame.x = i32::from(spell.cast.x);
-                frame.mode = spell.mode;
+                frame.spell_modes(
+                    spell.cast.spell(&self.state[spell.object]),
+                    &spell.chosen_modes,
+                );
                 frame.targets = self.clause_targets(
                     &spell.targets,
                     &spell.target_req_indices,
                     &spell.target_divisions,
                     viewer,
                 );
-                super::effect_execution::project_division(self, spell, viewer, &mut frame, false);
             }
-            PendingChoice::SpellMode { object, cast, .. } => {
+            PendingChoice::SpellMode {
+                object,
+                cast,
+                chosen_modes,
+                ..
+            } => {
+                frame.spell_modes(cast.spell(&self.state[*object]), chosen_modes);
                 frame.source = self.object_reference(*object, viewer);
                 frame.kicked = cast.kicked;
                 frame.spell_profile = spell_profile_code(cast.profile);
                 frame.x = i32::from(cast.x);
             }
-            PendingChoice::KickerChoice { object, cast, .. }
+            PendingChoice::AnnounceHybrid { object, cast, .. } => {
+                frame.decision = obligation::ANNOUNCE_HYBRID;
+                frame.source = self.object_reference(*object, viewer);
+                frame.kicked = cast.kicked;
+                frame.spell_profile = spell_profile_code(cast.profile);
+                frame.x = i32::from(cast.x);
+                let hybrid = cast.hybrid.unwrap_or_default();
+                frame.mode = Some(hybrid.count());
+                if let Some(cost) = self.unpriced_spell_cost(*object, *cast) {
+                    frame.cost(&cost.with_announced_hybrid(hybrid.count(), hybrid.mana));
+                }
+            }
+            PendingChoice::AdditionalCost { object, cast, .. }
+            | PendingChoice::KickerChoice { object, cast, .. }
             | PendingChoice::AnnounceX { object, cast, .. } => {
                 frame.source = self.object_reference(*object, viewer);
                 frame.spell_profile = spell_profile_code(cast.profile);
@@ -1046,64 +1187,7 @@ impl Game {
             ..ContinuationFrame::default()
         };
         frame.program(&effect.program);
-        super::effect_execution::project_frame(self, effect, viewer, &mut frame, false);
         frame
-    }
-
-    /// Render the viewer's own suspended frames' effect execution as text:
-    /// the complete `name: value` description and plain-language summaries.
-    /// This is a presentation product of decision context and capture; the
-    /// policy observation leaves both fields empty and never builds strings.
-    pub(crate) fn describe_effect_execution(
-        &self,
-        viewer: PlayerId,
-        frames: &mut [ContinuationFrame],
-    ) {
-        // Stack frames lead, top to bottom; their receipts are public.
-        for (frame, object) in frames.iter_mut().zip(self.state.stack_objects.iter().rev()) {
-            debug_assert!(matches!(frame.kind, kind::SPELL..=kind::TRIGGERED_ABILITY));
-            super::effect_execution::project_stack_object(self, object, viewer, frame, true);
-        }
-        if self.action_space().and_then(|s| s.player) != Some(viewer) || self.is_game_over() {
-            return;
-        }
-        if let Some(PendingChoice::DivideAmongTargets { spell, .. }) = &self.pending_choice {
-            let frame = frames
-                .iter_mut()
-                .find(|frame| frame.kind == kind::ANNOUNCEMENT)
-                .expect("announcing division");
-            super::effect_execution::project_division(self, spell, viewer, frame, true);
-        }
-        if let Some(PendingChoice::Pay { payment, .. }) = &self.pending_choice {
-            let frame = frames
-                .iter_mut()
-                .find(|frame| frame.kind == kind::ANNOUNCEMENT)
-                .expect("the pending payment's announcement frame");
-            super::effect_execution::project_pending_payment(self, payment, viewer, frame, true);
-        }
-        let mut parts = self
-            .state
-            .cast_caller
-            .as_deref()
-            .into_iter()
-            .chain(self.state.suspended_decision.as_ref())
-            .flat_map(SuspendedResolution::continuation);
-        for frame in frames
-            .iter_mut()
-            .filter(|f| matches!(f.kind, kind::RESOLUTION | kind::OBLIGATION))
-        {
-            match parts.next() {
-                Some(ResolutionRef::Frame(effect)) => {
-                    debug_assert_eq!(frame.kind, kind::RESOLUTION);
-                    super::effect_execution::project_frame(self, effect, viewer, frame, true);
-                }
-                Some(ResolutionRef::Decision(decision)) => {
-                    debug_assert_eq!(frame.kind, kind::OBLIGATION);
-                    super::effect_execution::project_decision(self, decision, viewer, frame, true);
-                }
-                None => unreachable!("suspended frames outnumber the retained caller chain"),
-            }
-        }
     }
 
     fn resolution_decision_frame(
@@ -1122,11 +1206,23 @@ impl Game {
                 frame.can_decline = true;
             }
             Decision::SearchNamed {
-                owner, remaining, ..
+                owner,
+                name,
+                remaining,
+                any_number,
+                ..
             } => {
-                frame.can_decline = true;
-                frame.mode = Some(*remaining);
+                frame.can_decline =
+                    self.can_stop_named_search(*owner, name.as_deref(), *remaining, *any_number);
+                frame.mode = *remaining;
                 frame.context = Some(self.target_reference(Target::Player(*owner), viewer));
+            }
+            Decision::Behold(progress) => {
+                frame.source = progress
+                    .entry
+                    .map(|object| self.object_reference(object, viewer))
+                    .unwrap_or_default();
+                frame.can_decline = progress.can_decline();
             }
             Decision::Payment(progress) => {
                 if let Some(CostComponent::Mana { cost, .. }) = progress.owed.first() {
@@ -1140,12 +1236,19 @@ impl Game {
                 ability_index,
                 activation,
                 tap_remaining,
+                sacrifice_remaining,
                 ..
             } => {
                 frame.source = self.target_reference(Target::Permanent(*permanent), viewer);
                 frame.ability = Some(*ability_index);
-                if *tap_remaining > 0 {
-                    frame.mode = Some(*tap_remaining);
+                // Taps are chosen before sacrifices; the count is the current one.
+                let remaining = if *tap_remaining > 0 {
+                    *tap_remaining
+                } else {
+                    *sacrifice_remaining
+                };
+                if remaining > 0 {
+                    frame.mode = Some(remaining);
                 }
                 frame.cost(&activation.mana_cost);
             }
@@ -1184,22 +1287,34 @@ impl Game {
                 end: LibraryEnd::Top,
                 ..
             } => {
-                // The visible library segment is top-first. Its first
-                // `next` cards have already been ordered by the player.
+                // The order's first `next` choices have been committed.
                 frame.mode = Some(*next);
             }
             Decision::SelectCards {
-                selected, min, max, ..
+                selected,
+                min,
+                max,
+                may,
+                ..
             } => {
-                frame.can_decline = selected.len() >= *min;
+                frame.can_decline = selected.len() >= *min || (*may && selected.is_empty());
                 frame.mode = Some(max.saturating_sub(selected.len()));
+            }
+            Decision::Proliferate { .. } | Decision::EachPlayerMay { .. } => {
+                frame.can_decline = true
+            }
+            Decision::Discard {
+                remaining,
+                selected,
+                ..
+            } if *remaining > 1 || !selected.is_empty() => {
+                frame.mode = Some(*remaining);
             }
             Decision::ChooseObject { optional, .. } => {
                 frame.can_decline = *optional;
             }
             _ => {}
         };
-        super::effect_execution::project_decision(self, decision, viewer, &mut frame, false);
         frame
     }
 
@@ -1213,7 +1328,7 @@ impl Game {
             Operation::Spell(AnnouncedSpell {
                 object,
                 cast,
-                mode,
+                chosen_modes,
                 targets,
                 target_req_indices,
                 target_divisions,
@@ -1223,7 +1338,7 @@ impl Game {
                 frame.kicked = cast.kicked;
                 frame.spell_profile = spell_profile_code(cast.profile);
                 frame.x = i32::from(cast.x);
-                frame.mode = *mode;
+                frame.spell_modes(cast.spell(&self.state[*object]), chosen_modes);
                 frame.targets =
                     self.clause_targets(targets, target_req_indices, target_divisions, viewer);
             }
@@ -1248,7 +1363,7 @@ impl Game {
 
 /// Highest obligation code `decision_code` assigns. Captured continuation
 /// frames are validated against it; raise it with each new code.
-pub const MAX_DECISION_CODE: u8 = 39;
+pub const MAX_DECISION_CODE: u8 = obligation::BEHOLD;
 
 /// A suspended obligation's stable code in `ContinuationFrame::decision`
 /// (1..=`MAX_DECISION_CODE`). Codes are part of retained captures: append
@@ -1263,6 +1378,10 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::ChooseEntryValue { .. } => 36,
         Decision::OrderReplacement { .. } => 29,
         Decision::EnterAttacking { .. } => 39,
+        Decision::Behold(_) => obligation::BEHOLD,
+        Decision::Proliferate { .. } => obligation::PROLIFERATE,
+        Decision::EachPlayerMay { .. } => obligation::EACH_PLAYER_MAY,
+        Decision::AttachOnEntry { .. } => obligation::ATTACH_ON_ENTRY,
         Decision::EnterAsCopy { .. } => 30,
         Decision::ChoosePaymentX { .. } => 24,
         Decision::SearchNamed { .. } => 25,
@@ -1271,32 +1390,26 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::ManaChoice { .. } => 3,
         Decision::ManaSpend { .. } => 31,
         Decision::ChooseObject { .. } => obligation::CHOOSE_OBJECT,
+        Decision::SelectCards { walk: Some(_), .. } => obligation::EACH_PLAYER_CHOOSES,
         Decision::SelectCards { .. } => 28,
         Decision::Scry { .. } => obligation::SCRY,
-        Decision::LookAndSelect { .. } => 9,
         Decision::Modal { .. } | Decision::NameCard { .. } => 10,
         Decision::Learn { .. } => 11,
         Decision::Discard { .. } => 12,
         Decision::LegendRule { .. } => 13,
-        Decision::SearchDistinctNames { .. } => 14,
         Decision::OpponentSplitsRevealed { .. } => 15,
         Decision::DiscardFromRevealedHand { .. } => obligation::DISCARD_FROM_REVEALED_HAND,
         Decision::CastDuringResolution { .. } => 17,
         Decision::ExileLinked { .. } => obligation::EXILE_LINKED,
         Decision::DistributeCounters { .. } => obligation::DISTRIBUTE_COUNTERS,
-        Decision::KeepPermanents { .. } => 20,
         Decision::Retarget { .. } => 21,
         Decision::ManifestDread { .. } => 33,
         Decision::Surveil { .. } => obligation::SURVEIL,
-        Decision::OrderLibrary {
-            end: LibraryEnd::Bottom,
-            ..
-        } => obligation::ORDER_LIBRARY_BOTTOM,
-        Decision::OrderLibrary {
-            end: LibraryEnd::Top,
-            ..
-        } => obligation::ORDER_LIBRARY_TOP,
-        Decision::ChooseToExile { .. } => obligation::CHOOSE_TO_EXILE,
+        Decision::OrderLibrary { end, .. } => match OrderedEnd::from(*end) {
+            OrderedEnd::Bottom => obligation::ORDER_LIBRARY_BOTTOM,
+            OrderedEnd::Top => obligation::ORDER_LIBRARY_TOP,
+        },
+        Decision::OrderSpellCopies { .. } => obligation::ORDER_SPELL_COPIES,
     }
 }
 
@@ -1477,7 +1590,6 @@ fn relation_rows(
 mod tests {
     use super::*;
     use crate::flow::decision::SpendCompletion;
-    use crate::state::ability::DistinctSearchEnd;
     use std::collections::HashMap;
 
     #[test]
@@ -1540,9 +1652,7 @@ mod tests {
             },
             resume: Some(Box::new(Decision::Payment(PaymentProgress::new(
                 actor,
-                CostComponent::resolving(&crate::state::ability::PaymentCost::Waterbend {
-                    generic: 2,
-                }),
+                CostComponent::resolving(&crate::state::ability::PaymentCost::waterbend(2)),
                 vec![],
                 vec![],
             )))),
@@ -1560,11 +1670,11 @@ mod tests {
     #[test]
     fn every_decision_code_is_within_the_validated_bound() {
         use crate::{
-            flow::{decision::ResolutionCastOffer, payment::PaymentProgress},
-            state::{
-                ability::LinkedGrant, game_object::PermanentId, permanent::CounterKind,
-                predicate::CardPredicate,
+            flow::{
+                decision::{CastOffer, OfferedCards},
+                payment::PaymentProgress,
             },
+            state::{game_object::PermanentId, permanent::CounterKind, predicate::CardPredicate},
         };
         let player = PlayerId(0);
         let game = Game::new(
@@ -1579,10 +1689,26 @@ mod tests {
         // One value per variant. `decision_code`'s exhaustive match makes a
         // new variant fail to compile until it has a code; add it here too.
         let question = crate::flow::proposed_event::EntryQuestion {
-            object: game.state.zones.latest().next().unwrap(),
+            object: game.state.zones.latest().next(),
             kind: crate::state::card::EntryChoiceKind::Color,
         };
         let decisions = [
+            Decision::Behold(PaymentProgress::new(player, vec![], vec![], vec![])),
+            Decision::Proliferate {
+                player,
+                candidates: vec![],
+                chosen: vec![],
+            },
+            Decision::EachPlayerMay {
+                player,
+                accepting: vec![],
+                effects: vec![],
+            },
+            Decision::AttachOnEntry {
+                player,
+                aura: question.object.unwrap(),
+                candidates: vec![],
+            },
             Decision::OrderEntryChoices {
                 player,
                 questions: Vec::new(),
@@ -1590,7 +1716,11 @@ mod tests {
             Decision::ChooseEntryValue {
                 player,
                 question,
-                scope: crate::cards::names::NameScope { start: 0, end: 5 },
+                scope: crate::cards::names::NameScope {
+                    start: 0,
+                    end: 5,
+                    artifact_only: false,
+                },
             },
             Decision::OrderMeldedCards {
                 player,
@@ -1623,14 +1753,13 @@ mod tests {
             Decision::SearchNamed {
                 player,
                 owner: player,
-                name: "Gray Ogre".into(),
-                remaining: 4,
+                name: Some("Gray Ogre".into()),
+                remaining: Some(4),
+                any_number: false,
             },
             Decision::Payment(PaymentProgress::new(
                 player,
-                CostComponent::resolving(&crate::state::ability::PaymentCost::Waterbend {
-                    generic: 1,
-                }),
+                CostComponent::resolving(&crate::state::ability::PaymentCost::waterbend(1)),
                 vec![],
                 vec![],
             )),
@@ -1641,7 +1770,7 @@ mod tests {
                 activation: Box::new(crate::flow::decision::ManaUpfrontActivation::new(
                     ManaCost::default(),
                     &crate::state::card::ActivatedAbilityDefinition {
-                        tap_source: true,
+                        costs: vec![crate::state::ability::PaymentCost::source(How::Tapped)],
                         effects: vec![crate::state::ability::Effect::add_mana(
                             crate::state::mana::Mana::parse("G"),
                         )],
@@ -1649,6 +1778,7 @@ mod tests {
                     },
                 )),
                 tap_remaining: 0,
+                sacrifice_remaining: 0,
                 resume: None,
             },
             Decision::ManaChoice {
@@ -1676,16 +1806,42 @@ mod tests {
             },
             Decision::SelectCards {
                 origin: crate::flow::decision::SelectionOrigin::Other,
+                may: false,
+                distinct_names: false,
                 player,
                 from: None,
                 pool: vec![],
-                inspected: false,
                 candidates: vec![],
                 selected: vec![],
                 min: 0,
                 max: 1,
                 effects: vec![],
                 if_declined: vec![],
+                walk: None,
+            },
+            Decision::SelectCards {
+                origin: crate::flow::decision::SelectionOrigin::Other,
+                may: false,
+                distinct_names: false,
+                player,
+                from: None,
+                pool: vec![],
+                candidates: vec![],
+                selected: vec![],
+                min: 0,
+                max: 1,
+                effects: vec![],
+                if_declined: vec![],
+                walk: Some(Box::new(crate::flow::decision::SelectionWalk {
+                    from: crate::state::ability::ObjectSelector::Selected,
+                    own: true,
+                    min: 0,
+                    max: None,
+                    max_total_power: None,
+                    waiting: vec![],
+                    chosen: vec![],
+                    unchosen: vec![],
+                })),
             },
             Decision::Scry {
                 player,
@@ -1715,53 +1871,48 @@ mod tests {
                 next: 0,
                 end: LibraryEnd::Top,
             },
-            Decision::LookAndSelect {
-                to_battlefield: false,
-                random_order: true,
-                reveal: false,
+            Decision::OrderSpellCopies {
                 player,
-                looked: vec![],
-                predicate: predicate.clone(),
-                selected: 0,
-                min_select: 0,
-                max_select: 1,
-            },
-            Decision::SearchDistinctNames {
-                player,
-                predicate: predicate.clone(),
-                remaining: 1,
-                selected: vec![],
-                end: DistinctSearchEnd::OpponentSplits { picks: 1 },
+                spell: Target::StackSpell(game.state.zones.latest().next().unwrap()),
+                exceptions: vec![],
+                recipients: vec![],
+                next: 0,
             },
             Decision::DiscardFromRevealedHand {
                 player,
                 owner: player,
                 predicate: predicate.clone(),
+                optional: false,
             },
             Decision::PartitionPiles {
                 player,
                 looked: vec![],
                 next: 0,
                 face_up: vec![],
+                public: false,
             },
             Decision::ChoosePile {
                 player,
                 owner: player,
                 looked: vec![],
                 face_up: vec![],
+                public: false,
             },
             Decision::OpponentSplitsRevealed {
                 player,
                 owner: player,
                 revealed: vec![],
+                chosen: vec![],
                 remaining: 1,
+                effects: vec![],
             },
             Decision::CastDuringResolution {
                 player,
-                offer: ResolutionCastOffer::Hand {
+                offer: CastOffer {
                     predicate: predicate.clone(),
+                    free: true,
+                    ..CastOffer::new(OfferedCards::Zone(ZoneType::Hand))
                 },
-                paid: false,
                 spends: None,
             },
             Decision::ExileLinked {
@@ -1770,7 +1921,13 @@ mod tests {
                 zone: ZoneType::Graveyard,
                 predicate,
                 up_to: true,
-                grant: LinkedGrant::FlashAnyMana,
+                until: PlayDuration::WhileControllingSource,
+                terms: Box::new(PlayTerms {
+                    own_turn_only: true,
+                    flash: true,
+                    spending: Some(crate::state::mana::ManaSpending::AnyType),
+                    ..PlayTerms::default()
+                }),
                 grantee: player,
                 source: None,
             },
@@ -1782,21 +1939,11 @@ mod tests {
             Decision::Discard {
                 player,
                 remaining: 1,
-            },
-            Decision::KeepPermanents {
-                player,
-                limit: crate::flow::decision::KeepLimit::TotalCreaturePower(0),
-                kept: vec![],
-            },
-            Decision::ChooseToExile {
-                player,
-                controller: player,
-                predicate: CardPredicate::default(),
-                chosen: vec![],
+                selected: vec![],
             },
             Decision::Retarget {
                 player,
-                object: Target::Player(player),
+                object: crate::flow::retarget::Retargeted::Stack(Target::Player(player)),
                 chosen: Vec::new(),
                 may_keep: false,
             },
@@ -1814,6 +1961,7 @@ mod tests {
                 player,
                 object_id: game.state.zones.latest().next().unwrap(),
                 candidates: vec![],
+                replacement_index: 0,
             },
         ];
         let codes: Vec<u8> = decisions.iter().map(decision_code).collect();
@@ -1821,6 +1969,7 @@ mod tests {
             .iter()
             .all(|code| (1..=MAX_DECISION_CODE).contains(code)));
         assert_eq!(codes.iter().max(), Some(&MAX_DECISION_CODE));
+        assert!(!codes.contains(&26), "26 keeps its retained exile meaning");
     }
 
     #[test]

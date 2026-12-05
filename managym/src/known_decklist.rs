@@ -17,6 +17,7 @@ use crate::{
     cards::{content_pack::default_content_pack, deck_admission::admit_deck},
     decision::ObservationIdentity,
     flow::{game::Game, search::mix_seed},
+    format,
     state::{
         card::CardDefId,
         deck::Deck,
@@ -160,8 +161,9 @@ impl DeckEvidence {
             }
         }
         let mut exact_objects = BTreeSet::new();
-        let exposed_hand = game.exposed_opponent_hand(viewer);
-        let exposed_library = game.exposed_library(viewer, owner);
+        let visible_objects = game.visible_objects(viewer);
+        let exposed_hand = visible_objects.opponent_hand();
+        let exposed_library = visible_objects.library(owner);
         for &card in player.deck.iter().chain(&player.sideboard) {
             let object = game.state.object_of(card);
             let Some(zone) = game.state.zones.zone_of(object) else {
@@ -346,12 +348,9 @@ fn is_foretell_bearer(id: CardDefId) -> bool {
 }
 
 fn foretell_bearer_names() -> Vec<String> {
-    default_content_pack()
-        .definitions()
-        .filter(|row| row.kind == ObjectKind::Card && row.foretell().is_some())
-        .map(|row| row.name.clone())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
+    format::eligible_cards()
+        .filter(|card| card.foretell().is_some())
+        .map(|card| card.name.clone())
         .collect()
 }
 

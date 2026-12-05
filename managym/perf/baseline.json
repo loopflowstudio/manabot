@@ -1,37 +1,37 @@
 {
   "tolerance": 0.1,
   "reference": {
-    "commit": "b612847b74328b77df912ef612100ad471277522",
-    "date": "2026-11-28",
-    "run": "https://github.com/loopflowstudio/manabot/actions/runs/46094840811",
-    "runner": "GitHub-hosted ubuntu-24.04, AMD EPYC 7763 64-Core Processor (4 vCPU), release",
-    "reason": "Sync 0.3.0 branch with main (MTG-487 canonicalized actions and layer CoW) while keeping 0.3.0 3-arg Env::new; all digests match main baseline"
+    "commit": "142f2748d6f382073d608b9b61bdb28c162f91f1",
+    "date": "2026-12-05",
+    "run": "https://github.com/loopflowstudio/manabot/actions/runs/47475400707",
+    "runner": "GitHub-hosted ubuntu-24.04, Intel(R) Xeon(R) 6975P-C (4 vCPU), release",
+    "reason": "skip DeclareBlockers and CombatDamage when no attackers are declared (CR 508.8)"
   },
   "bench_search": {
-    "worst_s": 2.885570962,
-    "total_s": 108.534,
+    "worst_s": 1.6990588770000001,
+    "total_s": 71.979,
     "seeds": {
       "1": {
-        "worst_s": 2.2661558445,
-        "total_s": 43.59456435850001,
-        "digest": 16432375288198849020
+        "worst_s": 1.6990588770000001,
+        "total_s": 31.325804769,
+        "digest": 16887867001761502607
       },
       "2": {
-        "worst_s": 1.9391800975,
-        "total_s": 31.50348383049999,
-        "digest": 12945150739141146268
+        "worst_s": 1.0152603055,
+        "total_s": 18.778958034499997,
+        "digest": 4762082723140902459
       },
       "3": {
-        "worst_s": 2.885570962,
-        "total_s": 33.43562397000001,
-        "digest": 200128212830785895
+        "worst_s": 1.1918568665,
+        "total_s": 21.8741086475,
+        "digest": 5016026495055840944
       }
     }
   },
   "bench_steps": {
-    "steps_per_s": 18437.844428595832,
-    "steps": 119453,
+    "steps_per_s": 30176.28674456444,
+    "steps": 115897,
     "games": 512,
-    "digest": 9897414478134187774
+    "digest": 3012881727928954212
   }
 }

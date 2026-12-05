@@ -13,6 +13,7 @@ use crate::support::{
         resolve_top, settle, spend_colorless,
     },
 };
+use managym::flow::zones::TransformCause;
 use managym::{
     agent::{
         action::Action, observation::Observation, observation_encoder::ObservationEncoderConfig,
@@ -137,7 +138,8 @@ fn esper_origins_flashes_back_through_exile_and_finishes_its_saga() {
         encoded.row("opponent_permanents", slot)[permanent::MANA_VALUE],
         0.2
     );
-    s.game_mut().transform_permanent(saga);
+    s.game_mut()
+        .transform_permanent(saga, TransformCause::Instruction);
     assert_eq!(s.game().state[entered].name, "Summon: Esper Maduin");
     assert_eq!(
         s.game().state.permanents[saga].as_ref().unwrap().transforms,
@@ -180,9 +182,10 @@ fn esper_origins_reveals_a_sorcery_and_stays_exiled_on_an_ordinary_return() {
     let land = s.force_permanent_on_battlefield(1, "Plains");
     let land_object = crate::support::inspect::card_of(&s, land);
     s.game_mut().state[land_object].statics.push(
-        managym::state::card::StaticAbility::EntersTapped(
-            managym::state::predicate::CardPredicate::creature(),
-        ),
+        managym::state::card::StaticAbility::EntersTapped {
+            under: managym::state::card::EntersUnder::AnyPlayer,
+            predicate: managym::state::predicate::CardPredicate::creature(),
+        },
     );
     let grave = crate::support::game::plant_in_graveyard(&mut s, 0, "Esper Origins");
     cast_card(&mut s, grave);
@@ -229,7 +232,9 @@ fn cecil_transforms_in_place_under_a_pending_bolt_and_protects_other_attackers()
     s.game_mut().state.permanents[equipment]
         .as_mut()
         .unwrap()
-        .attached_to = Some(source);
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
+        source,
+    ));
     s.game_mut().state.permanents[cecil]
         .as_mut()
         .unwrap()
@@ -283,10 +288,10 @@ fn cecil_transforms_in_place_under_a_pending_bolt_and_protects_other_attackers()
         .unwrap();
     assert_eq!((back.id, back.object_id), (front.id, front.object_id));
     assert_eq!(s.game().permanent_object(cecil), Some(source));
-    assert_eq!(permanent(&s, equipment).attached_to, Some(source));
+    assert_eq!(permanent(&s, equipment).attached_object(), Some(source));
     assert_eq!(back.plus1_counters, 1);
     assert!(!back.tapped);
-    assert!(back.characteristics.keywords.lifelink);
+    assert!(back.characteristics.keywords.has(Keyword::Lifelink));
     resolve_top(&mut s);
     assert_eq!(permanent(&s, cecil).damage, 3);
     for id in [cecil, ally] {
@@ -303,7 +308,7 @@ fn cecil_transforms_in_place_under_a_pending_bolt_and_protects_other_attackers()
             .find(|p| p.characteristics.name == name)
             .unwrap();
         assert_eq!(
-            row.characteristics.keywords.indestructible,
+            row.characteristics.keywords.has(Keyword::Indestructible),
             name == "Gray Ogre"
         );
     }
@@ -336,7 +341,7 @@ fn cecil_uses_combat_damage_already_dealt_and_stays_a_knight_above_half_life() {
         .iter()
         .find(|p| p.characteristics.name == "Cecil, Dark Knight")
         .unwrap();
-    assert!(knight.tapped && knight.characteristics.keywords.deathtouch);
+    assert!(knight.tapped && knight.characteristics.keywords.has(Keyword::Deathtouch));
 }
 
 #[test]
@@ -416,7 +421,7 @@ fn fang_token_copy_leaves_the_library_order_intact() {
     assert_eq!(library(&s, 0), before);
     assert!(s.game().permanent_object(token).is_none());
     assert!(s.game().permanent_object(original).is_some());
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
 }
 
 const VANILLE: &str = "Vanille, Cheerful l'Cie";
@@ -530,7 +535,6 @@ fn restored_meld_orders(
             command_id: format!("order-{first}"),
             expected_revision: frame.revision,
             offer_id: frame.offers[first].id.0,
-            answers: vec![],
             object_preconditions: vec![],
         };
         (first, env, cmd)
@@ -561,7 +565,7 @@ fn ragnarok_departure_waits_for_its_owner_before_creating_the_clue() {
     bottom_with_lost_days(&mut s, spell, permanent);
     assert_eq!(s.game().permanent_object(permanent), Some(object));
     assert_eq!(library(&s, 0), vec![library_cards[0]]);
-    assert!(s.battlefield_permanents_named(0, "Clue").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
     assert_eq!(s.action_space().player, Some(owner));
     for (first, mut env, cmd) in restored_meld_orders(&s) {
         use managym::search_state::witness;
@@ -578,7 +582,7 @@ fn ragnarok_departure_waits_for_its_owner_before_creating_the_clue() {
         assert!(s.game().state.events.iter().eq(&history));
         assert_eq!(library(&s, 0), ordered);
         assert_eq!(witness(s.game()), witness(fork));
-        assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
         for expected in [unrelated, cards[first], cards[1 - first]] {
             assert_eq!(s.game().state.card_of(library_top(&s, 0)), Some(expected));
             s.game_mut().draw_cards(owner, 1);
@@ -677,7 +681,8 @@ fn ragnarok_airbend_orders_both_cast_grants_before_the_lesson_draw() {
         for arrival in arrivals {
             assert!(grants.grants.iter().any(|g| g.object == arrival
                 && g.player == owner
-                && g.cost == Some(ManaCost::parse("{2}"))));
+                && g.terms.cost
+                    == managym::state::permission::PlayCost::Mana(ManaCost::parse("{2}"))));
         }
         let history = state.events.iter().cloned().collect::<Vec<_>>();
         assert!(s.game_mut().execute_semantic_command(&cmd).is_err());
@@ -731,7 +736,7 @@ fn ragnarok_token_copy_departs_without_ordering_or_moving_either_card() {
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     assert_eq!(library(&s, 0), before);
     assert_eq!(s.battlefield_permanents_named(0, RAGNAROK), vec![original]);
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
 }
 
 #[test]
@@ -802,7 +807,8 @@ fn day_of_black_sun_at_zero_reads_manifest_transform_and_meld_mana_values() {
     settle(&mut s);
     let ragnarok = s.battlefield_permanents_named(0, RAGNAROK)[0];
     let cecil = s.force_permanent_on_battlefield(0, "Cecil, Dark Knight");
-    s.game_mut().transform_permanent(cecil);
+    s.game_mut()
+        .transform_permanent(cecil, TransformCause::Instruction);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let hidden = library_card(&s, 1, "Gray Ogre");
     let manifest = s.game_mut().manifest(hidden, PlayerId(1));
@@ -863,12 +869,14 @@ fn clone_of_either_cecil_face_is_single_faced() {
     // CR 712.9: a single-faced card copying a front face can't transform.
     let front = clone_cecil(&mut s);
     assert_eq!(shown(&s, front).name, "Cecil, Dark Knight");
-    s.game_mut().transform_permanent(front);
+    s.game_mut()
+        .transform_permanent(front, TransformCause::Instruction);
     assert_eq!(shown(&s, front).name, "Cecil, Dark Knight");
     assert_eq!(permanent(&s, front).transforms, 0);
     assert_eq!(mana_value_seen(&s, front), 1);
 
-    s.game_mut().transform_permanent(cecil);
+    s.game_mut()
+        .transform_permanent(cecil, TransformCause::Instruction);
     assert_eq!(shown(&s, cecil).name, "Cecil, Redeemed Paladin");
     assert_eq!(mana_value_seen(&s, cecil), 1);
     // Copying the back face copies no front face: mana value 0 (CR 712.8e)
@@ -877,7 +885,8 @@ fn clone_of_either_cecil_face_is_single_faced() {
     assert_eq!(shown(&s, back).name, "Cecil, Redeemed Paladin");
     assert!(!shown(&s, back).is_transformed());
     assert_eq!(mana_value_seen(&s, back), 0);
-    s.game_mut().transform_permanent(back);
+    s.game_mut()
+        .transform_permanent(back, TransformCause::Instruction);
     assert_eq!(shown(&s, back).name, "Cecil, Redeemed Paladin");
     assert_eq!(permanent(&s, back).transforms, 0);
 }
@@ -920,7 +929,8 @@ fn a_transformed_cecil_token_copy_captures_its_copied_definition() {
         .expect("token copy");
     let original = permanent(&s, cecil).object;
     move_card(&mut s, original, ZoneType::Hand);
-    s.game_mut().transform_permanent(token);
+    s.game_mut()
+        .transform_permanent(token, TransformCause::Instruction);
     assert_eq!(shown(&s, token).name, "Cecil, Redeemed Paladin");
     s.pass_priority();
     let viewer = s.action_space().player.unwrap();
@@ -990,7 +1000,8 @@ fn copied_cecil_tokens_transform_with_their_exceptions_once() {
         "Cecil, Dark Knight",
         "Cecil, Redeemed Paladin",
     ] {
-        s.game_mut().transform_permanent(token);
+        s.game_mut()
+            .transform_permanent(token, TransformCause::Instruction);
         check(&s, name);
     }
     assert_eq!(permanent(&s, token).transforms, 3);
@@ -1006,7 +1017,7 @@ fn azula_ragnarok_exile_is_ordered_by_the_exiling_owner_and_grants_both_cards() 
     use managym::{
         agent::action::ActionSpaceKind,
         search_state::witness,
-        state::{mana::ManaCost, target::Target},
+        state::{mana::ManaSpending, target::Target},
     };
 
     const AZULA: &str = "Azula, Cunning Usurper";
@@ -1057,8 +1068,11 @@ fn azula_ragnarok_exile_is_ordered_by_the_exiling_owner_and_grants_both_cards() 
                 .find(|g| g.object == arrival)
                 .expect("granted arrival");
             assert_eq!(grant.player, caster);
-            assert!(grant.flash && grant.any_mana);
-            assert_eq!(grant.cost, None::<ManaCost>);
+            assert!(grant.terms.flash && grant.terms.spending == Some(ManaSpending::AnyType));
+            assert_eq!(
+                grant.terms.cost,
+                managym::state::permission::PlayCost::Normal
+            );
         }
         // The grant names Azula by the viewer id her permanent row carries.
         let azula_id = grants

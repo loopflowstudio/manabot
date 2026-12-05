@@ -43,14 +43,20 @@ fn divide_by_zero() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
-                Effect::return_to_hand(ObjectSelector::Target(TargetSpec::SpellOrPermanent {
-                    min_mana_value: 1,
-                })),
+                Effect::return_to_hand(ObjectSelector::Target(TargetSpec::spell_or_permanent(
+                    CardPredicate {
+                        min_mana_value: Some(1),
+                        ..Default::default()
+                    },
+                ))),
                 Effect::Learn,
             ],
-            targeting: vec![TargetRequirement::one(TargetSpec::SpellOrPermanent {
-                min_mana_value: 1,
-            })],
+            targeting: vec![TargetRequirement::one(TargetSpec::spell_or_permanent(
+                CardPredicate {
+                    min_mana_value: Some(1),
+                    ..Default::default()
+                },
+            ))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -70,11 +76,11 @@ fn enthusiastic_study() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::pump(3, 1),
                 ),
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
                 ),
                 Effect::Learn,
@@ -102,9 +108,7 @@ fn eyetwitch() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 effects: vec![Effect::Learn],
             }],
             text_box: text_box.into(),
@@ -131,10 +135,7 @@ fn field_trip() -> CardDefinition {
                         ..CardPredicate::basic_land()
                     },
                     EffectValue::Fixed(1),
-                    vec![Effect::return_to_battlefield(
-                        ObjectSelector::Selected,
-                        true,
-                    )],
+                    vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                 ),
                 Effect::Learn,
             ],
@@ -184,10 +185,10 @@ fn igneous_inspiration() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
-                Effect::deal_damage(3, ObjectSelector::Target(TargetSpec::AnyTarget)),
+                Effect::deal_damage(3, ObjectSelector::Target(TargetSpec::any_target())),
                 Effect::Learn,
             ],
-            targeting: vec![TargetRequirement::one(TargetSpec::AnyTarget)],
+            targeting: vec![TargetRequirement::one(TargetSpec::any_target())],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -205,12 +206,7 @@ fn pop_quiz() -> CardDefinition {
             name: "Pop Quiz".into(),
             mana_cost: Some(ManaCost::parse("{2}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                },
-                Effect::Learn,
-            ],
+            spell_effects: vec![Effect::draw_cards(EffectValue::Fixed(1)), Effect::Learn],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -285,7 +281,7 @@ fn burrog_befuddler() -> CardDefinition {
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
                 vec![Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::CreatureOpponentControls),
+                    ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
                     Modification::pump(-1, 0),
                 )],
             )],
@@ -315,26 +311,22 @@ fn campus_guide() -> CardDefinition {
                 },
                 // "then shuffle and put that card on top": the shuffle
                 // precedes the placement, so the revealed card ends on top.
-                effects: vec![Effect::Modal {
-                    modes: vec![
-                        vec![Effect::SelectCards {
-                            from: ObjectSelector::Zone(ZoneType::Library),
-                            predicate: CardPredicate::basic_land(),
-                            max_mana_value: None,
-                            min: 0,
-                            max: EffectValue::Fixed(1),
-                            effects: vec![
-                                Effect::Reveal {
-                                    what: ObjectSelector::Selected,
-                                },
-                                Effect::ShuffleLibrary,
-                                Effect::put_in_library(ObjectSelector::Selected, LibraryEnd::Top),
-                            ],
-                            if_declined: vec![Effect::ShuffleLibrary],
-                        }],
-                        vec![],
-                    ],
-                }],
+                effects: vec![Effect::choose_one(vec![
+                    vec![Effect::select_cards(
+                        ObjectSelector::Zone(ZoneType::Library),
+                        CardPredicate::basic_land(),
+                        0,
+                        EffectValue::Fixed(1),
+                        vec![
+                            Effect::Reveal {
+                                what: ObjectSelector::Selected,
+                            },
+                            Effect::shuffle_and_place(ObjectSelector::Selected, LibraryEnd::Top),
+                        ],
+                        vec![Effect::ShuffleLibrary],
+                    )],
+                    vec![],
+                ])],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -369,26 +361,23 @@ fn deadly_brew() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{B}{G}")),
             types: CardTypes::new([CardType::Sorcery]),
 
-            spell_effects: vec![
-                Effect::EachPlayerSacrifices {
-                    predicate: CardPredicate::creature_or_planeswalker(),
-                    count: 1,
-                },
-                Effect::if_you_do(vec![Effect::SelectCards {
-                    from: ObjectSelector::ZoneMatching {
+            spell_effects: vec![Effect::each_player_sacrifices(
+                CardPredicate::creature_or_planeswalker(),
+                1,
+                vec![Effect::if_you_do(vec![Effect::select_cards(
+                    ObjectSelector::ZoneMatching {
                         zone: ZoneType::Graveyard,
                         owner: managym_state::ability::Actor::You,
                         predicate: CardPredicate::permanent(),
                         except: Some(managym_state::ability::Except::Moved),
                     },
-                    predicate: CardPredicate::default(),
-                    max_mana_value: None,
-                    min: 0,
-                    max: 1.into(),
-                    effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                    if_declined: vec![],
-                }]),
-            ],
+                    CardPredicate::default(),
+                    0,
+                    1.into(),
+                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    vec![],
+                )])],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },

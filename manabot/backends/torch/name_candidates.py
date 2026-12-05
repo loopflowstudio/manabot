@@ -7,10 +7,9 @@ for a checkpoint that adds names onto definitions); padding is zero. Definition 
 joins and are never treated as numerical magnitudes.
 
 Input v9 also offers naming *groups*: ordinary native choices that narrow the
-pending prompt to a contiguous span of sorted names. A group's vector is the
-mean of its members' name vectors, computed exactly from a prefix sum over the
-name table, so every member receives gradient and distinct spans stay distinct
-without encoding member programs on each step.
+pending prompt to a span of eligible sorted names. A group's vector is the
+mean of its members' name vectors, computed from a prefix sum over the name
+table and, when needed, its artifact subsequence.
 """
 
 import numpy as np
@@ -33,8 +32,6 @@ class NameCandidateEncoder(nn.Module):
         self.onto_definitions = onto_definitions
         self.register_buffer("definitions", torch.from_numpy(definitions))
         self.embedding = nn.Embedding(len(definitions), hidden_dim, padding_idx=0)
-        # Bucketed shapes join names without a data-dependent selection.
-        self.bucketed = False
         # Optional definition joins are already bound by checkpoint admission.
         # Several validated names may refer to one definition; retain all edges.
         self.register_buffer(
@@ -54,6 +51,8 @@ class NameCandidateEncoder(nn.Module):
         """Embed legal names and the mean member vector of each naming group."""
         embedded = self.embedding(batch.name_rows)
         names = self.embedding.weight[1:]
+        if batch.artifact_name_rows.numel():
+            names = torch.cat([names, self.embedding(batch.artifact_name_rows)])
         prefix = torch.cat([names.new_zeros((1, names.shape[1])), names.cumsum(0)])
         totals = prefix[batch.group_last] - prefix[batch.group_first]
         groups = torch.where(
@@ -63,7 +62,9 @@ class NameCandidateEncoder(nn.Module):
         )
         return embedded + groups
 
-    def public_definitions(self, programs: torch.Tensor) -> torch.Tensor:
+    def public_definitions(
+        self, programs: torch.Tensor, *, bucketed: bool
+    ) -> torch.Tensor:
         """The definition vectors objects read: their programs, plus each
         public name's vector when `onto_definitions` (`ModelConfig.definition_names`).
 
@@ -80,7 +81,7 @@ class NameCandidateEncoder(nn.Module):
             return programs
         assert self.program_rows is not None
         named = self._public_mask
-        if self.bucketed:
+        if bucketed:
             # Definition-free names add zero to padding row 0.
             return programs.index_add(
                 0,

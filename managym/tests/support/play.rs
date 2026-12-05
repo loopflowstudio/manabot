@@ -10,11 +10,13 @@
 
 use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
+    decision::Command,
     flow::{
         decision::Decision,
         turn::{PhaseKind, StepKind},
     },
     state::{
+        ability::{Effect, ObjectSelector, TargetSpec},
         game_object::{ObjectId, PermanentId, PlayerId},
         payment::{How, Toward},
         player::ManaPayment,
@@ -22,8 +24,9 @@ use managym::{
         zone::ZoneType,
     },
 };
+use managym_engine as managym;
 
-use crate::support::{
+use crate::{
     game::{
         clear_hand, five_color_setup, five_color_unfunded_setup, force_lands,
         force_new_card_in_hand, move_to_hand, Scenario,
@@ -438,6 +441,24 @@ pub fn select_card(s: &mut Scenario, object: ObjectId) {
         |a| matches!(a, Action::SelectCard { .. }),
     );
     s.step_action(i);
+}
+
+/// Bind the exact object and revision for a published card selection.
+pub fn selection_command(s: &Scenario, object: ObjectId) -> Command {
+    let offer_id = s.action_space().actions.iter().position(
+        |action| matches!(action, Action::SelectCard { object: selected, .. } if *selected == object),
+    ).expect("object has a selection offer") as u32;
+    let frame = s.game().semantic_decision_frame().unwrap();
+    Command {
+        command_id: format!("select-{}-{offer_id}", frame.revision),
+        expected_revision: frame.revision,
+        offer_id,
+        object_preconditions: frame
+            .object_candidates
+            .into_iter()
+            .filter(|address| address.offer_id == offer_id)
+            .collect(),
+    }
 }
 
 /// A copy of the scenario in which the offered action at `index` was taken:
@@ -873,7 +894,7 @@ pub fn enter_and_settle(s: &mut Scenario, name: &str) -> ObjectId {
 /// library appearance; `now` follows it to the battlefield.
 pub fn enter_until_target(s: &mut Scenario, name: &str) -> ObjectId {
     let id = library_card(s, 0, name);
-    crate::support::game::move_card(s, id, ZoneType::Battlefield);
+    crate::game::move_card(s, id, ZoneType::Battlefield);
     s.game_mut().scenario_refresh_priority().unwrap();
     pass_until(s, ActionSpaceKind::ChooseTarget);
     id
@@ -881,7 +902,7 @@ pub fn enter_until_target(s: &mut Scenario, name: &str) -> ObjectId {
 
 /// Resolve any triggers from moving the card to its destination.
 pub fn move_and_settle(s: &mut Scenario, id: ObjectId, zone: ZoneType) -> ObjectId {
-    crate::support::game::move_card(s, id, zone);
+    crate::game::move_card(s, id, zone);
     s.game_mut().scenario_refresh_priority().unwrap();
     if !s.game().state.pending_triggers.is_empty() {
         s.pass_priority();
@@ -908,6 +929,20 @@ pub fn bolt(s: &mut Scenario, target: PermanentId) {
     s.pass_priority();
 }
 
+/// Cast a modified Unsummon that exiles a creature and immediately returns it.
+pub fn flicker_permanent(s: &mut Scenario, target: PermanentId) {
+    let spell = move_to_hand(s, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![
+        Effect::exile(ObjectSelector::Target(TargetSpec::creature())),
+        Effect::return_to_owner(ObjectSelector::Moved, false, None),
+    ];
+    cast_card(s, spell);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+    resolve_top(s);
+}
+
 /// Both players pass priority once.
 pub fn resolve_top(s: &mut Scenario) {
     s.pass_priority();
@@ -915,9 +950,12 @@ pub fn resolve_top(s: &mut Scenario) {
 }
 
 /// Pass or decline until the stack and suspended decisions are empty at a
-/// priority decision; otherwise take the first action.
+/// priority decision, or the game ends; otherwise take the first action.
 pub fn settle(s: &mut Scenario) {
     for _ in 0..100 {
+        if s.game().is_game_over() {
+            return;
+        }
         if s.action_space().kind == ActionSpaceKind::Priority
             && s.game().state.stack_objects.is_empty()
             && s.game().state.suspended_decision.is_none()
@@ -1016,7 +1054,6 @@ pub fn command(
         command_id: format!("scenario-{}", frame.revision),
         expected_revision: frame.revision,
         offer_id: frame.offers[index].id.0,
-        answers: Vec::new(),
         object_preconditions: Vec::new(),
     };
     let before = witness(s.game());
@@ -1051,13 +1088,14 @@ pub fn counter_stacked_ability(s: &mut Scenario) {
     s.game_mut().state[object]
         .activated_abilities
         .push(ActivatedAbilityDefinition {
-            effects: vec![Effect::CounterAbility {
-                what: ObjectSelector::Target(TargetSpec::Ability),
+            effects: vec![Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::ability()),
+                exile_if: None,
             }],
             ..Default::default()
         });
     activate(s, source, 0);
-    assert!(crate::support::inspect::offered_targets(s).contains(&top));
+    assert!(crate::inspect::offered_targets(s).contains(&top));
     assert!(s.choose_target(top));
     settle(s);
 }

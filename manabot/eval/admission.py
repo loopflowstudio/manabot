@@ -12,12 +12,17 @@ from typing import Literal
 from pydantic import JsonValue
 
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig
 from manabot.infra.identity import file_sha256
-from manabot.infra.provenance import runtime_fingerprints, source_bundle_sha256
+from manabot.infra.provenance import (
+    REPO_ROOT,
+    runtime_fingerprints,
+    source_bundle_sha256,
+)
 from manabot.model.world import validate_agent_setup
+from manabot.policy.game_input import PolicySpace
 from manabot.policy.protocol import Backend
+from manabot.scene.checkpoint import scene_family
 from manabot.sim import anchors
 from manabot.sim.heuristic import (
     HEURISTIC_COMPUTE_CLASS,
@@ -34,12 +39,47 @@ OPPONENT_NAMES: dict[AnchorKind, str] = {
 }
 
 
+class EvaluationError(RuntimeError):
+    """A registration's bytes or sources differ from what it records."""
+
+
+def source_digest(paths: tuple[str, ...] | list[str]) -> str:
+    return source_bundle_sha256([REPO_ROOT / path for path in paths])
+
+
+def registration_source_paths(registration: PlayerRegistration) -> list[str]:
+    kind = registration.player_spec["kind"]
+    if kind == "demo_search":
+        return ["managym/bots.py", "manabot/sim/players.py"]
+    if kind in {"scripted_greedy", "random"}:
+        return ["manabot/sim/anchors.py"]
+    if kind == "heuristic":
+        return [str(path.relative_to(REPO_ROOT)) for path in heuristic_source_paths()]
+    if kind == "determinized_puct":
+        return [
+            "manabot/sim/search/flat_mc.py",
+            "manabot/sim/search/puct.py",
+            "manabot/sim/search/branch.py",
+            "managym/src/python/bindings.rs",
+        ]
+    return ["manabot/sim/search/flat_mc.py"]
+
+
+def validate_registration_source(registration: PlayerRegistration) -> None:
+    """Reject a code registration whose bound source files have changed."""
+    if registration.runner_kind != "code":
+        return
+    actual = source_digest(registration_source_paths(registration))
+    if registration.source_sha256 != actual:
+        raise EvaluationError(f"source drift for {registration.player_id}: {actual}")
+
+
 @dataclass(frozen=True)
 class CheckpointAdmission:
     registration: PlayerRegistration
     identities: dict[str, JsonValue]
     # The checkpoint's own space, which both registered ABI hashes describe.
-    space: ObservationSpace
+    space: PolicySpace
 
 
 def register_checkpoint(
@@ -68,8 +108,18 @@ def register_checkpoint(
         expected_bytes is not None and size != expected_bytes
     ):
         raise ValueError("checkpoint differs from recorded artifact")
-    checkpoint = backend.read_policy(str(path))
-    agent, space = backend.load_policy(checkpoint)
+    record = backend.metadata(str(path))
+    if scene_family(record):
+        if blank_decision_memory:
+            raise ValueError("Scene does not support decision-memory ablation")
+        agent, space = backend.load_policy(path)
+        writer_revision = (record.get("source") or {}).get("commit")
+        stored_programs = 0
+    else:
+        checkpoint = backend.read_policy(str(path))
+        agent, space = backend.load_policy(checkpoint)
+        writer_revision = checkpoint.writer_revision
+        stored_programs = checkpoint.stored_programs
     validate_agent_setup(
         agent, Match(match).to_rust(), allow_deck_repetition=allow_deck_repetition
     )
@@ -98,8 +148,8 @@ def register_checkpoint(
         },
         compute_class_id="policy-cpu-one-thread-one-pass",
         checkpoint_sha256=digest,
-        writer_revision=checkpoint.writer_revision,
-        stored_programs=checkpoint.stored_programs,
+        writer_revision=writer_revision,
+        stored_programs=stored_programs,
         checkpoint_bytes=size,
         parameter_count=agent.parameter_count,
         training_seed=training_seed,

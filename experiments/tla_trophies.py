@@ -25,11 +25,11 @@ from experiments.mana_taps import OBSERVATION
 from experiments.tla_frontier import learning, model
 from manabot.eval.batch_play import play_deals
 from manabot.eval.pairing import PairingSpec
-from manabot.eval.tla_control import (
+from manabot.eval.tla_trophy_deals import (
     HEURISTIC as HEURISTIC,
     Deal as Deal,
+    filtered_pool_pairing as filtered_pool_pairing,
     held_out_deal as held_out_deal,
-    held_out_pairing as held_out_pairing,
     trophy_heuristic as trophy_heuristic,
 )
 from manabot.experiment.setup import machine_setup
@@ -88,8 +88,6 @@ def settings(config: Config) -> "SelfPlay":
         transitions=1 if local else 64,
         workers=1,
         precision="float32",
-        bucketed_shapes=True,
-        live_tokens=not local,
         bootstrap_rows=config.rows,
         learner_rows=config.rows,
         checkpoint_every=config.checkpoint_every,
@@ -159,7 +157,7 @@ def training_jobs(
 
 
 def pairing_spec(match: Match[Deal]) -> PairingSpec:
-    return held_out_pairing(
+    return filtered_pool_pairing(
         Deal.model_validate(match.config), playable("held_out"), corpus_input().sha256
     )
 

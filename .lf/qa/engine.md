@@ -85,15 +85,60 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   `/tmp/<x>/managym/`, and run one seeded script against each tree
   (`sys.path.insert(0, root)` before `import managym`). Per decision, write a
   hash of both seats' `toJSON()` plus `env.state_digest()`; `cmp` the files.
+  `state_digest()` folds in the content digest, so when card definitions
+  serialize differently (a `CardPredicate` field change) every game differs
+  from the first decision; hash `toJSON()` alone there and compare step counts.
   Use `random.Random(seed).randrange(env.action_count())` for actions.
+  To reach the cards a branch edited, list their printed names from the
+  `git diff -U0 main...HEAD -- managym/cards/src` hunks (enclosing
+  `fn … -> CardDefinition`, first `name: "…".into()`), keep those in
+  `content_pool("world")` (back faces and tokens drop out; `PlayerConfig`
+  admits lazily, so a bad name only fails at `reset`), and build decks of
+  5 of each basic plus 3 copies of 12 sampled cards. To compare what a viewer
+  sees per card, step `env.step(0)` until `action_space_type` is `Priority`
+  (edits refuse the opening), then `edit_game_state([GameStateEdit.
+  move_to_battlefield(0, name)])` and dump `permanent_details_json(0)`;
+  instants and sorceries refuse the move.
   `managym.authored_deck_keys(pack)` / `authored_deck_setup(pack, key)` give
   the authored decks. Remove the worktree afterwards. Include the TLA pool
   human builds too: in MTG-320, 138 authored and Azula games matched while 33
   of 120 pool games exposed a regression (Kyoshi Battle Fan's token attach).
+  When only `state_digest()` differs, no Python call dumps the canonical
+  state; name the decision by `semantic_decision_frame_json()` offer labels
+  (divided amounts are kind 8 `Assign N to … (k remaining)` offers). A cold
+  `from_replay_json` restore drops `recent_events`; compare the rest.
   When games diverge, replay one to the first differing decision on both
   engines and diff the parsed `toJSON()`; permanents' `attached_to`, `power`
   and the cast action's `focus` names locate the card.
   Catch `BaseException` per game: `PanicException` is not an `Exception`.
+  To build the base quickly, `cp -c -R managym/target/release` (APFS clone)
+  into the base worktree's `managym/target/` and run the checkout's
+  `.venv/bin/maturin build --release` against the base `Cargo.toml`
+  directly, so it does not race a concurrent `uv run` sync (about 3 min each
+  under load 40). Paired release games run at about 0.15 s per game; 2,000
+  per engine took about five minutes in parallel (MTG-685).
+  The checkout's `managym/*.so` is often a debug build left by a review or
+  compress step: `strings <so> | grep -c "assertion failed"` reads about 77
+  for debug and 44 for release. Pairing it against a release base looks like
+  a hang on layer-heavy boards (one seed took over two minutes against 0.1 s).
+  Build a release wheel of the branch into `.runs/<dir>` for the pairing, and
+  keep the debug games as `debug_assert!` coverage.
+  To recheck a later compress or cleanup pass, reuse the previous QA's branch
+  wheel and trails (`.runs/qa*/branch-site`, `branch-*.jsonl`) as the control
+  once `git diff --stat <its build commit> HEAD -- managym/src managym/state
+  managym/cards/src` shows only the new pass. Read the seeds from the first
+  trail line, because the files are named by offset and the seeds start at
+  20000. An incremental HEAD release build plus 1,000 games took about four
+  minutes at load 150 (MTG-685). macOS has no `timeout`.
+- Owner versus controller without a steal card:
+  `GameStateEdit.move_to_battlefield(owner, name, controller=other)` places a
+  stolen permanent, and `move_permanent(id, "graveyard")` then puts it in its
+  owner's graveyard. Each named card must be in that owner's deck. Name
+  offered targets by joining `action.focus` to both seats' permanents
+  (`id` and `object_id`) and cards. `decision_context_json(viewer)["instruction"]`
+  holds the trigger text Academy shows. MTG-685 QA cast
+  Bite Down, Zombify and Macabre Waltz and killed Fiendish Panda with
+  `set_damage`. That ran in about 1 s per engine.
   Python action types print as `ActionEnum.PriorityPlayLand` (no int
   constructor); compare `str(a.action_type)`. When a change deliberately alters
   the default action space, play a canonical policy on both engines. That policy
@@ -122,6 +167,24 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   `read_record` before retrying. Its phase should be `ready`, with both
   pre-call prefixes intact. Correcting the batch should spend the same fresh
   seed as a first successful load.
+- For card-program refactors, replay identical seeds and actions against the
+  branch base (MTG-543 for MTG-622). Compare both seats' `toJSON()` at each decision. Fingerprint
+  the non-string values and collect unique strings once per game. Inspect a
+  difference at its JSON path. Copy exceptions expose learning tokens in
+  `program`, and generated descriptions reach offers, stack labels and LLM text.
+  To inspect every comparison, deserialize each catalog `Compare` as a
+  `Condition` and render it with `condition_text`. The card’s `text_box`
+  carries its printed wording.
+  MTG-622's per-step string lists reached 7 GB. A 300-second child-process
+  timeout contained a native step hang on seed 5048 on both engines (MTG-671).
+  The base is the merge base with the parent branch (`git merge-base HEAD
+  <parent>`), not the parent's tip. Give a base worktree its own fresh
+  `CARGO_TARGET_DIR`: reusing another worktree's target dir compiled the base's
+  card crates against a cached newer `managym-state` (`no variant named …`).
+  416 paired games took about 21 minutes per engine at host load 30–90. To
+  read 500+ changed strings, pair each removed string with its closest added
+  one (`difflib.get_close_matches`) and count the differing word spans after
+  replacing digits; regressions then show as a few phrase pairs.
 - Trigger-resolution fixes (what an ability does to its own source or a
   target): play seeded random games with decks built around the card, take
   `DeclineChoice` about half the time at target choices, and count zone
@@ -130,6 +193,42 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   base wheel unzipped to `.runs/base-site` with `PYTHONPATH` as the control:
   in MTG-486, 100 games took about 2 s per engine, with 625 self-exiles on base
   and 0 after the fix.
+- Intervening-if triggers that read their triggering object (`Except::Triggering`):
+  force the trigger's source, the other permanents and Goblin Firebomb (flash
+  artifact, `{7}, {T}, sacrifice: destroy target permanent`) onto the battlefield
+  with `scenario_force_battlefield` (each named card must be in that deck), put the
+  entering card in hand, play it, then activate Firebomb while the trigger is on
+  the stack to destroy the entering object or another one. In paired random games
+  against base, the first difference is usually an unfold, where the branch
+  offers the entering object as its own target or mana-tap choice (MTG-768:
+  134 of 300 games). An unfold ends the comparison for that game.
+- Trigger doublers and look-back triggers (CR 603.2d, 603.10a): with automatic
+  payment, reach the hero's main-phase priority, then use `scenario_force_battlefield` to put
+  Katara, the Fearless and Pretending Poxbearers on the battlefield (plus four
+  Plains), force Day of Judgment into hand, cast it and pass until the stack
+  is empty at the hero's priority. Count the hero's `is_token` permanents. Read the board
+  by `obs.agent.player_index`, because the viewer alternates. Expect 2 tokens, or 4
+  with two Poxbearers. Controls: Poxbearers alone (1), and Bolt on Poxbearers
+  while Katara survives (2), choosing the target whose `Action.focus` holds
+  the permanent's `id`. Semantic offer labels are a bare `ChooseTarget`. In MTG-766, debug
+  wheels took about 2 s per seeded random game.
+- To exercise inherited triggers, give the hero 14 `Swamp`, 10 of the
+  inherited card's land, 12 Koh and 12 of the inherited card. Give the
+  opponent 24 `Mountain` and 16 `Gray Ogre`. In MTG-614, 20,000 uniform-random
+  `mtg282/pools-v2` games on main ran without a panic. The TLA frontier
+  corpus has no Koh. At `ChooseTarget` prefer the hero's own
+  non-Koh permanent (`agent_permanents[].characteristics.name`; names via
+  `registry_key` joins come back empty for battlefield-only copies), take
+  `PriorityActivateAbility` once a turn and never in the random fallback
+  (otherwise it pays life every priority), and prefer land/cast/attack.
+  Inherited triggers are labelled `Koh, the Face Stealer — delayed ability…`
+  and their source is `stack_objects[].source_permanent_id`, not the
+  description head. In MTG-614, 100 games per card (Appa, Momo, Zuko, Fire
+  Nation Engineer, Wardens) panicked 209/500 on main (`resolution.rs:2907` and
+  `:1704`) in about 3 s release, and 0/500 on the branch's debug wheel in
+  about 150 s. `GameSnapshot.from_replay_json(env.snapshot().to_replay_json())
+  .restore()` with an inherited trigger on the stack should keep
+  `state_digest()` through 40 more paired steps.
 - `tests/env/test_skip_forced_decisions.py::test_no_runner_turns_skipping_off`
   greps every `.rs`/`.py` line under `managym/src`, `manabot`, `academy`,
   `scripts` and `experiments` for `skip_trivial=false`/`False`, comments
@@ -307,6 +406,33 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   while the opponent is casting or activating. Rust tests in
   `managym/tests/rules/hypothesize_decklist.rs` cover `InfeasibleHypothesis`
   and `SamplingExhausted` with foretell and retained selections.
+- Continuation frames and effect-execution tokens (`agent/effect_execution.rs`,
+  `agent/continuation.rs`, `decision_context.rs`): the readers are the policy
+  encoder, `capture_decision` → `manabot.semantic.text_observation.render_decision`
+  (frames print as `R<n>: …; effect execution: …`) and
+  `decision_context_json(viewer)["pending"]`. Academy's server forwards
+  `pending`, but the browser only types it (`DecisionContextView.pending`) and
+  renders nothing from it, so no browser check reaches it. Random games with
+  five-color FDN+TLA decks (`managym.set_cards(["fdn","tla"])`, 3–4 of each
+  basic) seeded with Uncharted Voyage reach a resolution frame plus its child
+  Surveil frame within about one game in three; a 2-game smoke took 4 s on a
+  debug wheel. At each decision encode both viewers with
+  `encode_policy_batch(ObservationSpace(), [obs])`, read the capture's frame
+  descriptions, and render the text; a debug wheel makes the text/token parity
+  `debug_assert!` live. `uv run --extra play maturin build` first re-syncs the
+  release project (several minutes) before the debug build; do not run
+  another `uv run` while it does. Waiting on a background run, use its PID
+  (`kill -0`), never `pgrep -f '<its command>'`, which matches the waiting
+  shell itself. Unzip the debug wheel to its own directory and run scripts
+  with `PYTHONPATH=<dir>:.` and the venv's python; pytest and `python -c`
+  still import the checkout's `managym/` first, so for consumer tests
+  replace `managym/_managym.cpython-313-darwin.so` atomically (copy, then
+  `mv`) after checking it predates the last Rust commit. Each frame carries
+  its own last-known snapshot, so a Voyage → Surveil pause shows two equal
+  "Last known …" pending lines by design; a departed token copy reads
+  `copy exceptions: [Nonlegendary]; Last copiable form: Ran and Shaw.`
+  (about 80 tokens per frame, not ~270). Seeds 440–480 of the sweep decks
+  hit it.
 - Observation limits (`managym.ObservationLimits`, `ObservationLayout(limits=)`,
   `ObservationConfig.max_*`): crowd a real game rather than a fixture. Play
   30 random steps of the authored `ur-lessons-vs-gw-allies` decks
@@ -320,3 +446,277 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   Priority). Score the board with `evaluate_observation` on a fresh
   `local.py` checkpoint and on the pinned pilot, which must refuse it as
   `agent_permanents 105 > 40`.
+- Public fact stream (`managym._managym._enable_public_facts` /
+  `_public_groups`, private): extract the debug wheel into its own
+  `.runs/qa/<name>-pkg/` and run with `PYTHONPATH=.runs/qa/<name>-pkg:.` so
+  the checkout's Python modules load beside that extension. Enable after
+  `env.reset`; `clone_env()` and `snapshot().restore()` drop capture, and
+  re-enabling starts a fresh stream at the current board. Play the same
+  seeded game with `skip_trivial=True` and `False`, stepping index 0 on
+  every one-action decision and drawing the RNG only on the others. Compare
+  group headers, role and pass columns and offsets, land-play counts, tail
+  status and every packed board table per viewer. Dispatch settings can change
+  `state_digest()`, so check `is_game_over()` and `winner_index()`. For hidden
+  cards, the native `public_facts_passes_ignore_hidden_legality_and_dispatch`
+  fixture exchanges passes with a castable instant and a dead card, keeping
+  public play fixed. The public stream must match in both cases. The last
+  board row is the current position, and one-based roles join their group's
+  commit board. `env.reset()` also drops capture. A collector-style
+  incremental read resumes at `cursor` when `tail_closed`. Otherwise it
+  re-reads from the last group's `first_fact` and replaces that group. At game end,
+  its running log must equal one full read, apart from board-relative role
+  coordinates. In random-play swaps of hidden cards in a closed decklist,
+  differences can be legitimate. The swapped card may be in a public zone, such as
+  a discarded card in the graveyard. The game may also be further along: a real
+  choice in one game can be an auto-pass in the other, so one log is a strict
+  prefix. Check these before reporting a leak. A capture-off parity check against
+  the merge base at 24 setups × 2 seeds took about 10 minutes per debug engine.
+- To check a card rebuild, add `-v` to the directed `cargo test` command in
+  the [card test guide](../../managym/cards/tests/cards/README.md). Look for
+  `Fresh managym-engine`, `Fresh managym-test-support` and fresh token and
+  untouched set crates. The authoring `cargo check -p managym-cards` builds
+  only the catalog and its dependencies. With `--timings`, Cargo writes
+  per-unit times to `managym/target/cargo-timings/*.html` in `UNIT_DATA`. Measure an edit only
+  after an unedited build in the same target: reverting the previous edit is
+  itself an edit, and repeating an earlier edit's exact text reuses its
+  artifacts. Use a fresh string per run. To see an edit reach play, build two
+  debug wheels (`uv run maturin build` without `--release`, `-o .runs/qa/<name>`)
+  before and after, unzip each into its own directory and prepend it to
+  `sys.path` under `uv run python -I`. An all-Island/Ancestral Recall deck with a
+  policy that casts only onto an empty stack and passes otherwise shows the
+  draw count as the drop in both players' `zone_counts[ZoneEnum.LIBRARY]` per
+  resolution.
+  Action types print CamelCase (`ActionEnum.PriorityCastSpell`); match on
+  `str(a.action_type)` substrings. In a warm target the second debug wheel
+  takes seconds and compiles only the edited set crate, `managym-cards` and
+  `managym`; with `Fixed(3)` changed to `Fixed(4)`, 10 seeds of the
+  Island/Recall mirror moved the per-cast library drop from {3, 4} to {4, 5}
+  (the higher bucket adds a draw step). To check the registration guard,
+  add an empty `src/<new>.rs` and an unmounted `tests/cards/vow.rs`, run
+  `--test catalog` after each, and follow its message.
+- Comprehensive Rules example ledger (`managym/tests/fixtures/cr_examples.jsonl`,
+  guard `rules::cr_examples_ledger`): the guard `include_str!`s the ledger, so
+  each mutation relinks `rules_tests` (about a minute after the first build).
+  Back the ledger up to `/tmp`, then check one realistic mistake at a time with
+  `-E 'test(cr_examples)'`: a typo in a `test` path, `unreviewed` in a reviewed
+  section, a `bug` row relabelled `tested`, and deleting a `bug` test's
+  `#[ignore = "MTG-…"]` (expects "change this row to `tested`"). Confirm `bug`
+  rows still fail with `--run-ignored only`. For the external scenarios ledger,
+  run `-E 'test(external_scenarios)'` with a mistyped witness, a swapped or
+  duplicated row, an invalid slug, `out-of-scope`, a trailing blank line and
+  a bare `#[ignore]` on a witness. Verify the upstream names separately. Fetch
+  each distinct `source_file` with `gh api -H 'Accept: application/vnd.github.raw'
+  'repos/<repo>/contents/<path>?ref=<pin>'` and look up each `source_test` in
+  that file. Run the cited `cards::<set>::<fn>` witnesses
+  with `-p managym-cards -E 'test(=<set>::<fn>)'`; nextest names omit the
+  `cards::` prefix. New cards: build a debug wheel to
+  `.runs/<dir>/wheels`, unzip to `site`, and play biased random games
+  (85 % land/cast/activate) between two decks of the new cards, tracking each
+  name's zones from both viewers and walking `semantic_decision_frame_json()`
+  strings for labels that name them; this caught doubled type words in trigger
+  text. Snapshot `catalog_tokens()`/`runtime_tokens()` before a description
+  change and compare after the rebuild. Build observations from both seats at
+  every step: the debug `TokenWriter` vocabulary check fires only when a row
+  projects (MTG-589 found a copy row carrying an activation's spending context
+  this way). Filter names through `content_pool("world")["definitions"]`
+  (`registry_name`, `eligibility`) to drop back faces; read permanent names
+  from `characteristics.name` (`Permanent.name` is often `None`), and compare
+  `int(action.action_type)` (the enum is unhashable). Sixty-card decks of 16
+  new cards × 3, five of each basic, 80 games took about a minute in debug.
+- Turn-history conditions (Werewolf upkeeps, `TurnHistory`, `last_turn_player_id`):
+  `.runs/qa/werewolf.py` in MTG-589 played four Innistrad front faces
+  (30 Mountain / 14 Forest) against `4 Lightning Bolt / 4 Divination / 30
+  Mountain / 18 Island`. The hero casts Werewolves until one lands, then
+  both players only play lands until a back face appears, then the villain
+  casts everything. Log both viewers' permanents, `turn.last_turn_player_id`
+  and `spells_cast_last_turn`, plus the `Last turn` / `Previous turn's`
+  lines of `capture_text_decision(env).text`, at each turn's first decision.
+  Three of four seeds flipped both ways by turn 9. Seed 0 waited until turn 61
+  for two spells in one turn. `capture_text_decision` needs the checkout on the
+  path: `PYTHONPATH=<site>:.`.
+- Packed observation archives across versions: build `main`'s debug wheel from
+  a detached `/tmp` worktree after `cp -c -R managym/target` (an APFS clone
+  makes the build incremental: minutes, not a cold build). Unzip each wheel
+  into its own `.runs/qa/<site>`. Encode `[opening, env]` with
+  `ObservationLayout(policy_history=True)` and `to_bytes()` under main, then
+  `ObservationBatch.from_bytes` under the branch. Compare
+  `layout.csr_fields[...]` tails, read appended columns as zero and `gather`
+  the restored batch.
+- Local `rustfmt` 1.9.0 reformats files this branch never touched; after
+  `cargo fmt --all`, restore every file outside the change with `git checkout`.
+- Catalog kinds, deck admission and meld (`cards/content_pack.rs`, `pool.rs`,
+  `state_edit.rs`): read `content_pool(WORLD_SETUP)["definitions"]` `kind` /
+  `fixture` / `reason`, admit one-name decklists with `admit_decklists` (Ragnarok
+  and fixtures reject as `unsupported`), and build `GameStateEdit.move_to_battlefield`
+  for meld results and back faces (rejected at construction as "not a front-face
+  card"). To reach a real meld, give the hero Fang, Vanille, Swamps and Forests,
+  step `env.step(0)` until a `PRIORITY` space (edits refuse opening and
+  suspended choices), then edit Fang, Vanille, three Swamps and three Forests
+  from the library onto the battlefield. A hero policy taking the first
+  non-pass, non-decline action puts Ragnarok on the battlefield within about 15
+  steps (6/6 seeds in MTG-616). The Scryfall fixture refresh and online check
+  scripts contact Scryfall; compare pool names against
+  `managym/tests/fixtures/scryfall_cards.json` (a name-keyed object) offline instead.
+- Activated-ability source targeting (`TargetRequirement.another`, CR 115):
+  pair a card without "another" (Diaochan, Artful Beauty) with one that has it
+  (Goblin Smuggler). Use `scenario_clear_hand` and `scenario_force_battlefield`
+  at the hero's first-main priority. Alone, Diaochan offers its activation and
+  destroys itself; the single-target choices are skipped as trivial. Smuggler
+  offers no activation. Next to Gray Ogres, read target names from
+  `decision_offer_subjects_json(seat)` (`object.label`); offer labels are a
+  bare `ChooseTarget`. Diaochan lists itself for both choosers, and Smuggler
+  never does. In MTG-296 five such boards ran in
+  about 1 s on a debug wheel.
+- State triggers (CR 603.8, Emperor Crocodile, Mazemind Tome, Olivia's granted
+  trigger): the real-play transient is **Stroke of Midnight** on your own Gray
+  Ogre beside a lone Crocodile (destroy, then a Human token in one
+  resolution); the Crocodile must be sacrificed, read from
+  `decision_context_json(actor)["recent_facts"]` ("Seat N sacrificed …", seats
+  one-based). Controls: Stroke the Crocodile, Stroke with a second companion,
+  Stroke an opponent's creature. Skycoach Conductor's All Aboard is no witness:
+  it is cast from the prepared creature, which is itself a companion. Construct
+  with `scenario_clear_hand` / `scenario_force_battlefield` (the card must be
+  in that seat's deck) at the active player's main-phase priority. With
+  skip-trivial on, the trigger is usually resolved before anyone sees it, so
+  check the invariant at every decision from both viewers: a player whose only
+  creature is a Crocodile has exactly one `TriggeredAbility` on the stack with
+  `source_permanent_id == crocodile.id` (`source_card_registry_key` is an
+  integer, not the key string). 80 biased random games of Crocodile, Gray
+  Ogre, Savannah Lions, Stroke, Bolt, Tome and Conductor took 85 s in debug;
+  replay-JSON snapshot round-trips at trigger-on-stack positions, then 25
+  shared random steps, check restore. Priority offer labels are raw enum
+  names (`PriorityCastSpell`); name cards through `decision_offer_subjects_json`.
+- Build a release extension once before handing over any engine change that
+  adds a field to `Revisions`, `DerivedCache`, `GameState` or `Game`: the
+  `size_of` ceilings in `managym/src/flow/game.rs` differ by profile, and the
+  diff verifier's debug build passed while `maturin build --release` failed
+  (MTG-671). Compare engines by unzipping each wheel to its own `.runs/<x>-site`
+  and running the shared venv's interpreter from `/tmp` with
+  `PYTHONPATH=<site>`; from the checkout, the checkout's `managym/` wins.
+  macOS has no `timeout`; bound a possibly hanging run with
+  `perl -e 'alarm 280; exec @ARGV' <cmd>`.
+- `Env.reset([PlayerConfig, ...])` pays mana manually. For automatic payment,
+  pass `GameSetup(players, mana_payment=("auto", "auto"))`.
+- Payment search sweeps (MTG-671): seeds 5000–5099 of the two repro deck
+  pairs in `/tmp/mtg-671.*/replay-full.py`, plus a Teval-centric deck (3 each
+  of Teval, Theorix Metamage, Tolarian Terror, Cemetery Recruitment, Southern
+  Air Temple, Felidar Sovereign, The Lion-Turtle, Ovika, Arcane Epiphany,
+  Condemn and 5 of each basic), 300 random games per payment mode, about
+  12 s per mode on release. Main's Dec 3 release extension hit steps longer than 76 s
+  and timed out. Log every step over 0.25 s with its seed, deck pair and step,
+  then `sample <pid> 1` the replayed step to name the solver.
+- Runtime program tokens reached live (MTG-736): inject at first main with
+  `reset_to_first_main` plus `scenario_force_*`, then encode every decision and
+  run `prepare`/`evaluate` on a tiny catalog `ActorCritic`. By Invitation Only's
+  number is a 14-offer `Modal` whose `mode_index` is the number; the sacrifice
+  `LookAndSelect` that follows carries `EntryChoice::Number`. Resolving
+  payments (`Decision::Payment`, which serializes `progress.owed`) come from
+  "unless" triggers: Painful Quandary or Perforating Artist on the hero's
+  battlefield while the villain casts Gray Ogres. Manual-payment `PayOrNot`
+  for casts and activations is announced and never writes `owed`. The
+  `"cycling"` label needs a decision inside a cycling cost batch (a discard
+  replacement). To check which tokens a game emitted, read the fact rows via
+  `batch_layout` and select `FACT_CONTINUATION_PROGRAM`. Compare action types
+  with `== managym.ActionEnum.PRIORITY_CAST_SPELL`. Use the
+  [diff verifier's dev build](../../docs/development.md#verify-a-diff-locally)
+  to exercise the debug vocabulary check from Python.
+- Cost modifications (`flow/cost_modification.rs`, `CostModification` statics
+  and ability `cost_modifications`): list the cards that carry them from the
+  wheel itself, `json.loads(managym.card_definitions_json())` entries whose
+  JSON contains `CostModification`, `cost_modifications` or `power_up`
+  (64 at MTG-757). Pair seeded random games on the branch and its merge base:
+  5 of each basic plus 3 copies of 12 sampled cost cards per seat, every fourth
+  seed an authored setup, alternating `mana_payment` manual/auto, hashing
+  `obs.toJSON()` per decision. 1,200 games per engine took about two minutes
+  with two processes each and cast 60 of the 64 cards. Manual payment is the
+  sensitive half: an opponent's Kíli the Resourceful made the payment profile
+  read turn history, so Voldaren Estate's pay-1-life mana ability turned the
+  payment coupled and the branch offered every land toward a {R} spell. A
+  diverging game shows up as different `tap_for_mana` offers in
+  `env.decision()`; rebuild the board with `scenario_force_battlefield` for
+  both seats to isolate the source.
+- Play-from-another-zone permissions (`flow/cast_permission.rs`, `play.rs`):
+  play random seeded games of one copy each of the permission cards named in
+  `.lf/scratch/mtg-726-parity/play_permission_parity.rs` (plus seven of each
+  basic) against Gray Ogre/Mountain on a debug wheel, forcing one basic of each
+  color onto the battlefield at first main and choosing an offer with a
+  non-`None` `Action.play_route` 70% of the time; 200 games take 30 s and
+  reach every route code except 9. Code 9 (Quilled Greatwurm's own graveyard
+  cast) needs a constructed board: force eight Greatwurms into hand, a Gray
+  Ogre and seven Forests onto the battlefield, discard one at cleanup and
+  cast it next turn. `GameStateEdit.set_counters` takes the permanent `id`
+  from `obs.agent_permanents` (not `scenario_force_battlefield`'s return) and
+  snake_case counter names (`plus_one_plus_one`).
+- Stack residency during resolution (CR 608.2): play Mazemind Tome / Veteran
+  Motorist decks against Gray Ogres with a label-preferring policy over
+  `semantic_decision_frame_json()["offers"]` (seat 0 prefers `Activate
+  Mazemind Tome`, `Cast …`, `Play …`; semantic labels at a scry are
+  `ScryKeep` / `ScryBottom`). At each non-`Priority` decision with an ability
+  in `obs.stack_objects`, compare both viewers' stack rows, `snapshot().
+  metadata().stack_len`, `snapshot().restore()` digests before and after the
+  same choice, and which stack ids are gone at the next `Priority`. A
+  `PayOrNot` with abilities on the stack is usually a new activation's
+  payment, not a resolution; check `continuation` sources before calling
+  it one. Eight games give about 270 such decisions in 7 s on a debug wheel.
+  Encode every decision with `managym.encode_observation_batch(views,
+  ObservationSpace().layout)` on the debug wheel to exercise the token guards.
+- Library reveals, reorders and shuffles (CR 701.20d, 701.24b; Spinner of
+  Souls, Fact or Fiction, Curator of Destinies, Riddles in the Dark, Cruel Tutor,
+  Campus Guide, Old Thrush, Loyal Tutor): random-play decks mixing them with
+  four basics each, `mana_payment=("auto","auto")`, and every 7th decision
+  `from_replay_json(snapshot().to_replay_json())`, `restore()` and
+  `clone_env()` step the same offer and must match `state_digest()`; the pass
+  offer's verb is `pass_priority`. 600 release games take 35 s, 200 debug
+  games 6 min. For what viewers see, `edit_game_state` puts Melek, Izzet
+  Paragon and three lands on seat 0's battlefield at its first Priority, then
+  cast the tutor and try every `select_card` offer on a `clone_env()` and on a
+  cold replay of the search position. Read `presentation_facts_json(1)` lines
+  of kind `revealed` (call it once before choosing to drain older facts):
+  the card already on top adds no Melek reveal, a buried one adds exactly one,
+  and no other library card is ever named. Loyal Tutor needs a planeswalker
+  in the deck (Vivien Reid) and Plains.
+- Copy effects and runtime program tokens (copy rows, LKI, pending token
+  copies): build debug wheels of the branch and of its merge base
+  (`uv run --no-sync maturin build -i .venv/bin/python -m <tree>/managym/Cargo.toml
+  -o .runs/<dir>/wheels-<side>`). Give the base its own `CARGO_TARGET_DIR`.
+  Builds took about 3 min each. Unzip each to `.runs/<dir>/<side>-site` and run
+  scripts from `.runs/<dir>` with
+  `PYTHONPATH=$PWD/<side>-site uv run --project ../.. --no-sync`.
+  For a forced board, `reset_to_first_main`, `scenario_force_card_in_hand(actor, host)`,
+  six Islands and the target via `scenario_force_battlefield`; read the new
+  permanent from `env.observation_for_player(actor)` (`agent_permanents`
+  follows whoever decides) and send it away with
+  `GameStateEdit.move_permanent(id, "graveyard")`. Call
+  `ActorCritic(ObservationSpace(), ModelConfig(hidden_dim=16,
+  record_vocabulary="catalog")).prepare(encode_observation_batch([obs], layout))`
+  and `SceneSpace().decision_rows(env, obs)` after every step. Mirrorhall Mimic
+  copying Stitched Assistant (which then exploits itself) panics on 31a2adc5c3.
+  For a sweep, both seats play 9 Island, 8 Swamp, 4 Mirrorhall Mimic, 4 Glasspool
+  Mimic, 3 Skull Skaab, 4 Stitched Assistant, 4 Delver of Secrets, 2 Cecil, Dark
+  Knight and 2 Gray Ogre with uniform-random actions. On the MTG-746 base, 101 of
+  450 games panicked; 150 debug games take about a minute.
+  For the training path, copy `manabot/recipes/local.py` into
+  `.runs/<dir>/recipes/` with `"match": MatchConfig(hero_deck=DECK,
+  villain_deck=DECK)` in the `model_copy` update, and run
+  `etude train recipes/<file>.py --experiment <name> --config '{"updates": 6}'`
+  with `ETUDE_HOME=$PWD/etude-home` and `OMP_NUM_THREADS=2` (about 1 min on CPU).
+
+- Step progression changes (which steps hold priority): play random seeded
+  games with `skip_trivial` both on and off and, at every decision, read
+  `int(obs.turn.step)` (`StepEnum` values are unhashable) and whether any
+  `obs.agent_permanents`/`opponent_permanents` row is `attacking`. For CR 508.8,
+  60 seeds of `Mountain/Savannah Lions/Lightning Bolt` against
+  `Plains/Savannah Lions/Razor Rings` take seconds in release and cover both
+  empty and real combats.
+- Block triggers and effect-added blockers (CR 509.3, `make_creature_block`,
+  `make_attacker_blocked`, `create_token_blocking`): no card reaches the
+  effect verbs yet, so drive them from a temporary `tests/rules/` file
+  (registered in `tests/rules/mod.rs`, deleted before commit) with the printed
+  block-trigger cards: Wall of Tears (blocks a creature; the attacker returns
+  at end of combat), Tetsuko Umezawa, Pursuer (an opponent's ≤1 creature
+  blocks; 1 damage) against Llanowar Elves, and Dorothea, Vengeful Victim.
+  Use `five_color_unfunded_setup`, decline the block, then call the verb; the
+  trigger sits in `pending_triggers` until the next priority. For regressions,
+  seeded random games of those cards (Hill Giant vs Wall of Tears/Llanowar
+  Elves, Tetsuko vs Elves) plus the authored setups, hashing `obs.toJSON()`
+  against the merge-base extension, reach blockers in ~10% of decisions.

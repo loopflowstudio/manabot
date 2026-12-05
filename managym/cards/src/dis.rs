@@ -1,7 +1,8 @@
 //! Dissension.
 use managym_state::ability::{
-    Ability, Actor, Effect, ObjectSelector, PaymentCost, Per, TargetRequirement, TargetSpec,
-    TriggerCondition, TriggerSubject,
+    Ability, Actor, Aggregate, Effect, LibraryEnd, ObjectProperty, ObjectSelector, PaymentCost,
+    Per, PlayerSelector, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
+    TriggerSubject,
 };
 use managym_state::card::{
     CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
@@ -10,18 +11,57 @@ use managym_state::mana::ManaCost;
 use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![trygon_predator(), macabre_waltz()]
+    vec![
+        trygon_predator(),
+        macabre_waltz(),
+        condemn(),
+        loaming_shaman(),
+    ]
+}
+
+fn condemn() -> CardDefinition {
+    let text_box = "Put target attacking creature on the bottom of its owner's library. Its controller gains life equal to its toughness.";
+    let attacker = TargetSpec::permanent(CardPredicate {
+        attacking: true,
+        ..CardPredicate::creature()
+    });
+    CardDefinition {
+        key: "dis.condemn",
+        scryfall_id: "58d4f5a0-b2d0-4a60-b1e1-bb2140abfd6d",
+        printed: PrintedCharacteristics {
+            name: "Condemn".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            types: CardTypes::new([CardType::Instant]),
+            targeting: vec![TargetRequirement::one(attacker.clone())],
+            spell_effects: vec![
+                Effect::put_in_library(
+                    ObjectSelector::Target(attacker.clone()),
+                    LibraryEnd::Bottom,
+                ),
+                Effect::ForPlayer {
+                    player: PlayerSelector::TargetController,
+                    effects: vec![Effect::gain_life(
+                        ObjectSelector::Target(attacker)
+                            .property(ObjectProperty::Toughness, Aggregate::Sum),
+                    )],
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn trygon_predator() -> CardDefinition {
     let text_box = "Flying\nWhenever this creature deals combat damage to a player, you may destroy target artifact or enchantment that player controls.";
     // Combat damage reaches only the defending player, so in a two-player
     // game "that player" is the opponent.
-    let theirs = || TargetSpec::PermanentOpponentControls {
-        predicate: CardPredicate {
+    let theirs = || {
+        TargetSpec::permanent_opponent_controls(CardPredicate {
             card_types_any: vec![CardType::Artifact, CardType::Enchantment],
             ..Default::default()
-        },
+        })
     };
     CardDefinition {
         key: "dis.trygon_predator",
@@ -59,9 +99,7 @@ fn trygon_predator() -> CardDefinition {
 }
 
 fn macabre_waltz() -> CardDefinition {
-    let spec = TargetSpec::GraveyardCardYouOwn {
-        predicate: CardPredicate::creature(),
-    };
+    let spec = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
     let text_box = "Return up to two target creature cards from your graveyard to your hand, then discard a card.";
     CardDefinition {
         key: "dis.macabre_waltz",
@@ -76,6 +114,46 @@ fn macabre_waltz() -> CardDefinition {
             ],
             targeting: vec![TargetRequirement::up_to(2, spec)],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn loaming_shaman() -> CardDefinition {
+    CardDefinition {
+        key: "dis.loaming_shaman",
+        scryfall_id: "e34b3f97-1c00-4ad2-a28d-6f064f499761",
+        printed: PrintedCharacteristics {
+            name: "Loaming Shaman".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Centaur".into(), "Shaman".into()],
+            power: Some(3),
+            toughness: Some(2),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::This,
+                vec![
+                    Effect::TargetClause {
+                        requirement: TargetRequirement::one(TargetSpec::player()),
+                        effects: Vec::new(),
+                    },
+                    Effect::TargetClause {
+                        requirement: TargetRequirement {
+                            relation: Some(TargetRelation::OwnedByEarlier(0)),
+                            ..TargetRequirement::up_to(
+                                TargetRequirement::ANY_NUMBER,
+                                TargetSpec::graveyard_card(CardPredicate::default()),
+                            )
+                        },
+                        effects: vec![Effect::ShuffleIntoLibrary {
+                            player: PlayerSelector::TargetClause(0),
+                            what: ObjectSelector::ClauseTarget(1),
+                        }],
+                    },
+                ],
+            )],
+            text_box: "When this creature enters, target player shuffles any number of target cards from their graveyard into their library.".into(),
             ..Default::default()
         },
         ..Default::default()

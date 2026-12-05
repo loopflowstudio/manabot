@@ -4,9 +4,37 @@
 //! never replaces them with claims about a set of possible places. Hand
 //! minima remain on Player; both kinds of fact name definitions, not objects.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use super::card::CardDefId;
+use super::{card::CardDefId, game_object::ObjectId};
+
+/// Exact public appearances of one owner's library cards. `current` and
+/// `revealed` belong to continuous library-top effects (CR 401.6);
+/// `instruction` holds the cards the resolving spell or ability is keeping
+/// revealed in the library (CR 701.20a), until that instruction finishes.
+/// Remembered definitions and private looks belong to LibraryKnowledge.
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub(crate) struct LibraryExposure {
+    #[serde(serialize_with = "super::game_object::exact")]
+    pub current: Option<ObjectId>,
+    #[serde(serialize_with = "super::game_object::exact")]
+    pub revealed: BTreeSet<ObjectId>,
+    #[serde(
+        serialize_with = "super::game_object::exact",
+        skip_serializing_if = "BTreeSet::is_empty"
+    )]
+    pub instruction: BTreeSet<ObjectId>,
+}
+
+impl LibraryExposure {
+    pub fn is_empty(&self) -> bool {
+        self.revealed.is_empty() && self.instruction.is_empty()
+    }
+
+    pub fn contains(&self, object: ObjectId) -> bool {
+        self.revealed.contains(&object) || self.instruction.contains(&object)
+    }
+}
 
 pub const KNOWN_LIBRARY_CAPACITY: usize = 10;
 /// The effective owner view can contain all ten public and ten private facts.

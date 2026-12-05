@@ -97,3 +97,372 @@ fn cr_601_sorcery_cannot_respond() {
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     s.assert_action_not_available(ActionType::PriorityCastSpell);
 }
+
+#[test]
+fn cr_601_2c_target_uniqueness_is_per_clause() {
+    use crate::support::{
+        inspect::{card_of, offered_targets, top_spell, zone_of},
+        play::{cast_card, castable, settle, spend_colorless},
+    };
+    use managym::state::{
+        ability::{Effect, ObjectSelector, TargetRequirement, TargetSpec},
+        card::CardType,
+        game_object::Target,
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_setup(&["Day of Judgment", "Gray Ogre", "Bear Cub"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spell = move_to_hand(&mut s, "Day of Judgment");
+    s.game_mut().state[spell].spell_effects = vec![Effect::TargetClause {
+        requirement: TargetRequirement {
+            min: 2,
+            max: 2,
+            ..TargetRequirement::one(TargetSpec::creature())
+        },
+        effects: vec![Effect::tap(ObjectSelector::ClauseTarget(0))],
+    }];
+    assert!(!castable(&mut s, spell));
+    let other = s.force_permanent_on_battlefield(0, "Bear Cub");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(offered_targets(&s), [Target::Permanent(other)]);
+    assert!(s.choose_target(Target::Permanent(other)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(crate::support::inspect::tapped(&s, ogre));
+    assert!(crate::support::inspect::tapped(&s, other));
+
+    let land = s.force_permanent_on_battlefield(0, "Forest");
+    let land_card = card_of(&s, land);
+    s.game_mut().state[land_card]
+        .types
+        .types
+        .insert(CardType::Artifact);
+    let spell = move_to_hand(&mut s, "Day of Judgment");
+    s.game_mut().state[spell].spell_effects = [CardType::Artifact, CardType::Land]
+        .into_iter()
+        .enumerate()
+        .map(|(index, card_type)| Effect::TargetClause {
+            requirement: TargetRequirement::one(TargetSpec::permanent(CardPredicate {
+                card_type: Some(card_type),
+                ..Default::default()
+            })),
+            effects: vec![Effect::destroy(ObjectSelector::ClauseTarget(index))],
+        })
+        .collect();
+    cast_card(&mut s, spell);
+    for _ in 0..2 {
+        assert!(s.choose_target(Target::Permanent(land)));
+    }
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).targets, [Target::Permanent(land); 2]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, land_card), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn cr_601_2h_altar_s_reap_keeps_thunderscape_familiar_discount() {
+    use crate::support::{
+        inspect::{can_cast, card_of, top_spell, zone_of},
+        play::{cast_card, select_card, settle},
+    };
+    use managym::state::mana::Mana;
+
+    let mut s = five_color_unfunded_setup(&["Altar's Reap", "Thunderscape Familiar", "Gray Ogre"]);
+    let reap = move_to_hand(&mut s, "Altar's Reap");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, reap));
+
+    let familiar = s.force_permanent_on_battlefield(0, "Thunderscape Familiar");
+    let sacrifice = card_of(&s, familiar);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, reap));
+    cast_card(&mut s, reap);
+    select_card(&mut s, sacrifice);
+    assert_eq!(zone_of(&s, sacrifice), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, card_of(&s, ogre)), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, reap), Some(ZoneType::Stack));
+    assert_eq!(top_spell(&s).spent.amounts(), Mana::parse("B").mana);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 2);
+}
+
+#[test]
+fn cr_601_2f_thalia_increases_before_geist_reduces() {
+    use crate::support::{
+        inspect::top_spell,
+        play::{cast_card, castable},
+    };
+    use managym::state::{game_object::Target, mana::Mana};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Lightning Bolt",
+        "Thalia, Guardian of Thraben",
+        "Geist of Saint Thalia",
+    ]);
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    s.set_player_mana_pool(0, "R");
+    assert!(!castable(&mut s, bolt));
+
+    s.force_permanent_on_battlefield(0, "Geist of Saint Thalia");
+    assert!(castable(&mut s, bolt));
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert_eq!(top_spell(&s).spent.amounts(), Mana::parse("R").mana);
+}
+
+#[test]
+fn cr_601_2f_thalia_increases_before_aangs_colored_reduction_spills() {
+    use crate::support::{
+        inspect::{card_of, top_spell},
+        play::{activate, cast_card, castable, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Lightning Bolt",
+        "Thalia, Guardian of Thraben",
+        "Avatar Aang",
+        "Aang's Iceberg",
+    ]);
+    let aang = s.force_permanent_on_battlefield(0, "Avatar Aang");
+    let iceberg = s.force_permanent_on_battlefield(0, "Aang's Iceberg");
+    s.game_mut().state.turn.history[0].bent = 0b1110;
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, iceberg, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state[card_of(&s, aang)].name,
+        "Aang, Master of Elements"
+    );
+
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    s.set_player_mana_pool(0, "");
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    assert!(castable(&mut s, bolt));
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert_eq!(top_spell(&s).spent.total(), 0);
+}
+
+#[test]
+fn cr_601_2f_noncreature_tax_applies_to_its_controllers_spell() {
+    use crate::support::{
+        inspect::{top_spell, zone_of},
+        play::{cast_card, castable, settle, target_opponent},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&["Thalia, Guardian of Thraben", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = true;
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Thalia, Guardian of Thraben");
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    assert!(!castable(&mut s, bolt));
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+
+    s.force_permanent_on_battlefield(1, "Mountain");
+    s.allow_priority_floats();
+    s.set_player_mana_pool(0, "RR");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_life(1, 17);
+}
+
+#[test]
+fn cr_601_3a_even_mana_value_prohibition_checks_announced_x() {
+    use crate::support::{
+        inspect::{top_spell, zone_of},
+        play::{cast_card, choose_mode, settle, target_opponent},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            ability::{Effect, EffectValue, ObjectSelector, TargetSpec},
+            mana::ManaCost,
+            player::ManaPayment,
+        },
+    };
+
+    let mut s = five_color_unfunded_setup(&["Void Winnower", "Rolling Thunder"]);
+    s.game_mut().skip_trivial = true;
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(1, "Void Winnower");
+    s.force_permanent_on_battlefield(1, "Mountain");
+    s.allow_priority_floats();
+    let spell = move_to_hand(&mut s, "Rolling Thunder");
+    // Use Blaze's single-target spell program and {X}{R} price.
+    s.game_mut().state[spell].mana_cost = Some(ManaCost::parse("{X}{R}"));
+    s.game_mut().state[spell].spell_effects = vec![Effect::deal_damage(
+        EffectValue::X,
+        ObjectSelector::Target(TargetSpec::any_target()),
+    )];
+    s.set_player_mana_pool(0, "RRRRR");
+    cast_card(&mut s, spell);
+    let mut values: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect();
+    values.sort_unstable();
+    assert_eq!(values, [0, 2, 4]);
+
+    choose_mode(&mut s, 4);
+    target_opponent(&mut s);
+    assert_eq!(top_spell(&s).x, 4);
+    assert_eq!(top_spell(&s).spent.total(), 5);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    s.assert_life(1, 16);
+}
+
+#[test]
+fn cr_601_3_alternative_hand_cost_does_not_reach_an_opponents_hand() {
+    use crate::support::{
+        inspect::{has_action, top_spell},
+        play::{choose, settle, target_opponent},
+    };
+    use managym::{agent::action::Action, flow::cast_permission::PlayRoute};
+
+    let mut s = response_priority_setup(&["Omniscience", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Omniscience");
+    let mine = move_to_hand(&mut s, "Lightning Bolt");
+    let theirs = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Hand);
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    let routes: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::CastSpell { object, route, .. } if *object == mine => *route,
+            _ => None,
+        })
+        .collect();
+    assert_eq!(routes.len(), 2);
+    assert!(routes.contains(&PlayRoute::Hand));
+    assert!(routes
+        .iter()
+        .any(|route| matches!(route, PlayRoute::Static { .. })));
+    assert!(!has_action(&s, |action| matches!(
+        action, Action::CastSpell { object, .. } if *object == theirs
+    )));
+    choose(&mut s, |action| {
+        matches!(
+            action, Action::CastSpell { object, route: Some(PlayRoute::Static { .. }), .. } if *object == mine
+        )
+    });
+    target_opponent(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 0);
+    settle(&mut s);
+    s.assert_life(1, 17);
+}
+
+/// A cost reduction opens no zone: neither player's graveyard nor the
+/// opponent's hand is castable until an effect grants permission, and the
+/// reduction then applies on top of that grant.
+#[test]
+fn cr_601_3_cost_reduction_alone_grants_no_permission_but_rides_on_one() {
+    use crate::support::{
+        inspect::top_spell,
+        play::{cast_card, castable, settle},
+    };
+    use managym::state::{
+        ability::{Actor, Effect, ObjectSelector},
+        permission::{PlayDuration, PlayTerms},
+        predicate::CardPredicate,
+    };
+
+    let mut s = response_priority_setup(&["Geist of Saint Thalia", "Divination", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Geist of Saint Thalia");
+    let mine = plant_in_graveyard(&mut s, 0, "Divination");
+    let theirs = plant_in_graveyard(&mut s, 1, "Divination");
+    let their_hand = move_from_library(&mut s, 1, "Divination", ZoneType::Hand);
+    let spell = move_to_hand(&mut s, "Lightning Bolt");
+    s.game_mut().state[spell].spell_effects = vec![
+        Effect::exile(ObjectSelector::graveyard(
+            Actor::AnyPlayer,
+            CardPredicate::default(),
+        )),
+        Effect::GrantPlay {
+            what: ObjectSelector::Moved,
+            until: PlayDuration::ThisTurn,
+            terms: Box::new(PlayTerms::default()),
+        },
+    ];
+    s.set_player_mana_pool(0, "2U");
+    for card in [mine, theirs, their_hand] {
+        assert!(!castable(&mut s, card));
+    }
+
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, spell);
+    settle(&mut s);
+    assert!(!castable(&mut s, their_hand));
+
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, theirs);
+    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, mine);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+    settle(&mut s);
+}
+
+#[test]
+fn cr_601_3_permission_opens_an_opponents_exiled_graveyard_card() {
+    use crate::support::{
+        inspect::{now, top_spell, zone_of},
+        play::{cast_card, castable, settle, target_opponent},
+    };
+    use managym::state::{
+        ability::{Actor, Effect, ObjectSelector},
+        permission::{PlayDuration, PlayTerms},
+        predicate::CardPredicate,
+    };
+
+    let mut s = response_priority_setup(&["Divination", "Lightning Bolt"]);
+    let bolt = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+    let spell = move_to_hand(&mut s, "Divination");
+    // Exile graveyard cards and let the resolving player cast them this turn.
+    s.game_mut().state[spell].spell_effects = vec![
+        Effect::exile(ObjectSelector::graveyard(
+            Actor::AnyPlayer,
+            CardPredicate::default(),
+        )),
+        Effect::GrantPlay {
+            what: ObjectSelector::Moved,
+            until: PlayDuration::ThisTurn,
+            terms: Box::new(PlayTerms::default()),
+        },
+    ];
+    s.set_player_mana_pool(0, "2UR");
+    assert!(!castable(&mut s, bolt));
+    cast_card(&mut s, spell);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).controller, PlayerId(0));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state[now(&s, bolt)].owner, PlayerId(1));
+    s.assert_life(1, 17);
+}

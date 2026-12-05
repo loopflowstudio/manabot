@@ -1,22 +1,30 @@
+# Keep the target inline. Maturin prunes [lib] when the staged Python package
+# and Rust crate share a directory, even though it archives src/extension.rs.
+lib = { name = "managym", path = "src/extension.rs", crate-type = ["cdylib", "rlib"] }
+
 [package]
 name = "managym"
-version = "0.3.1"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# This crate links the engine and its CardSets provider, managym_card_sets.
+# The engine library depends only on the rules types within this workspace.
+[workspace]
+members = ["src", "state", "cards", "cards/shared", "cards/tokens", "cards/sets/*", "tests/support"]
+default-members = [".", "src", "state", "cards"]
+
+[workspace.package]
+version = "0.3.2"
 edition = "2021"
 license = "MIT"
 
-# The engine, with the rules types it is written in (`state/`) and the card
-# sets it runs (`cards/`) as sibling crates. The engine reaches the sets only
-# through `managym_cards::catalog()` and `token_catalog()`, so `cargo check -p managym-cards` checks
-# a card edit against the rules types alone. `cargo test` here covers all three.
-[workspace]
-members = ["state", "cards"]
-default-members = [".", "state", "cards"]
+[workspace.dependencies]
+pyo3 = { version = "0.22", features = ["extension-module"] }
 
-# Agent worktrees build this crate once or twice, then disappear. Keep file and
-# line debugging without retaining a full incremental compiler graph per clone.
-# opt-level 1 keeps debug assertions and overflow checks (both stay on in dev
-# and test) while running the debug suite about 3x faster; `test` inherits it,
-# so local `cargo test`, CI and `maturin develop` share one debug engine.
+# Keep ordinary builds cacheable in short-lived worktrees. Both dev and test
+# keep file and line debugging, debug assertions and overflow checks. Test
+# inherits opt-level 1, which runs the debug suite about 3x faster.
 [profile.dev]
 opt-level = 1
 debug = 1
@@ -26,21 +34,20 @@ incremental = false
 debug = 1
 incremental = false
 
-[lib]
-name = "managym"
-crate-type = ["cdylib", "rlib"]
+# Reuse code between card edits and keep the engine cacheable across worktrees.
+[profile.test.package.managym-cards]
+incremental = true
 
 [features]
 default = ["mimalloc"]
-python = ["dep:pyo3"]
-# Opt-in measurement only; ordinary wheels have no allocation-counter overhead.
-# Feature unification turns a workspace member's dev-dependency features on in
-# every workspace build, including the Engine Budget's: tests that only need
-# constructed positions ask for `fixtures`, never `benchmark`.
-benchmark = ["fixtures"]
-# Constructed-position access to an `Env`'s game; no runtime cost.
-fixtures = []
-mimalloc = ["dep:mimalloc"]
+python = ["managym-engine/python", "dep:pyo3", "dep:serde", "dep:serde_json", "dep:sha2"]
+benchmark = ["fixtures", "managym-engine/benchmark"]
+fixtures = ["managym-engine/fixtures"]
+mimalloc = ["managym-engine/mimalloc"]
+
+[[bin]]
+name = "semantic_conformance"
+path = "src/bin/semantic_conformance.rs"
 
 [[example]]
 name = "bench_footprint"
@@ -75,15 +82,20 @@ test = true
 
 [dependencies]
 managym-cards = { path = "cards" }
-managym-state = { path = "state" }
+managym-engine = { path = "src", default-features = false }
+
+pyo3 = { workspace = true, optional = true }
+serde = { version = "1", features = ["derive", "rc"], optional = true }
+serde_json = { version = "1", optional = true }
+sha2 = { version = "0.10", optional = true }
+
+[dev-dependencies]
 blake3 = "1"
-base64 = "0.22"
-mimalloc = { version = "0.1", default-features = false, optional = true }
+managym-test-support = { path = "tests/support" }
 rand = "0.8"
 rand_chacha = "0.3"
-pyo3 = { version = "0.22", optional = true, features = ["extension-module"] }
 schemars = "1"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 sha2 = "0.10"
-unicode-normalization = "0.1"
+syn = { version = "2", features = ["full"] }

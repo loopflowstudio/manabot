@@ -1,4 +1,7 @@
 //! Final Fantasy.
+use managym_state::ability::{CompareOp, PlayerQuantity};
+use managym_state::cost_modification::{CostModification, CostSubject};
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Condition, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
@@ -7,7 +10,8 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticScope,
+        MeldResultDefinition, PrintedCharacteristics, StaticAbility, StaticKeywordGrant,
+        StaticScope,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost},
@@ -52,10 +56,15 @@ fn cecil() -> CardDefinition {
                 effects: vec![
                     Effect::LoseLife {
                         player: PlayerSelector::You,
-                        amount: EffectValue::TriggerDamage,
+                        amount: EffectValue::TriggeringAmount,
                     },
                     Effect::If {
-                        condition: Condition::AtMostHalfStartingLife,
+                        condition: Condition::compare(
+                            EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal),
+                            CompareOp::Le,
+                            EffectValue::player(PlayerSelector::You, PlayerQuantity::StartingLife)
+                                .div_down(2),
+                        ),
                         then: vec![
                             Effect::Untap {
                                 what: ObjectSelector::This,
@@ -80,7 +89,7 @@ fn cecil() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::Each {
-                        of: Scope::Battlefield,
+                        of: Scope::BATTLEFIELD,
                         predicate: CardPredicate {
                             attacking: true,
                             ..CardPredicate::creature()
@@ -111,9 +120,9 @@ fn fang() -> CardDefinition {
             power: Some(2),
             toughness: Some(3),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::OnceEachTurn { condition: Box::new(TriggerCondition::CardsLeaveYourGraveyard) },
+                condition: TriggerCondition::OnceEachTurn { condition: Box::new(TriggerCondition::LeavesGraveyard { whose: Actor::You, predicate: CardPredicate::default(), per: Per::Batch }) },
                 intervening_if: None,
-                effects: vec![Effect::DrawCards { count: EffectValue::Fixed(1) }, Effect::LoseLife { player: PlayerSelector::You, amount: EffectValue::Fixed(1) }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1)), Effect::LoseLife { player: PlayerSelector::You, amount: EffectValue::Fixed(1) }],
             }],
             text_box: "Whenever one or more cards leave your graveyard, you draw a card and you lose 1 life. This ability triggers only once each turn.\n(Melds with Vanille, Cheerful l'Cie.)".into(),
             ..Default::default()
@@ -151,15 +160,14 @@ fn vanille() -> CardDefinition {
                             count: 2.into(),
                             target: None,
                         },
-                        Effect::SelectCards {
-                            from: ObjectSelector::Zone(ZoneType::Graveyard),
-                            predicate: CardPredicate::permanent(),
-                            max_mana_value: None,
-                            min: 1,
-                            max: 1.into(),
-                            effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                            if_declined: vec![],
-                        },
+                        Effect::select_cards(
+                            ObjectSelector::Zone(ZoneType::Graveyard),
+                            CardPredicate::permanent(),
+                            1,
+                            1.into(),
+                            vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                            vec![],
+                        ),
                     ],
                 },
                 Ability::Triggered {
@@ -189,19 +197,14 @@ fn vanille() -> CardDefinition {
     }
 }
 
-/// The single face shown by the two melded cards (CR 713).
-pub fn ragnarok() -> managym_state::card::ObjectDefinition {
+/// The meld result of Fang and Vanille (CR 713.2g, 713.5c).
+pub fn ragnarok() -> MeldResultDefinition {
     let text_box = "Reach, vigilance, menace, trample, haste\nWhen Ragnarok dies, destroy target permanent and return target nonlegendary permanent card from your graveyard to the battlefield.";
-    let destroy = TargetSpec::Permanent {
-        predicate: CardPredicate::default(),
-    };
-    let reanimate = TargetSpec::GraveyardCardYouOwn {
-        predicate: CardPredicate {
-            nonlegendary: true,
-            ..CardPredicate::permanent()
-        },
-    };
-    let face = PrintedCharacteristics {
+    let destroy = TargetSpec::permanent(CardPredicate::default());
+    let reanimate = TargetSpec::graveyard_card_you_own(
+        CardPredicate::permanent().and_not(CardPredicate::supertype("legendary")),
+    );
+    let printed = PrintedCharacteristics {
         name: RAGNAROK.into(),
         supertypes: vec!["Legendary".into()],
         types: CardTypes::new([CardType::Creature]),
@@ -217,9 +220,7 @@ pub fn ragnarok() -> managym_state::card::ObjectDefinition {
             Keyword::Haste,
         ]),
         abilities: vec![Ability::Triggered {
-            condition: TriggerCondition::Dies {
-                subject: TriggerSubject::This,
-            },
+            condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
             effects: vec![
                 Effect::TargetClause {
@@ -240,9 +241,10 @@ pub fn ragnarok() -> managym_state::card::ObjectDefinition {
         text_box: text_box.into(),
         ..Default::default()
     };
-    managym_state::card::ObjectDefinition {
-        scryfall_id: Some("a951cc35-bd29-467f-b28c-5d57340e7450"),
-        ..managym_state::card::ObjectDefinition::face(face)
+    MeldResultDefinition {
+        key: "",
+        scryfall_id: "a951cc35-bd29-467f-b28c-5d57340e7450",
+        printed,
     }
 }
 
@@ -272,7 +274,10 @@ fn esper_origins() -> CardDefinition {
                     otherwise: vec![],
                 },
             ],
-            statics: vec![StaticAbility::Flashback(ManaCost::parse("{3}{G}"))],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{3}{G}"),
+                extra: Vec::new(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -362,15 +367,14 @@ fn the_fire_crystal() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             supertypes: vec!["Legendary".into()],
             statics: vec![
-                StaticAbility::SpellsCostLess(SpellCostReduction {
-                    first_on_own_turn: false,
-                    predicate: CardPredicate {
+                CostModification::reduce(
+                    CostSubject::spells(CardPredicate {
                         colors_any: vec![Color::Red],
                         ..Default::default()
-                    },
-                    condition: Condition::Always,
-                    generic: 1.into(),
-                }),
+                    }),
+                    1,
+                )
+                .into(),
                 StaticAbility::KeywordGrant(StaticKeywordGrant {
                     scope: StaticScope::YouControl(CardPredicate::creature()),
                     condition: None,
@@ -379,20 +383,23 @@ fn the_fire_crystal() -> CardDefinition {
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{4}{R}{R}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![
                     Effect::create_token_copies(
-                        ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                        ObjectSelector::Target(TargetSpec::creature_you_control()),
                         1,
                     ),
                     Effect::CreateDelayedTrigger {
+                        x: None,
                         remember: Some(ObjectSelector::CreatedThisWay),
                         event: DelayedEvent::EndStep { your_turn: false },
                         frequency: DelayedFrequency::Once,
                         expiry: DelayedExpiry::Never,
                         effects: vec![Effect::Sacrifice {
+                            who: PlayerSelector::You,
                             what: ObjectSelector::Remembered,
                             optional: false,
+                            exploit: false,
                         }],
                     },
                 ],
@@ -414,16 +421,10 @@ fn relms_sketching() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{U}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::create_token_copies(
-                ObjectSelector::Target(TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        card_types_any: vec![
-                            CardType::Artifact,
-                            CardType::Creature,
-                            CardType::Land,
-                        ],
-                        ..Default::default()
-                    },
-                }),
+                ObjectSelector::Target(TargetSpec::permanent(CardPredicate {
+                    card_types_any: vec![CardType::Artifact, CardType::Creature, CardType::Land],
+                    ..Default::default()
+                })),
                 1,
             )],
             text_box: "Create a token that's a copy of target artifact, creature, or land.".into(),

@@ -1,0 +1,37 @@
+<h1>MTG-732 QA: TLA comparison planning, driven as a trial author</h1>
+
+<p>Copied <code>experiments/tla_trial_template.py</code> to a throwaway trial and ran the documented
+trial-author commands on the M4 Max: <code>etude check</code>, <code>etude smoke</code>,
+<code>etude eval</code> rerun, <code>etude report</code>, and the
+<code>docs/experiments.md</code> endpoint-readout snippet. Each scheduling and readout result was
+also compared with the merge-base (<code>89052b7c38</code>) on the same stored runs. No rentals; one
+smoke update (the documented ~3.5 min fixture size).</p>
+
+<h2>Nothing broke</h2>
+<p>No fixes were needed. Nothing is known broken.</p>
+
+<h2>Scenarios</h2>
+<table>
+<tr><th>Scenario</th><th>Result</th></tr>
+<tr><td>First arrival: <code>etude check</code> on the copy</td><td>ok, 2 runs, $12.00 cap, same text as the docs</td></tr>
+<tr><td><code>etude smoke --keep</code></td><td>train passed in 176.9 s (2 checkpoints); eval scheduled <code>tla-v2-medium-epochs-2-heuristic</code>, 32 matches played in 12.2 s; report drawn. 3 min 11 s total.</td></tr>
+<tr><td>Returning author: <code>etude eval --source &lt;store&gt;</code> rerun</td><td><code>eval tla-v2-medium-epochs-2-heuristic: nothing to play</code> (2.2 s)</td></tr>
+<tr><td><code>etude report --source &lt;store&gt;</code></td><td>Page renders. 322 "which nothing holds" notes for unplayed control seatings, as documented ("about 320"). Visible text identical to the merge-base's page.</td></tr>
+<tr><td>Endpoint-readout snippet from the docs</td><td>8 rows: seed 40901 <code>no-comparable-time</code> (equal-time) / <code>no-final-update</code> (equal-updates); seed 40902 <code>no-training-line</code> (smoke trains one seed).</td></tr>
+<tr><td>Scheduler jobs + readout, branch vs merge-base, same store</td><td>Identical JSON except the heuristic <code>Code</code>'s recorded <code>commit</code> (it records git HEAD).</td></tr>
+<tr><td>Bad input: <code>SMALL</code> preset, unknown <code>tla-v9</code></td><td>Both entry points raise the same <code>ValueError</code> messages as the merge-base.</td></tr>
+</table>
+
+<h2>What this could not reach</h2>
+<ul>
+<li><b>Control families with real games.</b> Smoke checkpoints (u0, u1) sit on no control grid and have no comparable active time, so the equal-time, equal-updates and anchor families plan nothing. Those paths stay covered by the fixture parity (13 + 36 offline states, 268 + 385 jobs) and the 50 scheduler/endpoint tests, not by a live run. Reaching them for real needs a trained MEDIUM candidate (≥100 updates on an L4), which is a rented run.</li>
+<li><b>Stored trials.</b> No experiment in R2 was scheduled through <code>control_evaluations</code>: the one copy that existed (<code>tla_w384l8_promotion</code>) never got a machine and was deleted.</li>
+</ul>
+
+<h2>Rough edges (pre-existing, unchanged by this branch)</h2>
+<ul>
+<li>The docs' endpoint-readout snippet fails against the shared <code>~/.etude</code> with the locked SDK: <code>launcher.sqlite needs etude &gt;= 0.5.3</code>. Setting <code>ETUDE_HOME</code> to the smoke store works. Recorded in <code>.lf/qa/experiments.md</code>.</li>
+<li>An unplayed trial's report is ~320 warning cards before any curve. Documented behavior, but it buries the page.</li>
+</ul>
+
+<p>Drivers and outputs: <code>.runs/qa732/</code> (ignored).</p>

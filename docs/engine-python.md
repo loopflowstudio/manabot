@@ -56,6 +56,18 @@ passes that opportunity to the next seat. A snapshot taken between bottom
 selections restores the chooser, the remaining offers and each viewer’s
 knowledge of the cards already placed.
 
+The experimental Scene input shows how many mulligans each player has
+declared and whether they have kept. The bottom-card prompt gives
+the number of placements still due. Each bottom or pregame entry offer points
+to its card in the chooser's hand. A remembered library card has a rank
+counted from the top. The chooser retains that private order into turn one.
+Scene can stack interchangeable cards that have no individual binding. Each
+stack carries a count. The remaining disclosed cards form one pool per owner,
+with one entry per printing across the hidden zones. Known hand and library
+cards are accounted for once, including during live inspection. In a closed
+game, the viewer sees their own pool and any facts learned about the opponent
+during play.
+
 Both players’ observations expose public player counters through
 `player.counters`, keyed by kind (for example, `"poison"`). Ten poison
 counters cause a loss at the next state-based check unless the player is
@@ -509,7 +521,11 @@ sorted unique `active_card_defs` (catalog `CardDefId`s on the battlefield or
 stack). On a terminal snapshot, `terminal` is `True`, `action_count` is `0`,
 and `action_kind` and `acting_player` are `None`. Reading metadata never builds
 observation JSON or opens hidden zones. `snapshot.state_digest` returns the
-cached state digest and `snapshot.seed` returns the originating reset seed.
+cached state digest, `snapshot.seed` returns the originating reset seed, and
+`snapshot.skip_trivial`, `snapshot.decision_memory_enabled` and
+`snapshot.decision_memory_include_own` expose the boolean compatibility flags
+checked when loading the snapshot into a `VectorEnv`. An explicit
+`RestoreOptions.enable_decision_memory` selects capture for that loaded slot.
 Use `snapshot.acting_player` to read the chooser alone. It returns `None`
 at a terminal and skips the board summary.
 
@@ -591,8 +607,11 @@ print(games.next_fresh_seeds())
 its RNG. `snapshot_slots(mask)` returns detached handles. Both return `None`
 for skipped slots and reject requests to read an unset or poisoned slot.
 
-`load_slots_into_buffers(requests, *, isolated=False)` accepts live, finished
-and poisoned slots.
+`load_slots_into_buffers(requests, *, isolated=False)` accepts live, finished,
+poisoned and uninitialized slots: a fresh `VectorEnv` with a registered
+observation layout can load pure `SlotLoad.snapshot(...)` requests directly
+without a prior `reset_all` or `reset_all_into_buffers`, and steps those slots
+without requiring default `player_configs`.
 
 - `SlotLoad.fresh(slot, player_configs=None, *, seed=None, player_policies=None)`
   deals the slot's next scheduled seed and advances it by `seed_stride`,
@@ -614,7 +633,10 @@ and poisoned slots.
 The loader checks distinct slot indices, setups, restore options and encoding
 capacity across the request before writing any row or spending a seed. You can correct a rejected request and retry it. Results follow request
 order and carry the slot, generation, seed, acting player, terminal flag and
-source digest. `next_fresh_seeds()` gives each slot's next unspent seed.
+source digest. `next_fresh_seeds()` gives each slot's next unspent seed, and
+`winner_indices()` returns a `list[int]` of winning native seats (`0` or `1`, or
+`-1` for unset, non-terminal or drawn slots), mirroring `current_agent_indices()`
+without allocating `get_last_info()` dictionaries.
 
 When a slot uses a seat-0 built-in policy, resetting or loading it settles that
 seat's opening turns immediately. A built-in opening can finish the game before
@@ -629,7 +651,10 @@ load normally. Setup and deck validation still reject invalid requests.
 snapshot and writes it immediately when the game is selected for file recording.
 Isolated step receipts from
 `step_isolated_into_buffers` report `game_error_seat` the same way, naming the
-acting seat when a mid-game built-in turn fails.
+acting seat when a mid-game built-in turn fails. For a gameplay failure or a
+recoverable observation overflow, `game_error_frame` contains the scalar
+decision frame JSON immediately before the attempted action, even when that
+action finished the game. Successful isolated steps skip this diagnostic read.
 
 Mask parked slots out of steps until you reset or reload them. A forced action
 can finish a restored game during the load itself. Its result then has
@@ -906,11 +931,11 @@ the buffered path, not a zero-cost extension. Callbacks execute synchronously
 in the calling producer's Python thread; they must return promptly. Built-in
 native summaries remain the cheaper option when they answer the question.
 
-manabot evaluation also accepts named reducers on `play_cell`. Those hooks run
-inside its existing verification replay, sharing native card facts with audited
-card statistics. Its [evaluation statistics](evaluation.md#custom-statistics-for-every-evaluation-game)
-table aggregates once across all deal blocks; another `reduce()` call is not
-needed to collect the same questions.
+During evaluation replay, `manabot.eval.pairing.settle_leg` runs
+`manabot.eval.behaviour.Play` alongside card capture in one
+`managym.replay.walk` pass. To run additional custom reducers over retained
+evaluation games, pass their `GameRecord`s to `managym.statistics.reduce`
+([play behaviour and custom statistics](evaluation.md#play-behaviour-and-custom-statistics)).
 
 A record that stops early contributes its verified decisions and no result;
 `CardPerformance` leaves it out of win rates and reports how many games it left
@@ -980,12 +1005,11 @@ with Diagnostics(Path("run/diagnostics"), captures=[vector]) as diagnostics:
         update(batch)
 ```
 
-If a phase stops returning, `run/diagnostics` already holds `operation.json`
-(the phase, pending or returned, when it began and its sequence number),
-`escalations.jsonl` (an appended history of when diagnostics escalated and why),
-`stacks.txt` (every Python thread's stack) and `PRODUCER.snapshot.json` for each
-capture's cached games. Later calls write `PRODUCER.jsonl`, readable with
-`read_record`. Nothing has to be switched on first.
+Read `run/diagnostics/operation.json` for the most recent phase, its sequence
+number and whether it returned. On escalation, the watchdog dumps each Python
+thread's stack to `stacks.txt` and saves each capture's cached games to
+`PRODUCER.snapshot.json`. Subsequent native calls write `PRODUCER.jsonl`,
+readable with `read_record`.
 
 | Level | What runs |
 |---|---|
@@ -993,14 +1017,38 @@ capture's cached games. Later calls write `PRODUCER.jsonl`, readable with
 | `"detailed"` | Also the durable per-call [journal](#keep-a-durable-journal) of every capture and the engine's profiler scopes, reported in `info["profiler"]`. |
 | `"off"` | Nothing: no per-step read, no write, no thread. |
 
-The watchdog raises the level to `"detailed"` and records the reason when no
-operation returns within `stall_seconds`, or when the rate you report with
-`operation.progress(decisions)` falls below `slow_fraction` of its trailing
-rate. You can raise it yourself with `diagnostics.escalate("reason")`, or start
-at `Diagnostics(..., level="detailed")`. Mark inference microsteps with
-`operation("inference", per_step=True)`; only detailed diagnostics writes those
-markers. Progress reported by an operation measures that phase alone, excluding
-time spent learning or exporting between collections.
+The watchdog raises `diagnostics.level` to `"detailed"` when a pending
+operation goes `stall_seconds` without a transition, or when
+`operation.progress(decisions)` reports a rate below `slow_fraction` of the
+trailing rate. Progress measures time in that phase. The trailing rate includes
+the triggering sample so it can adapt to sustained slowdowns. It skips samples
+during automatic escalation because they include journaling time.
+
+Recovery requires a non-`per_step` operation that starts after escalation,
+returns cleanly within `stall_seconds`, and either repeats the stalled phase
+name or reports progress. For an escalation outside a phase, a subsequent
+top-level `diagnostics.progress(decisions)` within `stall_seconds` also counts.
+Until recovery the watchdog stays detailed, including across a raised
+operation. On recovery it returns to `"standard"` and stops writing markers for
+`operation("inference", per_step=True)`. At the next native boundary each
+capture closes the watchdog's journal, stops requesting isolated-step decision
+frames for it, and disables the profiler if the watchdog enabled it.
+Caller-supplied journals, Command journals and previously enabled profilers
+keep recording. Use `profiler_enabled` and `disable_profiler()` on `Env` or
+`VectorEnv` for direct profiler control.
+
+Each row in `escalations.jsonl` records the `event` (`escalate` or
+`stand_down`), `automatic`, `reason`, `operation` and `timestamp`. Older rows
+without `event` record escalations. The snapshot and journal remain on disk.
+Each later escalation replaces the snapshot. Its first journaled call starts
+a fresh file if the previous journal closed, or continues the open file if
+both transitions happened between native calls.
+
+Starting with `level="detailed"`, calling `diagnostics.escalate("reason")`, or
+creating `run/diagnostics.request` sets `diagnostics.requested` to
+`"detailed"` for the rest of the run and records `"automatic": false`. The
+watchdog continues logging automatic stalls and slowdowns, refreshing snapshots
+and dumping stacks.
 
 What a stall leaves depends on the call that hung. The buffered `VectorEnv`
 calls, the rollout pool and flat-MC scoring release Python's interpreter lock

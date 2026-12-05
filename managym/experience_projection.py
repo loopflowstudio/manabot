@@ -18,6 +18,7 @@ import json
 from typing import Any
 
 import managym
+from managym.decision_capture import KEYWORD_NAMES
 from managym.enums import (
     ActionEnum,
     ActionSpaceEnum,
@@ -29,25 +30,6 @@ from managym.experience import LegacyHeroObservation
 
 # The protocol-v1 projection labels seat 0 "Hero" and seat 1 "Villain".
 HERO_PLAYER_INDEX = 0
-# Native `Keywords` attributes in `KeywordData` declaration order.
-KEYWORD_NAMES = (
-    "flying",
-    "reach",
-    "haste",
-    "flash",
-    "vigilance",
-    "trample",
-    "first_strike",
-    "double_strike",
-    "deathtouch",
-    "lifelink",
-    "defender",
-    "menace",
-    "hexproof",
-    "indestructible",
-    "changeling",
-)
-
 ACTION_LABELS = {
     "PRIORITY_PLAY_LAND": "Play land",
     "PRIORITY_CAST_SPELL": "Cast spell",
@@ -95,6 +77,7 @@ def _serialize_cast_permission(permission: managym.CastPermission) -> dict[str, 
         "prepared",
         "face_down",
         "play_lands",
+        "pay_life",
     ):
         if getattr(permission, key):
             terms[key] = True
@@ -231,6 +214,7 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "blocked": bool(permanent.blocked) or None,
         "entry_controller_id": permanent.entry_controller_id,
         "first_strike_participant": bool(permanent.first_strike_participant) or None,
+        "dealt_combat_damage": bool(permanent.dealt_combat_damage) or None,
         "attacking": bool(permanent.attacking) or None,
         "blocking": permanent.blocking,
         "attacked_permanent": permanent.attacked_permanent,
@@ -238,6 +222,7 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "protection_from": list(permanent.protection_from) or None,
         "abilities_lost": bool(permanent.abilities_lost) or None,
         "face_down": bool(permanent.face_down) or None,
+        "back_face_up": permanent.back_face_up,
         "keywords": _keywords(permanent.characteristics.keywords) or None,
         "combat_damage_to_players": list(permanent.combat_damage_to_players) or None,
         "damaged_permanents": list(permanent.damaged_permanents) or None,
@@ -273,6 +258,18 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "nonland_permanents_left": history.nonland_permanents_left,
         "warped_this_turn": history.warped_this_turn,
         "loyalty_abilities_activated": history.loyalty_abilities_activated,
+        "exhaust_abilities_activated": history.exhaust_abilities_activated,
+        "cards_discarded": history.cards_discarded,
+        "cards_from_library_to_graveyard": history.cards_from_library_to_graveyard,
+        "scried": history.scried,
+        "surveilled": history.surveilled,
+        "proliferated": history.proliferated,
+        "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
+        "searched_library": history.searched_library,
+        "noncombat_damage_taken": history.noncombat_damage_taken,
+        "combat_damage_taken": history.combat_damage_taken,
+        "equip_abilities_activated": history.equip_abilities_activated,
+        "max_attack_batch_power": history.max_attack_batch_power,
         "life_lost": history.life_lost,
     }
     return {key: value for key, value in values.items() if value}
@@ -450,6 +447,11 @@ def _serialize_player(
         },
         **({"keeps_red_mana": True} if player.keeps_red_mana else {}),
         **({"spells_cast": player.spells_cast} if player.spells_cast else {}),
+        **(
+            {"spells_cast_last_turn": player.spells_cast_last_turn}
+            if player.spells_cast_last_turn
+            else {}
+        ),
         **({"extra_turns": player.extra_turns} if player.extra_turns else {}),
         **(
             {"additional_combats": player.additional_combats}
@@ -462,12 +464,20 @@ def _serialize_player(
             else {}
         ),
         **(
+            {
+                "noncombat_damage_taken_last_turn": player.noncombat_damage_taken_last_turn
+            }
+            if player.noncombat_damage_taken_last_turn
+            else {}
+        ),
+        **(
             {"spent_graveyard_types": spent}
             if (spent := player.spent_graveyard_types)
             else {}
         ),
         **({"hexproof": True} if player.hexproof else {}),
         **({"no_maximum_hand_size": True} if player.no_maximum_hand_size else {}),
+        **({"enduring_story": True} if player.enduring_story else {}),
         **({"effects": _effects(player.effects)} if player.effects else {}),
         "hand": grouped_cards["HAND"],
         "graveyard": grouped_cards["GRAVEYARD"],
@@ -481,6 +491,7 @@ def _serialize_player(
 def serialize_observation(
     obs: managym.Observation, *, include_details: bool = False
 ) -> dict[str, Any]:
+    last_turn_player_id = obs.turn.last_turn_player_id
     data = {
         "game_over": bool(obs.game_over),
         "won": bool(obs.won),
@@ -491,6 +502,11 @@ def serialize_observation(
             "step": enum_name(StepEnum, obs.turn.step),
             "active_player_id": int(obs.turn.active_player_id),
             "agent_player_id": int(obs.turn.agent_player_id),
+            **(
+                {"last_turn_player_id": last_turn_player_id}
+                if last_turn_player_id is not None
+                else {}
+            ),
         },
         "agent": _serialize_player(
             obs.agent,
@@ -507,6 +523,9 @@ def serialize_observation(
             include_details=include_details,
         ),
     }
+    # Absent while it is neither day nor night, as in native observation JSON.
+    if obs.turn.day_night is not None:
+        data["turn"]["day_night"] = obs.turn.day_night
 
     # Native visibility already authorizes these cards. Carry them through the
     # existing chooser-inspection surface; opponent.hand remains redacted in
@@ -519,6 +538,7 @@ def serialize_observation(
     ]
     if inspected:
         data["agent"].setdefault("inspected", []).extend(inspected)
+    # Native projection supplies the viewer’s own copies and any public choices.
     data["agent"]["sideboard"] = [
         {
             "candidate_id": int(card.candidate_id),
@@ -549,7 +569,7 @@ def _definitions_known_to_viewer(observation: managym.Observation) -> set[int]:
 
 
 def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
-    """Current viewer projection for play, recorded decisions and Study roots.
+    """Current viewer projection for play and recorded decisions.
 
     The native fixed-viewer observation owns inspection visibility; the native
     continuation owns explanatory context. Default historical serialization is
@@ -566,11 +586,25 @@ def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
     context = json.loads(env.decision_context_json(viewer))
     if context is not None:
         data["decision_context"] = context
-    data["definition_names"] = {
-        str(definition): name for definition, name in definition_names(env).items()
-    }
+    names = definition_names(env)
+    data["stack_objects"] = stack_entries(env, observation, names)
+    # The manifest covers both decklists, so a closed opponent narrows it.
+    visible = (
+        names.keys()
+        if observation.opponent.main_counts is not None
+        else _definitions_known_to_viewer(observation)
+    )
+    data["definition_names"] = {str(key): names[key] for key in visible if key in names}
+    redact_observation(data)
+    return LegacyHeroObservation.model_validate(data).model_dump(mode="json")
+
+
+def stack_entries(
+    env: managym.Env, observation: managym.Observation, names: dict[int, str]
+) -> list[dict[str, Any]]:
+    """Public stack rows with the native IDs used in decision references."""
     subjects = json.loads(env.presentation_subjects_json())
-    data["stack_objects"] = [
+    return [
         {
             "combat_damage_to_players": list(entry.combat_damage_to_players),
             "ability_resolutions": entry.ability_resolutions,
@@ -584,9 +618,13 @@ def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
             or (
                 entry.characteristics.name
                 if entry.characteristics is not None
-                else data["definition_names"][str(entry.source_card_registry_key)]
+                else names[entry.source_card_registry_key]
+            ),
+            "object_id": (
+                entry.object_id if entry.characteristics is not None else None
             ),
             "source_permanent": entry.source_permanent_id,
+            "source_object": stack_source(entry, subjects),
             "ability_index": entry.ability_index,
             "chosen_mode": entry.chosen_mode,
             "targets": stack_target_subjects(entry, subjects),
@@ -596,15 +634,53 @@ def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
         }
         for entry in observation.stack_objects
     ]
-    # The manifest covers both decklists, so a closed opponent narrows it.
-    if observation.opponent.main_counts is None:
-        data["definition_names"] = {
-            str(definition): name
-            for definition in _definitions_known_to_viewer(observation)
-            if (name := data["definition_names"].get(str(definition))) is not None
-        }
-    redact_observation(data)
-    return LegacyHeroObservation.model_validate(data).model_dump(mode="json")
+
+
+def label_target_offers(
+    offers: list[dict[str, Any]], context: dict[str, Any] | None
+) -> None:
+    """Name exact stack choices and inherited targets from native offer subjects."""
+    assignment = context.get("retarget") if context is not None else None
+    for offer in offers:
+        keep = (
+            offer["action_type"] == "DECLINE_CHOICE"
+            and assignment is not None
+            and assignment.get("keep") is not None
+        )
+        if not keep and offer["action_type"] != "CHOOSE_TARGET":
+            continue
+        target = next(
+            (
+                subject["object"]
+                for subject in offer.get("subjects", ())
+                if subject["role"] == "target"
+            ),
+            None,
+        )
+        if keep:
+            offer["focus"] = [] if target is None else [target["display_id"]]
+            verb = "Keep"
+        elif target is not None and target["subject"]["kind"] == "stack":
+            verb = "Target"
+        else:
+            continue
+        label = "unavailable target" if target is None else target["label"]
+        if target is not None and target["subject"]["kind"] != "player":
+            label += f" · #{target['display_id']}"
+        offer["label"] = offer["confirm_label"] = f"{verb} {label}"
+
+
+def stack_source(
+    entry: managym.StackObject, subjects: dict[str, dict[str, Any]]
+) -> int | None:
+    """The drawn id of an ability's exact source, while it is in a public zone.
+
+    The native ``stack_source:<id>`` subject exists only while the source
+    appearance the ability recorded has not changed zones (CR 400.7), so a
+    card that left and returned is never named as the source.
+    """
+    subject = subjects.get(f"stack_source:{int(entry.stack_object_id)}")
+    return None if subject is None else int(subject["id"]["entity"])
 
 
 def stack_target_subjects(
@@ -829,7 +905,11 @@ def redact_observation(observation: dict[str, Any]) -> None:
     agent = observation.get("agent", {})
     if isinstance(context, dict) and context.get("actor") != agent.get("player_index"):
         observation["decision_context"] = {
-            **{key: value for key, value in context.items() if key != "paid"},
+            **{
+                key: value
+                for key, value in context.items()
+                if key not in {"paid", "copy_order", "retarget"}
+            },
             "source": None,
             "targets": [],
             "reserved_sacrifice": None,

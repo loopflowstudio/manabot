@@ -1,0 +1,222 @@
+use super::describe_value;
+use crate::{
+    cards::{
+        content_pack::default_content_pack,
+        tokens::{name_value, rules_tokens_unchecked, TokenKind},
+    },
+    state::{
+        ability::{
+            Aggregate, ArithmeticOp, EffectValue, ObjectProperty, ObjectSelector, PlayerQuantity,
+            PlayerSelector, TurnCount,
+        },
+        permanent::CounterKind,
+        predicate::CardPredicate,
+        subtype::SubtypeCategory,
+        zone::ZoneType,
+    },
+};
+
+// The match requires a witness when a variant is added. Unused card program
+// forms are serialized without requiring a row in the live vocabulary.
+macro_rules! witnesses {
+    ($kind:ident {
+        $($variant:ident $(($($tuple:tt)*))? $({$($fields:tt)*})? => $value:expr, $text:expr;)+
+    }) => {{
+        let token = |value: &$kind| match value {
+            $($kind::$variant $(($($tuple)*))? $({$($fields)*})? =>
+                concat!(stringify!($kind), "::", stringify!($variant)),)+
+        };
+        [$({
+            let value = $value;
+            let name = token(&value);
+            assert_eq!(name, concat!(stringify!($kind), "::", stringify!($variant)));
+            (value, name, $text)
+        }),+]
+    }};
+}
+
+fn tokens(value: &EffectValue) -> Vec<(u16, i32)> {
+    rules_tokens_unchecked(value, default_content_pack()).unwrap()
+}
+
+fn assert_witness(value: &EffectValue, token: &str, text: &str) {
+    assert!(
+        tokens(value).contains(&(TokenKind::Variant as u16, name_value(token))),
+        "{token} in {value:?}"
+    );
+    assert_eq!(describe_value(value), text, "{value:?}");
+}
+
+pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 20] {
+    use EffectValue::*;
+    use ObjectSelector::{Moved, This};
+
+    witnesses!(EffectValue {
+        ChosenNumber => ChosenNumber, "the chosen number";
+        SharedCardTypesWithExiledWithSource => SharedCardTypesWithExiledWithSource,
+            "the number of card types it shares with cards exiled with this";
+        Fixed(..) => Fixed(7), "7";
+        X => X, "the announced value of X";
+        TargetShare => TargetShare, "the share assigned to that target";
+        TargetDivision => TargetDivision, "the divided amount";
+        ExcessDamage => ExcessDamage, "the excess damage dealt this way";
+        TriggeringAmount => TriggeringAmount, "the amount of the triggering event (damage dealt or life lost)";
+        LifeLostThisWay => LifeLostThisWay, "the life lost this way";
+        CardsDrawnThisWay => CardsDrawnThisWay, "the number of cards drawn this way";
+        ManaSpentToCast { .. } => ManaSpentToCast { color: None }, "the amount of mana spent to cast it";
+        StationAmount => StationAmount, "the tapped creature’s contribution to station";
+        TurnHistory { .. } => EffectValue::this_turn_count(PlayerSelector::EachPlayer, TurnCount::CreaturesDied),
+            "the number of creatures that died this turn";
+        ColorsSpentToCast => ColorsSpentToCast, "the number of colors of mana spent to cast it";
+        SpellsCastBeforeTriggering(..) => SpellsCastBeforeTriggering(CardPredicate::default()),
+            "the number of spells you cast before the triggering spell this turn";
+        Objects { .. } => Objects { of: Box::new(Moved), in_zone: Some(ZoneType::Graveyard) },
+            "the number of cards put into a graveyard this way";
+        Property { .. } => This.property(ObjectProperty::Power, Aggregate::Sum), "this permanent's power";
+        Arithmetic { .. } => X.negated(), "minus the announced value of X";
+        Player { .. } => EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand),
+            "the number of cards in your hand";
+        GraveyardsAtLeast { .. } => GraveyardsAtLeast { cards: 7 },
+            "the number of graveyards with 7 or more cards in them";
+    })
+}
+
+#[test]
+fn every_effect_value_reaches_tokens_and_description() {
+    for (value, token, text) in effect_value_witnesses() {
+        assert_witness(&value, token, text);
+    }
+}
+
+#[test]
+fn every_arithmetic_operator_reaches_tokens_and_description() {
+    use ArithmeticOp::*;
+
+    for (op, token, text) in witnesses!(ArithmeticOp {
+        Add => Add, "7 plus 3";
+        Sub => Sub, "7 minus 3";
+        Mul => Mul, "7 times 3";
+        DivDown => DivDown, "7 divided by 3, rounded down";
+        DivUp => DivUp, "7 divided by 3, rounded up";
+        Min => Min, "7, to a maximum of 3";
+        Max => Max, "7, to a minimum of 3";
+    }) {
+        let value = EffectValue::Arithmetic {
+            op,
+            left: Box::new(7.into()),
+            right: Box::new(3.into()),
+        };
+        assert_witness(&value, token, text);
+    }
+    assert_eq!(
+        describe_value(&EffectValue::Fixed(7).div_down(2)),
+        "half of 7, rounded down"
+    );
+    assert_eq!(
+        describe_value(&EffectValue::Fixed(7).div_up(2)),
+        "half of 7, rounded up"
+    );
+}
+
+#[test]
+fn every_object_property_reaches_tokens_and_description() {
+    use ObjectProperty::*;
+
+    for (property, token, noun) in witnesses!(ObjectProperty {
+        Power => Power, "power";
+        Toughness => Toughness, "toughness";
+        ManaValue => ManaValue, "mana value";
+        ManaSpent => ManaSpent, "mana spent to cast";
+        Colors => Colors, "number of colors";
+        BasicLandTypes => BasicLandTypes, "number of basic land types";
+        CardTypes => CardTypes, "number of card types";
+        Subtypes(..) => Subtypes(SubtypeCategory::Creature), "number of creature types";
+        Keywords(..) => Keywords(None), "number of keywords";
+        Counters(..) => Counters(CounterKind::PlusOnePlusOne), "number of +1/+1 counters";
+    }) {
+        let value = ObjectSelector::This.property(property, Aggregate::Sum);
+        let expected = if property == ManaSpent {
+            format!("the {noun} this")
+        } else if matches!(property, Power | Toughness) {
+            format!("this permanent's {noun}")
+        } else {
+            format!("the {noun} of this")
+        };
+        assert_witness(&value, token, &expected);
+    }
+}
+
+#[test]
+fn every_aggregate_reaches_tokens_and_description() {
+    use Aggregate::*;
+    use ObjectProperty::{Keywords, ManaValue, Power, Subtypes};
+
+    for (aggregate, token, (property, text)) in witnesses!(Aggregate {
+        Sum => Sum, (Power, "the total power of creatures you control");
+        Max => Max, (Power, "the greatest power of creatures you control");
+        Min => Min, (Power, "the least power among creatures you control");
+        Distinct => Distinct, (ManaValue, "the number of different mana values among creatures you control");
+        MostCommon => MostCommon, (Subtypes(SubtypeCategory::Creature), "the largest number of creatures you control sharing the same creature type");
+    }) {
+        let value = ObjectSelector::each_you_control(CardPredicate::creature())
+            .property(property, aggregate);
+        assert_witness(&value, token, text);
+    }
+    let keywords = ObjectSelector::each_you_control(CardPredicate::creature())
+        .property(Keywords(None), Distinct);
+    assert_eq!(
+        describe_value(&keywords),
+        "the number of different keywords among creatures you control"
+    );
+}
+
+#[test]
+fn every_player_quantity_reaches_tokens_and_description() {
+    use PlayerQuantity::*;
+
+    for (quantity, token, text) in witnesses!(PlayerQuantity {
+        LifeTotal => LifeTotal, "each opponent's life total";
+        StartingLife => StartingLife, "each opponent's starting life total";
+        CardsInHand => CardsInHand, "the number of cards in each opponent's hand";
+        CreaturesAttackedThisTurn => CreaturesAttackedThisTurn, "the number of creatures attacked with this turn by each opponent";
+    }) {
+        let value = EffectValue::player(PlayerSelector::EachOpponent, quantity);
+        assert_witness(&value, token, text);
+    }
+}
+
+#[test]
+fn nested_value_preserves_grouping_and_selector_in_both_outputs() {
+    let power = ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum);
+    let value = power.plus(3).times(2);
+    assert_eq!(
+        describe_value(&value),
+        "(this permanent's power plus 3) times 2"
+    );
+    assert_eq!(
+        describe_value(
+            &ObjectSelector::Triggering.property(ObjectProperty::Toughness, Aggregate::Sum)
+        ),
+        "that creature's toughness"
+    );
+    let variants: Vec<_> = tokens(&value)
+        .into_iter()
+        .filter_map(|(kind, value)| (kind == TokenKind::Variant as u16).then_some(value))
+        .collect();
+    assert_eq!(
+        variants,
+        [
+            "EffectValue::Arithmetic",
+            "ArithmeticOp::Mul",
+            "EffectValue::Arithmetic",
+            "ArithmeticOp::Add",
+            "EffectValue::Property",
+            "ObjectSelector::This",
+            "ObjectProperty::Power",
+            "Aggregate::Sum",
+            "EffectValue::Fixed",
+            "EffectValue::Fixed",
+        ]
+        .map(name_value)
+    );
+}

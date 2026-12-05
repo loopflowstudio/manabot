@@ -15,10 +15,11 @@ use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::turn::{AdditionalCombat, StepKind},
     state::{
-        ability::Effect,
+        ability::{Effect, PaymentCost},
         card::{ActivatedAbilityDefinition, CardType},
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::Mana,
+        payment::How,
         zone::ZoneType,
     },
 };
@@ -57,8 +58,14 @@ fn add_tap_ability(s: &mut Scenario, land: PermanentId, mana: &str, sacrifice: b
     let card = card_of(s, land);
     let abilities = &mut s.game_mut().state[card].activated_abilities;
     abilities.push(ActivatedAbilityDefinition {
-        tap_source: true,
-        sacrifice_source: sacrifice,
+        costs: if sacrifice {
+            vec![
+                PaymentCost::source(How::Tapped),
+                PaymentCost::source(How::Sacrificed),
+            ]
+        } else {
+            vec![PaymentCost::source(How::Tapped)]
+        },
         effects: vec![Effect::add_mana(Mana::parse(mana))],
         ..Default::default()
     });
@@ -76,7 +83,7 @@ fn take_single_output(s: &mut Scenario) {
 /// spell's cost is paid, either player's Heartbeat adds to the tapping
 /// player's pool, and the bonus is not itself a tap.
 #[test]
-fn heartbeat_of_spring_adds_one_mana_of_a_produced_type_to_the_tapping_player() {
+fn cr_605_4a_heartbeat_adds_mana_during_payment() {
     for controller in [0, 1] {
         let (mut s, lands) = heartbeat_setup(controller, &["Forest"]);
         assert_eq!(
@@ -233,7 +240,11 @@ fn time_stop_exiles_the_stack_during_opposing_combat() {
         .turn
         .additional_combats
         .push(AdditionalCombat { attackers: None });
-    s.game_mut().state.turn.extra_turns.push(PlayerId(0));
+    s.game_mut()
+        .state
+        .turn
+        .extra_turns
+        .push(managym::flow::turn::ExtraTurn::plain(PlayerId(0)));
     s.set_player_mana_pool(0, "1R");
     s.set_player_mana_pool(1, "4UU");
     let bolt = cast(&mut s, "Lightning Bolt");
@@ -413,5 +424,42 @@ fn myojin_discards_two_lieges_into_play_together() {
         let liege = permanent_of(&s, card).unwrap();
         assert_eq!(permanent(&s, liege).controller, PlayerId(1));
         assert_eq!(s.game().characteristics(liege).pt(), (6, 6));
+    }
+}
+
+#[test]
+fn cr_713_8c_otherworldly_journey_returns_both_meld_cards_with_counters() {
+    use crate::support::{
+        cards::meld_chittering_host,
+        game::five_color_setup,
+        inspect::{counters, permanent, permanent_of, zone_of},
+        play::{cast_card, settle, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["Graf Rats", "Midnight Scavengers", "Otherworldly Journey"]);
+    let (host, cards) = meld_chittering_host(&mut s, 0);
+    let journey = crate::support::game::force_new_card_in_hand(&mut s, 1, "Otherworldly Journey");
+    s.set_player_mana_pool(1, "1W");
+    s.pass_priority();
+    cast_card(&mut s, journey);
+    assert!(s.choose_target(Target::Permanent(host)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    for card in cards {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    for card in cards {
+        let returned = permanent_of(&s, card).unwrap();
+        assert_eq!(permanent(&s, returned).controller, PlayerId(0));
+        assert_eq!(counters(&s, returned), 1);
     }
 }

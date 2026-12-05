@@ -40,6 +40,7 @@ from manabot.model.world import (
     validate_agent_setup,
 )
 from manabot.policy.spans import ObservationSelection
+from manabot.scene.rows import SceneRows
 from manabot.training.decks import UniformDecks
 from manabot.training.rollout import collection
 from manabot.training.rollout.collection import (
@@ -150,11 +151,11 @@ def test_experiment_builds_a_source_and_checks_its_decks_in_one_batch(
     )
     admitted = UniformDecks(decks=(*source.decks, repaired))
     admitted.check()
-    unsupported = Deck({"Swamp": 9, "Ally": 1})
+    unsupported = Deck({"Swamp": 9, "Ally Token": 1})
     checked = managym.check_decks([*admitted.decks, unsupported])
     assert checked[:3] == [[], [], []]
     assert any(
-        issue.code == "unsupported" and "Ally" in issue.message for issue in checked[3]
+        issue.code == "unsupported" and "Ally Token" in issue.message for issue in checked[3]
     )
     stored = source.model_copy(update={"decks": (*source.decks, unsupported)})
     with pytest.raises(ValueError, match="not admitted"):
@@ -239,9 +240,9 @@ def test_sampled_decks_agree_across_producer_counts(
         assert one.stats.exposure == many.stats.exposure
         # A rejected replacement leaves the vector's decks in place.
         before = many._env.current_player_configs()
-        with pytest.raises(managym.AgentError, match="Ally"):
+        with pytest.raises(managym.AgentError, match="Ally Token"):
             many._env.set_training_decks(
-                [decks.players()[0], Deck({"Swamp": 10, "Ally": 1}).player()], "bad"
+                [decks.players()[0], Deck({"Swamp": 10, "Ally Token": 1}).player()], "bad"
             )
         many._env.reset_seeds_into_buffers(many._env.current_game_seeds())
         assert [
@@ -277,7 +278,7 @@ def test_checkpoint_plays_unseen_admitted_decks(
 
     unseen = Deck({"Swamp": 10, "Forest": 4, "Accumulate Wisdom": 1}).player()
     validate_agent_setup(policy, [unseen, decks.players()[0]])
-    unsupported = Deck({"Swamp": 9, "Ally": 1}).player()
+    unsupported = Deck({"Swamp": 9, "Ally Token": 1}).player()
     with pytest.raises(ValueError, match="is not admitted:"):
         validate_agent_setup(policy, [unseen, unsupported])
     other_pack = managym.PlayerConfig("other", {"Swamp": 10}, {}, None)
@@ -334,9 +335,9 @@ def test_later_roots_take_new_decks_and_reject_invalid_ones_before_play(
     collector = _collector(decks)
     env = collector._env
     try:
-        generated = Deck({"Swamp": 10, "Ally": 1}).player()
+        generated = Deck({"Swamp": 10, "Ally Token": 1}).player()
         before = env.current_player_configs()
-        with pytest.raises(managym.AgentError, match="Ally"):
+        with pytest.raises(managym.AgentError, match="Ally Token"):
             env.set_training_decks([decks.players()[0], generated], "generated")
         env.reset_seeds_into_buffers(env.current_game_seeds())
         assert [
@@ -395,9 +396,21 @@ def test_failure_records_actual_sampled_decks(
         rows: np.ndarray,
         acting: np.ndarray,
         inference: CollectionScope,
+        action_types: dict[str, int],
+        operation: str = "learner_inference",
+        *,
+        observation: ObservationSelection | SceneRows | None = None,
     ) -> np.ndarray:
         nonlocal calls
-        actions = original(collector, rows, acting, inference)
+        actions = original(
+            collector,
+            rows,
+            acting,
+            inference,
+            action_types,
+            operation,
+            observation=observation,
+        )
         calls += 1
         if calls == 2:
             actions[0] = -1
@@ -478,6 +491,29 @@ def test_independent_population_retains_event_ids_and_mirrors(tmp_path: Path) ->
         UniformDecks(
             decks=(deck,), sampling="uniform-independent-v1", entry_ids=("same", "same")
         )
+
+
+def test_grouped_population_reaches_recorded_roots(decks: UniformDecks) -> None:
+    source = UniformDecks(
+        decks=decks.decks, sampling="uniform-independent-v1", group_sizes=(1, 2)
+    )
+    collector = _collector(source)
+    try:
+        env = collector._env
+        grouped = env.current_player_configs()
+        seeds = env.current_game_seeds()
+        assert env.identities["deck_source"]["group_sizes"] == [1, 2]
+        env.reset_seeds_into_buffers(seeds)
+        assert [[p.name for p in pair] for pair in grouped] == [
+            [p.name for p in pair] for pair in env.current_player_configs()
+        ]
+    finally:
+        close_collector(collector)
+    for sizes in ((1, 1), (0, 3), (4,)):
+        with pytest.raises(ValueError, match="deck groups"):
+            UniformDecks(
+                decks=decks.decks, sampling="uniform-independent-v1", group_sizes=sizes
+            )
 
 
 @pytest.mark.parametrize("mode", ["closed", "mixed"])

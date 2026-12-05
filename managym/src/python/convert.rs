@@ -1,6 +1,4 @@
-#[cfg(feature = "python")]
 use crate::infra::profiler::{InfoDict, InfoValue};
-#[cfg(feature = "python")]
 use pyo3::{
     exceptions::{PyTypeError, PyValueError},
     prelude::*,
@@ -8,7 +6,6 @@ use pyo3::{
     Bound, Python,
 };
 
-#[cfg(feature = "python")]
 pub fn info_dict_to_pydict<'py>(py: Python<'py>, info: &InfoDict) -> Bound<'py, PyDict> {
     let out = PyDict::new_bound(py);
     for (k, v) in info {
@@ -31,13 +28,11 @@ pub fn info_dict_to_pydict<'py>(py: Python<'py>, info: &InfoDict) -> Bound<'py, 
     out
 }
 
-#[cfg(feature = "python")]
 pub fn shape_to_vec(shape_obj: &Bound<'_, PyAny>) -> PyResult<Vec<usize>> {
     shape_obj.extract::<Vec<usize>>()
 }
 
 /// Refuse a buffer value that is not a NumPy array, naming the buffer.
-#[cfg(feature = "python")]
 pub fn require_ndarray(key: &str, value: &Bound<'_, PyAny>) -> PyResult<()> {
     let ndarray = value.py().import_bound("numpy")?.getattr("ndarray")?;
     if !value.is_instance(&ndarray)? {
@@ -50,7 +45,6 @@ pub fn require_ndarray(key: &str, value: &Bound<'_, PyAny>) -> PyResult<()> {
     Ok(())
 }
 
-#[cfg(feature = "python")]
 pub fn require_numpy_array<'py>(
     dict: &Bound<'py, PyDict>,
     key: &str,

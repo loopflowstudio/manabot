@@ -10,9 +10,10 @@ use std::{cell::LazyCell, ops::ControlFlow};
 use crate::{
     flow::game::Game,
     state::{
-        ability::TriggerCondition,
-        card::{EntryScope, GraveyardMover, ReplacementEffect, StaticAbility},
+        ability::{TriggerCondition, TriggerSubject},
+        card::{EntryCopyScope, EntryScope, GraveyardMover, ReplacementEffect, StaticAbility},
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
+        permission::PlayScope,
         zone::ZoneType,
     },
 };
@@ -45,14 +46,9 @@ pub(crate) enum FunctionZones {
     /// CR 113.6 default + CR 114.4: battlefield permanents (while phased in)
     /// and emblems in the command zone.
     Default,
-    /// CR 113.6b: functions only while the object is a spell on the stack
-    /// (`CantBeCountered`, `YouCastThis`, stack-resolution replacements).
-    Stack,
-    /// CR 113.6m, CR 702.143a: functions in hand (`BeginOnBattlefield`, `Foretell`).
-    Hand,
-    /// CR 113.6k: functions in its owner's graveyard (`Flashback`,
-    /// `CastFromGraveyardRemovingCounters`, `TriggerCondition::InGraveyard`).
-    Graveyard,
+    /// CR 113.6: an ability restricted to a single zone, such as foretell
+    /// in hand or flashback in the graveyard.
+    InZone(ZoneType),
     /// CR 113.6f: spell cost modifiers and `FlashIf` function in any zone from
     /// which the spell can be cast and on the stack.
     Casting,
@@ -84,9 +80,7 @@ fn ability_functions_in(
             Some(ZoneType::Command) => kind == ObjectKind::Emblem,
             _ => false,
         },
-        FunctionZones::Stack => zone == Some(ZoneType::Stack),
-        FunctionZones::Hand => zone == Some(ZoneType::Hand),
-        FunctionZones::Graveyard => zone == Some(ZoneType::Graveyard),
+        FunctionZones::InZone(expected) => zone == Some(expected),
         FunctionZones::Casting => matches!(
             zone,
             Some(
@@ -108,58 +102,68 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::Continuous(effect) if effect.characteristic_defining => {
             FunctionZones::AllZones
         }
-        StaticAbility::CantBeCountered => FunctionZones::Stack,
+        StaticAbility::PlayPermission(_)
+        | StaticAbility::Flashback { .. }
+        | StaticAbility::Disturb(_) => match ability.play_scope() {
+            Some(PlayScope::ThisCard(zone)) => FunctionZones::InZone(zone),
+            _ => FunctionZones::Default,
+        },
+        StaticAbility::CantBeCountered => FunctionZones::InZone(ZoneType::Stack),
         StaticAbility::AnyNumberInDeck => FunctionZones::DeckConstruction,
-        StaticAbility::BeginOnBattlefield | StaticAbility::Foretell(_) => FunctionZones::Hand,
-        StaticAbility::Flashback(_) | StaticAbility::CastFromGraveyardRemovingCounters(_) => {
-            FunctionZones::Graveyard
+        StaticAbility::BeginOnBattlefield | StaticAbility::Foretell(_) => {
+            FunctionZones::InZone(ZoneType::Hand)
         }
-        StaticAbility::CostsLessPerPermanent(_)
-        | StaticAbility::CostsLessPerPermanentOnBattlefield(_)
-        | StaticAbility::CostsLessPerGraveyardCard(_)
-        | StaticAbility::CostsLessByGreatestPower(_)
-        | StaticAbility::CostsLess { .. }
-        | StaticAbility::CostsLessIfTargets(_)
-        | StaticAbility::FlashIf(_) => FunctionZones::Casting,
+        StaticAbility::CostModification(modifier)
+            if matches!(
+                modifier.subject,
+                crate::state::cost_modification::CostSubject::This
+            ) =>
+        {
+            FunctionZones::Casting
+        }
+        StaticAbility::FlashIf(_)
+        | StaticAbility::Prohibit {
+            what: crate::state::card::ProhibitedAction::CastSource,
+            ..
+        } => FunctionZones::Casting,
         StaticAbility::Continuous(_)
         | StaticAbility::HexproofFrom(_)
         | StaticAbility::Protection(_)
-        | StaticAbility::ControllerHas(_)
+        | StaticAbility::ControllerHas { .. }
         | StaticAbility::SpellsCantBeCountered(_)
-        | StaticAbility::GraveyardSpellsHaveFlashback
-        | StaticAbility::CastFromHandWithoutManaCost
-        | StaticAbility::CastSpellsAsThoughFlash(_)
+        | StaticAbility::CastSpellsAsThoughFlash { .. }
         | StaticAbility::GrantsAnyColorManaAbility(_)
+        | StaticAbility::HasActivatedAbilitiesOf { .. }
         | StaticAbility::CantBeBlockedIf(_)
         | StaticAbility::PlayersCantGainLife
         | StaticAbility::CantAttackOrBlockUnlessYouControlAnother(_)
         | StaticAbility::BlockRestriction(_)
-        | StaticAbility::SpellsCostLess(_)
-        | StaticAbility::NoMaximumHandSize
+        | StaticAbility::CostModification(_)
+        | StaticAbility::Prohibit { .. }
+        | StaticAbility::SkipStep(_)
         | StaticAbility::OpponentsCastOnlyFromHand
         | StaticAbility::AdditionalLandPlayEachPlayer
-        | StaticAbility::AdditionalLandPlay
         | StaticAbility::CantLoseAndOpponentsCantWin
-        | StaticAbility::ActivatedAbilitiesCostLess { .. }
         | StaticAbility::Ward(_)
+        | StaticAbility::Vanishing(_)
+        | StaticAbility::RevealLibraryTop
+        | StaticAbility::OpponentsRevealHands
+        | StaticAbility::CantCast { .. }
         | StaticAbility::LookAtLibraryTop
-        | StaticAbility::CastFromLibraryTop(_)
         | StaticAbility::SpendAnyManaToCast(_)
-        | StaticAbility::PlayGraveyardByPermanentType
-        | StaticAbility::PlayUnownedExiledWithCounter(_)
         | StaticAbility::AttachedHas(_)
         | StaticAbility::AttachedSetsCharacteristics(_)
         | StaticAbility::KeywordGrant(_)
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
-        | StaticAbility::AttacksDespiteDefender(_)
-        | StaticAbility::EntersTapped(_)
-        | StaticAbility::OpponentsEnterTapped(_)
+        | StaticAbility::ReuseExhaustOnceEachTurn
+        | StaticAbility::CombatRule { .. }
+        | StaticAbility::AttackTax { .. }
+        | StaticAbility::SuppressEntersTriggers(_)
+        | StaticAbility::EntersTapped { .. }
         | StaticAbility::SetsLandType(_)
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::TriggeredGrant(_)
-        | StaticAbility::SpellsCostLessMana(_)
-        | StaticAbility::SpellsFromOutsideHandCostLess(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::SpellsHave { .. }
         | StaticAbility::HasChosenCreatureType
@@ -167,26 +171,44 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
     }
 }
 
+/// Whether a triggered ability functions while its card is in a hand.
+pub(crate) fn trigger_functions_in_hand(condition: &TriggerCondition) -> bool {
+    trigger_condition_zones(condition) == FunctionZones::InZone(ZoneType::Hand)
+}
+
 /// Exhaustive CR 113.6 zone-of-function classification for triggered abilities.
 fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
     match condition {
-        TriggerCondition::InGraveyard { .. } => FunctionZones::Graveyard,
-        TriggerCondition::YouCastThis => FunctionZones::Stack,
+        TriggerCondition::InGraveyard { .. } => FunctionZones::InZone(ZoneType::Graveyard),
+        TriggerCondition::YouCastThis => FunctionZones::InZone(ZoneType::Stack),
+        TriggerCondition::Discards {
+            card: TriggerSubject::This,
+            ..
+        } => FunctionZones::InZone(ZoneType::Hand),
+        TriggerCondition::YouCycleThis => FunctionZones::AllZones,
         TriggerCondition::WasCast { condition }
+        | TriggerCondition::WasCreated { condition }
         | TriggerCondition::OnceEachTurn { condition }
         | TriggerCondition::WhileSourceAttacking { condition }
         | TriggerCondition::FromZone { condition, .. }
         | TriggerCondition::Prepared { condition }
         | TriggerCondition::ActiveIf { condition, .. } => trigger_condition_zones(condition),
-        TriggerCondition::Sacrificed { .. }
+        TriggerCondition::AnyOf(_)
+        | TriggerCondition::Sacrificed { .. }
+        | TriggerCondition::Exploits { .. }
+        | TriggerCondition::Trains { .. }
         | TriggerCondition::NoCounters { .. }
         | TriggerCondition::State(_)
         | TriggerCondition::Expend(_)
         | TriggerCondition::SpellTargetsOnlyThis { .. }
         | TriggerCondition::EntersTheBattlefield { .. }
+        | TriggerCondition::Transforms { .. }
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. }
         | TriggerCondition::Attacks { .. }
+        | TriggerCondition::Crews { .. }
+        | TriggerCondition::Blocks { .. }
+        | TriggerCondition::BecomesBlocked { .. }
         | TriggerCondition::BecomesTapped { .. }
         | TriggerCondition::BecomesUntapped { .. }
         | TriggerCondition::TappedForMana { .. }
@@ -194,7 +216,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::YourAttackingCreatureTriggers
         | TriggerCondition::Chapter { .. }
         | TriggerCondition::NthCounter { .. }
-        | TriggerCondition::PutsCounters { .. }
+        | TriggerCondition::LastCounterRemoved { .. }
         | TriggerCondition::PutsCountersOn { .. }
         | TriggerCondition::Casts { .. }
         | TriggerCondition::Draws { .. }
@@ -202,41 +224,55 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::LosesLife { .. }
         | TriggerCondition::BeginningOf { .. }
         | TriggerCondition::Performs { .. }
+        | TriggerCondition::Discards { .. }
         | TriggerCondition::ActivatesLoyaltyAbility { .. }
+        | TriggerCondition::ActivatesAbility { .. }
         | TriggerCondition::PutIntoGraveyard { .. }
         | TriggerCondition::DealsCombatDamage { .. }
-        | TriggerCondition::CardsLeaveYourGraveyard
+        | TriggerCondition::LeavesGraveyard { .. }
         | TriggerCondition::SourceDealsDamage
         | TriggerCondition::SourceDealsCombatDamage
-        | TriggerCondition::DealsDamage { .. } => FunctionZones::Default,
+        | TriggerCondition::DealsDamage { .. }
+        | TriggerCondition::IsDealtDamage { .. }
+        | TriggerCondition::PlaysExiledWithThis { .. }
+        | TriggerCondition::PlaysLand { .. } => FunctionZones::Default,
     }
 }
 
 /// Exhaustive CR 113.6 / CR 614.12 zone-of-function classification for replacement effects.
 fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
     match effect {
-        ReplacementEffect::AdventureExile => FunctionZones::Stack,
+        ReplacementEffect::AdventureExile => FunctionZones::InZone(ZoneType::Stack),
         ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::This,
             ..
         } => FunctionZones::AllZones,
-        ReplacementEffect::DiscardedInstead { .. } => FunctionZones::Hand,
+        ReplacementEffect::DiscardedInstead { .. } => FunctionZones::InZone(ZoneType::Hand),
+        ReplacementEffect::DrawInstead { .. } => FunctionZones::Default,
         ReplacementEffect::EntersPrepared
         | ReplacementEffect::AsEntersChoose { .. }
         | ReplacementEffect::EntersTapped
-        | ReplacementEffect::EntersTappedUnlessControls { .. }
+        | ReplacementEffect::EntersTappedUnless(_)
         | ReplacementEffect::EntersWithCounters {
             on: EntryScope::This,
             ..
         }
-        | ReplacementEffect::EntersAsCopy { .. } => FunctionZones::EnteringBattlefield,
+        | ReplacementEffect::EntersAsCopy {
+            on: EntryCopyScope::This { .. },
+            ..
+        } => FunctionZones::EnteringBattlefield,
         ReplacementEffect::ExileIfWouldDie { .. }
         | ReplacementEffect::GraveyardInstead {
-            what: GraveyardMover::Matching(_),
+            what:
+                GraveyardMover::ThisPermanent | GraveyardMover::Matching(_) | GraveyardMover::OwnedBy(_),
             ..
         }
         | ReplacementEffect::EntersWithCounters {
             on: EntryScope::OtherYouControl(_),
+            ..
+        }
+        | ReplacementEffect::EntersAsCopy {
+            on: EntryCopyScope::OtherYouControl(_),
             ..
         }
         | ReplacementEffect::ModifyLifeGain { .. }
@@ -244,6 +280,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         | ReplacementEffect::ModifyDamage { .. }
         | ReplacementEffect::UnspentManaBecomesRed
         | ReplacementEffect::ModifyCounters { .. }
+        | ReplacementEffect::ReplaceTokenCreation { .. }
         | ReplacementEffect::MultiplyTokens { .. } => FunctionZones::Default,
     }
 }
@@ -303,7 +340,6 @@ impl Game {
             && self.object_ability_functions(object, FunctionZones::Default)
     }
 
-    #[cfg(any(debug_assertions, test))]
     pub(super) fn static_ability_functions(
         &self,
         object: ObjectId,
@@ -367,7 +403,7 @@ impl Game {
         })
     }
 
-    fn try_for_each_functioning_static(
+    pub(super) fn try_for_each_functioning_static(
         &self,
         controller: Option<PlayerId>,
         mut visit: impl FnMut(StaticSource, &StaticAbility) -> ControlFlow<()>,
@@ -426,10 +462,10 @@ impl Game {
     pub(crate) fn has_functioning_static(
         &self,
         controller: Option<PlayerId>,
-        predicate: impl Fn(&StaticAbility) -> bool,
+        predicate: impl Fn(StaticSource, &StaticAbility) -> bool,
     ) -> bool {
-        self.try_for_each_functioning_static(controller, |_, ability| {
-            if predicate(ability) {
+        self.try_for_each_functioning_static(controller, |source, ability| {
+            if predicate(source, ability) {
                 ControlFlow::Break(())
             } else {
                 ControlFlow::Continue(())
@@ -451,7 +487,10 @@ impl Game {
             .flat_map(|&seat| self.iter_battlefield_permanents(seat))
             .filter_map(move |id| {
                 let permanent = self.state.permanents[id].as_ref()?;
-                if self.state[permanent.object].replacement_effects.is_empty()
+                if self
+                    .copiable_printed(permanent.object)
+                    .replacement_effects
+                    .is_empty()
                     || board.get(id)?.abilities_lost
                 {
                     return None;
@@ -462,7 +501,7 @@ impl Game {
             .chain(self.functioning_command_objects(controller))
             .flat_map(|(seat, object)| {
                 let context = self.object_function_context(object);
-                self.state[object]
+                self.copiable_printed(object)
                     .replacement_effects
                     .iter()
                     .enumerate()
@@ -493,12 +532,12 @@ mod tests {
         },
         state::{
             ability::{
-                Ability, AbilitySet, Actor, Effect, GrantKey, LinkedExile, ObjectSelector,
-                TriggerSubject,
+                Ability, AbilitySet, Actor, CastFrom, CastWindow, Effect, EffectValue, GrantKey,
+                LinkedExile, ObjectSelector, TriggerSubject,
             },
             card::{
                 ActivatedAbilityDefinition, DamageRecipient, DamageSource, DamageTransform,
-                LayerCount, LayerValue, StaticScope,
+                StaticScope,
             },
             effect::{EffectDuration, Modification},
             player::PlayerConfig,
@@ -548,8 +587,8 @@ mod tests {
             StaticScope::YouControl(CardPredicate::creature()),
             None,
             vec![Modification::ModifyPt {
-                power: LayerValue::Fixed(pt_bonus),
-                toughness: LayerValue::Fixed(pt_bonus),
+                power: EffectValue::Fixed(pt_bonus),
+                toughness: EffectValue::Fixed(pt_bonus),
             }],
         )];
         if block_life_gain {
@@ -587,7 +626,7 @@ mod tests {
 
         // Baseline: while phased in, every ability functions.
         assert_eq!(game.characteristics(peer).pt(), (3, 3));
-        assert!(game.has_functioning_static(None, |a| {
+        assert!(game.has_functioning_static(None, |_, a| {
             matches!(a, StaticAbility::PlayersCantGainLife)
         }));
         assert!(!game.change_life(PlayerId(0), 2));
@@ -610,7 +649,7 @@ mod tests {
         phase_out(&mut game, source);
         assert!(!game.permanent_abilities_function(source));
         assert_eq!(game.characteristics(peer).pt(), (2, 2));
-        assert!(!game.has_functioning_static(None, |a| {
+        assert!(!game.has_functioning_static(None, |_, a| {
             matches!(a, StaticAbility::PlayersCantGainLife)
         }));
         assert!(game.change_life(PlayerId(0), 2));
@@ -702,6 +741,29 @@ mod tests {
     }
 
     #[test]
+    fn command_zone_state_trigger_keeps_its_emblem_and_controller() {
+        let mut game = test_game();
+        let controller = PlayerId(1);
+        let emblem = game.create_emblem("emblem.chandra_torch_of_defiance", controller);
+        game.state[emblem].abilities = vec![Ability::Triggered {
+            condition: TriggerCondition::NoCounters {
+                kind: crate::state::permanent::CounterKind::Ice,
+            },
+            intervening_if: None,
+            effects: vec![Effect::draw_cards(1.into())],
+        }];
+        game.collect_waiting_triggers();
+        game.collect_waiting_triggers();
+        let [trigger] = game.state.pending_triggers.as_slice() else {
+            panic!("one waiting occurrence")
+        };
+        assert_eq!(trigger.source_ref(), Some(emblem));
+        assert_eq!(trigger.controller, controller);
+        assert_eq!(trigger.ability_index, 0);
+        assert!(trigger.source_lki.is_none() && trigger.inline_effects.is_none());
+    }
+
+    #[test]
     fn deck_construction_ability_never_functions_during_play() {
         let zones = static_ability_zones(&StaticAbility::AnyNumberInDeck);
         for zone in [
@@ -735,7 +797,7 @@ mod tests {
             .unwrap();
 
         // 1. CDA functions in every zone (Hand, Graveyard, Exile, Library, Stack).
-        let count = LayerValue::count(LayerCount::YouControl(CardPredicate::creature()));
+        let count = ObjectSelector::each_you_control(CardPredicate::creature()).count();
         let cda_static = StaticAbility::cda(vec![Modification::SetBasePt {
             power: Some(count.clone()),
             toughness: Some(count),
@@ -778,7 +840,7 @@ mod tests {
             CastChoices::default(),
         );
         assert!(game.static_ability_functions(spell_on_stack, &StaticAbility::CantBeCountered));
-        let mut batch = game.counter_spells([spell_on_stack], None, ZoneType::Graveyard);
+        let mut batch = game.counter_spells([spell_on_stack], None, |_| false);
         let _ = game.advance_event_batch(&mut batch, None);
         assert_eq!(
             game.state.zones.zone_of(spell_on_stack),
@@ -846,7 +908,7 @@ mod tests {
                 let mut frame = EffectFrame::new(
                     PlayerId(0),
                     vec![Effect::exile_linked(
-                        ObjectSelector::Target(crate::state::ability::TargetSpec::Creature),
+                        ObjectSelector::Target(crate::state::ability::TargetSpec::creature()),
                         LinkedExile::WithSource,
                     )],
                 );
@@ -901,9 +963,10 @@ mod tests {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::CastExiledWithSource {
+                effects: vec![Effect::MayCast(CastWindow {
                     predicate: CardPredicate::creature(),
-                }],
+                    ..CastWindow::new(CastFrom::ExiledWithSource)
+                })],
             })),
             EffectDuration::Indefinite,
         );
@@ -1028,7 +1091,9 @@ mod tests {
                 effects: vec![Effect::gain_life(1)],
                 ..Default::default()
             })];
-        game.state.permanents[aura].as_mut().unwrap().attached_to = Some(koh_obj);
+        game.state.permanents[aura].as_mut().unwrap().attached_to = Some(
+            crate::state::game_object::AttachmentTarget::Permanent(koh_obj),
+        );
 
         let view = game.characteristics(koh);
         assert!(view

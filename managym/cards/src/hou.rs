@@ -22,22 +22,18 @@ fn abrade() -> CardDefinition {
             name: "Abrade".into(),
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::deal_damage(
-                        3,
-                        ObjectSelector::Target(TargetSpec::Creature),
-                    )],
-                    vec![Effect::destroy(ObjectSelector::Target(
-                        TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                card_types_any: vec![CardType::Artifact],
-                                ..Default::default()
-                            },
-                        },
-                    ))],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::deal_damage(
+                    3,
+                    ObjectSelector::Target(TargetSpec::creature()),
+                )],
+                vec![Effect::destroy(ObjectSelector::Target(
+                    TargetSpec::permanent(CardPredicate {
+                        card_types_any: vec![CardType::Artifact],
+                        ..Default::default()
+                    }),
+                ))],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -62,6 +58,7 @@ fn firebrand_archer() -> CardDefinition {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 intervening_if: None,
                 effects: vec![Effect::DealDamageToPlayer {
+                    by: None,
                     player: PlayerSelector::EachOpponent,
                     amount: 1.into(),
                 }],
@@ -87,7 +84,7 @@ fn crash_through() -> CardDefinition {
                     ObjectSelector::each_you_control(CardPredicate::creature()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
                 ),
-                Effect::DrawCards { count: 1.into() },
+                Effect::draw_cards(1.into()),
             ],
             text_box: text_box.into(),
             ..Default::default()

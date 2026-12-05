@@ -10,8 +10,10 @@ use crate::{
     agent::{
         action::ActionType as Action,
         continuation::{kind, ContinuationFrame},
+        observation::ActionOption,
     },
     state::{
+        ability::EffectValue,
         card::{Keyword, ReplacementEffect},
         mana::Color,
         zone::ZoneType,
@@ -229,9 +231,20 @@ fn land(board: &Board<'_>, available: &Mana) -> Option<usize> {
             let tapped = profile.is_some_and(|p| {
                 p.printed.replacement_effects.iter().any(|r| match r {
                     ReplacementEffect::EntersTapped => true,
-                    ReplacementEffect::EntersTappedUnlessControls { predicate: rule } => {
-                        !board.permanents(true).iter().any(|p| predicate(p, rule))
-                    }
+                    ReplacementEffect::EntersTappedUnless(
+                        crate::state::card::EntryUnless::Condition(condition),
+                    ) => condition
+                        .control_count_threshold()
+                        .is_some_and(|(rule, count)| {
+                            let count = count.max(0) as usize;
+                            board
+                                .permanents(true)
+                                .iter()
+                                .filter(|p| predicate(p, rule))
+                                .take(count)
+                                .count()
+                                < count
+                        }),
                     _ => false,
                 })
             });
@@ -397,14 +410,14 @@ pub(super) fn target(board: &Board<'_>) -> Option<usize> {
 }
 
 pub(super) fn mode(board: &Board<'_>) -> Option<usize> {
-    let (ctx, effects, _) = prompt_context(board)?;
-    board
-        .preferred_offer(|offer| {
-            if offer.action_type != Action::ChooseMode {
-                return None;
-            }
-            let mode = effects.modes.get(offer.mode_index?)?;
-            let impact = board
+    let (ctx, effects, frame) = prompt_context(board)?;
+    let impact = |offer: &ActionOption| {
+        if offer.action_type != Action::ChooseMode {
+            return None;
+        }
+        let mode = effects.modes.get(offer.mode_index?)?;
+        Some(
+            board
                 .raw
                 .stack_objects
                 .first()
@@ -412,8 +425,27 @@ pub(super) fn mode(board: &Board<'_>) -> Option<usize> {
                 .map_or_else(
                     || ctx.impact(mode),
                     |s| ctx.response(mode, s).max(ctx.impact(mode) * 0.35),
-                );
-            Some(impact)
-        })
-        .map(|(index, _)| index)
+                ),
+        )
+    };
+    // When every bullet can be taken, choosing a later one first would
+    // discard all earlier benefits. Take the first useful bullet in print.
+    let rule = frame
+        .filter(|f| f.kind == kind::ANNOUNCEMENT && f.ability.is_none())
+        .and_then(|_| ctx.profile.printed.spell_modes());
+    if rule.is_some_and(
+        |rule| matches!(rule.up_to, Some(EffectValue::Fixed(n)) if n as usize == rule.modes.len()),
+    ) {
+        let first = board
+            .actions
+            .iter()
+            .enumerate()
+            .filter(|(_, offer)| impact(offer).is_some_and(|score| score > 0.0))
+            .min_by_key(|(_, offer)| offer.mode_index)
+            .map(|(index, _)| index);
+        if let Some(index) = first.or_else(|| board.first(Action::DeclineChoice)) {
+            return Some(index);
+        }
+    }
+    board.preferred_offer(impact).map(|(index, _)| index)
 }

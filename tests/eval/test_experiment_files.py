@@ -19,7 +19,14 @@ from types import ModuleType
 from etude.checkpoints import CheckpointRecord
 from etude.controller.declarations import asked, read_experiment, read_training_jobs
 from etude.errors import EtudeError
-from etude.eval.records import TOURNAMENT_FILE, Match, Tournament, TournamentRun
+from etude.eval.records import (
+    TOURNAMENT_FILE,
+    CheckpointPlayer,
+    Code,
+    Match,
+    Tournament,
+    TournamentRun,
+)
 from etude.eval.tournament import evaluating
 from etude.jobs import (
     Checkpoints,
@@ -30,7 +37,7 @@ from etude.jobs import (
     checkpoint_inputs,
 )
 from etude.page import experiment_files
-from etude.records import ArtifactRef
+from etude.records import ArtifactRef, Continuation, SourceKey
 from etude.report import Curve, Matches, Ranking, Series
 import pytest
 
@@ -38,8 +45,11 @@ from experiments import (
     batched_baseline,
     belief,
     collection_overlap,
+    credit_assignment_forks as forks,
     elemental,
+    fdn_vs_fdn_tla,
     g4_kickstart_scale,
+    gpu_packing_bench,
     h100_throughput,
     l4_ceiling,
     l4_depth_stabilizers,
@@ -48,19 +58,25 @@ from experiments import (
     opponent_memory,
     seat_comparison,
     tla_aligned_bf16,
+    tla_compile,
+    tla_fdn_epoch_bracket,
     tla_frontier,
     tla_frontier_snapshots,
     tla_learning_utilization,
+    tla_scene_parity,
     tla_trial_template,
     tla_trophies,
     tla_trophies_colab,
     tla_trophies_floor,
     tla_trophies_kickstart,
+    tla_turn_lambda,
 )
 from experiments.elemental_grid import DECKS
 from experiments.elemental_long import heuristic_games, pair_design, rated_updates
 from manabot.eval.agents import NativeHeuristic, code_seat
 from manabot.eval.card_metrics import CARD_ROLLUPS
+from manabot.eval.timing_drift import TimingDeal, play as play_timing_drift
+from manabot.policy.cast_timing import CAST_TIMING_BUCKETS
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
 
@@ -85,6 +101,47 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         ("--revision", "HEAD", "--updates", "2", "--hours", "1", "--usd-per-run", "1"),
         {"elemental": 1},
     ),
+    (fdn_vs_fdn_tla, (), {"fdn-only": 1, "fdn-tla": 1}),
+    (
+        tla_fdn_epoch_bracket,
+        (),
+        {
+            "ep1-lr1": 1,
+            "ep2-lr1": 1,
+            "ep4-lr1": 1,
+            "ep1-lr4": 1,
+            "ep2-lr3": 1,
+            "ep4-lr3": 1,
+        },
+    ),
+    (
+        forks,
+        (),
+        dict.fromkeys(
+            (
+                "fork-control-a",
+                "fork-control-b",
+                "fork-round-raw",
+                "fork-round-fixed",
+                "fork-round-000",
+                "fork-round-010",
+                "fork-strat",
+                "fork-v095",
+                "fork-segment-070",
+            ),
+            1,
+        ),
+    ),
+    (
+        gpu_packing_bench,
+        (),
+        {
+            "runpod-l4": 1,
+            "runpod-l40s": 1,
+            "runpod-a100": 1,
+            "runpod-pro6000": 1,
+        },
+    ),
     (
         seat_comparison,
         ("--revision", "HEAD"),
@@ -98,7 +155,13 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
             **{name: 2 for name in tla_aligned_bf16.SCREEN_ARMS},
         },
     ),
+    (
+        tla_compile,
+        (),
+        {"solo-timing": 1, "v3-parity-rerun": 1, "integrated-scale": 1},
+    ),
     (tla_frontier, ("--revision", "HEAD"), FRONTIER_JOBS),
+    (tla_scene_parity, (), {"scene-smoke": 1, "scene-medium": 2}),
     (
         tla_frontier_snapshots,
         (),
@@ -177,6 +240,27 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         },
     ),
     (tla_trial_template, (), {"epochs-2": 2}),
+    (
+        tla_turn_lambda,
+        (),
+        dict.fromkeys(
+            (
+                "control",
+                "decision-085",
+                "policy-030",
+                "policy-050",
+                "policy-070",
+                "policy-085",
+                "value-050",
+                "value-070",
+                "value-085",
+                "both-030-050",
+                "both-050-080",
+                "both-070-085",
+            ),
+            1,
+        ),
+    ),
     (mana_taps, (), {"mana-taps-w64-off": 3, "mana-taps-w64-usable": 3}),
 ]
 
@@ -207,24 +291,36 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "batched_baseline",
         "belief",
         "collection_overlap",
+        "credit_assignment_forks",
         "elemental",
         "etude_execution",
+        "fdn_vs_fdn_tla",
         "g4_kickstart_scale",
+        "gpu_packing_bench",
         "h100_throughput",
         "l4_ceiling",
         "l4_depth_stabilizers",
         "mana_taps",
         "opponent_memory",
+        "search_sweep",
         "seat_comparison",
         "tla_aligned_bf16",
+        "tla_compile",
+        "tla_fdn_epoch_bracket",
         "tla_frontier",
         "tla_frontier_snapshots",
         "tla_learning_utilization",
+        "tla_scene_l4_parity",
+        "tla_scene_object_stats",
+        "tla_scene_parity",
+        "tla_scene_throughput",
+        "tla_teacher_actor_rows",
         "tla_trophies",
         "tla_trophies_colab",
         "tla_trophies_floor",
         "tla_trophies_kickstart",
         "tla_trial_template",
+        "tla_turn_lambda",
     }
     assert NOT_YET_RUNNABLE <= found
 
@@ -263,10 +359,11 @@ def test_checkpoint_report_shows_behaviour_next_to_strength(
 
 
 def test_self_play_experiments_and_recipes_report_the_combat_probe() -> None:
+    non_self_play = {"search_sweep", "tla_scene_l4_parity"}
     files = [
         path
         for path in experiment_files(EXPERIMENTS)
-        if "training_jobs" in defined_functions(path)
+        if path.stem not in non_self_play and "training_jobs" in defined_functions(path)
     ]
     files.extend(
         ROOT / "manabot/recipes" / f"{name}.py"
@@ -392,6 +489,138 @@ def _finished_run(
         ),
         seed=seed,
     )
+
+
+def test_credit_forks_lower_waves_and_hold_parent_rates() -> None:
+    wave2 = forks.training_jobs(wave="wave2")
+    assert forks.training_jobs(stage="evaluate") == []
+    traces = {job.name: job.config.learning for job in wave2}
+    for name, decay in (("fork-round-000", 0.0), ("fork-round-010", 0.1)):
+        trace = traces[name]
+        assert (trace.policy_lambda_clock, trace.policy_lambda) == ("own-turn", decay)
+        assert (trace.selection_lambda_clock, trace.selection_lambda) == (
+            "decision",
+            0.5,
+        )
+    assert traces["fork-strat"].filter_stratify == "action_type"
+    assert traces["fork-v095"].value_lambda == 0.95
+
+    arm_scales = {
+        "fork-round-fixed": 0.6122,
+        "fork-round-000": 0.7478,
+        "fork-round-010": 0.7291,
+        "fork-segment-070": 0.7166,
+    }
+    for job in forks.training_jobs():
+        config = job.config
+        if job.name in arm_scales:
+            assert config.learning.advantage_scale == arm_scales[job.name]
+        assert (config.updates, config.checkpoint_every) == (100, 25)
+        assert config.learning.filter_scope == "actor_critic"
+        assert config.learning.kickstart is None
+        assert config.learning.rates(1) == pytest.approx((1e-4, 0.01023057))
+        assert config.learning.rates(200) == config.learning.rates(1)
+        assert config.use_pretrained
+        pretrained = next(item for item in job.inputs if item.name == "pretrained")
+        assert pretrained.sha256 == forks.PARENT.artifact.sha256
+        smoke = forks.Config.model_validate_json(job.plain().smoke.config)
+        assert (smoke.device, smoke.updates, smoke.use_pretrained) == ("cpu", 1, False)
+
+
+def test_credit_forks_schedule_balanced_deals_and_matched_updates(
+    tmp_path: Path,
+) -> None:
+    control = _finished_run(
+        tmp_path, (0, 25, 50, 75, 100, 125, 200), name="control", job="fork-control-a"
+    )
+    aa = _finished_run(
+        tmp_path, (0, 25, 50, 100), name="aa", job="fork-control-b", seed=67902
+    )
+    extended = _finished_run(
+        tmp_path, (100, 125, 200, 225), name="continued", job="fork-round-000"
+    )
+    # A learner checkpoint can follow the final policy at the same update.
+    learner = extended.checkpoints[-1].model_copy(
+        update={"role": "learner", "ordinal": 5}
+    )
+    extended = replace(
+        extended,
+        checkpoints=Checkpoints((*extended.checkpoints, learner)),
+        continues=Continuation(
+            parent=SourceKey(
+                namespace="etude", kind="run", source_id="fixture/original"
+            ),
+            clock="updates",
+            value=100,
+        ),
+    )
+    state = ExperimentState(
+        experiment="credit_assignment_forks", runs=(control, aa, extended)
+    )
+    jobs = forks.eval_jobs(state)
+    expected = {
+        ("control", 50),
+        ("control", 100),
+        ("control", 200),
+        ("aa", 50),
+        ("aa", 100),
+        ("continued", 200),
+        ("continued", 225),
+    }
+    for pop in ("tla", "fdn"):
+        anchors = next(job for job in jobs if job.name == f"{pop}-native-v4")
+        assert anchors.play_batch is fdn_vs_fdn_tla.play_batch
+        assert {(c.run, c.at["updates"]) for c in anchors.checkpoints} == expected
+        assert all(c.role == "policy" for c in anchors.checkpoints)
+        tournament = Tournament(
+            definition=anchors.tournament, checkpoints=anchors.recorded().checkpoints
+        )
+        schedule = tournament.schedule()
+        assert len(schedule) == len(expected) * 128
+        deals = [
+            fdn_vs_fdn_tla.Deal.model_validate(row.match.config) for row in schedule
+        ]
+        assert {deal.precision for deal in deals} == {"bf16"}
+        assert {(deal.first, deal.second) for deal in deals} == {
+            (2 * i, 2 * i + 1) for i in range(128)
+        }
+        assert all(
+            row.match.players[1].config["version"] == "native-v4" for row in schedule
+        )
+
+        matches = [job for job in jobs if job.name.startswith(f"{pop}-fork-control-a-")]
+        assert [job.name for job in matches] == [
+            f"{pop}-fork-control-a-u{u}" for u in (50, 100, 200)
+        ]
+        for job in matches:
+            assert len(job.tournament.seatings) == 128
+            (candidate,) = job.checkpoints
+            seat = job.tournament.seatings[0].players[1]
+            assert seat.kind == "model"
+            assert seat.checkpoint.at["updates"] == candidate.at["updates"]
+
+        timing = next(job for job in jobs if job.name == f"{pop}-parent-kl")
+        assert timing.play is play_timing_drift
+        assert len(timing.tournament.seatings) == 16
+        assert timing.checkpoints == anchors.checkpoints
+        for seating in timing.tournament.seatings:
+            assert seating.config is not None
+            config = TimingDeal.model_validate(seating.config)
+            assert config.corpus_sha256 == timing.inputs[0].sha256
+            assert config.precision == "bf16"
+            parent = seating.players[1]
+            assert parent.kind == "model" and parent.checkpoint.key == forks.PARENT.key
+            assert not parent.checkpoint.at
+
+    kl_curves = [
+        curve
+        for curve in forks.report().evals
+        if isinstance(curve, Curve) and curve.score and curve.score.table == "timing_kl"
+    ]
+    assert len(kl_curves) == 6
+    assert {
+        (curve.score.value, curve.score.per) for curve in kl_curves if curve.score
+    } == {(f"{bucket}_kl_sum", f"{bucket}_rows") for bucket in CAST_TIMING_BUCKETS}
 
 
 def test_trophy_calibration_job_and_held_out_deals(tmp_path: Path) -> None:
@@ -754,14 +983,244 @@ def test_frontier_eval_jobs_declare_one_typed_pass(tmp_path: Path) -> None:
     (job,) = tla_frontier.eval_jobs(state)
     assert isinstance(job, EvalJob)
     plain = job.plain()
-    assert plain.name == "tla-frontier-c5fba4-paired-v1-agents-v1"
+    assert plain.name == f"tla-frontier-c5fba4-paired-{HEURISTIC_VERSION}-agents-v1"
     assert "UV_NO_SYNC" not in {v.name for v in plain.environment}
     assert "--extra evaluation" in plain.command
     assert plain.setup is not None and "--extra evaluation" in plain.setup
     seatings = job.recorded().tournament.seatings
     assert {tag for seating in seatings for tag in seating.tags} >= {
-        "heuristic-w64",
-        "heuristic-w160l8",
+        f"heuristic-w64-{HEURISTIC_VERSION}",
+        f"heuristic-w160l8-{HEURISTIC_VERSION}",
+    }
+    heuristic = next(
+        seating.matches()[0].players[1]
+        for seating in job.tournament.seatings
+        if f"heuristic-w64-{HEURISTIC_VERSION}" in seating.tags
+    )
+    assert heuristic.config["version"] == HEURISTIC_VERSION
+    assert code_seat(heuristic) == NativeHeuristic(max_actions=64)
+
+
+def test_frontier_card_frames_require_scene_policy_input() -> None:
+    default = tla_frontier.FrontierConfig(size=tla_frontier.SMALL)
+    assert tla_frontier.settings(default).scene is None
+
+    scene = default.model_copy(update={"policy_input": "scene"})
+    without_frames = tla_frontier.settings(scene).scene
+    assert without_frames is not None and not without_frames.card_frames
+
+    with_frames = tla_frontier.settings(
+        scene.model_copy(update={"card_frames": True})
+    ).scene
+    assert with_frames is not None and with_frames.card_frames
+
+    for invalid in (
+        tla_frontier.FrontierConfig(size=tla_frontier.SMALL, card_frames=True),
+        default.model_copy(update={"card_frames": True}),
+    ):
+        with pytest.raises(ValueError, match='requires policy_input="scene"'):
+            tla_frontier.settings(invalid)
+
+
+def test_frontier_medium_input_training_and_evaluation_use_matched_seeds(
+    tmp_path: Path,
+) -> None:
+    state = ExperimentState(experiment=tla_frontier.MEDIUM_INPUT_COMPARISON)
+    path = EXPERIMENTS / "tla_frontier.py"
+    jobs = read_training_jobs(path, state=state, local=True)
+    expected = {"scene-medium", "v11-medium"}
+    assert {(job.job.name, job.seed) for job in jobs} == {
+        (name, seed) for name in expected for seed in (40901, 40902)
+    }
+    for job in tla_frontier.training_jobs(state=state):
+        assert job.config.updates == 400
+        assert job.config.streams == 16
+        assert job.max_usd == Decimal("4.50")
+        settings = tla_frontier.settings(job.config, compare_inputs=True)
+        assert settings.checkpoint_every == 50
+        assert settings.checkpoint_weights == "raw"
+
+    def run(job: str, seed: int, updates: tuple[int, ...]) -> TrainingRunSummary:
+        return _finished_run(
+            tmp_path, updates, name=f"{job}@{seed}", job=job, seed=seed
+        )
+
+    scene_one = run("scene-medium", 40901, (50, 100, 400))
+    v11_two = run("v11-medium", 40902, (50, 100, 400))
+    assert not tla_frontier.eval_jobs(replace(state, runs=(scene_one, v11_two)))
+    runs = (
+        scene_one,
+        v11_two,
+        run("v11-medium", 40901, (50, 100)),
+        run("scene-medium", 40902, (50, 400)),
+    )
+    (evaluation,) = asked(read_experiment(path).eval, replace(state, runs=runs))
+    assert isinstance(evaluation, EvalJob)
+    seatings = evaluation.tournament.seatings
+    assert all(seating.seeds == "one" for seating in seatings)
+    refs = {
+        record.ref.key: (run.seed, int(record.at["updates"]))
+        for run in runs
+        for record in run.checkpoints
+    }
+    matched = Counter()
+    for seating in seatings:
+        (match,) = seating.matches()
+        candidate, opponent = match.players
+        assert isinstance(candidate, CheckpointPlayer)
+        assert isinstance(opponent, CheckpointPlayer)
+        seed_update = refs[candidate.checkpoint.key]
+        assert seed_update == refs[opponent.checkpoint.key]
+        matched[seed_update] += 1
+    assert matched == {
+        (40901, 50): 16,
+        (40901, 100): 16,
+        (40902, 50): 16,
+        (40902, 400): 16,
+    }
+
+
+def test_frontier_medium_rerun_scores_available_checkpoints_against_fixed_anchors(
+    tmp_path: Path,
+) -> None:
+    state = ExperimentState(experiment=tla_frontier.MEDIUM_INPUT_RERUN)
+    path = EXPERIMENTS / "tla_frontier.py"
+    jobs = read_training_jobs(path, state=state, local=True)
+    assert {(job.job.name, job.seed) for job in jobs} == {
+        (family, seed)
+        for family in ("scene-medium", "v11-medium")
+        for seed in (40903, 40904)
+    }
+    for job in tla_frontier.training_jobs(state=state):
+        settings = tla_frontier.settings(job.config, compare_inputs=True)
+        assert job.config.updates == 400
+        assert settings.checkpoint_every == 50
+        assert settings.checkpoint_weights == "raw"
+        assert settings.game_errors.unreadable_threshold == (
+            0.01 if job.name == "scene-medium" else 0
+        )
+        assert job.max_usd == Decimal("4.50")
+
+    runs = (
+        _finished_run(tmp_path, updates, name=f"{job}@{seed}", job=job, seed=seed)
+        for job, seed, updates in (
+            ("scene-medium", 40903, (50, 150, 400)),
+            ("v11-medium", 40903, (50,)),
+            ("v11-medium", 40904, (50, 400)),
+        )
+    )
+    runs = tuple(runs)
+    refs = {
+        record.ref.key: (run.job, run.seed, int(record.at["updates"]))
+        for run in runs
+        for record in run.checkpoints
+    }
+    (evaluation,) = asked(read_experiment(path).eval, replace(state, runs=runs))
+    assert isinstance(evaluation, EvalJob)
+    schedules: dict[str, set[int]] = {}
+    keys = set()
+    for seating in evaluation.tournament.seatings:
+        assert seating.seeds == "one"
+        (match,) = seating.matches()
+        assert match.key not in keys
+        keys.add(match.key)
+        name, _, _ = seating.name.rpartition(" group ")
+        schedules.setdefault(name, set()).add(
+            tla_frontier.Pair.model_validate(match.config).deal
+        )
+        candidate, opponent = match.players
+        if "vs-native-v4" in seating.tags:
+            assert isinstance(opponent, Code)
+            assert code_seat(opponent) == NativeHeuristic(max_actions=64)
+            assert opponent.config["version"] == "native-v4"
+        if "vs-retained-v11-u50" in seating.tags:
+            assert opponent == tla_frontier.V11_U50_ANCHOR
+        if "vs-own-u50" in seating.tags:
+            assert isinstance(candidate, CheckpointPlayer)
+            assert isinstance(opponent, CheckpointPlayer)
+            family, seed, update = refs[candidate.checkpoint.key]
+            assert update == 400
+            assert refs[opponent.checkpoint.key] == (family, seed, 50)
+
+    deals = {pair.deal for pair in tla_frontier.PROTOCOL.pairs[:8]}
+    assert schedules == {
+        "Scene vs v11 at update 50 seed 40903": {
+            pair.deal for pair in tla_frontier.PROTOCOL.pairs
+        },
+        "scene u400 seed 40903 vs own u50": deals,
+        "v11 u400 seed 40904 vs own u50": deals,
+        **{
+            f"{family} u{update} seed {seed} vs {anchor}": deals
+            for family, seed, updates in (
+                ("scene", 40903, (50, 150, 400)),
+                ("v11", 40903, (50,)),
+                ("v11", 40904, (50, 400)),
+            )
+            for update in updates
+            for anchor in ("native-v4", "v11 u50@40902")
+        },
+    }
+
+
+def test_scene_parity_scores_each_endpoint_on_crossed_frontier_deals(
+    tmp_path: Path,
+) -> None:
+    experiment = tla_scene_parity.EXPERIMENT
+    experiment_file = EXPERIMENTS / f"{experiment}.py"
+    smoke, medium = tla_scene_parity.training_jobs()
+    assert smoke.config.updates == 10
+    assert smoke.seeds == (tla_scene_parity.SMOKE_SEED,)
+    settings = tla_frontier.settings(medium.config, compare_inputs=True)
+    assert settings.scene is not None
+    assert (settings.scene.width, settings.scene.heads, settings.scene.depth) == (
+        64,
+        4,
+        2,
+    )
+    assert settings.precision == "bf16" and settings.scene.encoder == "gru"
+    assert settings.checkpoint_every == 50 and settings.checkpoint_weights == "raw"
+    assert settings.collection_rows == settings.learner_rows == 16
+    assert smoke.max_usd + len(medium.seeds) * medium.max_usd == Decimal(11)
+
+    runs = tuple(
+        _finished_run(
+            tmp_path,
+            (50, 400),
+            name=f"scene-medium@{seed}",
+            job="scene-medium",
+            seed=seed,
+        )
+        for seed in medium.seeds
+    )
+    state = ExperimentState(experiment=experiment, runs=runs)
+    (evaluation,) = asked(read_experiment(experiment_file).eval, state)
+    by_seed = {run.checkpoints.last.ref.key: run for run in runs}
+    counts: Counter[tuple[int, str]] = Counter()
+    for seating in evaluation.tournament.seatings:
+        assert seating.seeds == "one"
+        candidate, opponent = seating.players
+        assert isinstance(candidate, CheckpointPlayer)
+        run = by_seed[candidate.checkpoint.key]
+        tag = seating.tags[0]
+        counts[run.seed, tag] += 1
+        if tag == "vs-v11-u400":
+            assert opponent == tla_scene_parity.CONTROLS[
+                medium.seeds.index(run.seed)
+            ].player(400)
+        if tag == "vs-own-u50":
+            assert isinstance(opponent, CheckpointPlayer)
+            assert opponent.checkpoint == run.checkpoints.at("updates", 50).last.ref
+        if tag == "vs-retained-v11-u50":
+            assert opponent == tla_frontier.V11_U50_ANCHOR
+    assert counts == {
+        (seed, tag): count
+        for seed in medium.seeds
+        for tag, count in (
+            ("vs-v11-u400", 16),
+            ("vs-native-v4", 8),
+            ("vs-retained-v11-u50", 8),
+            ("vs-own-u50", 8),
+        )
     }
 
 

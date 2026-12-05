@@ -1,4 +1,4 @@
-use super::ability::Effect;
+use super::ability::{Condition, Effect};
 use super::card::{AbilityGrant, CardDefId};
 use super::game_object::{AbilitySource, Exact, ObjectId, ObjectLki, PlayerId, PublicId, Target};
 use crate::binding::ObjectBinding;
@@ -7,10 +7,9 @@ use crate::payment::PaymentReceipt;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct SpellOnStack {
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub exile_instead_of_graveyard: bool,
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub leave_stack: crate::permission::LeaveStack,
     pub cast_from: super::zone::ZoneType,
-    pub flashback: bool,
     /// Cast from a prepared copy (a "prepared spell"). Copies of it are not.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub from_prepared: bool,
@@ -40,11 +39,27 @@ pub struct SpellOnStack {
     /// on the stack includes it (CR 202.3e).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x: u8,
-    pub mode: Option<usize>,
+    #[serde(flatten, serialize_with = "serialize_spell_modes")]
+    pub chosen_modes: Vec<usize>,
     /// The mana actually spent to cast it (CR 601.2h), for "mana spent to
     /// cast" and converge; empty for a spell cast without paying mana.
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub spent: PaymentReceipt,
+}
+
+/// Preserve the v16 scalar field for positions expressible by a single mode.
+pub fn serialize_spell_modes<S: serde::Serializer>(
+    chosen: &[usize],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use serde::ser::SerializeMap;
+    let mut map = serializer.serialize_map(Some(1))?;
+    if chosen.len() > 1 {
+        map.serialize_entry("chosen_modes", chosen)?;
+    } else {
+        map.serialize_entry("mode", &chosen.first())?;
+    }
+    map.end()
 }
 
 /// The choices and face to copy if the triggering spell has left the stack.
@@ -60,6 +75,7 @@ pub struct CopiableSpell {
 /// spells are spells too (CR 707.10); one cast without paying mana spent none.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct SpellLki {
+    /// Retained while a waiting or stacked trigger names this spell.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub copiable: Option<std::sync::Arc<CopiableSpell>>,
     #[serde(serialize_with = "super::game_object::exact")]
@@ -70,9 +86,11 @@ pub struct SpellLki {
     pub profile: SpellProfile,
     /// Including its announced X (CR 202.3e).
     pub mana_value: u8,
-    /// Total mana actually spent to cast it (CR 601.2h).
-    #[serde(skip_serializing_if = "crate::is_zero")]
-    pub spent: u16,
+    /// The mana actually spent to cast it (CR 601.2h) and the objects
+    /// that produced it, for "mana spent to cast" and "mana from a
+    /// Treasure was spent" after the spell has left the stack.
+    #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
+    pub spent: PaymentReceipt,
     #[serde(skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub colors: crate::mana::Colors,
 }
@@ -81,6 +99,9 @@ pub struct SpellLki {
 pub struct ActivatedAbilityOnStack {
     /// Chosen effects, captured before costs; resolution never re-reads a source.
     pub effects: Vec<Effect>,
+    /// The exact activated ability when its effect makes it a copiable value.
+    #[serde(rename = "copy_ability", skip_serializing_if = "Option::is_none")]
+    pub copiable_ability: Option<std::sync::Arc<crate::effect::CopyException>>,
     /// No catalog identity describes this dynamically granted program.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub program: bool,
@@ -161,12 +182,16 @@ pub struct TriggeredAbilityOnStack {
     pub controller: PlayerId,
     #[serde(flatten)]
     pub source_identity: AbilitySource,
-    pub source_lki: Option<ObjectLki>,
+    pub source_lki: Option<std::sync::Arc<ObjectLki>>,
     #[serde(rename = "source_card_registry_key")]
     pub source_definition_id: CardDefId,
     pub ability_index: usize,
     pub targets: Vec<Target>,
     pub target_req_indices: Vec<usize>,
+    /// Divided amounts announced as the ability was put on the stack
+    /// (CR 603.3d); empty while undivided.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub target_divisions: Vec<i32>,
     /// Object from the triggering event that the ability's effects
     /// reference (e.g. the spell that targeted a warded permanent).
     pub context: Option<Target>,
@@ -182,13 +207,16 @@ pub struct TriggeredAbilityOnStack {
     /// for its own "mana spent to cast" (`PendingTrigger::spent`).
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub spent: PaymentReceipt,
-    /// The modes chosen for a printed modal trigger (CR 700.2b); empty for
+    /// The modes chosen for a modal trigger (CR 700.2b); empty for
     /// any other trigger, or when "up to" chose none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub chosen_modes: Vec<usize>,
     /// Non-printed triggers (delayed, reflexive, granted, firebending)
     /// resolve these effects instead of `Object::abilities[ability_index]`.
     pub inline_effects: Option<Vec<Effect>>,
+    /// CR 603.4 condition captured alongside an inline program.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub intervening_if: Option<Box<Condition>>,
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited this
     /// triggered ability, or `None` for printed / Layer-1 copied abilities.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -203,6 +231,16 @@ pub enum StackObject {
 }
 
 impl StackObject {
+    /// Whether this is an activated or triggered ability; `None` for a spell.
+    pub fn ability_kind(&self) -> Option<super::ability::StackAbilityKind> {
+        use super::ability::StackAbilityKind;
+        match self {
+            StackObject::Spell(_) => None,
+            StackObject::ActivatedAbility(_) => Some(StackAbilityKind::Activated),
+            StackObject::TriggeredAbility(_) => Some(StackAbilityKind::Triggered),
+        }
+    }
+
     pub fn id(&self) -> PublicId {
         match self {
             StackObject::Spell(spell) => spell.id,
@@ -299,11 +337,16 @@ impl StackObject {
         }
     }
 
+    /// Single-clause activations omit the per-slot indices.
+    pub fn target_clause(&self, slot: usize) -> usize {
+        self.target_req_indices().get(slot).copied().unwrap_or(0)
+    }
+
     pub fn target_divisions(&self) -> &[i32] {
         match self {
             Self::Spell(spell) => &spell.target_divisions,
             Self::ActivatedAbility(ability) => &ability.target_divisions,
-            Self::TriggeredAbility(_) => &[],
+            Self::TriggeredAbility(ability) => &ability.target_divisions,
         }
     }
 

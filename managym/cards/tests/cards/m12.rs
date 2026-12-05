@@ -1,5 +1,19 @@
 //! Tests for cards filed in `src/m12.rs`, in card order.
 
+#[test]
+fn rusted_sentinel_enters_tapped_without_a_copy_replacement() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{permanent_of, tapped},
+        play::play_and_settle,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Rusted Sentinel"]);
+    s.set_player_mana_pool(0, "4");
+    let sentinel = play_and_settle(&mut s, "Rusted Sentinel");
+    assert!(tapped(&s, permanent_of(&s, sentinel).unwrap()));
+}
+
 use crate::support::{
     game::{five_color_setup, plant_in_graveyard, until_end_of_turn},
     inspect::zone_of,
@@ -122,7 +136,7 @@ fn entry_choice_adaptive_automaton() {
 }
 
 #[test]
-fn entry_choice_clone_makes_its_own_type_choice() {
+fn cr_707_6_clone_makes_its_own_creature_type_choice() {
     use crate::support::{
         inspect::{permanent_named, permanent_of},
         play::{choose_entry_value, resolve_top, spend_colorless},
@@ -143,4 +157,198 @@ fn entry_choice_clone_makes_its_own_type_choice() {
     assert!(s.game().characteristics(original).has_subtype("Elf"));
     assert!(s.game().characteristics(copy).has_subtype("Atog"));
     assert!(!s.game().characteristics(copy).has_subtype("Elf"));
+}
+
+#[test]
+fn cr_111_3_jade_mage_saproling_has_only_created_characteristics() {
+    use crate::support::inspect::card_of;
+    use managym::state::{
+        card::{CardType, CardTypes, Keywords},
+        game_object::{ObjectKind, PermanentId},
+        mana::{Color, Colors},
+    };
+
+    let mut s = five_color_setup(&["Jade Mage"]);
+    let mage = s.force_permanent_on_battlefield(0, "Jade Mage");
+    activate(&mut s, mage, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+
+    let created: Vec<_> = s
+        .game()
+        .state
+        .permanents
+        .iter()
+        .enumerate()
+        .filter_map(|(index, permanent)| {
+            let id = PermanentId(index);
+            (id != mage && permanent.is_some()).then_some(id)
+        })
+        .collect();
+    let [saproling] = created.as_slice() else {
+        panic!("expected one token, got {created:?}");
+    };
+    let saproling = *saproling;
+    let token = &s.game().state[card_of(&s, saproling)];
+    assert_eq!(token.kind(), ObjectKind::Token);
+    assert_eq!(token.types, CardTypes::new([CardType::Creature]));
+    assert_eq!(token.subtypes, ["Saproling"]);
+    assert_eq!(token.colors(), Colors::from_iter([Color::Green]));
+    assert_eq!(s.game().characteristics(saproling).pt(), (1, 1));
+    assert!(token.mana_cost.is_none());
+    assert!(token.supertypes.is_empty());
+    assert!(token.text_box.is_empty());
+    assert_eq!(token.keywords, Keywords::default());
+    assert!(token.abilities.is_empty());
+    assert!(token.statics.is_empty());
+    assert!(token.activated_abilities.is_empty());
+    assert!(token.mana_abilities.is_empty());
+    assert!(token.triggered_mana_abilities.is_empty());
+    assert!(token.replacement_effects.is_empty());
+}
+
+#[test]
+fn cr_608_2b_sorin_s_thirst_with_illegal_target_does_not_gain_life() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::card_of,
+        play::{cast_card, resolve_top},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Sorin's Thirst", "Gray Ogre", "Unsummon"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let unsummon = move_from_library(&mut s, 1, "Unsummon", ZoneType::Hand);
+    let thirst = cast(&mut s, "Sorin's Thirst");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+
+    let mut legal_target = s.clone();
+    settle(&mut legal_target);
+    legal_target.assert_life(0, 22);
+    assert_eq!(zone_of(&legal_target, ogre_card), Some(ZoneType::Graveyard));
+
+    s.pass_priority();
+    cast_card(&mut s, unsummon);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, thirst), Some(ZoneType::Stack));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, thirst), Some(ZoneType::Graveyard));
+    s.assert_life(0, 20);
+}
+
+#[test]
+fn cr_611_2b_master_thief_requires_control_of_its_source() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, permanent, permanent_of},
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{
+        effect::{EffectDuration, Modification},
+        game_object::PlayerId,
+    };
+
+    let mut s = five_color_setup(&["Master Thief", "Sol Ring"]);
+    let artifact = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let thief_card = enter_until_target(&mut s, "Master Thief");
+    let thief = permanent_of(&s, thief_card).unwrap();
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(artifact)));
+    let steal_thief = |s: &mut crate::support::game::Scenario| {
+        let affected = s.game().affected_permanent(thief).unwrap();
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(1),
+            [affected],
+            Modification::Control,
+            EffectDuration::Indefinite,
+        );
+        assert_eq!(permanent(s, thief).controller, PlayerId(1));
+    };
+    let mut interrupted = s.clone();
+    steal_thief(&mut interrupted);
+    settle(&mut interrupted);
+    assert_eq!(permanent(&interrupted, artifact).controller, PlayerId(1));
+    assert_eq!(interrupted.game().effects_on(artifact).count(), 0);
+
+    settle(&mut s);
+    assert_eq!(permanent(&s, artifact).controller, PlayerId(0));
+    assert_eq!(
+        s.game().effects_on(artifact).next().unwrap().source_object,
+        Some(card_of(&s, thief))
+    );
+    steal_thief(&mut s);
+    assert_eq!(permanent(&s, artifact).controller, PlayerId(1));
+}
+
+#[test]
+fn angelic_destiny_returns_to_its_owners_hand_when_the_enchanted_creature_dies() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{permanent_of, zone_of},
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Angelic Destiny", "Runeclaw Bear", "Day of Judgment"]);
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let destiny = cast(&mut s, "Angelic Destiny");
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(bear)));
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(permanent_of(&s, destiny).is_some());
+    assert_eq!(s.game().characteristics(bear).pt(), (6, 6));
+
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[bear].is_none());
+    assert_eq!(zone_of(&s, destiny), Some(ZoneType::Hand));
+}
+
+/// CR 301.5c: equipment controlled by another player stays attached, so the
+/// creature keeps its bonus after Master Thief's control effect ends.
+#[test]
+fn master_thief_control_ends_when_it_leaves_and_an_attached_artifact_stays() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{keywords, permanent},
+        play::{activate, bolt, enter_until_target, settle},
+    };
+    use managym::state::{
+        card::Keyword,
+        game_object::{PlayerId, Target},
+    };
+
+    for equipped in [false, true] {
+        let mut s = five_color_setup(&[
+            "Master Thief",
+            "Basilisk Collar",
+            "Runeclaw Bear",
+            "Lightning Bolt",
+        ]);
+        let collar = s.force_permanent_on_battlefield(1, "Basilisk Collar");
+        let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        let thief_card = enter_until_target(&mut s, "Master Thief");
+        assert!(s.choose_target(Target::Permanent(collar)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, collar).controller, PlayerId(0));
+        if equipped {
+            activate(&mut s, collar, 0);
+            assert!(s.choose_target(Target::Permanent(bear)));
+            settle(&mut s);
+            assert!(keywords(&s, bear).has(Keyword::Deathtouch));
+        }
+        let thief = crate::support::inspect::permanent_of(&s, thief_card).unwrap();
+        bolt(&mut s, thief);
+        settle(&mut s);
+        assert!(s.game().state.permanents[thief].is_none());
+        assert_eq!(permanent(&s, collar).controller, PlayerId(1));
+        assert_eq!(keywords(&s, bear).has(Keyword::Deathtouch), equipped);
+        assert_eq!(keywords(&s, bear).has(Keyword::Lifelink), equipped);
+    }
 }

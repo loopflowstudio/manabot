@@ -11,7 +11,7 @@
 import type { ExperienceFrame, Observation, PermanentState } from '$lib/types';
 import type { PaymentPreview } from '$lib/payment-preview';
 import { payLabel, paymentPlan } from './payment';
-import { stackName, type BoardView, type PlacedOffer } from './view';
+import { stackSubject, type BoardView, type PlacedOffer } from './view';
 
 function anyCards(view: BoardView): boolean {
   const permanents = [view.you, view.opponent].flatMap(side => [...side.creatures, ...side.support])
@@ -31,15 +31,24 @@ function askedCreature(frame: ExperienceFrame, view: BoardView): string | null {
   return asked.length === 1 ? asked[0].name ?? null : null;
 }
 
+/** What waits on top of the stack, named for the viewing seat. */
+function topOfStack(frame: ExperienceFrame, view: BoardView): string | null {
+  return view.stack[0] ? stackSubject(view.stack[0], frame.projection.agent.player_index) : null;
+}
+
+function capitalized(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** What the decision asks, in one stable line: hovering a choice never rewrites it. */
 export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true): string {
   const context = frame.projection.decision_context;
   const creature = askedCreature(frame, view);
   const source = context?.source?.label ?? null;
-  const top = view.stack[0] ? stackName(view.stack[0].entry) : null;
+  const top = topOfStack(frame, view);
   switch (frame.action_space) {
     case 'PRIORITY':
-      if (top) return `${top} is on the stack. Respond, or ${keys ? 'Space to ' : ''}let it resolve`;
+      if (top) return `${capitalized(top)} is on the stack. Respond, or ${keys ? 'Space to ' : ''}pass priority`;
       if (!anyCards(view)) return keys ? 'Nothing to play. Space passes' : 'Nothing to play';
       return `${yourMain(frame) ? 'Play a land or cast a spell' : 'Cast or activate now'}, or ${keys ? 'Space to ' : ''}pass`;
     case 'PAY_OR_NOT':
@@ -47,6 +56,13 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
         ? `Pay ${context.mana_cost}${source ? ` for ${source}` : ''}`
         : `Pay the cost${source ? ` of ${source}` : ''}, or decline`;
     case 'CHOOSE_TARGET':
+      if (context?.retarget) {
+        const { subject, chosen } = context.retarget;
+        const label = subject.kind === 'stack'
+          ? `${subject.label} · #${subject.id}`
+          : `a copy of ${subject.label}${subject.original == null ? '' : ` · #${subject.original}`}`;
+        return `Choose target ${chosen.length + 1} for ${label}`;
+      }
       return `Choose a target${source ? ` for ${source}` : ''}`;
     case 'DECLARE_ATTACKER':
       return creature ? `Attack with ${creature}?` : 'Choose attackers';
@@ -61,7 +77,10 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
     case 'SCRY':
       return 'Scry: keep each card on top, or put it on the bottom';
     case 'LOOK_AND_SELECT':
-      return `Choose from the revealed cards${source ? ` (${source})` : ''}`;
+      // One family serves private looks, costs and public choices: say which.
+      if (context?.stage === 'private_inspection') return `Choose from the cards you looked at${source ? ` (${source})` : ''}`;
+      if (context?.stage === 'additional_cost') return `Choose what to pay${source ? ` for ${source}` : ''}`;
+      return `Choose from the offered cards${source ? ` (${source})` : ''}`;
     case 'MODAL':
       // Mid-payment, a modal choice is what a tap pays, not a mode of the spell.
       if (context?.stage === 'payment') return `Choose what the tap pays${source ? ` for ${source}` : ''}`;
@@ -90,14 +109,6 @@ export function promptHint(frame: ExperienceFrame, view: BoardView): string | nu
   return 'Space pays automatically, or click lands to tap them yourself';
 }
 
-/**
- * What is committed to the cost being paid, in the engine's words and order:
- * a chosen sacrifice has not left yet.
- */
-export function committed(frame: ExperienceFrame): string[] {
-  return (frame.projection.decision_context?.paid ?? []).map(entry => entry.phrase);
-}
-
 /** Where passing priority on an empty stack leads: the next step, in words. */
 const NEXT_STEP: Record<string, string> = {
   BEGINNING_UNTAP: 'To draw', BEGINNING_UPKEEP: 'To draw', BEGINNING_DRAW: 'To main',
@@ -111,7 +122,7 @@ const NEXT_STEP: Record<string, string> = {
 export const PRIMARY_CHARS = 24;
 
 export interface PrimaryLabel {
-  /** What pressing it does next, shortly: "Resolve Lightning Bolt", "To combat", "Pay {1}{U}". */
+  /** What pressing it does next, shortly: "Pass priority", "To combat", "Pay {1}{U}". */
   text: string;
   /** The offer it commits and what follows, for the accessible name. */
   description: string;
@@ -184,9 +195,9 @@ export function offerChoiceLabel(
 
 /**
  * The primary button's words: what pressing it does next rather than the
- * offer's verb. Passing with a spell on the stack lets it resolve (if the
- * other player passes too); on an empty stack it moves to the next step. The
- * offer committed is unchanged and named in the description.
+ * offer's verb. With something on the stack it passes priority; on an empty
+ * stack it moves to the next step. The offer committed is unchanged and named
+ * in the description.
  */
 export function primaryLabel(frame: ExperienceFrame, view: BoardView, preview: PaymentPreview | null = null): PrimaryLabel | null {
   const primary = view.primary;
@@ -200,10 +211,10 @@ export function primaryLabel(frame: ExperienceFrame, view: BoardView, preview: P
     if (full) return { text: full.split(' · ')[0], description: `${offer}: ${full.slice('Auto pay '.length)}` };
     return { text: offerText(primary.offer), description: offerText(primary.offer) };
   }
-  const top = view.stack[0] ? stackName(view.stack[0].entry) : null;
-  // A card name is never cut: when it does not fit beside the verb, the
-  // button says the verb and the prompt line above names what resolves.
-  if (top) return { text: `Resolve ${top}`.length <= PRIMARY_CHARS ? `Resolve ${top}` : 'Resolve', description: `${offer}: let ${top} resolve` };
+  // Passing lets the top resolve only if every other player passes too, so
+  // the button says what it does; the prompt line above names the top.
+  const top = topOfStack(frame, view);
+  if (top) return { text: 'Pass priority', description: `${offer} with ${top} on the stack` };
   const { turn, agent, opponent } = frame.projection;
   let next = NEXT_STEP[turn.step];
   if (turn.step === 'COMBAT_DECLARE_ATTACKERS' || turn.step === 'DECLARE_ATTACKERS_STEP') {

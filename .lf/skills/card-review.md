@@ -3,32 +3,47 @@ extends: concept-review
 ---
 ## Card coverage
 
-Record every finding with narrowest reproductions and file/symbol targets on
-`scratch/concept-review.html` so `realign` can plan one batched fix pass.
+Record each finding, its narrow reproduction and the affected file or symbol
+on the review page for `realign`. When the inherited concept pass skips,
+run the cross-consumer checks below and rewrite the page only if one fails.
 
 1. **Outward contracts and rules.** Check new or changed rules types, wire/JSON
-   fields, v11 observation columns, learning tokens, Commands, offer shapes and
-   Academy prompts against the Comprehensive Rules. Flag broken replay/forks,
-   missing stale rejection, viewer-privacy leaks, silent choice truncation or
-   frozen input-version drift. When payment changed, verify competing legal
-   spends (auto spends the most restricted applicable pooled mana first, manual
-   keeps meaningful choices, receipt separates committed contributions from
-   floating mana).
-2. **Inward composability.** Trace at least two cards through each new or
-   changed mechanism. Flag card-specific engine dispatch, duplicated rules
-   state, adapters, fused multi-axis variants and surviving obsolete
-   predecessors. Every new variant should let the next 20 cards of its kind be
-   card-file edits, not new engine code.
-3. **Prior art in other MTG engines.** When adding or reshaping a shared
-   mechanism, check how Phase, XMage or Forge solve the same rules problem and
-   surface adoptable techniques that fit `managym`'s single-authority,
-   RL/search, sequential-offer and append-only v11 constraints (skip parser, IR
-   or storage rewrites).
+   fields, v11 observation columns, learning tokens, Commands, offers and
+   Academy prompts against the Comprehensive Rules. Verify new marks and
+   restriction badges on the affected card in a rendered Academy board.
+   When combat rules expose a gap in grouped declarations, trace both attack
+   requirements and restrictions through the grouped decision API and Academy draft.
+   Flag broken replay/forks, missing stale rejection, viewer-privacy leaks,
+   silent choice truncation or frozen input-version drift. For competing legal
+   spends, check automatic spending order (most restricted applicable mana first),
+   manual choices and the receipt's split between committed and floating mana.
+   When a card introduces X to a cost the heuristic scores, vary the announced X
+   and check that the heuristic reads the same amount the engine charges.
+2. **Inward composability.** Trace an authored card through each changed
+   mechanism and a second caller where one exists. Identify who owns its caches
+   and where work grows with board size. Check the plan's stress shapes for `card-perf`.
+   Flag card-specific engine dispatch, duplicated rules state, adapters,
+   fused multi-axis variants and obsolete predecessors. For each new option,
+   identify a card or required rules interaction that needs it. If none does,
+   recommend cutting the option and the code that handles it.
+3. **Check the fit of borrowed mechanisms.** Apply the engine constraints in
+   [card-batch](card-batch.md) to the implementation. Look for missed interactions,
+   scaling costs and rules spread across owners. For a missed interaction, give
+   `realign` the source scenario and expected outcome for a directed Rust test.
 4. **Simplification and deletion.** Check the branch diff for duplicated
    helpers, dead code, unnecessary indirection, leftover scaffolding and stale
    tests, listing the deepest obsolete owner first.
-5. **Workspace cross-consumer checks.** Compile and run affected debug Rust
-   tests (`conformance_tests`, `rules_tests`, `scenario_tests` and touched card
-   suites), plus `tests/model/test_pinned_pilot.py`, LLM-text observation
-   coverage, Academy fixture/schema parity and `tests/public_api.json` when
-   those surfaces changed. Skip full games and training checks.
+   Apply the inherited disposition rule to cost flag bags, parallel value
+   or layer algebras, duplicate cast-free verbs and hand-paired keyword lists.
+5. **Workspace cross-consumer checks.** Read the recorded
+   [card-batch handoff checks](../../docs/development.md#card-batch-handoff-checks)
+   and run only the missing or stale checks from that list. Run the affected
+   [card test roots](../../managym/cards/tests/cards/README.md) together with
+   `CARGO_BUILD_JOBS=2`. For engine or state changes, run the relevant rules,
+   conformance or scenario filters. If frozen conformance fails, replay the
+   recorded choices and compare outcomes before refreshing evidence. Identify
+   the first changed behavior or explain which recorded identities moved.
+
+   Also check `tests/model/test_pinned_pilot.py`, Academy fixture/schema parity and
+   `uv run python scripts/public_api.py check` when those surfaces changed.
+   Skip full games and training checks.

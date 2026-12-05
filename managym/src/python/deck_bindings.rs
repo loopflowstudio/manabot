@@ -7,7 +7,6 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use managym_cards::{cards_in_booster, cards_printed_in};
 use pyo3::{
     buffer::{Element, PyBuffer},
     exceptions::{PyTypeError, PyValueError},
@@ -16,9 +15,9 @@ use pyo3::{
 };
 use serde::{de::DeserializeOwned, Serialize};
 
-use super::bindings::PyPlayerConfig;
 use crate::{
     cards::{
+        content_pack::default_content_pack,
         deck_admission::{check_decks as native_check_decks, DeckIssue, DEVELOPMENT_RULESET},
         decklist::{
             admit_decklists as native_admit_decklists, parse_decklist, read_decklist, DeckEntry,
@@ -35,7 +34,7 @@ use crate::{
         Available,
     },
     known_decklist::{HiddenSlotClass, KnownDecklist},
-    state::deck::Deck,
+    state::{deck::Deck, player::PlayerConfig},
     world::format_card_names,
 };
 
@@ -66,7 +65,7 @@ fn unlimited_names(value: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
     string_sequence(value, "unlimited", "card names")
 }
 
-pub(super) fn set_codes(value: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+pub fn set_codes(value: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
     string_sequence(value, "sets", "set codes")
 }
 
@@ -624,13 +623,19 @@ impl Limited {
     /// Set-level Limited over the supported cards in these booster pools.
     #[staticmethod]
     fn of_boosters(sets: &Bound<'_, PyAny>) -> PyResult<Self> {
-        let cards = format_card_names(&set_codes(sets)?, true, cards_in_booster, |set| {
-            if cards_printed_in(set).is_some() {
-                format!("no booster index for {set:?}. Use Limited(cards) with a card list")
-            } else {
-                format!("unknown booster set {set:?}")
-            }
-        })
+        let pack = default_content_pack();
+        let cards = format_card_names(
+            &set_codes(sets)?,
+            true,
+            |set| pack.cards_in_booster(set),
+            |set| {
+                if pack.cards_printed_in(set).is_some() {
+                    format!("no booster index for {set:?}. Use Limited(cards) with a card list")
+                } else {
+                    format!("unknown booster set {set:?}")
+                }
+            },
+        )
         .map_err(value_error)?;
         Self::new(&cards).map_err(value_error)
     }
@@ -777,9 +782,13 @@ impl Constructed {
         #[pyo3(from_py_with = "unlimited_names")] unlimited: Vec<String>,
         include_basics: bool,
     ) -> PyResult<Self> {
-        let cards = format_card_names(&set_codes(sets)?, include_basics, cards_printed_in, |set| {
-            format!("unknown set {set:?}")
-        })
+        let pack = default_content_pack();
+        let cards = format_card_names(
+            &set_codes(sets)?,
+            include_basics,
+            |set| pack.cards_printed_in(set),
+            |set| format!("unknown set {set:?}"),
+        )
         .map_err(value_error)?;
         Self::py_new(
             cards,
@@ -921,4 +930,89 @@ pub fn register(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(check_decks, m)?)?;
     m.add_function(wrap_pyfunction!(admit_decklists, m)?)?;
     Ok(())
+}
+
+/// A seat's setup: player name and [`Deck`], and whether the deck is submitted
+/// to the world (`world == WORLD_SETUP`), so game creation admits it.
+/// `decklist`/`sideboard` read the deck's sections under their receipt names.
+#[pyclass(name = "PlayerConfig")]
+#[derive(Clone)]
+pub struct PyPlayerConfig {
+    #[pyo3(get, set)]
+    pub name: String,
+    #[pyo3(get)]
+    pub deck: Deck,
+    pub submitted: bool,
+}
+
+/// `PlayerConfig.world` names only the world; authored content packs are retired.
+fn submission(world: Option<&str>) -> PyResult<bool> {
+    match world {
+        None => Ok(false),
+        Some(crate::world::WORLD_POOL) => Ok(true),
+        Some(other) => Err(PyValueError::new_err(format!(
+            "PlayerConfig.world must be None or {:?}; content pack {other:?} is retired \
+             (every match runs on the world's one catalog)",
+            crate::world::WORLD_POOL
+        ))),
+    }
+}
+
+#[pymethods]
+impl PyPlayerConfig {
+    #[new]
+    #[pyo3(signature = (name, decklist, sideboard=None, world=None))]
+    fn new(
+        name: String,
+        decklist: BTreeMap<String, usize>,
+        sideboard: Option<BTreeMap<String, usize>>,
+        world: Option<&str>,
+    ) -> PyResult<Self> {
+        Ok(Self {
+            name,
+            deck: Deck::new(decklist, sideboard.unwrap_or_default()),
+            submitted: submission(world)?,
+        })
+    }
+
+    #[getter]
+    fn world(&self) -> Option<&'static str> {
+        self.submitted.then_some(crate::world::WORLD_POOL)
+    }
+
+    #[setter]
+    fn set_world(&mut self, world: Option<&str>) -> PyResult<()> {
+        self.submitted = submission(world)?;
+        Ok(())
+    }
+
+    #[getter]
+    fn decklist(&self) -> BTreeMap<String, usize> {
+        self.deck.main.clone()
+    }
+
+    #[getter]
+    fn sideboard(&self) -> BTreeMap<String, usize> {
+        self.deck.sideboard.clone()
+    }
+}
+
+impl From<PyPlayerConfig> for PlayerConfig {
+    fn from(value: PyPlayerConfig) -> Self {
+        PlayerConfig {
+            name: value.name,
+            deck: value.deck,
+            submitted: value.submitted,
+        }
+    }
+}
+
+impl From<PlayerConfig> for PyPlayerConfig {
+    fn from(value: PlayerConfig) -> Self {
+        PyPlayerConfig {
+            name: value.name,
+            deck: value.deck,
+            submitted: value.submitted,
+        }
+    }
 }

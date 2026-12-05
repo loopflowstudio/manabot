@@ -34,6 +34,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         },
         reassembling_skeleton(),
         hoarding_dragon(),
+        redirect(),
     ]
 }
 
@@ -52,7 +53,7 @@ fn reassembling_skeleton() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Graveyard,
                 mana_cost: ManaCost::parse("{1}{B}"),
-                effects: vec![Effect::return_to_battlefield(ObjectSelector::This, true)],
+                effects: vec![Effect::put_onto_battlefield(ObjectSelector::This, true)],
                 ..Default::default()
             }],
             text_box: rules_text.into(),
@@ -76,36 +77,51 @@ fn hoarding_dragon() -> CardDefinition {
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![
-                Ability::enters(vec![Effect::Modal {
-                    modes: vec![
-                        vec![Effect::search_library(
-                            CardPredicate {
-                                card_type: Some(CardType::Artifact),
-                                ..Default::default()
-                            },
-                            1.into(),
-                            vec![Effect::exile_linked(
-                                ObjectSelector::Selected,
-                                LinkedExile::WithSource,
-                            )],
+                Ability::enters(vec![Effect::choose_one(vec![
+                    vec![Effect::search_library(
+                        CardPredicate {
+                            card_type: Some(CardType::Artifact),
+                            ..Default::default()
+                        },
+                        1.into(),
+                        vec![Effect::exile_linked(
+                            ObjectSelector::Selected,
+                            LinkedExile::WithSource,
                         )],
-                        vec![],
-                    ],
-                }]),
+                    )],
+                    vec![],
+                ])]),
                 Ability::Triggered {
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::This),
                     intervening_if: None,
-                    effects: vec![Effect::Modal {
-                        modes: vec![
-                            vec![Effect::return_to_hand(ObjectSelector::ExiledWithSource)],
-                            vec![],
-                        ],
-                    }],
+                    effects: vec![Effect::choose_one(vec![
+                        vec![Effect::return_to_hand(ObjectSelector::ExiledWithSource)],
+                        vec![],
+                    ])],
                 },
             ],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn redirect() -> CardDefinition {
+    use managym_state::ability::TargetSpec;
+
+    CardDefinition {
+        key: "m11.redirect",
+        scryfall_id: "60bae44b-c6f2-40bf-a427-aee5cfbdfea9",
+        printed: PrintedCharacteristics {
+            name: "Redirect".into(),
+            mana_cost: Some(ManaCost::parse("{U}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::ChangeTarget {
+                target: TargetSpec::spell(),
+                may_keep: true,
+            }],
+            text_box: "You may choose new targets for target spell.".into(),
             ..Default::default()
         },
         ..Default::default()

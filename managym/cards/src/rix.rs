@@ -1,14 +1,17 @@
 //! Rivals of Ixalan.
 use managym_state::ability::{
-    Ability, Aggregate, Condition, Effect, ObjectProperty, ObjectSelector, TargetSpec,
+    Ability, Aggregate, Condition, Effect, ObjectProperty, ObjectSelector, PaymentCost, TargetSpec,
     TriggerCondition, TriggerSubject,
 };
+use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
     PrintedCharacteristics, StaticAbility, StaticScope,
 };
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
+use managym_state::payment::How;
 use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -41,11 +44,13 @@ fn fanatical_firebrand() -> CardDefinition {
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Haste]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                sacrifice_source: true,
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
                 effects: vec![Effect::deal_damage(
                     1,
-                    ObjectSelector::Target(TargetSpec::AnyTarget),
+                    ObjectSelector::Target(TargetSpec::any_target()),
                 )],
                 ..Default::default()
             }],
@@ -74,11 +79,9 @@ fn thrashing_brontodon() -> CardDefinition {
             toughness: Some(4),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::destroy(ObjectSelector::Target(
-                    TargetSpec::Permanent {
-                        predicate: artifact_or_enchantment,
-                    },
+                    TargetSpec::permanent(artifact_or_enchantment),
                 ))],
                 ..Default::default()
             }],
@@ -127,11 +130,12 @@ fn ghalta_primal_hunger() -> CardDefinition {
             power: Some(12),
             toughness: Some(12),
             keywords: Keywords::of(&[Keyword::Trample]),
-            statics: vec![StaticAbility::CostsLess {
-                amount: ObjectSelector::each_you_control(CardPredicate::creature())
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
+                ObjectSelector::each_you_control(CardPredicate::creature())
                     .property(ObjectProperty::Power, Aggregate::Sum),
-                condition: None,
-            }],
+            )
+            .into()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -153,9 +157,7 @@ fn gleaming_barrier() -> CardDefinition {
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Defender]),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 intervening_if: None,
                 effects: vec![Effect::create_tokens("token.treasure", 1)],
             }],
@@ -221,7 +223,7 @@ fn moment_of_craving() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::pump(-2, -2),
                 ),
                 Effect::gain_life(2),
@@ -244,7 +246,7 @@ fn moment_of_triumph() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::pump(2, 2),
                 ),
                 Effect::gain_life(2),
@@ -299,7 +301,10 @@ fn etali_primal_storm() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::ExileEachLibraryTopCastFree],
+                effects: vec![Effect::MayCast(CastWindow {
+                    any_number: true,
+                    ..CastWindow::new(CastFrom::EachLibraryTop).free()
+                })],
             }],
             text_box: "Whenever Etali attacks, exile the top card of each player's library, then you may cast any number of spells from among those cards without paying their mana costs.".into(),
             ..Default::default()

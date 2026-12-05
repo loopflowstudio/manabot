@@ -314,7 +314,7 @@ fn tle_baseline_allied_teamwork_makes_and_pumps_allies() {
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_owned(&mut s, "Allied Teamwork");
     settle(&mut s);
-    let tokens = s.battlefield_permanents_named(0, "Ally");
+    let tokens = s.battlefield_permanents_named(0, "Ally Token");
     assert_eq!(tokens.len(), 1);
     let token = s.game().characteristics(tokens[0]);
     assert_eq!((token.power, token.toughness), (2, 2));
@@ -333,7 +333,7 @@ fn tle_baseline_sokka_s_sword_training_pumps_and_makes_a_clue() {
     assert!(s.choose_target(Target::Permanent(foe)));
     settle(&mut s);
     assert_eq!(pt_modifications(&s, foe), (2, 2));
-    assert_eq!(s.battlefield_permanents_named(0, "Clue").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
 }
 
 fn merchant(foods: usize) -> (Scenario, PermanentId, Vec<PermanentId>) {
@@ -470,12 +470,12 @@ fn merchant_creates_food_only_for_an_opponents_noncreature_spell() {
     s.set_player_mana_pool(0, "10RRR");
     cast_owned(&mut s, "Gray Ogre");
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Food").is_empty());
-    assert!(s.battlefield_permanents_named(1, "Food").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Food Token").is_empty());
     cast_owned(&mut s, "Prophetic Prism");
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Food").is_empty());
-    assert_eq!(s.battlefield_permanents_named(1, "Food").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Food Token").len(), 1);
 }
 
 #[test]
@@ -508,7 +508,7 @@ fn merchant_sacrifices_a_food_for_each_creature_dealing_combat_damage_to_you() {
         select_card(&mut s, object);
     }
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Food").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
     assert_eq!(s.game().state.players[0].life, 16);
 }
 
@@ -1022,7 +1022,7 @@ fn toph_nested_filter_fee_is_not_part_of_the_cast_receipt() {
 
 #[test]
 fn toph_cast_receipt_includes_additional_mana_costs() {
-    use managym::state::{card::AdditionalCost, mana::ManaCost};
+    use managym::state::{ability::PaymentCost, card::AdditionalCost};
     let mut s = five_color_unfunded_setup(&["Toph, Greatest Earthbender"]);
     let land = s.force_permanent_on_battlefield(0, "Forest");
     only_pool(&mut s, "4RG");
@@ -1031,7 +1031,7 @@ fn toph_cast_receipt_includes_additional_mana_costs() {
     // additional cost. Toph's printed definition is unchanged.
     s.game_mut().state[card]
         .additional_costs
-        .push(AdditionalCost::RequiredWaterbend(ManaCost::parse("2")));
+        .push(AdditionalCost::Pay(PaymentCost::waterbend(2)));
     s.game_mut().scenario_refresh_priority().unwrap();
     choose(
         &mut s,

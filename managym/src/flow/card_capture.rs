@@ -193,7 +193,10 @@ fn snapshot(game: &Game, object: ObjectId) -> CardSnapshot {
         .provenance(object)
         .expect("captured provenance");
     let player = &game.state.players[owner.0];
-    let original = game.capture_originals.get(&object.slot());
+    let original = game
+        .capture_originals
+        .as_ref()
+        .and_then(|copies| copies.get(&object.slot()));
     CardSnapshot {
         copy: object.slot(),
         definition: original.map_or(definition.0, |object| object.definition),
@@ -282,10 +285,12 @@ impl Game {
     /// Transactions preserve diagnostic sinks; search clones deliberately omit them.
     pub(crate) fn rollback_snapshot(&self) -> Self {
         let mut snapshot = self.clone();
+        snapshot.public_facts = self.public_facts.clone();
         snapshot.decision_memory_enabled = self.decision_memory_enabled;
         snapshot.card_capture = self.card_capture.clone();
         snapshot.committed_choices = self.committed_choices.clone();
         snapshot.statistics = self.statistics.clone();
+        snapshot.ability_coverage = self.ability_coverage.clone();
         snapshot.presentation = self.presentation.clone();
         snapshot.capture_originals = self.capture_originals.clone();
         snapshot.capture_drawing = self.capture_drawing;
@@ -355,11 +360,15 @@ impl Game {
     }
 
     pub(crate) fn capture_resolution(&mut self, frame: &EffectFrame) {
+        if let Some(coverage) = &mut self.ability_coverage {
+            coverage.resolve(frame);
+        }
         // Attribute to the captured physical copy's initial definition. Copy/face
         // changes do not turn this into a count of executed mechanic programs.
         let definition = frame.source().and_then(|source| {
             self.capture_originals
-                .get(&source.slot())
+                .as_ref()
+                .and_then(|copies| copies.get(&source.slot()))
                 .map(|card| card.definition)
         });
         if let Some(stats) = &mut self.statistics {
@@ -390,9 +399,10 @@ impl Game {
             return;
         }
         let data = snapshot(self, object);
-        self.capture_originals
-            .entry(data.copy)
-            .or_insert_with(|| data.clone());
+        let originals = self.capture_originals.get_or_insert_with(Default::default);
+        if !originals.contains_key(&data.copy) {
+            std::sync::Arc::make_mut(originals).insert(data.copy, data.clone());
+        }
         let zones = &self.state.zones;
 
         // Only the actual committed movement caused by draw_cards consumes this
@@ -787,7 +797,11 @@ mod tests {
             game.statistics = Some(Box::new(crate::flow::statistics::Statistics::new(
                 &initial, true,
             )));
-            game.card_capture = Some(CardCapture::new(&game, initial, CaptureMode::Exposure));
+            game.card_capture = Some(Box::new(CardCapture::new(
+                &game,
+                initial,
+                CaptureMode::Exposure,
+            )));
             game.publish_action_space(ActionSpace {
                 player: Some(PlayerId(0)),
                 kind: ActionSpaceKind::Priority,
@@ -807,7 +821,7 @@ mod tests {
             let source = game.state.live(object_id).unwrap();
             game.step(usize::from(outcome == "declined")).unwrap();
             if outcome == "countered" {
-                let batch = game.counter_spells([object_id], None, ZoneType::Graveyard);
+                let batch = game.counter_spells([object_id], None, |_| false);
                 game.run_frame(crate::flow::decision::EffectFrame {
                     batch: Some(batch),
                     completion: crate::flow::decision::FrameCompletion::Continue,

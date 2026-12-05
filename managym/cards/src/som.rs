@@ -1,14 +1,16 @@
 //! Scars of Mirrodin.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope,
         TriggerCondition,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        Keyword, Keywords, PrintedCharacteristics, ReplacementEffect,
     },
-    effect::Modification,
+    effect::{CopyException, Modification},
     mana::ManaCost,
     predicate::CardPredicate,
     zone::ZoneType,
@@ -20,6 +22,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         exsanguinate(),
         steel_hellkite(),
         painful_quandary(),
+        arc_trail(),
+        mimic_vat(),
+        quicksilver_gargantuan(),
     ]
 }
 
@@ -37,13 +42,16 @@ fn genesis_wave() -> CardDefinition {
                     what: ObjectSelector::LibraryTop(Box::new(EffectValue::X)),
                 },
                 Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
+                    random: false,
                     from: ObjectSelector::LibraryTop(Box::new(EffectValue::X)),
                     predicate: CardPredicate::permanent(),
                     max_mana_value: Some(Box::new(EffectValue::X)),
                     min: 0,
                     max: EffectValue::X,
                     effects: vec![
-                        Effect::return_to_battlefield(ObjectSelector::Selected, false),
+                        Effect::put_onto_battlefield(ObjectSelector::Selected, false),
                         Effect::move_to(ObjectSelector::Unselected, ZoneType::Graveyard),
                     ],
                     if_declined: vec![Effect::move_to(
@@ -110,13 +118,10 @@ fn steel_hellkite() -> CardDefinition {
                 },
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{X}"),
-                    once_each_turn: true,
+                    restrictions: ActivationRestrictions::once_each_turn(),
                     effects: vec![Effect::destroy(ObjectSelector::Each {
                         of: Scope::DamagedBySourceInCombat,
-                        predicate: CardPredicate {
-                            not_card_types: vec![CardType::Land],
-                            ..Default::default()
-                        },
+                        predicate: CardPredicate::nonland(),
                         except: None,
                         max_mana_value: None,
                         exact_mana_value: Some(Box::new(EffectValue::X)),
@@ -146,22 +151,155 @@ fn painful_quandary() -> CardDefinition {
                 // That player chooses: discard a card, or lose 5 life.
                 effects: vec![Effect::ForPlayer {
                     player: PlayerSelector::TriggeringPlayer,
-                    effects: vec![Effect::SelectCards {
-                        from: ObjectSelector::Zone(ZoneType::Hand),
-                        predicate: CardPredicate::default(),
-                        max_mana_value: None,
-                        min: 0,
-                        max: EffectValue::Fixed(1),
-                        effects: vec![Effect::move_to(
+                    effects: vec![Effect::select_cards(
+                        ObjectSelector::Zone(ZoneType::Hand),
+                        CardPredicate::default(),
+                        0,
+                        EffectValue::Fixed(1),
+                        vec![Effect::move_to(
                             ObjectSelector::Selected,
                             ZoneType::Graveyard,
                         )],
-                        if_declined: vec![Effect::LoseLife {
+                        vec![Effect::LoseLife {
                             player: PlayerSelector::You,
                             amount: EffectValue::Fixed(5),
                         }],
-                    }],
+                    )],
                 }],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn arc_trail() -> CardDefinition {
+    use managym_state::ability::{TargetRelation, TargetRequirement, TargetSpec};
+
+    CardDefinition {
+        key: "som.arc_trail",
+        scryfall_id: "445e3a0a-29a7-4dc0-80fe-569b9e751db3",
+        printed: PrintedCharacteristics {
+            name: "Arc Trail".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::Simultaneously {
+                effects: vec![
+                    Effect::deal_damage(2, ObjectSelector::ClauseTarget(0)),
+                    Effect::deal_damage(1, ObjectSelector::ClauseTarget(1)),
+                ],
+            }],
+            targeting: vec![
+                TargetRequirement::one(TargetSpec::any_target()),
+                TargetRequirement {
+                    relation: Some(TargetRelation::DistinctFromEarlier),
+                    ..TargetRequirement::one(TargetSpec::any_target())
+                },
+            ],
+            text_box: "Arc Trail deals 2 damage to any target and 1 damage to any other target."
+                .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn mimic_vat() -> CardDefinition {
+    use managym_state::{
+        ability::{CompareOp, Condition, TriggerSubject},
+        effect::EffectDuration,
+    };
+
+    let text_box = "Imprint — Whenever a nontoken creature dies, you may exile that card. If you do, return each other card exiled with this artifact to its owner's graveyard.\n{3}, {T}: Create a token that's a copy of a card exiled with this artifact. It gains haste. Exile it at the beginning of the next end step.";
+    let nontoken_creature = CardPredicate::creature().and_not(CardPredicate::token());
+    let imprint = Ability::Triggered {
+        condition: TriggerCondition::dies(TriggerSubject::matching(
+            Actor::AnyPlayer,
+            nontoken_creature,
+            false,
+        )),
+        intervening_if: None,
+        effects: vec![
+            Effect::Remember {
+                what: ObjectSelector::ExiledWithSource,
+            },
+            Effect::MayExileTriggeringWithSource,
+            Effect::If {
+                condition: Condition::Moved,
+                then: vec![Effect::move_to(
+                    ObjectSelector::Remembered,
+                    ZoneType::Graveyard,
+                )],
+                otherwise: vec![],
+            },
+        ],
+    };
+    let create_copy = ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{3}"),
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![
+            Effect::create_token_copies(ObjectSelector::ExiledWithSource, 1),
+            Effect::If {
+                condition: Condition::compare(
+                    ObjectSelector::CreatedThisWay.count(),
+                    CompareOp::Gt,
+                    0,
+                ),
+                then: vec![
+                    Effect::ApplyContinuous {
+                        affected: ObjectSelector::CreatedThisWay,
+                        modification: Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                        duration: EffectDuration::Indefinite,
+                    },
+                    Effect::at_next_end_step(
+                        ObjectSelector::CreatedThisWay,
+                        vec![Effect::move_to(ObjectSelector::Remembered, ZoneType::Exile)],
+                    ),
+                ],
+                otherwise: vec![],
+            },
+        ],
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "som.mimic_vat",
+        scryfall_id: "736fff86-2417-4a77-b8eb-be2d1d142a9f",
+        printed: PrintedCharacteristics {
+            name: "Mimic Vat".into(),
+            mana_cost: Some(ManaCost::parse("{3}")),
+            types: CardTypes::new([CardType::Artifact]),
+            abilities: vec![imprint],
+            activated_abilities: vec![create_copy],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn quicksilver_gargantuan() -> CardDefinition {
+    let text_box = "You may have this creature enter as a copy of any creature on the battlefield, except it's 7/7.";
+    CardDefinition {
+        key: "som.quicksilver_gargantuan",
+        scryfall_id: "b83f5aea-80f2-4f3d-8508-9619413e0087",
+        printed: PrintedCharacteristics {
+            name: "Quicksilver Gargantuan".into(),
+            mana_cost: Some(ManaCost::parse("{5}{U}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Shapeshifter".into()],
+            power: Some(7),
+            toughness: Some(7),
+            replacement_effects: vec![ReplacementEffect::EntersAsCopy {
+                on: managym_state::card::EntryCopyScope::This {
+                    scope: Scope::BATTLEFIELD,
+                    predicate: CardPredicate::creature(),
+                },
+                exceptions: vec![CopyException::SetBasePt {
+                    power: Some(7.into()),
+                    toughness: Some(7.into()),
+                }],
+                additional_counters: None,
             }],
             text_box: text_box.into(),
             ..Default::default()

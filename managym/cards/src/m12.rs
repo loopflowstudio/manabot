@@ -1,17 +1,23 @@
 //! Magic 2012.
+use std::sync::Arc;
+
+use managym_state::ability::Actor;
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
+use managym_state::permission::{PlayScope, PlayTerms, StaticPlay};
 use managym_state::{
     ability::{
-        Ability, Condition, Effect, EffectValue, ObjectSelector, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerSubject,
+        Ability, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
+        PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryChoiceKind, Keyword,
-        Keywords, LayerValue, PrintedCharacteristics, ReplacementEffect, StaticAbility,
-        StaticContinuous, StaticScope,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        EntryChoiceKind, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect,
+        StaticAbility, StaticContinuous, StaticScope,
     },
-    effect::Modification,
+    effect::{EffectDuration, Modification},
     mana::ManaCost,
-    predicate::CardPredicate,
+    predicate::{CardPredicate, SourceRelation},
     zone::ZoneType,
 };
 
@@ -24,7 +30,31 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         visions_of_beyond(),
         warstorm_surge(),
         angelic_destiny(),
+        jade_mage(),
+        sorin_s_thirst(),
+        garruks_horde(),
+        master_thief(),
+        rusted_sentinel(),
     ]
+}
+
+fn rusted_sentinel() -> CardDefinition {
+    CardDefinition {
+        key: "m12.rusted_sentinel",
+        scryfall_id: "cba5fc44-4b9a-418b-a4e0-26d2c3a1eca4",
+        printed: PrintedCharacteristics {
+            name: "Rusted Sentinel".into(),
+            mana_cost: Some(ManaCost::parse("{4}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Golem".into()],
+            power: Some(3),
+            toughness: Some(4),
+            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            text_box: "This creature enters tapped.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn sundial_of_the_infinite() -> CardDefinition {
@@ -38,8 +68,11 @@ fn sundial_of_the_infinite() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
-                tap_source: true,
-                own_turn_only: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
+                restrictions: ActivationRestrictions {
+                    own_turn_only: true,
+                    ..Default::default()
+                },
                 effects: vec![Effect::EndTheTurn],
                 ..Default::default()
             }],
@@ -53,9 +86,7 @@ fn sundial_of_the_infinite() -> CardDefinition {
 fn visions_of_beyond() -> CardDefinition {
     let text_box =
         "Draw a card. If a graveyard has twenty or more cards in it, draw three cards instead.";
-    let draw = |count| Effect::DrawCards {
-        count: EffectValue::Fixed(count),
-    };
+    let draw = |count| Effect::draw_cards(EffectValue::Fixed(count));
     CardDefinition {
         key: "m12.visions_of_beyond",
         scryfall_id: "75657d26-b0f8-4892-8684-533c103c921d",
@@ -93,8 +124,9 @@ fn warstorm_surge() -> CardDefinition {
                 },
                 // The creature is the source of the damage, not this enchantment.
                 effects: vec![Effect::DealDamage {
-                    amount: EffectValue::TriggeringPower,
-                    what: ObjectSelector::Target(TargetSpec::AnyTarget),
+                    amount: ObjectSelector::Triggering
+                        .property(ObjectProperty::Power, Aggregate::Sum),
+                    what: ObjectSelector::Target(TargetSpec::any_target()),
                     by: Some(ObjectSelector::Triggering),
                 }],
             }],
@@ -165,18 +197,16 @@ fn angelic_destiny() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{W}{W}")),
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],
-            targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
-            spell_effects: vec![Effect::AttachSourceTo {
-                what: ObjectSelector::Target(TargetSpec::Creature),
-            }],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             statics: vec![StaticAbility::Continuous(StaticContinuous {
                 scope: StaticScope::Attached,
                 condition: None,
                 characteristic_defining: false,
                 modifications: vec![
                     Modification::ModifyPt {
-                        power: LayerValue::Fixed(4),
-                        toughness: LayerValue::Fixed(4),
+                        power: EffectValue::Fixed(4),
+                        toughness: EffectValue::Fixed(4),
                     },
                     Modification::AddKeywords(Keywords::of(&[
                         Keyword::Flying,
@@ -186,9 +216,7 @@ fn angelic_destiny() -> CardDefinition {
                 ],
             })],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::Attached,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::Attached),
                 intervening_if: None,
                 effects: vec![Effect::return_to_hand(ObjectSelector::This)],
             }],
@@ -218,10 +246,9 @@ fn adaptive_automaton() -> CardDefinition {
             statics: vec![
                 StaticAbility::HasChosenCreatureType,
                 StaticAbility::Continuous(StaticContinuous {
-                    scope: StaticScope::OtherYouControl(CardPredicate {
-                        chosen_subtype: true,
-                        ..CardPredicate::creature()
-                    }),
+                    scope: StaticScope::OtherYouControl(
+                        CardPredicate::creature().with_source(SourceRelation::ChosenSubtype),
+                    ),
                     condition: None,
                     characteristic_defining: false,
                     modifications: vec![Modification::ModifyPt {
@@ -230,6 +257,107 @@ fn adaptive_automaton() -> CardDefinition {
                     }],
                 }),
             ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn jade_mage() -> CardDefinition {
+    CardDefinition {
+        key: "m12.jade_mage",
+        scryfall_id: "32d6c8d3-04a1-4b35-b7d1-18bed82beaf4",
+        printed: PrintedCharacteristics {
+            name: "Jade Mage".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Shaman".into()],
+            power: Some(2),
+            toughness: Some(1),
+
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{G}"),
+                effects: vec![Effect::create_tokens("token.saproling", 1)],
+                ..Default::default()
+            }],
+            text_box: "{2}{G}: Create a 1/1 green Saproling creature token.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn sorin_s_thirst() -> CardDefinition {
+    CardDefinition {
+        key: "m12.sorin_s_thirst",
+        scryfall_id: "1f14a435-811d-4057-93a9-ce74aa852a09",
+        printed: PrintedCharacteristics {
+            name: "Sorin's Thirst".into(),
+            mana_cost: Some(ManaCost::parse("{B}{B}")),
+            types: CardTypes::new([CardType::Instant]),
+
+            spell_effects: vec![
+                Effect::deal_damage(2, ObjectSelector::Target(TargetSpec::creature())),
+                Effect::gain_life(2),
+            ],
+            text_box: "Sorin's Thirst deals 2 damage to target creature and you gain 2 life."
+                .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn garruks_horde() -> CardDefinition {
+    let text_box = "Trample\nPlay with the top card of your library revealed.\nYou may cast creature spells from the top of your library. (Do this only any time you could cast that creature spell. You still pay the spell's costs.)";
+    CardDefinition {
+        key: "m12.garruks_horde",
+        scryfall_id: "563c6959-9131-40a6-97ec-12baf6fb7ca0",
+        printed: PrintedCharacteristics {
+            name: "Garruk's Horde".into(),
+            mana_cost: Some(ManaCost::parse("{5}{G}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Beast".into()],
+            power: Some(7),
+            toughness: Some(7),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            statics: vec![
+                StaticAbility::RevealLibraryTop,
+                StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                    PlayScope::LibraryTop { owner: Actor::You },
+                    PlayTerms {
+                        predicate: CardPredicate::creature(),
+                        ..PlayTerms::default()
+                    },
+                ))),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn master_thief() -> CardDefinition {
+    let text_box = "When this creature enters, gain control of target artifact for as long as you control this creature.";
+    CardDefinition {
+        key: "m12.master_thief",
+        scryfall_id: "77c273d3-ef0f-40c6-baf5-e39279d10509",
+        printed: PrintedCharacteristics {
+            name: "Master Thief".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Rogue".into()],
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![Ability::enters(vec![Effect::GainControl {
+                player: PlayerSelector::You,
+                what: ObjectSelector::Target(TargetSpec::permanent(CardPredicate::card_type(
+                    CardType::Artifact,
+                ))),
+                duration: EffectDuration::WhileYouControlSource,
+            }])],
             text_box: text_box.into(),
             ..Default::default()
         },

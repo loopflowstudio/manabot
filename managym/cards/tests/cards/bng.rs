@@ -32,3 +32,65 @@ fn temples_enter_tapped_scry_one_and_supply_either_color() {
         crate::support::play::temple_scries_one_and_pays_either_color(name, colors);
     }
 }
+
+#[test]
+fn cr_611_2e_arbiter_entrant_triggers_an_enchantment_entry() {
+    use crate::support::{
+        game::{inject_ability, pin_top},
+        inspect::{card_of, counters_of, permanent_of, zone_of},
+        play::{choose_mode, resolve_top},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            ability::{Ability, Effect, ObjectSelector, TriggerSubject},
+            card::CardType,
+            permanent::CounterKind,
+            predicate::CardPredicate,
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["Arbiter of the Ideal", "Gray Ogre", "Hill Giant"]);
+    let arbiter = s.force_permanent_on_battlefield(0, "Arbiter of the Ideal");
+    let watcher = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let source = card_of(&s, watcher);
+    inject_ability(
+        &mut s,
+        source,
+        Ability::when_enters(
+            TriggerSubject::any(CardPredicate::card_type(CardType::Enchantment)),
+            vec![Effect::put_counters(
+                ObjectSelector::This,
+                CounterKind::PlusOnePlusOne,
+                1,
+            )],
+        ),
+    );
+    s.game_mut().state.permanents[arbiter]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    s.advance_to_active_step(1, StepKind::Main);
+    let top = pin_top(&mut s, &["Gray Ogre"])[0];
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Library));
+
+    let mut declined = s.clone();
+    choose_mode(&mut declined, 1);
+    assert_eq!(zone_of(&declined, top), Some(ZoneType::Library));
+    assert_eq!(
+        counters_of(&declined, watcher, CounterKind::PlusOnePlusOne),
+        0
+    );
+
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    let ogre = permanent_of(&s, top).unwrap();
+    let view = s.game().characteristics(ogre);
+    assert!(view.types.types.contains(&CardType::Enchantment));
+    assert!(view.is_creature());
+    assert_eq!(counters_of(&s, ogre, CounterKind::Manifestation), 1);
+    assert_eq!(counters_of(&s, watcher, CounterKind::PlusOnePlusOne), 1);
+}

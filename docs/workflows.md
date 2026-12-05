@@ -32,7 +32,7 @@ The workflow measures the update and plans each improvement as a slice. It
 syncs and implements slice after slice (`experiment-implement` decides whether
 more slices remain), then lets the performance review decide whether another
 bottleneck is worth a pass. Once optimization finishes, a single `compress`
-pass simplifies the settled diff before `pr-publish`, interactive `ship-review`
+pass simplifies the settled diff before `review-and-publish`, interactive `ship-review`
 and `deliver`. Its result is a software change with supported timing evidence,
 or a documented reason to stop when no useful improvement is supported.
 
@@ -104,7 +104,7 @@ synchronizations. It requires real CUDA and changes timing; its whole-run counts
 are not phase-specific counts. `scripts/diagnose_training_transfers.py` provides
 bounded retained-input probes for recording and transfers, not whole-update speed
 evidence. For evaluation, use the predeclared plan and receipt guidance in
-[performance evidence and calibration](evaluation.md#performance-evidence-and-calibration).
+[performance evidence](evaluation.md#performance-evidence).
 
 Compare baseline and candidate on the same machine with matched workloads and
 behavior digests. A GPU label alone does not identify a comparable host; the
@@ -125,36 +125,34 @@ observation versions and recipes remain unchanged.
 
 ## Coverage
 
-`coverage` is a narrow fork of the builtin code lifecycle with two passes before
-a single `compress` → `pr-publish` → `ship-review` → `deliver` handoff:
+Faithful rules, engine clarity, simplicity, elegance and performance are
+top-level goals of card coverage. Each cohort closes gaps it exposes in the
+engine's rules vocabulary.
 
-1. **Build and review:** `card-batch` cuts the cohort into ~30–50 minute
-   mechanism slices and names the large-board stress shapes the new cards could
-   make expensive. An inner `sync` → `card-implement` loop builds slice after
-   slice (with `card-implement` collapsing finished slices in `scratch/plan.md`
-   and deciding directly whether more slices remain). Once the slices are built,
-   read-only `card-review` (`extends: concept-review`) checks outward
-   concepts/wire contracts, inward Rust composability, dead-code/duplication
-   simplifications and workspace behavior on `scratch/concept-review.html`, and
-   `realign` reconciles findings into one batched fix pass in `scratch/plan.md`
-   and decides whether to return to `card-implement` or advance.
-2. **Targeted new-card performance gate (`card-perf`):** after `card-review`
-   advances, the `card-perf` `xor` router measures the new cards' `bench_states`
-   stress shapes for superlinear scaling and checks uninstrumented release
-   `bench_steps`/`bench_search` retired instructions against base. Clean runs
-   exit directly to `compress` with no extra steps; regressions or superlinear
-   new-card paths enter `engine-optimization` (`engine-measure` → `sync` →
-   `engine-implement` → `engine-performance-review`) scoped to this branch's diff.
-   Pre-existing global engine hotspots belong in `engine-performance` Tasks
-   rather than parallel card branches.
+1. **Plan and build.** `card-batch` plans 30–50 minute slices in
+   `scratch/plan.md`. Each slice builds one primitive and the cards it unlocks,
+   unifies a split vocabulary or cramped owner, or implements 10–30 cards that
+   already compose. The plan records prior art, cache ownership and large-board
+   stress shapes. The `sync` → `card-implement` loop builds one slice at a time
+   and updates the plan as it uncovers shared mechanisms. The final slice or
+   review-fix pass refreshes Academy fixtures and the tour as needed and runs
+   the [card-batch handoff checks](development.md#card-batch-handoff-checks).
+2. **Review and realign.** `card-review` checks rules and wire contracts,
+   traces composition and board-size costs, and verifies prior art and planned
+   stress shapes. It records findings in `scratch/concept-review.page.html` under
+   the [concept-review disposition rule](../.lf/skills/concept-review.md).
+   `realign` schedules fixes in the plan and decides whether to build another
+   slice or advance.
+3. **Measure.** `card-perf` measures the new cards' `bench_states` shapes and
+   compares retired instructions for uninstrumented release `bench_steps` and
+   `bench_search` against the branch base. A regression or superlinear
+   new-card path enters `engine-optimization` for measurement, implementation
+   and review. Pre-existing global hotspots belong in Engine performance Tasks.
+   A clean result goes straight to `compress`.
 
-After `card-perf`, a single `compress` pass simplifies the settled diff before
-`pr-publish` and interactive `ship-review`, followed by `deliver`.
-
-A slice is a cohort, not a card: a shared primitive with every card in the
-batch it unlocks, or 10–30 cards that already compose. Defer branch-wide Academy
-fixture refreshes and `scratch/tour.yaml` updates until the end of the build
-pass or review fix pass rather than running them on every intermediate slice.
+After the performance check or optimization pass, `compress` simplifies the
+diff and brings the handoff results up to date before `review-and-publish`,
+interactive `ship-review` and `deliver`.
 
 A semantic counterexample invalidates dependent evidence and requires repairing
 the working contract. Artificial load and narrowed choices/observations are
@@ -167,10 +165,10 @@ create that Task, start its campaign or complete it on the card author's behalf.
 
 ## Experiments
 
-`experiment` is design → run → report. The design sets the tier. An
-exploratory experiment ends at its report. A finding adds one interactive
-review, which returns to the run for a specific missing portion of the same
-question.
+`experiment` is `design → loop(run → report → review-and-publish → interactive review) → deliver`.
+Every experiment opens a pull request, passes through `experiment-review` (which
+can return to the run for a specific missing portion of the same question), and
+lands its report and artifacts on `main` via `deliver`.
 
 Most runs are **exploratory**: calibration, throughput, capacity, pilots and
 anything run to make later work possible. They need a module and a line saying

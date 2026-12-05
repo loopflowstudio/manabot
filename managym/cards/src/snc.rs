@@ -1,11 +1,12 @@
 //! Streets of New Capenna.
+use managym_state::ability::EffectValue;
 use managym_state::ability::{
     Ability, Effect, ObjectSelector, PlayerSelector, TargetRequirement, TargetSpec,
     TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
-    CardDefinition, CardType, CardTypes, Keyword, Keywords, LayerValue, PrintedCharacteristics,
-    StaticAbility, StaticScope,
+    CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, StaticAbility,
+    StaticScope,
 };
 use managym_state::effect::{EffectDuration, Modification};
 use managym_state::mana::{Color, ManaCost};
@@ -72,14 +73,11 @@ fn an_offer_you_cant_refuse() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
-                Effect::CounterSpell {
-                    what: ObjectSelector::Target(TargetSpec::SpellMatching {
-                        predicate: CardPredicate {
-                            not_card_types: vec![CardType::Creature],
-                            ..Default::default()
-                        },
-                    }),
-                    exile: false,
+                Effect::Counter {
+                    what: ObjectSelector::Target(TargetSpec::spell_matching(
+                        CardPredicate::noncreature(),
+                    )),
+                    exile_if: None,
                 },
                 // Its controller as it is or last existed, whether or not
                 // the spell could be countered.
@@ -107,12 +105,12 @@ fn involuntary_employment() -> CardDefinition {
             spell_effects: vec![
                 Effect::GainControl {
                     player: PlayerSelector::You,
-                    what: ObjectSelector::Target(TargetSpec::Creature),
+                    what: ObjectSelector::Target(TargetSpec::creature()),
                     duration: EffectDuration::EndOfTurn,
                 },
-                Effect::untap(ObjectSelector::Target(TargetSpec::Creature)),
+                Effect::untap(ObjectSelector::Target(TargetSpec::creature())),
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
                 ),
                 Effect::create_tokens("token.treasure", 1),
@@ -139,7 +137,7 @@ fn inspiring_overseer() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
-                vec![Effect::gain_life(1), Effect::DrawCards { count: 1.into() }],
+                vec![Effect::gain_life(1), Effect::draw_cards(1.into())],
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -171,12 +169,12 @@ fn witness_protection() -> CardDefinition {
                     Modification::SetColors([Color::Green, Color::White].into_iter().collect()),
                     Modification::LoseAllAbilities,
                     Modification::SetBasePt {
-                        power: Some(LayerValue::Fixed(1)),
-                        toughness: Some(LayerValue::Fixed(1)),
+                        power: Some(EffectValue::Fixed(1)),
+                        toughness: Some(EffectValue::Fixed(1)),
                     },
                 ],
             )],
-            spell_effects: vec![Effect::enchant(TargetSpec::Creature)],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -193,18 +191,16 @@ fn fake_your_own_death() -> CardDefinition {
             name: "Fake Your Own Death".into(),
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Instant]),
-            targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             spell_effects: vec![
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::pump(2, 0),
                 ),
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::GrantTriggered(Box::new(Ability::Triggered {
-                        condition: TriggerCondition::Dies {
-                            subject: TriggerSubject::This,
-                        },
+                        condition: TriggerCondition::dies(TriggerSubject::This),
                         intervening_if: None,
                         effects: vec![
                             Effect::return_to_owner(ObjectSelector::This, true, None),

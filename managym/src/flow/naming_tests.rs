@@ -8,10 +8,7 @@ use crate::{
         observation::Observation, observation_encoder::ObservationEncoderConfig,
         observation_rows::InputRows,
     },
-    cards::{
-        content_pack::default_content_pack,
-        names::{NameOption, NameScope, NAME_BRANCHING},
-    },
+    cards::names::{NameOption, NameScope, NAME_BRANCHING},
     decision::Command,
     flow::{
         decision::{Decision, EffectFrame, ResolutionTarget},
@@ -48,7 +45,10 @@ fn naming_game() -> Game {
         }],
         ..EffectFrame::new(
             PlayerId(0),
-            vec![Effect::NameAndExileFromTargetPlayer { count: 4 }],
+            vec![Effect::NameAndExileFromTargetPlayer {
+                count: Some(4),
+                artifact_only: false,
+            }],
         )
     });
     game.scenario_naming_vocabulary().unwrap();
@@ -61,7 +61,6 @@ fn command(game: &Game, index: usize) -> Command {
         command_id: format!("name.{index}"),
         expected_revision: frame.revision,
         offer_id: frame.offers[index].id.0,
-        answers: vec![],
         object_preconditions: vec![],
     }
 }
@@ -152,7 +151,7 @@ fn catalog_naming_is_a_complete_bounded_hierarchy_beyond_512() {
     for (row, [first, last]) in groups.iter().enumerate() {
         assert_eq!(
             encoded.row("name_candidates", row),
-            [0.0, 0.0, (first + 1) as f32, (last + 1) as f32]
+            [0.0, 0.0, (first + 1) as f32, (last + 1) as f32, 0.0]
         );
     }
     assert!(InputRows::read(&obs, &ObservationEncoderConfig::default()).is_ok());
@@ -207,8 +206,11 @@ fn catalog_naming_is_a_complete_bounded_hierarchy_beyond_512() {
         else {
             panic!("named continuation")
         };
-        assert_eq!(name, &names.get(index).unwrap().name);
-        assert_eq!(*remaining, 4);
+        assert_eq!(
+            name.as_deref(),
+            Some(names.get(index).unwrap().name.as_str())
+        );
+        assert_eq!(*remaining, Some(4));
         let capture = branch.capture_decision(PlayerId(0), 0).unwrap();
         let description = capture
             .frames
@@ -216,8 +218,11 @@ fn catalog_naming_is_a_complete_bounded_hierarchy_beyond_512() {
             .filter_map(|frame| frame.effect_execution_description.as_deref())
             .find(|text| text.contains("named search:"))
             .unwrap();
-        assert!(description.contains(&format!("named search: {name} (seat 2, up to 4)")));
-        assert_eq!(description.matches(name).count(), 1);
+        assert!(description.contains(&format!(
+            "named search: {} (seat 2, up to 4)",
+            name.as_deref().unwrap()
+        )));
+        assert_eq!(description.matches(name.as_deref().unwrap()).count(), 1);
         let searched = witness(&branch);
         for stale in &path {
             assert!(branch.execute_semantic_command(stale).is_err());
@@ -295,35 +300,6 @@ fn naming_groups_partition_completely_at_every_depth() {
     }
 }
 
-#[test]
-fn installed_naming_vocabulary_preserves_the_exact_real_catalog() {
-    let pack = default_content_pack();
-    let old: std::collections::BTreeSet<_> = pack
-        .definition_entries()
-        .filter(|(id, definition)| {
-            definition.kind == crate::state::game_object::ObjectKind::Card
-                && (definition.scryfall_id.is_some()
-                    || !definition.key.is_empty()
-                    || pack.front_face(*id).is_some())
-        })
-        // An inset can supply a name without its own registered definition.
-        .flat_map(|(_, definition)| {
-            std::iter::once(definition.name.as_str()).chain(
-                definition
-                    .inset
-                    .as_ref()
-                    .map(|inset| inset.characteristics().name.as_str()),
-            )
-        })
-        .collect();
-    let names = pack.name_candidates();
-    assert_eq!(
-        old.into_iter().collect::<Vec<_>>(),
-        names.iter().map(|c| c.name.as_str()).collect::<Vec<_>>()
-    );
-    assert!(Arc::ptr_eq(&names, &pack.name_candidates()));
-}
-
 #[cfg(feature = "benchmark")]
 #[test]
 fn catalog_naming_cost_attribution() {
@@ -355,7 +331,7 @@ fn catalog_naming_cost_attribution() {
     let game = naming_game();
     measure("naming_decision", || Decision::NameCard {
         player: PlayerId(0),
-        after: crate::flow::decision::AfterNaming::Exile { count: 4 },
+        after: crate::flow::decision::AfterNaming::Exile { count: Some(4) },
         scope: names.root(),
         names: Arc::clone(&names),
     });

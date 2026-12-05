@@ -67,6 +67,7 @@ impl Game {
 
     fn damage_is_prevented(&self, target: ProposedDamageTarget) -> bool {
         matches!(target, ProposedDamageTarget::Player(player) if self.player_has(player, &crate::state::effect::Modification::ProtectionFromEverything))
+            && self.damage_can_be_prevented()
     }
 
     /// Excess after replacement, measured against each applicable type (CR 120.10).
@@ -133,6 +134,12 @@ impl Game {
                     *life = life.saturating_sub(amount);
                 }
                 let new_life = *life;
+                let history = self.state.turn_history_mut(player);
+                if combat {
+                    history.combat_damage_taken += amount as u32;
+                } else {
+                    history.noncombat_damage_taken += amount as u32;
+                }
                 if let Some(source) = source.filter(|_| combat) {
                     result.combat_hit = Some(CombatPlayerHit {
                         source,
@@ -190,10 +197,10 @@ impl Game {
                     self.state.mark_dealt_damage(permanent_id);
                 }
                 if view.types.is_planeswalker() {
-                    self.commit_counter_change(object_ref, CounterKind::Loyalty, -amount, None);
+                    self.change_counter_total(permanent_id, CounterKind::Loyalty, -amount);
                 }
                 if view.types.is_battle() {
-                    self.commit_counter_change(object_ref, CounterKind::Defense, -amount, None);
+                    self.change_counter_total(permanent_id, CounterKind::Defense, -amount);
                 }
                 self.emit(GameEvent::DamageDealt {
                     source,
@@ -211,20 +218,27 @@ impl Game {
             }
         }
 
-        result.combat_damage = source
-            .filter(|_| combat)
-            .map(|source| (source, amount as u32));
+        if let Some(source) = source.filter(|_| combat) {
+            if let Ok(permanent) = self.lookup_current_permanent(source) {
+                self.state.record_combat_damage_dealt(permanent);
+            }
+            result.combat_damage = Some((source, amount as u32));
+        }
         result.committed = true;
         result
     }
 
     pub(crate) fn change_life(&mut self, player: PlayerId, delta: i32) -> bool {
-        self.apply_immediate_event(ProposedEvent::LifeChange { player, delta })
+        self.apply_immediate_event(ProposedEvent::LifeChange {
+            player,
+            delta,
+            lifelink: None,
+        })
     }
 
     pub(super) fn can_gain_life(&self, player: PlayerId) -> bool {
         !self.life_total_cant_change(player)
-            && !self.has_functioning_static(None, |ability| {
+            && !self.has_functioning_static(None, |_, ability| {
                 matches!(ability, StaticAbility::PlayersCantGainLife)
             })
     }
@@ -335,7 +349,7 @@ impl Game {
                 .is_some_and(|permanent| {
                     permanent.loyalty_activated_this_turn
                         || !permanent.activated_this_turn.is_empty()
-                        || permanent.dealt_damage_this_turn
+                        || permanent.damage_history.taken_this_turn()
                 })
             {
                 self.state.clear_permanent_turn_history(permanent_id);

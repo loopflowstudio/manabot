@@ -30,7 +30,7 @@
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, *, device, seed, precision=...)"
+            "signature": "(self, *, device, seed, precision=..., layout=...)"
           },
           "check_packed": {
             "kind": "staticmethod",
@@ -80,7 +80,7 @@
           },
           "check_observation": {
             "kind": "method",
-            "signature": "(self, obs, *, belief=...)"
+            "signature": "(self, obs, *, layout=..., belief=...)"
           },
           "clear_cache": {
             "kind": "method",
@@ -122,7 +122,7 @@
           },
           "inference_scope": {
             "kind": "method",
-            "signature": "(self, *, cache_catalog=...)"
+            "signature": "(self, *, cache_catalog=..., layout=...)"
           },
           "memory_gates": {
             "kind": "method",
@@ -141,11 +141,11 @@
           },
           "prepare": {
             "kind": "method",
-            "signature": "(self, obs, *, inference=..., belief=..., memory_roots=..., program_definitions=...)"
+            "signature": "(self, obs, *, inference=..., layout=..., belief=..., memory_roots=..., program_definitions=...)"
           },
           "prepare_admitted": {
             "kind": "method",
-            "signature": "(self, obs, *, inference=..., belief=..., needs=..., memory_roots=...)"
+            "signature": "(self, obs, *, inference=..., layout=..., belief=..., needs=..., memory_roots=...)"
           },
           "resident_bytes": {
             "kind": "property"
@@ -173,7 +173,7 @@
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, agent, *, cache_catalog=...)"
+            "signature": "(self, agent, *, cache_catalog=..., layout=...)"
           },
           "cache_programs": {
             "kind": "method",
@@ -759,6 +759,10 @@
             "kind": "field",
             "required": false
           },
+          "group_sizes": {
+            "kind": "field",
+            "required": false
+          },
           "match_config": {
             "kind": "method",
             "signature": "(self)"
@@ -853,7 +857,7 @@
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, observation_selection, actions, logprobs, rewards, dones, values, next_obs, next_done, action_data, outcome_probabilities=..., assignments=..., target_residuals=..., trajectories=..., episode_source=..., snapshot_id=..., branch_group_id=..., is_root_decision=..., sample_weight=..., observation_needs=...)"
+            "signature": "(self, observation_selection, actions, logprobs, rewards, dones, values, next_obs, next_done, action_data, outcome_probabilities=..., assignments=..., target_residuals=..., trajectories=..., episode_source=..., snapshot_id=..., branch_group_id=..., is_root_decision=..., sample_weight=..., observation_needs=..., clock_readings=..., layout=...)"
           },
           "action_columns": {
             "kind": "method",
@@ -891,6 +895,10 @@
             "kind": "method",
             "signature": "(self, validator)"
           },
+          "clock_readings": {
+            "kind": "field",
+            "required": false
+          },
           "concatenate": {
             "kind": "classmethod",
             "signature": "(cls, batches)"
@@ -904,6 +912,10 @@
             "required": false
           },
           "is_root_decision": {
+            "kind": "field",
+            "required": false
+          },
+          "layout": {
             "kind": "field",
             "required": false
           },
@@ -1070,6 +1082,10 @@
             "kind": "field",
             "required": true
           },
+          "scene_settings": {
+            "kind": "field",
+            "required": false
+          },
           "seat": {
             "kind": "field",
             "required": true
@@ -1085,6 +1101,10 @@
           "stream": {
             "kind": "field",
             "required": true
+          },
+          "unreadable_site": {
+            "kind": "field",
+            "required": false
           },
           "valid_samples": {
             "kind": "field",
@@ -1107,6 +1127,10 @@
             "required": false
           },
           "threshold": {
+            "kind": "field",
+            "required": false
+          },
+          "unreadable_threshold": {
             "kind": "field",
             "required": false
           },
@@ -1169,6 +1193,14 @@
             "kind": "field",
             "required": false
           },
+          "unreadable_counts": {
+            "kind": "field",
+            "required": false
+          },
+          "unreadable_recent": {
+            "kind": "field",
+            "required": false
+          },
           "window": {
             "kind": "field",
             "required": false
@@ -1224,6 +1256,9 @@
             "kind": "attribute"
           },
           "name_group": {
+            "kind": "attribute"
+          },
+          "name_group_artifact_only": {
             "kind": "attribute"
           },
           "name_index": {
@@ -1535,6 +1570,9 @@
             "kind": "attribute"
           },
           "own_turn_only": {
+            "kind": "attribute"
+          },
+          "pay_life": {
             "kind": "attribute"
           },
           "play_lands": {
@@ -2078,6 +2116,10 @@
             "kind": "method",
             "signature": "(self, seed, perspective=...)"
           },
+          "disable_profiler": {
+            "kind": "method",
+            "signature": "(self)"
+          },
           "edit_game_state": {
             "kind": "method",
             "signature": "(self, edits)"
@@ -2209,6 +2251,9 @@
           "preview": {
             "kind": "method",
             "signature": "(self, choice, *, at=...)"
+          },
+          "profiler_enabled": {
+            "kind": "property"
           },
           "public_schedule_json": {
             "kind": "method",
@@ -2463,6 +2508,12 @@
           "acting_player": {
             "kind": "property"
           },
+          "decision_memory_enabled": {
+            "kind": "property"
+          },
+          "decision_memory_include_own": {
+            "kind": "property"
+          },
           "from_replay_json": {
             "kind": "staticmethod",
             "signature": "(raw)"
@@ -2476,6 +2527,9 @@
             "signature": "(self, options=...)"
           },
           "seed": {
+            "kind": "property"
+          },
+          "skip_trivial": {
             "kind": "property"
           },
           "state_digest": {
@@ -2588,6 +2642,9 @@
           "changeling": {
             "kind": "attribute"
           },
+          "daybound": {
+            "kind": "attribute"
+          },
           "deathtouch": {
             "kind": "attribute"
           },
@@ -2621,7 +2678,16 @@
           "menace": {
             "kind": "attribute"
           },
+          "nightbound": {
+            "kind": "attribute"
+          },
           "reach": {
+            "kind": "attribute"
+          },
+          "split_second": {
+            "kind": "attribute"
+          },
+          "storied": {
             "kind": "attribute"
           },
           "trample": {
@@ -2682,6 +2748,9 @@
             "kind": "attribute"
           },
           "mana_value": {
+            "kind": "attribute"
+          },
+          "monocolored_hybrid": {
             "kind": "attribute"
           },
           "x": {
@@ -3121,6 +3190,9 @@
           "attacking": {
             "kind": "attribute"
           },
+          "back_face_up": {
+            "kind": "attribute"
+          },
           "blocked": {
             "kind": "attribute"
           },
@@ -3158,6 +3230,9 @@
             "kind": "attribute"
           },
           "damaged_permanents": {
+            "kind": "attribute"
+          },
+          "dealt_combat_damage": {
             "kind": "attribute"
           },
           "dealt_damage_this_turn": {
@@ -3295,6 +3370,9 @@
           "effects": {
             "kind": "attribute"
           },
+          "enduring_story": {
+            "kind": "attribute"
+          },
           "extra_turns": {
             "kind": "attribute"
           },
@@ -3340,6 +3418,9 @@
           "no_maximum_hand_size": {
             "kind": "attribute"
           },
+          "noncombat_damage_taken_last_turn": {
+            "kind": "attribute"
+          },
           "player_index": {
             "kind": "attribute"
           },
@@ -3356,6 +3437,9 @@
             "kind": "attribute"
           },
           "spells_cast": {
+            "kind": "attribute"
+          },
+          "spells_cast_last_turn": {
             "kind": "attribute"
           },
           "spent_graveyard_types": {
@@ -3405,10 +3489,25 @@
           "bent": {
             "kind": "attribute"
           },
+          "cards_discarded": {
+            "kind": "attribute"
+          },
           "cards_drawn": {
             "kind": "attribute"
           },
+          "cards_from_library_to_graveyard": {
+            "kind": "attribute"
+          },
+          "combat_damage_taken": {
+            "kind": "attribute"
+          },
           "creatures_died": {
+            "kind": "attribute"
+          },
+          "equip_abilities_activated": {
+            "kind": "attribute"
+          },
+          "exhaust_abilities_activated": {
             "kind": "attribute"
           },
           "land_entered": {
@@ -3426,7 +3525,13 @@
           "loyalty_abilities_activated": {
             "kind": "attribute"
           },
+          "max_attack_batch_power": {
+            "kind": "attribute"
+          },
           "mana_spent_casting": {
+            "kind": "attribute"
+          },
+          "noncombat_damage_taken": {
             "kind": "attribute"
           },
           "nonland_permanents_left": {
@@ -3436,6 +3541,21 @@
             "kind": "attribute"
           },
           "permanents_sacrificed": {
+            "kind": "attribute"
+          },
+          "plus_one_counters_put_on_creatures": {
+            "kind": "attribute"
+          },
+          "proliferated": {
+            "kind": "attribute"
+          },
+          "scried": {
+            "kind": "attribute"
+          },
+          "searched_library": {
+            "kind": "attribute"
+          },
+          "surveilled": {
             "kind": "attribute"
           },
           "warped_this_turn": {
@@ -3454,9 +3574,17 @@
             "kind": "field",
             "required": true
           },
+          "fixture": {
+            "kind": "field",
+            "required": false
+          },
           "key": {
             "kind": "field",
             "required": true
+          },
+          "kind": {
+            "kind": "field",
+            "required": false
           },
           "reason": {
             "kind": "field",
@@ -4029,6 +4157,12 @@
           "creature_died_this_turn": {
             "kind": "attribute"
           },
+          "day_night": {
+            "kind": "attribute"
+          },
+          "last_turn_player_id": {
+            "kind": "attribute"
+          },
           "phase": {
             "kind": "attribute"
           },
@@ -4095,6 +4229,10 @@
             "kind": "method",
             "signature": "(self, active)"
           },
+          "disable_profiler": {
+            "kind": "method",
+            "signature": "(self)"
+          },
           "enable_exposure_capture": {
             "kind": "method",
             "signature": "(self)"
@@ -4131,6 +4269,9 @@
             "kind": "method",
             "signature": "(self, players)"
           },
+          "profiler_enabled": {
+            "kind": "property"
+          },
           "record_games": {
             "kind": "method",
             "signature": "(self, active)"
@@ -4165,7 +4306,7 @@
           },
           "set_training_decks": {
             "kind": "method",
-            "signature": "(self, decks, distinct=...)"
+            "signature": "(self, decks, distinct=..., *, group_sizes=...)"
           },
           "set_uniform_roster": {
             "kind": "method",
@@ -4212,6 +4353,10 @@
             "signature": "(self)"
           },
           "take_statistics": {
+            "kind": "method",
+            "signature": "(self)"
+          },
+          "winner_indices": {
             "kind": "method",
             "signature": "(self)"
           }

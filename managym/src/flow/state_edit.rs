@@ -11,7 +11,7 @@ use crate::{
         action::{ActionSpaceKind, AgentError},
         policy_history,
     },
-    cards::content_pack::default_content_pack,
+    cards::content_pack::{default_content_pack, ContentPack, DefinitionKind},
     flow::{
         combat::DeclarationKind, game::Game, proposed_event::ZoneEntry,
         trigger::DelayedTriggerEvent,
@@ -19,7 +19,7 @@ use crate::{
     state::{
         binding::ObjectBinding,
         card::CardDefId,
-        game_object::{ObjectId, PermanentId, PlayerId},
+        game_object::{AttachmentTarget, ObjectId, PermanentId, PlayerId},
         knowledge::LibraryKnowledge,
         permanent::CounterKind,
         stack_object::StackObject,
@@ -37,6 +37,13 @@ pub enum PermanentDestination {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum CardDestination {
+    Hand,
+    Graveyard,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum SourceZone {
     Library,
     Hand,
@@ -45,7 +52,7 @@ pub enum SourceZone {
 }
 
 impl SourceZone {
-    pub(crate) fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::Library => "library",
             Self::Hand => "hand",
@@ -95,6 +102,12 @@ pub enum GameStateEdit {
         ready: bool,
         tapped: bool,
     },
+    MoveCard {
+        player: usize,
+        name: String,
+        zone: Option<SourceZone>,
+        to: CardDestination,
+    },
     MoveToBattlefield {
         player: usize,
         name: String,
@@ -115,7 +128,7 @@ fn edit_player(player: usize, seats: usize) -> Result<PlayerId, AgentError> {
     Ok(PlayerId(player))
 }
 
-pub(crate) fn validate_edit_token(key: &str) -> Result<(), AgentError> {
+pub fn validate_edit_token(key: &str) -> Result<(), AgentError> {
     if default_content_pack().token_id(key).is_none() {
         return Err(AgentError(format!(
             "game state edits: unknown token key {key:?}"
@@ -124,20 +137,21 @@ pub(crate) fn validate_edit_token(key: &str) -> Result<(), AgentError> {
     Ok(())
 }
 
-pub(crate) fn validate_edit_card(
+pub fn validate_edit_card(
+    pack: &ContentPack,
     name: &str,
     attached_to: Option<i32>,
 ) -> Result<CardDefId, AgentError> {
-    let pack = default_content_pack();
     let definition = pack
         .definition_id(name)
         .ok_or_else(|| AgentError(format!("game state edits: unknown card {name:?}")))?;
-    let card = pack.definition(definition).expect("registered card");
-    if pack.front_face(definition).is_some() || card.is_meld_result() {
+    let row = pack.row(definition).expect("registered card");
+    if row.kind != DefinitionKind::Card {
         return Err(AgentError(format!(
             "game state edits: {name:?} is not a front-face card"
         )));
     }
+    let card = &row.definition;
     if card.types.is_instant_or_sorcery() {
         return Err(AgentError(format!(
             "game state edits: {name:?} cannot enter the battlefield"
@@ -193,6 +207,7 @@ impl Game {
         edited.assert_stack_consistent();
         edited.refresh_control();
         edited.check_added_auras(self.state.permanents.len())?;
+        edited.refresh_visible_cards();
         edited.assert_library_knowledge();
         if let Some((role, player, focal)) = declaration {
             let completed = self
@@ -344,9 +359,54 @@ impl Game {
                 let controller = edit_player(controller, seats)?;
                 validate_edit_token(key)?;
                 let token = self
-                    .prepare_token(key, controller)
+                    .prepare_token(key, controller, None)
                     .expect("validated token key");
                 self.quiet_enter(token, controller, ready, tapped, None);
+            }
+            GameStateEdit::MoveCard {
+                player,
+                ref name,
+                zone,
+                to,
+            } => {
+                let player = edit_player(player, seats)?;
+                let definition = default_content_pack().definition_id(name).ok_or_else(|| {
+                    AgentError(format!("game state edits: unknown card {name:?}"))
+                })?;
+                let destination = match to {
+                    CardDestination::Hand => ZoneType::Hand,
+                    CardDestination::Graveyard => ZoneType::Graveyard,
+                };
+                let card = self
+                    .edit_source_card(original, player, definition, zone)
+                    .ok_or_else(|| {
+                        AgentError(format!(
+                            "game state edits: no {name:?} for player {}",
+                            player.0
+                        ))
+                    })?;
+                if card.from != destination {
+                    // A move to a different zone cannot preserve the old hand's evidence.
+                    let card = SourceCard {
+                        preserve_hand_minimum: false,
+                        ..card
+                    };
+                    let from = card.from;
+                    let object = card.object;
+                    let known = self.quiet_depart(card, destination);
+                    let arrival = self
+                        .state
+                        .mint_appearance(object, player, destination, false);
+                    let entered_definition = self.state[arrival].definition_id;
+                    if destination == ZoneType::Hand && known == Some(entered_definition) {
+                        *self
+                            .state
+                            .known_hand_mut(player)
+                            .entry(entered_definition)
+                            .or_default() += 1;
+                    }
+                    self.capture_object_move(arrival, Some(from), Some(destination), player);
+                }
             }
             GameStateEdit::MoveToBattlefield {
                 player,
@@ -358,7 +418,7 @@ impl Game {
                 attached_to,
             } => {
                 let player = edit_player(player, seats)?;
-                let definition = validate_edit_card(name, attached_to)?;
+                let definition = validate_edit_card(default_content_pack(), name, attached_to)?;
                 let card = self
                     .edit_source_card(original, player, definition, zone)
                     .ok_or_else(|| {
@@ -372,9 +432,8 @@ impl Game {
                 let owner = self.state[object].owner;
                 let controller = edit_player(controller.unwrap_or(owner.0), seats)?;
                 let host = attached_to
-                    .map(|id| original.edit_permanent(id))
-                    .transpose()?
-                    .map(|id| original.permanent_object(id).expect("validated host"));
+                    .map(|id| original.edit_attachment(id))
+                    .transpose()?;
                 if zone.is_none() && card.from == ZoneType::Hand {
                     hand_refills.push(player);
                 }
@@ -383,6 +442,23 @@ impl Game {
             }
         }
         Ok(())
+    }
+
+    /// An edited Aura's host: a permanent id, or a player id for an Aura
+    /// that enchants a player (the observation's `attached_to` reference).
+    fn edit_attachment(&self, id: i32) -> Result<AttachmentTarget, AgentError> {
+        if let Some(seat) = self
+            .state
+            .players
+            .iter()
+            .position(|player| player.id.0 as i32 == id)
+        {
+            return Ok(AttachmentTarget::of_player(PlayerId(seat)));
+        }
+        let permanent = self.edit_permanent(id)?;
+        Ok(AttachmentTarget::Permanent(
+            self.permanent_object(permanent).expect("validated host"),
+        ))
     }
 
     fn edit_permanent(&self, permanent: i32) -> Result<PermanentId, AgentError> {
@@ -585,7 +661,7 @@ impl Game {
         controller: PlayerId,
         ready: bool,
         tapped: bool,
-        attached_to: Option<ObjectId>,
+        attached_to: Option<AttachmentTarget>,
     ) {
         let from = self.state.zones.zone_of(object);
         let mut entry = ZoneEntry {

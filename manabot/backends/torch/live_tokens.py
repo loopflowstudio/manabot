@@ -2,10 +2,8 @@
 
 The object table is padded: every observation carries all of its slots, and
 padded attention runs every block (projections, attention, norms, feedforward)
-over each slot before masking padding to zero. With
-`ActorCritic(..., live_tokens=True)`, set by a training stage's
-`Execution.live_tokens`, the policy packs a batch's valid objects into one
-sequence [L,D] (row-major, so each observation's objects are contiguous and in
+over each slot before masking padding to zero. Live-token preparation packs
+a batch's valid objects into one sequence [L,D] (row-major, so each observation's objects are contiguous and in
 slot order), runs the blocks over that sequence and scatters the result back to
 [B,N,D] with zero padding, which is what the padded path returns.
 
@@ -60,16 +58,27 @@ class LiveTokens:
         self, q: torch.Tensor, k: torch.Tensor, v: torch.Tensor
     ) -> torch.Tensor:
         """Attend within each observation, preserving packed [L,H,d] coordinates."""
-        # View each [L,H,d] projection as [B,H,{j},d].
-        jagged = (
-            torch.nested.nested_tensor_from_jagged(
-                part.contiguous(),
-                self.offsets,
-                # Player rows keep sequences nonempty. CUDA backward also
-                # requires the upper bound to fit in the entire packed batch.
-                min_seqlen=1,
-                max_seqlen=min(self.slots, q.shape[0]),
-            ).transpose(1, 2)
-            for part in (q, k, v)
-        )
-        return F.scaled_dot_product_attention(*jagged).transpose(1, 2).values()
+        return attend_jagged(q, k, v, self.offsets, self.slots)
+
+
+def attend_jagged(
+    q: torch.Tensor,
+    k: torch.Tensor,
+    v: torch.Tensor,
+    offsets: torch.Tensor,
+    max_length: int,
+) -> torch.Tensor:
+    """Self-attention on consecutive sequences with a host-known length bound."""
+    # View each [L,H,d] projection as [B,H,{j},d].
+    jagged = (
+        torch.nested.nested_tensor_from_jagged(
+            part.contiguous(),
+            offsets,
+            # Player rows keep sequences nonempty. CUDA backward also
+            # requires the upper bound to fit in the entire packed batch.
+            min_seqlen=1,
+            max_seqlen=min(max_length, q.shape[0]),
+        ).transpose(1, 2)
+        for part in (q, k, v)
+    )
+    return F.scaled_dot_product_attention(*jagged).transpose(1, 2).values()

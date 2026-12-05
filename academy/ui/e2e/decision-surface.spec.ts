@@ -75,7 +75,10 @@ test('Precision on the board: cards act, inspecting commits nothing, recovery an
   expect(board.y + board.height).toBeLessThanOrEqual(1100);
   await expect(page.locator('details[open]')).toHaveCount(0);
   const mine = page.getByRole('region', { name: 'Your battlefield', exact: true });
-  for (const name of ['Treasure', 'Swamp', 'Callous Inspector']) await expect(mine.locator(`[data-card-name="${name}"]`).first()).toBeVisible();
+  for (const name of ['Treasure Token', 'Swamp', 'Callous Inspector']) await expect(mine.locator(`[data-card-name="${name}"]`).first()).toBeVisible();
+  const treasures = mine.locator('[data-testid=board-card][data-card-name="Treasure Token"]');
+  await expect(treasures).toHaveCount(1);
+  const treasure = mine.locator(`[data-testid=board-card][data-object-id="${await treasures.getAttribute('data-object-id')}"]`);
 
   // Resting on a card opens Inspect and sends nothing.
   const before = await page.evaluate(() => ({ hash: window.__surface.frame!.frame_hash, count: window.__surface.commands.length }));
@@ -97,7 +100,8 @@ test('Precision on the board: cards act, inspecting commits nothing, recovery an
   // Treasure is the only mana source left: its activation, {B} and the final
   // payment are forced, so native skipping commits them without a prompt, and
   // the passive opponent lets the spell resolve.
-  await expect(mine.locator('[data-card-name="Treasure"]')).toHaveCount(0);
+  await expect(treasure).toHaveCount(0);
+  await expect(treasures).toHaveCount(0);
   await expect(page.getByTestId('game-log')).toContainText('Cast Deadly Precision');
   await page.screenshot({ path: testInfo.outputPath('precision-payment.png') });
 
@@ -105,10 +109,13 @@ test('Precision on the board: cards act, inspecting commits nothing, recovery an
   const committed = await page.evaluate(() => window.__surface.commands.at(-1)!);
   await page.reload();
   await expect.poll(() => page.evaluate(() => window.__surface.frame?.frame_hash)).toBe(paidHash);
+  await expect(mine.locator('[data-card-name="Swamp"]').first()).toBeVisible();
+  await expect(treasures).toHaveCount(0);
   // A receipt lost across the reconnect can be retried with its exact original Command ID.
   await page.evaluate(command => window.__surface.socket!.send(JSON.stringify({ type: 'command', command })), committed);
   await expect.poll(() => page.evaluate(() => window.__surface.outcomes.at(-1))).toBe('duplicate');
   expect(await page.evaluate(() => window.__surface.frame?.frame_hash)).toBe(paidHash);
+  await expect(treasures).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const accessibility = await new AxeBuilder({ page }).analyze();
   expect(accessibility.violations).toEqual([]);
@@ -117,12 +124,17 @@ test('Precision on the board: cards act, inspecting commits nothing, recovery an
 test('Precision exposes the shared four-mana alternative', async ({ page }) => {
   await start(page, 'precision-mana');
   await choose(page, await page.evaluate(() => window.__surface.frame!.offers.find(offer => offer.label === 'Cast Deadly Precision')!.id));
-  // Both Callous Inspectors are indistinguishable, so the target choice folds
-  // to one legal offer and auto-skips straight to the additional-cost prompt.
+  // Paying {4} or sacrificing is announced as a mode before targets (CR 601.2b).
+  const labels = await page.evaluate(() => window.__surface.frame!.offers.map(offer => offer.label));
+  expect(labels).toContain('Pay {4}');
+  await choose(page, await page.evaluate(() => window.__surface.frame!.offers.find(offer => offer.label === 'Pay {4}')!.id));
+  // Both Callous Inspectors are indistinguishable, so the target choice may
+  // fold to one legal offer and auto-skip.
   const target = await page.evaluate(() => window.__surface.frame!.offers.find(offer => offer.action_type === 'CHOOSE_TARGET')?.id);
   if (target !== undefined) await choose(page, target);
-  const alternative = await page.evaluate(() => window.__surface.frame!.offers.find(offer => offer.action_type === 'PAY_COST')!);
-  expect(alternative.label).toContain('{4}');
-  await choose(page, alternative.id);
   await expect(page.getByTestId('game-log')).toContainText('Cast Deadly Precision');
+  // Paying {4} sacrificed nothing: only the destroyed target left play.
+  await expect
+    .poll(() => page.evaluate(() => window.__surface.frame!.projection.agent.battlefield.filter(card => card.name === 'Callous Inspector').length))
+    .toBe(1);
 });

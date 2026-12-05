@@ -4,11 +4,12 @@ use managym_state::ability::{
     ObjectSelector, PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
-    CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
-    SpellCostReduction, StaticAbility,
+    CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, StaticAbility,
 };
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::effect::Modification;
 use managym_state::mana::{Color, Mana, ManaCost, ManaExpiry};
+use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -77,13 +78,11 @@ fn clone_legion() -> CardDefinition {
 
 fn rending_volley() -> CardDefinition {
     let text_box = "This spell can't be countered.\nRending Volley deals 4 damage to target white or blue creature.";
-    let white_or_blue_creature = TargetSpec::Permanent {
-        predicate: CardPredicate {
-            card_type: Some(CardType::Creature),
-            colors_any: vec![Color::White, Color::Blue],
-            ..Default::default()
-        },
-    };
+    let white_or_blue_creature = TargetSpec::permanent(CardPredicate {
+        card_type: Some(CardType::Creature),
+        colors_any: vec![Color::White, Color::Blue],
+        ..Default::default()
+    });
     CardDefinition {
         key: "dtk.rending_volley",
         scryfall_id: "8234090e-9df1-4915-90ef-8a4bc6212655",
@@ -115,12 +114,11 @@ fn dragonlords_servant() -> CardDefinition {
             subtypes: vec!["Goblin".into(), "Shaman".into()],
             power: Some(1),
             toughness: Some(3),
-            statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                first_on_own_turn: false,
-                predicate: CardPredicate::subtype("Dragon"),
-                condition: Condition::Always,
-                generic: EffectValue::Fixed(1),
-            })],
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate::subtype("Dragon")),
+                EffectValue::Fixed(1),
+            )
+            .into()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -150,7 +148,7 @@ fn surrak_the_hunt_caller() -> CardDefinition {
                     8,
                 )),
                 effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                    ObjectSelector::Target(TargetSpec::creature_you_control()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
                 )],
             }],
@@ -166,7 +164,7 @@ fn inspiring_call() -> CardDefinition {
     let countered = || {
         ObjectSelector::each_you_control(CardPredicate {
             card_type: Some(CardType::Creature),
-            with_counter: true,
+            with_counter: Some(CounterKind::PlusOnePlusOne),
             ..Default::default()
         })
     };
@@ -178,9 +176,7 @@ fn inspiring_call() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{G}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
-                Effect::DrawCards {
-                    count: countered().count(),
-                },
+                Effect::draw_cards(countered().count()),
                 Effect::until_end_of_turn(
                     countered(),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
@@ -203,7 +199,7 @@ fn impact_tremors() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::matching(Actor::You, CardPredicate::creature(), false),
-                vec![Effect::DealDamageToPlayer { player: PlayerSelector::EachOpponent, amount: 1.into() }],
+                vec![Effect::DealDamageToPlayer { player: PlayerSelector::EachOpponent, amount: 1.into(), by: None }],
             )],
             text_box: "Whenever a creature you control enters, this enchantment deals 1 damage to each opponent.".into(),
             ..Default::default()
@@ -224,11 +220,8 @@ fn seismic_rupture() -> CardDefinition {
             spell_effects: vec![Effect::deal_damage(
                 2,
                 ObjectSelector::each(
-                    Scope::Battlefield,
-                    CardPredicate {
-                        not_flying: true,
-                        ..CardPredicate::creature()
-                    },
+                    Scope::BATTLEFIELD,
+                    CardPredicate::creature().and_not(CardPredicate::keyword(Keyword::Flying)),
                 ),
             )],
             text_box: text_box.into(),

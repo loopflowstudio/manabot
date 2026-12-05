@@ -1,4 +1,0 @@
-- loop:
-    - experiment-run
-    - experiment-report
-    - interactive: experiment-review
