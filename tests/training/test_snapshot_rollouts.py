@@ -375,18 +375,28 @@ def test_mixed_ppo_discounts_each_cut_and_censors_only_its_own_span() -> None:
 
 
 @pytest.mark.parametrize("kind", ["scalar", "categorical_wdl"])
-def test_packed_terminal_spans_need_no_bootstrap_input(
-    kind: Literal["scalar", "categorical_wdl"],
+@pytest.mark.parametrize("with_reset", [False, True])
+def test_terminal_targets_skip_bootstrap(
+    kind: Literal["scalar", "categorical_wdl"], with_reset: bool
 ) -> None:
     agent = small_agent(kind=kind)
     batch, _ = three_choices(agent, terminal=True)
+    if with_reset:
+        batch = replace(
+            batch,
+            trajectories=None,
+            branch_group_id=None,
+            next_obs=batch.observation_selection.select(slice(0, 1)),
+            next_done=batch.dones[-1],
+        )
     admitted = AdmittedRollout(agent, batch)
-    assert admitted.next_observation(torch.device("cpu")) is None
-    targets = compute_batch_targets(
-        Learner(agent, "cpu", minibatch_rows=3),
-        admitted,
-        DampedPolicyLearning(gradient="damped_policy", value_lambda=1),
-    )
+    assert (admitted.next_observation(torch.device("cpu")) is not None) == with_reset
+    with patch.object(agent, "forward_distribution", side_effect=AssertionError):
+        targets = compute_batch_targets(
+            Learner(agent, "cpu", minibatch_rows=3),
+            admitted,
+            DampedPolicyLearning(gradient="damped_policy", value_lambda=1),
+        )
     signed = (
         rl.expected_outcome(targets.value_targets)
         if kind == "categorical_wdl"
@@ -776,7 +786,9 @@ def test_sibling_roots_use_empirical_returns_and_leave_descendants_unchanged(
     decoupled = torch_targets(learner, batch, selection)
     assert decoupled.selected[roots, 0].tolist() == [True, False, True]
     # Supplying frozen targets must not run the bootstrap or either estimator again.
-    with patch.object(rl, "transition_gae", side_effect=AssertionError):
+    with patch(
+        "manabot.training.updates.targets.trajectory_boundaries", side_effect=AssertionError
+    ):
         result = update_damped_iteration(learner, batch, learning, 1, targets=targets)
     assert result["optimizer_exposures"] > 0 and batch.target_residuals is None
 
@@ -814,7 +826,9 @@ def test_grouped_ppo_discounts_root_viewer_cuts_and_validates_identity() -> None
     np.testing.assert_allclose(
         targets.value_targets[[0, 2], 0], (g0 + g1) / 2, atol=1e-7
     )
-    with patch.object(rl, "transition_gae", side_effect=AssertionError):
+    with patch(
+        "manabot.training.updates.targets.trajectory_boundaries", side_effect=AssertionError
+    ):
         update_iteration(
             learner,
             batch,

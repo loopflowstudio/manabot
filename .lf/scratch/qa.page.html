@@ -1,61 +1,71 @@
-<h1>MTG-746 QA: double-faced copy hosts no longer break the policy input</h1>
-<p>I built debug extensions of the branch (<code>dfc860fd68</code>) and of its merge base (<code>31a2adc5c3</code>) and ran the same scripts on both. In a debug build, <code>TokenWriter::into_rules_tokens</code> panics on any program token outside the vocabulary, so every scenario also checks that guard. Every decision went through v11 <code>ActorCritic.prepare</code>. The sweep and the training run also read the Scene rows.</p>
+<h1>MTG-731 QA: one trajectory boundary record for learner credit</h1>
 
-<h2>1. The reported case: Mirrorhall Mimic copies Stitched Assistant and exploits itself</h2>
-<p>This is a forced board through the public <code>managym</code> API. Mirrorhall Mimic is in hand with six Islands, and the opponent has Stitched Assistant. I cast it, copied the Assistant and sacrificed the copy to its own exploit.</p>
-<pre>== base
-FAIL  'Stitched Assistant': PanicException: runtime program tokens outside the policy vocabulary: (7, 0x0000060e)
-== branch
-OK    'Stitched Assistant': steps=['PriorityCastSpell', 'ChooseTarget', 'SelectCard'] now=Scry
-      mimic_card=[('Mirrorhall Mimic', 'Graveyard')]</pre>
+<p>I used the change the way its users do. Recipe authors train with <code>etude train</code>
+across every collection layout. Loop authors call the guide's <code>rl</code>
+estimators directly. Probe users run <code>scripts/credit_assignment_probe.py</code>.
+Every scenario ran on CPU twice, once on this branch and once on a detached worktree of the merge base
+<code>879aee0a37</code>, which has the same engine and no Rust changes. I then compared the outputs.</p>
 
-<h2>2. Other hosts and targets, leaving play by exploit, destruction or the legend rule</h2>
-<pre>== base
-FAIL  Mirrorhall Mimic copies Stitched Assistant (exploit): PanicException: ... (7, 0x0000060e)
-FAIL  Mirrorhall Mimic copies Stitched Assistant (destroy): PanicException: ... (7, 0x0000060e)
-OK    (the other nine)
-== branch
-OK    Mirrorhall Mimic copies Stitched Assistant (exploit): graveyard=['Mirrorhall Mimic']
-OK    Mirrorhall Mimic copies Stitched Assistant (destroy): graveyard=['Mirrorhall Mimic']
-OK    Mirrorhall Mimic copies Delver of Secrets (exploit)
-OK    Mirrorhall Mimic copies Delver of Secrets (destroy): copy=Delver of Secrets -&gt; moved to graveyard
-OK    Mirrorhall Mimic copies Cecil, Dark Knight (exploit)
-OK    Mirrorhall Mimic copies Cecil, Dark Knight (destroy): copy=Cecil, Dark Knight -&gt; moved to graveyard
-OK    Mirrorhall Mimic copies Gray Ogre (destroy): copy=Gray Ogre -&gt; moved to graveyard
-OK    Mirrorhall Mimic copies Glasspool Mimic (destroy)
-OK    Glasspool Mimic copies Stitched Assistant (destroy): copy=Stitched Assistant -&gt; moved to graveyard
-OK    Glasspool Mimic copies Delver of Secrets (destroy): copy=Delver of Secrets -&gt; moved to graveyard
-OK    Glasspool Mimic copies Cecil, Dark Knight (destroy): legend rule put the copy in the graveyard</pre>
-<p>Only the single-faced target failed on base in these forced boards. The DFC targets already passed there, so this run shows they still pass, not that the branch fixed them.</p>
-
-<h2>3. Seeded random games with copy-heavy decks</h2>
-<p>Both seats played 9 Island, 8 Swamp, 4 Mirrorhall Mimic, 4 Glasspool Mimic, 3 Skull Skaab (Zombie tokens), 4 Stitched Assistant, 4 Delver of Secrets, 2 Cecil, Dark Knight and 2 Gray Ogre, with uniform-random actions.</p>
-<table>
-<tr><th>Run</th><th>Base</th><th>Branch</th></tr>
-<tr><td>300 games (seeds 1000–1299), v11 prepare</td><td>68 panics (64 × id <code data-no-check>0x0000060e</code>, 4 × <code data-no-check>0x0000018a</code>)</td><td>0 failures; 67,689 decisions; 96 frames with <code>copy overrides faces</code></td></tr>
-<tr><td>150 games (seeds 2000–2149), v11 prepare + Scene rows</td><td>33 panics</td><td>0 failures; 34,546 decisions; 43 copy frames</td></tr>
-</table>
-
-<h2>4. Self-play training through <code>etude train</code></h2>
-<p>I copied <code>manabot/recipes/local.py</code> into <code>.runs/qa746/recipes/mimic_local.py</code> with the deck above for both seats. It ran 6 updates on CPU with 4 streams and 64 transitions.</p>
-<pre>branch: outcome {"state":"finished"}; policies 00000000/3/6 written; 24 games
-base:   exit=1
-  File ".../managym/recording.py", line 2150, in _step
-    self.native.step_into_buffers(actions, active)
-pyo3_runtime.PanicException: runtime program tokens outside the policy vocabulary: (7, 0x0000060e)</pre>
-
-<h2>5. Existing checkpoints</h2>
-<p><code>tests/model/test_pinned_pilot.py</code> and the new <code>tests/model/test_copy_override_vocabulary.py</code> pass on the fresh HEAD debug extension. The pinned pilot reads the fixed engine output with no new vocabulary and no rebinding.</p>
-
-<h2>Outcome</h2>
+<h2>What works now</h2>
 <ul>
-<li>The branch passed the directed copy cases, the seeded v11 and Scene runs, and the six-update self-play run.</li>
-<li><b>Not reached here:</b>
-  <ul>
-    <li>The <code>fra-vow@40903</code> and <code>curriculum-s2-vow@40902</code> checkpoints are not on this machine. The pinned pilot stands in for them.</li>
-    <li>The Rust regressions cover a duration <code>BecomeCopy</code> of a token and a copy of a face-down creature. The renamed-creature case was covered by the serialization audit.</li>
-    <li>I did not play the Academy browser table. Its live decisions go through the same Scene read that the sweep checked.</li>
-  </ul>
-</li>
-<li><b>Still wrong:</b> nothing found. Nothing needed fixing during QA.</li>
+  <li>Training is bit-identical to the merge base for complete games (scalar and WDL), packed two-seat exact quota (PPO), and snapshot self-play with horizon-8 cuts and sibling roots (WDL damped and scalar PPO). Every saved policy tensor and every logged numeric metric matches.</li>
+  <li>Rectangular one-seat exact-quota WDL, the expected case (plan decision 3), drifts only at float32 rounding. Weights move by at most 1.19e-7, metrics by at most 2e-7 absolute, and every discrete metric (games, rows, terminals, cuts) is identical.</li>
+  <li>The credit-assignment probe's <code>filter-replay</code> and <code>branch-probe</code> summaries are identical to the base on the real <code>tla_fdn_champion/w384l8@65501</code> u400 parent.</li>
+  <li>Well-formed calls to the documented <code>rl.transition_gae(rewards, values, ends, next_value, gamma, lam)</code> and <code>rl.categorical_lambda_returns</code> return the same values as before. An open column's final WDL row now equals its bootstrap exactly; before, it was off by about 3e-8.</li>
+</ul>
+
+<h2>Scenario 1: six training layouts, branch vs merge base</h2>
+<p>One <code>.runs/</code> recipe over <code>baseline.settings</code> (4 streams, 16 transitions, 1 worker, 3 updates; snapshot arms 5). It has switches for layout, value kind and learning rule. All six arms ran through <code>etude train</code> per revision, about 5.5 minutes each. The comparison covers every <code>out/policies/*.safetensors</code> tensor and every numeric metric except time, RSS and host load:</p>
+<pre>complete-scalar: 12 policies, 12 identical, max |Δw|=0;   differing metrics: host_load only
+complete-wdl:    12 policies, 12 identical, max |Δw|=0;   differing metrics: host_load only
+quota-one-wdl:   12 policies,  3 identical, max |Δw|=1.19e-07; differing=159 (all float rounding)
+quota-both-ppo:   8 policies,  8 identical, max |Δw|=0;   differing metrics: host_load only
+snapshot-wdl:    12 policies, 12 identical, max |Δw|=0;   differing metrics: host_load only
+snapshot-ppo:     8 policies,  8 identical, max |Δw|=0;   differing metrics: host_load only</pre>
+<p>Largest relative drift in the rectangular WDL arm:</p>
+<pre>1.97e-03 abs=4.75e-08 selection_groups/5/censored/advantage_quantiles/2
+2.53e-04 abs=1.84e-07 selection_groups/10/censored/advantage_quantiles/0
+integer-valued metrics differing: ['coordinates/rss_bytes']</pre>
+
+<h2>Scenario 2: a loop author calling the <code>rl</code> estimators</h2>
+<p>A driver called both estimators the way <code>docs/training-loop.md</code> and <code>minimal.py</code> do, then with the usual mistakes. On the base and on the branch as I found it:</p>
+<lf-component name="before-after">
+<div slot="before"><pre>merge base
+gae 1-D ends -> ValueError transition_gae requires rewards, values and ends [T,E]
+                and next_value [E]; got (6,), (6,), (6,) and (1,)
+gae T=0      -> ValueError ... got (0, 3), (0, 3), (0, 3) and (3,)
+gae wrong next_value -> ValueError ... got (6, 3), (6, 3), (6, 3) and (4,)</pre></div>
+<div slot="after"><pre>branch before QA
+gae 1-D ends -> ValueError terminals must be nonempty boolean [T,E] rows
+gae T=0      -> ValueError terminals must be nonempty boolean [T,E] rows
+gae wrong next_value -> ValueError transition_gae requires ends [T,E]
+                        and one next value per column</pre></div>
+</lf-component>
+<p>The branch named an internal record the caller never passed and dropped the shapes. <strong>Fixed:</strong> both wrappers now check <code>ends</code> first through <code>column_boundaries</code> and report shapes:</p>
+<pre>gae 1-D ends -> ValueError ends must be nonempty [T,E] rows; got (6,)
+gae T=0      -> ValueError ends must be nonempty [T,E] rows; got (0, 3)
+gae wrong next_value -> ValueError transition_gae requires one next value per column of ends [T,E]; got (6, 3) and (4,)
+wdl wrong bootstrap  -> ValueError categorical_lambda_returns requires ends [T,E] and bootstrap [E,3]; got (6, 3) and (2, 3)
+open final rows equal bootstrap: True max diff 0.0</pre>
+<lf-diff path="manabot/backends/torch/rl.py"></lf-diff>
+<p>A new parametrized test in <code>tests/training/test_returns.py</code> fails on the old message.</p>
+<p>The removed <code>bootstrap_indexes=</code> and <code>counter=</code> keywords now raise <code>TypeError</code>. <code>manabot.backends.torch.rl</code> is not a published module, and <code>scripts/public_api.py check</code> passes, so this is as planned.</p>
+
+<h2>Scenario 3: the guide's <code>minimal.py</code></h2>
+<p><code>uv run etude train manabot/training/loops/minimal.py</code> trains and writes <code>state/current.json</code> and <code>checkpoints/updates-00000003/policy.pt</code> as the guide says. Its weights differ from the base by up to 6e-8. Three runs of the branch also differ from each other by the same amount, so the loop is not bit-reproducible. That predates this change, and it is why Scenario 1 uses <code>self_play</code>.</p>
+
+<h2>Scenario 4: credit-assignment probe on the real parent</h2>
+<pre>filter-replay --streams 4 --transitions 16   base 6.4 s / 2.9 GB   branch 8.5 s / 2.9 GB   summary identical
+branch-probe  --roots 6 --rollouts 3         base 62 s  / 2.3 GB   branch 45 s  / 2.3 GB   summary identical</pre>
+<p>Timings ran on a host with load average around 100, so they don't measure speed.</p>
+
+<h2>What I couldn't reach</h2>
+<ul>
+  <li>CUDA and MPS were not exercised. This change touches only host-side NumPy estimators and learner bookkeeping, and the plan excludes GPU runs.</li>
+  <li>Multi-worker collection was not exercised, because the change doesn't touch collection.</li>
+</ul>
+
+<h2>Still wrong</h2>
+<ul>
+  <li>None found in scope. The open ship-review decisions (sibling credit's span reads, exact <code>p</code> at cuts) are unchanged; this run confirms decision 3's drift stays at float rounding through real training.</li>
 </ul>

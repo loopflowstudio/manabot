@@ -92,7 +92,7 @@ def update_iteration(
             "actor_exposures": 0,
             "critic_exposures": 0,
             "advantage_abs_mean": float(advantages.abs().mean()),
-            "bootstrapped_tail_fraction": batch.bootstrapped_tail_fraction(),
+            "bootstrapped_tail_fraction": targets.boundaries.bootstrapped_tail_fraction,
             "learning_rate": learning.learning_rate.at(progress),
             "tau": learning.tau.at(progress),
             "schedule_progress": progress,
@@ -116,9 +116,8 @@ def update_iteration(
             advantage_rows.reshape(types.shape),
             residuals,
             actor_rows.reshape(types.shape),
-            batch.dones,
+            targets.boundaries,
             types,
-            batch.segment_ends(),
         )
         health = batch_health(
             batch.action_data,
