@@ -82,15 +82,18 @@ The three existing progressions are not the same rule three times. The shared on
 
 ## Review targets
 
-- Each of items 1–5 above has a directed test or a recorded catalog scan showing the stated outcome.
-- No path returns `Err` from a `ChooseTarget` or `Decline` the current action space contains.
-- `trigger_mode_selection`, `clause_has_targets` and `activation_targets_available` contain no candidate filtering of their own.
-- The state serialization tests name the Gandalf cursor exception and nothing else differs.
+The earlier four targets are met at `0cc8bb9d54` (evidence on `concept-review.page.html`). One remains:
+
+- **Burglar's Plot is not offered when no two nonland permanents share a card type.** Today the cast is offered and stepping it returns `AgentError("no legal targets")` (reproduced with Gray Ogre and Dwarven Shortsword as the only nonland permanents). In `clause_candidates` (`managym/src/flow/targeting.rs`), remove the spell exemption from the partner lookahead (`let look_for_partner = clause.needs_partner();`) and the Burglar's Plot sentence in its doc comment. This replaces questions.md item 9.
+- A test in `managym/cards/tests/cards/hob.rs` shows the Adventure profile of Bilbo, Luckwearer is not offered on that board and is offered once a second creature is on the battlefield. `burglars_plot_exchange_shared_type_departure_and_same_controller` still passes.
+- `bench_steps` and `bench_search` digests stay at the baseline values; an offer that could only error cannot be in a retained game.
 
 ## Deferred findings
 
 - `DivisionParent::Trigger { chosen, divisions }` duplicates the placing trigger's announcement. Removing it changes the serialized `PendingChoice` for every division decision; merge at the next deliberate state schema break (about 40 lines).
 - Spell offers are stored in state while activation and trigger offers are derived. Same reason to wait.
+- The placing-trigger frame in `agent/continuation.rs` reports the end-of-clauses marker as `active_clause` while a trigger divides, where the state cursor is the divided clause. Correcting it changes the v11 observation for Gandalf, Spark Starter, a policy-input change nobody approved.
+- Notes, unreachable in the catalog: partner lookahead is one target deep, so a `together` clause with a minimum of three could dead-end on its third pick; spell availability skips the payable-prefix filter; a later required clause that empties after an earlier pick returns `Err` for spells and activations and leaves no pending choice.
 
 ## Boundaries & security
 

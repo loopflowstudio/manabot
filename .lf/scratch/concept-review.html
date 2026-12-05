@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-730 concept review (plan, before code): one representation is right; the three progressions disagree in four places the plan papers over</title>
+<title>MTG-730 concept review (built): one announcement, one progression, and one cast offer the engine cannot honour</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,210 +848,144 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-730 concept review (plan, before code): one representation is right; the three progressions disagree in four places the plan papers over</h1>
+<h1>MTG-730 concept review (built): one announcement, one progression, and one cast offer the engine cannot honour</h1>
 
 <p><strong>Area taken.</strong> Target announcement in <code>managym</code>: how a spell (CR 601.2c–d), an activated
-ability (602.2b) and a triggered ability (603.3d) each walk their authored <code>TargetRequirement</code> clauses,
-offer candidates, accept a choice or a decline, divide an amount and hand a finished announcement to payment or the
-stack. Reviewed at <code>c5c589774d</code> (plan only; no engine code changed; <code>origin/main</code> has not moved
-past the base). The use it serves is every game the engine plays, for training, search and Academy, where an offered
-target is a public choice and the state digest pins replays.</p>
+ability (602.2b) and a triggered ability (603.3d) walk their <code>TargetRequirement</code> clauses, offer candidates,
+take a choice or a decline, divide an amount and hand the result to payment or the stack. Reviewed at
+<code>0cc8bb9d54</code> against <code>origin/main</code>. It serves every game the engine plays for training, search
+and Academy, where an offered action that returns an error ends the game.</p>
 
-<p><strong>Verdict.</strong> The plan's central move is correct: <code>TargetAnnouncement</code> (cursor, slots, clause
-per slot, shares) is one domain concept stored three times, and one progression belongs in
-<code>flow/targeting.rs</code>. But the plan treats the three existing progressions as the same rule written three
-times. They are not. Reading them side by side, they differ in four behaviours, and the plan resolves each silently by
-picking one. One of those contradicts the plan's own "byte-identical" promise. I fixed the plan; nothing here needs a
-person before implementation starts, and one question is recorded for ship-review.</p>
+<p><strong>Verdict: iterate once.</strong> The representation and progression are right and the code matches the
+plan. One exception the pass carried forward on purpose (questions.md item 9) keeps a cast offer the engine then
+rejects. I reproduced it. It is two lines to remove and it is the plan's own rule, so it belongs in this Task.</p>
 
 <h2>Domain concepts against the code</h2>
 
 <table>
-<thead><tr><th>Domain concept</th><th>Code today</th><th>Plan</th><th>Aligned after plan?</th></tr></thead>
+<thead><tr><th>Domain concept</th><th>Code at HEAD</th><th>Aligned?</th></tr></thead>
 <tbody>
-<tr><td>An announcement in progress: ordered targets, each belonging to a clause, with optional shares</td>
-<td>Four fields on <code>SpellTargeting</code>, four on <code>ActivatedTargeting</code> (clause list compacted when all
-clause 0), four on <code>PendingTrigger</code></td>
-<td>One <code>TargetAnnouncement</code>, three serializers that keep the v16 spellings</td>
-<td>Yes. The compaction becomes what it always was, a serialization rule.</td></tr>
-<tr><td>Who is announcing: player, source object, X, kicked</td>
-<td>Passed as four loose arguments to <code>effective_clause_max</code>, <code>min_for</code>,
-<code>announcement_division_total</code>; triggers instead bake min and max into a cloned requirement list
-(<code>trigger_requirements</code>)</td>
-<td>Table of "producer-specific inputs", no type named</td>
-<td>Mostly. The trigger's baked copy must go, and the plan now says so.</td></tr>
-<tr><td>The next step of an announcement: offer, divide, impossible, complete</td>
-<td>Spells compute the offer eagerly and store it in <code>PendingChoice::ChooseTargets.legal_targets</code>
-(serialized). Activations and triggers recompute it whenever an action space is built.</td>
-<td><code>TargetStep</code>, with the spell cache kept</td>
-<td>Yes, as one read with a memo on one producer. The memo is in the digest, so it stays.</td></tr>
-<tr><td>Can this announcement be completed at all (before offering the cast, activation or mode)</td>
-<td>Three separate checks: <code>clause_has_targets</code>, <code>activation_targets_available</code>, and the
-closure inside <code>trigger_mode_selection</code></td>
-<td>Only the activation check is routed through the shared candidates</td>
-<td><strong>No.</strong> See finding 4.</td></tr>
+<tr><td>An announcement in progress: ordered targets, a clause per target, optional shares</td>
+<td><code>TargetAnnouncement</code> on <code>SpellTargeting</code>, <code>ActivatedTargeting</code> and
+<code>PendingTrigger</code>; v16 spellings live in <code>serialize_spell</code>, <code>serialize_activation</code>
+and <code>PendingTrigger::serialize</code></td><td>Yes</td></tr>
+<tr><td>Who is announcing</td>
+<td><code>TargetContext</code> (controller, source identity, X, kicked) plus <code>TargetProducer</code> for the
+three inputs that differ: spell self-exclusion and payable prefix, activation pricing and opposing chooser, nothing
+for triggers</td><td>Yes. The trigger's normalised requirement copy is gone.</td></tr>
+<tr><td>The next step: offer, divide, impossible, complete</td>
+<td><code>advance_target_announcement</code> returning <code>TargetStep</code>; <code>select_clause_target</code>
+handles both a target and a decline</td><td>Yes</td></tr>
+<tr><td>Can this announcement be completed at all</td>
+<td><code>clause_available</code> behind <code>clause_has_targets</code>, <code>activation_targets_available</code>
+and <code>trigger_mode_targets_available</code>, all reading <code>clause_candidates</code></td>
+<td><strong>Not quite.</strong> An <code>availability</code> flag switches off three filters for spells; one of them
+makes the answer wrong. See below.</td></tr>
 <tr><td>Dividing a clause's amount</td>
-<td>Shared <code>begin_division</code>; spells and activations divide per clause, triggers after all clauses</td>
-<td>Per clause for all three</td>
-<td>Yes, with the digest consequence in finding 1.</td></tr>
-<tr><td>Changing an existing object's targets (115.7), legality on resolution (608.2b)</td>
-<td><code>retarget.rs</code>, <code>resolution.rs</code></td>
-<td>Left alone</td>
-<td>Yes. Different rules, correctly kept apart.</td></tr>
+<td>Per clause for all three producers; <code>DivisionParent::Trigger</code> still copies the trigger's targets</td>
+<td>Yes in behaviour; the copy is a deferred schema item.</td></tr>
+<tr><td>Retargeting (115.7) and resolution legality (608.2b)</td>
+<td><code>retarget.rs</code>, <code>resolution.rs</code>, untouched</td><td>Yes</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: "one progression" hides four rule differences</h2>
+<h2>Review targets from the plan</h2>
+
+<table>
+<thead><tr><th>Target</th><th>Status</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>Items 1–5 each have a directed test or a recorded scan</td><td>Met</td>
+<td>Item 1: catalog scan in questions.md item 11 (no priced spell has a multi-target clause). Item 2:
+<code>debug_assert!</code> in the progression, exercised by the whole debug suite. Item 3:
+<code>gandalf_division_replays_with_the_v16_cursor_on_the_divided_clause</code>. Item 4: the three wrappers share
+<code>clause_available</code>. Item 5: <code>trigger_requirements</code> no longer exists.</td></tr>
+<tr><td>No path returns <code>Err</code> from an offered <code>ChooseTarget</code> or <code>Decline</code></td>
+<td>Met for the catalog</td>
+<td>A later required clause that turns out empty still returns <code>Err</code> for spells and activations
+(<code>resume_spell_targets</code>, <code>resume_activation_targets</code>). Relation lookahead and the one-target
+pricing scan keep it unreachable today. Noted below.</td></tr>
+<tr><td>The three availability checks do no filtering of their own</td><td>Met in form, unmet in effect</td>
+<td>They delegate, but <code>clause_candidates(.., availability = true, ..)</code> skips the partner lookahead for
+spells, so the "one check" gives spells a different answer than targeting does.</td></tr>
+<tr><td>Serialization tests name the Gandalf cursor exception only</td><td>Met</td>
+<td><code>target_authority_tests</code> pins the v16 field order for all three producers and the cursor value 0.</td></tr>
+</tbody>
+</table>
+
+<h2>Biggest mismatch: availability and targeting disagree for Burglar's Plot</h2>
+
+<p>Burglar's Plot (the Adventure on <code>hob.bilbo_luckwearer</code>) needs two target nonland permanents that share
+a card type. With a Gray Ogre and a Dwarven Shortsword as the only nonland permanents, the engine offers the cast and
+then refuses it. A probe test added to <code>managym/cards/tests/cards/hob.rs</code> and removed again printed:</p>
+
+<pre>thread 'hob::zz_probe_burglars_plot_unrelated_types' panicked at tests/support/play.rs:48:31:
+scenario step should succeed: AgentError("no legal targets")</pre>
+
+<p>The same happens on <code>origin/main</code>; the old <code>clause_has_targets</code> never looked for a partner.
+The branch did not introduce it. It did meet it, record it as "the historical cast offer" and write the exception
+into the shared reader to keep it.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>Plan as written.</strong> "Duplicate" loops are deleted and replaced by
-<code>advance_target_announcement</code>; offers, order and digests are asserted unchanged; decision 3 notes the
-trigger cursor moves from <code>clause + 1</code> to <code>clause</code> during division while the outcome still
-says serialization is byte-identical.</p>
+<p><strong>HEAD.</strong> The cast-stage check counts raw candidates; the targeting step that follows requires a
+partner. Two answers to one question, and the offer between them errors (CR 601.2c: a spell that cannot have its
+targets chosen cannot be cast).</p>
+<div class="lf-codeblock" data-path="managym/src/flow/targeting.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/targeting.rs:356-359</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="356"><td class="lf-ln lf-ln-single">356</td><td>        let look_for_partner = clause.needs_partner() &amp;&amp; !(availability &amp;&amp; spell.is_some());</td></tr>
+<tr class="lf-code-row" data-line="357"><td class="lf-ln lf-ln-single">357</td><td>        if !look_for_partner || targets.current_count() + 1 &gt;= context.minimum(clause) {</td></tr>
+<tr class="lf-code-row" data-line="358"><td class="lf-ln lf-ln-single">358</td><td>            return read(&amp;mut eligible);</td></tr>
+<tr class="lf-code-row" data-line="359"><td class="lf-ln lf-ln-single">359</td><td>        }</td></tr>
+</tbody></table></div></div>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>Plan as fixed.</strong> A "Behaviour differences to settle" section lists each place the three paths
-disagree, the single rule the shared progression uses, which producer changes, and what proves no catalog card
-sees it. The byte-identical claim carries its one named exception.</p>
+<p><strong>Proposed.</strong> Drop the spell exemption so availability looks for a partner the way activations
+already do (Secret Tunnel) and the way targeting itself does:</p>
+<pre>let look_for_partner = clause.needs_partner();</pre>
+<p>The cast offer disappears exactly where stepping it failed. No retained game can contain that step, so
+<code>bench_steps</code> and <code>bench_search</code> digests cannot depend on it. The doc comment on
+<code>clause_candidates</code> loses its Burglar's Plot sentence.</p>
 
   </div>
 </div>
 
 
-<h3>1. The payable-prefix rule covers only a spell clause's first target</h3>
-
-<p>Entering a clause, a spell's candidates are filtered by <code>target_leaves_cost_payable</code>:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/play.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/play.rs:1970-1986</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1970"><td class="lf-ln lf-ln-single">1970</td><td>            let legal = self</td></tr>
-<tr class="lf-code-row" data-line="1971"><td class="lf-ln lf-ln-single">1971</td><td>                .remaining_legal_targets(&amp;targeting, &amp;requirements)</td></tr>
-<tr class="lf-code-row" data-line="1972"><td class="lf-ln lf-ln-single">1972</td><td>                .into_iter()</td></tr>
-<tr class="lf-code-row" data-line="1973"><td class="lf-ln lf-ln-single">1973</td><td>                .filter(|target| {</td></tr>
-<tr class="lf-code-row" data-line="1974"><td class="lf-ln lf-ln-single">1974</td><td>                    self.target_leaves_cost_payable(</td></tr>
-<tr class="lf-code-row" data-line="1975"><td class="lf-ln lf-ln-single">1975</td><td>                        targeting.player,</td></tr>
-<tr class="lf-code-row" data-line="1976"><td class="lf-ln lf-ln-single">1976</td><td>                        targeting.object,</td></tr>
-<tr class="lf-code-row" data-line="1977"><td class="lf-ln lf-ln-single">1977</td><td>                        targeting.cast,</td></tr>
-<tr class="lf-code-row" data-line="1978"><td class="lf-ln lf-ln-single">1978</td><td>                        &amp;targeting.chosen,</td></tr>
-<tr class="lf-code-row" data-line="1979"><td class="lf-ln lf-ln-single">1979</td><td>                        *target,</td></tr>
-<tr class="lf-code-row" data-line="1980"><td class="lf-ln lf-ln-single">1980</td><td>                    )</td></tr>
-<tr class="lf-code-row" data-line="1981"><td class="lf-ln lf-ln-single">1981</td><td>                })</td></tr>
-<tr class="lf-code-row" data-line="1982"><td class="lf-ln lf-ln-single">1982</td><td>                .collect::&lt;Vec&lt;_&gt;&gt;();</td></tr>
-<tr class="lf-code-row" data-line="1983"><td class="lf-ln lf-ln-single">1983</td><td>            if legal.is_empty() || max == 0 {</td></tr>
-<tr class="lf-code-row" data-line="1984"><td class="lf-ln lf-ln-single">1984</td><td>                if requirement.min_for(i32::from(targeting.cast.x), targeting.cast.kicked) == 0 {</td></tr>
-<tr class="lf-code-row" data-line="1985"><td class="lf-ln lf-ln-single">1985</td><td>                    targeting.requirement_index += 1;</td></tr>
-<tr class="lf-code-row" data-line="1986"><td class="lf-ln lf-ln-single">1986</td><td>                    continue;</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/targeting.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/targeting.rs:260-272</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,1102 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="260"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">260</td><td class="lf-sign">+</td><td>    /// Unresolved availability checks have no chosen prefix. For spells they</td></tr>
+<tr class="lf-add lf-code-row" data-line="261"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">261</td><td class="lf-sign">+</td><td>    /// also precede price checks, and related clauses count their raw candidates</td></tr>
+<tr class="lf-add lf-code-row" data-line="262"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">262</td><td class="lf-sign">+</td><td>    /// here while predecessor clauses test their forward relation. Burglar&#39;s</td></tr>
+<tr class="lf-add lf-code-row" data-line="263"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">263</td><td class="lf-sign">+</td><td>    /// Plot likewise checks for a shared card type only once targeting starts.</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">This sentence describes the offer that errors. It goes with the exemption.</td></tr>
+<tr class="lf-add lf-code-row" data-line="264"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">264</td><td class="lf-sign">+</td><td>    fn clause_candidates&lt;R&gt;(</td></tr>
+<tr class="lf-add lf-code-row" data-line="265"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">265</td><td class="lf-sign">+</td><td>        &amp;self,</td></tr>
+<tr class="lf-add lf-code-row" data-line="266"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">266</td><td class="lf-sign">+</td><td>        context: TargetContext,</td></tr>
+<tr class="lf-add lf-code-row" data-line="267"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">267</td><td class="lf-sign">+</td><td>        requirements: &amp;[TargetRequirement],</td></tr>
+<tr class="lf-add lf-code-row" data-line="268"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">268</td><td class="lf-sign">+</td><td>        targets: &amp;TargetAnnouncement,</td></tr>
+<tr class="lf-add lf-code-row" data-line="269"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">269</td><td class="lf-sign">+</td><td>        availability: bool,</td></tr>
+<tr class="lf-add lf-code-row" data-line="270"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">270</td><td class="lf-sign">+</td><td>        read: impl FnOnce(&amp;mut dyn Iterator&lt;Item = Target&gt;) -&gt; R,</td></tr>
+<tr class="lf-add lf-code-row" data-line="271"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">271</td><td class="lf-sign">+</td><td>    ) -&gt; R {</td></tr>
+<tr class="lf-add lf-code-row" data-line="272"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">272</td><td class="lf-sign">+</td><td>        let Some(identity) = context.identity else {</td></tr>
 </tbody></table></div></div>
-<p>After a target is chosen, the same clause's next offer is not:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/play.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/play.rs:2172-2186</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2172"><td class="lf-ln lf-ln-single">2172</td><td></td></tr>
-<tr class="lf-code-row" data-line="2173"><td class="lf-ln lf-ln-single">2173</td><td>        if targeting.clause_slots(targeting.requirement_index).count() &gt;= effective_max {</td></tr>
-<tr class="lf-code-row" data-line="2174"><td class="lf-ln lf-ln-single">2174</td><td>            return self.finish_spell_clause(targeting);</td></tr>
-<tr class="lf-code-row" data-line="2175"><td class="lf-ln lf-ln-single">2175</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="2176"><td class="lf-ln lf-ln-single">2176</td><td></td></tr>
-<tr class="lf-code-row" data-line="2177"><td class="lf-ln lf-ln-single">2177</td><td>        let legal = self.remaining_legal_targets(&amp;targeting, &amp;requirements);</td></tr>
-<tr class="lf-code-row" data-line="2178"><td class="lf-ln lf-ln-single">2178</td><td>        if legal.is_empty() {</td></tr>
-<tr class="lf-code-row" data-line="2179"><td class="lf-ln lf-ln-single">2179</td><td>            return self.finish_spell_clause(targeting);</td></tr>
-<tr class="lf-code-row" data-line="2180"><td class="lf-ln lf-ln-single">2180</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="2181"><td class="lf-ln lf-ln-single">2181</td><td>        self.pending_choice = Some(PendingChoice::ChooseTargets {</td></tr>
-<tr class="lf-code-row" data-line="2182"><td class="lf-ln lf-ln-single">2182</td><td>            targeting,</td></tr>
-<tr class="lf-code-row" data-line="2183"><td class="lf-ln lf-ln-single">2183</td><td>            legal_targets: legal,</td></tr>
-<tr class="lf-code-row" data-line="2184"><td class="lf-ln lf-ln-single">2184</td><td>        });</td></tr>
-<tr class="lf-code-row" data-line="2185"><td class="lf-ln lf-ln-single">2185</td><td>        Ok(())</td></tr>
-<tr class="lf-code-row" data-line="2186"><td class="lf-ln lf-ln-single">2186</td><td>    }</td></tr>
-</tbody></table></div></div>
-<p>Activations filter every candidate. The plan puts the predicate inside <code>clause_candidates</code>, which makes
-the spell stricter from its second target on and calls that "monotone". It is monotone for
-<code>cost_reduction_if_targets</code> (a reduction once earned stays) but not obviously for an
-<code>additional_cost</code> branch whose payment could be a later target. Filtering every candidate is the better
-rule (it never offers an announcement that cannot be paid, CR 601.2h), so the plan keeps it, and now names it as an
-offer change to prove inert: scan the catalog for a spell with either cost feature and a clause of more than one
-target, and if one exists show the ordered offers before and after. <em>This work.</em></p>
 
-<h3>2. A clause that runs out of candidates below its minimum</h3>
+<h2>Findings</h2>
 
-<p>Mid-clause, a spell or activation that has no further candidate finishes the clause even when fewer than
-<code>min</code> were chosen (line 2178 above; the activation does the same). A trigger in the same position is
-removed:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/triggers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/triggers.rs:893-918</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="893"><td class="lf-ln lf-ln-single">893</td><td>            while let Some(requirement) = requirements.get(trigger.requirement_index) {</td></tr>
-<tr class="lf-code-row" data-line="894"><td class="lf-ln lf-ln-single">894</td><td>                let count = trigger.clause_targets().count();</td></tr>
-<tr class="lf-code-row" data-line="895"><td class="lf-ln lf-ln-single">895</td><td>                let controller = trigger.controller;</td></tr>
-<tr class="lf-code-row" data-line="896"><td class="lf-ln lf-ln-single">896</td><td>                let mut actions: Vec&lt;_&gt; = self</td></tr>
-<tr class="lf-code-row" data-line="897"><td class="lf-ln lf-ln-single">897</td><td>                    .legal_clause_targets(requirement, controller, trigger.source_identity)</td></tr>
-<tr class="lf-code-row" data-line="898"><td class="lf-ln lf-ln-single">898</td><td>                    .filter(|target| {</td></tr>
-<tr class="lf-code-row" data-line="899"><td class="lf-ln lf-ln-single">899</td><td>                        self.can_add_clause_target(</td></tr>
-<tr class="lf-code-row" data-line="900"><td class="lf-ln lf-ln-single">900</td><td>                            requirement,</td></tr>
-<tr class="lf-code-row" data-line="901"><td class="lf-ln lf-ln-single">901</td><td>                            trigger.x,</td></tr>
-<tr class="lf-code-row" data-line="902"><td class="lf-ln lf-ln-single">902</td><td>                            trigger.clause_targets(),</td></tr>
-<tr class="lf-code-row" data-line="903"><td class="lf-ln lf-ln-single">903</td><td>                            *target,</td></tr>
-<tr class="lf-code-row" data-line="904"><td class="lf-ln lf-ln-single">904</td><td>                        ) &amp;&amp; self.trigger_relations_admit(&amp;trigger, &amp;requirements, *target)</td></tr>
-<tr class="lf-code-row" data-line="905"><td class="lf-ln lf-ln-single">905</td><td>                    })</td></tr>
-<tr class="lf-code-row" data-line="906"><td class="lf-ln lf-ln-single">906</td><td>                    .map(|target| Action::ChooseTarget {</td></tr>
-<tr class="lf-code-row" data-line="907"><td class="lf-ln lf-ln-single">907</td><td>                        player: controller,</td></tr>
-<tr class="lf-code-row" data-line="908"><td class="lf-ln lf-ln-single">908</td><td>                        target,</td></tr>
-<tr class="lf-code-row" data-line="909"><td class="lf-ln lf-ln-single">909</td><td>                    })</td></tr>
-<tr class="lf-code-row" data-line="910"><td class="lf-ln lf-ln-single">910</td><td>                    .collect();</td></tr>
-<tr class="lf-code-row" data-line="911"><td class="lf-ln lf-ln-single">911</td><td>                if actions.is_empty() {</td></tr>
-<tr class="lf-code-row" data-line="912"><td class="lf-ln lf-ln-single">912</td><td>                    if count &lt; requirement.min {</td></tr>
-<tr class="lf-code-row" data-line="913"><td class="lf-ln lf-ln-single">913</td><td>                        continue &#39;placement;</td></tr>
-<tr class="lf-code-row" data-line="914"><td class="lf-ln lf-ln-single">914</td><td>                    }</td></tr>
-<tr class="lf-code-row" data-line="915"><td class="lf-ln lf-ln-single">915</td><td>                    trigger.requirement_index += 1;</td></tr>
-<tr class="lf-code-row" data-line="916"><td class="lf-ln lf-ln-single">916</td><td>                    continue;</td></tr>
-<tr class="lf-code-row" data-line="917"><td class="lf-ln lf-ln-single">917</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="918"><td class="lf-ln lf-ln-single">918</td><td>                if count &gt;= requirement.min &amp;&amp; requirement.max &gt; requirement.min {</td></tr>
-</tbody></table></div></div>
-<p>A later required activation clause with no candidate is worse: it is left pending with nothing to offer
-(<code>play.rs:3135</code>, <code>min &gt; 0 ||</code>). The plan's single <code>Impossible</code> outcome would turn
-the spell and activation cases into an <code>Err</code> returned for an action the engine had just offered. The up-front
-availability checks and the partner lookahead are meant to make all three unreachable. The plan now says: the shared
-progression returns <code>Impossible</code> only on entering a clause; exhaustion after a selection is a
-<code>debug_assert!(count &gt;= min)</code> followed by finishing the clause, for every producer. If the assertion fires
-in the suite, that is a missing lookahead to fix at the offer, not an error to return. For triggers this replaces
-"drop after a partial choice" with the same assertion. <em>This work; recorded in questions.md because it is a
-rule choice.</em></p>
-
-<h3>3. The trigger's cursor during division is in the state digest</h3>
-
-<p>Today a trigger chooses every clause, then divides, so while Gandalf, Spark-Starter's trigger is being divided
-<code>requirement_index</code> serializes as 1. Dividing per clause makes it 0. <code>TriggerPlacement.placing</code>
-is serialized state, so a snapshot taken at that decision gets a different digest. The plan claimed byte identity and
-recorded this change two paragraphs apart. Accepting it is right (the alternative is a serializer that lies about the
-cursor), and it is confined to one card's division decision. The plan now states the exception and asks for a test
-that pins the new value plus a check that no retained replay fixture stops there. <em>This work.</em></p>
-
-<h3>4. "Can it be announced at all" stays three checks</h3>
-
-<p>The Task's named scenario, a modal trigger with an impossible required clause, is decided by
-<code>trigger_mode_selection</code>, which counts raw candidates per clause with no relation or partner lookahead.
-Spells use <code>clause_has_targets</code> (relation lookahead, no partner check, no cost). Activations use
-<code>activation_targets_available</code> (everything). These answer one question: does an empty announcement have a
-first step that is not <code>Impossible</code>, for every required clause. The plan now routes all three through
-<code>clause_candidates</code> on an empty announcement, with a streaming consumer so nothing is collected. Where a
-check gains a lookahead it lacked, a cast, activation or mode could stop being offered; each such difference must be
-shown inert on the catalog or kept as a named producer input with the card that needs it.
-<em>This work, bounded by the digest: any offer that would change is kept as it is and listed.</em></p>
-
-<h2>Smaller findings</h2>
-
-<div class="lf-decision" data-decision-id="f5">
+<div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Trigger requirements are a normalised copy</span>
+    <span class="lf-decision-title">1. Burglar&#39;s Plot is offered when no two permanents share a card type</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><code>trigger_requirements</code> clones the clause list and overwrites <code>min</code> and <code>max</code> with
-their evaluated values, so <code>relations_admit</code> (<code>later.min &gt; 0</code>) and <code>with_partners</code>
-(<code>clause.min</code>) see evaluated bounds for triggers and printed bounds for spells and activations. The shared
-progression should take printed requirements plus X and kicked and evaluate at use. That drops one allocation per
-trigger offer. Check <code>with_partners</code> and <code>relations_admit</code> read <code>min_for</code>, or state
-why the printed value is right. In the plan.</p>
+<p><em>This work.</em> The plan's item 4 allowed a named producer exception only "where a cast, activation or mode
+offer would change"; item 2 says never to return <code>Err</code> for an action the engine offered. The exception
+kept here preserves an offer whose only outcome is that error. Remove the exemption, add a hob test that the
+Adventure is not castable on that board and still is once a second creature arrives. About 10 lines.</p>
 </div>
-  <div data-choice="f5" data-label="Trigger requirements are a normalised copy">
+  <div data-choice="f1" data-label="1. Burglar&#39;s Plot is offered when no two permanents share a card type">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1059,18 +993,17 @@ why the printed value is right. In the plan.</p>
 </div>
 
 
-<div class="lf-decision" data-decision-id="f6">
+<div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">DivisionParent::Trigger carries a second copy of the announcement</span>
+    <span class="lf-decision-title">2. The placing-trigger frame reports clause 1 while the state says 0 during division</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p>Once the trigger holds a <code>TargetAnnouncement</code>, <code>DivisionParent::Trigger { chosen, divisions }</code>
-is a clone of it that is written back at the end. Removing it changes the serialized <code>PendingChoice</code> and so
-the digest of every division decision, for no change in play. Keep the shape; merge it at the next deliberate state
-schema break. Separate outcome, about 40 lines.</p>
+<p><em>Deferred, with reason.</em> <code>continuation.rs</code> rewrites <code>active_clause</code> to the
+end-of-clauses marker while a trigger divides, so Gandalf's v11 observation stays as it was. The honest value needs a
+policy-input change nobody approved. Left for ship-review with the two schema items already deferred.</p>
 </div>
-  <div data-choice="f6" data-label="DivisionParent::Trigger carries a second copy of the announcement">
+  <div data-choice="f2" data-label="2. The placing-trigger frame reports clause 1 while the state says 0 during division">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1078,61 +1011,35 @@ schema break. Separate outcome, about 40 lines.</p>
 </div>
 
 
-<div class="lf-decision" data-decision-id="f7">
+<div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Spell offers are cached in state; activation and trigger offers are derived</span>
+    <span class="lf-decision-title">3. Notes (speculative, no card reaches them)</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p>Two execution models survive under one name. The cache is serialized inside <code>ChooseTargets</code>, so removing
-it or adding one to activations moves digests. The plan keeps it as a memo of the shared read; the implementation
-must make the memo the result of the same function the other two call, never a second computation. Note only.</p>
-</div>
-  <div data-choice="f7" data-label="Spell offers are cached in state; activation and trigger offers are derived">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f8">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Decline conditions</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-<p>Spells offer Decline when <code>count ≥ min</code> and printed <code>max &gt; min</code>; activations when
-<code>count ≥ min</code>; triggers when <code>count ≥ min</code> and effective <code>max &gt; min</code>. Because a
-clause closes on reaching its effective maximum, the three agree in every reachable state. The plan's single
-condition is fine. No action.</p>
-</div>
-  <div data-choice="f8" data-label="Decline conditions">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<h2>Checked and sound</h2>
 <ul>
-<li><code>bench_steps</code> folds action counts, choices and results, not state JSON, so the serializer work is
-guarded by <code>match_state_hash</code> and <code>target_authority_tests</code>, as the plan has it.</li>
-<li>Dropping the <code>&lt;A&gt;</code> parameter on <code>ActivatedTargeting</code> follows from the availability
-check no longer building a borrowed targeting.</li>
-<li>Leaving <code>DivideAmongTargets</code> (Biogenic Upgrade) alone is right for this Task: it is a different offer
-contract, not a second progression.</li>
-<li>Per-clause division for triggers changes order only for a trigger with two clauses of which one divides. No
-catalog trigger has that.</li>
+<li>A clause with <code>together</code> and a minimum of three or more looks one partner ahead only; a third pick
+could dead-end and trip the <code>debug_assert!</code>. No printed clause has that shape.</li>
+<li>Spell availability also skips the payable-prefix filter. A priced spell whose only legal target leaves the cost
+unpayable would be offered and then return <code>Err</code>. The four reduced-cost spells only get cheaper by
+targeting, so none reaches it.</li>
+<li>A spell or activation whose later required clause empties after an earlier pick returns <code>Err</code> and
+leaves no pending choice. Relation lookahead covers every printed case.</li>
 </ul>
+</div>
+  <div data-choice="f3" data-label="3. Notes (speculative, no card reaches them)">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
 
-<h2>Open question for ship-review</h2>
-<p>1. Mid-clause exhaustion below minimum (finding 2): assert and finish for all producers, as now planned, or return
-<code>Impossible</code> and rewind the announcement? The second is closer to CR 601.2c but needs a rewind path that
-does not exist for spells today.</p>
+
+<h2>Open questions</h2>
+<p>None that need a person. Finding 1 removes an offer; that is a legal-action change, in the direction of the rules,
+and reversible.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-730"},"directory":"/Users/jack/src/manabot.mtg-730-use-one-target","base":"60c5947856605a3bf5e788d9d9d5669ab3e310f0","head":"c5c589774d","path":".lf/scratch/concept-review.html","build_id":"027845407fb6282f","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-730"},"directory":"/Users/jack/src/manabot.mtg-730-use-one-target","base":"60c5947856605a3bf5e788d9d9d5669ab3e310f0","head":"0cc8bb9d54","path":".lf/scratch/concept-review.html","build_id":"da1bd751e09d53c8","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
