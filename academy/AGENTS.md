@@ -16,7 +16,7 @@ Scry, Surveil, and OrderLibrary in `ArrangePanel`, and `PartitionPiles` in the
 two-pile partition panel) are drafted whole and committed in one `decision_group_command`
 compiled to sequential native `Action`s with no engine action-space change:
 fold raw single-step offers under a collapsed disclosure while drafting (not
-beside the draft), and keep them listed in Replay and Study where recorded
+beside the draft), and keep them listed in Replay where recorded
 policy probabilities attach. Play's retained `hero_*`/`villain_*` setup fields name
 human/opponent roles; `GameConfig.human_seat` orders them at the native
 boundary. Record and project actual native seats; Watch keeps its two-seat

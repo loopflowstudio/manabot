@@ -322,6 +322,21 @@ Targets for later passes: one stored-trace shape after `attempts.py` load (older
 
 Settled in this plan: finding 1 (fork loss stated, follow-up Task, decision 1); finding 2 (differential check in Pass 1); finding 3 (one upgrade point in `attempts.py`); finding 4 (three-check drift gate); finding 5 (hand-written `Serialize`, no `answers` field, untagged frozen keys); notes on two frame carriers and one `_observe_step` hook; `decision` beside `bot_decision` kept as a persisted key. Questions 1a/2a/3a taken headless, open for ship-review in `questions.md`.
 
+## Docs written
+
+Updated in place before implementation (read these in subsequent passes to keep tests, CLI/wire contracts, and drift-gate test names aligned):
+
+- `docs/academy.md` — removed retired Study (**Try another line**) and `/api/advice` references across Play, Resume, Grouped decisions, Swap sides, Payment preview, History, Replay, Shared decision surface, Choice navigation, Presentation runtime, and Watch setup (`POST /api/watch/setups/{handle}`); stated plainly that **Play on from here** covers your deliberate decisions in saved played games while watched/imported games and opponent decisions are read-only in Replay; documented transparent load-time handling of older `canonical_replay` SQLite traces under `#### Older recordings`.
+- `managym/academy/README.md` — updated module list (`server.py` single `recovery.frame`/`update.frame`, 11 live `play_protocol.py` request types without `action`, removed `study_protocol.py`/`study_branch.py`, slim `trace.py`/`attempts.py` with load-time upgrade, `recording.py` as sole replay/review/watch reader), removed Study roots from resume and Watch/Replay descriptions, updated `managym.academy.bots` scope and isolated validation notes.
+- `protocol/README.md` — centered on `protocol/experience-v1.schema.json` and `protocol/fixtures/bolt-target.json` as the sole live schema/fixture with runnable Rust/Python/TS + drift-gate verification commands, removed retired canonical-replay/study/advice sections and generators, and noted `0.4.0` additive compatibility for unused compound-choice types.
+- `protocol/experience-protocol-v1.md` — removed the `POST /api/watch` synchronous-caller note.
+- `conformance/README.md` — moved `public-commitment-parity-w17-v2/` into frozen historical receipts with no active verifier script.
+- `docs/development.md` — documented `tests/academy/test_academy_drift_gates.py` (`test_http_routes_match_ui_callers`, `test_ws_play_request_types_have_ui_senders`, `test_protocol_schemas_and_fixtures_are_consumed`), updated CI job descriptions, and replaced retired advice-fixture wording with frozen conformance receipts.
+- `docs/engine.md` — replaced the `canonical_replay.rs` link in `Where the code lives` with `managym/recording.py` and `managym/replay.py`.
+- `AGENTS.md` — updated `managym.academy.bots` description from `replay/advice` to `replay verification`.
+- `academy/AGENTS.md` — removed `and Study` from the shared decision surface guidance.
+- `.lf/wave/academy/GOAL.md` — rewrote "Start from" to name **Play on from here**, **See its line**, and saved analyses instead of Study forks and fixture advice (question 2a, open for ship-review).
+
 ## Deferred findings
 
 - **Drop:** an old `ed2.` bookmark opens the latest position, not the decision it named — rare on one laptop; existing fallback suffices.

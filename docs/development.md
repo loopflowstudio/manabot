@@ -427,8 +427,31 @@ built SPA/ASGI instance
 including empty results, visible request errors and retry, replay and resume.
 Replay-projection changes add the relevant history and replay cases; match
 terminal traces by the live game's id (replays omit the deal seed). Treat failures in frozen
-advice evidence as gate blockers; never regenerate fixtures or relax historical
+conformance receipts as gate blockers; never regenerate frozen receipts or relax historical
 checkpoint validation to pass.
+
+**Academy drift gates.** `tests/academy/test_academy_drift_gates.py` runs in
+Protocol v1 Conformance, Academy UI and Academy Integration to keep the server,
+browser and `protocol/` surfaces aligned without a manual list of retired paths:
+
+```bash
+uv run --no-sync python -m pytest tests/academy/test_academy_drift_gates.py -v
+```
+
+```text
+tests/academy/test_academy_drift_gates.py::test_http_routes_match_ui_callers PASSED
+tests/academy/test_academy_drift_gates.py::test_ws_play_request_types_have_ui_senders PASSED
+tests/academy/test_academy_drift_gates.py::test_protocol_schemas_and_fixtures_are_consumed PASSED
+```
+
+Every HTTP route in `managym/academy/server.py` must have a caller in non-test
+`academy/ui/src/` and every UI `/api/` or `/ws/` path must match a route; every
+`/ws/play` discriminator in `managym/academy/play_protocol.py` (`REQUEST_TYPES`)
+must be sent by `academy/ui/src/`; and every `protocol/*.schema.json` and
+`protocol/fixtures/*.json` must be consumed by live production code or
+three-language conformance tests. Compatibility removal deadlines
+(`# compatibility: remove in X.Y.Z (...)`) stay enforced by
+`tests/infra/test_release.py::test_compatibility_removal_deadlines`.
 
 **Website** (`website/**`): from `website/`, run
 `uv run --extra test pytest tests/ -q`. Keep coverage for
@@ -494,10 +517,10 @@ PR revision cancels its obsolete run; main and manual runs do not cancel.
 | Rust Tests | Debug nextest in `managym/`, including `semantic_conformance_tests`. The ordinary suite and feature-gated targets bypass the `ci` profile's default filter and keep its timeouts. |
 | Python Unit Tests | `tests/infra/`, clean-machine verifier, website |
 | Integration | `manabot-integration.yml` (one runner per matrix group; Perf report proof and training smoke in `evaluation`) |
-| Academy Integration | `academy-integration.yml` (two matrix groups: world bindings, Elemental admission, replay/study contracts, play, recovery, game records and card art) |
-| Protocol v1 Conformance | Rust, Python and TypeScript experience protocol; launcher contracts |
+| Academy Integration | `academy-integration.yml` (two matrix groups: world bindings, Elemental admission, replay contracts, drift gates, play, recovery, game records and card art) |
+| Protocol v1 Conformance | Rust, Python and TypeScript experience protocol; Academy drift gates; launcher contracts |
 | Semantic Kernel Conformance | bounded valid-action fuzzing only, over `semantic-kernel-w17-v6` |
-| Academy UI | `npm test`, `npm run check`, `npm run test:e2e:release` |
+| Academy UI | `npm test`, `npm run check`, `npm run test:e2e:release`, Academy drift gates |
 | Clean-machine Play | `./scripts/verify-clean-machine` |
 | Engine Budget | `engine-budget.yml` (release `bench_search` and `bench_steps`, candidate against the reference commit of `managym/perf/baseline.json` on one runner) |
 

@@ -46,7 +46,6 @@ to one configuration. Repeated identical POSTs reconcile it; changed setup is
 rejected. GET reads the retained work/result without starting or retrying work.
 Finished retention is bounded and aged at admission after 15 minutes;
 active attempts are never evicted, with a maximum of 16 admitted concurrently.
-The original `POST /api/watch` remains available for synchronous callers.
 
 ## Rust authority and wire types
 

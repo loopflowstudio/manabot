@@ -17,8 +17,12 @@ Current-world (w17) corpora with executable consumers:
   automatic payment at source-only decisions; directed payment tests cover manual taps.
 - `authored-match-parity-w17-v2/` — Academy live/headless replay parity
   (`scripts/verify-authored-match-parity`).
-- `public-commitment-parity-w17-v2/` — Academy public-commitment parity
-  (`scripts/verify-public-commitment-parity`).
+
+Frozen historical w17 receipts retained unchanged (bound to the revision that
+recorded them, with no active verifier script):
+
+- `public-commitment-parity-w17-v1/` and `public-commitment-parity-w17-v2/` —
+  historical Academy public-commitment parity receipts.
 
 The `hob-2-play-permissions` receipts cover the second Hobbit batch
 (amass, recruit, draw replacements and replacement-triggered reflexive
