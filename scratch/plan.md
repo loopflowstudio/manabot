@@ -87,21 +87,17 @@ eager, chunk-wide preparation stays the one preparer.
   "199.00 s | No recorded seating"). Seed 60903's published reason (last Scene
   save at 93.5% of the u400 budget) depends on it.
 
-## Review targets (next pass: Pass 13, freeze admission at recorded endpoints)
+## Review targets
 
-- The sealed report reads each named run's raw history only through the final
-  raw checkpoint recorded in the report (`scene@60903/60904` u500,
-  `v11@60903/60904` u400) and applies the existing admission rule as of that
-  endpoint. Live scheduling (`time_comparison` for `eval()`) keeps the full
-  current history.
-- The resumed-checkpoint fixture in `tests/eval/test_tla_scene_throughput.py`
-  (`test_report_uses_sealed_seatings_and_complete_replayed_deals`) appends a
-  raw checkpoint that would newly fill a missing seat after sealing and asserts
-  the whole admission section is byte-identical before and after, including
-  the "No Scene raw milestone in the 5% window" reason. Breaking the cutoff
-  makes it fail.
-- `experiments/reports/tla_scene_throughput.md` scoring and admission sections
-  keep their bytes; no second tournament format is introduced.
+- **Pass 13** `ffe9fff8aa` freezes the sealed admission history at Scene u500
+  and v11 u400 for both seeds. The regression adds a Scene u505 checkpoint
+  that qualifies in the live schedule and checks the entire sealed admission
+  section for exact equality.
+- The pass-scoped verifier from `c3475bcb28` passed 240 tests in 342.67 s,
+  including the development extension build. The sealed Etude CLI render
+  took 123.16 s and matched all 5,694 bytes of the prior render. All four
+  rendered tables match the published report. Ruff passed. The full suite
+  and public API check remain for CI.
 
 ### Incomplete strength point accepted (headless, for `ship-review`)
 

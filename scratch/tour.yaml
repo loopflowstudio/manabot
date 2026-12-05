@@ -1,13 +1,13 @@
-at: 1c60599933e1f3324b51897733fa11d7f59e4e12
+at: ffe9fff8aa2ab940674dcd79fb41a8a14d16d863
 first:
   - path: experiments/reports/tla_scene_throughput.md
     why: Sealed strength, eager L4 timings, and parity evidence
   - path: scratch/plan.md
-    why: Publication scope and the MTG-744 parity follow-up
+    why: Admission regression results and the MTG-744 parity follow-up
+  - path: experiments/tla_scene_throughput.py
+    why: Sealed admission cutoffs and live equal-time scheduling
   - path: experiments/tla_scene_timing.py
     why: Eager timing workers, receipts, and first-chunk diagnostics
-  - path: experiments/tla_scene_throughput.py
-    why: Etude jobs and sealed strength pairings
   - path: manabot/eval/tla_control.py
     why: Latest or named tournament deliveries for aligned endpoints
   - path: experiments/ledger.tsv
@@ -19,7 +19,7 @@ first:
   - path: experiments/tla_scene_l4_parity.py
     why: Fixed-printing CUDA control and ordinary parity gate
   - path: tests/eval/test_tla_scene_throughput.py
-    why: Eager v11 dispatch, frozen deals, and sealed scoring
+    why: Resumed checkpoint regression, sealed scoring, and eager v11 dispatch
   - path: tests/eval/test_tla_endpoints.py
     why: Per-control targets and latest delivery selection
   - path: tests/model/test_scene_vector.py
