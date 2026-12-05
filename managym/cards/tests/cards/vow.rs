@@ -22,7 +22,7 @@ use crate::support::{
         spend_colorless, target_opponent,
     },
 };
-use managym::state::ability::{InlineTrigger, TriggerEvent, TriggerProgram};
+use managym::state::ability::TriggerProgram;
 use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
     experience::PresentationKind,
@@ -2975,12 +2975,9 @@ fn olivias_granted_state_trigger_waits_until_suspended_resolution_finishes() {
     };
     let id = trigger.id;
     let grant = trigger.acquired.expect("Olivia's grant");
-    // Keep the grant identity and leave the source in play so the condition
-    // still holds when the new instruction completes.
-    trigger.inline = Some(Box::new(InlineTrigger::new(
-        TriggerEvent::Delayed,
-        vec![Effect::Scry { count: 1 }],
-    )));
+    // Replace only the instructions. The state event and grant still identify
+    // the same ability while the new instruction leaves its source in play.
+    trigger.inline.as_mut().unwrap().body.program = vec![Effect::Scry { count: 1 }].into();
     resolve_top(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Scry);
     s.assert_exact_restore(|line| {
