@@ -2930,3 +2930,228 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
     };
     assert!(game.trigger_condition_fires(&condition, owner, &event));
 }
+
+/// A ready Gray Ogre for player 0 in their main phase, with `ability`
+/// granted to it as its only activated ability.
+fn ogre_with_granted_ability(
+    ability: crate::state::card::ActivatedAbilityDefinition,
+) -> (Game, PermanentId) {
+    use crate::{agent::action::Action, flow::turn::StepKind};
+
+    let deck = BTreeMap::from([
+        ("Gray Ogre".to_string(), 8),
+        ("Hill Giant".to_string(), 4),
+        ("Mountain".to_string(), 28),
+    ]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        296_2026,
+        false,
+    );
+    game.keep_opening_hands();
+    while !(game.active_player() == PlayerId(0)
+        && game.state.turn.current_step_kind() == StepKind::Main)
+    {
+        let pass_index = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PassPriority { .. }))
+            .unwrap_or(0);
+        game.step(pass_index).unwrap();
+    }
+    let ogre = game
+        .scenario_force_battlefield(PlayerId(0), "Gray Ogre", true)
+        .unwrap();
+    let affected = game.affected_permanent(ogre).unwrap();
+    game.apply_continuous(
+        None,
+        PlayerId(0),
+        [affected],
+        Modification::GrantActivated(Box::new(ability)),
+        EffectDuration::Indefinite,
+    );
+    refresh_priority(&mut game);
+    (game, ogre)
+}
+
+fn refresh_priority(game: &mut Game) {
+    game.clear_published_decision();
+    game.finish_action_step().unwrap();
+}
+
+/// "Tap target creature", or "tap another target creature" when `another`.
+fn tap_target_creature(another: bool) -> crate::state::card::ActivatedAbilityDefinition {
+    crate::state::card::ActivatedAbilityDefinition {
+        effects: vec![Effect::TargetClause {
+            requirement: TargetRequirement {
+                another,
+                ..TargetRequirement::one(TargetSpec::creature())
+            },
+            effects: vec![Effect::tap(ObjectSelector::Targets(TargetSpec::creature()))],
+        }],
+        ..Default::default()
+    }
+}
+
+fn is_tapped(game: &Game, id: PermanentId) -> bool {
+    game.state.permanents[id].as_ref().unwrap().tapped
+}
+
+/// CR 115 / 602.2b / 608.2b: an activated ability may target its own source
+/// unless its clause says "another"; then the source is never a candidate.
+#[test]
+fn activated_ability_source_targeting_honors_another_flag_for_availability_offers_and_resolution() {
+    use crate::agent::action::Action;
+
+    let player = PlayerId(0);
+    let choose = |target: PermanentId| Action::ChooseTarget {
+        player,
+        target: Target::Permanent(target),
+    };
+
+    let (mut game, ogre) = ogre_with_granted_ability(tap_target_creature(false));
+    let activate = Action::ActivateAbility {
+        player,
+        permanent: ogre,
+        ability_index: 0,
+    };
+    step_action(&mut game, &activate);
+    assert_eq!(game.action_space().unwrap().actions, [choose(ogre)]);
+    step_action(&mut game, &choose(ogre));
+    resolve_stack(&mut game);
+    assert!(is_tapped(&game, ogre), "the ability tapped its own source");
+
+    let (mut game, ogre) = ogre_with_granted_ability(tap_target_creature(true));
+    let activate = Action::ActivateAbility {
+        player,
+        permanent: ogre,
+        ability_index: 0,
+    };
+    assert!(
+        !game.action_space().unwrap().actions.contains(&activate),
+        "with only its source to target, an \"another target\" ability is not offered"
+    );
+    let goblin = game.create_token("token.goblin_1_1_r", player).unwrap();
+    refresh_priority(&mut game);
+    step_action(&mut game, &activate);
+    assert_eq!(game.action_space().unwrap().actions, [choose(goblin)]);
+    let mut rejected = game.clone();
+    assert!(rejected.execute_action(&choose(ogre)).is_err());
+    step_action(&mut game, &choose(goblin));
+    resolve_stack(&mut game);
+    assert!(is_tapped(&game, goblin));
+    assert!(!is_tapped(&game, ogre));
+}
+
+/// CR 115.7: changing an activated ability's target admits its source only
+/// when the clause does not say "another".
+#[test]
+fn activated_ability_source_targeting_honors_another_flag_on_retarget() {
+    use crate::agent::action::Action;
+
+    let player = PlayerId(0);
+    for another in [false, true] {
+        let (mut game, ogre) = ogre_with_granted_ability(tap_target_creature(another));
+        let goblin = game.create_token("token.goblin_1_1_r", player).unwrap();
+        let dwarf = game.create_token("token.dwarf_2_2_r", player).unwrap();
+        refresh_priority(&mut game);
+        step_action(
+            &mut game,
+            &Action::ActivateAbility {
+                player,
+                permanent: ogre,
+                ability_index: 0,
+            },
+        );
+        step_action(
+            &mut game,
+            &Action::ChooseTarget {
+                player,
+                target: Target::Permanent(goblin),
+            },
+        );
+        let stack = game.state.stack_objects.last().unwrap().as_target();
+        let (offered, _) = game.retarget_offer(&Retargeted::Stack(stack), &[], true);
+        let expected = if another {
+            vec![Target::Permanent(dwarf)]
+        } else {
+            vec![Target::Permanent(ogre), Target::Permanent(dwarf)]
+        };
+        assert_eq!(offered, expected, "another: {another}");
+    }
+}
+
+/// An ability that functions from the graveyard may target its own card
+/// there unless the clause says "another".
+#[test]
+fn activated_ability_source_targeting_honors_another_flag_in_graveyard() {
+    use crate::{
+        agent::action::Action,
+        state::card::{ActivatedAbilityDefinition, ActivationZone},
+    };
+
+    let player = PlayerId(0);
+    let spec = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+    let ability = |another: bool| ActivatedAbilityDefinition {
+        zone: ActivationZone::Graveyard,
+        effects: vec![Effect::TargetClause {
+            requirement: TargetRequirement {
+                another,
+                ..TargetRequirement::one(spec.clone())
+            },
+            effects: vec![Effect::put_onto_battlefield(
+                ObjectSelector::Target(spec.clone()),
+                false,
+            )],
+        }],
+        ..Default::default()
+    };
+    let bury = |game: &mut Game, name: &str| {
+        let id = game.scenario_force_battlefield(player, name, true).unwrap();
+        game.move_object(game.permanent_object(id).unwrap(), ZoneType::Graveyard)
+    };
+    for another in [false, true] {
+        let (mut game, _) = ogre_with_granted_ability(tap_target_creature(false));
+        let source = bury(&mut game, "Gray Ogre");
+        game.state[source].activated_abilities = vec![ability(another)];
+        refresh_priority(&mut game);
+        let activate = Action::ActivateCardAbility {
+            player,
+            object: source,
+            ability_index: 0,
+        };
+        let choose = |object: ObjectId| Action::ChooseTarget {
+            player,
+            target: Target::GraveyardCard(object),
+        };
+        assert_eq!(
+            game.action_space().unwrap().actions.contains(&activate),
+            !another,
+            "alone in the graveyard, another: {another}"
+        );
+        let giant = bury(&mut game, "Hill Giant");
+        refresh_priority(&mut game);
+        step_action(&mut game, &activate);
+        let expected = if another {
+            vec![choose(giant)]
+        } else {
+            vec![choose(source), choose(giant)]
+        };
+        assert_eq!(
+            game.action_space().unwrap().actions,
+            expected,
+            "another: {another}"
+        );
+        if !another {
+            step_action(&mut game, &choose(source));
+            resolve_stack(&mut game);
+            assert_eq!(game.state.zones.zone_of(source), None);
+            assert_eq!(game.state.zones.zone_of(giant), Some(ZoneType::Graveyard));
+        }
+    }
+}
