@@ -36,12 +36,12 @@ pub struct BlockAssignment {
 
 The `BlocksAssigned` doc comment drops "nonempty list of blockers from one completed declaration". Boxing shrinks the variant (`size_of::<GameEvent>() <= 56`, `event.rs:344`). Emission is suppressed only when `became_blocked`, `blocked_by` and `newly_blocking` are all empty, so a blockerless block is never dropped.
 
-**CR 509.1g lives in one field.** `attacker_to_blockers` records assignments, including retained rows after normal departures. `CombatState::remove_from_combat` records surviving blockers whose last attacker row it deletes in `orphaned_blockers`. A blocker leaving combat clears its entry. `CombatState::is_blocking(id)` reads the map and orphan list for live creatures. `PermanentData.blocking` links to a surviving attacker when there is one. `CanonicalCombat` omits an empty orphan list from version 42 and includes it when populated.
+**CR 509.1g lives in `CombatState`.** `attacker_to_blockers` records assignments, including retained rows after normal departures. `CombatState::remove_from_combat` records blockers whose last attacker row it deletes in `orphaned_blockers`. It clears a blocker from both stores when explicitly removing it from combat. `CombatState::is_blocking(id)` reads both stores for live creatures. `PermanentData.blocking` links to a surviving attacker when there is one. `CanonicalCombat` omits an empty orphan list from version 42 and includes it when populated.
 
 ### Producers
 
 1. **Completed declaration (`tick.rs` DeclareBlockers TBA):** the map is empty when the declaration starts, so completion still reads the whole map and only changes the payload: every declared attacker is in `became_blocked`, every pair in `blocked_by`, every distinct declared blocker in `newly_blocking`, `entered_blocking: false`. `on_step_start`, `can_block`, `eligible_blockers`, `declared_blocks`, `BlockersDeclared` and `record_public_blockers` are untouched.
-2. **`Game::make_creature_block(blocker, attacker) -> bool`** (`combat_actions.rs`): requires a completed declaration, a live attacker, a battlefield creature controlled by its defender, and a new pair. It records the pair, the attacker's transition to blocked, and the blocker's transition to blocking.
+2. **`Game::make_creature_block(blocker, attacker) -> bool`** (`combat_actions.rs`): requires a completed declaration, a live attacker, and a battlefield creature controlled by its defender with no assignment to an attacker still in combat. It records the pair, the attacker's transition to blocked, and the blocker's transition to blocking.
 3. **Entering blocking:** `ZoneEntry.blocked_attacker: Option<ObjectId>` names an exact attacker (CR 400.7). After the batch installs entrants and refreshes control, it checks the entrants' types and controllers (CR 506.3a, 506.3e–f) and the attacker's current combat status. One `BlockAssignment` captures the simultaneous blocks (`entered_blocking: true`, `newly_blocking: []`). `Game::create_token_blocking` mirrors `create_token_attacking`. The batch and card-move tests use `ZoneEntry` directly.
 4. **`Game::make_attacker_blocked(attacker) -> bool`:** requires the declaration to be complete, the attacker attacking and not already blocked. It adds the attacker to `blocked` and emits `became_blocked: [attacker]` only.
 
@@ -89,23 +89,26 @@ pass 2:
 
 Considered and passed over by review: retaining the row on `remove_from_combat` instead of the orphan list (breaks "every map key is still attacking"). Notes only: `first_strikers` chains the map and skips an orphan with first strike (only the step's existence differs; orphans deal no damage).
 
-### Pass 2: concept fixes (next)
+### Pass 2: implemented in `32db495a82`
 
-- `make_creature_block`: return `false` when `blocker` is in another attacker's row whose attacker is still attacking. The four-forms test asserts the second live-attacker call returns `false` and emits nothing; the 509.3a already-blocking witness lives only on the orphan and dead-attacker tests.
-- `decision_memory.rs`: blocking bit from `combat.is_blocking(id)`.
-- Drop the `orphaned_blockers.retain` in `retire_permanent` and the orphan test's last assertion.
-- `docs/engine.md` no-op list gains the second-live-attacker case; drop the unqualified "effect-added blockers deal combat damage".
-- Rerun the pass-1 nextest filter plus `frozen_ur_vs_gw_5eed`, `cargo fmt --check`.
-
-Teaches: whether anything besides the four-forms test leaned on the many-to-many state.
+Effect-made blockers reject a second live attacker, decision memory reads `is_blocking`, and combat state owns orphan cleanup. The focused tests passed with reassignment after an attacker dies or leaves combat.
 
 ### Pass 3: release check
 
-Engine Budget digests (`bench_steps`, `bench_search` identical), `uv run python scripts/public_api.py check` (needs `pydantic`; sync the env first), `scripts/verify_plan.py run` once `maturin`/`pytest` are installed.
+Compare `bench_steps` and `bench_search` Engine Budget digests. Prepare the Python environment with `uv sync --locked --python 3.13 --extra dev --extra artifacts --extra play --no-install-package managym`, then run `uv run python scripts/public_api.py check` and `uv run --no-sync python scripts/verify_plan.py run --base 439d62472b4596f9e91f4026c5054bf27be279dd`.
 
 **Hash version (review 2 question 2, headless choice 2a, mark for ship-review):** keep `MATCH_STATE_HASH_VERSION = 42`; `orphaned_blockers` is skip-if-empty, so ordinary games hash identically and only states with an attacker removed from combat while blocked change. Pass 3's identical digests confirm it; if they differ, bump the version instead (2b). Not undoable once replays record against it.
 
 ## Verification
+
+Pass 2 started at `439d62472b4596f9e91f4026c5054bf27be279dd`.
+From `managym/`, the pass-1 nextest filter plus
+`decision_memory_records_blocking_after_the_attacker_leaves_combat` passed all
+18 tests in 1.162 s, including `frozen_ur_vs_gw_5eed`. The debug build took
+3m 18s and the command took 3m 21.73s. `cargo fmt --manifest-path managym/Cargo.toml --all --check`
+and `git diff --check` passed. The scoped verifier stopped in 0.274 s at
+its `maturin` and `pytest` preflight. The full verifier and release checks
+remain in pass 3.
 
 Pass base `723589102b32f3b0aa0accb0e4a061dbaf30169e` contained the plan, docs
 and sync. It supplied no implementation test result.
@@ -128,7 +131,7 @@ checks, and Engine Budget are deferred.
 
 From concept review 2. The next review checks:
 - `make_creature_block` returns `false` and emits nothing for a blocker already blocking a different attacker still in combat, pinned by a test; a blocker whose attacker died or left combat can still be made to block, with `newly_blocking: []`.
-- Every blocking read, decision memory included, goes through `CombatState::is_blocking`; Scene, Observation and decision memory agree on an orphan.
+- Blocking status reads go through `CombatState::is_blocking`. Scene and decision memory flag an orphaned blocker, while Observation links it only to a surviving attacker.
 - `orphaned_blockers` has writers only in `CombatState` (`remove_from_combat` and the clear on a blocker leaving combat).
 - `docs/engine.md` states the one-attacker-per-blocker precondition.
 - Directed tests and frozen trace pass; Engine Budget digests identical (hash version stays 42).

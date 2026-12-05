@@ -1,4 +1,4 @@
-at: 98dfbfa870a814b38b68717a93cff7078503a39f
+at: 32db495a82b3f935cb447d19fef74e28e853c742
 first:
   - path: docs/engine.md
     why: Four trigger forms and the routes that fire them
@@ -7,15 +7,19 @@ first:
   - path: managym/src/flow/combat.rs
     why: Retain blocking status when an attacker detaches
   - path: managym/src/flow/combat_actions.rs
-    why: Effect verbs, live combat checks, and the damage boundary
+    why: Effect verbs enforce one live attacker per blocker
   - path: managym/src/flow/proposed_event.rs
     why: Commit simultaneous entries with their exact attacker
   - path: managym/src/flow/triggers.rs
     why: Match occurrences and bind counterpart and player
+  - path: managym/src/state/hash.rs
+    why: Serialize the orphan list only when populated
   - path: managym/src/agent/observation.rs
     why: Show each blocker’s surviving attacker
+  - path: managym/src/agent/decision_memory.rs
+    why: Preserve blocking status after the attacker leaves combat
   - path: managym/tests/rules/cr_509_blockers.rs
-    why: Exercise timing, multiplicity, targeting, and combat damage
+    why: Exercise trigger multiplicity, reassignment, targeting, and damage
   - path: managym/src/scene/tests.rs
     why: Show blockerless attackers and orphaned blockers in Scene
 hide: []
