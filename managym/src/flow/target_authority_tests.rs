@@ -1825,6 +1825,53 @@ fn chandra_with_granted_ability(
 }
 
 #[test]
+fn activation_requires_two_creatures_and_offers_every_legal_first_target() {
+    use crate::{agent::action::Action, state::card::ActivatedAbilityDefinition};
+
+    let ability = ActivatedAbilityDefinition {
+        effects: vec![Effect::TargetClause {
+            requirement: TargetRequirement {
+                min: 2,
+                max: 2,
+                ..TargetRequirement::one(TargetSpec::creature())
+            },
+            effects: vec![Effect::tap(ObjectSelector::Targets(TargetSpec::creature()))],
+        }],
+        ..Default::default()
+    };
+    let (mut game, chandra) = chandra_with_granted_ability(430_003, 5, ability);
+    let player = PlayerId(0);
+    let activate = Action::ActivateAbility {
+        player,
+        permanent: chandra,
+        ability_index: 3,
+    };
+    let mut targets = Vec::new();
+    for (token, available) in [
+        ("token.beast_4_4_g_trample", false),
+        ("token.goblin_1_1_r", true),
+        ("token.dwarf_2_2_r", true),
+    ] {
+        let creature = game.create_token(token, player).unwrap();
+        targets.push(Action::ChooseTarget {
+            player,
+            target: Target::Permanent(creature),
+        });
+        game.clear_published_decision();
+        game.finish_action_step().unwrap();
+        assert_eq!(
+            game.action_space().unwrap().actions.contains(&activate),
+            available
+        );
+    }
+
+    step_action(&mut game, &activate);
+    assert_eq!(game.action_space().unwrap().actions, targets);
+    step_action(&mut game, &targets[2]);
+    assert_eq!(game.action_space().unwrap().actions, targets[..2]);
+}
+
+#[test]
 fn minus_x_divided_ability_filters_uncompletable_x_and_separates_division_from_x() {
     use crate::{
         agent::{

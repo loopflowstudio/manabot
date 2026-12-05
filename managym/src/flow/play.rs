@@ -2909,7 +2909,7 @@ impl Game {
         }
     }
 
-    /// Whether every required targeting clause has a legal candidate.
+    /// Whether every clause can supply its required number of legal targets.
     pub(crate) fn activation_targets_available(
         &self,
         player: PlayerId,
@@ -2919,31 +2919,28 @@ impl Game {
         x: i32,
     ) -> bool {
         let source_object = self.activation_ability_source(source).map(|s| s.object());
-        ability
-            .target_requirements()
-            .iter()
-            .enumerate()
-            .all(|(index, requirement)| {
-                let min = requirement.min_for(x, false);
-                min == 0
-                    || (self.effective_clause_max(requirement, player, source_object, x, false)
-                        >= min
-                        && self
-                            .activated_ability_targets(&ActivatedTargeting {
-                                player,
-                                source,
-                                ability_index,
-                                ability,
-                                copiable_ability: None,
-                                requirement: index,
-                                x,
-                                chosen: Vec::new(),
-                                target_req_indices: Vec::new(),
-                                target_divisions: Vec::new(),
-                            })
-                            .len()
-                            >= min)
-            })
+        let requirements = ability.target_requirements();
+        requirements.iter().enumerate().all(|(index, clause)| {
+            let min = clause.min_for(x, false);
+            min == 0
+                || (self.effective_clause_max(clause, player, source_object, x, false) >= min
+                    && self.with_activation_targets(
+                        &ActivatedTargeting {
+                            player,
+                            source,
+                            ability_index,
+                            ability,
+                            copiable_ability: None,
+                            requirement: index,
+                            x,
+                            chosen: Vec::new(),
+                            target_req_indices: Vec::new(),
+                            target_divisions: Vec::new(),
+                        },
+                        &requirements,
+                        |targets| targets.nth(min - 1).is_some(),
+                    ))
+        })
     }
 
     /// The exact object an activation of `source` comes from, as its stacked
@@ -2969,6 +2966,16 @@ impl Game {
         &self,
         targeting: &ActivatedTargeting<impl Borrow<ActivatedAbilityDefinition>>,
     ) -> Vec<Target> {
+        let requirements = targeting.ability.borrow().target_requirements();
+        self.with_activation_targets(targeting, &requirements, |targets| targets.collect())
+    }
+
+    fn with_activation_targets<R>(
+        &self,
+        targeting: &ActivatedTargeting<impl Borrow<ActivatedAbilityDefinition>>,
+        requirements: &[TargetRequirement],
+        read: impl FnOnce(&mut dyn Iterator<Item = Target>) -> R,
+    ) -> R {
         let ActivatedTargeting {
             player,
             source,
@@ -2976,12 +2983,11 @@ impl Game {
             x,
             ..
         } = *targeting;
-        let requirements = targeting.ability.borrow().target_requirements();
         let Some(clause) = requirements.get(requirement) else {
-            return Vec::new();
+            return read(&mut std::iter::empty());
         };
         let Some(ability_source) = self.activation_ability_source(source) else {
-            return Vec::new();
+            return read(&mut std::iter::empty());
         };
         let pairs = targeting
             .clause_indices()
@@ -2994,45 +3000,35 @@ impl Game {
         let priced = self.activation_priced_by_targets(player, ability)
             && !self.equip_cost_waivable(player, ability);
         let legal = |clause| self.legal_clause_targets(clause, player, ability_source);
-        let candidates: Vec<Target> = legal(clause)
-            .filter(|target| {
-                self.can_add_clause_target(clause, x, chosen.clone(), *target)
-                    && self.relations_admit(
-                        &requirements,
-                        requirement,
-                        *target,
-                        pairs.clone(),
-                        legal,
-                    )
-                    && (!priced || {
-                        let amount = self.activation_target_reduction(
-                            player,
-                            ability,
-                            Asker::Source(ability_source.object()),
-                            targeting.chosen.iter().copied().chain([*target]),
-                        );
-                        let amount = amount.min(mana.generic());
-                        *payable.entry(amount).or_insert_with(|| {
-                            let operation =
-                                Operation::activation(source, targeting.ability_index, ability, x);
-                            let cost = mana.reduced_generic(amount);
-                            self.can_pay_announced_activation(player, &cost, &operation)
-                        })
+        let mut candidates = legal(clause).filter(|target| {
+            self.can_add_clause_target(clause, x, chosen.clone(), *target)
+                && self.relations_admit(requirements, requirement, *target, pairs.clone(), legal)
+                && (!priced || {
+                    let amount = self.activation_target_reduction(
+                        player,
+                        ability,
+                        Asker::Source(ability_source.object()),
+                        targeting.chosen.iter().copied().chain([*target]),
+                    );
+                    let amount = amount.min(mana.generic());
+                    *payable.entry(amount).or_insert_with(|| {
+                        let operation =
+                            Operation::activation(source, targeting.ability_index, ability, x);
+                        let cost = mana.reduced_generic(amount);
+                        self.can_pay_announced_activation(player, &cost, &operation)
                     })
-            })
-            .collect();
-        if !clause.shares_creature_type || chosen.clone().count() + 1 >= clause.min {
-            return candidates;
-        }
-        candidates
-            .iter()
-            .copied()
-            .filter(|target| {
-                candidates.iter().any(|partner| {
-                    self.can_add_clause_target(clause, x, chosen.clone().chain([*target]), *partner)
                 })
+        });
+        if !clause.shares_creature_type || chosen.clone().count() + 1 >= clause.min {
+            return read(&mut candidates);
+        }
+        // A candidate's only legal partner may be last in the traversal.
+        let candidates: Vec<_> = candidates.collect();
+        read(&mut candidates.iter().copied().filter(|target| {
+            candidates.iter().any(|partner| {
+                self.can_add_clause_target(clause, x, chosen.clone().chain([*target]), *partner)
             })
-            .collect()
+        }))
     }
 
     /// Whether the permanents among `targets` have a creature type in common
