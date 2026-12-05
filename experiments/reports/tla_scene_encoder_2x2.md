@@ -441,6 +441,7 @@ opening the shared launcher's newer database.
 
 ```sh
 study_dir="$PWD/.runs/tla-scene-encoder-2x2"
+mkdir -p "$study_dir/track" "$study_dir/out"
 doppler run --project manabot --config prd -- env \
   ETUDE_HOME="$study_dir/etude-home" \
   ETUDE_TRACK_DIR="$study_dir/track" \

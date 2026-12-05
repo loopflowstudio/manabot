@@ -1,7 +1,7 @@
-at: cab64ef4782342a4705f6ad911d5048b8b8340d1
+at: a8fa5f199c79327c3aa73277bcf7958d0ee6c7c1
 first:
   - path: experiments/reports/tla_scene_encoder_2x2.md
-    why: Frozen scoring rule, original failures, and corrected placement
+    why: Frozen scoring rule and verified Blackwell endpoint
   - path: docs/engine.md
     why: What the caster sees for a selected route
   - path: managym/src/flow/play.rs
@@ -19,7 +19,7 @@ first:
   - path: experiments/tla_scene_encoder_2x2.py
     why: Verified smoke pins and explicit corrected cohort selection
   - path: .lf/scratch/mtg-737/read_comparison.py
-    why: Sealed deal readout and frozen promotion rule
+    why: Paired deal estimates and frozen promotion rule
   - path: .lf/scratch/mtg-737/test_read_comparison.py
     why: Missing legs and paired promotion coverage
   - path: tests/eval/test_tla_scene_encoder_2x2.py

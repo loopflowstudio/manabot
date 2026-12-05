@@ -1334,6 +1334,21 @@ mean of its two seed-level warm milliseconds-per-learner-row medians.
 The scorer smoke uses the two admitted update-10 timing artifacts and a
 separate track from the frozen u200 and endpoint panels.
 
+The first scoring pass used one Etude worker on the M4 Max with the declared
+64 game slots and two replay threads. A four-leg TLA smoke peaked at
+0.85 GiB RSS and replayed all four legs. Scaling that entire process peak
+with the slot count gives a 13.54 GiB estimate against 128 GiB installed
+and 96% free. Use the live Etude track for results and leave the prior smoke
+track untouched. The readout pairs the prediction contrasts by held-out
+deal seed before resampling and uses the existing promotion thresholds.
+
+The first scoring pass sealed 52 early deals before it was stopped to
+increase the worker count. Four workers fit the measured headroom on the
+same host. Resume the incomplete Etude pass with the locked SDK, limiting
+R2 discovery to this experiment via `advance(scoped=True)` and changing
+only the `EvalJob.workers` execution setting in memory. Keep the frozen
+callbacks, match identities, per-leg deadline, and replay evidence.
+
 ## MTG-737 sync with the rules scenario ledger
 
 Keep the Scene plan, concept review and tour at their working paths.
