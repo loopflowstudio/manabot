@@ -591,3 +591,16 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   cast it next turn. `GameStateEdit.set_counters` takes the permanent `id`
   from `obs.agent_permanents` (not `scenario_force_battlefield`'s return) and
   snake_case counter names (`plus_one_plus_one`).
+- Stack residency during resolution (CR 608.2): play Mazemind Tome / Veteran
+  Motorist decks against Gray Ogres with a label-preferring policy over
+  `semantic_decision_frame_json()["offers"]` (seat 0 prefers `Activate
+  Mazemind Tome`, `Cast …`, `Play …`; semantic labels at a scry are
+  `ScryKeep` / `ScryBottom`). At each non-`Priority` decision with an ability
+  in `obs.stack_objects`, compare both viewers' stack rows, `snapshot().
+  metadata().stack_len`, `snapshot().restore()` digests before and after the
+  same choice, and which stack ids are gone at the next `Priority`. A
+  `PayOrNot` with abilities on the stack is usually a new activation's
+  payment, not a resolution; check `continuation` sources before calling
+  it one. Eight games give about 270 such decisions in 7 s on a debug wheel.
+  Encode every decision with `managym.encode_observation_batch(views,
+  ObservationSpace().layout)` on the debug wheel to exercise the token guards.

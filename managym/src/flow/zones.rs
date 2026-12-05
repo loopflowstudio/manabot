@@ -30,7 +30,9 @@ use crate::{
         permanent::CounterKind,
         permanent::{Permanent, SpellEntry},
         predicate::CardPredicate,
-        stack_object::{SpellLki, SpellOnStack, StackObject},
+        stack_object::{
+            CopiableSpell, SpellLki, SpellOnStack, StackObject, TriggeredAbilityOnStack,
+        },
         zone::ZoneType,
     },
 };
@@ -910,8 +912,26 @@ impl Game {
         self.state.stack_objects_mut().push(stack_object);
     }
 
-    pub(crate) fn pop_stack(&mut self) -> Option<StackObject> {
-        self.state.stack_objects_mut().pop()
+    pub(crate) fn remove_stack_ability(&mut self, id: PublicId) -> Option<StackObject> {
+        let index = self.stack_index_of(Target::StackAbility(id))?;
+        let ability = self.state.stack_objects_mut().remove(index);
+        let StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+            context: Some(Target::StackSpell(spell)),
+            ..
+        }) = &ability
+        else {
+            return Some(ability);
+        };
+        if self
+            .state
+            .spell_lki
+            .get(spell)
+            .is_some_and(|lki| lki.copiable.is_some())
+            && !self.state.trigger_names_spell(*spell)
+        {
+            self.state.spell_lki_mut().get_mut(spell).unwrap().copiable = None;
+        }
+        Some(ability)
     }
 
     pub(crate) fn stack_is_empty(&self) -> bool {
@@ -1265,23 +1285,15 @@ impl Game {
         {
             Some(StackObject::Spell(spell)) => {
                 let mut lki = self.spell_lki(&spell);
-                // Only triggers still referring to this stack appearance can copy it.
-                // Capture after any retargets, before the zone change restores its face.
-                let context = Some(Target::StackSpell(spell.object));
-                if self
-                    .unplaced_triggers()
-                    .any(|trigger| trigger.context == context)
-                    || self.state.stack_objects.iter().any(|item| {
-                        matches!(item,
-                        StackObject::TriggeredAbility(trigger) if trigger.context == context)
-                    })
-                {
-                    lki.copiable = Some(std::sync::Arc::new(
-                        crate::state::stack_object::CopiableSpell {
-                            spell: spell.clone(),
-                            values: self.copiable_values(spell.object),
+                // Capture the final targets and face before the object changes zones.
+                if self.state.trigger_names_spell(spell.object) {
+                    lki.copiable = Some(std::sync::Arc::new(CopiableSpell {
+                        values: self.copiable_values(spell.object),
+                        spell: SpellOnStack {
+                            spent: spell.spent.without_mana(),
+                            ..spell
                         },
-                    ));
+                    }));
                 }
                 self.state.spell_lki_mut().insert(spell.object, lki);
                 (to_zone == ZoneType::Battlefield).then_some(SpellEntry {
@@ -1721,7 +1733,7 @@ impl Game {
         self.state
             .stack_objects
             .iter()
-            .position(|object| object.as_target() == target)
+            .rposition(|object| object.as_target() == target)
     }
 
     /// The card whose ability `id` is on the stack.
