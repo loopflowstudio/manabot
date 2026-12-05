@@ -48,23 +48,23 @@ Consumers:
 ### Decisions marked for ship-review
 
 1. **Boundaries live on `BatchTargets`, not `AdmittedRows`** (concept review finding 1). `AdmittedRollout` is policy × batch and is built 2–3 times per snapshot update; `BatchTargets` is already the once-per-rollout credit record checked against its batch. Reads the direction's "once at learner admission" as "once, before learning, in original row order". Passed over: `AdmittedRows.boundaries` (resolved per admission, hidden field on a published class, forces `TinyRollout` and a `getattr` chain). No `admission.py`, `bootstrap.py` or `TinyRollout` edits.
-2. **Snapshot sibling credit keeps the plan's split** (finding 5, fence kept): `grouped_roots` still validates `(snapshot_id, seat)` on spans; `replace_root_targets` reads endpoint and cut from `boundaries.last_step[start, 0]` / `bootstrap_indexes[end, 0]`. The review recommends leaving sibling credit wholly on spans (same lookup, no branch deleted, one source) or moving it wholly onto boundaries (needs a non-span seat check). The Task direction names sibling credit as a consumer, so the split stays; **ship-review should decide** whether to drop the direction's sibling-credit clause.
-3. **Exact `p` at every categorical cut** (finding 4). A seeded rectangular fixture differed from the starting revision by up to one ULP at cuts and two ULPs in earlier returns. Ship review should judge that propagation alongside bit-identical packed targets.
+2. **Snapshot sibling credit keeps the plan's split** (finding 5, fence kept): `grouped_roots` still validates `(snapshot_id, seat)` on spans; `replace_root_targets` reads endpoint and cut from `boundaries.last_step[start, 0]` / `bootstrap_indexes[end, 0]`. The review recommends leaving sibling credit wholly on spans (same lookup, no branch deleted, one source) or moving it wholly onto boundaries (needs a non-span seat check). The Task direction names sibling credit as a consumer, so the split stays; **ship-review should decide** whether to drop the direction's sibling-credit clause. The built review (finding 3) again recommends restoring the span reads (`span.bootstrap_index`, `span.stop`) and removing sibling credit from `manabot/policy/README.md` and `manabot/model/training.md`; targets are identical either way. Fence kept; open as question 1 on the review page.
+3. **Exact `p` at every categorical cut.** The paired run moved rectangular WDL targets by at most `2.98e-8`; packed targets matched exactly. Kept as built; alternative is the interpolated form for rectangular batches (built review question 2).
 
 ## Review targets
 
-The next concept review checks these first:
+The built review (`concept-review.page.html`, at `01a444199a`) met all five earlier targets. The next concept review checks these first:
 
-1. `grep -rn "boundaries" manabot/training/rollout/admission.py manabot/training/updates/bootstrap.py` finds nothing; `BatchTargets.boundaries` exists and a two-seat update computes it once.
-2. `TrajectoryBoundaries` stores two inputs and derives `cuts`, `last`, `last_step` in `__post_init__`; nothing in it is named `ends` or `boundaries`; exactly one batch reader (`trajectory_boundaries(batch)`) exists.
-3. No function in `manabot/` takes `ArrayLike | TrajectoryBoundaries` or `Tensor | TrajectoryBoundaries`; `rl.transition_gae` / `rl.categorical_lambda_returns` signatures match `docs/training-loop.md`.
-4. Packed two-seat and snapshot categorical targets are bit-identical to `main`; `test_returns.py` row oracle starts cut tails from `p`.
-5. `scripts/public_api.py check` passes with `tests/public_api.json` unchanged.
+1. `bootstrap_predictions` (`manabot/training/updates/bootstrap.py`) has no empty-`next_done` branch and no `value_kind` width lookup; the learning rule in `compute_batch_targets` is the only owner of the empty width (built review finding 1).
+2. Inside `manabot/policy/returns.py` and `credit_assignment_probe.py`, `boundaries` names only a `TrajectoryBoundaries`: `counter_decay` takes `last`, `categorical_lambda_returns` names its local `terminals`, and `round_positions` takes `last` (finding 2).
+3. `docs/training-loop.md` describes `rl.transition_gae` by `ends` only, without pointing to the unpublished `TrajectoryBoundaries.of_columns` (finding 4; done in realign, keep it).
+4. Earlier targets still hold: no admission/bootstrap boundaries, no `| TrajectoryBoundaries` unions, packed targets bit-identical, `scripts/public_api.py check` passes with the snapshot unchanged.
 
 ## Passes
 
 - **Passes 1 and 2 are implemented in `d9b692199c`.** The boundary type, estimators, learner updates, sibling credit, probe and transport readers share the representation.
 - **Pass 3 is implemented in `e6039e4ffb`.** Boundary validation, decision-aligned packing, diagnostics, bootstrap chunking and minibatch order are exercised through bounded PPO and damped updates.
+- **Pass 4 (next, ~15 min): built-review cleanup.** Delete the unreachable empty branch in `bootstrap_predictions`; rename `counter_decay(..., boundaries)` → `last`, the `ends` local in `categorical_lambda_returns` → `terminals`, and `round_positions(ends)` → `last`. Rerun `test_returns.py`, `test_trajectory_boundaries.py`, `test_memory_execution_rows.py`, `test_memory_prefix_storage.py`, `test_rl_objectives.py`, `test_credit_assignment_probe.py`, Ruff and `public_api.py check`. Teaches nothing new; it makes review targets 1–2 true. Sibling credit stays as built unless a person decides otherwise.
 
 ### Evidence from passes 1 and 2
 
@@ -80,7 +80,7 @@ The next concept review checks these first:
 
 ## Docs
 
-Updated before implementation (read before Pass 1–3 and keep in sync):
+Realign after the built review dropped the `of_columns` and maintained-updates sentences from the `transition_gae` row of `docs/training-loop.md` (finding 4): `manabot.policy.returns` is unpublished. Keep in sync:
 - `manabot/policy/README.md`
 - `docs/training-loop.md`
 

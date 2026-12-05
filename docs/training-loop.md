@@ -235,7 +235,7 @@ choose the reduction, mask and weight.
 
 | Piece | Module | What it is |
 | --- | --- | --- |
-| `transition_gae(rewards, values, ends, next_value, gamma, lam)` | `manabot.backends.torch.rl` | GAE (Schulman et al. 2016) computes advantages and lambda returns `[T,E]`. Each column follows one seat, and an end cuts bootstrap and trace. `next_value` `[E]` is read only where a column's last row is not an end. Wraps the NumPy estimator via `TrajectoryBoundaries.of_columns(ends)`. The maintained updates share one boundary record across policy advantages, scalar value returns, and any separate selection trace. |
+| `transition_gae(rewards, values, ends, next_value, gamma, lam)` | `manabot.backends.torch.rl` | GAE (Schulman et al. 2016) computes advantages and lambda returns `[T,E]`. Each column follows one seat, and an end cuts bootstrap and trace. `next_value` `[E]` is read only where a column's last row is not an end. |
 | `standardized_advantages(advantages, over=None)` | `manabot.backends.torch.rl` | Every row shifted and scaled by the mean and population std of the rows `over` selects (all rows when omitted); the std is clamped at 1e-8. Our PPO update takes the statistics over the rows it trains on. |
 | `categorical_lambda_returns(probabilities, rewards, ends, bootstrap, trace_lambda)` | `manabot.backends.torch.rl` | Undiscounted loss/draw/win lambda-return targets `[T,E,3]`. A terminal row is the one-hot outcome (`rewards` -1, 0 or 1, nonzero only at an end). An open column's final row receives its exact frozen distribution from `bootstrap` `[E,3]`. |
 | `expected_outcome(probabilities)` | `manabot.backends.torch.rl` | The signed expected outcome, P(win) − P(loss), of loss/draw/win mixtures `[...,3]`. |
