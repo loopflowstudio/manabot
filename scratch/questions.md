@@ -315,3 +315,13 @@ original trace and retain both seed labels.
   after memory recovered. Etude rejected the stopped tournament's existing
   run definition, so the recovery used a fresh tournament name with the same
   schedule, match keys and environment.
+
+## Realign after Review 9 (2026-12-05)
+
+- Assumed headless: the frozen encoder result is read and resumed at scoring
+  revision `e7b6dc71b` with strict identity (review Q1). Passed over:
+  loosening `training_roots` for main's `card_frames` field, or rescoring on main.
+- Assumed headless, for `ship-review`: paid scaling closes at the failed
+  11 GiB guard; `w384l8` and the contrast arm stay unrun; GRU stays default
+  (review Q2). This answers Done-when 4 with a guard failure, not a run.
+  Passed over: raising the memory limit after the result.

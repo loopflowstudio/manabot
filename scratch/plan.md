@@ -533,34 +533,100 @@ native-v4, with scores from 36.33% to 41.80%. The archive grid has 308 of
 active evaluation and a queue. The live readout's jq check passed on the
 complete comparisons and found zero rejected receipts.
 
-### Pass 3: `w384l8` and `w160l4` contrast
+### Review 9 (`scratch/concept-review.html` at `bdf5bd655`, reviewing `e7b6dc71b`)
 
-- The VRAM guard failed. Leave the paid wide and contrast arms unrun and take
-  the training and held-out score evidence to review.
+Review 8 targets 1–4 all met. The review reproduced from R2: 256/256 primary
+pairings, Transformer 52.25% (50.00–54.49%), GRU kept, GRU 40902 guard failed
+at 13.48 GiB (first over 11 GiB at u166), equal time ineligible, USD 16.56
+committed of USD 24. Archive grid 308/2,176 pairings; progress panels u100
+73/128 and u200 25/128. Scoring environment `52122c1c97a9…`, engine source
+`e1ba4a9169f0`, extension `5470f623411d`.
+
+New facts: `origin/main` (`7bd946a171`, 26 commits ahead) breaks two things
+this branch relies on. (a) Main's `SceneConfig` adds `card_frames=False`, so
+`training_roots` whole-config equality drops all four paid roots, and the
+scorer fingerprint moves with main's engine and batch player. (b) MTG-726
+replaced the permission/route variants the flashback and exile-payment Scene
+reads use (`managym/src/scene/choices.rs:2091`, `scene/tests.rs:124`). Main's
+endpoint reader takes a caller-owned DuckDB connection and a named run; the
+branch passes `experiment=`/`source=` (`experiments/tla_scene_scale.py:1180`).
+
+Decisions taken headless (recommended directions; for `ship-review`):
+
+- **Frozen result is read and resumed at its recorded scoring revision
+  `e7b6dc71b` (review Q1).** The report names that revision, its environment
+  identity and the four run addresses/digests; strict identity checks stay.
+  Passed over: relaxing `training_roots` to ignore new config fields (could
+  admit different policies) or rescoring on main (a distinct grid).
+- **Paid scaling closes at the failed 11 GiB guard; GRU stays default; the
+  remaining archive evidence finishes on CPU (review Q2).** Done-when 4
+  (`w384l8` + contrast arm) is answered as "not run: frozen VRAM guard failed"
+  with the cutoff evidence. Passed over: raising the memory limit after seeing
+  results. This narrows the brief's outcome; surface it prominently in
+  `ship-review`.
+
+### Pass 2k: sync onto main, frozen read path, cutoff unit, archive on CPU
+
+One pass, in this order:
+
+1. **Sync main and port the Scene reads onto MTG-726's types.** Derive the
+   flashback offer's effective cost, additional costs and stack departure from
+   the selected permission's `PlayTerms`; keep the payment, announced-spell and
+   stack views. Fixtures: Fire Nation Attacks with Iroh (two prices, same
+   target), Lightning Bolt with Iroh (granted price only), a copy never paying
+   flashback, Rockalanche's pending choice, Force of Negation's private
+   payment, the 26 retained failing prefixes. Keep MTG-698's layout choice and
+   MTG-697's prepared numeric readings when carrying `_printing_programs`;
+   rerun mixed-layout checkpoint, stacking, gradient and cache fixtures. Use
+   main's DuckDB endpoint reader signature for current-source callers. Frozen
+   route codes and replays stay with their engine. MTG-744 owns broader w160
+   CUDA parity on main.
+2. **Frozen read path.** The report's "Read scores" section leads with the
+   read-only `main --source` command at scoring revision `e7b6dc71b` (a
+   checkout of that revision), environment identity beside it. CPU recovery
+   moves to its own section: exact outstanding match keys, the same scoring
+   revision, measured host limits (laptop stopped at 12.4 GiB free under the
+   16 GiB reserve; one worker peaks ≈0.9 GiB RSS). From a fresh checkout at
+   that revision, verify four roots, 256/256 primary pairings, the interval and
+   the same incomplete archive keys.
+3. **Cutoff unit.** Keep overflowed and total decisions beside dropped
+   alternatives (`manabot/env/failures.py:43–85` `counts_by_kind`; discarded
+   at `experiments/tla_scene_scale.py:1336`). Report the per-writer table from
+   the review. No paid rerun.
+4. **Finish the archive and progress grids on CPU at the original scorer.**
+   1,868 archive + 55 u100 + 103 u200 pairings outstanding; ≈24 s/deal at one
+   worker (603.64 s / 25 deals) ≈ 13 h single-worker. Run on `mini`/mini-r2
+   when free or a rented CPU pod under USD 3; on the laptop at most one worker
+   inside the reserve. If no CPU host is available, record the blocker with the
+   remaining count and mark those panels incomplete; never combine scores
+   across scorer identities.
 
 ### Pass 4: Report, verification, cleanup
 
-- Complete report (answer, one chart per question, deal bootstrap, digests,
+- Finish the report (answer, one chart per question, deal bootstrap, digests,
   receipts, launcher costs once, guards incl. combat unmeasured,
-  recommendation). Confirm rentals terminated, acceptance tests,
+  recommendation). Confirm rentals deleted, acceptance tests,
   `public_api.py check`, render `etude report`, delete `scratch/`.
 
 ## Review targets
 
 The next concept review passes when:
 
-1. A deal whose receipt lacks precision, or names a non-CPU device or
-   non-float32 precision, enters no interval and selects no encoder; it stays
-   visible with its raw outcome for CPU replay. The fixture shows this, and a
-   valid replacement grid reproduces today's rates.
-2. The deal callback preserves the precision the evaluator actually ran, and
-   the report's jq check and the JSON readout give the same answer.
-3. After syncing with main, the four u300 declarations (config and resolved
-   2,000-step schedule, 50-update checkpoints) equal those submitted at
-   `c8e1da94f`, and `training_roots` still finds the paid cohort.
-4. The report records the cohort's outcome: guards, final receipts and
-   occupancy for all four writers, and either the scored 64-deal u300 grid
-   or why it is incomplete.
+1. On the synced branch, MTG-726's permission types carry the Scene flashback
+   and exile-payment reads: the Iroh two-price / granted-price, copy,
+   Rockalanche and Force of Negation fixtures and the 26 retained prefixes
+   pass; mixed-layout checkpoint, stacking, gradient and cache fixtures pass
+   with MTG-697/698's model changes kept.
+2. From a fresh checkout at the recorded scoring revision, the report's first
+   read command is read-only and reproduces four roots, 256/256 primary
+   pairings, 52.25% (50.00–54.49%) and the same incomplete archive keys; CPU
+   recovery is a separate command with the outstanding keys and the same
+   environment identity.
+3. The report's cutoff table shows overflowed decisions, total decisions and
+   dropped alternatives per writer, from retained counts.
+4. The archive (2,176) and u100/u200 progress grids are complete on the
+   original scorer, or the report names the missing CPU host and remaining
+   count, with those panels marked incomplete.
 
 ## Docs written
 
