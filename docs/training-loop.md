@@ -357,11 +357,60 @@ uv run etude train snapshot_recipe.py --experiment snap-plr --config '{"plr_perp
 
 `CapturePolicy` captures a root before the chosen action. Set
 `every_n_decisions`, `probability`, or both. By default only fresh decisions
-with at least two legal actions qualify. Use `fresh_only`, `min_legal_actions`
-and `max_captures_per_batch` to change eligibility. An optional
+with at least two legal actions qualify. Use `fresh_only`, `min_legal_actions`,
+`max_captures_per_batch` and `board_filter` to change eligibility. An optional
 `capture_predicate` on `self_play` or `open_collector` receives a
 `CaptureDecision` with the slot, chooser, one-based decision number, native
-legal action count and current branch.
+legal action count, current branch, and — when `board_filter` is set — the
+current `full_turn` and player `life` tuple (`None` otherwise).
+
+Pass a `BoardFilter` (`manabot.training.rollout.snapshots`) to restrict
+captures by observable board state with zero lookahead:
+
+```python
+from manabot.training.learning import DampedPolicyLearning
+from manabot.training.rollout.snapshots import (
+    BoardFilter,
+    CapturePolicy,
+    SnapshotConfig,
+)
+
+snapshot = SnapshotConfig(
+    capacity=512,
+    replay_fraction=0.20,
+    fresh_floor=0.80,
+    group_size=1,
+    horizon=None,
+    signal="uniform",
+    shuffle_libraries=True,
+    capture=CapturePolicy(
+        probability=0.05,
+        min_legal_actions=3,
+        max_captures_per_batch=32,
+        board_filter=BoardFilter(
+            min_full_turn=2,
+            max_full_turn=7,
+            min_lowest_life=6,
+            max_life_diff=10,
+        ),
+    ),
+)
+learning = DampedPolicyLearning(
+    gradient="damped_policy",
+    snapshot_value_lambda=1.0,
+    snapshot_critic_scope="all",
+)
+```
+
+`BoardFilter` takes any non-empty conjunction of `min_full_turn`,
+`max_full_turn`, `min_lowest_life` (`min(life) >= bound`), and `max_life_diff`
+(`abs(life[0] - life[1]) <= bound`). Full turns convert engine half-turns via
+`(turn + 1) // 2`. Contradictory bounds (`min_full_turn > max_full_turn`) or an
+empty filter fail validation. When `board_filter` is set, the collector reads
+`vector.slot_metadata(mask)` only for slots passing the cheaper checks and stops
+once `max_captures_per_batch` is reached; opening a collector with `board_filter`
+on a custom vector lacking `slot_metadata` raises `ValueError` immediately. When
+`board_filter` is `None`, `slot_metadata` is never called.
 
 The replay allowance is `min(replay_fraction, 1 - fresh_floor)` of episode
 starts. An empty bank starts fresh games and accrues no credit. Once the
@@ -390,11 +439,16 @@ Slots consume starts in order. A `None` entry or an exhausted sequence starts
 a fresh game. Siblings with the same cold snapshot ID share one replay per
 allocation. A bank keeps that handle across allocations.
 
-Branches restore exactly by default. To shuffle siblings with common random
-numbers, pass the same `RestoreOptions.shuffle_libraries(seed=...)` to each
-branch's `restore_options`. A direct start may force its first action. If that
-action ends the game, the branch closes with zero sampled decisions. Grouped
-schedules require the policy to choose the opening action.
+Branches restore exactly by default. Set `SnapshotConfig.shuffle_libraries=True`
+to attach an independent `RestoreOptions.shuffle_libraries(seed)` drawn from
+`BatchPlan.rng` to every scheduled branch (a retried branch keeps its seed, and
+seeds remain deterministic across save and resume). On closed decklists,
+`shuffle_libraries` shuffles libraries while keeping the opponent's hidden hand
+fixed. To shuffle direct-start siblings with common random numbers instead, pass
+the same `RestoreOptions.shuffle_libraries(seed=...)` to each branch's
+`restore_options`. A direct start may force its first action. If that action
+ends the game, the branch closes with zero sampled decisions. Grouped schedules
+require the policy to choose the opening action.
 
 ### RLOO baselines, stratified filtering and `PLR⊥`
 
@@ -412,9 +466,27 @@ policy update reports collection and reference KL as unweighted means over
 the trained rows of its last minibatch.
 
 The advantage filter selects eligible rows independently within each
-`episode_source`. Diagnostics in `source_selection` report eligible and
-retained counts per source, plus the threshold and retention rate for nonempty
-sources. `fresh_weight=0` enables discovery-only fresh games. Zero-weight rows
+`episode_source`. Diagnostics in `source_selection` report `eligible`,
+`retained`, and `critic_rows` counts per source, plus the `threshold` and
+`retention_rate` for nonempty sources. On `DampedPolicyLearning`, two optional
+fields (serialized explicitly in `model_dump()`) decouple snapshot critic
+supervision from fresh self-play:
+
+- `snapshot_value_lambda` (default `None`, in `[0, 1]`): when set, snapshot
+  trajectories (`episode_source == 1`) compute their scalar or categorical WDL
+  value targets with this lambda before grouped-root replacement runs, while
+  fresh trajectories keep `value_lambda`. For example, `snapshot_value_lambda=1.0`
+  puts full terminal outcomes on restarted trajectories without changing fresh
+  bootstrapping.
+- `snapshot_critic_scope` (`"filtered"` default, or `"all"`): under
+  `filter_scope="actor_critic"`, `"all"` sends every positive-weight snapshot
+  row to critic loss regardless of advantage magnitude while leaving actor
+  filtering untouched. That keeps quiet restarts and unanimous `K >= 2` groups
+  (whose leave-one-out advantage is zero) in critic training instead of
+  filtering them out. Under `filter_scope="actor"`, every positive-weight row
+  already trains the critic.
+
+`fresh_weight=0` enables discovery-only fresh games. Zero-weight rows
 still yield scoring signals. Only positive-weight rows participate in filtering,
 PPO standardization and optimizer denominators. An all-zero batch skips Adam
 and EMA and can still commit discoveries.
@@ -432,13 +504,17 @@ or whole episodes (default).
 | `policy_entropy` | Entropy of the behavior policy over legal offers |
 | `action_value_spread` | Maximum minus minimum caller-supplied legal action value |
 | `staleness` | Generations since the last visit, evaluated at draw time |
+| `uniform` | Content-blind uniform draw across bank entries; needs no signal column |
 
-Stored scores halve every `score_half_life` generations. Draws visit new entries
-first. Then every fifth group advances a coverage queue. Other draws choose
-the oldest visit with probability 0.25 and sample by score rank otherwise.
-A full bank evicts the lowest-priority entry, breaking ties by oldest visit
-and then snapshot ID. Built-in staleness evicts by oldest visit and then ID,
-so newly captured roots can enter the bank.
+Stored scores halve every `score_half_life` generations. For scored signals and
+`staleness`, draws visit new entries first, every fifth group advances a
+coverage queue, and other draws choose the oldest visit with probability 0.25
+and sample by score rank otherwise. With `signal="uniform"` (and no custom
+`scorer`), every draw samples uniformly from the bank without score weighting
+or the coverage queue. A full bank evicts the lowest-priority entry, breaking
+ties by oldest visit and then snapshot ID; both `staleness` and `uniform` evict
+by oldest visit and then snapshot ID so survival stays blind to residual size
+and newly captured roots can enter the bank.
 
 Pass a runtime `snapshot_scorer` to `self_play` (or `scorer` to `SnapshotBank`) for a custom priority.
 It receives `EntrySignals(root_signals, episode_signals, age_since_visit)`

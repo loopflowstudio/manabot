@@ -158,3 +158,17 @@ Probes run during `kickoff` resolved every open technical unknown:
 2. Commit pre-registered opening paragraph of `experiments/reports/state_reinjection.md` (question, numeric predictions, refuting criteria, ~$6.50 cost cap). State the limits there: a restart arm changes three things at once (where games start, which snapshot rows train the critic, and their value horizon), so a win does not isolate re-injection from the `MTG-566` critic-filter question; u100/u150/u200 of one run are correlated, so pooled H2H is bootstrapped by deal and counts as one training seed; the lens's floor includes the opponent's fixed hidden hand; and a parent-rollout lens read on a Wave 1 arm measures agreement with parent play, so arm-versus-arm calibration claims need `--self-rollouts`.
 3. Add `tests/eval/test_state_reinjection_experiment.py` verifying `read_experiment`, `read_training_jobs`, Stage 0 → Stage 1 warm-Adam unlocking, pinned u401 LR/`tau`, and Wave 1 snapshot/learning configs.
 4. Run the full headless acceptance demo (unit suite + `public_api.py check` + local CPU `etude train --smoke` + `scripts/run_value_lens.py capture`/`score` smoke).
+
+---
+
+## 7. Shipping Docs (Written Before Implementation)
+
+Edited in place before Pass 1:
+- `docs/training-loop.md` — `BoardFilter`, `CaptureDecision.full_turn`/`.life`, `SnapshotConfig.shuffle_libraries`, `SnapshotConfig.signal="uniform"`, `DampedPolicyLearning.snapshot_value_lambda` / `snapshot_critic_scope`, and `source_selection/*/critic_rows`.
+- `docs/learning.md` — `snapshot_critic_scope` / `snapshot_value_lambda` references under Filter and Fidelity, plus `fresh_critic_brier` and `value_lens` in Where the code lives.
+- `docs/evaluation.md` — `## Real-game value lens` (`scripts/run_value_lens.py` `capture`/`score` examples, split-half estimator, `--self-rollouts`, limits) plus Beyond win rate and Ownership entries.
+- `docs/experiment-metrics.md` — `source_selection/<source>/critic_rows` under Sampling and `## Fresh critic Brier` (`fresh_critic_brier/overall`, `decile_0..9`, win-probability units, game weighting, omission rules).
+
+### Design details settled/surfaced by writing docs
+- **`score --self-rollouts` slice membership (open choice, default taken):** Documented as re-running the `2 * N_half` scoring rollouts under the candidate's own policy while keeping the cached parent `p_pilot` slice membership fixed so arms compare on identical contested roots. If you instead want `--self-rollouts` to re-run `N_pilot` as well (re-defining each arm's own contested set), flag before Pass 3.
+- **`fresh_critic_brier` units:** Documented in win-probability units `(clip((V + 1) / 2, 0, 1) - (r + 1) / 2)^2` (matching `1a9d996c4` and Value Lens), weighting each completed fresh trajectory equally in `overall` and in every progress decile `0..9` it populates.

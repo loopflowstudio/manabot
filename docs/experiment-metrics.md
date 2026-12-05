@@ -250,7 +250,12 @@ test.
 The report totals these only where both are present, names the record count, and
 separately counts explicit skips and records without a loss. Missing retention is
 unavailable, never zero. Optimizer exposures can differ from selected rows because
-recipes can reuse rows or select actor and critic samples differently.
+recipes can reuse rows or select actor and critic samples differently. On
+damped-policy updates, `source_selection/<source>/eligible`,
+`source_selection/<source>/retained`, and `source_selection/<source>/critic_rows`
+track each source's (`fresh` or `snapshot`) eligible rows, actor-retained rows,
+and rows reaching critic loss (which diverge when `filter_scope="actor"` or
+`snapshot_critic_scope="all"`).
 
 `actor_advantage_abs_mean` records the mean absolute policy advantage on the
 rows retained for the actor, multiplied by `advantage_scale`. Damped updates
@@ -454,6 +459,54 @@ The `ML` overview panels (`manabot.training.panels`) plot **Main-1 pass with
 castable spell** (`cast_timing/main1/advantage_mean` and
 `cast_timing/main1/retention_rate`) immediately after **Retained rows** and
 ahead of the per-module norm charts.
+
+## Fresh critic Brier
+
+Every damped-policy update with at least one completed fresh trajectory logs
+game-weighted critic Brier score across normalized game progress under
+`fresh_critic_brier/*`, with no extra forwards or games. Read them directly
+from Etude update rows:
+
+```python
+from etude.train.read import read
+from manabot.reports.update_metrics import updates_from_run
+
+updates = updates_from_run(read(runs_dir, experiment, run_id))
+for update, row in list(updates.items())[:2]:
+    print(
+        update,
+        row.get("fresh_critic_brier/overall"),
+        row.get("fresh_critic_brier/decile_0"),
+        row.get("fresh_critic_brier/decile_9"),
+    )
+```
+
+```text
+1 0.1642 0.2391 0.0314
+2 0.1588 0.2364 0.0289
+```
+
+Each update logs `fresh_critic_brier/overall` and ten progress deciles,
+`fresh_critic_brier/decile_0` (`0–10%`) through `fresh_critic_brier/decile_9`
+(`90–100%`):
+
+- **Units:** collection-time critic values mapped to win-probability units
+  $\hat{p} = \operatorname{clip}((V + 1)/2, 0, 1)$, scored as
+  $(\hat{p} - y)^2$ against the trajectory's true terminal outcome
+  $y = (r + 1)/2 \in \{0, 0.5, 1\}$ (a 50/50 prediction has Brier `0.25`).
+- **Scope:** completed fresh trajectories only (`episode_source == 0` when
+  present). Snapshot continuations and censored/bootstrapped tails from
+  exact-quota batch cuts are excluded. When a batch contains no completed fresh
+  trajectories, the `fresh_critic_brier/*` keys stay absent rather than zero.
+- **Game weighting:** each completed fresh trajectory contributes equal weight
+  to `overall` and to every progress decile it populates, so long games do not
+  drown out short ones. Experiment reports may summarize early, mid, and late
+  curves as report-side means over deciles.
+
+Because single-game Brier includes irreducible future draw and policy sampling
+variance, treat it as an online calibration tracker during training; use the
+offline [real-game value lens](evaluation.md#real-game-value-lens) to separate
+reducible critic error from draw noise on fixed held-out roots.
 
 ## Checkpoint behaviour against the heuristic
 
