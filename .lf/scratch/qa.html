@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-227 QA: deathtouch expires at the state-based check</title>
+<title>MTG-764 QA — copying a prepare spell</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,65 +848,37 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-227 QA: deathtouch expires at the state-based check</h1>
-<p><strong>Result:</strong> Gray Ogre survives the loss of indestructible in the directed game. Both seats' observations match across the 1,400 sampled games. Both engines are release wheels: the branch at <code>eae4bdd7d9</code> and its merge base <code>64e7b6478a</code>. Each was loaded from <code>.runs/qa-227/*-site</code> through <code>managym.Env</code>.</p>
+<h1>MTG-764 QA — copying a prepare spell</h1>
+<p>Commit <code>5fec8e3206</code>, using the dev extension built for <code>2e52b8499a</code>. Commits after that change only tests, docs and scratch notes. Every check below comes from a real seeded game played through <code>managym.Env.step</code>: hero has 30 Mountain, 15 Fork and 15 Goblin Glasswright; villain has 40 Mountain; seed 3. The script holds Glasswright's prepared Craft with Pride until five Mountains are in play, Forks it, lets Fork resolve, then Forks the copy. No scenario harness or state edits were used.</p>
 
-<h2>1. Directed game: the protection leaves after a deathtouch hit</h2>
-<p>Seat 0 has Fynn, the Fangbearer, plus Bite Down, Bite Down and Disenchant in hand. Seat 1 has The Walls of Ba Sing Se and a Gray Ogre, which the Walls make indestructible. The game uses real casts, targets and mana payments. Only the setup is forced, through the <code>scenario_*</code> helpers. Script: <code>.runs/qa-227/directed.py</code>.</p>
-<div class="lf-before-after">
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">Before</div>
-    <h4>Base 64e7b6478a: bug reproduced</h4><pre>[start] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 0, True)] p1 graveyard=[]
-  PayOrNot -&gt; ['Forest']
-  PayOrNot -&gt; ['Forest']
-[after Bite Down #1] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 1, True)] p1 graveyard=[]
-  PayOrNot -&gt; ['Forest']
-[after Disenchant on Walls] p1 battlefield=[] p1 graveyard=['The Walls of Ba Sing Se', 'Gray Ogre']
-no action for cast Bite Down: [('ActionEnum.DeclareAttacker', ['Fynn, the Fangbearer']), ('ActionEnum.DeclareAttacker', ['Fynn, the Fangbearer'])]</pre><p>The Ogre dies the moment Disenchant removes the Walls. The earlier deathtouch hit was already checked, so this death is wrong.</p>
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    <h4>Branch eae4bdd7d9: fixed</h4><pre>[start] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 0, True)] p1 graveyard=[]
-  PayOrNot -&gt; ['Forest']
-  PayOrNot -&gt; ['Forest']
-[after Bite Down #1] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 1, True)] p1 graveyard=[]
-  PayOrNot -&gt; ['Forest']
-[after Disenchant on Walls] p1 battlefield=[('Gray Ogre', 2, 1, False)] p1 graveyard=['The Walls of Ba Sing Se']
-[spell resolved through skipped priority, before combat] p1 battlefield=[] p1 graveyard=['The Walls of Ba Sing Se', 'Gray Ogre']
-[after Bite Down #2] p1 battlefield=[] p1 graveyard=['The Walls of Ba Sing Se', 'Gray Ogre']</pre><p>The Ogre survives losing indestructible with 1 damage. The second hit reaches its toughness of 2, so this sequence does not distinguish fresh deathtouch from lethal marked damage. The Zetalpa rules test does: both hits together are below 8 toughness.</p>
-  </div>
-</div>
-
-<p>Control without the Walls on the branch: the first Bite Down kills the Ogre as usual.</p>
-<pre>[start] p1 battlefield=[('Gray Ogre', 2, 0, False)] p1 graveyard=[]
-  PayOrNot -&gt; ['Forest']
-  PayOrNot -&gt; ['Forest']
-  decision DeclareAttacker 0 [('DeclareAttacker', ['Fynn, the Fangbearer']), ('DeclareAttacker', ['Fynn, the Fangbearer'])]
-  decision Priority 1 [('PriorityPlayLand', [None]), ('PriorityPassPriority', [])]
-  decision Priority 1 [('PriorityPlayLand', [None]), ('PriorityPassPriority', [])]
-[after Bite Down #1] p1 battlefield=[] p1 graveyard=['Gray Ogre']</pre>
-
-<h2>2. Paired random games: observations match</h2>
-<p>The same seeds and random actions ran on both engines (<code>.runs/qa-227/paired.py</code>). Each decision hashed both seats' <code>toJSON()</code>.</p>
-<table>
-<tr><th>Games</th><th>Hash</th><th>Differ</th><th>Errors</th></tr>
-<tr><td>1,000 deathtouch deck (Typhoid Rats, Nighthawk, Fynn, Bite Down…) vs indestructible deck (Bark-Knuckle Boxer, Make a Stand, Valorous Stance, Heroic Intervention…)</td><td>toJSON</td><td>0</td><td>0</td></tr>
-<tr><td>400 authored (elemental-world-v2, ur-lessons-vs-gw-allies)</td><td>toJSON</td><td>0</td><td>0</td></tr>
-<tr><td>Same 1,000 deathtouch games</td><td>toJSON + state_digest</td><td>79</td><td>0</td></tr>
-</table>
-<p>The digest includes the per-permanent deathtouch record. In the three divergent games inspected (seeds 20068, 20119 and 20207), the first difference was at an indestructible creature holding damage: Fateshaper Aspirant 2/5 and Bark-Knuckle Boxer, twice. No observation diverged in this sample.</p>
-
-<h2>Not checked</h2>
+<h2>What works</h2>
 <ul>
-<li>Academy UI: this is an engine-only change with no new observation field, so there was no browser walk. The play matches across 1,400 paired games.</li>
-<li>The Rust regression tests were not rerun here. The plan records the seven selected tests as passing after compression at this HEAD.</li>
-<li>Only 3 of the 79 digest differences were inspected directly.</li>
+<li><b>Engine, live copy.</b> After Fork resolves, both stack objects report <code>from_prepared=True</code> and <code>is_copy=True</code>. The copy has <code>mana_spent=0</code>; the cast original has <code>mana_spent=1</code>.</li>
+<li><b>Chained copy.</b> Forking the copy gives the hero 3 Treasure Tokens: original, copy and copy of the copy.</li>
+<li><b>LLM text</b> (<code>capture_text_decision</code>) at the same position:
+<pre>S1 (Craft with Pride): spell [D2]; controller You; source S1 (Craft with Pride); prepare spell. …
+S2 (Craft with Pride): spell [D2]; controller You; source S2 (Craft with Pride); spent 1 mana to cast; prepare spell. …</pre>
+Only the original claims it spent mana to cast.</li>
+<li><b>Academy stack view</b> (<code>decision_surface_view</code>): <code>from_prepared</code> is <code>[True, True]</code> and <code>mana_spent</code> is <code>[None, 1]</code>.</li>
+<li><b>Academy in the browser.</b> The game's snapshot replay was served with <code>managym academy replay</code> from the static build and driven in Playwright Chromium. At End, both stack rows show the <b>prepare spell</b> badge. The old <code>prepared</code> badge appears nowhere on the page, and the console shows no errors.
+<br><img src="qa-academy-stack.png" alt="Academy replay final frame: two Craft with Pride stack entries, each with a 'prepare spell' badge" style="max-width:100%"></li>
 </ul>
 
-<h2>Recorded</h2>
-<p>The directed-game and digest-versus-toJSON pairing recipe is now in <code>.lf/qa/engine.md</code> under "Damage-history SBAs".</p>
+<h2>Fixes made</h2>
+<p>None. Nothing in scope broke.</p>
+
+<h2>Still rough (pre-existing, outside this change)</h2>
+<ol>
+<li><b>Academy History names a prepare spell by its card.</b> The prepared cast appears as <i>Cast Goblin Glasswright</i>, and Fork's target as <i>targeting Goblin Glasswright</i>. The stack correctly says Craft with Pride. <code>tell.ts</code> names the cast object (the exiled copy of the Glasswright card) through the presentation object labels. This branch does not touch that path, so the bug predates it. The fix belongs in the shared presentation labels: a spell cast from a prepared copy should be labelled with its inset spell's name.</li>
+<li><b>Stack rows for Craft with Pride have empty art thumbnails.</b> The inset spell has no art of its own. This is a cosmetic issue only.</li>
+</ol>
+
+<h2>Not reached</h2>
+<ul>
+<li>Codie's cast trigger and the flashback exit (Twinned Vision) were not replayed in a browser game. The Rust witnesses <code>fra::codie_copies_prepared_spells</code> and <code>fra::twinned_vision_draws_two_only_when_cast_from_outside_hand</code> and the Scene fixture cover them. In particular, they cover a copy made from last-known information after the original was countered.</li>
+</ul>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-227"},"directory":"/Users/jack/src/manabot.mtg-227-clear-deathtouch-damage","base":"64e7b6478a8e0ed91a903671edbf5a909191a189","head":"ff762d4d56","path":".lf/scratch/qa.html","build_id":"a6feb7c758b2af10","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-764"},"directory":"/Users/jack/src/manabot.mtg-764-preserve-prepare-spell","base":"8bfe753c6d02f73b9043f9068df0807859a50105","head":"5fec8e3206","path":".lf/scratch/qa.html","build_id":"bb23479ce5ead8af","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

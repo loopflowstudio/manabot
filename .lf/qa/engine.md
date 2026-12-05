@@ -735,3 +735,12 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   seeded random games of those cards (Hill Giant vs Wall of Tears/Llanowar
   Elves, Tetsuko vs Elves) plus the authored setups, hashing `obs.toJSON()`
   against the merge-base extension, reach blockers in ~10% of decisions.
+- Prepare spells and their copies in a real game: hero 30 Mountain / 15 Fork /
+  15 Goblin Glasswright vs 40 Mountain, `Env(seed=3)`. Name offers from
+  `action.focus` through card, permanent and `stack_object_id` names
+  (`action.description` is `None`), and default to the pass offer. Hold Craft with Pride
+  until five Mountains are in play, so a Fork can answer the copy after the first Fork
+  resolves (with less mana, forced passes resolve it unseen). Write
+  `env.snapshot().to_replay_json()` there to show the stack in
+  `managym academy replay` (via `.venv/bin/python -c 'import managym.cli…'`
+  when the console script is absent).
