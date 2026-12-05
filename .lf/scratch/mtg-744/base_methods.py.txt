@@ -1,0 +1,114 @@
+# From 5f44ebdc48, with the synced catalog attribute in table.
+
+def table[A](
+        self,
+        array: Callable[[np.ndarray], A],
+        *,
+        prepare_cards: bool = False,
+    ) -> ProgramTable[A]:
+        words, numbers = [], []
+        offsets = [0]
+        groups: dict[int, list[range]] = {}
+        long_tokens: list[int] = []
+        lengths: list[int] = []
+        printed = self.catalog.bound_printed
+        for text in self.programs:
+            start = len(words)
+            bound = printed.get(text)
+            if bound is None:
+                bound = self.catalog.bind(text)
+            words.extend(bound.words)
+            numbers.extend(bound.numbers)
+            offsets.append(len(words))
+            if len(text) > 2:
+                tokens = range(start, len(words))
+                if self.encoder == "transformer":
+                    groups.setdefault((len(text) - 1).bit_length(), []).append(tokens)
+                else:
+                    lengths.append(len(text))
+                    long_tokens.extend(tokens)
+
+        buckets = []
+        for group in groups.values():
+            width = max(map(len, group))
+            gather = np.zeros((len(group), width), np.int64)
+            padding = np.ones_like(gather, dtype=bool)
+            for i, tokens in enumerate(group):
+                gather[i, : len(tokens)] = tokens
+                padding[i, : len(tokens)] = False
+            live = np.flatnonzero(~padding)
+            buckets.append(
+                ProgramBucket(
+                    array(gather), array(padding), array(live), array(gather.flat[live])
+                )
+            )
+        schedule = pack(lengths) if lengths else None
+        pool_tokens, pool_rows = [], []
+        divisor = [1] * (1 + len(self.ranges) + len(self.cards))
+        for (program, start, end), row in self.ranges.items():
+            pool_tokens.extend(range(offsets[program] + start, offsets[program] + end))
+            pool_rows.extend([row] * (end - start))
+            # Short programs use the embedding sum; long programs and their
+            # instruction spans use the mean of contextual token states.
+            if offsets[program + 1] - offsets[program] > 2:
+                divisor[row] = end - start
+        return ProgramTable(
+            array(np.asarray(words, np.int64)),
+            array(signed_log(np.asarray(numbers))),
+            tuple(buckets),
+            array(np.asarray(long_tokens, np.int64)[schedule.gather])
+            if schedule is not None
+            else None,
+            schedule.sizes if schedule is not None else (),
+            array(np.asarray(pool_tokens, np.int64)),
+            array(np.asarray(pool_rows, np.int64)),
+            array(np.asarray(divisor, np.float32)),
+            tuple(self.cards),
+            array(
+                np.fromiter(self.cards.values(), dtype=np.int64, count=len(self.cards))
+            ),
+            prepare_card_batch(tuple(self.cards), self.catalog, array, self.encoder)
+            if prepare_cards and self.cards
+            else None,
+        )
+
+def pool_programs(table: ProgramTable[Tensor], states: Tensor) -> Tensor:
+        pooled = states.new_zeros((len(table.divisor), states.shape[-1]))
+        return (
+            pooled.index_add(0, table.pool_rows, states[table.pool_tokens])
+            / table.divisor[:, None]
+        )
+
+def readout(
+        self, scene: SceneBatch[Tensor], encoded: EncodedScene
+    ) -> tuple[Tensor, Tensor]:
+        offers = scene.offer_edges
+        source = encoded.nodes[scene.edge_source[offers]]
+        target = encoded.nodes[scene.edge_target[offers]]
+        binding = encoded.bindings[offers]
+        logits = self.score(
+            torch.cat((source, target, binding, source * binding), dim=1)
+        )
+        # Apply the nonlinearity per occurrence before multiplying by its
+        # equivalence-class size. Both reductions accumulate in fp32.
+        live = self.value_node(encoded.nodes).relu().float()
+        count = scene.node_count.float()
+        games = len(scene.node_lengths)
+        totals = count.new_zeros(games).index_add(0, scene.node_games, count)
+        pooled = (
+            live.new_zeros((games, live.shape[1])).index_add(
+                0, scene.node_games, live * count[:, None]
+            )
+            / totals[:, None]
+        )
+        value = self.value(
+            torch.cat(
+                (
+                    pooled,
+                    encoded.nodes[scene.viewer_players],
+                    encoded.nodes[scene.turns],
+                ),
+                dim=1,
+            )
+        )
+        return logits.squeeze(-1), value.squeeze(-1)
