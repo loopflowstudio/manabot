@@ -15,8 +15,8 @@ recipe forward by integrating verified wins into its defaults.
 
 Start with the method prior runs support. When studying one choice, such as
 where to filter moves, vary it within that method. If a different search
-algorithm might help, compare it in its own arm. Say what trade-offs or failure
-modes you are watching for, and leave the call until after scoring.
+algorithm might help, compare it in its own arm. Note the trade-offs and
+failure modes you are watching for, and leave the call until after scoring.
 
 1. Classify the run as a **finding** or **exploratory**. A finding will be
    cited as a claim about a method or playing strength. When unsure, treat
@@ -28,12 +28,10 @@ modes you are watching for, and leave the call until after scoring.
    question, what is measured against what, the strongest confound and a cost
    cap—and commit it before any scored run. Name the control, the matching
    clock (learner decisions, hours or dollars), independent training seeds
-   and paired evaluation deals. Write any expectation separately, and leave the
-   verdict until scoring. Keep experiment scripts focused on reporting
-   measurements (point estimates, intervals, per-seed splits, speed, memory,
-   guards) rather than hard-coding pass/fail promotion bars—often the control
-   is no more established than the trial, and a mechanical cutoff tends to
-   bias low-power comparisons toward doing nothing.
+   and paired evaluation deals. Write any expectation separately and keep the
+   experiment script focused on reporting measurements—the decision happens
+   after reading the full evidence together
+   ([from a result to a decision](../../docs/experiments.md#from-a-result-to-a-decision)).
    If a signal matters at rare tactical decisions, define those positions
    before scoring and report performance there alongside the overall metric.
    Use game outcomes for claims about win rate.

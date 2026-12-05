@@ -19,10 +19,10 @@ extends: implement
   Run a narrow CPU smoke first to verify end-to-end collection, learning,
   checkpoint save/reopen, and replay before spending GPU budget.
 - Commit the opening question, comparisons, strongest confound, and cap before
-  scoring (expectations are optional). Leave the recommendation until after
-  scoring—keep experiment scripts focused on measurements rather than
-  hard-coded promotion thresholds. Record profiler timings, replayed game counts
-  and checkpoint digests. Confirm rental deletion. While billing settles,
-  proceed if settled spend, the maximum outstanding charges and the next launch
-  cap together fit the approved budgets. Record the launcher's final cost once
-  it settles.
+  scoring (expectations are optional), and leave the recommendation until after
+  reading the full results together
+  ([from a result to a decision](../../docs/experiments.md#from-a-result-to-a-decision)).
+  Record profiler timings, replayed game counts and checkpoint digests. Confirm
+  rental deletion. While billing settles, proceed if settled spend, the maximum
+  outstanding charges and the next launch cap together fit the approved
+  budgets. Record the launcher's final cost once it settles.

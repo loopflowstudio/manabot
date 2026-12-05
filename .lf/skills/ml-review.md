@@ -44,15 +44,13 @@ fix on the review page for `realign`. Do not edit code during review.
    seat-swapped deals. Default to 50 or more deals per seed and checkpoint;
    mark smaller panels preliminary. For card representations, use saved early
    checkpoints to test learning speed and a held-out set with unseen cards to
-   test transfer. Keep recommendations grounded in judgment rather than
-   mechanical pass/fail switch bars: under limited statistical power, the
-   control is often no more established than the trial, so weigh point
-   estimates, seed consistency, speed, VRAM, stability, ceiling, complexity,
-   intuition, and theory together to bring a concrete best-guess recommendation
-   for human approval. Factor real ongoing cost and complexity into that
-   trade-off (keeping an uncertain, overhead-adding feature opt-in with zero
-   cost when disabled). If the candidate trails, check training and evaluation
-   code, profiles and checkpoints for confounds before a paid rerun.
+   test transfer. Bring a reasoned best-guess recommendation for human approval
+   using everything we know—measurements, uncertainty, speed/memory/stability,
+   complexity, intuition, and theory—rather than letting a low-power bar
+   default to the control
+   ([examples](../../docs/experiments.md#from-a-result-to-a-decision)). If the
+   candidate trails, check training and evaluation code, profiles and
+   checkpoints for confounds before a paid rerun.
 
 4. **Shared contracts and boundaries.** Verify `uv run python
    scripts/public_api.py check`, `tests/test_package_boundaries.py`, and that

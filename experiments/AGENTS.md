@@ -43,12 +43,11 @@ Read [experiment practice](../docs/experiments.md) and the [Etude declarations g
   protocol. For a finding about a method or playing strength, commit the
   report's opening paragraph before scoring: the question, what is measured
   against what, the strongest confound, and a cost cap (expectations are
-  optional). Leave the call until after scoring rather than encoding a
-  pre-set switch bar in prose or code; when power is limited, the control is
-  often no more established than the trial, so weigh measurements, seed
-  consistency, speed/VRAM/stability, complexity, intuition, and theory
-  together to bring a reasoned best guess for human approval. When unsure,
-  treat a run as exploratory.
+  optional). After scoring, synthesize the full picture—measurements,
+  uncertainty, practical trade-offs, intuition, and theory—into a reasoned best
+  guess for human approval
+  ([from a result to a decision](../docs/experiments.md#from-a-result-to-a-decision)).
+  When unsure, treat a run as exploratory.
 - The freeze is the commit and Etude run ID. Changes keeping the question
   (capacity, crash fix, device, retry) are dated lines in the report, never new
   protocol versions. Record the launcher's cost once; never reconstruct bills,

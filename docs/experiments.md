@@ -160,30 +160,35 @@ matter most on day one:
 
 ## From a result to a decision
 
-A report does not trigger an automated decision; a person makes the final call
-with the report in hand, and the report's job is to bring a reasoned best guess
-using everything we know:
+A report informs a human decision; its job is to synthesize everything we know
+into a reasoned **best guess** for final approval, not to hide behind a
+mechanical bar:
 
-- **Lead with the plain answer and a best guess:** state the effect, its
-  uncertainty, and which option looks best overall given the full context.
-- **Account for limited power instead of hiding behind a bar:** in many
-  comparisons the control is no more established than the trial (especially in
-  new architectures or early regimes). With two seeds and 64 deals, intervals
-  are often wide enough that a mechanical bar like "95% lower bound > 50%" or
-  "≥ 55%" turns modest wins into automatic fallbacks to the control. Weigh
-  point estimates, consistency across seeds, speed, VRAM, stability, ceiling,
-  intuition, and theory together to make your best guess and bring it for human
-  approval—saying plainly how confident you are and what could change the call.
-- **Weigh real ongoing cost directly:** changes that add ongoing cost (extra
-  code to maintain, slower training, higher memory) naturally need stronger
-  upside to earn their keep, while peer alternatives of comparable cost and
-  complexity can be judged symmetrically.
+- **Make a best guess with all the context.** Combine the measured effect and
+  its uncertainty with seed consistency, speed, memory, stability, scaling
+  ceiling, simplicity, and theoretical priors. State plainly how confident you
+  are and what would change your mind.
+- **Treat the control as one option, not the default winner.** In new
+  architectures or early regimes, the control is often no more established than
+  the trial. Under typical 2-seed / 64-deal power, intervals are wide; let the
+  full picture guide the call, weighing real ongoing cost (slower runs, extra
+  memory, code complexity) directly against the upside.
 - **Separate what the numbers support from what they do not:** one host, a
   replayed update, a noise floor measured from a repeat run, how many seeds.
-- **Recommend, with the reasoning, as a recommendation,** and name what would
-  change it. Adopt, keep as a switch, drop and measure more are all
-  legitimate outcomes; when uncertainty is wide, say so plainly while still
-  giving your best guess.
+
+Concrete examples of that judgment in practice:
+
+- **Modest win + better fundamentals → pick it:** *Scene Transformer vs. packed
+  GRU at `w160l8` scored 52.25% [50.00, 54.49] (`≥ 50%` on all four seed
+  pairs), ran at ~1.05× speed once modernized, stayed at 1–2 GiB VRAM while GRU
+  spiked to 13.5 GiB, and scales cleanly. Even with an interval touching 50%,
+  the full picture points to Transformer.*
+- **Noisy gain + real ongoing cost → keep opt-in:** *Actor-only filtering
+  scored +3.33 pp [−4.33, +11.33] at 1.45× wall time. Wide uncertainty plus a
+  steep speed tax argues for keeping it as a switch rather than the default.*
+- **Consistent drag + extra work → leave off:** *Explicit `card_frames` at
+  `w160l8` trailed in both seeds across both encoders (46.7% GRU, 47.5%
+  Transformer) while adding prep overhead — clear signal to leave it off.*
 
 - **Adopt wins in the default.** Change the shared configuration when every
   recipe can inherit the improvement. For a gain specific to a workload or
