@@ -41,4 +41,19 @@ Etude admitted these four run IDs at the revision above. At 19:02 UTC, two had r
 - 2026-12-04 UTC — Etude queued `tla_batch_closure/evals-35552c5bc0b9` on owned `mini-r2` from scoring revision `e0c68a6a2e`. Seed 40902's exact-quota learner started on two-slot L4 `colab-l4-4x-s2-b9eb8d249180`, sharing with `tla_fdn_champion/w384l8@65501`.
 - 2026-12-04 UTC — Released each u800 policy's two 160-deal native-v4 evaluations when that policy is saved. An offline comparison found identical tournament declarations once both arms were available, including the matched-time matchup.
 
-At u1 each exact-quota seed completed four games. The bootstrap fractions were 98.46% (40901) and 98.46% (40902), with value-target standard deviations of 0.100 and 0.093, respectively. The first complete-games seed to reach u1 (40902) completed 259 games, with a zero bootstrap fraction and a target standard deviation of 0.189. These are opening-update diagnostics. The held-out comparisons are pending.
+At u1 each exact-quota seed completed four games. The bootstrap fractions were 98.46% (40901) and 98.46% (40902), with value-target standard deviations of 0.100 and 0.093, respectively. The first complete-games seed to reach u1 (40902) completed 259 games, with a zero bootstrap fraction and a target standard deviation of 0.189. The u100 held-out scores appear below.
+
+- 2026-12-04 UTC — Colab returned HTTP 500 during creation of session `3ae718653764` for `complete-games@40901`. Etude retained the unconfirmed allocation without a worker or observed CU rate. On Dec 5, requested cancellation and cleanup of this allocation. Etude still held the claim at 00:05 UTC. [Etude rental safeguards](loopflow://etude/task/1921b4)
+
+## Completed runs
+
+Run IDs below have the prefix `tla_batch_closure/`. Each u100 evaluation used Torch/MPS float32 on owned `mini-r2`. Each set contributed 32 complete four-game deals with zero draws or missing legs.
+
+| Run ID | Revision | Outcome | Launcher cost |
+| --- | --- | --- | ---: |
+| `exact-quota@40901` | `089437cc159e` | u800 in 16,975.82 active seconds, 13,107,200 learner decisions, 86,565 completed games, 12,918 Adam steps | ~$0.47 as of 00:05 UTC on Dec 5 |
+| `evals-35552c5bc0b9` | `e0c68a6a2e57` | Exact quota 40901 u100 vs native-v4. TLA 14 wins / 114 losses, FDN 22 / 106 | $0.00 |
+| `evals-a8bb569daceb` | `25e25309dc7b` | Exact quota 40902 u100 vs native-v4. TLA 22 wins / 106 losses, FDN 20 / 108 | $0.00 |
+| `evals-dfe9abc56429` | `25e25309dc7b` | Complete games 40902 u100 vs native-v4. TLA 28 wins / 100 losses, FDN 34 / 94 | $0.00 |
+
+Exact-quota seed 40901 recorded zero rejected, skipped or nonfinite steps in all 800 updates. Seven games reached an observation-capacity limit. Two exceeded 96 permanents and five exceeded 32 stack objects. Together they had contributed 2,122 learner rows before failure, and the collector discarded another 183 rows. A local macOS diagnostic replay reproduced all seven recorded failure frames and errors using both the original positional action prefixes and their translated semantic Commands. The training ledgers, replay results and update metrics are in `experiments/data/mtg691/exact-quota-40901/`. [Data manifest](../data.manifest.json) · [Permanent capacity](loopflow://manabot/task/MTG-548) · [Stack capacity](loopflow://manabot/task/MTG-584)
