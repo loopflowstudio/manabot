@@ -42,7 +42,11 @@ Expected: all 4 parametrized cases (`{gru, transformer} × {card_frames=False, T
 uv run etude check experiments/tla_scene_encoder_2x2.py
 uv run etude report experiments/tla_scene_encoder_2x2.py --source r2://manabot/jobs --open
 ```
-Expected: offline check validates the smoke + 4×2 training jobs and evaluation schedule; report displays the 2×2 training curves (`PERF` + `ML` + Scene module norms), TLA held-out scores (`u200`, equal-update, equal-time), and FDN zero-shot scores, matching `experiments/reports/tla_scene_encoder_2x2.md`.
+Expected: a fresh check validates the two timing smokes. With the reviewed
+receipts pinned, Etude also declares the eight training runs. The report
+displays the 2×2 training curves (`PERF`, `ML`, Scene module norms), TLA
+held-out scores (`u200`, equal-update, equal-time), and FDN zero-shot scores,
+matching `experiments/reports/tla_scene_encoder_2x2.md`.
 
 ## Source of truth
 
@@ -113,7 +117,7 @@ class JaggedPrograms[A](NamedTuple):
   - `DampedPolicyLearning` with `tla-v3` proven stabilizers: `logit_z_loss=1e-4`, `tau_scale=0.1`, `advantage_quantile=0.75`, `min_advantage=0.01`, `epochs=1`, `IterationSchedule(steps=2000, reference_steps=10_000)`, `ema=0.999`.
   - Precision: `bf16` on CUDA (`float32` on CPU smoke), fused Adam.
   - Rollout & chunking: `streams=32`, `transitions=64`, `batch_closure="complete-games"`, `collection_rows=32`, `learner_rows=64`, `minibatch_rows=64`, `workers=2`, `threads=1` (`OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1` — matches `rp-pro6000-s8`'s 16 vCPUs / 8 slots with zero CPU oversubscription), `unreadable_threshold=0.01`, `combat_probe_every=0`.
-  - Target: `updates=400`, `checkpoint_every=50`, `checkpoint_weights="raw"`, seeds `(73701, 73702)`.
+  - Target: `updates=300` after the packed-cost gate, `checkpoint_every=50`, `checkpoint_weights="raw"`, seeds `(73701, 73702)`.
   - **Smoke-gated budget guard:** the USD 20 limit (`etude limit set tla_scene_encoder_2x2 --max-usd 20`) is set *before* the paid smoke, so the smoke spends from it. At $2.69/h, $15 buys ≈5.58 whole-machine hours ≈ 50.2 s/update for 400 updates on one fully packed machine before overhead; the gpu_packing_bench recipe measured 22.9 s/upd solo but 62.4 s/upd at 8 slots on Blackwell. A lightly occupied smoke therefore cannot certify the packed bill: measure *both* encoder families, record occupancy, RSS, VRAM and billed placement, and project with the packed rate (or a stated contention allowance) plus setup/smoke/partial-packing overhead. If over budget, shorten all arms to the same endpoint (e.g. `updates=300`, keeping `u200`) before touching `minibatch_rows`/`learner_rows`; record the choice in the pre-scoring report. Final ledger uses the launcher's settled spend.
 
 ### 4 arms × 2 seeds = 8 runs on `rp-pro6000-s8`
@@ -237,11 +241,12 @@ Met at 243769f935: equal-time `native-v4` pairs, one TLA arena identity (`tla-tr
 ### Pass 2b scoring contract on the stacked checkout
 - Done in `2e30ffbf11`/`243769f935`: standing arena, equal-time heuristic pairs, shared FDN pools, Torch CPU scoring; w160l8 Transformer replayed 4 legs/174 decisions in 25.47 s at 120 s/leg; CPU parity at `2e-6` on the stacked base; Etude checked all ten declarations. Direct sync to `origin/main` conflicted with the open MTG-698 stack (PR #742, still open at 2026-12-04) and was aborted.
 
-### Pass 2c (next): smoke-gated grid, GRU diagnosis, Transformer timing
-- Delivers review targets 1–6 in one pass on the stacked checkout: gate `training_jobs()` on smoke receipts + parity proof; pin scoring concurrency; unify stage selectors; add the fetch command. Then on Blackwell (shared `rp-pro6000-s8`, short, under USD 3): run the scoped GRU diagnostic, fix at the first divergence, pass all four CUDA cases, finish the Transformer smoke, and write the projection. Teaches: where the GRU BF16 divergence comes from and whether the grid fits USD 15.
-- Blocker kept beside it: if the fix belongs to code main moved (`precision.py`), record the diagnosis and fix-on-stack, and re-verify on the combined tree once MTG-698 lands before Pass 3.
+- **Pass 2c complete on the stack** in `4a24061d51` and `021d2f1638`. The CUDA investigation reproduced the GRU failure on both revisions, and disabling cuDNN TF32 cleared the four-arm width-160 gate with a maximum value error of zero. Both timing smokes completed. The eight-run projection moved the endpoint to 300 updates at USD 11.90. The report has both checkpoint digests and the width-64 control observation.
+
+- **Pass 2c verification.** From `3c4fe97d8f`, the scoped verifier passed 240 tests with four CUDA skips in 645.002 seconds before the endpoint edit. All four CPU parity cases passed in 82.69 seconds. Package boundaries passed 51 tests with one skip in 303.36 seconds, and the public API matched its snapshot. The Blackwell setup passed the four CUDA cases in 8.19 seconds on `021d2f1638`. The 300-update admission and scoring checks passed in 69.92 seconds. Etude's fresh check listed only the two smokes, and a read-only check with both archived checkpoint digests pinned in memory resolved all eight 300-update jobs.
 
 ### Pass 3: Controlled 2×2 training on shared `rp-pro6000-s8`
+- First sync after MTG-698 PR #742 lands, carry the CUDA BF16 setting into `manabot/backends/torch/precision.py`, and re-run the four-arm CUDA parity fixture on the combined tree. Pin the two reviewed smoke digests in `experiments/tla_scene_encoder_2x2.py` after that check, then confirm eight 300-update runs before queueing.
 - Queue the 8 runs; `etude wait`; verify this study's slots released and settled spend; extract `training_seconds`, warm phase medians, peak VRAM/RSS, unreadable counts, guards, decisions and optimizer exposures per update, checkpoint SHA-256 pins (`u50`, `u200`, per-seed common budget, endpoint).
 
 ### Pass 4: Local CPU / `mini-r2` scoring, report, ledger, default decision

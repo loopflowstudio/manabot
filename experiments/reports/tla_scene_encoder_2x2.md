@@ -154,7 +154,8 @@ smoke estimate. The Transformer timing and memory measurements are required
 for a study-wide projection. The eight-run grid awaits a passing parity gate.
 
 **2026-12-04 GRU precision diagnosis.** The seed-609 diagnostic ran on the same
-Blackwell from `3c4fe97d8f` and the pre-change GRU writer `b36ba3779c`.
+Blackwell from `3c4fe97d8f` and the pre-change GRU writer `b36ba3779c`
+as `scene_gru_diagnostic/stacked@0` and `scene_gru_diagnostic/previous@0`.
 At width 160 with frames off and cuDNN TF32 enabled, collection returned
 0.015563965 for the worst row and the learner returned 0.012939453 in BF16.
 The warm FP32 printing vector for definition 873 differed from the full
@@ -171,3 +172,37 @@ TF32 so packed GRUs run their FP32 recurrence at that precision. A
 width-64 control on the stacked writer still differed by one BF16 step
 (0.00390625) with TF32 off. The full four-arm gate remains at width 160 and
 0.002. Etude estimated USD 0.05 for the two diagnostic runs.
+
+**2026-12-04 Blackwell recheck.** Both timing runs completed ten updates
+from `021d2f163827` on `rp-pro6000-s8-2983f5f40590` with two sharing
+runs. The Transformer setup passed all four forced-FlashAttention BF16
+cases before and after fused Adam in 8.19 seconds. The maximum legal
+log-probability error was 0.00001544 and the maximum value error was zero.
+Both study slots were released and Etude removed the rental.
+
+| Frames-on encoder | Active training (s) | Learner rows | Warm s/update | Warm ms/row | Warm collection / learner (s) | Peak RSS / VRAM (GiB) | Completed / unreadable games | Max selected log-ratio |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| GRU recheck | 194.80 | 69,276 | 18.47 | 2.68 | 15.42 / 2.93 | 2.85 / 0.66 | 321 / 0 | 0.001257 |
+| Transformer | 188.55 | 65,003 | 18.53 | 2.85 | 15.69 / 2.77 | 2.67 / 0.89 | 322 / 0 | 0.002569 |
+
+Warm medians use updates 3–10. Within collection, GRU median environment
+stepping and encoding, observation preparation, and policy inference and
+selection took 0.77, 2.92, and 10.67 seconds. Transformer took 0.67, 2.39,
+and 11.71 seconds. Both runs had zero rejected steps and nonfinite counts.
+Completed and unreadable counts come from digest-verified game-attempt ledgers.
+The update 10 raw checkpoints are
+`3a0910d384264a22d674820d248cb69972633c644953d25041d62c3bf1ae3e02`
+for `gru-frames-smoke-recheck@73701` and
+`61b964362701453d8c650dae98bba1f11d0e583049cf12f3bbcba530780c149f`
+for `tf-frames-smoke@73701`.
+
+**2026-12-04 endpoint decision.** Applying the packing benchmark's
+eight-to-two slot ratio (62.4 / 25.0) to the slower warm median gives
+46.25 seconds per update. At USD 2.69 per hour, with 15 minutes for setup
+and partial packing plus Etude's USD 0.86 estimate for prior smokes and
+diagnostics, the eight-run projection is USD 15.36 at update 400 and
+USD 11.90 at update 300. The solo-to-eight ratio would project USD 12.85
+and 4.46 machine hours including setup at update 300. All arms now end at
+update 300 with the same five-hour ceiling. Etude showed zero outstanding
+smoke and diagnostic reservations after cleanup. The grid stays closed
+pending the CUDA recheck on the combined MTG-698 tree.

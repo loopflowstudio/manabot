@@ -162,6 +162,8 @@ def test_evaluation_shares_one_time_budget_across_all_comparisons(
     for seed in study.SEEDS:
         for index, (arm, _, _) in enumerate(study.ARMS):
             name = f"{arm}@{seed}"
+            # At the common budget, each challenger has reached update 200.
+            extra_seconds = study.ENDPOINT - 220 + index if index else 0
             checkpoints = Checkpoints(
                 CheckpointRecord(
                     run=name,
@@ -170,7 +172,7 @@ def test_evaluation_shares_one_time_budget_across_all_comparisons(
                     ordinal=ordinal,
                     at={
                         "updates": update,
-                        "training_seconds": update * (1 + index / 5),
+                        "training_seconds": update + extra_seconds,
                     },
                     artifact=ArtifactRef(
                         uri=f"r2://manabot/jobs/{experiment}/{name}/{update}.safetensors",

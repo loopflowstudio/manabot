@@ -59,7 +59,7 @@ from manabot.training.state.game_errors import GameErrorPolicy
 import managym
 
 SEEDS = (73701, 73702)
-ENDPOINT = 400
+ENDPOINT = 300
 SMOKE_UPDATES = 10
 # Set both raw checkpoint digests in arm order after reviewing the Blackwell
 # parity, timing and packed-cost receipts in reports/tla_scene_encoder_2x2.md.
