@@ -1,28 +1,28 @@
-at: 296c4d903232b555526946f411c873ff1b3c9ca1
+at: f4afca819ad60b507b818f3425224c2564394373
 first:
+  - path: protocol/experience-protocol-v1.md
+    why: Follow one submitted offer through acceptance and recovery
   - path: docs/academy.md
-    why: Saved game recovery and the scope of forks
-  - path: protocol/README.md
-    why: Shared Experience schema and fixture
+    why: Which recorded decisions a player can fork
   - path: managym/src/agent/decision_surface.rs
-    why: Native candidate bindings for the action-aligned offers
-  - path: managym/academy/trace.py
-    why: Stored decisions and both presentation tracks
-  - path: managym/academy/attempts.py
-    why: Older SQLite records upgrade on read
-  - path: managym/academy/recording.py
-    why: Replay and Watch read the same trace
+    why: Action order and frozen object candidate addresses
+  - path: managym/src/decision.rs
+    why: Fingerprints and revision-bound command execution
   - path: managym/academy/play_protocol.py
-    why: Requests the browser can send
+    why: The request union parsed on the socket
   - path: managym/academy/server.py
-    why: Single-frame replies and retained game recovery
+    why: Published decisions drive previews, commands and trace writes
   - path: academy/ui/src/lib/socket.svelte.ts
-    why: Browser recovery and Command reconciliation
+    why: Recovery reconciles the pending submission
+  - path: managym/academy/trace.py
+    why: One board per event and two viewer tracks
+  - path: managym/academy/attempts.py
+    why: Older SQLite rows upgrade during reads
+  - path: managym/academy/recording.py
+    why: Reconstruct recorded positions from the acting seat
   - path: conformance/authority_probe.py
-    why: Checkout capture of exact transitions and checkpoints
-  - path: tests/academy/test_server.py
-    why: Live frame delivery and indexed request rejection
+    why: Checkpoint capture for frozen parity receipts
   - path: tests/academy/test_academy_drift_gates.py
-    why: Browser reachability and shared protocol consumption
+    why: Match browser calls to routes and request types
   - path: .github/workflows/ci.yml
-    why: Protocol drift checks run on Academy changes
+    why: Run drift checks on Academy changes
