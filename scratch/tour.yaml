@@ -1,55 +1,54 @@
-at: 503848d7666a9d470f7a9b81b9b9ca6fc656d8d9
+at: PENDING
 first:
   - path: scratch/plan.md
-    why: Card cohort, rules decisions, measurements and verification
-  - path: managym/README.md
-    why: How private library selections and ordering work
-  - path: managym/cards/src/vow.rs
-    why: Survey, Window, Swarm and 35 other VOW definitions
-  - path: managym/cards/src/ody.rs
-    why: Syncopate reprint using resolving X counter tax and exile
-  - path: managym/cards/shared/src/lib.rs
-    why: The slow lands share one definition across MID and VOW
+    why: The 48-card cohort, six shared mechanisms and verification
+  - path: managym/state/src/card.rs
+    why: Attack tax, equip pricing and parity entry choice types
   - path: managym/state/src/ability.rs
-    why: Library instructions, counter costs and damage counts
-  - path: managym/src/flow/decision.rs
-    why: Selection domains, owner choices and random bottom order
-  - path: managym/src/flow/resolution.rs
-    why: Captures selection predicates and resolves Syncopate's announced X
-  - path: managym/src/flow/selection_sampling.rs
-    why: Rebuilds eligible picks after a hidden deal
-  - path: managym/src/flow/zones.rs
-    why: Preserves arrival order at the chosen depth
-  - path: managym/src/flow/turn.rs
-    why: Records combat damage taken alongside noncombat damage
+    why: New triggers, conditions, values and the any-color mana constructor
+  - path: managym/state/src/predicate.rs
+    why: Namesake and chosen-parity source relations
+  - path: managym/src/flow/enduring_story.rs
+    why: Storied's enduring-story designation, synced at event boundaries
+  - path: managym/src/flow/combat_actions.rs
+    why: Joint attack-tax affordability and payment before declaration
+  - path: managym/src/flow/mana.rs
+    why: Payment receipts on spells and chosen-sacrifice mana abilities
+  - path: managym/src/flow/mana/coupled.rs
+  - path: managym/src/flow/payment.rs
+  - path: managym/src/flow/play.rs
+    why: Equip identity, target-dependent equip reduction, first-equip {0}
+  - path: managym/src/flow/triggers.rs
+    why: Activation, death-batch and counter triggers
+  - path: managym/src/flow/event.rs
   - path: managym/src/flow/statics.rs
-    why: Matches creatures attacking a player rather than planeswalkers
-  - path: managym/src/flow/layers.rs
-    why: Shares Boarded Window attacker ranges and defender lookups
-  - path: managym/src/scene/choices.rs
-    why: Shows inspected cards and resolving payment options
-  - path: managym/src/agent/heuristic/knowledge.rs
-    why: Reads library picks and announced counter taxes
-  - path: managym/cards/tests/cards/vow.rs
-    why: Exercises the cards and their interactions
-  - path: managym/src/flow/resolution_tests.rs
-    why: Checks private picks, resampled prefixes and placement knowledge
-  - path: tests/env/test_observation_batch_archive.py
-    why: Restores prior layouts with zero combat damage
-  - path: managym/examples/bench_states/vow.rs
-    why: Reproduces the five measured card positions
+    why: Attack-tax statics and graveyard-watching layer values
+  - path: managym/src/flow/value.rs
+  - path: managym/src/agent/observation_layout.rs
+    why: Enduring-story and turn-history columns, parity fact kind
+  - path: managym/src/agent/observation_encoder.rs
+  - path: managym/src/python/observation_batch/archive.rs
+    why: Reads earlier archives without the new columns
+  - path: managym/cards/src/hob.rs
+    why: The 48 HOB 3 cards
+  - path: managym/cards/src/tokens.rs
+  - path: managym/cards/tests/cards/hob.rs
+    why: Directed behavior and interaction tests
+  - path: managym/cards/tests/cards/observability.rs
 hide:
+  - path: conformance/semantic-kernel-w17-v6/evidence-hob-3-event-history.json
+    why: Re-recorded digests; commands unchanged
   - path: conformance/authored-match-w17-v2/
-    why: Generated authored match recording
+    why: Regenerated authored-match authority receipt
   - path: conformance/authored-match-parity-w17-v2/
-    why: Generated live, headless and replay comparisons
-  - path: conformance/semantic-kernel-w17-v6/
-    why: Generated semantic kernel trace digests
+    why: Regenerated live/headless replay parity receipt
   - path: managym/academy/fixtures/
     why: Regenerated opening digests and catalog IDs
   - path: managym/tests/fixtures/scryfall_cards.json
     why: Scryfall reference rows for the added cards
+  - path: protocol/
+    why: Schema rows for the new turn-history field
   - path: tests/public_api.json
     why: Generated snapshot of the turn-history field
-  - path: managym/Cargo.lock
-    why: Generated shared card crate dependencies
+  - path: .lf/wave/coverage/research/standard-2026-11/sets/hob.jsonl
+    why: Ledger rows marking the 48 cards implemented
