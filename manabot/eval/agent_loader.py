@@ -40,12 +40,16 @@ def load_with_precision(
     *,
     device: EvalTarget | None = None,
 ) -> Logits:
-    path = checkpoint.path
-    scene = checkpoint_uses_scene(path)
-    target = select_device(device, scene=scene)
-    if scene:
+    path = Path(checkpoint.path)
+    target = select_device(device, checkpoints=(path,))
+    if target != "mlx" and checkpoint_uses_scene(path):
         from manabot.backends.torch.placement import load_scene_logits
 
-        assert target != "mlx"
+        validate_eval_precision(target, precision)
         return load_scene_logits(path, precision, target)
     return load_evaluator(path, precision, device=target, compile_forward=True)
+
+
+def mlx_logits(path: Path, precision: EvalPrecision) -> Logits:
+    """Load the MLX forward that reads only action logits."""
+    return load_evaluator(path, precision, device="mlx").logits

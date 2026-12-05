@@ -57,7 +57,8 @@ to populate the same `job_name` field as the launcher.
 
 Each worker owns checkpoint loading and residency through
 `manabot.eval.agents.PolicyCache`. Automatic `manabot.eval.batch_play.play_deals`
-groups matches by device after checking their seated checkpoint families.
+groups matches by device after checking whether MLX can score their seated
+checkpoints.
 Scalar callbacks that both register and play a match use `policies_for_match`
 once and pass the same cache to both operations.
 `eval.agent_loader.select_device()` chooses the framework

@@ -115,9 +115,7 @@ def settings(config: Config) -> SelfPlay:
         epochs=1,
         logit_z_loss=1e-4,
     )
-    precision = recommended_training_precision(
-        config.device, model, backend=config.backend
-    )
+    precision = recommended_training_precision(config.device, model)
     return SelfPlay(
         deck_source=UniformDecks(
             decks=tuple(map(deck, pools)),
@@ -161,15 +159,14 @@ def settings(config: Config) -> SelfPlay:
 
 
 def train_settings(settings: SelfPlay, config: Config) -> None:
-    from manabot.backends import resolve
+    from manabot.backends.torch.runtime import admit_execution
 
-    backend = resolve(config.backend)
-    backend.runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
+    admit_execution(settings.device, live_tokens=settings.live_tokens)
     with track(clocks=CLOCKS, config=config) as run:
         resolved = settings
         if resolved.learning.kickstart is not None and resolved.teacher is None:
             resolved = resolved.model_copy(update={"teacher": run.input("teacher")})
-        self_play(resolved, run, updates=config.updates, backend=backend)
+        self_play(resolved, run, updates=config.updates)
 
 
 def train(config: Config) -> None:

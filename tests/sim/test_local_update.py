@@ -9,6 +9,7 @@ import pytest
 import torch
 
 from manabot.backends import resolve
+from manabot.backends.torch import belief_fit
 from manabot.backends.torch.checkpoint import BACKEND as TORCH_BACKEND, save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.belief.checkpoint import save_belief_sampler
@@ -346,7 +347,7 @@ def attach_learned_sampler(
         hidden_size=8,
         evaluation_samples=2,
         seed=18,
-        backend=TORCH_BACKEND.belief_fit,
+        backend=belief_fit,
     )
     path = tmp_path / "belief.safetensors"
     digest = save_belief_sampler(path, result, dataset, codec=TORCH_BACKEND.belief)

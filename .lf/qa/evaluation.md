@@ -192,6 +192,24 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   must reproduce that directory's `l4-tables.md` byte for byte. A refused
   replay (bf16 on CPU, another checkpoint's arena batches, or an empty grid)
   must leave no `--output-dir`.
+- Metal evaluation of a fresh checkpoint (MTG-733 QA): `uv run python -m
+  experiments.eval_throughput --output-dir <new> --runner vector
+  --random-width 160 --deals 2` picks MLX bf16 by itself (8 games, about
+  6 s end to end). Repeat with `--device mlx|mps|cpu --precision float32`
+  into fresh directories and compare `games[].actions` and `end` keyed by
+  `context.evaluation.(deal_seed, leg)` across
+  `arena/*/games/deals/*.jsonl`: all three devices and the bf16 auto run
+  played identical games. A Scene checkpoint (one CPU update of
+  `tla_frontier.settings(FrontierConfig(size=SMALL, policy_input="scene",
+  ...))` through `fresh_iteration`, about 30 s) is refused by this v11-only
+  CLI as an argument error and leaves no output directory; check its
+  fallback with `select_device(None, checkpoints=(path,))`, which returns
+  `mps` (explicit `--device mlx` names "Scene checkpoints require Torch and
+  cannot use MLX"). Academy's Watch backend can be driven without a built UI:
+  `build_policy_registry(policies={"alias": PolicySpec(...)}, discover=True)`
+  (discovery supplies `heuristic` and the hosted `manabot`), then
+  `create_watch(WatchRequest(players=[...], seed=7))` and `step_watch(id,
+  live_watch(id).game.revision)` until the step reports `finished`.
 - Throughput CLI smoke on the M4 Max: `--runner managed --deals 2` omits
   `--device` so workers pick MLX from `ETUDE_EVAL_DEVICE=metal`; pass
   `--device mps` to select Torch in the same Metal lane. Both
@@ -300,10 +318,11 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   results across the compress pass. On CPU, `filter-replay --streams 4
   --transitions 16` takes 4 s (1.8 GB) and `branch-probe --roots 12
   --rollouts 4` 78 s (1.8 GB). A `manabot/recipes/local.py` checkpoint is
-  bound to its own roster and is refused by every `--population`. A checkout
-  venv may lack MLX. Add the locked wheels with `uv pip install --python
-  .venv/bin/python mlx==<uv.lock version> mlx-metal==<same>`, then pass
-  `--backend mlx --precision bf16`. For the drift callback, build
+  bound to its own roster and is refused by every `--population`. The probe
+  runs on Torch: pass `--device mps --precision bf16` for bf16 (bf16 on
+  `--device cpu` is an argument error). A checkout venv may lack MLX for the
+  drift callback; add the locked wheels with `uv pip install --python
+  .venv/bin/python mlx==<uv.lock version> mlx-metal==<same>`. For the drift callback, build
   `checkpoint_player(CheckpointRef(address=..., artifact=ArtifactRef(uri=
   file://..., sha256, size_bytes)))` for parent and fork and call
   `timing_drift.play(Match[TimingDeal](...))` with
