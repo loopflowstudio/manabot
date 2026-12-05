@@ -1,32 +1,23 @@
-at: 3dea3bf81674609fb90d3b75d6b91a6cfdeae4a8
+at: 02322104fe6a0db0ad25f30b4911aa100fcb2c9d
 first:
   - path: experiments/reports/tla_scene_encoder_2x2.md
-    why: Frozen decision rule and evidence from the interrupted grid
-  - path: experiments/tla_scene_encoder_2x2.py
-    why: Smoke admission, matched arms, and paired scoring schedules
-  - path: docs/training.md
-    why: Documented CUDA BF16 stage precision
-  - path: manabot/backends/torch/precision.py
-    why: Preserve FP32 packed GRU arithmetic under BF16 training
-  - path: manabot/eval/tla_trophy_deals.py
-    why: Shared standing pairings determine TLA player seeds
-  - path: experiments/tla_scene_object_stats.py
-    why: Digest-verified FDN pools shared with the historical study
-  - path: manabot/eval/batch_play.py
-    why: Explicit CPU selection and execution receipts
-  - path: tests/eval/test_tla_scene_encoder_2x2.py
-    why: Grid admission, checkpoint budgets, and matching report deals
-  - path: manabot/README.md
-    why: Scene encoder choices and checkpoint behavior
+    why: Frozen scoring rule, original failures, and corrected placement
+  - path: docs/engine.md
+    why: What the caster sees for a selected route
+  - path: managym/src/flow/play.rs
+    why: Price and stack exit from native cast choices
+  - path: managym/src/scene/choices.rs
+    why: Native cast terms on the existing card focus
+  - path: managym/src/scene/tests.rs
+    why: Iroh prices, native order, and Command parity
   - path: manabot/scene/input.py
-    why: Program packing and retained span coordinates
-  - path: manabot/scene/config.py
-    why: Head dimensions admitted by the Scene model
-  - path: manabot/scene/checkpoint.py
-    why: Architecture receipt and legacy checkpoint admission
+    why: Contiguous packed spans for program reductions
   - path: manabot/backends/torch/scene_policy.py
-    why: Rotary program attention and shared sequence dispatch
-  - path: tests/model/test_scene_programs.py
-    why: Program isolation, position sensitivity, and gradient coverage
+    why: Rotary program encoder and regrouped forward arithmetic
   - path: tests/training/test_scene_self_play.py
-    why: Collection parity, fused Adam, and checkpoint resume
+    why: Depth-eight cache and learner parity before and after Adam
+  - path: experiments/tla_scene_encoder_2x2.py
+    why: Verified smoke pins and explicit corrected cohort selection
+  - path: tests/eval/test_tla_scene_encoder_2x2.py
+    why: Fresh matched declarations and shared scoring checkpoint budgets
+hide: []
