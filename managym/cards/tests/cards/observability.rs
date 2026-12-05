@@ -728,7 +728,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 14] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 51] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 50] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -740,7 +740,6 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 51] {
         history,
         graveyard_arrivals: _,
         ability_triggers_this_turn: _,
-        used_trigger_grants: _,
         attacks_this_turn: _,
         damage_pairs: _,
         ability_resolutions_this_turn: _,
@@ -798,7 +797,6 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 51] {
     } = history[0];
     [
         ("player_controls", Seen::Via("v5 relations kind 13: controller, affected player, duration, active/pending, creation order")),
-        ("used_trigger_grants", Seen::Via("permanent once_each_turn_used")),
         ("attacks_this_turn", Seen::Via("exact attacking permanent")),
         ("active_player", Seen::Player(player::IS_ACTIVE, player::LIBRARY_COUNT)),
         (

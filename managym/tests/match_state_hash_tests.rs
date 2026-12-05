@@ -366,12 +366,12 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
 }
 
 #[test]
-fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() {
+fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
     use managym::{
         flow::trigger::{PendingTrigger, TriggerId},
         state::{
             ability::{
-                Ability, AbilityOrigin, EffectiveTrigger, GrantClock, GrantKey, TriggerCondition,
+                Ability, AbilityOrigin, EffectiveTrigger, GrantKey, TriggerCondition,
                 TriggerSubject,
             },
             game_object::{AbilitySource, PermanentId},
@@ -475,15 +475,6 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
         intervening_if: None,
         program: Vec::new().into(),
     };
-    let printed_eff = EffectiveTrigger {
-        inherited_from: None,
-        origin: AbilityOrigin::Own,
-        acquired: None,
-        ability_index: 2,
-        ability: once_ability.clone(),
-        program: false,
-    };
-    assert_eq!(printed_eff.clock(), None);
     let acquired_eff = EffectiveTrigger {
         inherited_from: None,
         origin: AbilityOrigin::Permanent(PermanentId(2)),
@@ -492,15 +483,7 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
         ability: once_ability,
         program: false,
     };
-    assert_eq!(
-        acquired_eff.clock(),
-        Some(GrantClock {
-            grant: key,
-            ability_index: 3,
-        })
-    );
     let eff_json = serde_json::to_value(&acquired_eff).unwrap();
     assert!(eff_json.get("acquired").is_none());
     assert!(eff_json.get("ability_index").is_none());
-    assert!(eff_json.get("clock").is_none());
 }

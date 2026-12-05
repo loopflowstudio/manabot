@@ -475,7 +475,6 @@ impl<'a> ReferenceCensus<'a> {
             damage_pairs,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
             ability_triggers_this_turn,
-            used_trigger_grants,
             ability_resolutions_this_turn,
             extra_turns: _,
             beginning: _,
@@ -504,7 +503,6 @@ impl<'a> ReferenceCensus<'a> {
         {
             self.mark_ability_key(key);
         }
-        used_trigger_grants.visit_objects(|obj| self.mark_object(obj));
     }
 
     fn mark_ability_key(&mut self, key: crate::state::ability::AbilityKey) {

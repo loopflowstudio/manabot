@@ -17352,6 +17352,8 @@ fn koh_inherited_death_trigger_uses_last_known_abilities() {
 
 #[test]
 fn koh_departed_once_each_turn_trigger_stays_in_program_vocabulary() {
+    use managym::state::ability::Ability;
+
     let mut s = five_color_setup(&["Koh, the Face Stealer", "Suki, Courageous Rescuer"]);
     let koh = koh_inherits(&mut s, "Suki, Courageous Rescuer");
     let object = card_of(&s, koh);
@@ -17370,10 +17372,10 @@ fn koh_departed_once_each_turn_trigger_stays_in_program_vocabulary() {
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
     let lki = s.game().object_lki(object).expect("departed Koh");
-    assert!(lki
-        .granted_abilities
-        .iter()
-        .any(|trigger| trigger.clock().is_some()));
+    assert!(lki.granted_abilities.iter().any(|trigger| {
+        let Ability::Triggered { condition, .. } = &trigger.ability;
+        trigger.acquired.is_some() && condition.once_each_turn()
+    }));
 
     let observation = Observation::for_player(s.game(), PlayerId(0));
     let marker = (
@@ -17390,19 +17392,16 @@ fn koh_departed_once_each_turn_trigger_stays_in_program_vocabulary() {
         TokenKind::Variant as u16,
         name_value("TriggerCondition::OnceEachTurn"),
     )));
-    // The exact structure and field pairs leaked by the 0.2.6 clock payload.
+    // Grant identity belongs to the rules state, not the program vocabulary.
     for forbidden in [
         (1, 0x15d1e4cc), // /PublicId
         (1, 0x1a65bcdc), // /PermanentId
         (1, 0x1e2e1716), // PermanentId
-        (1, 0x42b9f74a), // GrantClock
-        (1, 0x4a2e5134), // /GrantClock
         (1, 0x7069dc33), // PublicId
         (2, 0x169280b1), // timestamp
         (2, 0x274966b7), // grantor
         (2, 0x463aa4fe), // static_slot
         (2, 0x4d7d0f4e), // ability_index
-        (2, 0x7771479d), // clock
     ] {
         assert!(!program.contains(&forbidden), "leaked {forbidden:?}");
     }

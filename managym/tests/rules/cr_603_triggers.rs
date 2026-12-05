@@ -501,7 +501,7 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
 }
 
 #[test]
-fn granted_targeted_trigger_binds_its_clause_and_checks_before_counting_resolution() {
+fn granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve() {
     use crate::support::{
         inspect::{card_of, counters, offered_targets},
         play::settle,
@@ -544,7 +544,9 @@ fn granted_targeted_trigger_binds_its_clause_and_checks_before_counting_resoluti
         &mut s,
         source,
         Modification::GrantTriggered(Box::new(Ability::Triggered {
-            condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+            condition: TriggerCondition::OnceEachTurn {
+                condition: Box::new(TriggerCondition::beginning_of(TurnStep::End, Actor::You)),
+            },
             intervening_if: Some(condition.clone()),
             program: effects.clone().into(),
         })),
@@ -567,11 +569,18 @@ fn granted_targeted_trigger_binds_its_clause_and_checks_before_counting_resoluti
     let obs = Observation::for_player(s.game(), PlayerId(0));
     let stacked = obs.continuation.iter().find(|f| f.kind == 3).unwrap();
     assert_eq!(stacked.program, expected_program);
+    let managym::state::stack_object::StackObject::TriggeredAbility(trigger) =
+        &s.game().state.stack_objects[0]
+    else {
+        panic!("expected the granted trigger");
+    };
+    let key = trigger.ability_key().unwrap();
+    assert_eq!(s.game().state.turn.ability_triggers_this_turn[&key], 1);
     let mut held = s.clone();
     settle(&mut held);
     assert_eq!(counters(&held, target), 1);
     assert_eq!(
-        held.game().state.turn.ability_resolutions_this_turn.len(),
+        held.game().state.turn.ability_resolutions_this_turn[&key],
         1
     );
 
@@ -579,6 +588,7 @@ fn granted_targeted_trigger_binds_its_clause_and_checks_before_counting_resoluti
     move_card(&mut s, other, ZoneType::Graveyard);
     settle(&mut s);
     assert_eq!(counters(&s, target), 0);
+    assert_eq!(s.game().state.turn.ability_triggers_this_turn[&key], 1);
     assert!(s.game().state.turn.ability_resolutions_this_turn.is_empty());
 }
 

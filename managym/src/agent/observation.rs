@@ -1835,21 +1835,17 @@ impl Observation {
             exhausted_abilities: characteristics.exhausted_abilities(permanent),
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,
             once_each_turn_used: (permanent.activated_this_turn.len()
-                + game.state.turn.used_trigger_grants.count(permanent.object)
-                + if game.state.turn.ability_triggers_this_turn.is_empty() {
-                    0
-                } else {
-                    game.state
-                        .turn
-                        .ability_triggers_this_turn
-                        .range(AbilityKey::printed(permanent.object, CardDefId(0), 0)..)
-                        .take_while(|(key, _)| key.source == permanent.object)
-                        .filter(|(key, _)| match key.set {
-                            AbilitySet::Printed(printed) => printed == face,
-                            AbilitySet::Acquired(_) => true,
-                        })
-                        .count()
-                }) as i32,
+                + game
+                    .state
+                    .turn
+                    .ability_triggers_this_turn
+                    .range(AbilityKey::printed(permanent.object, CardDefId(0), 0)..)
+                    .take_while(|(key, _)| key.source == permanent.object)
+                    .filter(|(key, _)| match key.set {
+                        AbilitySet::Printed(printed) => printed == face,
+                        AbilitySet::Acquired(_) => true,
+                    })
+                    .count()) as i32,
             granted_firebending: i32::from(characteristics.firebending),
             temp_subtypes: characteristics
                 .added_subtypes

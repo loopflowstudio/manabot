@@ -2,14 +2,12 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use crate::state::{
     ability::{
-        Actor, DayNight, Effect, GrantClock, HistoryTurn, KeywordAction, PlayerControlDuration,
+        AbilityKey, Actor, DayNight, Effect, HistoryTurn, KeywordAction, PlayerControlDuration,
         TurnCount,
     },
     game_object::{AbilitySource, ObjectId, PlayerId},
     predicate::CardPredicate,
 };
-
-use crate::state::ability::AbilityKey;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 #[repr(i32)]
@@ -383,36 +381,6 @@ impl DamageHistory {
     }
 }
 
-/// Used once-per-turn grants, ordered by recipient so a viewer can read the
-/// count for one permanent without scanning the rest of the battlefield.
-#[derive(Clone, Debug, Default, serde::Serialize)]
-pub struct UsedTriggerGrants(
-    #[serde(serialize_with = "crate::state::game_object::exact")] Vec<(ObjectId, GrantClock)>,
-);
-
-impl UsedTriggerGrants {
-    pub fn contains(&self, source: ObjectId, grant: GrantClock) -> bool {
-        self.0.binary_search(&(source, grant)).is_ok()
-    }
-    pub fn record(&mut self, source: ObjectId, grant: GrantClock) {
-        if let Err(index) = self.0.binary_search(&(source, grant)) {
-            self.0.insert(index, (source, grant));
-        }
-    }
-    pub fn count(&self, source: ObjectId) -> usize {
-        let start = self.0.partition_point(|(id, _)| *id < source);
-        self.0[start..].partition_point(|(id, _)| *id == source)
-    }
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-    pub(crate) fn visit_objects(&self, mut visit: impl FnMut(ObjectId)) {
-        for (source, _) in &self.0 {
-            visit(*source);
-        }
-    }
-}
-
 /// One cast this turn: the spell's stack appearance and the printed profile
 /// it was cast as. The profile outlives the appearance: once an Adventure,
 /// Omen or back face leaves the stack, the card shows its front again, but
@@ -503,8 +471,6 @@ pub struct TurnState {
     /// `Effect::MayOnceEachTurn` option as it is taken.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub ability_triggers_this_turn: BTreeMap<AbilityKey, u32>,
-    #[serde(skip_serializing_if = "UsedTriggerGrants::is_empty")]
-    pub used_trigger_grants: UsedTriggerGrants,
     /// Resolution counts for rules that check the Nth resolution this turn.
     /// Resets every turn.
     pub ability_resolutions_this_turn: BTreeMap<AbilityKey, u32>,
@@ -654,7 +620,6 @@ impl TurnState {
             graveyard_arrivals: Vec::new(),
             ability_resolutions_this_turn: BTreeMap::new(),
             ability_triggers_this_turn: BTreeMap::new(),
-            used_trigger_grants: UsedTriggerGrants::default(),
             extra_turns: Vec::new(),
             beginning: None,
             resume_with: None,
@@ -850,7 +815,6 @@ impl TurnState {
         casts.previous = Some(Arc::new(previous));
         self.ability_resolutions_this_turn.clear();
         self.ability_triggers_this_turn.clear();
-        self.used_trigger_grants.0.clear();
         self.turns_completed[self.active_player.0] += 1;
         self.active_player = self.next_turn_player();
     }

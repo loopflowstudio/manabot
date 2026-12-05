@@ -81,6 +81,24 @@ enum TriggerAbility {
     Granted(usize),
 }
 
+impl TriggerAbility {
+    fn key(self, source: &TriggerSourceSnapshot) -> AbilityKey {
+        match self {
+            Self::Printed(index) => AbilityKey::printed(source.object, source.definition, index),
+            Self::Granted(slot) => {
+                let grant = &source.granted_abilities()[slot];
+                AbilityKey {
+                    source: source.object,
+                    set: grant
+                        .acquired
+                        .map_or(AbilitySet::Printed(source.definition), AbilitySet::Acquired),
+                    index: grant.ability_index,
+                }
+            }
+        }
+    }
+}
+
 fn trigger_abilities<'a>(
     printed: &'a [Ability],
     granted: &'a [EffectiveTrigger],
@@ -1070,35 +1088,19 @@ impl Game {
                 else {
                     continue;
                 };
-                if once {
-                    let used = match origin {
-                        TriggerAbility::Printed(index) => {
-                            self.state.turn.ability_triggers_this_turn.contains_key(
-                                &AbilityKey::printed(source.object, source.definition, index),
-                            )
-                        }
-                        TriggerAbility::Granted(slot) => {
-                            self.state.turn.used_trigger_grants.contains(
-                                source.object,
-                                granted[slot].clock().expect("limited grant clock"),
-                            )
-                        }
-                    };
-                    if used {
-                        continue;
-                    }
+                let key = origin.key(source);
+                if once
+                    && self
+                        .state
+                        .turn
+                        .ability_triggers_this_turn
+                        .contains_key(&key)
+                {
+                    continue;
                 }
                 let rule = ability.trigger_rule();
                 let mut copies = once.then_some(1);
                 let mut emitted = false;
-                // CR 607.2a, 607.5: the set this trigger was printed in or
-                // acquired with, which a linked exile must share.
-                let set = match origin {
-                    TriggerAbility::Printed(_) => Self::printed_set(source.definition),
-                    TriggerAbility::Granted(slot) => granted[slot]
-                        .acquired
-                        .map_or(Self::printed_set(source.definition), AbilitySet::Acquired),
-                };
                 self.collect_occurrences(
                     leaf,
                     event,
@@ -1106,7 +1108,11 @@ impl Game {
                         object: source.object,
                         controller: source.controller,
                         present: true,
-                        set: Some(set),
+                        // CR 607.2a, 607.5: a linked exile must share the ability set.
+                        set: Some(match key.set {
+                            AbilitySet::Printed(face) => Self::printed_set(face),
+                            acquired => acquired,
+                        }),
                     },
                     training_attackers,
                     &mut |leaf, member| {
@@ -1206,25 +1212,15 @@ impl Game {
             };
             let id = self.next_trigger_id();
             let identity = AbilitySource::new(source_object, Some(source_object));
+            if once {
+                self.spend_once_each_turn(ability.key(source));
+            }
             let pending = match ability {
                 TriggerAbility::Printed(index) => {
-                    if once {
-                        self.spend_once_each_turn(AbilityKey::printed(
-                            source_object,
-                            source.definition,
-                            index,
-                        ));
-                    }
                     PendingTrigger::new(id, controller, identity, index)
                 }
                 TriggerAbility::Granted(slot) => {
                     let grant = &source.granted_abilities()[slot];
-                    if once {
-                        self.state
-                            .turn
-                            .used_trigger_grants
-                            .record(source_object, grant.clock().expect("limited grant clock"));
-                    }
                     PendingTrigger::new(id, controller, identity, grant.ability_index)
                         .with_grant(grant)
                 }

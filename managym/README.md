@@ -370,10 +370,11 @@ copies and suspended resolution: cast triggers (`YouCastThis`) fire as printed
 triggers, inherited triggers format their donor condition under their source's
 name without leaking `inherited_from` onto the source's printed triggers,
 delayed triggers read `"delayed ability"`, and reflexive triggers use neutral
-effect wording. Per-turn trigger and resolution counts key on `AbilityKey`
-(distinguishing `Printed` faces from `Acquired` grants and slots); delayed and
-reflexive triggers carry no ability key and report `ability_resolutions == 0`
-on the stack.
+effect wording. Per-turn trigger and resolution counts key on `AbilityKey`,
+which distinguishes each source, printed face or acquired grant, and slot.
+Limited triggers spend their use when they fire. Optional once-each-turn
+instructions spend from the same tally when taken. Delayed and reflexive
+triggers carry no ability key and report `ability_resolutions == 0` on the stack.
 Mode and target choices, changes of target, and resolution all check
 source-relative restrictions. A power bound reads the live source's
 effective power or its last battlefield power after departure. “Another”

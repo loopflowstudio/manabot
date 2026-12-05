@@ -5610,34 +5610,11 @@ pub struct EffectiveTrigger {
     /// trigger, or `None` for printed / Layer-1 copied triggers.
     #[serde(skip)]
     pub acquired: Option<GrantKey>,
-    /// Slot within an inherited multi-ability grant (0 for single-ability grants),
-    /// paired with `acquired` to derive a once-per-turn [`GrantClock`].
+    /// Slot within the acquiring ability set (0 for single-ability grants).
     #[serde(skip)]
     pub ability_index: usize,
     pub ability: Ability,
     pub program: bool,
-}
-
-impl EffectiveTrigger {
-    /// Once-per-turn clock identity for an acquired trigger, derived from
-    /// `(acquired, ability_index)`.
-    pub fn clock(&self) -> Option<GrantClock> {
-        let Ability::Triggered { condition, .. } = &self.ability;
-        let grant = self.acquired?;
-        condition.once_each_turn().then_some(GrantClock {
-            grant,
-            ability_index: self.ability_index,
-        })
-    }
-}
-
-/// Identifies one limited ability supplied by a continuous effect. Several
-/// permanents can receive the same static grant at one timestamp.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
-pub struct GrantClock {
-    #[serde(flatten)]
-    pub grant: GrantKey,
-    pub ability_index: usize,
 }
 
 impl TriggerCondition {

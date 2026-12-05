@@ -308,9 +308,12 @@ trigger and resolution counts (`ability_triggers_this_turn`,
 `ability_resolutions_this_turn`) key on the source incarnation, ability set
 (`Printed` face or `Acquired` grant) and ability slot index, so printed and
 inherited abilities track counts independently and a trigger on the stack keeps
-its identity after the source leaves; a countered trigger adds zero, and
-delayed or reflexive triggers carry no ability key. Printed entries keep their
-existing canonical turn fields while acquired entries serialize in optional
+its identity after the source leaves. The trigger tally records both a limited
+ability firing and an optional once-each-turn instruction being taken, for
+printed and acquired abilities alike. A countered trigger does not increase
+the resolution tally, and delayed or reflexive triggers carry no ability key.
+Printed entries keep their existing canonical turn fields. Acquired entries
+serialize in optional
 `acquired_ability_triggers` and `acquired_ability_resolutions` fields.
 It also records the winning seat for a card-instructed victory, private
 opening progress and simultaneous loss causes. Version 30 adds a
@@ -3059,8 +3062,9 @@ through firing, placement, the stack, stack copies and suspended resolution:
 - **Per-turn counts.** `ability_triggers_this_turn` and
   `ability_resolutions_this_turn` key on `AbilityKey` (`source`,
   `AbilitySet::Printed(CardDefId)` or `AbilitySet::Acquired(GrantKey)`, and
-  `index`). Koh resolving South Pole Voyager and Venom Connoisseur never merges
-  counts, and Koh inheriting Earth Kingdom General is offered its
+  `index`). Each recipient of a shared static grant spends its own use when the
+  limited trigger fires. Koh tracks South Pole Voyager and Venom Connoisseur
+  separately and is offered Earth Kingdom General's
   once-each-turn life-gain choice under its acquired grant key (receiving a
   fresh allowance if Koh re-chooses that card under a new grant the same turn).
   Delayed and reflexive triggers have no `AbilityKey` and report
