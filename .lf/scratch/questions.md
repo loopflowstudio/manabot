@@ -1,3 +1,10 @@
+# MTG-744 open questions
+
+- **`card_frames` scope on `main` (reversible).** `card_frames` does not exist on `main` (`5f44ebdc48`); it is introduced in MTG-698 (`#742 open`). Taken: fix and verify the shared Scene ops (`pool_programs`, `encode_printings`, `encode_nodes`, `SceneBlock`, `readout`, and `precision.py`) on `main` without backporting `card_frames`; if MTG-698 merges before Pass 3 sync, include both `card_frames=False` and `card_frames=True` in the Pass 3 CUDA gate. Alternative: stack MTG-744 on MTG-698.
+- **Fix all five colliding `index_add` sites vs `pool_programs` only (reversible).** Taken: replace all five colliding floating-point `index_add` sites (`pool_programs`, `encode_printings`, `encode_nodes` live text, `SceneBlock.forward` incoming/outgoing messages, `readout` critic pool) with deterministic `F.embedding_bag` while keeping `SceneGraph.text_node` intact for `shuffle_scene` and tests, and verify zero CUDA throughput regression in Pass 1. Alternative: replace only `pool_programs` and leave post-Adam `SceneBlock` message passing non-deterministic.
+- **Residual cuDNN FP32 batch-size rounding fallback (gated on Pass 1).** Taken: keep grouped batched `encode_printings` with `cudnn.allow_tf32 = False` for `bf16` + FP32 final critic MLP (`self.value`), passing over per-printing encoding (measured 26.5× slower on Blackwell in MTG-699). If Pass 1's 10-seed Blackwell probe shows any seed still exceeding `0.002`, revisit in `realign`.
+- **CUDA probe budget (reversible).** Taken: short (~5–10 min) runs on `bench-rp-pro6000` capped at USD 1.50 total (USD 1.00 Pass 1 + USD 0.50 Pass 3), well within the USD 25 self-authorized cap and Wave GPU packing rules.
+
 # MTG-725 open questions
 
 - **`MEDIUM` cap sizing (reversible).** Taken: `44 h / $6.00 / 8` (exact 2× of
