@@ -168,6 +168,7 @@ impl BoardArithmeticProfile {
             }
             ExileIfWouldDie | ExileIfWouldLeave => self.counter_or_zone_replacements = true,
             Copy(_)
+            | CantCast(_)
             | StateBasedActionDoesntApply(_)
             | SetName(_)
             | SetCreatureTypes(_)

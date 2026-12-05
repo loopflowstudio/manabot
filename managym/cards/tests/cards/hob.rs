@@ -4620,3 +4620,253 @@ fn supper_for_spiders_and_tom_bert_william_enter_as_noncreature_artifacts() {
         .battlefield_permanents_named(0, "Tom, Bert, and William")
         .is_empty());
 }
+
+/// Gift is a cast choice; the gift comes first, the spell returns to hand
+/// even if it can't be countered, and only a promised gift locks casting
+/// for both players this turn.
+#[test]
+fn bilbos_gambit_gift_order_uncounterable_return_and_prohibition() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{can_cast, zone_of},
+        play::{cast, cast_card, choose, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::event::GameEvent,
+        state::{
+            effect::Affected, effect::EffectDuration, effect::Modification, game_object::PlayerId,
+            zone::ZoneType,
+        },
+    };
+
+    for promise in [true, false] {
+        let mut s = five_color_setup(&["Bilbo's Gambit", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = cast(&mut s, "Gray Ogre");
+        spend_colorless(&mut s);
+        let ogre = crate::support::inspect::now(&s, ogre);
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(0),
+            [Affected::Object(ogre)],
+            Modification::CantBeCountered,
+            EffectDuration::EndOfTurn,
+        );
+        let gambit = force_new_card_in_hand(&mut s, 0, "Bilbo's Gambit");
+        cast_card(&mut s, gambit);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        assert!(s
+            .game()
+            .decision_context(PlayerId(0))
+            .unwrap()
+            .instruction
+            .starts_with("Choose whether to promise an opponent a gift (a Treasure)"));
+        choose(&mut s, |a| {
+            if promise {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        spend_colorless(&mut s);
+        let events_before = s.game().state.events.len();
+        settle(&mut s);
+
+        let returned = crate::support::inspect::now(&s, ogre);
+        assert_eq!(
+            zone_of(&s, returned),
+            Some(ZoneType::Hand),
+            "returned, not countered"
+        );
+        let treasures = s.battlefield_permanents_named(1, "Treasure Token");
+        assert_eq!(treasures.len(), usize::from(promise));
+        if promise {
+            // The Treasure enters before the spell leaves the stack.
+            let events: Vec<_> = s.game().state.events.iter().skip(events_before).collect();
+            let position =
+                |wanted: &dyn Fn(&GameEvent) -> bool| events.iter().position(|e| wanted(e));
+            let created = position(&|e| {
+                matches!(
+                    e,
+                    GameEvent::CardMoved {
+                        to: ZoneType::Battlefield,
+                        ..
+                    }
+                )
+            });
+            let bounced = position(&|e| {
+                matches!(
+                    e,
+                    GameEvent::CardMoved {
+                        from: Some(ZoneType::Stack),
+                        to: ZoneType::Hand,
+                        ..
+                    }
+                )
+            });
+            assert!(
+                created.unwrap() < bounced.unwrap(),
+                "gift before the return"
+            );
+        }
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, bolt), !promise, "you can't cast spells");
+        assert_eq!(can_cast(&s, returned), !promise);
+        // The opponent is locked out too (CR 101.2).
+        let theirs = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        assert_eq!(
+            s.game().state.effects.as_slice().iter().any(|effect| {
+                effect.affects_player(PlayerId(1))
+                    && matches!(effect.modification, Modification::CantCast(_))
+            }),
+            promise
+        );
+        let _ = theirs;
+    }
+}
+
+/// Inside Information exiles the opponent's top X: lands are played and
+/// spells cast for life equal to mana value plus any tax, never beyond the
+/// life the caster has, and only this turn.
+#[test]
+fn inside_information_exiles_opponent_top_x_plays_lands_and_pays_life_with_taxes() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_library_top},
+        inspect::{can_cast, now, zone_of},
+        play::{cast_card, choose, spend_colorless, target_opponent},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&[
+        "Inside Information",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Serra Angel",
+        "Thalia, Guardian of Thraben",
+    ]);
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let top = pin_library_top(
+        &mut s,
+        1,
+        &["Island", "Lightning Bolt", "Gray Ogre", "Serra Angel"],
+    );
+    let card = force_new_card_in_hand(&mut s, 0, "Inside Information");
+    cast_card(&mut s, card);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == 4),
+    );
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let exiled: Vec<_> = top.iter().map(|card| now(&s, *card)).collect();
+    for card in &exiled {
+        assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
+    }
+    let [island, bolt, ogre, angel] = exiled[..] else {
+        unreachable!()
+    };
+
+    s.game_mut().state.players[0].life = 4;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, ogre), "three life for the Ogre");
+    assert!(!can_cast(&s, angel), "five life is more than you have");
+
+    // The land is played normally.
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == island),
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Island").len(), 1);
+
+    // Lightning Bolt pays one life and Thalia's {1}.
+    let pool = s.game().state.players[0].mana_pool.total();
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), 3);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        pool - 1,
+        "only the tax is mana"
+    );
+    assert_eq!(s.life(1), 20 - 3);
+
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, ogre));
+    cast_card(&mut s, ogre);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), 0);
+    let _ = PlayerId(0);
+}
+
+/// Only a countered permanent spell goes to exile with a free-cast grant;
+/// an instant exiled by another replacement gets none.
+#[test]
+fn thranduils_decree_exiles_permanent_spell_and_rejects_instant_under_rest_in_peace() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{can_cast, now, zone_of},
+        play::{cast, cast_card, spend_colorless, target_opponent},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Thranduil's Decree",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Dryad Militant",
+    ]);
+    let ogre = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    let decree = force_new_card_in_hand(&mut s, 0, "Thranduil's Decree");
+    cast_card(&mut s, decree);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let ogre = now(&s, ogre);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    // Normal timing: not while a spell is on the stack.
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    assert!(!can_cast(&s, ogre), "a creature waits for an empty stack");
+    settle(&mut s);
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, ogre), "free, with no mana");
+    cast_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+
+    // An instant goes to the graveyard; under Dryad Militant it is exiled,
+    // but not by the Decree, so it can't be cast.
+    for militant in [false, true] {
+        let mut s = five_color_setup(&["Thranduil's Decree", "Lightning Bolt", "Dryad Militant"]);
+        if militant {
+            s.force_permanent_on_battlefield(1, "Dryad Militant");
+        }
+        let bolt = cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        spend_colorless(&mut s);
+        let decree = force_new_card_in_hand(&mut s, 0, "Thranduil's Decree");
+        cast_card(&mut s, decree);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let bolt = now(&s, bolt);
+        let expected = if militant {
+            ZoneType::Exile
+        } else {
+            ZoneType::Graveyard
+        };
+        assert_eq!(zone_of(&s, bolt), Some(expected));
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, bolt));
+        assert_eq!(s.life(1), 20);
+    }
+}

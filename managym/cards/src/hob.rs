@@ -1,6 +1,6 @@
 //! The Hobbit cards, expressed in the engine's shared rules vocabulary.
 use managym_state::ability::{CastFrom, CastWindow};
-use managym_state::permission::{LeaveStack, PlayDuration, PlayTerms};
+use managym_state::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, CompareOp, Condition, DelayedEvent, DelayedExpiry,
@@ -10,9 +10,9 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, BlockRestriction, CardDefinition, CardType,
-        CardTypes, EntryChoiceKind, InheritedAbilitySource, InsetSpell, Keyword, Keywords,
-        PrintedCharacteristics, ReplacementEffect, SacrificeCost, StaticAbility, StaticContinuous,
-        StaticScope, TargetCostReduction,
+        CardTypes, EntryChoiceKind, GiftKind, InheritedAbilitySource, InsetSpell, Keyword,
+        Keywords, PrintedCharacteristics, ReplacementEffect, SacrificeCost, StaticAbility,
+        StaticContinuous, StaticScope, TargetCostReduction,
     },
     effect::{EffectDuration, Modification},
     mana::{Mana, ManaCost},
@@ -55,6 +55,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         thranduil_sindarin_liege(),
         thranduil_the_elvenking(),
         supper_for_spiders(),
+        bilbos_gambit(),
+        inside_information(),
+        thranduils_decree(),
         tom_bert_and_william(),
         laketown_mariners(),
         gollum_silent_slinker(),
@@ -759,6 +762,96 @@ fn thranduil_the_elvenking() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+fn bilbos_gambit() -> CardDefinition {
+    let text_box = "Gift a Treasure (You may promise an opponent a gift as you cast this spell. If you do, they create a Treasure token before its other effects. It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nReturn target spell to its owner's hand. If the gift was promised, players can't cast spells this turn.";
+    hob_card(
+        "hob.bilbos_gambit",
+        "45ad01f0-cda8-4931-82bb-cb4949e56ae9",
+        "Bilbo's Gambit",
+        "{1}{W}",
+        PrintedCharacteristics {
+            types: CardTypes::new([CardType::Instant]),
+            additional_costs: vec![AdditionalCost::Gift(GiftKind::Treasure)],
+            targeting: vec![TargetRequirement::one(TargetSpec::spell())],
+            spell_effects: vec![
+                Effect::return_to_hand(ObjectSelector::Target(TargetSpec::spell())),
+                Effect::If {
+                    condition: Condition::Kicked,
+                    then: vec![Effect::ForPlayer {
+                        player: PlayerSelector::EachPlayer,
+                        effects: vec![Effect::ApplyContinuous {
+                            affected: ObjectSelector::You,
+                            modification: Modification::CantCast(Box::default()),
+                            duration: EffectDuration::EndOfTurn,
+                        }],
+                    }],
+                    otherwise: Vec::new(),
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn inside_information() -> CardDefinition {
+    let text_box = "Exile the top X cards of target opponent's library. You may play those cards this turn. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost.";
+    hob_card(
+        "hob.inside_information",
+        "9763bd56-fa4b-4907-ad15-c3f040c5fc0a",
+        "Inside Information",
+        "{X}{B}{B}",
+        PrintedCharacteristics {
+            types: CardTypes::new([CardType::Sorcery]),
+            targeting: vec![TargetRequirement::one(TargetSpec::opponent())],
+            spell_effects: vec![
+                Effect::ForPlayer {
+                    player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
+                    effects: vec![Effect::exile(ObjectSelector::LibraryTop(Box::new(
+                        EffectValue::X,
+                    )))],
+                },
+                Effect::GrantPlay {
+                    what: ObjectSelector::Moved,
+                    until: PlayDuration::ThisTurn,
+                    terms: Box::new(PlayTerms {
+                        play_lands: true,
+                        cost: PlayCost::PayLifeManaValue,
+                        ..PlayTerms::default()
+                    }),
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn thranduils_decree() -> CardDefinition {
+    let text_box = "Counter target spell. If a permanent spell is countered this way, exile it instead of putting it into its owner's graveyard. You may cast that card without paying its mana cost for as long as it remains exiled.";
+    hob_instant(
+        "hob.thranduils_decree",
+        "e4ded4c1-0e3e-47c5-8fdc-e7c187f68b12",
+        "Thranduil's Decree",
+        "{4}{U}{U}",
+        text_box,
+        vec![
+            Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::spell()),
+                exile_if: Some(CardPredicate::permanent()),
+            },
+            Effect::GrantPlay {
+                what: ObjectSelector::Moved,
+                until: PlayDuration::WhileInZone,
+                terms: Box::new(PlayTerms {
+                    cost: PlayCost::WithoutPayingManaCost,
+                    ..PlayTerms::default()
+                }),
+            },
+        ],
+    )
 }
 
 fn supper_for_spiders() -> CardDefinition {

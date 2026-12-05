@@ -86,7 +86,7 @@ use managym::{
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
-            CardType, EntersUnder, InheritedAbilitySource, InsetSpell, Keyword, Keywords,
+            CardType, EntersUnder, GiftKind, InheritedAbilitySource, InsetSpell, Keyword, Keywords,
             ObjectDefinition, PrintedCharacteristics, Restriction, SacrificeCost,
             SetCharacteristics, SpellCostReduction, StaticAbility, StaticKeywordGrant,
             StaticLandType, StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
@@ -437,6 +437,10 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             "Modification::LifeTotalCantChange",
             Seen::Via("its shared-effect row; the action tensor omits life payments"),
         ),
+        Modification::CantCast(_) => (
+            "Modification::CantCast",
+            Seen::Via("its shared-effect row with the prohibited spells as its program"),
+        ),
         Modification::ProtectionFromEverything => (
             "Modification::ProtectionFromEverything",
             Seen::Via("its shared-effect row; the action tensor omits targets naming the player"),
@@ -535,6 +539,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::CantBeCountered),
         (true, Modification::SkipsCombatPhasesNextTurn),
         (true, Modification::LifeTotalCantChange),
+        (true, Modification::CantCast(Box::default())),
         (true, Modification::ProtectionFromEverything),
         permanent(Modification::PhasedOut),
         permanent(Modification::Control),
@@ -2368,6 +2373,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "tdm",
             "teval_grants_delve_and_takes_life_equal_to_mana_value",
         ),
+        AdditionalCost::Gift(_) => witnessed(
+            "AdditionalCost::Gift",
+            Seen::Actions("promising the gift is a cast choice; the promise is the spell's kicked flag"),
+            "Bilbo's Gambit",
+            "hob",
+            "bilbos_gambit_gift_order_uncounterable_return_and_prohibition",
+        ),
         AdditionalCost::Bargain => witnessed(
             "AdditionalCost::Bargain",
             Seen::Actions("bargain is a cast choice when a permanent can be sacrificed; the sacrifice is an action and a receipt reference"),
@@ -2591,6 +2603,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
             not_your_turn: true,
         },
         AdditionalCost::Bargain,
+        AdditionalCost::Gift(GiftKind::Treasure),
         AdditionalCost::Pay(PaymentCost::AnyOf(vec![
             PaymentCost::Reveal(CardPredicate::subtype("Merfolk")),
             PaymentCost::Mana(ManaCost::parse("{3}")),
@@ -4156,6 +4169,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         prepared => [FactOccurrence(FactKind::EffectProgram)],
         face_down => [FactOccurrence(FactKind::EffectProgram)],
         play_lands => [FactOccurrence(FactKind::EffectProgram)],
+        pay_life => [FactOccurrence(FactKind::EffectProgram)],
         condition => [FactOccurrence(FactKind::EffectProgram)],
         foretold => [column(Card, card::PERMISSION_FORETOLD)],
         through_next_turn => [column(Card, card::PERMISSION_THROUGH_NEXT_TURN)],

@@ -1658,6 +1658,10 @@ Effect::GrantPlay {
   linked-exile predicate and shared-card-type count both read the distinct
   card types among the linked cards. Use `max_mana_value` for a dynamic
   mana-value cap and `condition` for a condition on the controller.
+- **Alternative costs.** `PlayCost` names what replaces the mana cost.
+  `PayLifeManaValue` (Inside Information) charges life equal to the face's
+  mana value and no mana, so X is zero; additional costs and taxes such as
+  Thalia's still apply. Observations mark such a grant `pay_life`.
 - **Overlapping permissions.** For one face, unlimited statics that grant the
   same cost, timing, mana spending and stack departure share an offer. The
   first qualifying static supplies the route. Omnipresence and Omniscience

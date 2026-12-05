@@ -2067,6 +2067,11 @@ pub enum AdditionalCost {
         cost: ManaCost,
         condition: Condition,
     },
+    /// Gift (CR 702.174): the caster may promise an opponent a gift as the
+    /// spell is cast. Chosen like kicker, which marks the spell kicked ("if
+    /// the gift was promised"); the opponent gets it before the spell's other
+    /// effects as it resolves.
+    Gift(GiftKind),
     /// Cleave (CR 702.148): "You may cast this spell by paying [cost] rather
     /// than paying its mana cost." A cleaved cast selects the card's
     /// [`InsetSpell::Cleave`] text, which keeps this ability; its mana cost,
@@ -2494,6 +2499,29 @@ impl std::ops::Deref for ObjectDefinition {
     }
 }
 
+/// What a promised gift gives the opponent (CR 702.174b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+pub enum GiftKind {
+    /// "Gift a Treasure": the opponent creates a Treasure token.
+    Treasure,
+}
+
+impl GiftKind {
+    /// The token the promised opponent creates.
+    pub fn token(self) -> &'static str {
+        match self {
+            Self::Treasure => "token.treasure",
+        }
+    }
+
+    /// The gift as the card names it ("a Treasure").
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Treasure => "a Treasure",
+        }
+    }
+}
+
 /// The cost a spell's caster may choose to pay as it is cast. One choice
 /// (`PendingChoice::KickerChoice`) and one flag (`kicked`) record the answer
 /// for every kind, so a reader names the taken cost from this, not the flag.
@@ -2508,6 +2536,8 @@ pub enum CastOption<'a> {
     AlternativeMana(&'a ManaCost),
     /// Exile a card from hand rather than pay the mana cost.
     ExileFromHand,
+    /// Promise an opponent a gift (CR 702.174a).
+    Gift(GiftKind),
 }
 
 impl CastOption<'_> {
@@ -2518,6 +2548,7 @@ impl CastOption<'_> {
             Self::Kicker => ("kicked", "kicker"),
             Self::FlashSurcharge(_) => ("cast as though it had flash", "flash surcharge"),
             Self::Bargain => ("bargained", "bargain"),
+            Self::Gift(_) => ("cast with its gift promised", "gift"),
             Self::AlternativeMana(_) | Self::ExileFromHand => {
                 ("cast for its alternative cost", "alternative cost")
             }
@@ -2595,6 +2626,7 @@ impl PrintedCharacteristics {
             | AdditionalCost::Improvise
             | AdditionalCost::Delve
             | AdditionalCost::Bargain
+            | AdditionalCost::Gift(_)
             | AdditionalCost::AlternativeMana { .. }
             | AdditionalCost::Cleave(_)
             | AdditionalCost::ExileFromHandAlternative { .. }
@@ -2614,6 +2646,8 @@ impl PrintedCharacteristics {
             Some(CastOption::FlashSurcharge(cost))
         } else if self.bargain() {
             Some(CastOption::Bargain)
+        } else if let Some(gift) = self.gift() {
+            Some(CastOption::Gift(gift))
         } else {
             self.optional_cost().map(|_| CastOption::Kicker)
         }
@@ -2622,6 +2656,14 @@ impl PrintedCharacteristics {
     pub fn flash_surcharge(&self) -> Option<&ManaCost> {
         self.additional_costs.iter().find_map(|cost| match cost {
             AdditionalCost::FlashSurcharge(cost) => Some(cost),
+            _ => None,
+        })
+    }
+
+    /// The gift the caster may promise (CR 702.174).
+    pub fn gift(&self) -> Option<GiftKind> {
+        self.additional_costs.iter().find_map(|cost| match cost {
+            AdditionalCost::Gift(gift) => Some(*gift),
             _ => None,
         })
     }

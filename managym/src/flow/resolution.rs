@@ -1085,7 +1085,18 @@ impl Game {
         targets: Vec<ResolutionTarget>,
     ) {
         let object = spell.object;
-        let effects = self.state[object].spell_effects_for_modes(&spell.chosen_modes);
+        let mut effects = self.state[object].spell_effects_for_modes(&spell.chosen_modes);
+        // CR 702.174b: the promised opponent gets the gift before the
+        // spell's other effects.
+        if let (true, Some(gift)) = (spell.kicked, self.state[object].gift()) {
+            effects.insert(
+                0,
+                Effect::ForPlayer {
+                    player: PlayerSelector::EachOpponent,
+                    effects: vec![Effect::create_tokens(gift.token(), 1)],
+                },
+            );
+        }
         let frame = EffectFrame {
             source_identity: Some(source),
             kicked: spell.kicked,

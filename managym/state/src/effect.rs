@@ -155,6 +155,10 @@ pub enum Modification<N = i32> {
     /// life gain, life loss and damage leave it alone, and they can pay no
     /// life other than 0 (CR 119.8).
     LifeTotalCantChange,
+    /// Rules effect on a player: they can't cast spells the predicate
+    /// matches ("players can't cast spells this turn"). "Can't" beats any
+    /// permission to cast (CR 101.2).
+    CantCast(Box<crate::predicate::CardPredicate>),
     /// Rules effect on a player: protection from everything (CR 702.16j).
     /// Nothing can target them, and all damage to them is prevented.
     ProtectionFromEverything,
@@ -275,6 +279,7 @@ impl<N> Modification<N> {
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::SkipsCombatPhasesNextTurn => Modification::SkipsCombatPhasesNextTurn,
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
+            Self::CantCast(spells) => Modification::CantCast(spells.clone()),
             Self::Hexproof => Modification::Hexproof,
             Self::ProtectionFromEverything => Modification::ProtectionFromEverything,
             Self::PhasedOut => Modification::PhasedOut,

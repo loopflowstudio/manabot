@@ -155,7 +155,7 @@ impl CastChoices {
         };
         prohibitions.iter().any(|prohibition| {
             game.with_predicate_source(
-                Asker::Source(prohibition.source),
+                prohibition.source.map_or(Asker::Rules, Asker::Source),
                 &prohibition.spells,
                 |source| {
                     prohibition.spells.matches_printing_with_source(
@@ -1363,7 +1363,7 @@ impl Game {
         // CR 118.9a: a free cast cannot also take an alternative cost.
         let card = cast.spell(&self.state[object]);
         let alternative = self.alternative_cost_available(player, object, cast);
-        let optional = card.optional_cost().is_some() || card.bargain();
+        let optional = card.optional_cost().is_some() || card.bargain() || card.gift().is_some();
         if (alternative || optional) && self.can_pay_cast(player, object, kicked) {
             if self.can_pay_cast(player, object, cast)
                 && self

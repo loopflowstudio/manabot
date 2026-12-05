@@ -3082,6 +3082,10 @@ fn continuous_description_in(
         Modification::LifeTotalCantChange => {
             format!("{subject}: life total can't change{until}")
         }
+        Modification::CantCast(spells) => format!(
+            "{subject} can't cast {}{until}",
+            predicate_description(spells, "spells")
+        ),
         Modification::Hexproof => format!("{subject} has hexproof{until}"),
         Modification::ProtectionFromEverything => {
             format!("{subject}: protection from everything{until}")

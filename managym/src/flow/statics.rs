@@ -549,7 +549,8 @@ pub(super) struct LayerBoard {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CastProhibition {
-    pub source: ObjectId,
+    /// The static ability's source, or a rules effect's source object.
+    pub source: Option<ObjectId>,
     pub spells: CardPredicate,
 }
 
@@ -759,6 +760,18 @@ impl Game {
             let mut arithmetic = BoardArithmeticProfile::default();
             for effect in self.state.effects.as_slice() {
                 arithmetic.add_effect(&effect.modification);
+                if let (
+                    crate::state::effect::Affected::Player(player),
+                    Modification::CantCast(spells),
+                ) = (&effect.affected, &effect.modification)
+                {
+                    play_rules[player.0]
+                        .cast_prohibitions
+                        .push(CastProhibition {
+                            source: effect.source_object,
+                            spells: (**spells).clone(),
+                        });
+                }
             }
             let mut apply_play_static = |ability: &StaticAbility,
                                          controller: PlayerId,
@@ -799,7 +812,7 @@ impl Game {
                         for (seat, rules) in play_rules.iter_mut().enumerate() {
                             if who.includes(controller, PlayerId(seat)) {
                                 rules.cast_prohibitions.push(CastProhibition {
-                                    source: object_id,
+                                    source: Some(object_id),
                                     spells: spells.clone(),
                                 });
                             }
