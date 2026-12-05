@@ -1862,3 +1862,14 @@ later if review wants the filler methods recorded as needs.
 - Kept `attached_permanent_or_departed` in `managym/src/flow/statics.rs` so
   direct non-batch `move_object` + `process_game_events` callers and existing
   unit tests retain their live fallback when `additional_triggers` is `None`.
+
+## MTG-766 concept review (headless, plan stage)
+
+- Reversed the kickoff's choice to keep `attached_permanent_or_departed` and the
+  `lki.permanent` fallback in `additional_trigger_times`. With the count frozen
+  on look-back snapshots they are a second, fixture-only answer to the same
+  rule. Assumption: no gameplay departure bypasses `commit_event_batch` (plan
+  root cause 4; every non-batch `move_object` under `managym/src` is in a test
+  module). The sacrifice control witness is the check. Reversible, crate-private.
+- Forge precedent read from `master`, not the census pin; Phase precedent not
+  established.

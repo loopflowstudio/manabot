@@ -32,12 +32,12 @@ Both `hob::wizards_staff_doubles_dies_damage_after_a_sacrifice` (existing contro
 - **`managym/src/flow/triggers.rs` (`TriggerSourceSnapshot`, `snapshot_lookback_sources`, `additional_trigger_times`):**
   - Add `#[serde(skip)] additional_triggers: Option<usize>` to `TriggerSourceSnapshot` (preserving exact v16 JSON bytes checked by `trigger_source_snapshot_keeps_v16_bytes_after_departure`).
   - Extract `snapshot_lookback_sources(&self, kinds: EventKinds) -> Vec<TriggerSourceSnapshot>` used by both `snapshot_trigger_sources()` and `graveyard_departure_sources()`. Hold one `self.board_scan()`, read `has_doubler = self.layer_board().static_kinds.trigger_doubler`, and set `snapshot.additional_triggers = Some(if has_doubler { self.additional_trigger_times(&snapshot) } else { 0 })` while the pre-batch board (permanents, attachments, combat state, layered views, `Asker::Source`, and `condition_holds` inputs) is intact.
-  - Keep `indexed_sources`, `trigger_ability_sources`, and `From<ObjectLki>` initializing `additional_triggers: None`, so post-batch events (ETB, damage, counters, spells, `sync_enduring_story()` grants for ETB triggers, direct non-batch `move_object` + `process_game_events` calls, and unit tests calling `additional_trigger_times` directly) continue evaluating against the live board.
+  - Keep `indexed_sources`, `trigger_ability_sources`, and `From<ObjectLki>` initializing `additional_triggers: None`, so post-batch events (ETB, damage, counters, spells, `sync_enduring_story()` grants for ETB triggers, and live-source unit tests) continue evaluating against the live board. Fixtures that move a permanent with `move_object` outside a batch get no doubling for the departed source; a fixture that needs it takes its sources from `snapshot_trigger_sources()` first.
   - In `additional_trigger_times`:
     1. If `let Some(extra) = source.additional_triggers`, return `extra` directly.
     2. If `!self.layer_board().static_kinds.trigger_doubler`, return `0` in O(1) without walking `static_sources`.
     3. Otherwise run the existing `for_each_functioning_static` loop unchanged.
-- **Absent / error states:** `additional_triggers: None` means "not a frozen look-back snapshot; evaluate live." `additional_triggers: Some(0)` means "evaluated pre-batch; zero doublers applied" (never falls back to post-batch statics). Command-zone emblem sources have no `PermanentId` and evaluate to `0` under both paths. `OnceEachTurn` caps `copies` at `Some(1)` before `additional_trigger_times` is queried.
+- **Absent / error states:** `additional_triggers: None` means "this snapshot was taken from the current board, so the board answers"; say so in the field's doc comment, and rewrite the `additional_trigger_times` doc comment, which still describes the Equipment reconstruction. `additional_triggers: Some(0)` means "evaluated pre-batch; zero doublers applied" (never falls back to post-batch statics). Command-zone emblem sources have no `PermanentId` and evaluate to `0` under both paths. `OnceEachTurn` caps `copies` at `Some(1)` before `additional_trigger_times` is queried.
 - **Unaffected surfaces (verified):**
   - No `GameState`, `ObjectLki`, `CardDefinition`, `ContentPack`, `Observation`, v11/Scene policy input, `protocol/*.schema.json`, or public Python API changes.
   - No `bench_steps` or `bench_search` decks use *Wizard's Staff*, *Katara, the Fearless*, or *Bifur, Melodic Rider*, so Engine Budget digests are unchanged.
@@ -50,7 +50,8 @@ Both `hob::wizards_staff_doubles_dies_damage_after_a_sacrifice` (existing contro
 ## What goes
 
 - Remove `#[ignore = "MTG-766: Trigger doubling misses equipment destroyed with its wearer"]` from `managym/cards/tests/cards/hob.rs:8683`.
-- Keep `attached_permanent_or_departed` in `managym/src/flow/statics.rs` (still serves live post-departure calls such as direct `move_object` + `process_game_events` and unit tests).
+- Delete `attached_permanent_or_departed` (`managym/src/flow/statics.rs`); `StaticScope::Attached` in `matches_static_scope` reads `attached_permanent`. It reconstructed the pre-event attachment from the post-event board for the one case where the Equipment survives its host; the frozen count answers that case and the simultaneous one, and no gameplay departure reaches the live path (root cause 4).
+- Delete the `.or_else(|| source.lki.as_ref().map(|lki| lki.permanent))` fallback in `additional_trigger_times`: a source with `additional_triggers: None` that is not a current permanent returns `0`. Re-source `retained_departure_predicate_uses_departing_copy_after_reentry` (`managym/src/flow/target_authority_tests.rs`) from `snapshot_trigger_sources()` taken before the move, asserting the frozen count survives the departure and the re-entry as another copy.
 - **Exclusions:** Do not introduce event-filtered trigger doublers (e.g., *Teysa Karlov* / *Gandalf the White*) or alter `AdditionalTriggers` schema, delayed-trigger doubling, or card definitions.
 
 ## Passes
@@ -76,3 +77,20 @@ Both `hob::wizards_staff_doubles_dies_damage_after_a_sacrifice` (existing contro
    - Focused demo check: `CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml --package managym-cards --test hob wizards_staff_doubles_dies_damage`
    - Focused rules and snapshot tests: `CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml --lib target_authority_tests` and `CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml --test rules cr_603_trigger_examples`
    - Diff verifier: `uv run --no-sync python scripts/verify_plan.py run`
+
+## Review targets
+
+From the plan-stage concept review (`.lf/scratch/concept-review.page.html`). One look-back answer for trigger doubling:
+
+1. `attached_permanent_or_departed` no longer exists and `StaticScope::Attached` reads `attached_permanent`. Check: `grep -rn attached_permanent_or_departed managym/` is empty, and both `hob::wizards_staff_doubles_dies_damage_*` witnesses pass. The sacrifice control passes today only through that function, so a failure there means a gameplay departure bypasses `commit_event_batch`; fix that path, do not restore the function.
+2. `additional_trigger_times` has no last-known-information fallback for its source, and `retained_departure_predicate_uses_departing_copy_after_reentry` takes its source from `snapshot_trigger_sources()`.
+
+## Shared mechanisms
+
+**Look-back trigger doubling (CR 603.2d with 603.10a).** The extra-occurrence count of a leaves-the-battlefield, dies, sacrifice or leaves-a-graveyard trigger is taken from the pre-batch board when its source is snapshotted, never from the board after the batch. Ruling (*Drivnod, Carnage Dominus*, 2023-02-04): a creature dying at the same time as the doubler, the doubler itself included, still triggers an additional time. XMage asserts it in `WizardsStaffTest.testSimultateousDeathTrigger` (ledger row 224, the witness). Forge's `StaticAbilityPanharmonicon.countPanharmonicon` scans `LastStateBattlefield` when the trigger `looksBackInTime()` (read on `master`, not the census pin); it keeps the pre-event board and evaluates late, where managym evaluates early and keeps the number. Phase: not established (its `triggers.rs` was too large to read here). Directed test: `hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer`.
+
+## Deferred findings
+
+- The frozen value is one count per source. Event-filtered doublers (*Teysa Karlov*, *Drivnod*, *Gandalf the White*) need the matching doublers kept with their event filters and counted at firing. No catalog card needs it.
+- On a board with a doubler, every departure batch counts each look-back source against every functioning static whether or not a trigger fires. Engine Budget decks hold no doubler. Check only if a recipe deck plays *Katara, the Fearless*.
+- Phase precedent for look-back doubling is unverified.
