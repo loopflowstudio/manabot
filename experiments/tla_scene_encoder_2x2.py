@@ -202,16 +202,17 @@ def grid_admitted(state: ExperimentState) -> bool:
     if GRID_SMOKE_CHECKPOINTS is None:
         return False
     receipts = {
-        run.launch: receipt.artifact.sha256
+        (run.launch, receipt.artifact.sha256)
         for run in state.runs
         if run.seed == SEEDS[0]
         and (receipt := run.final) is not None
         and receipt.at.get("updates") == SMOKE_UPDATES
         and receipt.at.get("training_seconds", 0) > 0
     }
-    return (
-        tuple(receipts.get(f"{name}-smoke") for name, _, frames in ARMS if frames)
-        == GRID_SMOKE_CHECKPOINTS
+    smoke_names = (f"{name}-smoke" for name, _, frames in ARMS if frames)
+    return all(
+        receipt in receipts
+        for receipt in zip(smoke_names, GRID_SMOKE_CHECKPOINTS, strict=True)
     )
 
 

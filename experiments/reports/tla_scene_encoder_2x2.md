@@ -152,3 +152,22 @@ fully packed Blackwell would cost about USD 6.65 for 400 updates, or USD 7.85
 with a 15-minute allowance for setup and partial packing and the current
 smoke estimate. The Transformer timing and memory measurements are required
 for a study-wide projection. The eight-run grid awaits a passing parity gate.
+
+**2026-12-04 GRU precision diagnosis.** The seed-609 diagnostic ran on the same
+Blackwell from `3c4fe97d8f` and the pre-change GRU writer `b36ba3779c`.
+At width 160 with frames off and cuDNN TF32 enabled, collection returned
+0.015563965 for the worst row and the learner returned 0.012939453 in BF16.
+The warm FP32 printing vector for definition 873 differed from the full
+learner bank by 0.00001234. A cold bank matched within 0.00000012. Feeding
+the warm vectors to the learner reproduced the collection value exactly.
+With either bank fixed, the remaining board differences stayed within the
+0.002 gate. The first large difference came from BF16 rounding after the
+printing vectors entered the board attention projections.
+
+Disabling cuDNN TF32 reduced the warm-to-full printing difference to
+0.00000012 or less and gave zero pre-Adam value error for both frame layouts
+on both writers at width 160. The BF16 training stage now disables cuDNN
+TF32 so packed GRUs run their FP32 recurrence at that precision. A
+width-64 control on the stacked writer still differed by one BF16 step
+(0.00390625) with TF32 off. The full four-arm gate remains at width 160 and
+0.002. Etude estimated USD 0.05 for the two diagnostic runs.

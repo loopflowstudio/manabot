@@ -77,7 +77,27 @@ def test_training_grid_requires_reviewed_blackwell_smokes(
         ),
     )
     assert {job.name for job in study.training_jobs(incomplete)} == smoke_names
-    requests = read_training_jobs(path, state=qualified, function=study.training_jobs)
+    # A recheck can coexist with a previous receipt for the same job and seed.
+    earlier = replace(
+        runs[0],
+        name=f"gru-frames-smoke-earlier@{seed}",
+        checkpoints=Checkpoints(
+            [
+                runs[0].checkpoints[0].model_copy(
+                    update={
+                        "artifact": runs[0].checkpoints[0].artifact.model_copy(
+                            update={"sha256": "c" * 64}
+                        )
+                    }
+                )
+            ]
+        ),
+    )
+    requests = read_training_jobs(
+        path,
+        state=replace(qualified, runs=(*runs, earlier)),
+        function=study.training_jobs,
+    )
     smoke = {
         request.job.name: request for request in requests if "smoke" in request.job.name
     }

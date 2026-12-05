@@ -165,7 +165,8 @@ def update_ema(averaged: nn.Module, model: nn.Module, rate: float) -> None:
 #   (`allow_tf32`). Weights, activations and losses stay float32 tensors.
 # - `bf16`: `torch.autocast(device, bfloat16)` on CUDA or MPS around the policy
 #   forwards only, in collection (behavior sampling and stored values) and in the
-#   learner (bootstrap targets and the loss forward). Callers cast forward outputs
+#   learner (bootstrap targets and the loss forward). Packed cuDNN GRUs opt out
+#   of autocast and run in FP32. Callers cast forward outputs
 #   back to float32, so behavior log-probabilities, targets, losses and their
 #   reductions are float32; weights and Adam state stay float32 and no gradient
 #   scaler is used, since bf16 keeps float32's exponent range.
@@ -181,10 +182,12 @@ _PROCESS_TF32 = (torch.backends.cuda.matmul.allow_tf32, torch.backends.cudnn.all
 
 
 def apply_matmul_precision(precision: "Precision") -> None:
-    """Set the TF32 switches a stage runs under: on for tf32, else the process's own."""
+    """Set the TF32 switches for the stage's declared precision."""
     matmul, cudnn = (True, True) if precision == "tf32" else _PROCESS_TF32
     torch.backends.cuda.matmul.allow_tf32 = matmul
-    torch.backends.cudnn.allow_tf32 = cudnn
+    # TF32 amplifies batch-shape rounding in packed cuDNN GRUs. A cache miss
+    # and a full learner bank can then straddle BF16 rounding boundaries.
+    torch.backends.cudnn.allow_tf32 = cudnn and precision != "bf16"
 
 
 def validate_precision(precision: str, device: torch.device) -> None:

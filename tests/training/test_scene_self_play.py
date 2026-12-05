@@ -137,6 +137,8 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
         sdpa_kernel(SDPBackend.FLASH_ATTENTION) if device == "cuda" else nullcontext()
     )
     with backend.runtime.scoped(1, precision, device), attention:
+        if device == "cuda":
+            assert not torch.backends.cudnn.allow_tf32
         torch.manual_seed(609)
         model = ScenePolicy(
             160 if device == "cuda" else 30,
