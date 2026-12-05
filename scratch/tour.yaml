@@ -1,28 +1,28 @@
-at: 3ab853d3b6ca3038413aac7a7b495c7e837bad69
+at: 1c60599933e1f3324b51897733fa11d7f59e4e12
 first:
   - path: experiments/reports/tla_scene_throughput.md
-    why: Sealed strength, L4 timings, and Blackwell parity
+    why: Sealed strength, eager L4 timings, and parity evidence
+  - path: scratch/plan.md
+    why: Publication scope and the MTG-744 parity follow-up
+  - path: experiments/tla_scene_timing.py
+    why: Eager timing workers, receipts, and first-chunk diagnostics
+  - path: experiments/tla_scene_throughput.py
+    why: Etude jobs and sealed strength pairings
+  - path: manabot/eval/tla_control.py
+    why: Latest or named tournament deliveries for aligned endpoints
   - path: experiments/ledger.tsv
     why: Preparation promotion and rejected CUDA trials
-  - path: scratch/plan.md
-    why: Blackwell compile outcome and L4 parity follow-up
-  - path: experiments/tla_scene_l4_parity.py
-    why: Fixed-printing CUDA control and ordinary parity gate
-  - path: tests/training/test_scene_self_play.py
-    why: Repeated forwards, captured activations, and fused Adam parity
-  - path: manabot/backends/torch/scene_policy.py
-    why: Printing cache, message accumulation, and value readout
-  - path: docs/experiment-metrics.md
-    why: Preparation rates and missing timer display
   - path: manabot/scene/input.py
     why: Chunk-wide numeric readings in selection order
   - path: manabot/training/updates/damped_policy.py
     why: Learner execution chunks and preparation timer
-  - path: experiments/tla_scene_timing.py
-    why: Same-host timings and first-chunk diagnostics
-  - path: experiments/tla_scene_throughput.py
-    why: Etude jobs and sealed strength pairings
+  - path: experiments/tla_scene_l4_parity.py
+    why: Fixed-printing CUDA control and ordinary parity gate
+  - path: tests/eval/test_tla_scene_throughput.py
+    why: Eager v11 dispatch, frozen deals, and sealed scoring
+  - path: tests/eval/test_tla_endpoints.py
+    why: Per-control targets and latest delivery selection
   - path: tests/model/test_scene_vector.py
     why: Prepared arrays, native slots, scores, and gradients
-  - path: tests/eval/test_tla_scene_throughput.py
-    why: Timing receipts, frozen deals, and superseding deliveries
+  - path: tests/training/test_scene_self_play.py
+    why: Captured activations and fused Adam parity
