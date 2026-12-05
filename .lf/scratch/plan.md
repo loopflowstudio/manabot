@@ -141,7 +141,8 @@ Each pass: read the pinned upstream files in `.cache/external/`, check existing 
 
 Covers the densest, gnarliest rules-interaction cards in the older catalog:
 
-- Start with the 21 remaining Doubling Season and Muldrotha methods in `managym/cards/tests/cards/rav.rs`, `managym/cards/tests/cards/dom.rs`, and `managym/tests/fixtures/external_scenarios.jsonl`. Reuse exact rule witnesses, including the land-creature case in `managym/tests/rules/cr_712_modal_faces.rs`. Verify the `n_r` and `d_g` modules and target a census drop from 209 to 188.
+- Doubling Season and Muldrotha: done in the pass 6 commit (started at `f91d2bb25e`). There are 21 rows: 17 are tested and 4 need damage-prevention shields, defender-specific attack restrictions, or devotion. The census fell from 209 to 188. Muldrotha requires the artifact-or-creature choice at casting, as in the Wizards rulings, rather than XMage's deferred choice. The scoped verifier passed in 63s.
+- Next: `MuragandaPetroglyphsTest`, `ThousandYearStormTest` and `VizierOfTheMenagerieTest` (27 methods). Start each from catalog substitutes and witnesses that already exist, then verify the affected card test roots.
 - `DoublingSeasonTest` (10 new / 12), `MuldrothaTheGravetideTest` (11), `MuragandaPetroglyphsTest` (10), `ThousandYearStormTest` (9), `VizierOfTheMenagerieTest` (8), `DryadMilitantTest` (7), `ValakutTheMoltenPinnacleTest` (7), `CloneTest` (4 new / 7), `LightningBoltTest` (6), `CounterspellTest` (4), `HuntmasterOfTheFellsTest` (4), `WerewolfRansackerTest` (3), `ThaliaGuardianOfThrabenTest` (1 new / 2).
 - Verify `rules_tests` and the affected card test roots (`a_c`, `d_g`, `h_l`, `m`, `n_r`, `s_z`).
 
