@@ -69,7 +69,7 @@ The next review passes when, on a branch that contains MTG-693's `inference.py` 
 ## Passes
 
 1. **Sync and harness, offline.** Built `c2c37963d7` with the replay-checked runner, Etude declarations and calibration/summary CLI, covering review targets 1–6.
-2. **w64 ladder on `mini-r2`.** The [report skeleton](../../experiments/reports/search_program.md) is committed ahead of play. Screen `192..207` → calibrate `flat_mirror` at 0.1/0.5/2.0 s and `mirror_tree` at 0.5 s → confirm `208..271` vs `raw`, the 0.5 s duel, and the `raw`-vs-heuristic anchor. Teaches whether 16-deal calibration holds the band on real hardware.
+2. **w64 ladder on `mini-r2`.** Screen `192..207` → calibrate `flat_mirror` at 0.1/0.5/2.0 s and `mirror_tree` at 0.5 s → confirm `208..271` vs `raw`, the 0.5 s duel, and the `raw`-vs-heuristic anchor. Teaches whether 16-deal calibration holds the band on real hardware. Pass 2 opened the real R2 delivery store and requested an Etude placement quote. The store has zero runs and Etude returned `cannot launch on mini-r2: no free machine`. Resume at the initial screen when the owned slot is free. Recheck MTG-739 confirmation exposure before freezing the scoring panel.
 3. **w384l8 on shared RunPod template.** Throughput/memory probe first, then calibration and confirmation in one execution configuration, sized from launcher spend. Terminate rentals; record spend once.
 4. **Report, publish, ledger.** `summarize` into the report with conclusions, publish `experiments/data/search_ladder/`, append `ledger.tsv`, run the demo checks.
 
@@ -79,7 +79,12 @@ The next review passes when, on a branch that contains MTG-693's `inference.py` 
 - The focused harness, declaration discovery, package boundary and untracked-data checks passed (58 in 146.46 s). `scripts/public_api.py check` matches the snapshot.
 - The offline CLI replayed 16/16 legs across `raw`, `flat_mirror`, `mirror_tree` and the registered fixture chooser. An empty stats store reported all 48 initial matches as missing. The worker test retained four Command blobs and excluded a deal with a failed leg from its bootstrap. DuckDB plans filtered scheduled match keys before replay and timing aggregation.
 - On the verified w64 checkpoint, CPU fp32 compared the pinned `2e0f7d828a` `flat_choice` with the extracted chooser on the first eight raw-policy decisions of each of deals 192 and 193. At budget 4 and depth 2, all 16 seeded raw actions, incumbent actions, depths, branch counts and simulated Commands matched (13 searches and 3 floor skips). Raw priors and signed values agreed to relative tolerance `2e-6`, absolute tolerance `2e-7`. The fixture uses the declared deck setup and the seed `deal.seed + decision_index`. The MLX model config admitted, and all 80 scheduled deals resolved from the verified pool corpus.
-- MTG-739 has started calibration on screen deals 200–203 and declared a conditional confirmation subset of 240–271. Its report showed zero completed confirmation blocks when checked. Keep the fixed indices and record current exposure again before scoring. Both MTG-738 deployment scores are still pending.
+- MTG-739 declared calibration on screen deals 200–203 and a conditional confirmation subset of 240–271. Its report showed zero completed confirmation blocks when checked.
+
+## Pass 2 verification and placement
+
+- `8a3a624ea2` lets `summarize` and `calibrate` read Etude bucket URIs. On the live R2 prefix, `summarize` reported all 48 w64 screen blocks missing and `calibrate` identified the missing raw baseline. Etude 0.5.3 accepted the USD 20 study cap with USD 0.00 committed, and declined the owned `mini-r2` placement. No MTG-738 run was submitted. MTG-739 had only its queued calibration and an empty R2 delivery prefix.
+- Starting revision `bc1b43474d`. `uv run --no-sync python scripts/verify_plan.py run --base bc1b43474d4047f4e50089ee9a511e6682e040bf` passed in 514.752 s, including the 0.3.2 dev extension build and 240 Python checks in 119.90 s. The public API snapshot and both targeted Ruff checks passed.
 
 ## Exclusions
 

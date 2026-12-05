@@ -37,10 +37,10 @@ seats raw against the versioned trophy heuristic as a strength anchor. Deals
 leaderboard.
 
 MTG-739 also uses screen deals 200–203 for calibration and has declared a
-conditional confirmation on a subset of 240–271. No completed confirmation
-from that study was found at this implementation checkpoint. Record exposure
-again before scoring and use the reserve panel for any later promotion based
-on both studies.
+conditional confirmation on 240–271 or 240–263. On December 5 at 06:42 UTC,
+Etude listed only its calibration delivery `search_world_sampling/evals-837b52be8046`,
+queued for `mini-r2` with no games played. Record exposure again before scoring
+and use the reserve panel for any later promotion based on both studies.
 
 Time each decision from before root preparation through legal action selection,
 including skips, world draws, and synchronous leaf inference. Replay each of
@@ -65,9 +65,11 @@ candidate-to-incumbent mean ratio in the direct duel.
 | Flat mirror vs raw | 2.00 s | Awaiting calibration | Awaiting calibration |
 | Mirror tree vs flat mirror | 0.50 s | Awaiting calibration | Awaiting calibration |
 
-The batched search and inference prerequisites have merged. The offline
-implementation exercises the worker, calibration and replay paths with a
-small fixture. Both deployment curves still await scored play.
+The offline implementation exercises the worker, calibration and replay paths
+with a small fixture. On December 5 the live w64 screen resolved all 48
+scheduled deal blocks, and Etude declined placement because the `mini-r2`
+pool had no free machine. The `search_ladder` delivery store held zero runs.
+No budget has been frozen and there is no ladder spend or deployment score.
 
 ## Research roadmap
 
