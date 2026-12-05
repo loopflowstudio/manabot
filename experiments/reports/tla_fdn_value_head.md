@@ -25,72 +25,107 @@ Each seat independently draws Foundations (FDN) or Avatar (TLA) with equal proba
 - **Critic calibration:** A separate policy-only diagnostic plays each update-200 and update-400 checkpoint against `native-v4` on the same 32 crossed deals per set (2,048 scheduled games across 8 checkpoints × 2 sets × 128 games). At each acting decision, it compares the expected game score—scalar `(1 + V)/2` clipped to `[0, 1]`, or WDL `P(win) + P(draw)/2`—against the realized game score (`1` win, `½` draw, `0` loss), reporting Brier score and 20-bin equal-width ECE separately for Foundations and Avatar on each policy's own play.
 - **Replication, uncertainty, and missing games:** Independent training seeds (`66901` and `66902`) are the unit of replication. Within each seed, whole-deal paired bootstrap resampling (carrying all four legs, decision rows, and both arms together) produces 95% intervals averaged equally over Foundations and Avatar. Missing games remain in the denominator as missing—never zero, never dropped.
 
-## Results for seed 66901
+## Results
 
-**Retain scalar.** At the primary update-400 checkpoint, WDL won 133 of 256 head-to-head games (52.0%, whole-deal 95% interval 47.3–56.6%). Its mean Brier score was 0.0102 lower (WDL minus scalar 95% interval −0.0278 to +0.0068), while its mean calibration error was 1.08 percentage points higher. The observed playing score matches the 52% prediction on this seed. Both intervals include no difference. Both runs on seed 66902 exhausted their training budgets before update 200, leaving the registered two-seed comparison and promotion criterion unresolved.
+**Inconclusive — retain scalar.** Only one of the two planned training seeds (`66901`) reached the update-200 and update-400 checkpoints; seed `66902` stopped for budget at updates 152 (scalar) and 166 (WDL), leaving 2,560 of 5,120 scheduled strength games (50.0%) and 1,026 of 2,048 scheduled calibration games (50.1%) missing from the experiment denominator. On seed `66901` at the primary update-400 endpoint, WDL nudged ahead by **+2.0 percentage points** head-to-head (`52.0%`, 133/256 wins, whole-deal 95% CI `47.3–56.6%`) at essentially identical training cost and speed (**2.07 vs. 2.08 ms/decision**, **11,162 vs. 10,905 games/hour**, **~$1.42 vs. ~$1.45** on shared Colab L4). WDL lowered equal-set Brier by **−0.0102** (95% CI `−0.0278` to `+0.0068`) while raising expected calibration error by **+1.08 percentage points** (95% CI `−3.25` to `+4.71` pp). Every endpoint difference interval crosses parity or zero, and with a single completed seed, between-seed training variance is unmeasured.
 
-### Playing strength
+### Playing strength and training cost
 
-All 2,560 scheduled strength games for seed 66901 scored and passed replay, with no draws or missing games. Each matchup uses 32 four-leg deals per set and update. At u400 WDL won 66/128 against scalar on Foundations and 67/128 on Avatar. At u200 the corresponding results were 68/128 and 66/128. Seed 66902 lacks both checkpoint pairs required for its 2,560 scheduled strength games.
+On seed `66901` at update 400 (policy-only play, 32 four-leg deals per set, no search), WDL won 133 of 256 direct head-to-head games (**52.0%**, `+2.0` pp over parity, 95% CI `47.3–56.6%`), matching the 52% pre-scoring expectation on this seed (`51.6%` on Foundations, `52.3%` on Avatar). Against common anchors at update 400, WDL scored **+2.0 percentage points** higher against the `native-v4` heuristic (paired 95% CI `−3.9` to `+7.4` pp) and **+5.5 percentage points** higher against the joint update-800 teacher (paired 95% CI `−0.4` to `+11.3` pp). WDL's anchor edge appeared mainly on Foundations (`+6.2` pp vs. heuristic, `+6.2` pp vs. teacher) and narrowed or disappeared on Avatar (`−2.3` pp vs. heuristic, `+4.7` pp vs. teacher). At the update-200 end-of-kickstarting diagnostic, WDL similarly led by **+2.3 percentage points** head-to-head (`52.3%`, 134/256, 95% CI `46.9–57.4%`), `+3.1` pp vs. the heuristic (`−2.7` to `+9.0` pp), and `+4.7` pp vs. the teacher (`−0.4` to `+10.2` pp). This small directional nudge came at zero speed penalty (`2.074` vs. `2.082` ms/decision and `11,162` vs. `10,905` games/hour at update 400; `~$1.42` vs. `~$1.45` in Colab rentals; `$0` rental for owned `mini-r2` scoring).
 
-| Seed 66901, u400 | Foundations score | Avatar score | Equal-set score (95% whole-deal CI) |
-| --- | ---: | ---: | ---: |
-| WDL vs. scalar | 51.6% | 52.3% | 52.0% (47.3–56.6%) |
-| Scalar vs. native-v4 | 48.4% | 48.4% | 48.4% (42.6–54.3%) |
-| WDL vs. native-v4 | 54.7% | 46.1% | 50.4% (44.9–56.2%) |
-| Scalar vs. joint teacher | 38.3% | 35.9% | 37.1% (32.8–41.4%) |
-| WDL vs. joint teacher | 44.5% | 40.6% | 42.6% (37.1–48.0%) |
+All 2,560 scheduled strength games on seed `66901` scored and passed replay with zero missing games and zero draws. Seed `66902` produced `0 / 2,560` scored games (`2,560` missing), leaving `2,560 / 5,120` scheduled strength games complete across the two-seed design.
 
-| Seed 66901, u200 | Foundations score | Avatar score | Equal-set score (95% whole-deal CI) |
-| --- | ---: | ---: | ---: |
-| WDL vs. scalar | 53.1% | 51.6% | 52.3% (46.9–57.4%) |
-| Scalar vs. native-v4 | 46.9% | 38.3% | 42.6% (37.5–47.7%) |
-| WDL vs. native-v4 | 50.8% | 40.6% | 45.7% (39.8–51.6%) |
-| Scalar vs. joint teacher | 30.5% | 34.4% | 32.4% (28.5–36.3%) |
-| WDL vs. joint teacher | 39.1% | 35.2% | 37.1% (32.4–41.8%) |
+| Milestone & matchup (policy-only, 32 crossed deals/set) | Scored / scheduled | Foundations (WDL / scalar) | Avatar (WDL / scalar) | Equal-set score (WDL / scalar) | Paired WDL − scalar (95% whole-deal CI) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Seed 66901 · Update 400 · Direct head-to-head | 256 / 256 | 51.6% (66/128) | 52.3% (67/128) | 52.0% (47.3–56.6%) | +2.0 pp (−2.7 to +6.6) |
+| Seed 66901 · Update 400 · vs. heuristic (`native-v4`) | 512 / 512 | 54.7% / 48.4% | 46.1% / 48.4% | 50.4% / 48.4% | +2.0 pp (−3.9 to +7.4) |
+| Seed 66901 · Update 400 · vs. joint teacher (u800) | 512 / 512 | 44.5% / 38.3% | 40.6% / 35.9% | 42.6% / 37.1% | +5.5 pp (−0.4 to +11.3) |
+| Seed 66901 · Update 200 · Direct head-to-head | 256 / 256 | 53.1% (68/128) | 51.6% (66/128) | 52.3% (46.9–57.4%) | +2.3 pp (−3.1 to +7.4) |
+| Seed 66901 · Update 200 · vs. heuristic (`native-v4`) | 512 / 512 | 50.8% / 46.9% | 40.6% / 38.3% | 45.7% / 42.6% | +3.1 pp (−2.7 to +9.0) |
+| Seed 66901 · Update 200 · vs. joint teacher (u800) | 512 / 512 | 39.1% / 30.5% | 35.2% / 34.4% | 37.1% / 32.4% | +4.7 pp (−0.4 to +10.2) |
+| Seed 66902 · Updates 200 & 400 · All matchups | 0 / 2,560 | 0 / 1,280 (missing) | 0 / 1,280 (missing) | Missing (stopped at u152 / u166) | Unmeasured |
 
-At u400, WDL gained 2.0 percentage points over scalar against native-v4 (paired 95% interval −3.9 to +7.4) and 5.5 against the teacher (−0.4 to +11.3). At u200 the respective gains were 3.1 points (−2.7 to +9.0) and 4.7 (−0.4 to +10.2). All intervals reflect deal variation within one training seed.
+Individual equal-set 95% whole-deal intervals at update 400 were `42.6–54.3%` (scalar) and `44.9–56.2%` (WDL) against the heuristic, and `32.8–41.4%` (scalar) and `37.1–48.0%` (WDL) against the joint teacher (at update 200: `37.5–47.7%` and `39.8–51.6%` vs. heuristic; `28.5–36.3%` and `32.4–41.8%` vs. teacher). All intervals measure deal variation within one training seed.
 
 ### Critic calibration
 
-All eight checkpoint-by-set panels from seed 66901 ran. Of 1,024 scheduled games, 1,022 completed and two hit observation capacity. The remaining 1,024 planned games require the missing seed 66902 checkpoints. Both failures were leg 1 of Foundations seed 54008 at u200. The Commands reproduce the permanent limit at decision 109 for scalar (114 permanents) and decision 72 for WDL (139). The other three legs of that deal remain in the decision files. The paired analysis covers 31 of 32 Foundations deals and all 32 Avatar deals. [Permanent capacity defect (MTG-548)](loopflow://manabot/task/MTG-548)
+At update 400 on seed `66901` (all 512 of 512 calibration games completed), WDL lowered equal-set Brier by **−0.0102** (95% CI `−0.0278` to `+0.0068`) while raising 20-bin equal-width ECE by **+1.08 percentage points** (`7.63%` vs. `6.55%`, 95% CI `−3.25` to `+4.71` pp). The Brier advantage appeared entirely on Foundations (`−0.0206`, 95% CI `−0.0404` to `−0.0019`, with higher resolution `0.1211` vs. `0.1061` and AUC `0.9049` vs. `0.8740`) and vanished on Avatar (`+0.0002`, 95% CI `−0.0295` to `+0.0282`, where WDL ECE rose to `8.56%` vs. `6.43%`).
 
-| Seed 66901 | Paired deals | Scalar Brier | WDL Brier | WDL − scalar Brier (95% CI) | Scalar / WDL ECE | WDL − scalar ECE (95% CI, pp) |
-| --- | ---: | ---: | ---: | --- | --- | --- |
-| u200 Foundations | 31/32 | 0.1454 | 0.1480 | +0.0026 (−0.0305, +0.0338) | 4.02% / 5.12% | +1.10 (−2.88, +5.62) |
-| u200 Avatar | 32/32 | 0.1476 | 0.1893 | +0.0416 (+0.0102, +0.0715) | 6.52% / 7.18% | +0.66 (−4.94, +7.38) |
-| u200 equal-set mean | 63/64 | 0.1465 | 0.1686 | +0.0221 (−0.0002, +0.0445) | 5.27% / 6.15% | +0.88 (−2.60, +4.83) |
-| u400 Foundations | 32/32 | 0.1496 | 0.1290 | −0.0206 (−0.0404, −0.0019) | 6.66% / 6.70% | +0.03 (−6.09, +4.78) |
-| u400 Avatar | 32/32 | 0.1630 | 0.1632 | +0.0002 (−0.0295, +0.0282) | 6.43% / 8.56% | +2.13 (−3.89, +8.13) |
-| u400 equal-set mean | 64/64 | 0.1563 | 0.1461 | −0.0102 (−0.0278, +0.0068) | 6.55% / 7.63% | +1.08 (−3.25, +4.71) |
+At the update-200 end-of-kickstarting diagnostic (`510 / 512` games completed, `2` missing), the direction was reversed: WDL calibrated **worse** than scalar by **+0.0221** Brier overall (95% CI `−0.0002` to `+0.0445`) and **+0.88 percentage points** ECE (`−2.60` to `+4.83` pp). That regression was concentrated on Avatar (`+0.0416` Brier, 95% CI `+0.0102` to `+0.0715`, resolution `0.0646` vs. `0.1087`, AUC `0.7833` vs. `0.8758`), refuting an early-kickstart calibration gain for WDL on this seed. Structurally, WDL eliminated scalar's small out-of-range forecasts (`0.00%` overshoot outside `[0, 1]` on every panel vs. `0.02%–0.92%` for scalar). Across both planned seeds, `1,022 / 2,048` calibration games completed and `1,026 / 2,048` are missing (`2` permanent-cap failures on seed `66901` update 200 Foundations plus `1,024` unrun games from seed `66902`).
 
-At u200 the paired estimates use 9,504 scalar and 8,685 WDL decision rows on Foundations and 11,823 scalar and 11,423 WDL rows on Avatar. Each bootstrap draw resamples complete paired deals within set, carries every acting decision in all four legs for both arms, and weights the two sets equally (10,000 draws, RNG seed 66900). The intervals describe variation across observed deals on one training seed. At u400, all 512 calibration games completed. Foundations contributed 10,632 scalar and 10,472 WDL decisions, and Avatar contributed 12,439 scalar and 14,228 WDL decisions.
+| Milestone & set (vs. heuristic, policy-only) | Scored / scheduled games (paired deals) | Scalar / WDL Brier | WDL − scalar Brier (95% CI) | Scalar / WDL ECE | WDL − scalar ECE (95% CI, pp) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Seed 66901 · Update 400 · Foundations | 256 / 256 (32/32) | 0.1496 / 0.1290 | −0.0206 (−0.0404, −0.0019) | 6.66% / 6.70% | +0.03 (−6.09, +4.78) |
+| Seed 66901 · Update 400 · Avatar | 256 / 256 (32/32) | 0.1630 / 0.1632 | +0.0002 (−0.0295, +0.0282) | 6.43% / 8.56% | +2.13 (−3.89, +8.13) |
+| Seed 66901 · Update 400 · Equal-set mean | 512 / 512 (64/64) | 0.1563 / 0.1461 | −0.0102 (−0.0278, +0.0068) | 6.55% / 7.63% | +1.08 (−3.25, +4.71) |
+| Seed 66901 · Update 200 · Foundations | 254 / 256 (31/32) | 0.1454 / 0.1480 | +0.0026 (−0.0305, +0.0338) | 4.02% / 5.12% | +1.10 (−2.88, +5.62) |
+| Seed 66901 · Update 200 · Avatar | 256 / 256 (32/32) | 0.1476 / 0.1893 | +0.0416 (+0.0102, +0.0715) | 6.52% / 7.18% | +0.66 (−4.94, +7.38) |
+| Seed 66901 · Update 200 · Equal-set mean | 510 / 512 (63/64) | 0.1465 / 0.1686 | +0.0221 (−0.0002, +0.0445) | 5.27% / 6.15% | +0.88 (−2.60, +4.83) |
+| Seed 66902 · Updates 200 & 400 · Both sets | 0 / 1,024 (0/128) | Missing | Unmeasured | Missing | Unmeasured |
+
+Both missing seed `66901` games occurred on leg 1 of Foundations deal `54008` at update 200, where both arms hit the 96-permanent observation limit—at decision 109 (114 permanents) for scalar and decision 72 (139 permanents) for WDL ([permanent capacity defect (MTG-548)](loopflow://manabot/task/MTG-548)). The other three legs of deal `54008` remain in the retained decision files, while the paired bootstrap uses the 31 complete Foundations deals (`9,504` scalar and `8,685` WDL decisions) and 32 Avatar deals (`11,823` scalar and `11,423` WDL decisions) at update 200, and all 32 deals per set at update 400 (`10,632` scalar and `10,472` WDL decisions on Foundations; `12,439` scalar and `14,228` WDL decisions on Avatar). Each bootstrap draw resamples complete paired deals within set, carries every acting decision in all four legs for both arms, and weights the two sets equally (`10,000` draws, RNG seed `66900`).
 
 ### Training exposure and throughput
 
-| Seed | Arm | Update | Learner decisions | Completed games | Active hours | ms / decision | Games / hour |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 66901 | Scalar | 200 | 8,299,982 | 54,612 | 5.706 | 2.475 | 9,570 |
-| 66901 | WDL | 200 | 8,505,277 | 54,501 | 5.836 | 2.470 | 9,339 |
-| 66901 | Scalar | 400 | 17,234,725 | 108,710 | 9.969 | 2.082 | 10,905 |
-| 66901 | WDL | 400 | 16,955,871 | 109,015 | 9.766 | 2.074 | 11,162 |
-| 66902 | Scalar | 152 | 6,403,506 | 41,660 | 1.965 | 1.105 | 21,205 |
-| 66902 | WDL | 166 | 7,004,268 | 45,377 | 2.117 | 1.088 | 21,437 |
+WDL imposed no throughput penalty and kept learner exposure within 2.5% of scalar across both milestones on seed `66901`. At update 400, WDL trained on **1.6% fewer learner decisions** (`16,955,871` vs. `17,234,725`; `155.5` vs. `158.5` decisions per game) and processed **0.4% more decisions per active second** (`2.074` vs. `2.082` ms/decision; `11,162` vs. `10,905` games/hour) at nearly identical launcher cost (`~$1.42` vs. `~$1.45`). At update 200, WDL processed **2.5% more learner decisions** (`8,505,277` vs. `8,299,982`; `156.1` vs. `152.0` decisions per game) and **0.2% more decisions per active second** (`2.470` vs. `2.475` ms/decision; `9,339` vs. `9,570` games/hour). On seed `66902`, both arms combined shared Blackwell and Colab G4 time before stopping over budget at updates 152 and 166; because their endpoints span different update counts and hardware mixes, those rates are diagnostic only.
 
-At the matched u200 checkpoint, WDL processed 2.47% more learner decisions and 0.2% more decisions per second on the shared L4. Complete-game batches gave WDL 156.1 decisions per game and scalar 152.0. At u400 WDL had 1.6% fewer learner decisions and processed 0.4% more decisions per active second. A third run briefly shared the L4 during kickstarting, and scalar finished its last seven updates on another shared L4. Seed 66902 combines shared Blackwell and G4 time. Its two endpoint rates cover different update ranges. The promotion criterion requires head-to-head and calibration gains on both independent u400 seeds at comparable exposure (about 5%) and without a material throughput penalty.
+| Seed | Arm | Update | Learner decisions | Completed games | Active hours | ms / decision | Games / hour | Launcher cost |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 66901 | Scalar (incumbent) | 200 | 8,299,982 | 54,612 | 5.706 | 2.475 | 9,570 | — |
+| 66901 | Categorical WDL | 200 | 8,505,277 | 54,501 | 5.836 | 2.470 | 9,339 | — |
+| 66901 | Scalar (incumbent) | 400 | 17,234,725 | 108,710 | 9.969 | 2.082 | 10,905 | ~$1.45 |
+| 66901 | Categorical WDL | 400 | 16,955,871 | 109,015 | 9.766 | 2.074 | 11,162 | ~$1.42 |
+| 66902 | Scalar (incumbent) | 152 | 6,403,506 | 41,660 | 1.965 | 1.105 | 21,205 | ~$1.64 |
+| 66902 | Categorical WDL | 166 | 7,004,268 | 45,377 | 2.117 | 1.088 | 21,437 | ~$1.36 |
+
+A third run briefly shared the seed `66901` L4 during kickstarting, and scalar finished its final seven updates (`u394–u400`) on a second shared L4.
+
+## What they support
+
+**What the numbers establish:**
+
+- **WDL adds no training-speed or stability cost on `w384l8` bf16.** The three-class head (+770 trainable parameters, +0.003%) matched scalar decision throughput on shared Colab L4 (`2.074` vs. `2.082` ms/decision at update 400) and recorded zero nonfinite values, zero rejected steps, and zero skipped steps across all 400 updates on seed `66901` and 166 updates on seed `66902`.
+- **WDL did not improve early-kickstart calibration (refuted at update 200 on seed `66901`).** At the end of policy-only kickstarting, WDL calibrated significantly worse than scalar on Avatar (`+0.0416` Brier, 95% CI `+0.0102` to `+0.0715`), losing value resolution (`0.0646` vs. `0.1087`) before recovering during pure self-play between updates 200 and 400.
+- **Exposure was well matched on seed `66901`.** Total learner decisions stayed within `−1.6%` at update 400 (`+2.5%` at update 200), ruling out a large training-exposure confound on the completed seed.
+
+**What the numbers cannot settle:**
+
+- **Whether WDL improves policy-only playing strength.** At 64 paired deals (32 per set), the single-seed deal noise floor has a 95% half-width of `±4.7` percentage points head-to-head and `±5.7` to `±5.9` points against common anchors. A `+2.0` pp head-to-head point estimate lies well inside that noise floor, and with `0 / 2,560` games from seed `66902`, between-seed training variance is completely unmeasured.
+- **Whether WDL improves endpoint calibration overall.** At update 400, WDL's Brier improvement appeared only on Foundations (`−0.0206`, CI `−0.0404` to `−0.0019`), disappeared on Avatar (`+0.0002`), and coincided with `+1.08` pp worse equal-set ECE (`7.63%` vs. `6.55%`, CI `−3.25` to `+4.71` pp). One seed cannot distinguish a real set-specific effect from seed or policy-trajectory variance.
+- **Behavior past update 400 or under search.** Both arms stopped at 20% of the 2,000-update schedule and played without search. Whether eliminating scalar's value overshoots (`0.00%` vs. `0.02%–0.92%`) or improving Foundations resolution pays off at `u800–u2000` or inside PUCT tree search remains untested.
+
+## Recommendation
+
+**Retain the scalar value head as the default in `tla-v3`, and keep `categorical_wdl` as an opt-in switch.**
+
+Against the scalar incumbent, WDL is nearly free at runtime (`+770` parameters, `2.074` vs. `2.082` ms/decision), but changing the default critic head carries real integration cost: it breaks checkpoint compatibility with existing scalar controls and prevents value kickstarting from scalar teachers (`value_weight > 0` requires a matching WDL teacher). On the evidence in hand—one completed seed with a `+2.0` pp head-to-head edge inside the `±4.7` pp deal noise floor, mixed update-400 calibration (`−0.0102` Brier, `+1.08` pp worse ECE), an update-200 Avatar Brier regression, and no second seed—WDL does not justify replacing the default.
+
+**What would change this recommendation:**
+
+- **To adopt WDL as default:** At least two (ideally three) independent paired training seeds completing update 400 or later on matched hardware at comparable exposure, showing a consistent head-to-head gain across seeds without regressing critic calibration (or a clear, replicated calibration gain with non-regressing play) and matched decision throughput. Because a `~2` pp policy-only effect sits below the 32-deal/set single-seed noise floor, a decisive follow-up should widen held-out evaluation (e.g., 128–160 deals per set), train farther along the 2,000-update horizon, or evaluate under search-assisted play (PUCT) where critic calibration directly drives move selection.
+- **To drop `categorical_wdl`:** Replicated paired seeds showing negative head-to-head strength or persistent Brier/ECE regression across both sets at update 400+.
+
+## Caveats
+
+- **Missing second training seed (primary limitation).** Seed `66902` stopped for budget before update 200 on both arms (`u152` scalar, `u166` WDL), leaving `2,560 / 5,120` scheduled strength games (`50.0%`) and `1,024 / 2,048` calibration games (`50.0%`) unplayed. Every interval reported above measures deal variation within seed `66901` only, not training-seed variation.
+- **Exposure and hardware sharing (strongest confound).** Complete-game batches produced slightly different learner-decision counts (`−1.6%` for WDL at update 400, `+2.5%` at update 200 on seed `66901`). In addition, a third run briefly shared the seed `66901` L4 during kickstarting, and scalar ran its last seven updates (`u394–u400`) on a different shared L4.
+- **Policy-dependent calibration states.** Each calibration panel scores a policy's critic on games generated by that policy against `native-v4`, producing different state distributions and decision counts (`10,632` vs. `10,472` Foundations decisions and `12,439` vs. `14,228` Avatar decisions at update 400). Calibration differences therefore combine critic accuracy with any shift in reached positions.
+- **Observation-capacity limits.** Two calibration games at update 200 Foundations (leg 1 of deal `54008` in both arms) hit the 96-permanent cap (`2 / 1,024` seed-66901 calibration games missing; [MTG-548](loopflow://manabot/task/MTG-548)), and `85 / 308,577` (`0.028%`) training game attempts hit permanent or stack limits ([MTG-548](loopflow://manabot/task/MTG-548), [MTG-584](loopflow://manabot/task/MTG-584)). All 85 training failures and both calibration failures reproduced identically on the frozen engine.
+- **Budget enforcement and evaluation recovery.** Etude charged `scalar@66902` `~$1.64` against its `$1.50` per-run setting ([cumulative budget enforcement (EXP-63)](loopflow://etude/task/EXP-63)). During scoring, a slot switch paused one update-200 strength deal (Foundations deal `54005`, leg 0), which was replayed cleanly in `value-head-fdn-66901-u200-interrupted` while retaining the interrupted trace in the artifact store.
+- **Scope limits.** All scored games used policy-only raw checkpoints (no search) at updates 200 and 400 under policy-only kickstarting; results do not speak to search-assisted play, value kickstarting, or `u800–u2000` convergence.
 
 ## Appendix: Runs, costs, ledgers, and receipts
 
 ### Run inventory and costs
 
-Etude reported the following states and cumulative costs at 02:25 UTC on December 5. Every training attempt used commit `0c2590dd62201186b45606f6e008ee0dbcfb3ed3`.
+Etude reported the following states and cumulative costs at 02:25 UTC on December 5. Every training attempt used frozen commit `0c2590dd62201186b45606f6e008ee0dbcfb3ed3`.
 
-| Etude run ID | Released updates in R2 metrics | Latest rolling save | Raw updates in R2 | Launcher cost |
-| --- | ---: | ---: | --- | ---: |
-| `tla_fdn_value_head/scalar@66901` | 400 | 400 | 0, 100, 200, 300, 400 | ~$1.45 |
-| `tla_fdn_value_head/wdl@66901` | 400 | 400 | 0, 100, 200, 300, 400 | ~$1.42 |
-| `tla_fdn_value_head/scalar@66902` | 152 | 150 | 0, 100 | ~$1.64 |
-| `tla_fdn_value_head/wdl@66902` | 166 | 166 | 0, 100 | ~$1.36 |
+| Etude run ID | Commit | Outcome | Released updates in R2 metrics | Latest rolling save | Raw updates in R2 | Launcher cost |
+| --- | --- | --- | ---: | ---: | --- | ---: |
+| `tla_fdn_value_head/scalar@66901` | `0c2590dd62` | Succeeded | 400 | 400 | 0, 100, 200, 300, 400 | ~$1.45 |
+| `tla_fdn_value_head/wdl@66901` | `0c2590dd62` | Succeeded | 400 | 400 | 0, 100, 200, 300, 400 | ~$1.42 |
+| `tla_fdn_value_head/scalar@66902` | `0c2590dd62` | Over budget | 152 | 150 | 0, 100 | ~$1.64 |
+| `tla_fdn_value_head/wdl@66902` | `0c2590dd62` | Over budget | 166 | 166 | 0, 100 | ~$1.36 |
 
 The launcher showed **~$5.87 committed against $6.00**. Both runs on seed 66901 succeeded. Both seed 66902 runs finished with Etude outcome `over_budget`. The launcher reported u153 for scalar, R2 delivered numerical telemetry through u152, and its recoverable save is u150. The launcher charged scalar on seed 66902 above its $1.50 per-run setting. Scalar on seed 66901 finished on its fifth attempt, which joined an already priced L4. Owned evaluation on `mini-r2` cost $0 in rentals. [Cumulative budget enforcement (EXP-63)](loopflow://etude/task/EXP-63)
 
@@ -110,22 +145,16 @@ Etude confirmed deletion of the three earlier L4 allocations, the G4, and the sh
 - **2026-12-04 18:50 UTC.** On `mini-r2`, Etude recovered two FDN u200 deal records, synced them to R2, and scheduled the remaining 318 of 320 deal matches across the two sets. The resumed scoring pass uses one worker and one four-leg deal per assignment on the shared 16 GiB host.
 - **2026-12-04 18:55 UTC.** After direct admission on Blackwell encountered a missing launcher credential, a busy supply lock, and a refusal to fund the full 5.9-hour window, Etude's queue placed `scalar@66902` and `wdl@66902` together on the existing `rp-pro6000-s8-5c12f36fe9e7` rental. Both were setting up on the frozen revision, sharing the machine with five other runs.
 - **2026-12-04 19:24 UTC.** The shared Blackwell ran the first eight updates in 648 active seconds for scalar and 673 for WDL. Etude stopped scalar's first Blackwell attempt after 21 reported updates and automatically allocated its third of four attempts. Requested cancellation of the pair to preserve the final scalar attempt and the remaining budget for Colab. The worker cancelled the third scalar attempt before setup. Its courier needed the run address from the existing assignment to deliver that cancellation receipt. [Etude cancellation defect](loopflow://etude/task/f141f9)
-
 - **2026-12-04 19:47 UTC.** WDL on seed 66901 finished u400 with 16,955,871 learner decisions and 109,015 completed games in 35,159 active seconds. Scalar saved u393 when its fourth attempt ended. Queued a fifth attempt for its last seven updates with an 11.85-hour cumulative time allowance and the original dollar cap. Both seed 66902 arms entered the G4 queue together after the Blackwell cancellation receipts arrived. Colab declined immediate admission to both the L4 and G4.
 - **2026-12-04 19:54 UTC.** Etude sealed 126 four-leg u200 deal matches on `mini-r2`. All 504 games passed replay. The scalar–heuristic matchup finished both sets. Scalar scored 46.9% on Foundations and 38.3% on Avatar, or 42.6% averaged equally (whole-deal 95% interval 37.5–47.7%). Head-to-head play and calibration are pending.
-
 - **2026-12-04 20:07 UTC.** During the first u400 calibration pass, a slot switch paused live strength deal 54005 (FDN, seed 66901 u200, WDL versus teacher). Leg 0 exhausted its 120-second game clock. Its 269-Command prefix passed replay. The original trace is in `strength-interruption/`. Subsequent diagnostics take a slot between strength passes. The same four legs are scheduled for one uninterrupted recovery on the owned Mini.
 - **2026-12-04 20:10 UTC.** On Foundations deal 54008 the archived calibration collector retried healthy games after an observation-capacity error. In the reproducer a healthy sibling advanced from revision 1 to 3 in the raising call, then to 6 on retry. Replayed both affected u200 panels with native per-slot recovery, preserving the original results in `calibration-recovery/`. The same game remained missing in both arms, and both failure Commands reproduced on the frozen engine. [Calibration collector defect (MTG-742)](loopflow://manabot/task/MTG-742)
-
 - **2026-12-04 20:49 UTC.** Etude reran all four legs of Foundations deal 54005 in `value-head-fdn-66901-u200-interrupted`. All scored and replayed, including the interrupted leg, which completed in 21.2 seconds. The recovery supersedes that deal's first attempt for scoring.
 - **2026-12-04 22:40 UTC.** Etude confirmed deletion of G4 `colab-g4-s8-874ed3c5c0bd`, which ran the paired seed 66902 resumes. Both jobs stopped for budget with only u0 and u100 raw policies. No further seed 66902 run was requested.
 - **2026-12-04 23:07 UTC.** After SSH disconnected, the evaluator resumed the remaining 53 Foundations and 64 Avatar deals from durable Etude records. All 320 u200 deal matches are accounted for across `value-head-fdn-66901-u200-{60f1732c60dc,079697022c24,1136ffcf477b,interrupted}` and `value-head-tla-66901-u200-{be44e525cf17,21fd556cbacf}`.
 - **2026-12-04 23:36 UTC.** With the seed 66902 scalar cost above its configured limit, withdrew the seed 66901 scalar queue before it acquired an unpriced fifth rental. Both slots on each priced L4 were occupied.
-
 - **2026-12-05 00:04 UTC.** Etude resumed scalar seed 66901 from the u393 save on an existing two-slot L4, `colab-l4-4x-s2-04298059f100`. Two direct admissions encountered a busy supply lock before starting a worker. The fifth attempt used the original spending limits and an 11.88-hour cumulative time limit.
-
 - **2026-12-05 00:25 UTC.** Both raw u400 policies from seed 66901 arrived. The two final scalar calibration panels completed all 256 games on the Mini. Etude started the paired endpoint strength evaluation.
-
 - **2026-12-05 02:25 UTC.** Etude completed `value-head-fdn-66901-u400-0b402cb45fff` and `value-head-tla-66901-u400-a2173d576ad0` on the Mini. Both tournaments delivered all 160 four-leg matches. All 1,280 endpoint games scored and passed replay.
 
 ### Training ledgers, numerical health, failed-game replays, and action cutoffs
