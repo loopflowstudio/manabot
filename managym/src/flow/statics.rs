@@ -2610,25 +2610,6 @@ impl Game {
                 Characteristics::restricted_by_summoning_sickness,
             )
     }
-
-    /// Check marked damage and deathtouch damage for this SBA batch
-    /// (CR 704.5g/h) against the permanent's layered characteristics.
-    pub(crate) fn has_lethal_damage(
-        &self,
-        permanent_id: PermanentId,
-        characteristics: &Characteristics,
-    ) -> bool {
-        let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
-            return false;
-        };
-        if !characteristics.is_creature() {
-            return false;
-        }
-        if permanent.deathtouch_damage && permanent.damage > 0 {
-            return true;
-        }
-        permanent.damage >= characteristics.toughness
-    }
 }
 
 #[cfg(test)]

@@ -192,8 +192,8 @@ impl Game {
                 // CR 704.5f — A creature with toughness 0 or less is put into
                 // its owner's graveyard (an earthbent land losing its counters
                 // is a 0/0 and dies).
-                let zero_toughness =
-                    characteristics.is_creature() && characteristics.toughness <= 0;
+                let creature = characteristics.is_creature();
+                let zero_toughness = creature && characteristics.toughness <= 0;
                 // CR 704.5i/v. No supported battle has a defeat trigger; if one
                 // is introduced, its pending trigger must delay this battle SBA.
                 let zero_counters = (characteristics.types.is_planeswalker()
@@ -214,7 +214,10 @@ impl Game {
                 // CR 704.5g/h — Lethal or fresh deathtouch damage destroys.
                 // The graveyard SBAs above do not destroy.
                 let destroy = !put_in_graveyard
-                    && self.has_lethal_damage(permanent_id, characteristics)
+                    && creature
+                    && permanent.damage > 0
+                    && (permanent.damage >= characteristics.toughness
+                        || permanent.deathtouch_damage)
                     && !characteristics.keywords.has(Keyword::Indestructible);
                 if !put_in_graveyard && !destroy {
                     continue;
@@ -258,9 +261,8 @@ impl Game {
             );
             (events, rules)
         };
-        // Like drew_when_empty, deathtouch damage expires when checked. Losses
-        // are checked before legend choices, but damage candidates are not
-        // known until those choices finish. Expiring the record is not an SBA.
+        // CR 704.5h: expire the record once this batch has chosen its deaths,
+        // before resolving any of them can change the board.
         self.state.clear_deathtouch_damage();
         for (object, rule) in rules {
             self.presentation_rule(object, rule);
