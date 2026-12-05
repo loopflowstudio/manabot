@@ -997,6 +997,15 @@ CI on PR #787 was running at the Slice 10 review commit `37dfeafa46`. The compre
 
 ## Publish review
 
+The publication sync (`57193b0551`) incorporates `main` at `0ceae02f9d`.
+Only the shared scratch files conflicted. All 137 focused debug Rust checks
+passed, including the FIN and Wastes cases, the 14 frozen semantic cases,
+and Rust-to-JSON experience schema parity. After rebuilding the CPython
+3.13 extension, 271 Python contract and policy checks and 15 Academy tests
+passed, including the pinned v11 game and the authored match authority and
+live/headless/persisted-replay comparison. The public API snapshot matched.
+Academy's Svelte check and all 122 board tests passed.
+
 - [XMage's Vivi tests](https://github.com/magefree/mage/blob/2fa03deedc0950efa2a41563ea01c86823962524/Mage.Tests/src/test/java/org/mage/test/cards/single/fin/ViviOrnitierTest.java) cover zero-power unaffordability, paying `{1}{R}` with `{R}{R}`, the cast trigger and the spent once-per-turn activation. The local Lightning Strike case checks those outcomes. The returned-Vehicle test adapts [XMage's bounced Crew case](https://github.com/magefree/mage/blob/2fa03deedc0950efa2a41563ea01c86823962524/Mage.Tests/src/test/java/org/mage/test/cards/abilities/keywords/CrewTest.java) and checks that even when another creature crews the returned Vehicle, its attack does not trigger Balthier and Fran.
 - The FIN Ultima case and the existing `cr_725_end_turn` rules scenarios distinguish deaths before turn termination (discard the triggers) from deaths during its state-based actions (give priority during cleanup). This includes ending the turn again during that cleanup. These are local witnesses for the corresponding [Forge cleanup scenarios](https://github.com/Card-Forge/forge/blob/068513f95dba4820cd02d9c7c96581559f364fda/forge-gui-desktop/src/test/java/forge/gamesimulationtests/priority/EndTurnCleanupPriorityTest.java), not an upstream suite run or coverage of the Panglacial Wurm scenarios.
 - The sync preserves main's three semantic-coverage CLI tests. Only the active semantic evidence path changes in `semantic_conformance_tests.rs`.
