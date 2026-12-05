@@ -200,6 +200,9 @@ def train_steps(
     trainer: DeckHypothesisTrainer,
     *,
     steps: int | None = None,
+    member_masks: np.ndarray | None = None,
+    balance_members: bool = False,
+    scheduler: torch.optim.lr_scheduler.LRScheduler | None = None,
 ) -> dict[str, float]:
     """Run decoupled Rao-Blackwellized gradient steps without touching global RNGs."""
     n_steps = trainer.config.steps_per_update if steps is None else steps
@@ -215,23 +218,25 @@ def train_steps(
     with torch.random.fork_rng(devices=devices):
         torch.manual_seed(int(trainer.rng.integers(2**31 - 1)))
         for _ in range(n_steps):
-            known_np, res_np, cap_np, ctx_rows = trainer.buffer.sample_batch(
+            batch = trainer.buffer.sample_batch(
                 trainer.cards,
                 trainer.rng,
                 batch_size=cfg.batch_size,
                 trajectory_fraction=cfg.trajectory_fraction,
+                member_masks=member_masks,
+                balance_members=balance_members,
             )
             row_idx, s_np, u_np, r_orig_np = sample_random_prefixes(
-                res_np, trainer.rng, prefixes_per_row=cfg.prefixes_per_row
+                batch.residual, trainer.rng, prefixes_per_row=cfg.prefixes_per_row
             )
-            rev_t = arrays.from_numpy(known_np[row_idx].astype(np.float32), device)
+            rev_t = arrays.from_numpy(batch.known[row_idx].astype(np.float32), device)
             samp_t = arrays.from_numpy(s_np.astype(np.float32), device)
             unseen_t = arrays.from_numpy(u_np.astype(np.float32), device)
             cap_t = arrays.from_numpy(
-                (cap_np[row_idx] - s_np).astype(np.float32), device
+                (batch.capacities[row_idx] - s_np).astype(np.float32), device
             )
             r_weight = arrays.from_numpy(r_orig_np, device)
-            ctx_expanded = [ctx_rows[int(i)] for i in row_idx]
+            ctx_expanded = [batch.gameplay[int(i)] for i in row_idx]
 
             total_loss, d_loss, f_loss = rao_blackwell_loss(
                 trainer.model,
@@ -246,6 +251,8 @@ def train_steps(
             total_loss.backward()
             nn.utils.clip_grad_norm_(trainer.model.parameters(), 2.0)
             trainer.optimizer.step()
+            if scheduler is not None:
+                scheduler.step()
 
             trainer.steps += 1
             deck_losses.append(float(d_loss.item()))
@@ -383,5 +390,7 @@ def restore_trainer_state(trainer: DeckHypothesisTrainer, folder: Path) -> None:
                     ).clone(),
                 }
     trainer.buffer = load_buffer_npz(
-        buf_path, max_games=trainer.config.max_games_buffer
+        buf_path,
+        max_games=trainer.config.max_games_buffer,
+        member_names=trainer.buffer.member_names,
     )

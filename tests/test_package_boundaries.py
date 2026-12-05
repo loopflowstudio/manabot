@@ -705,6 +705,7 @@ _TORCH_FREE_IMPORTS = (
     "manabot.belief.deck_mixture",
     "manabot.belief.deck_data",
     "manabot.belief.deck_eval",
+    "manabot.belief.deck_stats",
     "manabot.belief.demo",
     "manabot.belief.hand_checkpoint",
     "manabot.belief.hand_prediction",
