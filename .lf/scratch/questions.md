@@ -1879,3 +1879,13 @@ later if review wants the filler methods recorded as needs.
 - Both review targets met; advanced. Phase precedent read from its default
   branch through the GitHub API (`types/events.rs`, `LatchedTriggerDoubler`):
   it latches doublers before the instruction, as XMage and Forge expect.
+
+## MTG-766 ship review (headless, pass 1)
+
+- PR #780 (`3c5dca30d2`) passed all 27 CI checks (run `47516109589`), including
+  `Engine Budget` (PASS, all 4 digests unchanged; +6.18% search total / +4.61%
+  worst reply / -3.12% steps vs `142f2748d` on AMD EPYC, matching `main`'s
+  inherited `91fa97c740` delta of +6.65% / +5.61% / -4.57% on AMD EPYC).
+- Dropped all four outside findings (`f1` event-filtered doublers, `f2` eager
+  counting on doubler boards, `f3` standalone lethal-combat / mixed-batch tests,
+  `f4` Python QA omissions) and advanced to delivery.

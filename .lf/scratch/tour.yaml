@@ -1,4 +1,4 @@
-at: f8cfaee0e2eb975e93044323efd5f0c904b437d2
+at: 3c5dca30d256309c26c753c12f5039118ad2e459
 first:
   - path: managym/src/flow/triggers.rs
     why: look-back snapshot freezes the doubler count
