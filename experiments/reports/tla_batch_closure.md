@@ -49,6 +49,8 @@ At u1 each exact-quota seed completed four games. The bootstrap fractions were 9
 
 - 2026-12-05 UTC — Etude queued both u800 policies against native-v4 on `mini-r2`: `tla_batch_closure/evals-9ee65aacf224` at `4514c85dfd12` for seed 40901 and `tla_batch_closure/evals-c71703a2937e` at `ee265926b8b5` for seed 40902. Each schedules 160 TLA and 160 FDN deals.
 
+- 2026-12-05 05:50 UTC — Colab's assignment lookup on the Etude controller found no runtime for the cancelled 40901 control request `3ae718653764`. The same lookup found the live 40902 control on `04298059f100`. Etude still held the 40901 attempt with a December 6 05:49 UTC rental deadline. Its launcher cost is unknown. [Etude rental safeguards](loopflow://etude/task/1921b4)
+
 ## Completed runs
 
 Run IDs below have the prefix `tla_batch_closure/`. Each u100 evaluation used Torch/MPS float32 on owned `mini-r2`. Each set contributed 32 complete four-game deals with zero draws or missing legs. The six published u100 score files under `experiments/data/mtg691/evaluations/` retain one row per game with its deal, score and execution receipt. [Data manifest](../data.manifest.json)
@@ -56,7 +58,7 @@ Run IDs below have the prefix `tla_batch_closure/`. Each u100 evaluation used To
 | Run ID | Revision | Outcome | Launcher cost |
 | --- | --- | --- | ---: |
 | `exact-quota@40901` | `089437cc159e` | u800 in 16,975.82 active seconds, 13,107,200 learner decisions, 86,565 completed games, 12,918 Adam steps | ~$0.47 as of 00:05 UTC on Dec 5 |
-| `exact-quota@40902` | `089437cc159e` | u800 in 15,286.39 active seconds, 13,107,200 learner decisions, 84,958 completed games, 12,941 Adam steps | ~$0.62 as of 00:16 UTC on Dec 5 |
+| `exact-quota@40902` | `089437cc159e` | u800 in 15,286.39 active seconds, 13,107,200 learner decisions, 84,958 completed games, 12,941 Adam steps. Etude confirmed its shared L4 ended at 01:33 UTC on Dec 5 | ~$0.73 |
 | `evals-35552c5bc0b9` | `e0c68a6a2e57` | Exact quota 40901 u100 vs native-v4. TLA 14 wins / 114 losses, FDN 22 / 106 | $0.00 |
 | `evals-a8bb569daceb` | `25e25309dc7b` | Exact quota 40902 u100 vs native-v4. TLA 22 wins / 106 losses, FDN 20 / 108 | $0.00 |
 | `evals-c71703a2937e` | `ee265926b8b5` | Exact quota 40902 u800 vs native-v4. TLA 243 wins / 397 losses, FDN 278 / 362 | $0.00 |
@@ -86,6 +88,8 @@ Games are totals within each window. The remaining columns are means over its up
 | Complete games | 40902 | 11–50 | 10,854 | 0% | 0.557 | 0.087 |
 
 The 40902 control recorded zero rejected and nonfinite steps across all three windows.
+
+At u100, seed 40902's exact-quota policy scored 17.19% against native-v4 on TLA versus 21.88% for complete games. On FDN the scores were 15.63% and 26.56%. Resampling the 32 complete four-game deals within each set 10,000 times gave a paired exact-quota difference of −4.69 percentage points on TLA (95% interval −13.28 to +3.91) and −10.94 points on FDN (−18.75 to −3.13). These intervals describe deal variation for one trained pair. The second u100 control is pending.
 
 ### Final combat and numerical guards
 
