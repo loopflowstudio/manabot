@@ -1,207 +1,227 @@
-<h1>MTG-652 ship review: Emit block triggers when effects add blockers (CR 509.3a&ndash;d)</h1>
+<h1>MTG-758 ship review: Run every XMage and Forge test for cards in our catalog</h1>
 
-<p><strong>Status.</strong> Built across four passes, compressed in <code>922b7cfa49</code>, QA-checked against printed block-trigger cards and 1,000 seeded games, and published in <a href="https://github.com/loopflowstudio/manabot/pull/773">PR #773</a> against <code>60c5947856</code>. Every CI check on PR #773 passed, including paired <strong>Engine Budget</strong> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47499510211">run 47499510211</a>) with zero digest shifts. Headless ship-review found no code or copy gaps to fix, filed no speculative backlog Tasks (none of the deferred items clear the bar ahead of a card needing them), kept the three headless design defaults (all reversible before merge), refreshed <a href=".lf/scratch/tour.yaml">tour.yaml</a>, and advanced to delivery. Questions 1&ndash;3 remain open for Jack Heart before merge.</p>
+<p><strong>Status.</strong> Exhaustively censused and reconciled across 15 implementation passes through <code>8fa5f00669</code>, concept-reviewed at <code>c8bd886379</code> (<code>16a414ced3</code>), compressed in <code>bf4668bb77</code>, QA-verified from a clean scratch checkout in <code>405531c3fe</code>, extended with stale-row detection in <code>9ceaa00641</code>, and published in <a href="https://github.com/loopflowstudio/manabot/pull/778">PR #778</a> (48 non-scratch files, +6,189 / &minus;132 against base <code>9e8e89dcc3</code>). Zero files changed under <code>managym/src/</code>, <code>managym/state/</code>, or <code>managym/cards/src/</code>; CI <code>Detect Changes</code> skipped <strong>Engine Budget</strong> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47509720902/job/145642055178">run 47509720902</a>), confirming zero hot-path, allocation, or digest impact. Headless ship-review updated <a href=".lf/qa/external-scenarios.md">external-scenarios.md</a> for the seven-line census output (<code>b3c244ba77</code>) and refreshed PR #778's body with the full hit-rate and divergence breakdown; filed zero new Tasks (all five engine/card divergences already have <code>coverage</code> Tasks); refreshed <a href=".lf/scratch/tour.yaml">tour.yaml</a>; and advanced to delivery (merge remains gated on PR #778 CI checks). Questions 1&ndash;2 remain open before merge.</p>
 
-<h2>1. What was built</h2>
+<h2>1. What changes for card authors and reviewers</h2>
 
-<p>When a future card effect changes combat after blocker declaration &mdash; making an existing creature block, putting a card or token onto the battlefield blocking, or making an attacker become blocked without a blocker &mdash; <code>managym</code> now updates combat state and fires the four CR 509.3a&ndash;d block trigger forms with exact multiplicity and counterpart bindings, while keeping ordinary declared combat byte-identical across training, search, and Academy.</p>
+<p>Before this branch, <a href="managym/tests/fixtures/external_scenarios.jsonl">external_scenarios.jsonl</a> held a hand-picked 92-row sample from PR #771 (83 XMage/Forge/Phase scenarios plus 9 `needs` rows), so a card could look covered while its upstream test files went unread. Now the ledger covers every upstream test file in <strong>whole-file scope</strong> (every XMage file named for a catalog card's front or back face, six recent-set XMage mechanic suites, and all 15 Forge rules/simulation files naming a catalog card) plus curated XMage topic card-subject rows and Phase rows, growing the ledger from 92 to <strong>529 rows</strong>. A new stdlib-only checker, <a href="scripts/external_census.py">external_census.py</a>, verifies both missing and stale rows against the pinned upstream commits.</p>
 
-<p><strong>How to try it:</strong> <code>CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test rules_tests -E 'test(cr_509_)'</code></p>
+<p><strong>One-line command to try it</strong> (fetches ~38 MiB sparse checkouts under gitignored <code>.cache/external/</code> in ~5 s on first run, then runs offline in ~0.2 s):</p>
+<pre><code data-no-check>uv run --no-project python scripts/external_census.py</code></pre>
+
+<p>Real output at <code>b3c244ba77</code>:</p>
+<pre><code data-no-check>catalog: 1838 non-basic cards
+whole-file scope: 92 files, 391 tests (xmage 301, forge 90)
+cards with dedicated XMage files: 71 (3.9%)
+dedicated XMage subjects with only out-of-scope rows: 4
+whole-file ledger rows: 59 needs, 51 out-of-scope, 281 tested
+missing ledger rows: 0
+stale ledger rows: 0</code></pre>
+
+<p><strong>Hit rate and ledger breakdown:</strong></p>
+<table>
+  <thead>
+    <tr><th>Scope / Engine</th><th>Tested</th><th>Needs</th><th>Out of scope</th><th>Total</th><th>Notes</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Whole-file checked scope</strong> (92 files)</td>
+      <td>281 (71.9% overall; 82.6% in-scope)</td>
+      <td>59</td>
+      <td>51</td>
+      <td><strong>391</strong></td>
+      <td>Exhaustively enforced by <a href="scripts/external_census.py">external_census.py</a> (XMage 301, Forge 90); 0 missing, 0 stale</td>
+    </tr>
+    <tr>
+      <td>All XMage rows (whole-file + curated topic)</td>
+      <td>332</td>
+      <td>55</td>
+      <td>19</td>
+      <td>406</td>
+      <td>12 <code>multiplayer</code>, 7 <code>upstream engine internals</code></td>
+    </tr>
+    <tr>
+      <td>All Forge rows (15 whole files + curated)</td>
+      <td>37</td>
+      <td>28</td>
+      <td>34</td>
+      <td>99</td>
+      <td>4 <code>multiplayer</code>, 30 <code>upstream engine internals</code></td>
+    </tr>
+    <tr>
+      <td>Phase rows (curated in #771, preserved intact)</td>
+      <td>21</td>
+      <td>3</td>
+      <td>0</td>
+      <td>24</td>
+      <td>Not enumerated by the XMage/Forge census</td>
+    </tr>
+    <tr>
+      <td><strong>Full ledger (<a href="managym/tests/fixtures/external_scenarios.jsonl">external_scenarios.jsonl</a>)</strong></td>
+      <td><strong>390</strong></td>
+      <td><strong>86</strong></td>
+      <td><strong>53</strong></td>
+      <td><strong>529</strong></td>
+      <td>Up from 92 in #771 (+437 new rows across 36 card test files and 5 rules modules)</td>
+    </tr>
+  </tbody>
+</table>
 
 <ul>
-  <li><strong>Three post-declaration engine verbs (<a href="docs/engine.md">docs/engine.md</a>):</strong>
-    <code>Game::make_creature_block(blocker, attacker)</code>, <code>Game::create_token_blocking(key, controller, attacker)</code> (backed by <code>ZoneEntry.blocked_attacker</code> for both token and card entries), and <code>Game::make_attacker_blocked(attacker)</code>.</li>
-  <li><strong>Exact CR 509.3a&ndash;d trigger semantics:</strong>
-    <ul>
-      <li><code>Blocks { attacker: None }</code> (509.3a) fires once per creature newly becoming a blocking creature by declaration or effect &mdash; never when already blocking (CR 509.1g, including after its previous attacker leaves combat) and never when entering blocking.</li>
-      <li><code>Blocks { attacker: Some(pred) }</code> (509.3b) fires once per new matching attacker by declaration or effect &mdash; never when entering blocking.</li>
-      <li><code>BecomesBlocked { by: None }</code> (509.3c) fires once when an unblocked attacker first becomes blocked by any route (including simultaneous entries and blockerless effects) &mdash; never re-firing on an already-blocked attacker (CR 509.1h).</li>
-      <li><code>BecomesBlocked { by: Some(pred) }</code> (509.3d) fires once per new matching blocker (declaration, effect-made, or entering blocking, even on an already-blocked attacker) &mdash; never on a blockerless effect.</li>
-    </ul>
-  </li>
-  <li><strong>Board projections and damage agree:</strong> Effect-added blockers deal and receive combat damage; blockerless blocked attackers need trample to hit the defender; <code>Observation</code> (the v11 policy/Academy board view) exposes <code>PermanentData.blocked</code> and the live attacker in <code>PermanentData.blocking</code>; <code>Scene</code> (the graph-based policy projection) exposes <code>blocked</code>, <code>blocking</code>, <code>Edge::Blocks</code>, and <code>EventWord::EntersBlocking</code>; and <code>decision memory</code> (the per-decision board snapshot log) retains <code>blocking</code> even when an attacker leaves combat.</li>
+  <li><strong>Checked per-card hit rate vs. kickoff estimate:</strong> <strong>71 / 1,838 non-basic catalog cards (3.9%)</strong> have a dedicated XMage test file (4 of those subjects have only <code>out-of-scope</code> rows: <em>Bloodchief Ascension</em>, <em>Garruk, Veiled Butcher</em>, <em>Jiang Yanggu, Alone</em>, and <em>Master of Barbs</em> — 12 multiplayer tests and 1 XMage generated-text assertion). Including curated XMage topic card-subject methods and Forge rules files gives the kickoff estimate of <strong>135 / 1,838 (7.3%)</strong> unique cards.</li>
+  <li><strong>Why the per-card rate is low:</strong> (1) Our seven largest sets (<code>tla</code>, <code>fra</code>, <code>vow</code>, <code>hob</code>, <code>fdn</code>, <code>tle</code>, <code>sos</code>) are 1,197 / 1,838 non-basic cards (65.1%), yet XMage only writes per-card regression files for a handful of tricky cards per recent set (<code>hob</code> 9, <code>fra</code> 7, <code>vow</code> 5, <code>tla</code> 4, <code>sos</code> 1, <code>fdn</code> 0, <code>tle</code> 0). (2) Forge has no per-card unit suite (35 rules/simulation files across all of Magic, and 0 / 383 <code>.pzl</code> puzzles are self-contained in our catalog). (3) Prepared inset-spell names (e.g. <em>Lightning Bolt</em>, <em>Brainstorm</em> on Strixhaven <code>sos</code> cards) are excluded from card-name matching so they do not produce false hits.</li>
+  <li><strong>Divergences:</strong> <strong>0</strong> fixed here (no production engine or card code changed); <strong>5</strong> real engine/card bugs filed as individual <code>coverage</code> Tasks with faithful, reproducing <code>#[ignore = "MTG-&lt;n&gt;: …"]</code> witnesses (table below).</li>
 </ul>
 
-<p>Real output from printed-card QA (driving Wall of Tears, Tetsuko Umezawa, Pursuer, and Dorothea, Vengeful Victim through the new verbs) and the 1,000-game declared-combat parity check (<a href=".lf/scratch/qa.page.html">qa.page.html</a>):</p>
-
-<pre><code data-no-check>Printed-card driver (debug build, HEAD d7ca40a42a):
-  [wall/declared after block]            stack=1   board=["179 blocking=Some(178)", "178 attacking blocked"]
-  [wall/declared]                        Hill Giant zone = Hand
-  [wall/effect after block]              pending=1 board=["179 blocking=Some(178)", "178 attacking blocked"]
-  [wall/effect]                          Hill Giant zone = Hand
-  [wall/blockerless after block]         pending=0 board=["178 attacking blocked"]
-  [wall/blockerless]                     Hill Giant zone = Battlefield
-  [tetsuko/declared end of combat]       life=[20, 19]
-  [tetsuko/effect end of combat]         life=[20, 19]
-  [tetsuko/token-entering after block]   board=["181 blocking=Some(178)", "178 attacking blocked"]
-  [tetsuko/token-entering end of combat] life=[20, 20]   (CR 509.3a excludes entering blocking)
-  [dorothea/effect]                      Dorothea zone = Graveyard
-  [dorothea/second]                      make_creature_block(Dorothea, Gray Ogre) = false
-
-1,000 seeded declared-combat games (HEAD vs base 7bd946a171, obs.toJSON() hashed at every decision):
-  suite                       games  decisions  with blocker  errors  digest (base = head)
-  elemental-world-v2            200     40,969         1,003       0  fbfe74f865b7cd69
-  ur-lessons-vs-gw-allies       200     43,678           778       0  ce0041ec5fe43dbd
-  Hill Giant v Wall of Tears    200     30,178         4,901       0  f735be0ff68b79af
-  Tetsuko v Llanowar Elves      200     39,624         2,279       0  69d2bfa5fb1641e8
-  Hill Giant v Dorothea         200     12,924             0       0  dc3ad0fa5c70bca8</code></pre>
+<p><strong>Verify the offline guard and query a card or reproduce an ignored witness:</strong></p>
+<pre><code data-no-check>CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests -E 'test(external_scenarios)' --test-threads 2
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  -p managym-cards --test s_z --run-ignored only -E 'test(valakut_resolves)' --test-threads 2</code></pre>
 
 <h2>2. How it works</h2>
 
-<p><strong>One flat block-assignment event carries every route's distinctions.</strong> <a href="managym/src/flow/event.rs">event.rs</a> replaces the nested <code>Vec&lt;(PermanentId, Vec&lt;PermanentId&gt;)&gt;</code> payload on <code>GameEvent::BlocksAssigned</code> with a flat <code>Vec&lt;BlockAssignment&gt;</code> where each row records the attacker, whether that row flipped the attacker from unblocked to blocked, and an optional <code>(blocker, BlockerStatus)</code>:</p>
+<p><strong>Catalog face discovery without a native build.</strong> <a href="scripts/external_census.py">external_census.py</a> reads registered set files directly from <code>managym/cards/src/&lt;set&gt;.rs</code> (mapping each non-basic card's front and back face names to its front face while skipping basics and Prepared inset spells), so card authors can run it immediately after editing cards without recompiling Rust:</p>
 
-<lf-diff path="managym/src/flow/event.rs" lines="68-84">
-  <lf-note line="70">One row represents any route: declaration, effect-made block, entering blocking, or blockerless block (<code>blocker: None</code>).</lf-note>
+<lf-diff path="scripts/external_census.py" lines="100-136">
+  <lf-note line="104">Reuses <code>registered_sets</code> from <code>scripts/card_tests.py</code> so census scope stays aligned with the compiled card catalog.</lf-note>
+  <lf-note line="121">Tracks back faces and night faces so XMage tests named after a transformed face (e.g. <code>WerewolfRansackerTest</code>) map to the card's front face without matching Prepared inset spells.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/flow/event.rs" lines="249-254"></lf-diff>
+<p><strong>Pinned whole-file enumeration plus bidirectional staleness check.</strong> <code>census</code> fetches sparse checkouts at exact commit pins (<code data-no-check>2fa03deedc0950efa2a41563ea01c86823962524</code> for XMage, <code data-no-check>068513f95dba4820cd02d9c7c96581559f364fda</code> for Forge), rejects modified or off-pin caches, and <code>check</code> fails nonzero on any missing whole-file <code>@Test</code>, any XMage/Forge row whose file or method no longer exists at the pin, or any <code>needs</code> slug that now matches a catalog card:</p>
 
-<p><strong>CR 509.1g lives in <code>CombatState</code>.</strong> <a href="managym/src/flow/combat.rs">combat.rs</a> adds <code>orphaned_blockers</code>, <code>mark_blocked</code>, <code>assign_blocker</code>, and <code>is_blocking</code>. When <code>remove_from_combat</code> deletes an attacker's row (e.g. phasing out), surviving blockers that are not recorded elsewhere move into <code>orphaned_blockers</code>; when a blocker itself is removed from combat, it is cleared from both stores:</p>
-
-<lf-diff path="managym/src/flow/combat.rs" lines="65-72"></lf-diff>
-
-<lf-diff path="managym/src/flow/combat.rs" lines="140-188">
-  <lf-note line="158">Single reader for CR 509.1g ("is this creature a blocking creature?"): used by <code>statics.rs</code>, <code>scene/mod.rs</code>, <code>decision_memory.rs</code>, and the 509.3a check.</lf-note>
-  <lf-note line="176">Sole writer of <code>orphaned_blockers</code>. Removing a blocker from combat strips it from both <code>orphaned_blockers</code> and <code>attacker_to_blockers</code>.</lf-note>
+<lf-diff path="scripts/external_census.py" lines="195-296">
+  <lf-note line="205">Whole-file scope = 6 explicit XMage mechanic suites + 15 Forge rules/simulation files + every XMage <code>*Test.java</code> whose stem matches a catalog face.</lf-note>
+  <lf-note line="254">Added in <code>9ceaa00641</code> (concept-review finding <code>b1</code>): catches dead rows and newly authored catalog cards still sitting in <code>needs</code> across both whole-file and curated topic rows.</lf-note>
+  <lf-note line="274">Seven-line report contract documented in <a href="managym/README.md">managym/README.md</a> and <a href=".lf/qa/external-scenarios.md">external-scenarios.md</a>.</lf-note>
 </lf-diff>
 
-<p><strong>Post-declaration effect verbs and one shared live-attacker lookup.</strong> <a href="managym/src/flow/combat_actions.rs">combat_actions.rs</a> gates all three routes on <code>combat_after_block_declaration</code>, validates creature type and defending-player control (CR 506.3a/e) through <code>assign_effect_blocker</code>, and shares <code>Game::attacker_blocked_by</code> (skipping retained rows whose attacker is no longer <code>still_in_combat</code>) between <code>make_creature_block</code> and <code>Observation</code>:</p>
+<p><strong>Shared offline ledger guard now accepts <code>out-of-scope</code>.</strong> <a href="managym/tests/rules/external_scenarios_ledger.rs">external_scenarios_ledger.rs</a> drops the <code>Status::OutOfScope =&gt; panic!</code> arm from #771 so whole-file coverage can explicitly classify multiplayer and upstream-internal methods using the same <code>Status</code> schema as <code>cr_examples.jsonl</code> while CI stays 100% offline:</p>
 
-<lf-diff path="managym/src/flow/combat_actions.rs" lines="516-626">
-  <lf-note line="572">Refuses a second live attacker via the same helper <code>Observation</code> reads; an attacker that died or phased out does not block reassignment, while <code>is_blocking</code> still records <code>AlreadyBlocking</code>.</lf-note>
-  <lf-note line="584">Captures triggers on the current event board into <code>pending_triggers</code>; stack placement and targeting wait for pre-priority stabilization.</lf-note>
+<lf-diff path="managym/tests/rules/external_scenarios_ledger.rs" lines="68-82">
+  <lf-note line="73">All validation (row sorting, source uniqueness, <code>rules::</code>/<code>cards::</code> witness resolution, and <code>#[ignore = "MTG-&lt;n&gt;: …"]</code> enforcement) continues to run through <code>ledger_guard::Status::validate</code>.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/flow/combat_actions.rs" lines="708-719">
-  <lf-note line="709">Pass 4 (<code>04f0822768</code>) unified the verb precondition and <code>PermanentData.blocking</code> on this one lookup.</lf-note>
+<p><strong>Ported witnesses: card tests and general CR rules tests.</strong> Single-card witnesses live in their set file under <code>managym/cards/tests/cards/&lt;set&gt;.rs</code> (36 files touched), while multi-card and general Forge rules scenarios live in <code>managym/tests/rules/cr_&lt;section&gt;_*.rs</code> (5 files touched). All ported tests run with native trivial-decision skipping (<code>skip_trivial</code>) enabled. Two representative additions — the ignored <code>MTG-768</code> Valakut witness in <a href="managym/cards/tests/cards/zen.rs">zen.rs</a> and Forge's <code>ComprehensiveRulesSection104</code> SBA witnesses in <a href="managym/tests/rules/cr_704_sba.rs">cr_704_sba.rs</a>:</p>
+
+<lf-diff path="managym/cards/tests/cards/zen.rs" lines="219-248">
+  <lf-note line="222">Faithful failing witness: Valakut's intervening "if" should count five <em>other</em> Mountains after the entering Mountain bounces, dealing 3 damage (life 20 vs expected 17).</lf-note>
 </lf-diff>
 
-<lf-file path="managym/src/flow/combat_actions.rs" lines="701-707"></lf-file>
-
-<p><strong>Declaration and simultaneous battlefield entry emit the same payload.</strong> <a href="managym/src/flow/tick.rs">tick.rs</a> emits declared pairs in combat order with <code>became_blocked: index == 0</code> and <code>BlockerStatus::NewlyBlocking</code>. <a href="managym/src/flow/proposed_event.rs">proposed_event.rs</a> attaches an exact <code>ObjectId</code> (one zone appearance, CR 400.7) in <code>ZoneEntry.blocked_attacker</code>, pairs each committed battlefield arrival with its requested attacker, and validates the whole batch after <code>refresh_control()</code> so simultaneous departures behave identically regardless of proposal order:</p>
-
-<lf-diff path="managym/src/flow/tick.rs" lines="558-592">
-  <lf-note line="570">Flattening removes one inner <code>Vec</code> allocation per blocked attacker on every completed declaration.</lf-note>
+<lf-diff path="managym/tests/rules/cr_704_sba.rs" lines="104-152">
+  <lf-note line="107">Matches Forge's <code>ComprehensiveRulesSection104</code> without adding unauthored cards by installing the damage-then-lifegain instructions on a local spell.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/flow/proposed_event.rs" lines="108-114"></lf-diff>
+<h3>Ledger schema &amp; filed divergences</h3>
 
-<lf-diff path="managym/src/flow/proposed_event.rs" lines="1722-1731"></lf-diff>
+<table>
+  <thead>
+    <tr><th>Status</th><th>Required JSON field</th><th>Meaning &amp; guard check</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>tested</code></td>
+      <td><code>"test": "cards::&lt;set&gt;::&lt;fn&gt;"</code> or <code>"rules::&lt;mod&gt;::&lt;fn&gt;"</code></td>
+      <td>Unconditional <code>#[test]</code> checked by <code>external_scenarios_ledger</code>. May carry <code>#[ignore = "MTG-&lt;n&gt;: &lt;reason&gt;"]</code> for a filed divergence; un-ignoring requires no ledger edit.</td>
+    </tr>
+    <tr>
+      <td><code>needs</code></td>
+      <td><code>"needs": ["&lt;kebab-slug&gt;", …]</code></td>
+      <td>Missing mechanic or substantive unauthored card someone could author (e.g. <code>cast-during-library-search</code>, <code>mutate</code>, <code>madness</code>, <code>morph</code>, <code>split-cards</code>). Flagged stale if a slug later joins the catalog.</td>
+    </tr>
+    <tr>
+      <td><code>out-of-scope</code></td>
+      <td><code>"reason": "multiplayer"</code> or <code>"upstream engine internals"</code></td>
+      <td>Not a two-player Magic rules scenario (4-player <code>CardTestMultiPlayerBase</code> tests, XMage rollback/UI/text checks, Forge cache/serialization unit tests).</td>
+    </tr>
+  </tbody>
+</table>
 
-<lf-diff path="managym/src/flow/proposed_event.rs" lines="1844-1850">
-  <lf-note line="1847">Runs after <code>refresh_control()</code> and before batch trigger matching, so control-changing Auras and simultaneous attacker departures are already settled.</lf-note>
-</lf-diff>
+<p><strong>Five divergences discovered and filed in the <code>coverage</code> Wave</strong> (each verified under <code>--run-ignored only</code> to fail at its stated assertion):</p>
 
-<p><strong>Trigger matching, Observation, and state hashing.</strong> <a href="managym/src/flow/triggers.rs">triggers.rs</a> dispatches all four CR 509.3 forms from <code>BlockAssignment</code> without a per-trigger dedup set. <a href="managym/src/agent/observation.rs">observation.rs</a> projects <code>PermanentData.blocking</code> through <code>attacker_blocked_by</code>, and <a href="managym/src/state/hash.rs">hash.rs</a> folds non-empty <code>orphaned_blockers</code> into <code>CanonicalCombat</code> while preserving v42 bytes whenever it is empty:</p>
+<table>
+  <thead>
+    <tr><th>Task</th><th>Witness (test root)</th><th>Card / rule</th><th>Reproduced failure</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>MTG-763</strong> (<code>task_4b085384</code>)</td>
+      <td><a href="managym/cards/tests/cards/sos.rs#L695-L730">sos.rs</a> <code>sos::prepared_designation_remakes_the_current_inset_when_phasing_in</code> (<code>--test sos</code>)</td>
+      <td><em>Goblin Glasswright</em> / Prepare + phasing (CR 723)</td>
+      <td>Phasing leaves the original prepared copy in exile: <code>(1, ["Craft with Pride"])</code> vs <code>(0, ["Twofold Intent"])</code></td>
+    </tr>
+    <tr>
+      <td><strong>MTG-764</strong> (<code>task_f6e2ebc9</code>)</td>
+      <td><a href="managym/cards/tests/cards/sos.rs#L733-L780">sos.rs</a> <code>sos::copying_a_prepare_spell_preserves_its_rules_identity</code> (<code>--test sos</code>)</td>
+      <td><em>Goblin Glasswright</em> / Prepare spell copies (CR 707.10)</td>
+      <td>Spell copy loses prepare-spell identity: <code>[true, false]</code> vs <code>[true, true]</code></td>
+    </tr>
+    <tr>
+      <td><strong>MTG-766</strong> (<code>task_987a669a</code>)</td>
+      <td><a href="managym/cards/tests/cards/hob.rs#L8683-L8686">hob.rs</a> <code>hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer</code> (<code>--test hob</code>)</td>
+      <td><em>Wizard's Staff</em> / simultaneous destruction trigger doubling (CR 603.10a)</td>
+      <td>Produces one 4-damage trigger instead of two: <code>[4]</code> vs <code>[4, 4]</code></td>
+    </tr>
+    <tr>
+      <td><strong>MTG-767</strong> (<code>task_0446cd59</code>)</td>
+      <td><a href="managym/cards/tests/cards/tla.rs#L6662-L6679">tla.rs</a> <code>tla::the_mechanist_replaces_the_creature_type_of_a_thopter</code> (<code>--test tla</code>)</td>
+      <td><em>The Mechanist, Aerial Artisan</em> / type-changing animation (CR 205.1b)</td>
+      <td>Animated Thopter token retains the <code>Thopter</code> subtype alongside <code>Construct</code></td>
+    </tr>
+    <tr>
+      <td><strong>MTG-768</strong> (<code>task_c4e93d53</code>)</td>
+      <td><a href="managym/cards/tests/cards/zen.rs#L222-L247">zen.rs</a> <code>zen::valakut_resolves_after_the_entering_mountain_leaves</code> (<code>--test s_z</code>)</td>
+      <td><em>Valakut, the Molten Pinnacle</em> / intervening "if" (CR 603.4)</td>
+      <td>Counts six Mountains instead of five others after bounce: life <code>20</code> vs <code>17</code></td>
+    </tr>
+  </tbody>
+</table>
 
-<lf-diff path="managym/src/flow/triggers.rs" lines="1775-1818">
-  <lf-note line="1783">CR 509.3a/b ignore <code>EnteredBlocking</code>; CR 509.3a additionally requires <code>NewlyBlocking</code>.</lf-note>
-  <lf-note line="1807">CR 509.3c checks <code>became_blocked</code> (works with <code>blocker: None</code>); CR 509.3d checks <code>Some((blocker, _))</code> regardless of <code>became_blocked</code>.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/agent/observation.rs" lines="1894-1901"></lf-diff>
-
-<lf-diff path="managym/src/state/hash.rs" lines="180-184"></lf-diff>
-
-<h2>3. Key data structures and APIs</h2>
+<h2>3. Trade-offs, engine performance, and security</h2>
 
 <ul>
-  <li><strong><code>BlockAssignment</code> &amp; <code>BlockerStatus</code> (<a href="managym/src/flow/event.rs">event.rs</a>):</strong>
-    <code>pub struct BlockAssignment { pub attacker: PermanentId, pub became_blocked: bool, pub blocker: Option&lt;(PermanentId, BlockerStatus)&gt; }</code>
-    with <code>BlockerStatus::{NewlyBlocking, AlreadyBlocking, EnteredBlocking}</code>. Carried by <code>GameEvent::BlocksAssigned(Vec&lt;BlockAssignment&gt;)</code> (trigger-only; <code>BlockersDeclared</code> remains declaration-only for presentation/public facts).</li>
-  <li><strong><code>CombatState</code> (<a href="managym/src/flow/combat.rs">combat.rs</a>):</strong>
-    Adds <code>pub orphaned_blockers: Vec&lt;PermanentId&gt;</code> (<code>#[serde(skip_serializing_if = "Vec::is_empty")]</code>), <code>pub fn is_blocking(&amp;self, blocker: PermanentId) -&gt; bool</code>, and crate-internal <code>mark_blocked</code> / <code>assign_blocker</code>. <code>PermanentId</code> is the battlefield slot index; <code>ObjectId</code> is one appearance in one zone (invalidated by any zone move, CR 400.7).</li>
-  <li><strong><code>Game</code> effect producers &amp; lookup (<a href="managym/src/flow/combat_actions.rs">combat_actions.rs</a>, <a href="managym/src/flow/zones.rs">zones.rs</a>):</strong>
-    <ul>
-      <li><code>pub fn make_creature_block(&amp;mut self, blocker: PermanentId, attacker: PermanentId) -&gt; bool</code></li>
-      <li><code>pub fn make_attacker_blocked(&amp;mut self, attacker: PermanentId) -&gt; bool</code></li>
-      <li><code>pub fn create_token_blocking(&amp;mut self, key: &amp;str, controller: PlayerId, attacker: PermanentId) -&gt; Option&lt;PermanentId&gt;</code></li>
-      <li><code>pub(crate) fn attacker_blocked_by(&amp;self, blocker: PermanentId) -&gt; Option&lt;PermanentId&gt;</code></li>
-    </ul>
-  </li>
-  <li><strong><code>ZoneEntry.blocked_attacker</code> (<a href="managym/src/flow/proposed_event.rs">proposed_event.rs</a>):</strong>
-    <code>pub blocked_attacker: Option&lt;ObjectId&gt;</code> (serialized with exact appearance identity, skipped when <code>None</code>). Also projected into <code>effect_execution.rs</code> (<code>"enters blocking"</code>) and Scene replacement context (<code>EventWord::EntersBlocking</code> + <code>EdgeKind::Blocks</code>).</li>
-  <li><strong><code>CanonicalCombat</code> (<a href="managym/src/state/hash.rs">hash.rs</a>):</strong>
-    Adds <code>#[serde(skip_serializing_if = "Vec::is_empty")] orphaned_blockers: Vec&lt;PermanentId&gt;</code> under existing <code>MATCH_STATE_HASH_VERSION = 42</code> (the canonical state-hash schema version).</li>
-  <li><strong>Public Python / protocol / Academy surfaces:</strong> Unchanged (<code>managym/__init__.pyi</code>, <code>tests/public_api.json</code>, <code>protocol/*.schema.json</code>, and <code>academy/ui</code> untouched).</li>
+  <li><strong>Engine performance impact (<code>Engine Budget</code>):</strong> Zero files changed under <code>managym/src/</code>, <code>managym/state/</code>, or <code>managym/cards/src/</code> (all 48 non-scratch files are tests, the JSONL fixture, one Python census script, its pytest test, and documentation). CI <code>Detect Changes</code> skipped <code>Engine Budget</code> on PR #778 (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47509720902/job/145642055178">run 47509720902, job 145642055178</a>), confirming zero impact on <code>bench_steps</code> throughput, <code>bench_search</code> latency, allocations, or state digests. Other PR #778 CI jobs (<code>Rust Tests</code>, <code>Python Unit Tests</code>, <code>Integration</code>, <code>Release packages</code>) are still running at this step; merge remains gated on green CI.</li>
+  <li><strong>Keep #771's JSONL schema unchanged (settled):</strong> No <code>card</code> column or <code>fail</code> status was added. Card rows are queried by <code>source_file</code>, and failures stay on <code>#[ignore = "MTG-&lt;n&gt;: …"]</code> so fixing a bug un-ignores the test without editing the ledger.</li>
+  <li><strong>Accept <code>out-of-scope</code> in the external ledger (settled):</strong> Reversed #771's panic arm so whole-file coverage has an explicit home for multiplayer (16 rows) and upstream-internal (37 rows) tests rather than stuffing them into <code>needs</code> or leaving exclusions in ephemeral scratch notes.</li>
+  <li><strong>Census script is stdlib-only and outside CI (settled):</strong> Keeps CI 100% offline with zero GitHub/network flakiness, while giving card authors a fast local check (<code>uv run --no-project python scripts/external_census.py</code>) that fails on missing or stale rows. Trade-off: moving an upstream pin requires updating both <a href="scripts/external_census.py">external_census.py</a> and <a href="managym/README.md">managym/README.md</a>.</li>
+  <li><strong>Zero engine fixes in this PR (settled):</strong> All five divergences either touch core engine subsystems (phasing/exile copies, spell-copy prepare identity, simultaneous-departure trigger doubling, Valakut intervening-if counting) or shift the Academy content digest (<em>The Mechanist</em> card program in <code>MTG-767</code>), so each sits in its own <code>coverage</code> Task rather than mixing rules/digest changes into a 48-file test PR.</li>
+  <li><strong>Comprehensive Rules win over upstream tests (see Question 2):</strong> Two upstream expectations conflict with the 2026-11-06 Comprehensive Rules / Oracle rulings — <em>Altered Ego</em> (<code>copyXCreature</code>: CR 107.3m gives 6 counters vs. XMage's 3) and <em>Muldrotha, the Gravetide</em> (Wizards rulings choose artifact-or-creature at casting vs. XMage's deferred choice). Both witnesses assert the rules outcome and note the difference in their ledger <code>summary</code>.</li>
+  <li><strong>Dummy substitutions inside dedicated card tests (see Question 2):</strong> Unauthored vanilla/generic-removal dummies (e.g. <em>Grizzly Bears</em> &rarr; <em>Runeclaw Bear</em>, <em>Terminate</em> &rarr; <em>Murder</em>) were substituted when their card text was irrelevant to the tested card; substantive unauthored mechanics (<code>morph</code>, <code>mutate</code>, <code>madness</code>, <code>split-cards</code>, <code>storm</code>, <code>goad</code>, <code>panglacial-wurm</code>, etc.) were recorded as <code>needs</code> rather than weakened.</li>
+  <li><strong>Security:</strong> No authentication, secrets, runtime outbound data, or untrusted user input. <a href="scripts/external_census.py">external_census.py</a> is a developer-only CLI that fetches pinned public commit SHAs from GitHub via <code>git fetch --depth=1</code> and checks exact <code>HEAD</code> and clean working-tree status before reading text files. <code>lf security-review</code> is not needed.</li>
 </ul>
 
-<h2>4. Trade-offs and invariants going forward</h2>
+<h2>4. Outside findings</h2>
 
-<ul>
-  <li><strong>Engine performance impact (<code>Engine Budget</code>):</strong> Measured by paired CI <a href="https://github.com/loopflowstudio/manabot/actions/runs/47499510211">run 47499510211</a> (job 145610182162) on candidate <code>076ce28c45</code> against reference <code>142f2748d</code> (GitHub-hosted <code>ubuntu-24.04</code>, Intel Xeon Platinum 8573C 4 vCPU, release, ABBA order, 10% tolerance) &mdash; <strong>PASS</strong>, all 4 digests identical (zero trajectory shifts):
-    <table>
-      <thead><tr><th>Metric</th><th>Reference (<code>142f2748d</code>)</th><th>Candidate (<code>076ce28c45</code>)</th><th>Delta</th><th>Result</th></tr></thead>
-      <tbody>
-        <tr><td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td><td>27,006.5 steps/s</td><td>26,184.2 steps/s</td><td>&minus;3.04%</td><td>ok (digest <code data-no-check>3012881727928954212</code> identical)</td></tr>
-        <tr><td><code>bench_search</code> total (seeds 1&ndash;3)</td><td>80.996 s</td><td>83.186 s</td><td>+2.70%</td><td>ok (all 3 seed digests identical)</td></tr>
-        <tr><td><code>bench_search</code> worst reply (seed 1)</td><td>1.914 s</td><td>1.960 s</td><td>+2.41%</td><td>ok (digest <code data-no-check>16887867001761502607</code> identical)</td></tr>
-      </tbody>
-    </table>
-    <p><em>Per-seed &amp; hot-path diagnosis (from artifact <code>engine-budget</code>):</em> Every seed shifted uniformly with identical trajectories &mdash; seed 1: 35.303 &rarr; 36.231 s (+2.63%, worst 1.914 &rarr; 1.960 s), seed 2: 21.128 &rarr; 21.729 s (+2.84%, worst 1.148 &rarr; 1.167 s), seed 3: 24.564 &rarr; 25.226 s (+2.69%, worst 1.338 &rarr; 1.370 s); paired rounds were consistent (reference <code>bench_search</code> 80.757 s / 81.359 s vs candidate 83.175 s / 83.262 s). Two factors explain this ~2.7&ndash;3.0% gap without any MTG-652 regression:</p>
-    <ul>
-      <li><strong>Cumulative <code>main</code> drift since baseline <code>142f2748d</code>:</strong> Four engine commits landed on <code>main</code> between <code>142f2748d</code> and this branch's base <code>60c5947856</code> (including HOB 3 event-history/payment provenance in <code>467329fd19</code> and PR #772 in <code>60c5947856</code>, which already measured &minus;1.26% steps / +1.11% search vs <code>142f2748d</code>).</li>
-      <li><strong>Hot-path and allocation check on MTG-652's diff:</strong> <code>CombatState</code> is boxed behind <code>Option&lt;Box&lt;CombatState&gt;&gt;</code>, so <code>orphaned_blockers: Vec&lt;PermanentId&gt;</code> adds 0 bytes to <code>GameState</code> (all inline <code>size_of</code> ceilings in <code>game.rs</code> hold) and 0 heap allocations in ordinary games. <code>GameEvent::BlocksAssigned</code> moved from nested <code>Vec&lt;(PermanentId, Vec&lt;PermanentId&gt;)&gt;</code> to one flat <code>Vec&lt;BlockAssignment&gt;</code> (fewer allocations per declaration). <code>Scene</code> projection in <code>scene/mod.rs</code> dropped its temporary <code>HashSet&lt;PermanentId&gt;</code> of blockers. <code>Observation</code> now delegates to <code>attacker_blocked_by</code> (an empty <code>BTreeMap::iter()</code> check when no blockers exist, plus <code>still_in_combat</code> only when a creature actually blocks). <code>ZoneEntry.blocked_attacker</code> is transient inside <code>ProposedEvent</code> batches.</li>
-    </ul>
-  </li>
-  <li><strong>Security and privacy surface:</strong> No auth, credentials, secrets, telemetry, untrusted wire input, or deployment paths changed; viewer privacy and closed-decklist projections are untouched. <code>lf security-review</code> is not needed.</li>
-  <li><strong>Settled defaults taken headless (reversible before merge &mdash; see Section 6):</strong>
-    <ul>
-      <li><em>Single live attacker per blocker (Q1 &rarr; 1a):</em> <code>make_creature_block</code> returns <code>false</code> if the creature already blocks a different live attacker. Practical effect: keeps CR 510.1d damage assignment and <code>PermanentData.blocking: Option&lt;i32&gt;</code> sound without inventing a multi-block damage-split decision before any card requires it.</li>
-      <li><em>Keep <code>MATCH_STATE_HASH_VERSION = 42</code> with skip-if-empty <code>orphaned_blockers</code> (Q2 &rarr; 2a):</em> Practical effect: zero churn across all 14 frozen conformance traces and all 4 Engine Budget digests, while orphaned-blocker states hash distinctly. Cost: cannot be quietly reversed once replays record against version 42 under the new bytes.</li>
-      <li><em>Post-declaration effect routes only (Q3 &rarr; 3a):</em> All three routes are no-ops until <code>DeclareBlockers</code> finishes its turn-based action (CR 509.1h). Practical effect: omits pre-declaration tracking fields and keeps every training/Academy blocker offer unchanged; no catalog card adds a block earlier.</li>
-      <li><em>Engine verbs without speculative <code>Effect</code> variants or authored cards:</em> Matches <code>create_token_attacking</code> (CR 508.4); the first card authoring these routes will wire its <code>Effect</code> directly to these verbs.</li>
-    </ul>
-  </li>
-  <li><strong>Invariants that must hold going forward:</strong>
-    <ul>
-      <li>Every CR 509.1g "is this creature blocking?" check reads <code>CombatState::is_blocking</code> (never scanning <code>attacker_to_blockers</code> alone); only <code>CombatState::remove_from_combat</code> writes <code>orphaned_blockers</code>.</li>
-      <li>Every "which live attacker does this creature block?" check calls <code>Game::attacker_blocked_by</code>, keeping the verb precondition and <code>PermanentData.blocking</code> in lockstep.</li>
-      <li><code>ZoneEntry.blocked_attacker</code> carries an exact <code>ObjectId</code> (CR 400.7) and is validated after <code>refresh_control()</code> on the completed simultaneous batch.</li>
-      <li>Effect verbs capture triggers into <code>pending_triggers</code> on the current event board (preserving characteristics and controllers at mutation time), while stack placement and target selection wait for pre-priority stabilization.</li>
-    </ul>
-  </li>
-</ul>
-
-<h2>5. Findings</h2>
-
-<p>All deferred findings from <a href=".lf/scratch/plan.md">plan.md</a> and <a href=".lf/scratch/concept-review.page.html">concept review 4</a>. None clear the bar to file a speculative Task ahead of a card needing them; each is recommended <strong>Drop</strong> here, with a one-click filing action on multi-block in case you want it queued in the <code>engine</code> Wave now.</p>
-
-<lf-component name="decision" id="f1" title="1. Multi-block: a creature blocking multiple live attackers simultaneously (CR 702.19b / effect)" recommendation="Drop">
-  <p><code>make_creature_block</code> currently refuses a second live attacker because declaration, CR 510.1d damage assignment, and <code>PermanentData.blocking: Option&lt;i32&gt;</code> all assume at most one live attacker per blocker. Supporting multi-block cleanly requires all three together (a defending-player damage-split decision, a wider Observation field, and declaration support). No catalog card needs it yet; drop here and file when the first multi-block card is scheduled, or queue it now:</p>
-  <p><button data-lf='{"kind":"task.create","title":"Support multi-blockers across declaration, effect blocks, CR 510.1d damage split, and Observation"}'>File engine multi-block Task</button></p>
+<lf-component name="decision" id="f1" title="Census reports stale ledger rows (absent upstream methods and authored catalog cards in needs)" recommendation="Fix here">
+  <p><strong>Done in <code>9ceaa00641</code>.</strong> Concept review flagged that the census only checked missing rows. <a href="scripts/external_census.py">external_census.py</a> now also lists any XMage/Forge row absent at the pin and any <code>needs</code> slug that now matches a catalog card under the same nonzero exit, with fixture tests in <a href="tests/infra/test_external_census.py">test_external_census.py</a>. Both counts are 0 at HEAD.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Pre-declaration effect-added blocks" recommendation="Drop">
-  <p>Before <code>DeclareBlockers</code> completes its turn-based action, <code>make_creature_block</code>, <code>make_attacker_blocked</code>, and <code>ZoneEntry.blocked_attacker</code> do nothing. CR 509.1h defines blocked/unblocked status at blocker declaration, no catalog card blocks earlier, and tracking pre-declaration blocks would widen <code>CombatState</code> and alter declaration offers. Drop unless a future card requires it (see Q3).</p>
+<lf-component name="decision" id="f2" title="Report, QA guide, and PR body match the seven-line census output" recommendation="Fix here">
+  <p><strong>Done here (<code>b3c244ba77</code> and PR #778 body update).</strong> <a href="managym/README.md">managym/README.md</a> already showed all seven lines; headless ship-review fixed the stale "six lines" wording in <a href=".lf/qa/external-scenarios.md">external-scenarios.md</a> (adding the stale-row break check) and updated <a href="https://github.com/loopflowstudio/manabot/pull/778">PR #778</a>'s body to report the checked 3.9% dedicated-file hit rate, the 4 out-of-scope-only dedicated subjects, the 7.3% kickoff estimate and why the rate is low, 0 divergences fixed here, all 5 filed <code>MTG-</code> Tasks, and the 2 CR-over-XMage rulings.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Effect-made blocks emit no public fact / BlockersDeclared, and Academy has no blockerless narration" recommendation="Drop">
-  <p><code>BlockersDeclared</code> and public blocker facts record the declaration only; effect-added and blockerless blocks still appear to both seats via <code>PermanentData.blocked</code> / <code>blocking</code>, Scene flags and <code>Edge::Blocks</code>, and decision memory. Nothing disappears from a viewer's board. Academy <code>Kind::Blocked</code> narration of blockerless effects was explicitly excluded from this Task.</p>
+<lf-component name="decision" id="f3" title="Five engine/card divergences stay ignored until their coverage Tasks land" recommendation="Drop">
+  <p><strong>Already tracked; no new Task needed.</strong> <code>MTG-763</code>, <code>MTG-764</code>, <code>MTG-766</code>, <code>MTG-767</code>, and <code>MTG-768</code> are filed in the <code>coverage</code> Wave with exact repro witnesses already committed on this branch.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. First-strike orphan, mid-declaration interchangeable closure, inline process_game_events, and Forge-only precedent" recommendation="Drop">
-  <p>Four minor review notes grouped together: (a) <code>first_strikers</code> reads <code>attacker_to_blockers</code> directly and skips an orphaned first-strike blocker (an orphan deals no damage anyway; only whether an empty first-strike step occurs differs); (b) <code>interchangeable.rs</code> keeps a pre-existing mid-declaration <code>is_blocked</code> closure where a row can precede the mark; (c) <code>make_creature_block</code> and <code>make_attacker_blocked</code> call <code>process_game_events()</code> inline &mdash; whether a multi-step card effect wants a later boundary can only be judged with that card; (d) precedent checked Forge only (XMage/Phase unread), and managym's stricter 509.3a / single-attacker checks follow the CR text. All drop cleanly.</p>
+<lf-component name="decision" id="f4" title="Three neighbouring needs slugs across the CR and external ledgers" recommendation="Drop">
+  <p><code>optional-draw-replacement</code> vs. <code>draw-replacement</code>, <code>player-must-attack</code> vs. <code>goad</code>, and <code>poison-counters</code> vs. <code>toxic</code>/<code>infect</code> each name distinct rules. Merging them would lose precision; revisit only when one of the mechanics is authored.</p>
 </lf-component>
 
-<h2>6. Questions</h2>
+<lf-component name="decision" id="f5" title="Curated topic card-subject selection and upstream pin bumps remain manual" recommendation="Drop">
+  <p>The census proves "every" for the 92 whole-file targets and verifies every curated XMage/Forge row against the pins, while keeping topic-file selection (to exclude ~900 filler-mention files) and pin bumps explicit. Automating topic heuristics would reintroduce false positives.</p>
+</lf-component>
 
-<p>These three choices were taken headless to advance PR #773 to delivery; each remains yours to confirm or reverse before merge (reply e.g. <code>1a 2a 3a</code>).</p>
+<h2>5. Open questions for review</h2>
 
-<div data-choice="q1" data-label="1. A blocking creature made to block a second live attacker">
-  <p><strong>1.</strong> <code>make_creature_block</code> returns <code>false</code> when the creature already blocks a different attacker still in combat (matching CR 510.1d single-attacker damage and <code>PermanentData.blocking: Option&lt;i32&gt;</code>). Keep it?</p>
-  <button data-value="1a">1a &mdash; Keep: leave multi-block as one later outcome with CR 510.1d damage split, wider Observation field, and declaration (headless default)</button>
-  <button data-value="1b">1b &mdash; Allow a second live attacker now and build the CR 510.1d damage split and Observation change in this Task</button>
+<div data-choice="q1" data-label="1. How MTG-758 lands (PR size)">
+  <p><strong>1. How should PR #778 land?</strong> The non-scratch diff is 48 files, +6,189 / &minus;132 lines — past the ~5k-line guideline — though every line is test code, ledger rows, one script, or docs with zero production engine/card changes.</p>
+  <button data-value="a">1a. Land as one PR (recommended; headless default — nothing can break a caller, and splitting XMage vs. Forge would publish a census script that exits nonzero until the last split merges)</button>
+  <button data-value="b">1b. Split by upstream source (XMage first, then Forge — keeps each PR under 5k lines at the cost of temporarily relaxing or holding <code>scripts/external_census.py</code>)</button>
 </div>
 
-<div data-choice="q2" data-label="2. Match-state hash version 42 with skip-if-empty orphaned_blockers">
-  <p><strong>2.</strong> States where an attacker with blockers is removed from combat (e.g. phased out) now include <code>orphaned_blockers</code> in <code>CanonicalCombat</code> under <code>MATCH_STATE_HASH_VERSION = 42</code>. Ordinary games are byte-identical (all 14 frozen traces and all 4 Engine Budget digests match), but this cannot be quietly undone once replays record against v42. Keep 42?</p>
-  <button data-value="2a">2a &mdash; Keep <code>MATCH_STATE_HASH_VERSION = 42</code> (headless default)</button>
-  <button data-value="2b">2b &mdash; Bump <code>MATCH_STATE_HASH_VERSION</code> to 43 in this PR</button>
-</div>
-
-<div data-choice="q3" data-label="3. Effect routes before blocker declaration completes">
-  <p><strong>3.</strong> The three effect routes do nothing until <code>DeclareBlockers</code> completes its turn-based action (CR 509.1h; no catalog card adds a block earlier). Keep it?</p>
-  <button data-value="3a">3a &mdash; Keep post-declaration scope (headless default)</button>
-  <button data-value="3b">3b &mdash; Add pre-declaration block tracking and declaration-offer exclusion now</button>
+<div data-choice="q2" data-label="2. CR-over-XMage rulings and dummy substitutions">
+  <p><strong>2. Keep the two CR-over-XMage rulings and generic dummy substitutions?</strong> <em>Altered Ego</em> (<code>copyXCreature</code>: 6 counters per CR 107.3m vs. XMage's 3) and <em>Muldrotha</em> (cast-time choice per Wizards rulings vs. XMage's deferred choice) follow the 2026-11-06 Comprehensive Rules; dedicated card tests also substitute generic vanilla/removal stand-ins (e.g. <em>Runeclaw Bear</em> for <em>Grizzly Bears</em>) when their text is irrelevant.</p>
+  <button data-value="a">2a. Keep as built (recommended; headless default — matches the rules authority pinned in <code>managym/README.md</code> and avoids blocking 17 dedicated card files on vanilla dummies)</button>
+  <button data-value="b">2b. Revisit either contested ruling or reclassify substituted tests as <code>needs</code> (would move ~17+ dedicated files out of active test coverage)</button>
 </div>

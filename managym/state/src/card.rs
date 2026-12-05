@@ -532,7 +532,9 @@ pub enum Restriction {
     /// "Attacks each combat if able" (CR 508.1d): a requirement on the
     /// attack declaration, obeyed whenever the creature can attack.
     AttacksEachCombat,
-    /// Use for "[scope] can't block" without an attacker predicate (CR 509.1b).
+    /// "[scope] can't block" without an attacker predicate (CR 509.1b). Author
+    /// "This creature can't block" as `StaticAbility::restriction(StaticScope::This,
+    /// Restriction::CantBlock)`.
     CantBlock,
     /// "Blocks each combat if able" (CR 509.1c).
     BlocksEachCombat,
@@ -2047,6 +2049,16 @@ impl StaticAbility {
         }
     }
 
+    /// "[scope] [kind]", unconditionally: `restriction(StaticScope::This,
+    /// Restriction::CantBlock)` is "This creature can't block."
+    pub fn restriction(scope: StaticScope, kind: Restriction) -> Self {
+        Self::Restriction(StaticRestriction {
+            kind,
+            scope,
+            unless: None,
+        })
+    }
+
     /// "You may cast [predicate] spells as though they had flash."
     pub fn cast_as_though_flash(predicate: CardPredicate) -> Self {
         Self::CastSpellsAsThoughFlash {
@@ -2156,7 +2168,9 @@ impl StaticAbility {
 /// Which blocks a creature's blocking restriction forbids (CR 509.1b).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum BlockRestriction {
-    /// "This creature can't block [predicate] creatures" with a nonempty attacker predicate (CR 509.1b).
+    /// "This creature can't block [predicate] creatures" with a nonempty attacker
+    /// predicate (CR 509.1b). An unconditional "can't block" is
+    /// `StaticAbility::restriction(StaticScope::This, Restriction::CantBlock)`.
     CantBlock(CardPredicate),
     /// "This creature can't be blocked by [predicate] creatures."
     CantBeBlockedBy(CardPredicate),

@@ -155,8 +155,19 @@ impl Game {
             .chain(self.restriction_sources(board, id, Restriction::CantBlock))
     }
 
+    /// Distinct sources that keep `id` from blocking, in first-seen order: a
+    /// creature with its own "can't block" and a "can't block this turn" effect
+    /// reports itself once.
     pub(crate) fn unconditional_block_prohibitions(&self, id: PermanentId) -> Vec<PermanentId> {
-        self.with_layer_board(|board| self.block_prohibition_sources(board, id).collect())
+        self.with_layer_board(|board| {
+            let mut sources = Vec::new();
+            for source in self.block_prohibition_sources(board, id) {
+                if !sources.contains(&source) {
+                    sources.push(source);
+                }
+            }
+            sources
+        })
     }
 
     pub(crate) fn cant_be_blocked_unconditionally(

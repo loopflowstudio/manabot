@@ -73,6 +73,20 @@ fn cr_704_5a_player_loses_at_zero_life() {
     s.assert_winner(1);
 }
 
+/// CR 704.5a — Life below zero also loses the game.
+#[test]
+fn cr_704_5a_player_loses_below_zero_life() {
+    let mut s = Scenario::new(deck(&[("Mountain", 40)]), deck(&[("Mountain", 40)]), 121);
+
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().state.players[1].life = -1;
+
+    s.pass_priority();
+
+    s.assert_game_over();
+    s.assert_winner(0);
+}
+
 /// CR 704.5b — A player who attempted to draw from an empty library loses.
 #[test]
 fn cr_704_5b_empty_library_draw_loses_game() {
@@ -83,6 +97,56 @@ fn cr_704_5b_empty_library_draw_loses_game() {
         "game should end from empty library draw".to_string(),
     );
 
+    s.assert_game_over();
+    s.assert_winner(1);
+}
+
+/// CR 704.3 — Life that drops below zero partway through a resolution and
+/// recovers before it finishes never reaches a state-based check.
+#[test]
+fn cr_704_3_life_below_zero_mid_resolution_is_not_checked() {
+    use crate::support::play::{cast_card, settle};
+
+    let mut s = response_priority_setup(&["Divination"]);
+    let spell = move_to_hand(&mut s, "Divination");
+    s.game_mut().state[spell].spell_effects = vec![
+        Effect::DealDamageToPlayer {
+            player: PlayerSelector::You,
+            amount: EffectValue::Fixed(3),
+            by: None,
+        },
+        Effect::gain_life(3),
+    ];
+    s.game_mut().state.players[0].life = 2;
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, spell);
+    settle(&mut s);
+
+    assert!(!s.game().is_game_over());
+    s.assert_life(0, 2);
+}
+
+/// CR 121.4 / 704.5b — A player told to draw more cards than their library
+/// holds draws what remains and loses at the next state-based check.
+#[test]
+fn cr_704_5b_drawing_past_the_library_draws_what_remains_then_loses() {
+    use crate::support::{
+        inspect::library,
+        play::{cast_card, settle},
+    };
+
+    let mut s = response_priority_setup(&["Divination"]);
+    let spell = move_to_hand(&mut s, "Divination");
+    let mut remaining = library(&s, 0);
+    let last = remaining.pop().unwrap();
+    for object in remaining {
+        s.game_mut().move_object(object, ZoneType::Exile);
+    }
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, spell);
+    settle(&mut s);
+
+    assert_eq!(zone_of(&s, last), Some(ZoneType::Hand));
     s.assert_game_over();
     s.assert_winner(1);
 }

@@ -212,9 +212,9 @@ impl<'game> Projection<'game> {
         self.bind(
             node,
             &text,
-            &t.chosen,
-            &t.chosen_req_indices,
-            TargetAmounts::divisions(&t.target_divisions),
+            &t.targets.chosen,
+            &t.targets.clauses,
+            TargetAmounts::divisions(&t.targets.divisions),
         )?;
         Ok(text)
     }
@@ -230,9 +230,9 @@ impl<'game> Projection<'game> {
         self.bind(
             node,
             &text,
-            &t.chosen,
-            &t.target_req_indices,
-            TargetAmounts::divisions(&t.target_divisions),
+            &t.targets.chosen,
+            &t.targets.clauses,
+            TargetAmounts::divisions(&t.targets.divisions),
         )?;
         Ok(text)
     }
@@ -258,8 +258,8 @@ impl<'game> Projection<'game> {
         self.bind(
             node,
             &text,
-            &trigger.targets,
-            &trigger.target_req_indices,
+            &trigger.targets.chosen,
+            &trigger.targets.clauses,
             TargetAmounts::divisions(divisions),
         )?;
         Ok(text)
@@ -1152,11 +1152,11 @@ impl<'game> Projection<'game> {
             self.bind(
                 node,
                 &text,
-                &trigger.targets,
-                &trigger.target_req_indices,
+                &trigger.targets.chosen,
+                &trigger.targets.clauses,
                 TargetAmounts::default(),
             )?;
-            return self.choose_target(actions, &text, trigger.requirement_index);
+            return self.choose_target(actions, &text, trigger.targets.clause);
         }
         self.ask_term = Some(AskTerm::Triggers);
         self.offers(actions, |_, action| {
@@ -1922,11 +1922,11 @@ impl<'game> Projection<'game> {
             }
             (Some(PendingChoice::ChooseTargets { targeting: t, .. }), _) => {
                 let text = self.spell_targeting(t)?;
-                self.choose_target(actions, &text, t.requirement_index)
+                self.choose_target(actions, &text, t.targets.clause)
             }
             (Some(PendingChoice::ActivatedTarget(t)), _) => {
                 let text = self.activation_targeting(t)?;
-                self.choose_target(actions, &text, t.requirement)
+                self.choose_target(actions, &text, t.targets.clause)
             }
             (Some(PendingChoice::DivideAmongTargets { player, spell }), _) => {
                 let (_, text) = self.announced_spell(*player, spell)?;
@@ -1951,8 +1951,10 @@ impl<'game> Projection<'game> {
                 _,
             ) => {
                 let (text, requirement) = match parent.as_ref() {
-                    DivisionParent::Spell(t) => (self.spell_targeting(t)?, t.requirement_index),
-                    DivisionParent::Activation(t) => (self.activation_targeting(t)?, t.requirement),
+                    DivisionParent::Spell(t) => (self.spell_targeting(t)?, t.targets.clause),
+                    DivisionParent::Activation(t) => {
+                        (self.activation_targeting(t)?, t.targets.clause)
+                    }
                     DivisionParent::Trigger {
                         requirement,
                         divisions,

@@ -72,7 +72,7 @@ def priority_pair() -> tuple[_Scene, _Scene]:
     return pair[0], pair[1]
 
 
-@pytest.mark.parametrize("seed", [609, 611, 612, 613, 614])
+@pytest.mark.parametrize("seed", [609, 611, 612, 613, 615])
 def test_delayed_predicate_and_body_reach_counter_or_pass(
     seed: int, priority_pair: tuple[_Scene, _Scene]
 ) -> None:
