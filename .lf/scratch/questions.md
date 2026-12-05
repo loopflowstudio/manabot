@@ -6,3 +6,5 @@
 - Keep the positive-marked-damage condition when inlining the destruction rule. The batch already holds the permanent and its characteristics. Using those values directly preserves the old predicate even for constructed state.
 - Use Zetalpa's printed indestructible for the repeat-hit and legend fixtures. The damaged legend is distinguishable from the undamaged copy. The in-crate test retains access to the private progress result.
 - Replace the ignored CR 608 audit with the active CR 704 regression. It preserves the survive-after-keyword-loss assertion and deals damage through real casts.
+
+- In the sync onto main, keep the root scratch files scoped to MTG-227. MTG-767's scratch files remain in its main commit, with its card changes and conformance receipts carried into the merge.
