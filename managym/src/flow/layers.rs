@@ -202,11 +202,27 @@ impl Ord for NodeKey {
     }
 }
 
+/// CR 613.7a: renewing an object's timestamp moves its static effects
+/// together without changing the order in which it acquired the abilities.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct EffectTimestamp {
+    effective: PublicId,
+    acquired: PublicId,
+}
+
+impl EffectTimestamp {
+    fn new(object: PublicId, acquired: PublicId) -> Self {
+        Self {
+            effective: object.max(acquired),
+            acquired,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 struct StaticEntry {
     origin: AbilityOrigin,
     key: NodeKey,
-    timestamp: PublicId,
     ability: StaticAbility,
 }
 // Derived fields written by `finish_object`: tracked per object so
@@ -557,7 +573,7 @@ impl EnteringPermanent {
                 self.id,
                 &self.permanent,
                 &self.record,
-                self.permanent.timestamp,
+                EffectTimestamp::new(self.permanent.timestamp, self.permanent.id),
             )
             .view
         })
@@ -693,10 +709,8 @@ struct Eval<'b, 's, I> {
 /// Definition-derived static node owned inline by a [`SourceSeed`].
 #[derive(Clone)]
 struct SeedNode {
-    origin: AbilityOrigin,
     source: NodeSource,
     key: NodeKey,
-    timestamp: PublicId,
     plan: SourcePlan,
 }
 
@@ -718,7 +732,7 @@ struct DynamicNode {
     origin: AbilityOrigin,
     source: NodeSource,
     key: NodeKey,
-    timestamp: PublicId,
+    timestamp: EffectTimestamp,
     kind: DynamicNodeKind,
 }
 
@@ -752,7 +766,7 @@ struct SourcePlan {
 pub(super) struct SourceSeed {
     source: Object,
     incarnation: PublicId,
-    timestamp: PublicId,
+    timestamp: EffectTimestamp,
     chosen: Option<Arc<crate::state::permanent::EntryChoice>>,
     controller: PlayerId,
     view: Arc<Characteristics>,
@@ -1213,7 +1227,7 @@ impl DynamicNode {
             origin,
             source: NodeSource::permanent(source, target),
             key,
-            timestamp,
+            timestamp: EffectTimestamp::new(timestamp, timestamp),
             kind: DynamicNodeKind::Resolved { layer, operation },
         }
     }
@@ -1318,13 +1332,14 @@ impl EvalNode {
     fn timestamp_key<'a>(
         &'a self,
         seeds: &'a [Option<Arc<SourceSeed>>],
-    ) -> (bool, PublicId, &'a [usize]) {
+    ) -> (bool, EffectTimestamp, &'a [usize]) {
         match self {
             Self::Seed {
                 slot, node_index, ..
             } => {
-                let s = seed_node(seeds, *slot, *node_index);
-                (!s.plan.cda, s.timestamp, s.key.as_slice())
+                let seed = seeds[*slot as usize].as_ref().unwrap();
+                let node = &seed.nodes[*node_index as usize];
+                (!node.plan.cda, seed.timestamp, node.key.as_slice())
             }
             Self::Dynamic(d) => (!self.cda(seeds), d.timestamp, d.key.as_slice()),
         }
@@ -1726,7 +1741,7 @@ pub(super) fn evaluate_board<T>(
             Some(entrant) => (Cow::Borrowed(&entrant.record), None),
             None => game.copiable_object_with_timestamp(p.object),
         };
-        let timestamp = copy_timestamp.unwrap_or(p.timestamp);
+        let timestamp = EffectTimestamp::new(p.timestamp, copy_timestamp.unwrap_or(p.id));
         let reusable = seeds[slot].as_ref().is_some_and(|seed| {
             seed.source.shares_definition_with(&source)
                 && seed.incarnation == p.id
@@ -1780,7 +1795,7 @@ pub(super) fn evaluate_board<T>(
                                 p.keyword_counter_timestamps
                                     .get(&kind)
                                     .copied()
-                                    .unwrap_or(p.timestamp),
+                                    .unwrap_or(p.id),
                                 Layer::Ability,
                                 Operation::Modify(Modification::AddKeywords(Keywords::of(&[
                                     keyword,
@@ -1859,7 +1874,6 @@ pub(super) fn evaluate_board<T>(
                 let entry = StaticEntry {
                     origin: AbilityOrigin::Object(source),
                     key: NodeKey::from_3(usize::MAX, index, source.slot()),
-                    timestamp: emblem_id,
                     ability: ability.clone(),
                 };
                 if let Some(node) = build_dynamic_node(
@@ -1867,6 +1881,7 @@ pub(super) fn evaluate_board<T>(
                     &game.state[source],
                     None,
                     &entry,
+                    EffectTimestamp::new(emblem_id, emblem_id),
                 ) {
                     reads.merge(node.reads().state);
                     active_layers |= node.layers();
@@ -2084,7 +2099,7 @@ fn build_seed(
     id: PermanentId,
     permanent: &Permanent,
     source: &Object,
-    timestamp: PublicId,
+    timestamp: EffectTimestamp,
 ) -> SourceSeed {
     #[cfg(feature = "benchmark")]
     crate::benchmark_layers::record(|m| m.source_plans += 1);
@@ -2096,7 +2111,6 @@ fn build_seed(
             Some(StaticEntry {
                 origin: AbilityOrigin::Own,
                 key: NodeKey::from_2(id.0, i),
-                timestamp,
                 ability: ability.with_entry_choice(permanent.chosen.as_deref())?,
             })
         })
@@ -2147,7 +2161,12 @@ fn build_seed(
     let nodes: Vec<SeedNode> = statics
         .iter()
         .filter_map(|entry| {
-            build_seed_node(node_source, source, permanent.chosen.as_deref(), entry)
+            let plan = build_source_plan(node_source, source, permanent.chosen.as_deref(), entry)?;
+            Some(SeedNode {
+                source: node_source,
+                key: entry.key.clone(),
+                plan,
+            })
         })
         .collect();
     let mut nodes_layers = 0u16;
@@ -3302,16 +3321,17 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             EvalNode::Seed {
                 slot, node_index, ..
             } => {
-                let s = seed_node(self.seeds, *slot, *node_index);
+                let seed = self.seeds[*slot as usize].as_ref().unwrap();
+                let node = &seed.nodes[*node_index as usize];
                 (
                     NodeContext {
-                        origin: s.origin,
-                        source: s.source,
-                        key: &s.key,
-                        timestamp: s.timestamp,
+                        origin: AbilityOrigin::Own,
+                        source: node.source,
+                        key: &node.key,
+                        timestamp: seed.timestamp.effective,
                         is_static: true,
                     },
-                    NodeParts::Plan(&s.plan.parts),
+                    NodeParts::Plan(&node.plan.parts),
                 )
             }
             EvalNode::Dynamic(d) => {
@@ -3326,7 +3346,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         origin: d.origin,
                         source: d.source,
                         key: &d.key,
-                        timestamp: d.timestamp,
+                        timestamp: d.timestamp.effective,
                         is_static,
                     },
                     parts,
@@ -3786,19 +3806,19 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     let entry = StaticEntry {
                         origin,
                         key,
-                        timestamp: ctx.timestamp.max(self.input.permanent(id).timestamp),
                         ability: (**ability).clone(),
                     };
                     if let Some(granted) = granted {
                         if self.input.entry(id).is_some()
                             || self.input.game().permanent_abilities_function(id)
                         {
-                            let source = NodeSource::permanent(self.input.permanent(id).object, id);
+                            let host = self.input.permanent(id);
                             if let Some(granted_node) = build_dynamic_node(
-                                source,
+                                NodeSource::permanent(host.object, id),
                                 self.input.record(id),
-                                self.input.permanent(id).chosen.as_deref(),
+                                host.chosen.as_deref(),
                                 &entry,
+                                EffectTimestamp::new(host.timestamp, ctx.timestamp),
                             ) {
                                 granted.push(granted_node);
                             }
@@ -4016,34 +4036,19 @@ fn build_source_plan(
     Some(plan.summarize())
 }
 
-fn build_seed_node(
-    source: NodeSource,
-    object: &Object,
-    chosen: Option<&EntryChoice>,
-    entry: &StaticEntry,
-) -> Option<SeedNode> {
-    let plan = build_source_plan(source, object, chosen, entry)?;
-    Some(SeedNode {
-        origin: entry.origin,
-        source,
-        key: entry.key.clone(),
-        timestamp: entry.timestamp,
-        plan,
-    })
-}
-
 fn build_dynamic_node(
     source: NodeSource,
     object: &Object,
     chosen: Option<&EntryChoice>,
     entry: &StaticEntry,
+    timestamp: EffectTimestamp,
 ) -> Option<DynamicNode> {
     let plan = build_source_plan(source, object, chosen, entry)?;
     Some(DynamicNode {
         origin: entry.origin,
         source,
         key: entry.key.clone(),
-        timestamp: entry.timestamp,
+        timestamp,
         kind: DynamicNodeKind::Granted {
             plan: Box::new(plan),
             targets: None,

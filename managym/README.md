@@ -2081,8 +2081,10 @@ color. Both choices are made before the two tokens enter.
 
 Rune of Flight gives an enchanted creature flying. When it enchants
 Colossus Hammer, the Rune grants the Hammer an ability that restores flying
-to the equipped creature. Equipping another creature keeps the grant after
-the Hammer's flying removal in timestamp order.
+to the equipped creature. Moving the Hammer keeps its removal before the
+Rune's grant. If Emerald Charm then removes flying, the creature regains it
+at cleanup when the Charm expires.
+[Layer 6 keyword timestamps (CR 613.7)](../docs/engine.md#layer-6-keyword-timestamps)
 
 ### Reading power during combat
 

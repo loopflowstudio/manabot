@@ -1930,6 +1930,38 @@ Inspired Idea adjusts a finite limit by −3, and Proft's Eidetic Memory makes
 it unlimited. A later setting establishes a new finite limit. The engine
 clamps the final finite result at zero.
 
+### Layer 6 keyword timestamps
+
+`Game::characteristics` applies Layer 6 keyword grants, removals and ability
+loss in dependency order (CR 613.8), then timestamp order (CR 613.7).
+`EffectRecords` retains each resolved effect with its timestamp and duration.
+Observations, v11 rows, Scene, text, permanent details and the experience
+projection all read the resulting keywords.
+
+| Source | Effective timestamp | Order on a tie |
+| --- | --- | --- |
+| Resolved effect | Resolution | Record order within the resolution |
+| Printed or copied static ability | Later of the permanent's timestamp and acquisition | Acquisition (entry or copy), then definition order |
+| Granted static ability | Later of the host permanent's own timestamp and the granting effect's timestamp | Granting effect's timestamp |
+| Keyword counter | Most recent placement (CR 613.7c), or `Permanent.id` for an entry counter | Counter kind |
+
+Colossus Hammer removes flying from its equipped creature. A Rune of Flight
+that later enchants the Hammer grants it an ability that restores flying.
+Emerald Charm can remove flying again until end of turn. At cleanup, only
+the Charm's record expires, so the creature flies again.
+
+Reattaching the Hammer renews its timestamp. Its printed removal and the
+Rune's grant now share an effective timestamp and keep their acquisition
+order (CR 613.7a/e). A grant from a source older than its host likewise
+stays ahead of the host's printed abilities. If the host becomes a copy,
+the copy timestamp applies only to the abilities acquired by copying.
+
+`Game::attach` currently handles timestamp renewal. Face changes and
+transforms (CR 613.7f/g) still need equivalent support. After an
+attachment moves, an entry keyword counter still uses its entry timestamp.
+v11 ranks the renewed permanent timestamp and explicit counter placements,
+so it can omit that entry timestamp from its ranks.
+
 ### Activated abilities in Scene
 
 At priority, an activation offer points to its permanent or card and carries its

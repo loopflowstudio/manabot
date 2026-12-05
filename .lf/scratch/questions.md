@@ -109,3 +109,9 @@ Headless kickoff choices (reversible, recorded for ship-review):
   fixtures (`scripts/refresh_academy_fixtures.py`), and final API and pilot
   checks. Copy choices now affect the canonical digest through the owning
   trigger rather than ordinary spell history. No evidence was re-recorded.
+
+## Sync with main
+
+- Keep the MTG-625 plan, questions and concept review at the checkout's shared
+  scratch paths. The incoming MTG-240 versions describe a different task and
+  remain in `61d16faed1`; its Layer 6 implementation merges independently.
