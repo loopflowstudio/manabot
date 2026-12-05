@@ -51,3 +51,20 @@ Keep the four conflicting scratch files scoped to MTG-240. The MTG-228 versions 
   (`run --base 77c69976d4f110d84d37ceb26ec976c6b0c5da10`) passed all 13 shared
   transport tests in 1.79 s (2.986 s with warm build and install). The public API
   check passed in 11.059 s. Ruff and `git diff --check` also passed.
+
+## Granted-static review correction
+
+- Start `e4584c1763c708ec59225d4ef4795a8ace1af719`. Use Goldvein Pick as the
+  temporary copy: it stays Equipment without removing flying, and the +1/+1
+  verifies the copy is active and still attached. Resolve the real Rune and
+  Emerald Charm, and use a fixture spell for the temporary copy record.
+- On the pass base, the exact regression failed at the flying assertion after
+  the copy resolved (42.16 s build, 0.03 s test). Changing `GrantStatic` to read
+  the host's own `Permanent.timestamp` made `cargo test --test rules_tests
+  cr_613_7` pass 7 tests (6.60 s build, 0.08 s tests). `cargo test -p managym-cards
+  --test h_l khm::cr_613_7a_rune` passed both reattachment tests (37.42 s build,
+  0.03 s tests). Rust format and whitespace checks passed.
+- The pass-base verifier preview selects 17 card roots, whole rules and
+  conformance binaries, vector tests, and four Python files. The full `run`
+  would exceed the narrow implement scope, so no pass receipt was written.
+  Leave those checks, the release build, and Engine Budget to CI.
