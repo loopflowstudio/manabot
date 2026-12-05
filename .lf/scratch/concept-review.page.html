@@ -1,135 +1,67 @@
-<h1>MTG-227 concept review: the deathtouch record and the state-based check</h1>
+<h1>MTG-764 concept review: the built change</h1>
 
-<p><strong>Area:</strong> managym's state-based action check (<code>flow/sba.rs</code>) and the damage facts it reads
-off <code>Permanent</code>, as used by every game runner, search fork and Academy session on one engine build.
-<strong>Stage:</strong> built review of the implementation pass.</p>
+<p>Area: what a stacked spell's <code>from_prepared</code> flag means, from the engine's <code>SpellOnStack</code> through Observation, v11, Scene, Experience, Academy and LLM text, for one engine whose stack row is published API on the <code>0.3.x</code> line. Reviewed at <code>7f71d7d3aa</code> against the plan review at <code>0994ea683b</code>.</p>
 
-<p><strong>Verdict: advance.</strong> The code now gives CR 704.5h's record the lifetime the rule gives it. The plan
-carries no review targets; the five <code>cr_704_5h</code> tests pass on this checkout, and each one stages the
-scenario its name cites. No finding blocks the outcome; three notes wait for ship-review.</p>
+<p><strong>Result: advance. The code does what the plan review asked, on every surface, and adds no concept.</strong> One overwrite is gone from <code>prepare_copy</code>; the flag now means "is a prepare spell" everywhere it is read, and the cast facts (<code>spent</code>, <code>leave_stack</code>, the <code>SpellCast</code> event) still stay off copies. <code>plan.md</code> has no open review targets and gains none.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-  <thead><tr><th>Domain (CR)</th><th>Code at HEAD</th><th>Match?</th></tr></thead>
-  <tbody>
-    <tr>
-      <td>704.5g: damage <em>marked</em> on a creature, removed at cleanup (514.2)</td>
-      <td><code>Permanent::damage</code>, cleared by <code>Game::clear_damage</code> at cleanup</td>
-      <td>Matches. Untouched by this change.</td>
-    </tr>
-    <tr>
-      <td>704.5h: dealt damage by a deathtouch source <em>since the last time state-based actions were checked</em></td>
-      <td><code>Permanent::deathtouch_damage</code>, set by <code>mark_damage</code> on positive damage, expired by
-      <code>TrackedState::clear_deathtouch_damage</code> in the batch that reads it</td>
-      <td><strong>Now matches.</strong> Before this branch the record lived until cleanup.</td>
-    </tr>
-    <tr>
-      <td>704.5b: drew from an empty library <em>since the last check</em></td>
-      <td><code>Player::drew_when_empty</code>, read then cleared in <code>commit_state_based_losses</code></td>
-      <td>Matches. The two since-the-last-check facts each expire where they are read.</td>
-    </tr>
-    <tr>
-      <td>One check = one simultaneous batch (704.3), legend choices included</td>
-      <td><code>perform_state_based_actions</code> → (optional <code>Decision::LegendRule</code>) → <code>perform_state_based_batch</code></td>
-      <td>Matches. <code>has_lethal_damage</code> has one caller, in the batch, so the batch is the single owner of "a check happened".</td>
-    </tr>
-  </tbody>
+<tr><th>Rules concept</th><th>Code concept</th><th>At <code>HEAD</code></th></tr>
+<tr><td><strong>Prepare spell</strong>: the inset spell of a preparation card on the stack. A copy of one is one (CR 723.3d).</td><td><code>SpellOnStack.from_prepared</code></td><td><strong>Matches.</strong> <code>prepare_copy</code> carries it like <code>profile</code> and <code>kicked</code>, for live, last-known and chained copies.</td></tr>
+<tr><td><strong>Prepared spell</strong> (Codie): a spell you <em>cast</em> from a prepared creature's copy.</td><td><code>TriggerCondition::Prepared</code>, reading the flag only inside <code>GameEvent::SpellCast</code> (<code>triggers.rs:2592</code>)</td><td>Matches. Copies emit no cast event, so Codie does not re-trigger; <code>fra::codie_copies_prepared_spells…</code> holds the stack at <code>[true, true]</code> with one trigger.</td></tr>
+<tr><td>The cast route</td><td><code>CastChoices.from_prepared</code>, also Scene's announce node (<code>scene/choices.rs:167</code>)</td><td>Matches. An announce node is a cast in progress, so the cast fact and the identity agree there.</td></tr>
+<tr><td>A copy was never cast (CR 707.10)</td><td><code>spent</code> cleared, <code>leave_stack</code> reset, no turn cast</td><td>Matches. The SOS witness asserts <code>[(true, 1), (true, 0)]</code> and one cast this turn; Twinned Vision's Fork copy has <code>flashback == false</code>.</td></tr>
+<tr><td>What a viewer is told</td><td>Field docs on six surfaces, LLM text, Academy badge</td><td>Matches. All say "prepare spell"; "prepared spell" survives only on the trigger and its description.</td></tr>
 </table>
 
-<h2>Biggest mismatch, closed</h2>
+<h2>Biggest mismatch, now closed</h2>
 
 <lf-component name="before-after">
-  <slot name="before">
-    <p><strong>Base:</strong> the record outlived the check that read it. An indestructible creature dealt 1
-    deathtouch damage carried a hidden destruction obligation until cleanup; losing indestructible later in the turn
-    destroyed it.</p>
-    <lf-file path="managym/src/flow/statics.rs" lines="2614-2631"></lf-file>
-  </slot>
-  <slot name="after">
-    <p><strong>HEAD:</strong> the batch consumes the record for every live permanent, after candidates are bound and
-    before their death events run.</p>
-    <lf-diff path="managym/src/flow/sba.rs" lines="258-266"></lf-diff>
-  </slot>
+<div slot="before">
+<p><strong>Base:</strong> the copy path erased a rules identity as if it were a cast fact, and every surface documented the erasure.</p>
+<lf-diff path="managym/src/flow/retarget.rs" base="origin/main"></lf-diff>
+</div>
+<div slot="after">
+<p><strong><code>HEAD</code>:</strong> the three resets left in <code>prepare_copy</code> are exactly the facts of a cast. The identity rides along.</p>
+<lf-file path="managym/src/flow/retarget.rs" lines="416-428"></lf-file>
+<lf-file path="managym/state/src/stack_object.rs" lines="13-15"></lf-file>
+</div>
 </lf-component>
 
-<p>The writer and the new expiry. Neither advances a <code>Revisions</code> counter, the same as the neighbouring damage
-writes, and the expiry reports a write only when a record was set:</p>
-<lf-diff path="managym/src/flow/game.rs" lines="1100-1123"></lf-diff>
+<h2>Shared mechanism check</h2>
 
-<p>What the placement buys, each pinned by a directed test:</p>
+<p>The <code>## Shared mechanisms</code> note in <code>plan.md</code> stands as written: XMage's <code>PrepareTest.copiedPrepareSpellRemainsPrepareSpell</code> is the only precedent with a regression; Forge and Phase have none. The directed test exercises that scenario and two the precedent does not: a copy of a copy (Fork on the first copy, third Treasure) and, in <code>tests/model/test_scene_prepared.py</code>, a copy made from last known information after the original is countered.</p>
+
+<lf-file path="managym/cards/tests/cards/sos.rs" lines="764-809"></lf-file>
+
+<p>Run here at <code>HEAD</code>: <code>sos::copying_a_prepare_spell_preserves_its_rules_identity</code>, <code>fra::codie_copies_prepared_spells…</code>, <code>fra::heartwood_mana_pays_its_prepared_spell…</code> and <code>fra::twinned_vision_draws_two…</code>, 4 passed.</p>
+
+<h2>Every reader of the flag</h2>
+
 <table>
-  <thead><tr><th>Property</th><th>Test</th></tr></thead>
-  <tbody>
-    <tr><td>A survivor that later loses indestructible stays; a second 1-point deathtouch hit on the 3/3 destroys it</td>
-      <td><code>cr_704_5h_deathtouch_record_expires_at_the_sba_check</code> (Fynn + Bite Down on Hill Giant)</td></tr>
-    <tr><td>The grantor dies in batch 1; batch 2 does not destroy the creature it protected</td>
-      <td><code>cr_704_5h_indestructible_grantor_dies_in_the_same_batch</code> (The Walls of Ba Sing Se)</td></tr>
-    <tr><td>The record survives the legend-rule suspension, so the same simultaneous batch still destroys</td>
-      <td><code>cr_704_5h_deathtouch_waits_for_the_legend_choice</code></td></tr>
-    <tr><td>The scan covers permanents that are not creatures at the check</td>
-      <td><code>cr_704_5h_deathtouch_expires_if_the_permanent_is_not_a_creature_at_the_check</code></td></tr>
-    <tr><td>Expiring is not a performed action: the check returns <code>Stable</code>; zero damage sets no record</td>
-      <td><code>flow::sba::tests::cr_704_5h_expiring_the_record_is_not_a_state_based_action</code></td></tr>
-  </tbody>
+<tr><th>Reader</th><th>Meaning it needs</th><th>Holds</th></tr>
+<tr><td><code>flow/triggers.rs</code> <code>Prepared</code></td><td>prepared spell, at cast</td><td>Yes: gated on <code>SpellCast</code></td></tr>
+<tr><td><code>flow/ability_coverage.rs</code></td><td>prepare spell</td><td>Yes: a copy counts as <code>AbilityKind::Prepared</code>, as copied Adventures and Omens count under their inset</td></tr>
+<tr><td>Observation, v11 <code>stack::FROM_PREPARED</code>, JSON, Python binding</td><td>prepare spell</td><td>Yes: forwarded, no layout change</td></tr>
+<tr><td>Scene stack node</td><td>prepare spell</td><td>Yes</td></tr>
+<tr><td>Experience <code>StackEntryView</code>, schema, Academy badge</td><td>prepare spell</td><td>Yes: badge reads <code>prepare spell</code>; schema description regenerated</td></tr>
+<tr><td>LLM text</td><td>prepare spell</td><td>Yes: <code>"; prepare spell"</code> on both rows, <code>mana to cast</code> on the original only</td></tr>
+<tr><td><code>flow/interchangeable.rs</code></td><td>ignored (<code>from_prepared: _</code>)</td><td>Unchanged</td></tr>
 </table>
 
-<h3>Reference engines</h3>
-<table>
-  <thead><tr><th>Engine</th><th>Representation</th><th>When the record clears</th></tr></thead>
-  <tbody>
-    <tr><td>Phase (<code>crates/engine/src/game/sba.rs</code>)</td><td><code>dealt_deathtouch_damage: bool</code> per object</td>
-      <td>Every check, for every battlefield object except that check's lethal candidates (Phase rediscovers candidates after a paused replacement choice, so it must keep theirs). Cites CR 704.5h.</td></tr>
-    <tr><td>Forge (<code>GameAction.checkStateEffects</code>)</td><td><code>hasBeenDealtDeathtouchDamage</code> per card</td>
-      <td>Only when the creature becomes a destruction candidate. The indestructible branch skips without clearing: the bug this Task fixes.</td></tr>
-    <tr><td>XMage (<code>PermanentImpl</code>)</td><td><code>deathtouched: boolean</code> per permanent</td>
-      <td>Only at end of turn and <code>removeAllDamage</code>: the same stale record.</td></tr>
-  </tbody>
-</table>
-<p>All three keep a per-object boolean, so the representation has full precedent; Phase alone has the
-per-check lifetime, and managym now matches it. managym may clear candidates' records too because its batch is bound
-before the clear (above).</p>
+<h2>Findings</h2>
 
-<h2>What the fix settles beyond the rule</h2>
+<lf-component name="decision" id="f1" title="The field name reads as a cast fact it no longer is" recommendation="Drop">
+<p><em>Separate outcome, clash with a published name.</em> <code>from_prepared</code> on the stack row means "is a prepare spell"; on <code>CastChoices</code> it still means "this cast uses the preparation grant". A rename breaks the public API, the v11 column, the Scene node and the Experience wire key, so it waits for <code>0.4.0</code>. Already under <code>## Deferred findings</code>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="A cast prepare spell and its copy can look identical to a viewer" recommendation="Drop">
+<p><em>Note.</em> Both rows are <code>is_copy</code> and both carry <code>from_prepared</code>; only <code>mana_spent</code> and stack order differ, and a prepare spell cast for no mana loses the first. No current card reads "was cast" off a stacked instant or sorcery. Already under <code>## Deferred findings</code>.</p>
+</lf-component>
+
+<h2>Left to CI</h2>
+
 <ul>
-  <li><strong>The observability claim is true now.</strong> <code>deathtouch_damage</code> is <code>Seen::Transient</code>
-  because no player holds priority with the record set; the rationale string says the check consumes it.
-  <lf-diff path="managym/cards/tests/cards/observability.rs"></lf-diff></li>
-  <li><strong>Fewer distinct states.</strong> Two settled boards that differed only by a stale record hashed and behaved
-  differently. They now collapse. The frozen conformance digests did not move.</li>
+<li>The full <code>scripts/verify_plan.py</code> run across all 17 card targets, conformance, rules and engine checks.</li>
 </ul>
-
-<h2>Findings and open questions</h2>
-
-<p>The three plan-stage fixes (test placement in <code>cr_704_sba.rs</code>, the in-crate <code>Stable</code> assertion,
-dropping the unreachable replacement-saver rationale) all landed as planned. What remains is below the bar and sits
-in the plan's <code>## Deferred findings</code>.</p>
-
-<lf-component name="decision" id="f1" title="1. Two guards hold one invariant (record implies damage &gt; 0)" recommendation="Drop">
-  <p><em>Note for ship-review, no cost now.</em> <code>mark_damage</code> now sets the record only for positive damage,
-  and <code>has_lethal_damage</code> still checks <code>&amp;&amp; permanent.damage &gt; 0</code>. Every writer that zeroes
-  damage also clears the record, so the reader guard is redundant. It is one comparison and matches the documented
-  <code>SetDamage(0)</code> contract; revisit when a card removes damage mid-resolution.</p>
-</lf-component>
-
-<lf-component name="decision" id="f2" title="2. The record is invisible during the few decisions that precede its check" recommendation="Drop">
-  <p><em>Note (speculative).</em> A legend-rule or mid-resolution choice can be offered while a record is set. The viewer
-  sees marked damage but not its deathtouch origin. Walking two successive decisions: the damaged creature is on the
-  board at the choice and gone at the next priority, and no offered choice in the catalog changes that. No observation
-  change is warranted.</p>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="3. A recorded digest through an indestructible-plus-deathtouch board would move" recommendation="Drop">
-  <p><em>Note.</em> <code>Permanent</code> is part of the canonical state hash. None of the frozen manifests builds such a
-  board, so nothing moved. One that does later is a rules correction to re-record.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="4. Test fixtures write the record directly" recommendation="Drop">
-  <p><em>Note.</em> <code>mark_deathtouch_hit</code> in <code>cr_704_sba.rs</code> sets <code>damage</code> and the record on
-  the raw permanent because the integration crate cannot reach <code>TrackedState::mark_damage</code>. The headline
-  test deals its damage through real cards, so the writer path is covered end to end.</p>
-</lf-component>
-
-<p><strong>Considered and passed over:</strong> replacing the per-permanent flag with a drained per-check list on turn
-state. It makes the lifetime structural, but removes a serialized <code>Permanent</code> field (every digest moves) to
-save a boolean scan beside a loop that already walks the board.</p>

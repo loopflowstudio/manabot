@@ -1,17 +1,33 @@
-at: bb8256723d3eba1cb372df463c1ebbeadc8e809b
+at: 36b2b13692cb2037a8f3792aacd1bf9836a8e575
 first:
-  - path: experiments/reports/search_tree_architecture.md
-    why: Four duel results, timing, and admission limits
-  - path: experiments/ledger.tsv
-    why: Verdict for each architecture at the tested settings
-  - path: experiments/search_tree_architecture.py
-    why: Frozen arms, deal schedule, and replay admission
-  - path: manabot/sim/search/mirror_tree.py
-    why: Hero history alignment and pooled prior checks
-  - path: tests/sim/test_mirror_tree.py
-    why: Public continuation and batch rounding regression tests
-  - path: tests/eval/test_experiment_files.py
-    why: Etude experiment discovery
-  - path: experiments/data.manifest.json
-    why: Content addresses for calibration and confirmation receipts
-hide: []
+  - path: docs/engine.md
+    why: Explain what copies retain and what casting adds
+  - path: managym/state/src/stack_object.rs
+    why: Define prepare-spell identity on the existing stack field
+  - path: managym/src/flow/retarget.rs
+    why: Preserve identity while clearing paid mana and flashback
+  - path: managym/state/src/ability.rs
+    why: Keep Codie’s prepared-spell check at cast time
+  - path: academy/ui/src/lib/board/view.ts
+    why: Show prepare-spell identity alongside the separate flashback badge
+  - path: manabot/semantic/text_observation.py
+    why: Label copies without implying a cast
+  - path: managym/cards/tests/cards/sos.rs
+    why: Restore the XMage scenario and copy the copy
+  - path: managym/cards/tests/cards/fra.rs
+    why: Check Codie, paid mana, encoding, and flashback
+  - path: tests/model/test_scene_prepared.py
+    why: Verify Codie’s copy after the original is countered
+  - path: tests/semantic/test_text_observation.py
+    why: Check the labels and mana in both projections
+  - path: .lf/scratch/qa.page.html
+    why: Show Craft with Pride in Academy replay
+  - path: protocol/experience-v1.schema.json
+    why: Document the same wire key’s corrected meaning
+hide:
+  - path: .lf/scratch/concept-review.html
+    why: Compiled duplicate of the concept review
+  - path: .lf/scratch/qa.html
+    why: Compiled duplicate of the QA page
+  - path: .lf/scratch/ship-review.html
+    why: Compiled duplicate of the ship review

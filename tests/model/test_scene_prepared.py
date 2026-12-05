@@ -1,4 +1,4 @@
-"""The prepared spell belongs to its exact source until cast. Codie copies its face."""
+"""A prepared copy belongs to its exact source until cast. Codie copies the prepare spell."""
 
 from dataclasses import replace
 
@@ -76,7 +76,7 @@ def test_soul_tether_links_its_preparer_then_resolves_twice() -> None:
         (link,) = [a for a in scene.edges if relation(a, "Source")]
         assert scene.nodes[link.target].definition == kept_printing
         assert [columns(scene, i)["stack_depth"] for i in (copy, original)] == [1, 2]
-        assert [columns(scene, i)["from_prepared"] for i in (copy, original)] == [0, 1]
+        assert all(columns(scene, i)["from_prepared"] for i in (copy, original))
         assert all(columns(scene, i)["is_copy"] for i in (copy, original))
         assert scene.nodes[copy].programs == scene.nodes[original].programs == [body]
         choose(env, "Pass priority")
@@ -165,10 +165,12 @@ def copy_pair() -> tuple[_Scene, _Scene]:
         scene = observe(branch)
         top, copy = spells(scene)
         assert about(scene) == top and columns(scene, top)["is_copy"] == 0
-        assert (
-            columns(scene, copy)["is_copy"]
-            and not columns(scene, copy)["from_prepared"]
-        )
+        assert columns(scene, copy)["is_copy"]
+        assert columns(scene, copy)["from_prepared"]
+        viewer = branch.current_agent_index()
+        assert viewer is not None
+        _, restored_copy = branch.observation_for_player(viewer).stack_objects
+        assert restored_copy.from_prepared and restored_copy.mana_spent == 0
         pair.append(scene)
     left, right = pair
     _, occurrence = spells(left)
