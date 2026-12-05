@@ -1,219 +1,211 @@
-<h1>MTG-660 concept review 1 (plan, nothing built): the skip has one owner; the memory of "had attackers" is stored at the wrong end</h1>
+<h1>MTG-660 concept review 2 (built): the rule and the code line up; nothing to change in the engine</h1>
 
-<p><strong>Area taken.</strong> How the engine decides which steps of a turn are played, and how a combat
-remembers that it had attackers, as both would stand with the planned CR 508.8 change in them. The use is
-ordinary training, search and Academy games on <code>managym</code>, where about half of all combats have no
-attackers. The branch holds only the plan (<code data-no-check>6121d0fe71</code>), so this reviews the plan against the
-code on its base. The plan has no <code>## Review targets</code>.</p>
+<p><strong>Area taken.</strong> How the engine decides which steps of a turn are played and how a combat
+remembers that it had attackers, with the whole CR 508.8 change in it, read against its base
+<code>23f3098b02</code>. The use is ordinary training, search and Academy games on <code>managym</code>, where
+many combats have no attackers. I also followed the change out to its consumers: Scene's
+<code>step_after_passes</code>, the public fact log, Academy stops and fixtures, and the conformance receipts.</p>
 
-<p><strong>Verdict.</strong> The plan puts the rule in the right place (<code>Game::skipped_step</code>, already
-shared by turn progression and Scene's <code>step_after_passes</code>). Two parts are bigger than they need
-to be: the stored fact, and the shape of the skip return. Both are fixed in Pass 1 before code is written.</p>
+<p><strong>Verdict.</strong> The built change is the design review 1 asked for: one stored fact with one writer,
+one skip predicate with one owner. Review targets 1 to 3 hold. Target 4 holds for the focused suites and is
+open for the full suites, which have not run because the branch has no PR yet. The two findings are about
+the conformance directory this change had to re-record, not about the rule; both are separate outcomes.</p>
+
+<h2>Review targets</h2>
+
+<table>
+  <thead><tr><th>Target</th><th>Met?</th><th>What I saw</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>1. One fact, <code>attacker_removed</code>, one writer; same field in the hash; hash version 42</td>
+      <td>yes</td>
+      <td>The only write is in <code>CombatState::remove_from_combat</code>, inside the branch that deletes an
+      attacker row. Nothing writes it at the declaration commit or in <code>install_permanent</code>.
+      <code>CanonicalCombat</code> carries the same name with the same skip rule.
+      <code>MATCH_STATE_HASH_VERSION</code> is 42.</td>
+    </tr>
+    <tr>
+      <td>2. One predicate in <code>skipped_step</code> returning <code>Some(step)</code> for both steps; doc names CR 508.8</td>
+      <td>yes</td>
+      <td><code>skipped_without_attackers</code> covers both steps and the doc comment names CR 614.10 and
+      CR 508.8.</td>
+    </tr>
+    <tr>
+      <td>3. Directed tests that would fail if the feature broke</td>
+      <td>yes</td>
+      <td>All seven cases are present. The public-fact test runs both <code>skip_trivial</code> modes with a
+      castable Lightning Bolt and asserts the cast is offered at every visited step. The Teferi's Protection
+      test checks the removed attacker's combat, the hash difference and the reset in the additional combat
+      in one walk. The entering-attacking test checks the damage landed (life 19).</td>
+    </tr>
+    <tr>
+      <td>4. Full Rust debug suite, re-records, public API check, targeted Python suites</td>
+      <td>partly</td>
+      <td>Focused Rust and Python suites, the semantic and authored re-records and the public API check
+      passed (plan, Passes). Not run: the full Rust workspace and the Academy browser suites, left for CI,
+      and there is no PR for this branch yet. Clippy with warnings denied stops on seven lints in
+      <code>managym/state</code> whose sources match the base. The plan's
+      <code>public_commitment_parity verify</code> line cannot pass on the base or on this branch
+      (finding 1).</td>
+    </tr>
+  </tbody>
+</table>
 
 <h2>Walking it</h2>
 
-<p>A person plays a turn with no attack. Today they pass in beginning of combat, declare attackers, declare
-blockers, combat damage and end of combat. With the change the two middle windows are gone. Nothing new to
-learn, nothing to configure. A policy sees <code>step_after_passes</code> say end of combat while no attacker
-is declared. That is the whole front door, and the plan gets it right.</p>
+<p>A person plays a turn with no attack. They pass in beginning of combat and in declare attackers, and the
+game is in end of combat. Nothing to configure and nothing new to learn. With an instant in hand the two
+empty windows no longer appear, in either <code>skip_trivial</code> mode.</p>
 
-<p>The likely failure in real play is a declared attacker that stops attacking before blockers. Two cases,
-and the code already treats them differently:</p>
+<p>The failure real play meets is an attacker that stops attacking before blockers. Death and bounce keep the
+row, so the combat is visibly non-empty. Phasing out and control change delete the row, and that is where
+the flag is set:</p>
 
-<ul>
-  <li>The attacker dies or is bounced. Its row stays in <code>attack_targets</code>, so the combat is visibly
-  non-empty and both steps run. No memory needed.</li>
-  <li>The attacker phases out or changes controller. <code>remove_from_combat</code> deletes its row. This is
-  the only place the fact "this combat had an attacker" is lost.</li>
-</ul>
+<lf-diff path="managym/src/flow/combat.rs"></lf-diff>
 
-<lf-file path="managym/src/flow/combat.rs" lines="126-130"></lf-file>
-<lf-file path="managym/src/flow/statics.rs" lines="2405-2406"></lf-file>
+<p>The rule has one owner, shared by turn progression and by the policy input:</p>
+
+<lf-diff path="managym/src/flow/tick.rs"></lf-diff>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-  <thead><tr><th>What a person knows</th><th>Code concept (as planned)</th><th>Lines up?</th><th>What is wrong</th></tr></thead>
+  <thead><tr><th>What a person knows</th><th>Code concept (built)</th><th>Lines up?</th><th>Comment</th></tr></thead>
   <tbody>
     <tr>
       <td>"Nobody attacked, so combat goes straight to its end"</td>
       <td><code>Game::skipped_step</code>, read by <code>skip_steps_if_required</code> and <code>step_after_passes</code></td>
       <td>yes</td>
-      <td>One authority for the turn and for the policy input. Keep.</td>
-    </tr>
-    <tr>
-      <td>"A step is either played or skipped"</td>
-      <td><code>skipped_step</code> returns <code>Some(step + 1)</code> for declare blockers and <code>Some(step)</code> for combat damage</td>
-      <td>no</td>
-      <td>One rule written twice with two return shapes. The second branch exists only to catch what the first jumps over. (Finding 2)</td>
+      <td>One authority. Scene's column and the step actually entered agree in the Rust and Python tests.</td>
     </tr>
     <tr>
       <td>"This combat had an attacker"</td>
-      <td>field <code>had_attackers</code>, method <code>had_attackers()</code> with a different value, hash field <code>had_attackers_removed</code></td>
-      <td>no</td>
-      <td>One idea under three names, and one name (<code>had_attackers</code>) for two values. Two write sites record what the rows already show; the one site that loses the fact records nothing. (Finding 1)</td>
+      <td><code>CombatState::had_attackers()</code> = rows present or <code>attacker_removed</code></td>
+      <td>yes</td>
+      <td>One derived question over one stored fact. The rows stay the record of who attacked.</td>
     </tr>
     <tr>
       <td>"A creature came in attacking" (CR 508.4)</td>
-      <td>extra write in <code>install_permanent</code></td>
-      <td>no</td>
-      <td>The row push two lines above it already says so. The write has no reader that the row does not serve.</td>
+      <td>the <code>attack_targets</code> row pushed by <code>install_permanent</code></td>
+      <td>yes</td>
+      <td>No extra code; the directed test goes through the row.</td>
     </tr>
     <tr>
       <td>Players still get a window in declare attackers (CR 508.2)</td>
       <td>unchanged priority and <code>AttackersDeclared</code> fact</td>
       <td>yes</td>
-      <td>An empty declaration is a public choice worth recording.</td>
+      <td>The public-fact test asserts the fact is still recorded.</td>
     </tr>
     <tr>
-      <td>Academy stops hold only while something is attacking</td>
+      <td>Academy stops hold only "while attacking"</td>
       <td><code>ACTIVE_COMBAT_STOP_STEPS</code> + <code>_has_attackers(obs)</code></td>
       <td>yes</td>
-      <td>Still needed for declare attackers and for a blockers step whose attackers all died. Only its comment ("without altering engine step progression") becomes false.</td>
+      <td>A different question from the engine's (attacking now, not attacked this combat), and
+      <code>docs/academy.md</code> says which is which. Still needed for declare attackers and for a blockers
+      step whose attackers all left.</td>
     </tr>
     <tr>
       <td>Skipping a step costs nothing</td>
       <td><code>TrackedState::advance_step_from</code></td>
       <td>yes</td>
-      <td>Matches the existing untracked turn setters; <code>advance_step</code> already moves the step without bumping revisions.</td>
+      <td>One caller. It also covers the CR 614.10 skips, which used to invalidate derived caches.</td>
+    </tr>
+    <tr>
+      <td>"The conformance checks say the engine still plays the recorded games"</td>
+      <td>semantic and authored receipts (re-recorded here); <code>conformance/public_commitment_parity.py</code></td>
+      <td>no</td>
+      <td>The first two are live. The third is a verifier that nothing runs and that stops at its first
+      check on the base and on this branch. (Finding 1)</td>
+    </tr>
+    <tr>
+      <td>"The receipt is what the engine does today"</td>
+      <td>38 files in <code>conformance/authored-match-w17-v2/</code>, one read</td>
+      <td>no</td>
+      <td>One current record sits among 37 superseded ones. (Finding 2)</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatch: remember the removal, not the declaration</h2>
+<h2>Biggest mismatch: a verifier that cannot verify</h2>
 
-<p><code>attack_targets</code> is already the record of who attacked this combat, kept through death and
-bounce. The fact is lost in exactly one function. Record it there and CR 508.8 becomes one line with one
-writer. Phase does the same thing:
-<code>combat.attackers.is_empty() &amp;&amp; combat.removed_attackers_this_combat.is_empty()</code>
-(<code>crates/engine/src/game/turns.rs</code>). Forge (<code>combat.getAttackers().isEmpty()</code>) and XMage
-(<code>Combat.noAttackers()</code>) look only at current attackers and so skip the steps after a removal,
-which CR 508.8 does not allow. The plan is right to keep the memory; it only needs less of it.</p>
+<p>The plan's acceptance list runs <code>python -m conformance.public_commitment_parity verify</code>. It
+fails before it touches the engine: it expects the authority receipt to hash to a value starting
+<code data-no-check>39ec3796</code>, and the file it reads hashes to <code data-no-check>48f7a851</code> on both the base
+and this branch. No workflow runs it. This branch handled that by rewording the README:</p>
+
+<lf-diff path="conformance/README.md" lines="17-22"></lf-diff>
+
+<lf-file path="conformance/public_commitment_parity.py" lines="83-86"></lf-file>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Plan</strong> (proposed, not built)</p>
-<pre><code>// combat.rs
-pub had_attackers: bool,
-pub fn had_attackers(&amp;self) -> bool {
-    self.had_attackers || !self.attack_targets.is_empty()
-}
-
-// tick.rs, declaration commit
-combat.had_attackers = true;
-
-// zones.rs, install_permanent
-combat.had_attackers = true;
-
-// hash.rs, a different fact under a third name
-had_attackers_removed:
-    combat.had_attackers &amp;&amp; combat.attack_targets.is_empty(),
-
-// tick.rs, skipped_step
-DeclareBlockers if no attackers => Some(step + 1),
-CombatDamage    if no attackers => Some(step),</code></pre>
+<p><strong>Today</strong></p>
+<ul>
+  <li><code>conformance/public_commitment_parity.py</code> (705 lines) and
+  <code>scripts/verify-public-commitment-parity</code> are in the tree.</li>
+  <li>The README lists the script as runnable "at its recording revision".</li>
+  <li>A person who runs it at <code>HEAD</code> gets an SHA mismatch and has to work out that it is not
+  their change.</li>
+</ul>
 </slot>
 <slot name="after">
-<p><strong>Recommended</strong> (proposed)</p>
-<pre><code>// combat.rs
-/// An attacker was removed from combat (CR 506.4). Its row is
-/// gone, but the combat still had an attacker (CR 508.8).
-#[serde(skip_serializing_if = "std::ops::Not::not")]
-pub attacker_removed: bool,
-
-pub fn remove_from_combat(&amp;mut self, id: PermanentId) {
-    if let Some(index) = /* attacker row */ {
-        self.attack_targets.remove(index);
-        self.attacker_removed = true;
-        ...
-
-pub fn had_attackers(&amp;self) -> bool {
-    !self.attack_targets.is_empty() || self.attacker_removed
-}
-
-// hash.rs: the same field, same skip rule, version stays 42
-
-// tick.rs, skipped_step: one predicate, both steps
-} else if self.skips_step(active, kind)
-    || self.skipped_without_attackers(kind) {
-    Some(step)
-}</code></pre>
+<p><strong>Proposed</strong> (separate outcome)</p>
+<ul>
+  <li>Keep the receipt directory as frozen evidence.</li>
+  <li>Delete the verifier module and its script, and say in the README that the receipt is read-only
+  evidence from its recording commit.</li>
+  <li>Or, if public-commitment parity is still a property worth holding, re-record it against the current
+  authority and run it in CI beside authored-match parity.</li>
+</ul>
 </slot>
 </lf-component>
-
-<p>What survives: every case in the plan's "Done when". Declared then destroyed: row stays, steps run.
-Declared then phased out: flag set, steps run. Token enters attacking in beginning of combat: row pushed,
-steps run. Additional combat: <code>Box::default()</code> resets the flag. Fixtures that build a
-<code>CombatState</code> from <code>attack_targets</code> alone keep working because the predicate reads the
-rows first, with no fallback written for them.</p>
-
-<p>What changes on purpose: two write sites become one, the field/method name clash goes, and the hash
-stores the field the state stores.</p>
-
-<p>Counterexample kept: an Academy state edit that removes a partly declared attacker while declaration is
-still open sets the flag, so that combat runs blockers and damage with no attackers. That is today's
-behaviour, and only an edit can reach it because declaration has no priority window. Note, not a fix.</p>
-
-<p>The skip function today, where the rule lands:</p>
-<lf-file path="managym/src/flow/tick.rs" lines="276-304"></lf-file>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Store attacker_removed at the one site that deletes an attacker row" recommendation="Fix here">
-<p>This work, Pass 1. Replaces the plan's <code>had_attackers</code> field, its two write sites
-(<code>tick.rs</code> commit, <code>zones.rs</code> entry), the same-named fallback accessor and the derived
-<code>had_attackers_removed</code> hash field. <code>interchangeable.rs</code> still needs the new field in
-its exhaustive destructure. Passed over: the plan's version (three names, three sites); and checking
-<code>attack_targets.is_empty()</code> alone as Forge and XMage do (wrong after a removal).</p>
+<lf-component name="decision" id="f1" title="1. Retire or revive the public-commitment verifier" recommendation="File Task">
+<p>Separate outcome. The diff neither adds to nor edits this mechanism; it only reworded one README line.
+The fix is a deletion of the module and script with the receipts kept, or a re-record plus a CI job. It
+needs someone to say whether the property still matters. For this Task, the plan's acceptance step 2 should
+drop the <code>public_commitment_parity verify</code> line so the stated checks are ones that can pass.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. One skip predicate for both steps; drop the step + 1 jump" recommendation="Fix here">
-<p>This work, Pass 1. <code>skip_steps_if_required</code> and <code>step_after_passes</code> already loop, so
-returning <code>Some(step)</code> for declare blockers lands on combat damage, which the same predicate skips.
-The cost is one more loop turn per empty combat (<code>remember_player_information(false)</code> returns
-early in the common case). The doc comment on <code>skipped_step</code> names CR 614.10 as "the one skip
-rule"; it should name CR 508.8 beside it.</p>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="3. Name the card behind the removed-attacker test" recommendation="Fix here">
-<p>This work, Pass 1. The plan lists a "removed attacker" test without saying how the attacker leaves
-combat. The reachable routes in the engine are phasing out (<code>effects.rs:121</code>) and a control
-change (<code>zones.rs:1572</code>); the plan also names regeneration, which does not call
-<code>remove_permanent_from_combat</code> today. Use a catalog card that phases out or steals at instant
-speed and say which. For "enters attacking with no declared attacker", finding 1 leaves no dedicated code to
-test; one directed test through the row is enough, and no card needs to be invented for it.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="4. Keep removed attackers as rows, so no flag is needed at all" recommendation="Drop">
-<p>Separate outcome, not recommended now. If <code>remove_from_combat</code> kept the row the way death does,
-CR 508.8 would be <code>attack_targets.is_empty()</code> with no new state. It would change what
-<code>still_in_combat</code> means (a live, phased-in permanent that is no longer attacking) and touch every
-reader of <code>attack_targets</code> and <code>attackers()</code>: about 13 call sites across damage, blocks,
-layers, Scene and the hash. The plan neither adds to nor edits that mechanism, and one bool does the job.</p>
+<lf-component name="decision" id="f2" title="2. Keep one current receipt per conformance corpus" recommendation="File Task">
+<p>Separate outcome. This change is about 1,000 lines of code, tests, docs and fixtures, plus 60,084 lines of
+new receipts in a 61,149-line diff. The authored authority directory now holds 38 files and 46 MB; code reads
+only the newest (nothing references <code>hob-2-play-permissions</code> after this branch). Overwriting one
+receipt per corpus would leave history in git, make an engine change's diff show what moved, and stop every
+rules PR from looking 60 times its size. It changes an established convention across three corpora, which is
+why it is not folded in here.</p>
 </lf-component>
 
 <h3>Notes (no action)</h3>
 <ul>
-  <li>Recorded seed-and-action replays that pass in the removed windows will not replay on the new engine.
-  Replays bind to engine source bytes, so they are refused, not misplayed. The plan re-records the conformance
-  and Academy fixtures that are live.</li>
-  <li><code>docs/academy.md</code> says Full control pauses "including empty combat". Still true for beginning
-  of combat, declare attackers and end of combat; no edit needed beyond the plan's engine note.</li>
-  <li>With finding 1, a combat with one attacker removed and one still attacking carries the flag and hashes
-  apart from a combat where only the second was declared. Those states already differ in turn history
-  (<code>record_attack</code>), so no transposition is lost. See question 2.</li>
+  <li>Attacker rows are pushed as each attacker is declared, so during the declaration choices
+  <code>step_after_passes</code> reads end of combat until the first "attack" and declare blockers after it.
+  That is true to the state at each choice.</li>
+  <li>Frozen Scene checkpoints now meet one pair they never saw in training (step declare attackers,
+  <code>step_after_passes</code> end of combat) and no longer get the two empty-combat windows. No column,
+  token or vocabulary changed.</li>
+  <li>Accepted from review 1 and unchanged: an Academy state edit that removes a partly declared attacker
+  while declaration is open sets the flag, so that combat runs blockers and damage with no attackers. Only an
+  edit reaches it.</li>
+  <li><code>managym/README.md</code> and <code>docs/engine.md</code> each describe the rule. They overlap in
+  three sentences; the README adds the public-fact and <code>step_after_passes</code> consequences and links
+  to the guide. Left as is.</li>
+  <li>Review 1's finding 4 (keep removed attackers as rows) stays dropped for the reason given there.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Which fact does CombatState store?">
-  <p>1. Which fact does <code>CombatState</code> store for CR 508.8?</p>
-  <button data-value="a">1a. attacker_removed, set in remove_from_combat (recommended)</button>
-  <button data-value="b">1b. had_attackers, set at declaration and entry (plan)</button>
+<div data-choice="q1" data-label="1. Public-commitment verifier">
+  <p>1. What happens to the public-commitment verifier?</p>
+  <button data-value="a">1a. Delete the verifier and script, keep the receipts as evidence (recommended)</button>
+  <button data-value="b">1b. Re-record it and run it in CI</button>
+  <button data-value="c">1c. Leave it</button>
 </div>
 
-<div data-choice="q2" data-label="2. How does the state hash carry it?">
-  <p>2. How does the state hash carry it? Either way <code>MATCH_STATE_HASH_VERSION</code> stays 42.</p>
-  <button data-value="a">2a. The same field, emitted whenever set (recommended)</button>
-  <button data-value="b">2b. Emitted only when no attacker rows remain</button>
+<div data-choice="q2" data-label="2. Superseded conformance receipts">
+  <p>2. Should each conformance corpus keep only its current receipt, with earlier ones in git history?</p>
+  <button data-value="a">2a. Yes, file it as its own Task (recommended)</button>
+  <button data-value="b">2b. No, keep accumulating named receipts</button>
 </div>
