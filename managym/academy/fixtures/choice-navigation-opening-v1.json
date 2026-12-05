@@ -251,7 +251,7 @@
           "label": "Cast Man-o'-War"
         }
       ],
-      "digest": "a1528159fe1fa20319f4f2decb59c3fdf294e4886208f10c989cd0a6687d6329",
+      "digest": "cff47b2f6e700fdb5cf9e445d6bcf9e62760795d68aef5ba83f9115765185168",
       "frame": {
         "protocol": 1,
         "match_id": "QCZjl3l-2Un7BTh_Gi-UBQ",
@@ -3306,27 +3306,11 @@
           "label": "Pass priority"
         },
         {
-          "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
           "offer_id": 0,
           "label": "Play Mountain"
         },
         {
           "offer_id": 4,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 2,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 2,
           "label": "Pass priority"
         },
         {
@@ -3414,17 +3398,17 @@
           "label": "Pass priority"
         }
       ],
-      "digest": "c3e09493f9f062550c65f825efa310b07c38f4d94dd92fff32e4226384db68cb",
+      "digest": "5cc04e59747ae8efe13ce253b759751f1720f65d712426b245b0b43a646bd93a",
       "frame": {
         "protocol": 1,
-        "match_id": "pcbljPJ9HNZhxpeiy4jkZg",
-        "revision": 60,
-        "frame_hash": "9c55616cbbb5f992f1ef51a78158c374a3c359d85051bbc3144e637807535b5a",
+        "match_id": "aYuBADxJ3y1ocgYgPZ0gSA",
+        "revision": 56,
+        "frame_hash": "d3b1d5da34db6d73e9236df00d926d066b962caa8a282320b4ee45d96c0de7fc",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
         "prompt": {
-          "id": 61,
+          "id": 57,
           "actor": 0,
           "kind": "learn",
           "title": "Learn",
@@ -3452,6 +3436,7 @@
               "moved: an unrevealed object."
             ],
             "recent_facts": [
+              "South Pole Voyager was cast; its announced costs are committed.",
               "South Pole Voyager finished resolving.",
               "Divide by Zero was cast; its announced costs are committed."
             ],
@@ -6177,7 +6162,7 @@
           "label": "Pass priority"
         }
       ],
-      "digest": "bdc7ce539d553838922e5554188e8b11153fa9dd47099169d829731cdee5f634",
+      "digest": "1e1e47b2b926762d3f81d4e3604a76fbea215d403f5c6fd93b225f52b3a20d31",
       "frame": {
         "protocol": 1,
         "match_id": "bs_DH_TcRSD2rfrO8txh2g",
@@ -8836,7 +8821,7 @@
           "label": "Cast Callous Inspector"
         }
       ],
-      "digest": "bf691396485600bc13083d33ad3e45154c3d3446d00c9a1db9e010a2f668c8d0",
+      "digest": "edf44797cfa4be6a1c59bc55b88833023393b76512bd456b106b4b082f45f83f",
       "frame": {
         "protocol": 1,
         "match_id": "gGCipjNYpaNzVhRjc016sw",
@@ -11388,22 +11373,6 @@
         },
         {
           "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
           "label": "Play Plains"
         },
         {
@@ -11484,22 +11453,6 @@
         },
         {
           "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
           "label": "Play Plains"
         },
         {
@@ -11521,22 +11474,6 @@
         {
           "offer_id": 1,
           "label": "Do not attack with Llanowar Elves"
-        },
-        {
-          "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
-          "label": "Pass priority"
-        },
-        {
-          "offer_id": 1,
-          "label": "Pass priority"
         },
         {
           "offer_id": 1,
@@ -11611,17 +11548,17 @@
           "label": "Target Savannah Lions"
         }
       ],
-      "digest": "bfd04badf3c0e37c216c5e021126c052dc8777405b3872057eeb330194e33a79",
+      "digest": "118ec7e81a3b1bfd5d1de210406e40b110792568a96565105fe89ba14c46e42d",
       "frame": {
         "protocol": 1,
-        "match_id": "XaQIgd7JkFno9EHQHkP_4A",
-        "revision": 96,
-        "frame_hash": "6bb6d39a78d20fd45a6920ae04bbddde069e0b7f1088055456924e56f2ee1c03",
+        "match_id": "o3QeKAhcqUP8bZHSOp6URg",
+        "revision": 84,
+        "frame_hash": "9e610193bad80f6fa39eca20f92a15d3943f342198d96464c1d8da3d79fb890f",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
         "prompt": {
-          "id": 97,
+          "id": 85,
           "actor": 0,
           "kind": "pay_or_not",
           "title": "Payment",

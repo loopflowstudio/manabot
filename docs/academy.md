@@ -1275,12 +1275,12 @@ least one legal play other than passing priority and activating mana abilities
 (untapped lands or mana-producing abilities alone never hold priority, even with
 **Mana floats** enabled), and either the stack is nonempty (with stack stops on)
 or the current step is checked. **Declare attackers** and **Declare blockers**
-stops hold only while creatures are attacking. When no creatures attack, the
-engine skips **Declare blockers** and **Combat damage** entirely (CR 508.8) and
-**Declare attackers** auto-passes; if an attacker leaves combat before blockers,
-the engine still enters **Declare blockers**, which auto-passes because no
-creatures remain attacking. To pause during an empty combat, set a stop on
-**Beginning of combat** or turn on **Full control**.
+stops hold only while creatures are attacking. When no creature is declared as
+an attacker or enters attacking, the engine skips **Declare blockers** and
+**Combat damage** entirely (CR 508.8) and **Declare attackers** auto-passes.
+If every attacker leaves combat before blockers, the engine still enters
+**Declare blockers** and the stop auto-passes. To pause during an empty combat,
+set a stop on **Beginning of combat** or turn on **Full control**.
 
 | Setting | Default and effect |
 |---|---|

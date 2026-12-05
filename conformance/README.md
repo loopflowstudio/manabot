@@ -17,8 +17,8 @@ Current-world (w17) corpora with executable consumers:
   automatic payment at source-only decisions; directed payment tests cover manual taps.
 - `authored-match-parity-w17-v2/` — Academy live/headless replay parity
   (`scripts/verify-authored-match-parity`).
-- `public-commitment-parity-w17-v2/` — Academy public-commitment parity
-  (`scripts/verify-public-commitment-parity`).
+- `public-commitment-parity-w17-v2/` — retained Academy public-commitment
+  evidence (`scripts/verify-public-commitment-parity` at its recording revision).
 
 The `hob-2-play-permissions` receipts cover the second Hobbit batch
 (amass, recruit, draw replacements and replacement-triggered reflexive
@@ -36,6 +36,12 @@ terminal state hashes match for every case.
 The `skip-empty-combat` semantic receipt records CR 508.8. All 14 seeded
 games retain their command counts and outcomes. Their trace digests and
 terminal state hashes reflect the skipped combat steps.
+
+The `skip-empty-combat` authored authority and parity receipts replay the same
+174 Commands and reach the same terminal board and winner. Rules-state digests
+and engine event cursors change at 171 of 175 checkpoints on each Academy live,
+headless and persisted replay surface. Viewer projections, presentation events
+and stale Command rejections match the preceding recording.
 
 The authored Academy authority and parity receipts for `hob-2-play-permissions`
 also capture stack residency. Rules state changes at four suspended choices
