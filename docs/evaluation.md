@@ -175,7 +175,7 @@ uv run --extra evaluation python -m manabot.eval.head_to_head \
 ```
 
 ```text
-00000002-ema: 1/1 deals (4/4 valid games), score 0.500 (1 deal; uncertainty unavailable from a single deal)
+~/.etude/track/local/out/policies/00000002-ema.safetensors: 1/1 deals, score 0.500
 evidence: .runs/local-check
 ```
 
@@ -194,17 +194,15 @@ and replace `local` in the checkpoint path with that name.
   exact decks must already admit that setup; nothing is converted. A checkpoint
   that recorded none, such as a TLA frontier run, plays only a `DeckMatchup`.
 - `--device` (`cuda`, `mlx`, `mps`, `cpu`) defaults to automatic selection via
-  `select_device()`; `--precision` defaults to `auto` (`recommended_eval_precision`),
-  or pass `float32` / `bf16` explicitly. `--workers` sets standalone worker
-  processes (`eval_workers`, default `1`); `--slots` sets vector game slots per
-  worker (default `64`).
-- `--game-seconds` and `--max-commands` bound each game. Pass `--keep-game-logs`
-  to write every leg's `GameRecord` JSONL under `<out>/failures/`; otherwise only
-  failed legs write there (every played leg is still stored inside its Etude
-  evidence blob).
-- Re-running the same command against the same `--out` directory resumes via
-  Etude `evaluating(..., resume=True)`, skipping already-delivered deals and
-  retrying missing or failed ones.
+  `select_device()`; `--precision` defaults to `float32`, or pass `bf16` /
+  `tf32` explicitly. `--workers` sets Etude's evaluation worker processes.
+- `--game-seconds` and `--max-commands` bound each game. Failed legs write their
+  `GameRecord` JSONL under `$ETUDE_OUTPUT_DIR/arena/<match>/failures/` when that
+  variable is set; every played leg is still stored inside its Etude evidence
+  blob.
+- Re-running against the same `--out` directory plays only the deals not yet
+  stored there, whichever deals the earlier run named. A deal that failed
+  outright is played again.
 
 Local head-to-head runs the same vectorized `manabot.eval.vector.play_pairings`
 engine, in-memory `managym.replay.walk` verification, and Etude `Result` tables
@@ -230,7 +228,7 @@ scores = head_to_head(
     opponent=Code(name="random"),
     deals=(101, 102, 103, 104),
 )
-# [DealScore(candidate='...', deal=101, legs=(0.0, 1.0, 0.0, 1.0)), ...]
+# [DealScore(candidate=CheckpointPlayer(...), deal=101, legs=(0.0, 1.0, 0.0, 1.0)), ...]
 ```
 
 Each returned `DealScore(candidate, deal, legs)` is read back from Etude's

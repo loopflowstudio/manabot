@@ -1,0 +1,83 @@
+"""Standalone matchups seat checkpoints and code players, and resume by deal."""
+
+from pathlib import Path
+
+from etude.eval.query import statsdb
+from etude.eval.records import Code
+import pytest
+
+from manabot.env.observation import ObservationSpace
+from manabot.eval import head_to_head as h2h
+from manabot.infra.config import ObservationConfig
+from manabot.sim.matchup import DeckMatchup
+import managym
+from tests.eval.test_pairing_play import cpu_threads, fixture_checkpoint
+
+__all__ = ["cpu_threads"]
+
+
+def allies_lessons() -> DeckMatchup:
+    roles = ("ur_lessons", "gw_allies")
+    setups = [managym.authored_deck_setup("ur-lessons-vs-gw-allies", r) for r in roles]
+    return DeckMatchup(
+        population_sha256="a" * 64,
+        entries=roles,
+        lists=tuple(managym.Deck(s.decklist, s.sideboard) for s in setups),
+    )
+
+
+def deliveries(out: Path) -> int:
+    with statsdb(h2h.EXPERIMENT, out) as db:
+        (count,) = db.execute("select count(*) from matches").fetchone()
+    return int(count)
+
+
+def test_checkpoints_against_random_resume_without_replaying(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_threads: None
+) -> None:
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
+    space = ObservationSpace(ObservationConfig())
+    candidates = [
+        h2h.local_player(tmp_path / f"{seed}.safetensors")
+        for seed in (3, 4)
+        if fixture_checkpoint(tmp_path, seed, space)
+    ]
+    out = tmp_path / "h2h"
+    matchup = allies_lessons()
+    random = Code(name="random")
+    scores = h2h.head_to_head(out, candidates, random, (11, 12), matchup, workers=1)
+    assert sorted((s.candidate.name, s.deal) for s in scores) == sorted(
+        (c.name, d) for c in candidates for d in (11, 12)
+    )
+    assert all(len(s.legs) == 4 and set(s.legs) <= {0.0, 0.5, 1.0} for s in scores)
+    assert deliveries(out) == 4
+
+    again = h2h.head_to_head(out, candidates, random, (11, 12, 13), matchup, workers=1)
+    # Only the new deal is played; the stored deals come back unchanged.
+    assert deliveries(out) == 6
+    assert all(score in again for score in scores) and len(again) == 6
+
+
+def test_code_players_play_mirrors_from_the_cli(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "cli"
+    status = h2h.main(
+        [
+            "--candidate",
+            "scripted_greedy",
+            "--opponent",
+            "random",
+            "--deal-seed",
+            "5",
+            "--include-mirrors",
+            "--out",
+            str(out),
+        ]
+    )
+    assert status == 0
+    assert "scripted_greedy: 1/1 deals" in capsys.readouterr().out
+    [score] = h2h.head_to_head(
+        out, [Code(name="scripted_greedy")], Code(name="random"), (5,), mirrors=True
+    )
+    assert len(score.legs) == 8
