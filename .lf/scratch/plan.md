@@ -1,31 +1,31 @@
-# MTG-767 — Artifact creature types
+# MTG-227 — Deathtouch expires at the state-based check
 
-The Mechanist, Aerial Artisan turns an artifact token you control into a 3/1 flying Construct until end of turn. Under CR 205.1b, a Thopter loses its creature type and a Clue keeps its artifact subtype. Cleanup restores each token's original characteristics. Sanguine Statuette uses the same wording when a Blood sacrifice makes it a 3/3 Vampire artifact creature with haste.
+A creature that survives deathtouch keeps its marked damage. Losing indestructible later in the turn lets a fresh deathtouch hit destroy it. The earlier hit has already been checked (CR 704.5g–h).
 
 ## Implementation
 
-- In `managym/cards/src/{tla,vow}.rs`, both abilities use `BecomeCreature` and `SetCreatureTypes`. The existing layer implementation replaces creature subtypes and preserves other subtypes. The observation exposes the replacement in `creature_types`. Explicit type-retention clauses on other cards continue to use `AddSubtypes`.
-- The Clue and Thopter tests in `managym/cards/tests/cards/tla.rs` are the XMage witnesses named in `managym/tests/fixtures/external_scenarios.jsonl`. They check type, stats, flying, observation and cleanup. The VOW regression copies Sanguine Statuette with Relm's Sketching, animates the copy with The Mechanist, then sacrifices Blood. Only Vampire remains. Both replacement regressions failed on the old definitions.
-- Five Academy opening fixtures were refreshed from their recorded offers. The active semantic-kernel, authored-match authority and authored-match parity receipts use the suffix `artifact-creature-types`. The corpus directories are listed in `conformance/README.md`. Previous receipts remain frozen. See `questions.md` for scope and compatibility decisions.
+1. `TrackedState::mark_damage` records positive damage from a deathtouch source on the permanent.
+2. `Game::perform_state_based_batch` reads damage and layered characteristics when choosing simultaneous deaths, after any legend choices. It then clears the deathtouch record on every live permanent, including noncreatures, before resolving death events.
+3. Clearing a record counts as a tracked write. Revision counters retain their values. The batch returns `SbaProgress::Stable` when nothing else happened.
+
+The active CR 704 regression replaces the ignored CR 608 audit. Fynn and Bite Down deal two one-point hits to Zetalpa, a 4/8. It survives losing indestructible after the first hit and dies to the fresh one. Other tests cover loss of an indestructible grantor in the same batch, a suspended legend choice, a temporarily unanimated land, and a stable check.
 
 ## Verification
 
-The implementation checks covered commit `63aaa4f7b8` against pass base `dfc6ee70e2dd8f8f30fd3f76d84d88896365c1e7`.
+From `managym/`:
 
-- The diff verifier passed 853 card tests, 23 semantic conformance tests and 235 Python tests. The external scenario ledger passed. Five targeted Academy and vocabulary test files passed 52 tests.
-- All 14 semantic cases preserved their 2,810 commands and outcomes. The authored match preserved its 174 Commands, offers, events and winner across 1,050 viewer comparisons. The five Academy openings changed only catalog-bound hashes and IDs.
-- Rust formatting and `cargo check -p managym-cards` passed. Strict Clippy on the TLA and VOW test targets stopped in unchanged `managym-state` code on `large_enum_variant` and `should_implement_trait`. Full lint and release-profile checks remain for CI or review.
-
-The compress pass shared The Mechanist's target selector and reused each Clue observation. The card crate check, four card tests, frozen replay and catalog digest check all passed.
-
-To exercise both cards and the active evidence together, run from `managym/`.
-
-```sh
-CARGO_BUILD_JOBS=2 cargo nextest run -p managym -p managym-cards \
-  --test tla --test vow --test semantic_conformance_tests --test-threads 2 \
-  -E 'test(tla::the_mechanist_) | test(vow::sanguine_statuette_) | test(=frozen_ur_vs_gw_5eed) | test(=frozen_case_inventory_covers_the_complete_manifest_and_evidence)'
+```bash
+CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter \
+  -p managym -p managym-engine --lib --test rules_tests --test-threads 2 \
+  -E 'test(cr_704_5h) | test(cr_704_5g) | test(audit_sba_toughness_damage_indestructible_boundary_matrix)'
 ```
 
-## Deferred finding
+The original ignored audit failed on base `64e7b6478a`. Before the implementation fix, all four integration regressions reproduced the bug. At `fc854266c9`, all five directed tests and 23 semantic conformance tests passed with the frozen digests intact. Rustfmt and the cards crate check passed. Strict Clippy had existing diagnostics outside the changed lines.
 
-Academy's frontend carries `creature_types` and `temp_subtypes` in `academy/ui/src/lib/types.ts`. Displaying the changed type line in the browser is a separate UI change. The policy tensor and LLM text already expose the replacement.
+After syncing onto `main` for publication, the focused regressions, card catalog conformance and observability checks passed (113 tests). The full rules test binary passed 358 tests with one ignored. The full card targets and semantic conformance passed 2,576 tests with three ignored. Rustfmt and `git diff --check` passed.
+
+Release-wheel QA reproduced the original bug in a directed Gray Ogre game. Both seats' observations matched across 1,400 paired games. Among the 1,000 deathtouch matchups, 79 internal digests differed. The first differences inspected were indestructible creatures that had survived damage. The Gray Ogre demo verifies survival after loss of indestructible. The Zetalpa regression isolates the fresh deathtouch rule because the two hits together stay below its toughness.
+
+## Handoff
+
+The per-permanent flag is part of the canonical digest. Positions where it previously outlived the check can change digest. A choice during resolution or the legend rule can still precede the check. The existing observation exposes marked damage during that choice.

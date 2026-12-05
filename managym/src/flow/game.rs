@@ -1101,9 +1101,23 @@ impl TrackedState {
         self.note_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
             permanent.take_damage(amount);
-            if deathtouch {
+            if deathtouch && amount > 0 {
                 permanent.deathtouch_damage = true;
             }
+        }
+    }
+
+    /// Expire the deathtouch record without changing marked damage or caches.
+    pub(super) fn clear_deathtouch_damage(&mut self) {
+        let mut cleared = false;
+        for permanent in self.state.permanents.iter_mut().flatten() {
+            if permanent.deathtouch_damage {
+                permanent.deathtouch_damage = false;
+                cleared = true;
+            }
+        }
+        if cleared {
+            self.note_write();
         }
     }
 

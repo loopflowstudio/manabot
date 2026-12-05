@@ -1,58 +1,50 @@
-<h1>MTG-767 QA: The Mechanist and Sanguine Statuette replace creature types</h1>
+<h1>MTG-227 QA: deathtouch expires at the state-based check</h1>
+<p><strong>Result:</strong> Gray Ogre survives the loss of indestructible in the directed game. Both seats' observations match across the 1,400 sampled games. Both engines are release wheels: the branch at <code>eae4bdd7d9</code> and its merge base <code>64e7b6478a</code>. Each was loaded from <code>.runs/qa-227/*-site</code> through <code>managym.Env</code>.</p>
 
-<p>Built a release wheel of the branch at <code>7c37c7eef7</code> into <code>.runs/qa767/</code>.
-Then played real <code>managym.Env</code> games and read each permanent the way an LLM policy reads it,
-through <code>capture_text_decision(env).text</code>. Every action went through the listed offers.
-No mocks or internal setters were used. <code>GameStateEdit</code> set up the board.</p>
+<h2>1. Directed game: the protection leaves after a deathtouch hit</h2>
+<p>Seat 0 has Fynn, the Fangbearer, plus Bite Down, Bite Down and Disenchant in hand. Seat 1 has The Walls of Ba Sing Se and a Gray Ogre, which the Walls make indestructible. The game uses real casts, targets and mana payments. Only the setup is forced, through the <code>scenario_*</code> helpers. Script: <code>.runs/qa-227/directed.py</code>.</p>
+<lf-component name="before-after">
+<div slot="before"><h4>Base 64e7b6478a: bug reproduced</h4><pre>[start] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 0, True)] p1 graveyard=[]
+  PayOrNot -&gt; ['Forest']
+  PayOrNot -&gt; ['Forest']
+[after Bite Down #1] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 1, True)] p1 graveyard=[]
+  PayOrNot -&gt; ['Forest']
+[after Disenchant on Walls] p1 battlefield=[] p1 graveyard=['The Walls of Ba Sing Se', 'Gray Ogre']
+no action for cast Bite Down: [('ActionEnum.DeclareAttacker', ['Fynn, the Fangbearer']), ('ActionEnum.DeclareAttacker', ['Fynn, the Fangbearer'])]</pre><p>The Ogre dies the moment Disenchant removes the Walls. The earlier deathtouch hit was already checked, so this death is wrong.</p></div>
+<div slot="after"><h4>Branch eae4bdd7d9: fixed</h4><pre>[start] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 0, True)] p1 graveyard=[]
+  PayOrNot -&gt; ['Forest']
+  PayOrNot -&gt; ['Forest']
+[after Bite Down #1] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 1, True)] p1 graveyard=[]
+  PayOrNot -&gt; ['Forest']
+[after Disenchant on Walls] p1 battlefield=[('Gray Ogre', 2, 1, False)] p1 graveyard=['The Walls of Ba Sing Se']
+[spell resolved through skipped priority, before combat] p1 battlefield=[] p1 graveyard=['The Walls of Ba Sing Se', 'Gray Ogre']
+[after Bite Down #2] p1 battlefield=[] p1 graveyard=['The Walls of Ba Sing Se', 'Gray Ogre']</pre><p>The Ogre survives losing indestructible with 1 damage. The second hit reaches its toughness of 2, so this sequence does not distinguish fresh deathtouch from lethal marked damage. The Zetalpa rules test does: both hits together are below 8 toughness.</p></div>
+</lf-component>
+<p>Control without the Walls on the branch: the first Bite Down kills the Ogre as usual.</p>
+<pre>[start] p1 battlefield=[('Gray Ogre', 2, 0, False)] p1 graveyard=[]
+  PayOrNot -&gt; ['Forest']
+  PayOrNot -&gt; ['Forest']
+  decision DeclareAttacker 0 [('DeclareAttacker', ['Fynn, the Fangbearer']), ('DeclareAttacker', ['Fynn, the Fangbearer'])]
+  decision Priority 1 [('PriorityPlayLand', [None]), ('PriorityPassPriority', [])]
+  decision Priority 1 [('PriorityPlayLand', [None]), ('PriorityPassPriority', [])]
+[after Bite Down #1] p1 battlefield=[] p1 graveyard=['Gray Ogre']</pre>
 
-<h2>Directed scenarios</h2>
+<h2>2. Paired random games: observations match</h2>
+<p>The same seeds and random actions ran on both engines (<code>.runs/qa-227/paired.py</code>). Each decision hashed both seats' <code>toJSON()</code>.</p>
 <table>
-<tr><th>Scenario</th><th>Before</th><th>After resolution</th><th>Next turn</th></tr>
-<tr><td>Mechanist targets a Thopter token</td><td>1/1 artifact creature, flying</td>
-<td>3/1, flying, <code>creature types set to Construct</code> (Thopter gone)</td>
-<td>1/1 Thopter again, no override</td></tr>
-<tr><td>Mechanist targets a Clue token</td><td>0/0 noncreature artifact</td>
-<td>3/1 artifact creature, flying, <code>animated yes</code>, <code>creature types set to Construct</code></td>
-<td>Noncreature artifact Clue again</td></tr>
-<tr><td>Animated Clue keeps its Clue ability</td><td colspan="3">After resolution, the offer list still contains
-<code>Activate ability of P2 (Clue Token)</code>. Taking it sacrificed the Clue.</td></tr>
-<tr><td>Sanguine Statuette, Blood sacrificed, mode 1</td><td>0/0 noncreature artifact</td>
-<td>3/3, haste, <code>creature types set to Vampire</code></td><td>—</td></tr>
+<tr><th>Games</th><th>Hash</th><th>Differ</th><th>Errors</th></tr>
+<tr><td>1,000 deathtouch deck (Typhoid Rats, Nighthawk, Fynn, Bite Down…) vs indestructible deck (Bark-Knuckle Boxer, Make a Stand, Valorous Stance, Heroic Intervention…)</td><td>toJSON</td><td>0</td><td>0</td></tr>
+<tr><td>400 authored (elemental-world-v2, ur-lessons-vs-gw-allies)</td><td>toJSON</td><td>0</td><td>0</td></tr>
+<tr><td>Same 1,000 deathtouch games</td><td>toJSON + state_digest</td><td>79</td><td>0</td></tr>
 </table>
+<p>The digest includes the per-permanent deathtouch record. In the three divergent games inspected (seeds 20068, 20119 and 20207), the first difference was at an indestructible creature holding damage: Fateshaper Aspirant 2/5 and Bark-Knuckle Boxer, twice. No observation diverged in this sample.</p>
 
-<p>Stack label for the Mechanist ability:</p>
-<pre>S1: activated ability [D8]; controller You; source P1 (The Mechanist, Aerial Artisan); Target artifact token you control becomes a creature in addition to its other types until end of turn. Target artifact token you control has base power and toughness 3/1 until end of turn. Target artifact token you control becomes Construct until end of turn. Target artifact token you control gains flying until end of turn; ability 1; targets clause 1: P2 (Clue Token).</pre>
-
-<h2>Random games</h2>
-<p>200 seeded games, seeds 20000–20199, with Island 9, Mountain 9, and four each of The Mechanist, Sanguine Statuette
-and Relm's Sketching on both sides. The script rendered the text at every decision and took a random offer.
-All 200 games finished, with no exceptions or panics, in 197 s at host load about 78.
-Relm's Sketching makes token copies of the Statuette, which The Mechanist can then target.</p>
-<table>
-<tr><th>Permanent</th><th>Override seen</th><th>Decisions</th></tr>
-<tr><td>Sanguine Statuette</td><td>Vampire</td><td>10,244</td></tr>
-<tr><td>Sanguine Statuette (token copy)</td><td>Construct</td><td>7,623</td></tr>
-<tr><td>Clue Token</td><td>Construct</td><td>1,224</td></tr>
-<tr><td>Blood Token</td><td>Construct</td><td>269</td></tr>
-</table>
-
-<h2>Other checks</h2>
+<h2>Not checked</h2>
 <ul>
-<li>The release <code>.so</code> was copied atomically into <code>managym/</code>.
-The checked-in one was a debug build from before the compress pass.
-Academy choice navigation, drift gates, and authored-match authority and parity tests passed (18 tests).</li>
-<li><code>MATCH_STATE_HASH_VERSION</code> is unchanged, so no Academy fixture replay was needed beyond the implement step's refresh.</li>
+<li>Academy UI: this is an engine-only change with no new observation field, so there was no browser walk. The play matches across 1,400 paired games.</li>
+<li>The Rust regression tests were not rerun here. The plan records the seven selected tests as passing after compression at this HEAD.</li>
+<li>Only 3 of the 79 digest differences were inspected directly.</li>
 </ul>
 
-<h2>Fixes</h2>
-<p>No product fixes were needed. <code>.lf/qa/engine.md</code> had told readers to join permanents to names
-through <code>agent_cards</code>, but <code>Card</code> has no name field. The guide now points to the text rendering
-and the forced-target trap. While testing, a script expected a target prompt and instead
-activated the Clue's ability.</p>
-
-<h2>Not reached</h2>
-<ul>
-<li>Academy's browser table does not show <code>creature_types</code>.
-This was already deferred in the plan as a separate UI change, so I did not check it in a browser.</li>
-<li>Strict Clippy and release-profile lint remain for CI, as the plan says.</li>
-</ul>
+<h2>Recorded</h2>
+<p>The directed-game and digest-versus-toJSON pairing recipe is now in <code>.lf/qa/engine.md</code> under "Damage-history SBAs".</p>
