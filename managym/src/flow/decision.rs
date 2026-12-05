@@ -2108,6 +2108,11 @@ impl Game {
             // A chosen permanent belongs to the one instruction that ran.
             frame.chosen = None;
         }
+        // An instruction ended the game (Felidar Sovereign's win): the spell
+        // or ability resolved even though its completion never runs.
+        if let Some(coverage) = &mut self.ability_coverage {
+            coverage.resolve(&frame);
+        }
         Ok(())
     }
 

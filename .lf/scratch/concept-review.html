@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-768 concept review: plan, before code</title>
+<title>MTG-732 concept review: the built plan</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,160 +848,133 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-768 concept review: plan, before code</h1>
+<h1>MTG-732 concept review: the built plan</h1>
 
-<p><strong>Area taken.</strong> How an enters trigger's intervening "if" says "other" (CR 603.4): the
-<code>Except</code> family on <code>ObjectSelector::Each</code>, the trigger context that carries the entering
-permanent from trigger time to resolution, and the two catalog cards that print "if you control at least five
-other [land type]s": <em>Valakut, the Molten Pinnacle</em> and <em>Roiling Canopy</em>. The use: a TLA draft game
-where Valakut has its sixth Mountain enter and the opponent bounces or destroys a Mountain in response.</p>
+<p>Area: how a standing TLA trial decides which checkpoint plays which opponent on which deals, in <code>manabot/eval/tla_control.py</code>. One researcher's laptop declares the trial and reads endpoints from it; rented Etude workers play the tournaments the same declaration schedules. Reviewed at <code>2a5bb0d6a7</code>, the first pass with code.</p>
 
-<p><strong>Verdict.</strong> The plan picks the right concept and needs no engine work. Three corrections are
-applied to <code>.lf/scratch/plan.md</code>: one test moves onto a real catalog card, one test becomes a note,
-and the reason for not adding a helper is restated.</p>
+<p><strong>Verdict: advance.</strong> The code now has the concepts the plan review asked for, each once. All five review targets hold. Four below-bar notes wait for ship-review; none needs a person.</p>
 
-<h2>Domain vs code concepts</h2>
+<h2>Domain versus code</h2>
 
 <table>
-  <thead><tr><th>Domain</th><th>Code today</th><th>Aligned?</th></tr></thead>
-  <tbody>
-    <tr>
-      <td>"Other Mountains": every Mountain you control except the one whose entering triggered this ability.
-        An identity, checked twice (CR 603.4).</td>
-      <td>Valakut: "six Mountains in total". A count that stands in for the identity.</td>
-      <td><strong>No.</strong> The two agree only while the entering Mountain is still on the battlefield.</td>
-    </tr>
-    <tr>
-      <td>The same sentence on Roiling Canopy.</td>
-      <td><code>Except::Triggering</code> with <code>&gt;= 5</code>.</td>
-      <td>Yes. One printed template, two encodings: Valakut joins this one.</td>
-    </tr>
-    <tr>
-      <td>"Whenever a Mountain you control enters": Valakut included, if it is a Mountain.</td>
-      <td><code>TriggerSubject::another_you_control</code>.</td>
-      <td>No, but unreachable with today's catalog (see finding 3).</td>
-    </tr>
-    <tr>
-      <td>The entering Mountain that left is a new object wherever it went (CR 400.7).</td>
-      <td><code>permanent_object</code> returns <code>None</code> for a departed <code>PermanentId</code>, so
-        nothing is excluded and a re-entered copy counts as an "other".</td>
-      <td>Yes.</td>
-    </tr>
-  </tbody>
+<thead><tr><th>Domain concept</th><th>Before this pass</th><th>At HEAD</th><th>Match</th></tr></thead>
+<tbody>
+<tr><td>A comparison: one saved checkpoint against one opponent on a set of deals, in one family</td><td>Implicit in each <code>job(...)</code> call</td><td><code>Comparison</code>, four fields, none nullable</td><td>Yes</td></tr>
+<tr><td>An endpoint: the row a researcher cites for one declared seed and one control run</td><td>Chosen a second time by <code>seed_endpoint</code>; deals recovered by <code>assemble().resolve()</code> and a checkpoint-key join</td><td><code>Endpoint</code>, pointing at the same <code>Comparison</code> object the scheduler plays, or giving <code>missing</code></td><td>Yes</td></tr>
+<tr><td>The deal set a pair plays</td><td>Only as tournament slices</td><td>The whole set on the <code>Comparison</code>; <code>comparison_jobs</code> alone cuts at <code>DEALS</code></td><td>Yes, with one exception (note 1)</td></tr>
+<tr><td>A tournament: Etude's packing of comparisons sharing an opponent and a deal slice</td><td>Built beside the selection logic, twice</td><td>One projection, <code>comparison_jobs(plan)</code></td><td>Yes</td></tr>
+<tr><td>A delivery: which run supplied a deal's result</td><td><code>read_endpoint_deals</code></td><td>Unchanged; <code>endpoint_results</code> takes no run name</td><td>Yes</td></tr>
+</tbody>
 </table>
 
-<p>The departure path the plan relies on, read from the source:</p>
+<h2>Review targets</h2>
 
-<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:4716-4718</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="4716"><td class="lf-ln lf-ln-single">4716</td><td>        let one = match except {</td></tr>
-<tr class="lf-code-row" data-line="4717"><td class="lf-ln lf-ln-single">4717</td><td>            Some(Except::This) =&gt; frame.source_ref(),</td></tr>
-<tr class="lf-code-row" data-line="4718"><td class="lf-ln lf-ln-single">4718</td><td>            Some(Except::Triggering) =&gt; frame.context.and_then(|target| self.target_object(target)),</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/flow/identity.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/identity.rs:31-34</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="31"><td class="lf-ln lf-ln-single">31</td><td>    pub fn permanent_object(&amp;self, permanent_id: PermanentId) -&gt; Option&lt;ObjectId&gt; {</td></tr>
-<tr class="lf-code-row" data-line="32"><td class="lf-ln lf-ln-single">32</td><td>        let object = self.state.permanents.get(permanent_id.0)?.as_ref()?.object;</td></tr>
-<tr class="lf-code-row" data-line="33"><td class="lf-ln lf-ln-single">33</td><td>        (self.lookup_current_permanent(object) == Ok(permanent_id)).then_some(object)</td></tr>
-<tr class="lf-code-row" data-line="34"><td class="lf-ln lf-ln-single">34</td><td>    }</td></tr>
-</tbody></table></div></div>
+<table>
+<thead><tr><th>Target</th><th>Status</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>1. <code>Comparison</code> is always playable; <code>Endpoint</code> is the declared row; the three boundaries are told apart</td><td>Met</td><td>Types below. <code>test_plan_distinguishes_final_save_shared_update_and_active_time</code> pins final save 800, shared update 400 and active-time 300 as three different checkpoints of one run.</td></tr>
+<tr><td>2. The heuristic stays symbolic until the job projection; that projection alone cuts base from top-up</td><td>Met</td><td><code>plan_comparisons</code> runs with <code>corpus_input</code>, <code>trophy_environment</code>, <code>trophy_heuristic</code> and <code>statsdb</code> patched to fail. The cut is one branch in <code>comparison_jobs</code>.</td></tr>
+<tr><td>3. Ordered <code>EvalJob</code> equality against the pass base</td><td>Met, reproduced</td><td>Re-run independently in this review: the module at <code>1bf486baab</code> loaded beside HEAD, 36 fixture states (two presets, three cohorts, both seed orders, three speeds, running and finished, a checkpointless line), 385 jobs, lists equal.</td></tr>
+<tr><td>4. Endpoint matches equal the jobs' resolved matches; the readout builds no jobs</td><td>Met</td><td><code>test_comparison_plan_projects_the_same_pairs_to_jobs_and_reports</code> compares key and contents over six preset and cohort cells. <code>assemble</code> is no longer imported.</td></tr>
+<tr><td>5. Public API, environment identity, report declarations, evidence and docs unchanged</td><td>Met</td><td>The diff touches one internal module and two test files. <code>docs/experiments.md</code> calls <code>endpoint_results</code> with the same arguments.</td></tr>
+</tbody>
+</table>
 
-<h2>Biggest mismatch and recommendation</h2>
+<h2>Biggest mismatch, now closed: the endpoint was picked twice</h2>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <p>Existing: the threshold absorbs the entering Mountain.</p>
-    <div class="lf-codeblock" data-path="managym/cards/src/zen.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/zen.rs:214-224</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="214"><td class="lf-ln lf-ln-single">214</td><td>            abilities: vec![Ability::Triggered {</td></tr>
-<tr class="lf-code-row" data-line="215"><td class="lf-ln lf-ln-single">215</td><td>                // The entering Mountain and at least five others.</td></tr>
-<tr class="lf-code-row" data-line="216"><td class="lf-ln lf-ln-single">216</td><td>                intervening_if: Some(Condition::at_least(</td></tr>
-<tr class="lf-code-row" data-line="217"><td class="lf-ln lf-ln-single">217</td><td>                    ObjectSelector::each_you_control(CardPredicate::subtype(&quot;Mountain&quot;)).count(),</td></tr>
-<tr class="lf-code-row" data-line="218"><td class="lf-ln lf-ln-single">218</td><td>                    6,</td></tr>
-<tr class="lf-code-row" data-line="219"><td class="lf-ln lf-ln-single">219</td><td>                )),</td></tr>
-<tr class="lf-code-row" data-line="220"><td class="lf-ln lf-ln-single">220</td><td>                condition: TriggerCondition::EntersTheBattlefield {</td></tr>
-<tr class="lf-code-row" data-line="221"><td class="lf-ln lf-ln-single">221</td><td>                    subject: TriggerSubject::another_you_control(CardPredicate::subtype(</td></tr>
-<tr class="lf-code-row" data-line="222"><td class="lf-ln lf-ln-single">222</td><td>                        &quot;Mountain&quot;,</td></tr>
-<tr class="lf-code-row" data-line="223"><td class="lf-ln lf-ln-single">223</td><td>                    )),</td></tr>
-<tr class="lf-code-row" data-line="224"><td class="lf-ln lf-ln-single">224</td><td>                },</td></tr>
-</tbody></table></div></div>
-  
+<p>At <code>1bf486baab</code>, the scheduler and the readout each chose the endpoint. The readout then rebuilt every job, resolved its schedule and joined matches back to seeds by checkpoint key.</p>
+<pre><code>candidate_roster(...)        # mode-specific roster
+comparison_jobs(roster, ...) # picks endpoints while building jobs
+seed_endpoint(...)           # picks them again for the readout
+assemble([job.recorded()]).resolve(...)  # reverse join</code></pre>
+
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <p>Proposed (not yet written): the selector names the entering Mountain, as Roiling Canopy does.</p>
-    <pre><code>let mountain = CardPredicate::subtype("Mountain");
-let other_mountains = ObjectSelector::Each {
-    of: Scope::controlled_by(Actor::You),
-    predicate: mountain.clone(),
-    except: Some(Except::Triggering),
-    max_mana_value: None,
-    exact_mana_value: None,
-};
-// ...
-intervening_if: Some(Condition::at_least(other_mountains.count(), 5)),
-condition: TriggerCondition::EntersTheBattlefield {
-    subject: TriggerSubject::you_control(mountain),
-},</code></pre>
-  
+<p>At HEAD, one pure function picks; two projections read it.</p>
+<pre><code>plan = plan_comparisons(state, training=, preset=, version=)
+comparison_jobs(plan)        # plan.comparisons -> EvalJob
+planned_matches(endpoint.comparison)  # plan.endpoints -> Match keys</code></pre>
+
   </div>
 </div>
 
 
-<p>The shape it copies:</p>
-<div class="lf-codeblock" data-path="managym/cards/src/fra.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/fra.rs:6367-6374</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="6367"><td class="lf-ln lf-ln-single">6367</td><td>    let forest = CardPredicate::subtype(&quot;Forest&quot;);</td></tr>
-<tr class="lf-code-row" data-line="6368"><td class="lf-ln lf-ln-single">6368</td><td>    let other_forests = ObjectSelector::Each {</td></tr>
-<tr class="lf-code-row" data-line="6369"><td class="lf-ln lf-ln-single">6369</td><td>        of: Scope::controlled_by(Actor::You),</td></tr>
-<tr class="lf-code-row" data-line="6370"><td class="lf-ln lf-ln-single">6370</td><td>        predicate: forest.clone(),</td></tr>
-<tr class="lf-code-row" data-line="6371"><td class="lf-ln lf-ln-single">6371</td><td>        except: Some(Except::Triggering),</td></tr>
-<tr class="lf-code-row" data-line="6372"><td class="lf-ln lf-ln-single">6372</td><td>        max_mana_value: None,</td></tr>
-<tr class="lf-code-row" data-line="6373"><td class="lf-ln lf-ln-single">6373</td><td>        exact_mana_value: None,</td></tr>
-<tr class="lf-code-row" data-line="6374"><td class="lf-ln lf-ln-single">6374</td><td>    };</td></tr>
+<div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:169-198</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="169"><td class="lf-ln lf-ln-single">169</td><td>type Opponent = Literal[&quot;heuristic&quot;] | CheckpointPlayer</td></tr>
+<tr class="lf-code-row" data-line="170"><td class="lf-ln lf-ln-single">170</td><td></td></tr>
+<tr class="lf-code-row" data-line="171"><td class="lf-ln lf-ln-single">171</td><td></td></tr>
+<tr class="lf-code-row" data-line="172"><td class="lf-ln lf-ln-single">172</td><td>@dataclass(frozen=True)</td></tr>
+<tr class="lf-code-row" data-line="173"><td class="lf-ln lf-ln-single">173</td><td>class Comparison[Player: Opponent]:</td></tr>
+<tr class="lf-code-row" data-line="174"><td class="lf-ln lf-ln-single">174</td><td>    family: Family</td></tr>
+<tr class="lf-code-row" data-line="175"><td class="lf-ln lf-ln-single">175</td><td>    candidate: CheckpointRecord</td></tr>
+<tr class="lf-code-row" data-line="176"><td class="lf-ln lf-ln-single">176</td><td>    opponent: Player</td></tr>
+<tr class="lf-code-row" data-line="177"><td class="lf-ln lf-ln-single">177</td><td>    deals: range</td></tr>
+<tr class="lf-code-row" data-line="178"><td class="lf-ln lf-ln-single">178</td><td></td></tr>
+<tr class="lf-code-row" data-line="179"><td class="lf-ln lf-ln-single">179</td><td></td></tr>
+<tr class="lf-code-row" data-line="180"><td class="lf-ln lf-ln-single">180</td><td>@dataclass(frozen=True)</td></tr>
+<tr class="lf-code-row" data-line="181"><td class="lf-ln lf-ln-single">181</td><td>class Endpoint:</td></tr>
+<tr class="lf-code-row" data-line="182"><td class="lf-ln lf-ln-single">182</td><td>    family: EndpointFamily</td></tr>
+<tr class="lf-code-row" data-line="183"><td class="lf-ln lf-ln-single">183</td><td>    seed: int</td></tr>
+<tr class="lf-code-row" data-line="184"><td class="lf-ln lf-ln-single">184</td><td>    control: ControlRun</td></tr>
+<tr class="lf-code-row" data-line="185"><td class="lf-ln lf-ln-single">185</td><td>    comparison: Comparison[CheckpointPlayer] | None</td></tr>
+<tr class="lf-code-row" data-line="186"><td class="lf-ln lf-ln-single">186</td><td>    missing: EndpointMissing | None = None</td></tr>
+<tr class="lf-code-row" data-line="187"><td class="lf-ln lf-ln-single">187</td><td>    competing_lines: tuple[str, ...] = ()</td></tr>
+<tr class="lf-code-row" data-line="188"><td class="lf-ln lf-ln-single">188</td><td></td></tr>
+<tr class="lf-code-row" data-line="189"><td class="lf-ln lf-ln-single">189</td><td></td></tr>
+<tr class="lf-code-row" data-line="190"><td class="lf-ln lf-ln-single">190</td><td>@dataclass(frozen=True)</td></tr>
+<tr class="lf-code-row" data-line="191"><td class="lf-ln lf-ln-single">191</td><td>class ComparisonPlan:</td></tr>
+<tr class="lf-code-row" data-line="192"><td class="lf-ln lf-ln-single">192</td><td>    name: str</td></tr>
+<tr class="lf-code-row" data-line="193"><td class="lf-ln lf-ln-single">193</td><td>    preset: Preset</td></tr>
+<tr class="lf-code-row" data-line="194"><td class="lf-ln lf-ln-single">194</td><td>    selected: Cohort</td></tr>
+<tr class="lf-code-row" data-line="195"><td class="lf-ln lf-ln-single">195</td><td>    games: int</td></tr>
+<tr class="lf-code-row" data-line="196"><td class="lf-ln lf-ln-single">196</td><td>    comparisons: tuple[Comparison[Opponent], ...]</td></tr>
+<tr class="lf-code-row" data-line="197"><td class="lf-ln lf-ln-single">197</td><td>    endpoints: tuple[Endpoint, ...]</td></tr>
+<tr class="lf-code-row" data-line="198"><td class="lf-ln lf-ln-single">198</td><td></td></tr>
 </tbody></table></div></div>
 
-<h3>Reference engines</h3>
-<ul>
-  <li><strong>XMage</strong> (<code>ValakutTheMoltenPinnacle.java</code>): one filter with
-    <code>OtherThanEnteringPredicate</code>, <code>OR_GREATER, 5</code>, used as the intervening "if" at both
-    checks. Trigger filter is plain "a Mountain" you control. Same model as the plan.</li>
-  <li><strong>Forge</strong> (<code>valakut_the_molten_pinnacle.txt</code>): two encodings of the one rule,
-    <code>Mountain.YouCtrl GE6</code> at trigger time with <code>NoResolvingCheck</code>, then
-    <code>Mountain.YouCtrl+!TriggeredCard GE5</code> on resolution. Same outcomes; it is the split managym
-    avoids by evaluating one selector twice.</li>
-  <li><strong>Phase</strong>: not checked; neither reference disagrees, so nothing rests on it.</li>
-</ul>
+<p>The readout's projection is five lines, and the test proves it yields the same <code>Match</code> objects Etude resolves from the jobs:</p>
+
+<div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:556-561</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="556"><td class="lf-ln lf-ln-single">556</td><td>def planned_matches(comparison: Comparison[CheckpointPlayer]) -&gt; tuple[Match, ...]:</td></tr>
+<tr class="lf-code-row" data-line="557"><td class="lf-ln lf-ln-single">557</td><td>    players = (checkpoint_player(comparison.candidate.ref), comparison.opponent)</td></tr>
+<tr class="lf-code-row" data-line="558"><td class="lf-ln lf-ln-single">558</td><td>    return tuple(</td></tr>
+<tr class="lf-code-row" data-line="559"><td class="lf-ln lf-ln-single">559</td><td>        Match(players=players, config=as_config(held_out_deal(index)), index=0)</td></tr>
+<tr class="lf-code-row" data-line="560"><td class="lf-ln lf-ln-single">560</td><td>        for index in comparison.deals</td></tr>
+<tr class="lf-code-row" data-line="561"><td class="lf-ln lf-ln-single">561</td><td>    )</td></tr>
+</tbody></table></div></div>
 
 <h2>Findings</h2>
 
-<div class="lf-decision" data-decision-id="f1">
+<p>All four are below the bar for another pass. They are recorded under <code>## Deferred findings</code> in the plan.</p>
+
+<div class="lf-decision" data-decision-id="n1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Walk &#39;Valakut is itself a Mountain&#39; with Energybending, not a synthetic modification</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">1. An off-grid final save records a tournament slice</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><em>This work.</em> The plan's test (a) forced <code>Modification::AddSubtypes</code> onto Valakut.
-  <code>tla.energybending</code> ("Lands you control gain all basic land types until end of turn") sits in the
-  same TLA boosters as Valakut and makes the position reachable: Valakut and four Mountains, Energybending
-  resolves, a Mountain enters, Valakut is the fifth other Mountain and deals 3. Plan updated.</p>
-  <div class="lf-codeblock" data-path="managym/cards/src/tla.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/tla.rs:3399-3412</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="3399"><td class="lf-ln lf-ln-single">3399</td><td>                Effect::until_end_of_turn(</td></tr>
-<tr class="lf-code-row" data-line="3400"><td class="lf-ln lf-ln-single">3400</td><td>                    ObjectSelector::each_you_control(CardPredicate {</td></tr>
-<tr class="lf-code-row" data-line="3401"><td class="lf-ln lf-ln-single">3401</td><td>                        card_type: Some(CardType::Land),</td></tr>
-<tr class="lf-code-row" data-line="3402"><td class="lf-ln lf-ln-single">3402</td><td>                        ..Default::default()</td></tr>
-<tr class="lf-code-row" data-line="3403"><td class="lf-ln lf-ln-single">3403</td><td>                    }),</td></tr>
-<tr class="lf-code-row" data-line="3404"><td class="lf-ln lf-ln-single">3404</td><td>                    Modification::AddSubtypes(vec![</td></tr>
-<tr class="lf-code-row" data-line="3405"><td class="lf-ln lf-ln-single">3405</td><td>                        &quot;Plains&quot;.into(),</td></tr>
-<tr class="lf-code-row" data-line="3406"><td class="lf-ln lf-ln-single">3406</td><td>                        &quot;Island&quot;.into(),</td></tr>
-<tr class="lf-code-row" data-line="3407"><td class="lf-ln lf-ln-single">3407</td><td>                        &quot;Swamp&quot;.into(),</td></tr>
-<tr class="lf-code-row" data-line="3408"><td class="lf-ln lf-ln-single">3408</td><td>                        &quot;Mountain&quot;.into(),</td></tr>
-<tr class="lf-code-row" data-line="3409"><td class="lf-ln lf-ln-single">3409</td><td>                        &quot;Forest&quot;.into(),</td></tr>
-<tr class="lf-code-row" data-line="3410"><td class="lf-ln lf-ln-single">3410</td><td>                    ]),</td></tr>
-<tr class="lf-code-row" data-line="3411"><td class="lf-ln lf-ln-single">3411</td><td>                ),</td></tr>
-<tr class="lf-code-row" data-line="3412"><td class="lf-ln lf-ln-single">3412</td><td>                Effect::draw_cards(EffectValue::Fixed(1)),</td></tr>
+<p><em>Note.</em> A <code>Comparison</code>'s deals are the pair's whole set everywhere except here: a final save off the progress grid gets <code>range(DEALS, ENDPOINT_DEALS)</code>, because that is all the old schedule played for it.</p>
+<div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:279-288</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="279"><td class="lf-ln lf-ln-single">279</td><td>                continue</td></tr>
+<tr class="lf-code-row" data-line="280"><td class="lf-ln lf-ln-single">280</td><td>            saves_at[update].append(c)</td></tr>
+<tr class="lf-code-row" data-line="281"><td class="lf-ln lf-ln-single">281</td><td>            if update &gt;= 0 and update % preset.checkpoint_every == 0:</td></tr>
+<tr class="lf-code-row" data-line="282"><td class="lf-ln lf-ln-single">282</td><td>                comparisons.append(</td></tr>
+<tr class="lf-code-row" data-line="283"><td class="lf-ln lf-ln-single">283</td><td>                    Comparison(</td></tr>
+<tr class="lf-code-row" data-line="284"><td class="lf-ln lf-ln-single">284</td><td>                        &quot;heuristic&quot;, c, &quot;heuristic&quot;, full if c is final else base</td></tr>
+<tr class="lf-code-row" data-line="285"><td class="lf-ln lf-ln-single">285</td><td>                    )</td></tr>
+<tr class="lf-code-row" data-line="286"><td class="lf-ln lf-ln-single">286</td><td>                )</td></tr>
+<tr class="lf-code-row" data-line="287"><td class="lf-ln lf-ln-single">287</td><td>            elif c is final:</td></tr>
+<tr class="lf-code-row" data-line="288"><td class="lf-ln lf-ln-single">288</td><td>                comparisons.append(Comparison(&quot;heuristic&quot;, c, &quot;heuristic&quot;, top_up))</td></tr>
 </tbody></table></div></div>
+<p>All four presets in use end on their grid, so the branch is reached only by a synthetic fixture. Changing it would change what such a preset schedules, which is new behavior and not this Task.</p>
 </div>
-  <div data-choice="f1" data-label="Walk &#39;Valakut is itself a Mountain&#39; with Energybending, not a synthetic modification">
+  <div data-choice="n1" data-label="1. An off-grid final save records a tournament slice">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1009,19 +982,15 @@ condition: TriggerCondition::EntersTheBattlefield {
 </div>
 
 
-<div class="lf-decision" data-decision-id="f2">
+<div class="lf-decision" data-decision-id="n2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">No helper constructor: the literal is the catalog&#39;s convention</span>
+    <span class="lf-decision-title">2. Endpoint holds two optional fields where exactly one is set</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><em>This work, reasoning only.</em> The plan declined a helper to avoid a workspace rebuild, which is not a
-  design reason. The real one: catalog cards write <code>except: Some(Except::…)</code> literals for every
-  variant (12 sites, six variants), and the one named helper, <code>each_other_you_control</code>, means
-  <code>Except::This</code>. A second "other" helper for <code>Triggering</code> would put two meanings behind
-  one word. Two callers of a seven-line literal is cheaper than that. Plan wording updated.</p>
+<p><em>Note.</em> <code>comparison</code> is set exactly when <code>missing</code> is not; the planner guarantees it, the type does not. <code>EndpointResult</code>, which experiments and the docs already read, has the same shape (<code>candidate</code>, <code>control_pin</code>, <code>missing</code>). A union here would not reach the callers without reshaping that record. Cost if wanted later: about 20 lines plus every reader of <code>EndpointResult.missing</code>.</p>
 </div>
-  <div data-choice="f2" data-label="No helper constructor: the literal is the catalog&#39;s convention">
+  <div data-choice="n2" data-label="2. Endpoint holds two optional fields where exactly one is set">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1029,21 +998,15 @@ condition: TriggerCondition::EntersTheBattlefield {
 </div>
 
 
-<div class="lf-decision" data-decision-id="f3">
+<div class="lf-decision" data-decision-id="n3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Valakut entering as a Mountain: keep the one-token subject change, drop its test to a note</span>
+    <span class="lf-decision-title">3. ComparisonPlan.games is an Etude quota</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><em>Note.</em> <code>TriggerSubject::you_control</code> matches the Oracle text, Roiling Canopy, XMage and
-  Forge, and costs one token. Its only observable difference needs Valakut to be a Mountain <em>as it
-  enters</em>. Energybending cannot do that: its effect fixes the set of lands when it resolves (CR 611.2c). No
-  catalog card has the static that can (<em>Prismatic Omen</em> is the named need on ledger row
-  <code>ValakutTheMoltenPinnacleTest::withPrismaticOmen</code>, which stays <code>needs</code>). The plan's
-  test (b) would have needed a synthetic static, so it is removed; the row's card brings the test when it
-  lands.</p>
+<p><em>Note.</em> <code>games</code> exists because Etude divides a slot's games across every line of the job and role. It is a scheduling fact that only <code>comparison_jobs</code> reads. It stays in the plan because it is derived from the same admitted lines and scope check, and moving it would pass <code>state</code> to the projection again.</p>
 </div>
-  <div data-choice="f3" data-label="Valakut entering as a Mountain: keep the one-token subject change, drop its test to a note">
+  <div data-choice="n3" data-label="3. ComparisonPlan.games is an Etude quota">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1051,19 +1014,15 @@ condition: TriggerCondition::EntersTheBattlefield {
 </div>
 
 
-<div class="lf-decision" data-decision-id="f4">
+<div class="lf-decision" data-decision-id="n4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Each content-digest change adds a named conformance receipt by hand</span>
+    <span class="lf-decision-title">4. TimeComparison keeps an endpoint flag</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><em>Separate outcome, not filed.</em> Pass 2 adds
-  <code>evidence-valakut-other-mountains.json</code> and two authored-match receipts beside about forty
-  predecessors, then repoints three constants. This diff follows the existing mechanism and neither adds to nor
-  edits it, so it stays out of this Task. Recorded under <code>## Deferred findings</code> for
-  <code>ship-review</code>.</p>
+<p><em>Note.</em> <code>time_comparisons</code> still returns its own record with <code>endpoint: bool</code>. There it means one thing, the save nearest the time overlap, and <code>plan_comparisons</code> turns it into a deal range straight away. Its tests call it directly. Unchanged by the diff.</p>
 </div>
-  <div data-choice="f4" data-label="Each content-digest change adds a named conformance receipt by hand">
+  <div data-choice="n4" data-label="4. TimeComparison keeps an endpoint flag">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1071,20 +1030,13 @@ condition: TriggerCondition::EntersTheBattlefield {
 </div>
 
 
-<h2>Notes (speculative, no action)</h2>
-<ul>
-  <li>Response folding: with Valakut's trigger on the stack, a bounce spell's targets "the entering Mountain"
-    and "one of the other five" lead to different outcomes. The plan cites the context walk in
-    <code>interchangeable.rs</code>; the two directed departure tests move cards directly and do not witness
-    the folding. Worth a look only if a bounce card's target list ever shows them merged.</li>
-  <li>The player-facing description renders both <code>Except::This</code> and
-    <code>Except::Triggering</code> as "other", which matches how Oracle prints them.</li>
-</ul>
+<p>Carried from the plan review and still true: <code>EndpointResult.deals</code> is now in deal order (1, 2, 3) where it was in seating-name order (1, 10, 100). The test that reads <code>deals[1]</code> passes unedited, and no experiment reads positions.</p>
 
 <h2>Open questions</h2>
-<p>None. Nothing here is irreversible: no state type, token, wire or public API changes.</p>
+
+<p>None. <code>manabot.eval.tla_control</code> is internal, match keys and tournament names are unchanged, and no stored evidence is rewritten. Full CI is deferred to the PR.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-768"},"directory":"/Users/jack/src/manabot.mtg-768-count-valakut-s","base":"24015d7cc967b1fe5d25d52d46b671a59e805af7","head":"9d4901a1a5","path":".lf/scratch/concept-review.html","build_id":"d7a58d53db3ffcdd","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-732"},"directory":"/Users/jack/src/manabot.mtg-732-plan-tla-checkpoint","base":"89052b7c386b5370d523bbc3791e2ad47ce5652a","head":"2a5bb0d6a7","path":".lf/scratch/concept-review.html","build_id":"6b7cb3711184ce33","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

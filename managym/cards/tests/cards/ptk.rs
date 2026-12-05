@@ -53,6 +53,41 @@ fn diaochan_destroys_a_creature_of_each_players_choice() {
     assert!(!offers_ability(&mut s, diaochan, 0), "after attackers");
 }
 
+/// CR 115.3: each "target" is chosen independently and neither clause says
+/// "another", so either player may choose Diaochan itself, even both of them
+/// when she is the only creature.
+#[test]
+fn diaochan_allows_opponent_or_sole_source_to_choose_diaochan() {
+    let mut s = five_color_setup(&["Diaochan, Artful Beauty", "Gray Ogre", "Hill Giant"]);
+    let diaochan = s.force_permanent_on_battlefield(0, "Diaochan, Artful Beauty");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, diaochan);
+    activate(&mut s, diaochan, 0);
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert!(s.choose_target(Target::Permanent(diaochan)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[theirs].is_none());
+    assert!(s.game().state.permanents[diaochan].is_none());
+    assert!(s.game().state.permanents[giant].is_some());
+
+    let mut s = five_color_setup(&["Diaochan, Artful Beauty"]);
+    let diaochan = s.force_permanent_on_battlefield(0, "Diaochan, Artful Beauty");
+    clear_summoning_sickness(&mut s, diaochan);
+    assert!(
+        offers_ability(&mut s, diaochan, 0),
+        "alone on the battlefield"
+    );
+    activate(&mut s, diaochan, 0);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert!(s.choose_target(Target::Permanent(diaochan)));
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert!(s.choose_target(Target::Permanent(diaochan)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[diaochan].is_none());
+}
+
 /// The opponent's whole next turn has no combat phase; the record then ends,
 /// so the turn after it has combat again.
 #[test]

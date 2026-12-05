@@ -181,9 +181,7 @@ installs 2.15; with an older Torch, an MPS run stops before training with a
 message naming both versions. An unavailable device fails explicitly. Float64
 loss and diagnostic arithmetic runs on the host with gradients preserved; no
 automatic operator fallback is enabled. Precision is declared per recipe
-([reduced precision](#reduced-precision)); TF32 is CUDA-only. Belief inputs and frozen opponents are unsupported on MPS. Training monitoring,
-local scalar evaluation, and search use Torch CPU. Managed Etude evaluation
-selects its own [inference device](evaluation.md#etude-evaluation) (preferring
+([reduced precision](#reduced-precision)); TF32 is CUDA-only. Belief inputs and frozen opponents are unsupported on MPS. Search uses Torch CPU. Local head-to-head and managed Etude evaluation select their [inference device](evaluation.md#etude-evaluation) (preferring
 MLX on Apple Silicon Metal for supported v11 checkpoints; see
 [MLX Metal evaluation](../manabot/backends/mlx.md)).
 
@@ -1224,36 +1222,25 @@ for evaluation, oldest first. Their sibling learner files are
 
 Checkpoints are evaluated by Etude, in their own jobs whose compute is
 counted apart from training. An experiment file's `eval_jobs(state)` returns the
-benchmarks it wants for the checkpoints its runs have recorded, played by
-a synchronous `play(match)` callback or the batched `play_batch(matches, emit)`
-callback used for TLA trophies. Each pass plays only
-the matches that are new. The file's eval jobs that can
+benchmarks it wants for the checkpoints its runs have recorded, played by a
+batched `play_batch(matches, emit)` callback (`manabot.eval.batch_play.play_deals`).
+Each pass plays only the matches that are new. The file's eval jobs that can
 share a machine play together as one run, `EXPERIMENT/evals-DIGEST`
 ([experiments](experiments.md#what-an-experiment-is)):
 
 ```bash
 uv run etude eval experiments/elemental.py --source r2://manabot/jobs
+uv run etude report experiments/elemental.py --source r2://manabot/jobs --open
 ```
 
-The default benchmark, `MonitorProtocol`
-(`manabot.eval.monitor`), is 100 games: 25 reserved deals
-(`1910101000`–`1910101024`), four seat/deck legs each, against source-pinned
-scripted greedy. Exclude these deals from scientific cohorts. An experiment's `eval_jobs(state)`
-may return a frozen custom protocol instead. Arena owns game execution, timeouts, legal
-Commands and exact replay. Any failed or missing leg makes aggregate rates
-unavailable; complete cohorts report 95% bootstrap intervals over whole
-four-leg deals, which are conditional on the checkpoint and say nothing about
-training-seed variation. Etude records each evaluation job's wall time, CPU,
-RSS and cost.
-
-Saved results can be published without new games:
-
-```bash
-uv run python -m manabot.reports.training --evaluations a/monitor.json b/monitor.json --out .runs/monitor-dashboard
-```
-
-For `manabot.reports.training`, `--destination` (directory or
-`s3://bucket/prefix`) and `--experiment` select delivery; settled rows are never rewritten and a changed prefix is rejected.
+For quick local checkpoint comparisons (and the nightly baseline learning check
+in `manabot/recipes/baseline.py`), `manabot.eval.head_to_head` runs the same
+vectorized `eval/vector.py` runner and Etude `evaluating(..., resume=True)`
+store locally ([quick local evaluation](evaluation.md#quick-local-evaluation)).
+Any failed or missing leg makes aggregate rates unavailable; complete cohorts
+report 95% bootstrap intervals over whole paired deals, which are conditional
+on the checkpoint and say nothing about training-seed variation. Etude records
+each evaluation job's wall time, CPU, RSS and cost.
 
 ### Stored bytes
 
@@ -1781,14 +1768,13 @@ under the run's `run.out / "failures"` or `.runs/game-failures/`
 elsewhere. Failure evidence is immutable, mode 0600 and fsynced; a storage failure is
 attached to the original exception. Coverage includes strict self-play,
 `sim.rollout` and vector environments, search players (flat-MC and rollout
-pool roots), selection journals, and arena evaluation, which journals
-each pending Command under `failures/` before execution (pass
-`keep_game_logs=True` to keep journals of successful games).
+pool roots), selection journals, and evaluation, which keeps each invalid
+leg's game record under `<out>/arena/<match key>/failures/` (pass
+`keep_game_logs=True` to keep every leg).
 
 ```sh
 uv run python -m manabot.training.state.game_errors RUN_DIR/out/failures/ID.jsonl --attempt 1 --seconds 30
-uv run python -m manabot.sim.replay .runs/arena/traces/CELL.commands.jsonl.gz --game 1 --seconds 30
-uv run python -m manabot.sim.replay .runs/arena/failures/CELL.SEED.LEG.jsonl --game 1 --seconds 30
+uv run python -m managym.replay OUT/arena/MATCH/failures/DEAL.LEG.jsonl --seconds 30
 ```
 
 Failure replay runs in a bounded subprocess. Game records require matching

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-768 ship review: Count Valakut&#39;s five other Mountains after the entering Mountain leaves</title>
+<title>MTG-732 ship review: Plan TLA checkpoint comparisons once for scheduling and reporting</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,372 +848,438 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-768 ship review: Count Valakut's five other Mountains after the entering Mountain leaves</h1>
+<h1>MTG-732 ship review: Plan TLA checkpoint comparisons once for scheduling and reporting</h1>
 
-<p><strong>Status (headless ship-review).</strong> Built in two passes (<code>bf84ec7de5</code>, <code>2a5beba843</code>,
-<code>f1091f5962</code>), concept-reviewed on the plan (<code>bb4f33074c</code>), compressed (<code>71b4c0e74d</code>),
-QA-verified through real <code>managym.Env</code> play and 1,000 random games (<code>1ec6406929</code>), synced with
-<code>main</code> at <code>6819b1f63e</code> (<code>5279b49e37</code>), and published in
-<a href="https://github.com/loopflowstudio/manabot/pull/782">PR #782</a>. In CI
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864">run 47523218864</a>),
-<strong>Engine Budget</strong> passed with all four deterministic digests identical (zero trajectory shift;
-+0.27 pp steps / +0.89 pp search total vs merge-base <code>main</code> &mdash; pure runner jitter), alongside 25
-passing checks (Rust Tests, Semantic Kernel Conformance, Protocol v1 Conformance, Academy UI/Integration, Python Unit
-Tests, Clean-machine Play, Release packaging). One unrelated test failed in
-<code>Integration (ubuntu-latest, model)</code>
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864/job/145683962161">job 145683962161</a>):
-<code>test_decision_memory_distinguishes_previously_colliding_bindings[numeric_binding]</code> hit a pre-existing
-<code>float32</code> rounding cliff at <code>atol=1e-7</code> (filed as <code>infra</code> Task <code>198217</code>;
-see Outside findings <code>f1</code>; left to CI rerun / <code>ci-fix</code> during delivery). No MTG-768 code edits
-were needed; one small confirmation question remains below.</p>
+<p><strong>Status (headless ship-review).</strong> Implemented in <code>96cc0c2463</code>, concept-reviewed at <code>2a5bb0d6a7</code> (all five review targets met, verdict <strong>advance</strong>), compressed in <code>4f53b93e53</code>, QA-verified against a real smoked trial copy and merge-base <code>89052b7c38</code> in <code>aa3d4871db</code>, and open in <a href="https://github.com/loopflowstudio/manabot/pull/789">PR #789</a>. Excluding <code>.lf/</code>, the diff touches three files: <code>manabot/eval/tla_control.py</code> (+209/&minus;245, 743 &rarr; 707 lines, net &minus;36) and two test modules (<code>tests/eval/test_tla_control.py</code> +13/&minus;4, <code>tests/eval/test_tla_endpoints.py</code> +124). <code>managym/</code> is untouched, so CI skipped <code>Engine Budget</code>; integration and packaging jobs on PR #789 remain in progress and are deferred to CI. No polish edits or follow-up Tasks are needed.</p>
 
-<h2>1. What changes</h2>
+<h2>What changes for the person</h2>
 
-<p><em>Valakut, the Molten Pinnacle</em>'s triggered ability has an <strong>intervening &ldquo;if&rdquo; clause</strong>
-(CR 603.4 &mdash; checked once when the trigger would go on the stack, and checked again when it resolves):
-<em>&ldquo;Whenever a Mountain you control enters, if you control at least five other Mountains, you may have this land
-deal 3 damage to any target.&rdquo;</em></p>
+<p>Standing TLA trial authors and report readers now trace every scheduled tournament and every cited endpoint score to the same pure selection function, <code>plan_comparisons</code>. The mode-specific roster (<code>candidate_roster</code>), duplicate endpoint picker (<code>seed_endpoint</code>), and Etude schedule reverse join (<code>assemble().resolve()</code>) are gone.</p>
 
 <ul>
-  <li><strong>Counts five other Mountains, not six total.</strong> Previously,
-  <a href="managym/cards/src/zen.rs">managym/cards/src/zen.rs</a> encoded the condition as at least 6 controlled
-  Mountains. If a sixth Mountain entered and left the battlefield before the trigger resolved, only 5 Mountains remained
-  and the trigger fizzled. It now uses <code>Except::Triggering</code> (an existing selector exclusion that skips only
-  the exact entering permanent) with threshold <code>&gt;= 5</code>. Because a departed permanent's
-  <code>PermanentId</code> is no longer on the battlefield (and any re-entered copy is a new object under CR 400.7),
-  five remaining Mountains still satisfy the condition and Valakut deals 3 damage; if one of the <em>other</em> five
-  leaves instead, four others remain and the trigger does nothing.</li>
-  <li><strong>Trigger subject widened to Oracle wording.</strong> The trigger subject moves from
-  <code>TriggerSubject::another_you_control</code> to <code>TriggerSubject::you_control</code>, matching Oracle text,
-  <em>Roiling Canopy</em> (<a href="managym/cards/src/fra.rs">managym/cards/src/fra.rs</a>), XMage, and Forge. This has
-  no reachable difference in today's catalog (see Outside findings).</li>
-  <li><strong>Response-target unfolding.</strong> Because the trigger's <code>context</code> (the entering permanent's
-  identity carried on the pending/stacked trigger) is now read by the condition, the engine's
-  <strong>interchangeability</strong> folder (<a href="managym/src/flow/interchangeable.rs">interchangeable.rs</a>, which
-  collapses identical game objects into one choice) keeps the entering Mountain distinct from the other five Mountains
-  while the trigger is on the stack, so a player can specifically remove or bounce the entering Mountain vs another one.</li>
-  <li><strong>Catalog digest &amp; receipts.</strong> Editing <code>zen.rs</code> moves
-  <code>default_content_pack().content_digest()</code> (the catalog fingerprint included in match-state hash v42), so
-  five Academy opening fixtures and the active conformance receipt trio were updated to
-  <code>valakut-other-mountains</code> while prior receipts stay frozen.</li>
+  <li><strong>Three boundaries stay distinct in one plan.</strong> On a longer candidate horizon, the final candidate save (<code>heuristic</code> top-up and <code>anchors</code>), last shared control grid update (<code>equal-updates</code>), and comparable active-time boundary (<code>equal-time</code>) are selected once and projected without drifting apart.</li>
+  <li><strong>Zero changes to the trial workflow or stored evidence.</strong> <code>experiments/tla_trial_template.py</code>, <code>docs/experiments.md</code>, <code>control_report</code>, <code>read_endpoint_deals(..., run=...)</code>, tournament names, match keys, and public API surfaces are unchanged. In QA against an isolated smoke store, <code>control_evaluations</code> and <code>endpoint_results</code> matched merge-base <code>89052b7c38</code> byte-for-byte apart from the heuristic <code>Code</code> object's recorded git commit.</li>
 </ul>
 
-<p><strong>Try it</strong> (runs all 6 Valakut card tests including the formerly ignored repro, inverse departure,
-simultaneous-entry partial departure, and <em>Energybending</em> witnesses):</p>
-<pre><code data-no-check>CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
-  --manifest-path managym/Cargo.toml -p managym-cards --test s_z -E 'test(zen::valakut_)'</code></pre>
+<p>Inspect the planned boundaries directly on the synthetic three-boundary fixture (pure Python, no disk or network I/O):</p>
 
-<p><strong>Real QA output</strong> (from <a href=".lf/scratch/qa.page.html">QA</a>: hero controls Valakut + N other
-Mountains, plays a Mountain, targets opponent, and optionally activates <em>Goblin Firebomb</em> while the trigger is on
-the stack):</p>
+<pre><code>uv run --no-sync python -m pytest tests/eval/test_tla_endpoints.py -k "comparison_plan or distinguishes"</code></pre>
+
+<p>Real output of <code>plan_comparisons</code> on that fixture (candidate running to <code>u800</code> at 116.7 s/update against <code>tla-v2</code> <code>MEDIUM</code> controls ending at <code>u400</code>):</p>
+
+<pre><code>comparisons: 17 games/slot: 1
+heuristic     u800 vs heuristic (range(0, 160))
+anchors       u800 vs tla_trophies_colab_500k_v2/w160l8@40902-u2000 (range(160, 192))
+equal-time    seed=40901 control=screen-ep2@40901 -&gt; u300 vs tla_aligned_bf16/screen-ep2@40901-u400 (range(0, 160))
+equal-time    seed=40901 control=screen-ep2@40902 -&gt; u300 vs tla_aligned_bf16/screen-ep2@40902-u400 (range(0, 160))
+equal-updates seed=40901 control=screen-ep2@40901 -&gt; u400 vs tla_aligned_bf16/screen-ep2@40901-u400 (range(0, 160))
+equal-updates seed=40901 control=screen-ep2@40902 -&gt; u400 vs tla_aligned_bf16/screen-ep2@40902-u400 (range(0, 160))</code></pre>
+
+<h2>How it works</h2>
+
+<div class="lf-before-after">
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">Before</div>
+    
+<p>Before this branch, scheduling and endpoint reading ran two separate selection paths and bridged them by rebuilding Etude jobs and joining back on checkpoint keys.</p>
+<pre><code>candidate_roster(..., endpoint=...)      # mode-specific roster
+comparison_jobs(roster, ...)             # picks endpoints while building jobs
+seed_endpoint(...)                       # picks endpoints again for readout
+assemble([job.recorded()]).resolve(...)  # reverse join by (learner, pin) key</code></pre>
+
+  </div>
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">After</div>
+    
+<p>Now one pure planner produces both the playable pairs and the per-(seed, control) endpoint rows; each consumer projects only what it owns.</p>
+<pre><code>plan = plan_comparisons(state, training=..., preset=..., version=...)
+control_evaluations(...)  # plan.comparisons -&gt; Etude EvalJobs (splits base/top-up)
+endpoint_results(...)     # plan.endpoints -&gt; planned_matches -&gt; read_endpoint_deals</code></pre>
+
+  </div>
+</div>
+
+
+<h3>Core types future work builds on</h3>
 
 <table>
   <thead>
-    <tr><th>Board</th><th>Firebomb destroys</th><th>Base: opp life</th><th>Branch: opp life</th><th>Effect</th></tr>
+    <tr><th>Type / Function</th><th>Role</th><th>Ordering &amp; key invariants</th></tr>
   </thead>
   <tbody>
-    <tr><td>5 others</td><td><strong>the entering Mountain</strong></td><td>20 (fizzled)</td><td><strong>17</strong></td><td><strong>Fixed:</strong> five others remain; Firebomb target list now unfolds <code>[Valakut, Mountain, Firebomb, entering Mountain]</code></td></tr>
-    <tr><td>5 others</td><td>another Mountain</td><td>20</td><td>20 (no &ldquo;you may&rdquo; prompt)</td><td>Four others remain; intervening-if fails on resolution</td></tr>
-    <tr><td>6 others</td><td>either Mountain</td><td>17</td><td>17</td><td>Unchanged</td></tr>
+    <tr>
+      <td><code>Comparison[Player]</code></td>
+      <td>One playable <code>(family, candidate, opponent, deals)</code> pair.</td>
+      <td>No nullable fields and no <code>endpoint</code> flag. <code>opponent</code> is <code>"heuristic"</code> or a frozen <code>CheckpointPlayer</code>. Ordered by family (<code>heuristic</code>, <code>equal-time</code>, <code>equal-updates</code>, <code>anchors</code>) and <code>state.lines</code> so <code>equal-time</code> keeps Etude's first claim on shared matches.</td>
+    </tr>
+    <tr>
+      <td><code>Endpoint</code></td>
+      <td>One declared <code>(family, seed, control)</code> row for reporting.</td>
+      <td>Ordered by <code>training.seeds</code> &times; <code>controls</code>. Points to the exact <code>Comparison[CheckpointPlayer]</code> object in <code>plan.comparisons</code>, or sets <code>missing</code> (and <code>competing_lines</code> on ambiguity).</td>
+    </tr>
+    <tr>
+      <td><code>ComparisonPlan</code></td>
+      <td>Pure output of <code>plan_comparisons</code>: <code>games</code>, <code>comparisons</code>, <code>endpoints</code>.</td>
+      <td>Zero I/O (no <code>corpus_input</code>, <code>trophy_environment</code>, <code>trophy_heuristic</code>, or <code>statsdb</code>). Enforces single <code>(job, role)</code> scope across all entry points.</td>
+    </tr>
+    <tr>
+      <td><code>planned_matches</code></td>
+      <td>Projects a <code>Comparison[CheckpointPlayer]</code> to Etude <code>Match</code> keys.</td>
+      <td>Produces field-for-field identical <code>Match</code> objects and keys to <code>assemble([job.recorded()]).resolve(...)</code> in natural deal order <code>comparison.deals</code>.</td>
+    </tr>
   </tbody>
 </table>
 
-<p>Updated player-facing stack text (QA):</p>
-<pre><code data-no-check>Valakut, the Molten Pinnacle — When a Mountain permanent you control enters the battlefield,
-if the number of other Mountain permanents you control is at least 5: Choose 1–1 target any target
-for this clause: You may pay {0}. If paid: Deal 3 damage to target any target. Otherwise: Do nothing
-— event: Mountain (object 89)</code></pre>
+<h3>Types and pure planner</h3>
 
-<h3>Engine Budget &amp; hot-path performance diagnosis</h3>
+<div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:168-194</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -165,17 +165,32 @@ def equal_update_target(preset: Preset, control: ControlRun) -&gt; int | None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="168"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">168</td><td class="lf-sign">+</td><td>type Opponent = Literal[&quot;heuristic&quot;] | CheckpointPlayer</td></tr>
+<tr class="lf-add lf-code-row" data-line="169"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">169</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="170"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">170</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="171"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">171</td><td class="lf-sign">+</td><td>@dataclass(frozen=True)</td></tr>
+<tr class="lf-add lf-code-row" data-line="172"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">172</td><td class="lf-sign">+</td><td>class Comparison[Player: Opponent]:</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4"><code>Comparison</code> is generic over <code>Opponent = Literal["heuristic"] | CheckpointPlayer</code>, so <code>Endpoint.comparison</code> narrows directly to <code>Comparison[CheckpointPlayer]</code> without runtime casts.</td></tr>
+<tr class="lf-add lf-code-row" data-line="173"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">173</td><td class="lf-sign">+</td><td>    family: Family</td></tr>
+<tr class="lf-add lf-code-row" data-line="174"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">174</td><td class="lf-sign">+</td><td>    candidate: CheckpointRecord</td></tr>
+<tr class="lf-add lf-code-row" data-line="175"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">175</td><td class="lf-sign">+</td><td>    opponent: Player</td></tr>
+<tr class="lf-add lf-code-row" data-line="176"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">176</td><td class="lf-sign">+</td><td>    deals: range</td></tr>
+<tr class="lf-add lf-code-row" data-line="177"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">177</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="178"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">178</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="168" data-line="179"><td class="lf-ln lf-ln-old">168</td><td class="lf-ln lf-ln-new">179</td><td class="lf-sign"> </td><td>@dataclass(frozen=True)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="169"><td class="lf-ln lf-ln-old">169</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>class CandidateCheckpoints:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="170"><td class="lf-ln lf-ln-old">170</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    line: Line</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="171"><td class="lf-ln lf-ln-old">171</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    saved: Checkpoints</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="172"><td class="lf-ln lf-ln-old">172</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    timed: tuple[TimeComparison, ...]</td></tr>
+<tr class="lf-add lf-code-row" data-line="180"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">180</td><td class="lf-sign">+</td><td>class Endpoint:</td></tr>
+<tr class="lf-add lf-code-row" data-line="181"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">181</td><td class="lf-sign">+</td><td>    family: EndpointFamily</td></tr>
+<tr class="lf-add lf-code-row" data-line="182"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">182</td><td class="lf-sign">+</td><td>    seed: int</td></tr>
+<tr class="lf-add lf-code-row" data-line="183"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">183</td><td class="lf-sign">+</td><td>    control: ControlRun</td></tr>
+<tr class="lf-add lf-code-row" data-line="184"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">184</td><td class="lf-sign">+</td><td>    comparison: Comparison[CheckpointPlayer] | None</td></tr>
+<tr class="lf-add lf-code-row" data-line="185"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">185</td><td class="lf-sign">+</td><td>    missing: EndpointMissing | None = None</td></tr>
+<tr class="lf-add lf-code-row" data-line="186"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">186</td><td class="lf-sign">+</td><td>    competing_lines: tuple[str, ...] = ()</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="173" data-line="187"><td class="lf-ln lf-ln-old">173</td><td class="lf-ln lf-ln-new">187</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="174" data-line="188"><td class="lf-ln lf-ln-old">174</td><td class="lf-ln lf-ln-new">188</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="175" data-line="189"><td class="lf-ln lf-ln-old">175</td><td class="lf-ln lf-ln-new">189</td><td class="lf-sign"> </td><td>@dataclass(frozen=True)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="176"><td class="lf-ln lf-ln-old">176</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>class CandidateRoster:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="177"><td class="lf-ln lf-ln-old">177</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    candidates: list[CandidateCheckpoints]</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="178"><td class="lf-ln lf-ln-old">178</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    competing_lines: dict[int, tuple[str, ...]]</td></tr>
+<tr class="lf-add lf-code-row" data-line="190"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">190</td><td class="lf-sign">+</td><td>class ComparisonPlan:</td></tr>
+<tr class="lf-add lf-code-row" data-line="191"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">191</td><td class="lf-sign">+</td><td>    games: int</td></tr>
+<tr class="lf-add lf-code-row" data-line="192"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">192</td><td class="lf-sign">+</td><td>    comparisons: tuple[Comparison[Opponent], ...]</td></tr>
+<tr class="lf-add lf-code-row" data-line="193"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">193</td><td class="lf-sign">+</td><td>    endpoints: tuple[Endpoint, ...]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="179" data-line="194"><td class="lf-ln lf-ln-old">179</td><td class="lf-ln lf-ln-new">194</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="180" data-line="195"><td class="lf-ln lf-ln-old">180</td><td class="lf-ln lf-ln-new">195</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="181" data-line="196"><td class="lf-ln lf-ln-old">181</td><td class="lf-ln lf-ln-new">196</td><td class="lf-sign"> </td><td>def training_roots[C: BaseModel](</td></tr>
+</tbody></table></div></div>
 
-<p>Because the diff touches <code>managym/</code>, CI ran paired release <strong>Engine Budget</strong> benchmarks
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864/job/145683962186">PR #782 run 47523218864</a>,
-candidate <code>85bc791c2c</code> vs reference <code>142f2748d</code>, ABBA 2-sample median, tolerance 10%):
-<strong>PASS</strong>, with all four deterministic digests identical (<strong>zero trajectory shift</strong>). Comparing
-against our exact merge-base on <code>main</code>
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47521577125/job/145678943126">run 47521577125</a>,
-<code>6819b1f63e</code> &mdash; identical runner class: GitHub-hosted <code>ubuntu-24.04</code>, Intel Xeon 6975P-C 4 vCPU)
-separates MTG-768 from inherited <code>main</code> drift:</p>
+<div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:270-364</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -213,39 +228,139 @@ def training_roots[C: BaseModel](</td></tr>
+<tr class="lf-add lf-code-row" data-line="270"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">270</td><td class="lf-sign">+</td><td>    final_saves = []</td></tr>
+<tr class="lf-add lf-code-row" data-line="271"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">271</td><td class="lf-sign">+</td><td>    for seed, line in candidates:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="241" data-line="272"><td class="lf-ln lf-ln-old">241</td><td class="lf-ln lf-ln-new">272</td><td class="lf-sign"> </td><td>        saved = Checkpoints(records[ref.key] for ref in line.checkpoints)</td></tr>
+<tr class="lf-add lf-code-row" data-line="273"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">273</td><td class="lf-sign">+</td><td>        final = saved.at(&quot;updates&quot;, preset.updates).last</td></tr>
+<tr class="lf-add lf-code-row" data-line="274"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">274</td><td class="lf-sign">+</td><td>        if final is not None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="275"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">275</td><td class="lf-sign">+</td><td>            final_saves.append(final)</td></tr>
+<tr class="lf-add lf-code-row" data-line="276"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">276</td><td class="lf-sign">+</td><td>        for c in saved:</td></tr>
+<tr class="lf-add lf-code-row" data-line="277"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">277</td><td class="lf-sign">+</td><td>            if (update := c.at.get(&quot;updates&quot;)) is None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="278"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">278</td><td class="lf-sign">+</td><td>                continue</td></tr>
+<tr class="lf-add lf-code-row" data-line="279"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">279</td><td class="lf-sign">+</td><td>            saves_at[update].append((seed, c))</td></tr>
+<tr class="lf-add lf-code-row" data-line="280"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">280</td><td class="lf-sign">+</td><td>            if update &gt;= 0 and update % preset.checkpoint_every == 0:</td></tr>
+<tr class="lf-add lf-code-row" data-line="281"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">281</td><td class="lf-sign">+</td><td>                comparisons.append(</td></tr>
+<tr class="lf-add lf-code-row" data-line="282"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">282</td><td class="lf-sign">+</td><td>                    Comparison(</td></tr>
+<tr class="lf-add lf-code-row" data-line="283"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">283</td><td class="lf-sign">+</td><td>                        &quot;heuristic&quot;, c, &quot;heuristic&quot;, full if c is final else base</td></tr>
+<tr class="lf-add lf-code-row" data-line="284"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">284</td><td class="lf-sign">+</td><td>                    )</td></tr>
+<tr class="lf-add lf-code-row" data-line="285"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">285</td><td class="lf-sign">+</td><td>                )</td></tr>
+<tr class="lf-add lf-code-row" data-line="286"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">286</td><td class="lf-sign">+</td><td>            elif c is final:</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Off-grid final saves keep only <code>range(DEALS, ENDPOINT_DEALS)</code> so synthetic off-grid presets preserve their previous Etude schedule; all presets in use end on their grid.</td></tr>
+<tr class="lf-add lf-code-row" data-line="287"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">287</td><td class="lf-sign">+</td><td>                comparisons.append(Comparison(&quot;heuristic&quot;, c, &quot;heuristic&quot;, top_up))</td></tr>
+<tr class="lf-add lf-code-row" data-line="288"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">288</td><td class="lf-sign">+</td><td>        timed.extend(</td></tr>
+<tr class="lf-add lf-code-row" data-line="289"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">289</td><td class="lf-sign">+</td><td>            (seed, pair)</td></tr>
+<tr class="lf-add lf-code-row" data-line="290"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">290</td><td class="lf-sign">+</td><td>            for pair in time_comparisons(saved, controls, ended=line.ended)</td></tr>
+<tr class="lf-add lf-code-row" data-line="291"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">291</td><td class="lf-sign">+</td><td>            if pair.endpoint or pair.candidate.at[&quot;updates&quot;] % stride == 0</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="246" data-line="292"><td class="lf-ln lf-ln-old">246</td><td class="lf-ln lf-ln-new">292</td><td class="lf-sign"> </td><td>        )</td></tr>
+<tr class="lf-add lf-code-row" data-line="293"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">293</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="294"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">294</td><td class="lf-sign">+</td><td>    # Etude gives the first declaration any pending match shared across families.</td></tr>
+<tr class="lf-add lf-code-row" data-line="295"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">295</td><td class="lf-sign">+</td><td>    endpoints_at: dict[</td></tr>
+<tr class="lf-add lf-code-row" data-line="296"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">296</td><td class="lf-sign">+</td><td>        tuple[EndpointFamily, int, int], Comparison[CheckpointPlayer]</td></tr>
+<tr class="lf-add lf-code-row" data-line="297"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">297</td><td class="lf-sign">+</td><td>    ] = {}</td></tr>
+<tr class="lf-add lf-code-row" data-line="298"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">298</td><td class="lf-sign">+</td><td>    for index, control in enumerate(controls):</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4"><code>equal-time</code> is appended before <code>equal-updates</code> so Etude assigns any shared pending match to <code>equal-time</code> first.</td></tr>
+<tr class="lf-add lf-code-row" data-line="299"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">299</td><td class="lf-sign">+</td><td>        for seed, pair in timed:</td></tr>
+<tr class="lf-add lf-code-row" data-line="300"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">300</td><td class="lf-sign">+</td><td>            opponent = control.player(pair.pins[index].updates)</td></tr>
+<tr class="lf-add lf-code-row" data-line="301"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">301</td><td class="lf-sign">+</td><td>            comparison = Comparison(</td></tr>
+<tr class="lf-add lf-code-row" data-line="302"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">302</td><td class="lf-sign">+</td><td>                &quot;equal-time&quot;, pair.candidate, opponent, full if pair.endpoint else base</td></tr>
+<tr class="lf-add lf-code-row" data-line="303"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">303</td><td class="lf-sign">+</td><td>            )</td></tr>
+<tr class="lf-add lf-code-row" data-line="304"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">304</td><td class="lf-sign">+</td><td>            comparisons.append(comparison)</td></tr>
+<tr class="lf-add lf-code-row" data-line="305"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">305</td><td class="lf-sign">+</td><td>            if pair.endpoint:</td></tr>
+<tr class="lf-add lf-code-row" data-line="306"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">306</td><td class="lf-sign">+</td><td>                endpoints_at[&quot;equal-time&quot;, seed, index] = comparison</td></tr>
+<tr class="lf-add lf-code-row" data-line="307"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">307</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="308"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">308</td><td class="lf-sign">+</td><td>    for index, control in enumerate(controls):</td></tr>
+<tr class="lf-add lf-code-row" data-line="309"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">309</td><td class="lf-sign">+</td><td>        target = equal_update_target(preset, control)</td></tr>
+<tr class="lf-add lf-code-row" data-line="310"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">310</td><td class="lf-sign">+</td><td>        for pin in control.checkpoints:</td></tr>
+<tr class="lf-add lf-code-row" data-line="311"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">311</td><td class="lf-sign">+</td><td>            update = pin.updates</td></tr>
+<tr class="lf-add lf-code-row" data-line="312"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">312</td><td class="lf-sign">+</td><td>            held = saves_at.get(update)</td></tr>
+<tr class="lf-add lf-code-row" data-line="313"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">313</td><td class="lf-sign">+</td><td>            if not held:</td></tr>
+<tr class="lf-add lf-code-row" data-line="314"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">314</td><td class="lf-sign">+</td><td>                continue</td></tr>
+<tr class="lf-add lf-code-row" data-line="315"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">315</td><td class="lf-sign">+</td><td>            endpoint = update == target</td></tr>
+<tr class="lf-add lf-code-row" data-line="316"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">316</td><td class="lf-sign">+</td><td>            if not endpoint and update % stride != 0:</td></tr>
+<tr class="lf-add lf-code-row" data-line="317"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">317</td><td class="lf-sign">+</td><td>                continue</td></tr>
+<tr class="lf-add lf-code-row" data-line="318"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">318</td><td class="lf-sign">+</td><td>            # At the endpoint each seed contributes its last save at this update.</td></tr>
+<tr class="lf-add lf-code-row" data-line="319"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">319</td><td class="lf-sign">+</td><td>            selected_saves = dict(held).items() if endpoint else held</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4"><code>dict(held).items()</code> keeps each seed's last save at the shared update (covering same-target continuations) while progress points retain every save.</td></tr>
+<tr class="lf-add lf-code-row" data-line="320"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">320</td><td class="lf-sign">+</td><td>            opponent = control.player(update)</td></tr>
+<tr class="lf-add lf-code-row" data-line="321"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">321</td><td class="lf-sign">+</td><td>            for seed, save in selected_saves:</td></tr>
+<tr class="lf-add lf-code-row" data-line="322"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">322</td><td class="lf-sign">+</td><td>                comparison = Comparison(</td></tr>
+<tr class="lf-add lf-code-row" data-line="323"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">323</td><td class="lf-sign">+</td><td>                    &quot;equal-updates&quot;, save, opponent, full if endpoint else base</td></tr>
+<tr class="lf-add lf-code-row" data-line="324"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">324</td><td class="lf-sign">+</td><td>                )</td></tr>
+<tr class="lf-add lf-code-row" data-line="325"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">325</td><td class="lf-sign">+</td><td>                comparisons.append(comparison)</td></tr>
+<tr class="lf-add lf-code-row" data-line="326"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">326</td><td class="lf-sign">+</td><td>                if endpoint:</td></tr>
+<tr class="lf-add lf-code-row" data-line="327"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">327</td><td class="lf-sign">+</td><td>                    endpoints_at[&quot;equal-updates&quot;, seed, index] = comparison</td></tr>
+<tr class="lf-add lf-code-row" data-line="328"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">328</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="329"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">329</td><td class="lf-sign">+</td><td>    anchor_deals = range(ENDPOINT_DEALS, ENDPOINT_DEALS + DEALS)</td></tr>
+<tr class="lf-add lf-code-row" data-line="330"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">330</td><td class="lf-sign">+</td><td>    comparisons.extend(</td></tr>
+<tr class="lf-add lf-code-row" data-line="331"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">331</td><td class="lf-sign">+</td><td>        Comparison(&quot;anchors&quot;, save, anchor, anchor_deals)</td></tr>
+<tr class="lf-add lf-code-row" data-line="332"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">332</td><td class="lf-sign">+</td><td>        for anchor in selected.anchors</td></tr>
+<tr class="lf-add lf-code-row" data-line="333"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">333</td><td class="lf-sign">+</td><td>        for save in final_saves</td></tr>
+<tr class="lf-add lf-code-row" data-line="334"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">334</td><td class="lf-sign">+</td><td>    )</td></tr>
+<tr class="lf-add lf-code-row" data-line="335"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">335</td><td class="lf-sign">+</td><td>    by_seed = dict(candidates)</td></tr>
+<tr class="lf-add lf-code-row" data-line="336"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">336</td><td class="lf-sign">+</td><td>    competing = {</td></tr>
+<tr class="lf-add lf-code-row" data-line="337"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">337</td><td class="lf-sign">+</td><td>        seed: tuple(sorted(names)) for seed, names in roots.items() if len(names) &gt; 1</td></tr>
+<tr class="lf-add lf-code-row" data-line="338"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">338</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="339"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">339</td><td class="lf-sign">+</td><td>    endpoints = []</td></tr>
+<tr class="lf-add lf-code-row" data-line="340"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">340</td><td class="lf-sign">+</td><td>    families: tuple[EndpointFamily, ...] = (&quot;equal-time&quot;, &quot;equal-updates&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="341"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">341</td><td class="lf-sign">+</td><td>    for family in families:</td></tr>
+<tr class="lf-add lf-code-row" data-line="342"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">342</td><td class="lf-sign">+</td><td>        for seed in training.seeds:</td></tr>
+<tr class="lf-add lf-code-row" data-line="343"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">343</td><td class="lf-sign">+</td><td>            line = by_seed.get(seed)</td></tr>
+<tr class="lf-add lf-code-row" data-line="344"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">344</td><td class="lf-sign">+</td><td>            conflicts = competing.get(seed, ())</td></tr>
+<tr class="lf-add lf-code-row" data-line="345"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">345</td><td class="lf-sign">+</td><td>            missing: EndpointMissing</td></tr>
+<tr class="lf-add lf-code-row" data-line="346"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">346</td><td class="lf-sign">+</td><td>            if conflicts:</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Missing reasons are assigned once per declared seed in priority order: ambiguity, absent line, no checkpoints, then family-specific gap.</td></tr>
+<tr class="lf-add lf-code-row" data-line="347"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">347</td><td class="lf-sign">+</td><td>                missing = &quot;ambiguous-training-line&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="348"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">348</td><td class="lf-sign">+</td><td>            elif line is None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="349"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">349</td><td class="lf-sign">+</td><td>                missing = &quot;no-training-line&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="350"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">350</td><td class="lf-sign">+</td><td>            elif not line.checkpoints:</td></tr>
+<tr class="lf-add lf-code-row" data-line="351"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">351</td><td class="lf-sign">+</td><td>                missing = &quot;no-saved-checkpoint&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="352"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">352</td><td class="lf-sign">+</td><td>            elif family == &quot;equal-updates&quot;:</td></tr>
+<tr class="lf-add lf-code-row" data-line="353"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">353</td><td class="lf-sign">+</td><td>                missing = &quot;no-final-update&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="354"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">354</td><td class="lf-sign">+</td><td>            else:</td></tr>
+<tr class="lf-add lf-code-row" data-line="355"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">355</td><td class="lf-sign">+</td><td>                missing = &quot;no-comparable-time&quot; if line.ended else &quot;training-in-progress&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="356"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">356</td><td class="lf-sign">+</td><td>            for index, control in enumerate(controls):</td></tr>
+<tr class="lf-add lf-code-row" data-line="357"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">357</td><td class="lf-sign">+</td><td>                planned = endpoints_at.get((family, seed, index))</td></tr>
+<tr class="lf-add lf-code-row" data-line="358"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">358</td><td class="lf-sign">+</td><td>                reason = None if planned else missing</td></tr>
+<tr class="lf-add lf-code-row" data-line="359"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">359</td><td class="lf-sign">+</td><td>                endpoints.append(</td></tr>
+<tr class="lf-add lf-code-row" data-line="360"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">360</td><td class="lf-sign">+</td><td>                    Endpoint(family, seed, control, planned, reason, conflicts)</td></tr>
+<tr class="lf-add lf-code-row" data-line="361"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">361</td><td class="lf-sign">+</td><td>                )</td></tr>
+<tr class="lf-add lf-code-row" data-line="362"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">362</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="363"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">363</td><td class="lf-sign">+</td><td>    return ComparisonPlan(games, tuple(comparisons), tuple(endpoints))</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="249" data-line="364"><td class="lf-ln lf-ln-old">249</td><td class="lf-ln lf-ln-new">364</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -254,60 +369,19 @@ def control_evaluations[C: BaseModel](</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="270"><td class="lf-ln lf-ln-old">270</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    return comparison_jobs(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="271"><td class="lf-ln lf-ln-old">271</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        lines,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="272"><td class="lf-ln lf-ln-old">272</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        roster.candidates,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="273"><td class="lf-ln lf-ln-old">273</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        name=training.name,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="274"><td class="lf-ln lf-ln-old">274</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        preset=preset,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="275"><td class="lf-ln lf-ln-old">275</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        selected=selected,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="276"><td class="lf-ln lf-ln-old">276</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        endpoint=endpoint,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="277"><td class="lf-ln lf-ln-old">277</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    )</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="278"><td class="lf-ln lf-ln-old">278</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="279"><td class="lf-ln lf-ln-old">279</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="280"><td class="lf-ln lf-ln-old">280</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>def comparison_jobs(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="281"><td class="lf-ln lf-ln-old">281</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    lines: Sequence[Line],</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="282"><td class="lf-ln lf-ln-old">282</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    candidates: Sequence[CandidateCheckpoints],</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="283"><td class="lf-ln lf-ln-old">283</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    *,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="284"><td class="lf-ln lf-ln-old">284</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    name: str,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="285"><td class="lf-ln lf-ln-old">285</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    preset: Preset,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="286"><td class="lf-ln lf-ln-old">286</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    selected: Cohort,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="287"><td class="lf-ln lf-ln-old">287</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    endpoint: EndpointFamily | None,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="288"><td class="lf-ln lf-ln-old">288</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>) -&gt; list[EvalJob]:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="289" data-line="374"><td class="lf-ln lf-ln-old">289</td><td class="lf-ln lf-ln-new">374</td><td class="lf-sign"> </td><td>    from etude.jobs import EvalJob</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="290" data-line="375"><td class="lf-ln lf-ln-old">290</td><td class="lf-ln lf-ln-new">375</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="291"><td class="lf-ln lf-ln-old">291</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    scopes = {(c.line.job, c.line.role) for c in candidates if c.saved}</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="292"><td class="lf-ln lf-ln-old">292</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    if not scopes:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="293" data-line="378"><td class="lf-ln lf-ln-old">293</td><td class="lf-ln lf-ln-new">378</td><td class="lf-sign"> </td><td>        return []</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="294"><td class="lf-ln lf-ln-old">294</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    if len(scopes) != 1:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="295"><td class="lf-ln lf-ln-old">295</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        raise ValueError(f&quot;{name}: select candidate checkpoints from one job and role&quot;)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="296"><td class="lf-ln lf-ln-old">296</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    (scope,) = scopes</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="297"><td class="lf-ln lf-ln-old">297</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    # Etude divides each slot&#39;s games across the whole job and role, including</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="298"><td class="lf-ln lf-ln-old">298</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    # seed lines that have yet to save a checkpoint.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="299"><td class="lf-ln lf-ln-old">299</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    games = sum((line.job, line.role) == scope for line in lines)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="300"><td class="lf-ln lf-ln-old">300</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="301"><td class="lf-ln lf-ln-old">301</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    stride = 2 * preset.checkpoint_every</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="302"><td class="lf-ln lf-ln-old">302</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    controls = selected.controls(preset)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="303"><td class="lf-ln lf-ln-old">303</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    checkpoints = [checkpoint for c in candidates for checkpoint in c.saved]</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="304"><td class="lf-ln lf-ln-old">304</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    timed = [</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="305"><td class="lf-ln lf-ln-old">305</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        pair</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="306"><td class="lf-ln lf-ln-old">306</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        for c in candidates</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="307"><td class="lf-ln lf-ln-old">307</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        for pair in c.timed</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="308"><td class="lf-ln lf-ln-old">308</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if pair.endpoint</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="309"><td class="lf-ln lf-ln-old">309</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        or (endpoint is None and pair.candidate.at[&quot;updates&quot;] % stride == 0)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="310"><td class="lf-ln lf-ln-old">310</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    ]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="311" data-line="385"><td class="lf-ln lf-ln-old">311</td><td class="lf-ln lf-ln-new">385</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="312" data-line="386"><td class="lf-ln lf-ln-old">312</td><td class="lf-ln lf-ln-new">386</td><td class="lf-sign"> </td><td>    pools = corpus_input()</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="313" data-line="387"><td class="lf-ln lf-ln-old">313</td><td class="lf-ln lf-ln-new">387</td><td class="lf-sign"> </td><td>    environment = trophy_environment(pools.sha256)</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -319,7 +393,7 @@ def comparison_jobs(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="319" data-line="393"><td class="lf-ln lf-ln-old">319</td><td class="lf-ln lf-ln-new">393</td><td class="lf-sign"> </td><td>        held: Sequence[CheckpointRecord],</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="320" data-line="394"><td class="lf-ln lf-ln-old">320</td><td class="lf-ln lf-ln-new">394</td><td class="lf-sign"> </td><td>        deals: range,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="321" data-line="395"><td class="lf-ln lf-ln-old">321</td><td class="lf-ln lf-ln-new">395</td><td class="lf-sign"> </td><td>    ) -&gt; EvalJob:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="322"><td class="lf-ln lf-ln-old">322</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        tag = family_tag(selected.version, preset, name, family)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="323" data-line="397"><td class="lf-ln lf-ln-old">323</td><td class="lf-ln lf-ln-new">397</td><td class="lf-sign"> </td><td>        label = tag</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="324" data-line="398"><td class="lf-ln lf-ln-old">324</td><td class="lf-ln lf-ln-new">398</td><td class="lf-sign"> </td><td>        if isinstance(opponent, CheckpointPlayer):</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="325" data-line="399"><td class="lf-ln lf-ln-old">325</td><td class="lf-ln lf-ln-new">399</td><td class="lf-sign"> </td><td>            label += &quot;-&quot; + opponent.name.replace(&quot;/&quot;, &quot;-&quot;)</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -332,7 +406,7 @@ def comparison_jobs(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="332" data-line="406"><td class="lf-ln lf-ln-old">332</td><td class="lf-ln lf-ln-new">406</td><td class="lf-sign"> </td><td>                else deal_name(tag, index),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="333" data-line="407"><td class="lf-ln lf-ln-old">333</td><td class="lf-ln lf-ln-new">407</td><td class="lf-sign"> </td><td>                players=(CheckpointSlot(), opponent),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="334" data-line="408"><td class="lf-ln lf-ln-old">334</td><td class="lf-ln lf-ln-new">408</td><td class="lf-sign"> </td><td>                config=held_out_deal(index),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="335"><td class="lf-ln lf-ln-old">335</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                games=games,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="336" data-line="410"><td class="lf-ln lf-ln-old">336</td><td class="lf-ln lf-ln-new">410</td><td class="lf-sign"> </td><td>                tags=(tag,),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="337" data-line="411"><td class="lf-ln lf-ln-old">337</td><td class="lf-ln lf-ln-new">411</td><td class="lf-sign"> </td><td>                seeds=&quot;every&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="338" data-line="412"><td class="lf-ln lf-ln-old">338</td><td class="lf-ln lf-ln-new">412</td><td class="lf-sign"> </td><td>            )</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -356,71 +430,24 @@ def comparison_jobs(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="356" data-line="430"><td class="lf-ln lf-ln-old">356</td><td class="lf-ln lf-ln-new">430</td><td class="lf-sign"> </td><td>            max_attempts=1,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="357" data-line="431"><td class="lf-ln lf-ln-old">357</td><td class="lf-ln lf-ln-new">431</td><td class="lf-sign"> </td><td>        )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="358" data-line="432"><td class="lf-ln lf-ln-old">358</td><td class="lf-ln lf-ln-new">432</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="359"><td class="lf-ln lf-ln-old">359</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    def last_saves_at(update: int) -&gt; list[CheckpointRecord]:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="360"><td class="lf-ln lf-ln-old">360</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        return [</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="361"><td class="lf-ln lf-ln-old">361</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            save</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="362"><td class="lf-ln lf-ln-old">362</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            for candidate in candidates</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="363"><td class="lf-ln lf-ln-old">363</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            if (save := candidate.saved.at(&quot;updates&quot;, update).last) is not None</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="364"><td class="lf-ln lf-ln-old">364</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        ]</td></tr>
+</tbody></table></div></div>
 
-<table>
-  <thead>
-    <tr><th>Metric</th><th>Ref <code>142f2748d</code> &rarr; <code>main</code> <code>6819b1f63e</code></th><th>Ref <code>142f2748d</code> &rarr; PR #782 <code>85bc791c2c</code></th><th>Implied MTG-768 vs <code>main</code></th><th>Digest</th></tr>
-  </thead>
-  <tbody>
-    <tr><td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td><td>29,926.8 &rarr; 28,937.2/s (&minus;3.31%)</td><td>30,159.1 &rarr; 29,243.3/s (&minus;3.04%)</td><td><strong>+0.27 pp</strong> (noise)</td><td><code data-no-check>3012881727928954212</code> (match)</td></tr>
-    <tr><td><code>bench_search</code> total (seeds 1&ndash;3)</td><td>72.729 &rarr; 75.673 s (+4.05%)</td><td>72.320 &rarr; 75.895 s (+4.94%)</td><td><strong>+0.89 pp</strong> (noise)</td><td>All 3 match</td></tr>
-    <tr><td><code>bench_search</code> worst reply</td><td>1.723 &rarr; 1.770 s (+2.72%)</td><td>1.713 &rarr; 1.783 s (+4.07%)</td><td><strong>+1.35 pp</strong> (noise)</td><td>All 3 match</td></tr>
-    <tr><td>Per-seed breakdown (PR #782 artifact)</td><td colspan="3">Seed 1: 31.476 &rarr; 32.972 s (+4.75%, worst 1.713 &rarr; 1.783 s, +4.07%) &middot; Seed 2: 18.908 &rarr; 19.856 s (+5.01%, worst 1.022 &rarr; 1.064 s, +4.09%) &middot; Seed 3: 21.936 &rarr; 23.068 s (+5.16%, worst 1.194 &rarr; 1.269 s, +6.30%)</td><td><code data-no-check>16887867...</code>, <code data-no-check>47620827...</code>, <code data-no-check>50160264...</code></td></tr>
-  </tbody>
-</table>
+<h3>Job and readout projections</h3>
+
+<div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:433-451</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -356,71 +430,24 @@ def comparison_jobs(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="369" data-line="433"><td class="lf-ln lf-ln-old">369</td><td class="lf-ln lf-ln-new">433</td><td class="lf-sign"> </td><td>    jobs = []</td></tr>
+<tr class="lf-add lf-code-row" data-line="434"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">434</td><td class="lf-sign">+</td><td>    for (family, _), group in groups.items():</td></tr>
+<tr class="lf-add lf-code-row" data-line="435"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">435</td><td class="lf-sign">+</td><td>        planned = group[0].opponent</td></tr>
+<tr class="lf-add lf-code-row" data-line="436"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">436</td><td class="lf-sign">+</td><td>        opponent = (</td></tr>
+<tr class="lf-add lf-code-row" data-line="437"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">437</td><td class="lf-sign">+</td><td>            trophy_heuristic(HEURISTIC_VERSION) if planned == &quot;heuristic&quot; else planned</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4"><code>trophy_heuristic</code> hashes tracked files via Etude source versioning, so it is materialized only here when building jobs.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="423" data-line="438"><td class="lf-ln lf-ln-old">423</td><td class="lf-ln lf-ln-new">438</td><td class="lf-sign"> </td><td>        )</td></tr>
+<tr class="lf-add lf-code-row" data-line="439"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">439</td><td class="lf-sign">+</td><td>        if family in (&quot;heuristic&quot;, &quot;equal-time&quot;):</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Only the Etude job projection cuts <code>heuristic</code> and <code>equal-time</code> at <code>DEALS</code> (32) into base + <code>-endpoint</code> top-up tournaments, keeping running tournaments stable when a run finishes.</td></tr>
+<tr class="lf-add lf-code-row" data-line="440"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">440</td><td class="lf-sign">+</td><td>            # Extend a running tournament without redefining its base seatings.</td></tr>
+<tr class="lf-add lf-code-row" data-line="441"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">441</td><td class="lf-sign">+</td><td>            base = [c.candidate for c in group if c.deals.start == 0]</td></tr>
+<tr class="lf-add lf-code-row" data-line="442"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">442</td><td class="lf-sign">+</td><td>            top_up = [c.candidate for c in group if c.deals.stop &gt; DEALS]</td></tr>
+<tr class="lf-add lf-code-row" data-line="443"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">443</td><td class="lf-sign">+</td><td>            if base:</td></tr>
+<tr class="lf-add lf-code-row" data-line="444"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">444</td><td class="lf-sign">+</td><td>                jobs.append(job(family, opponent, base, range(DEALS)))</td></tr>
+<tr class="lf-add lf-code-row" data-line="445"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">445</td><td class="lf-sign">+</td><td>            if top_up:</td></tr>
+<tr class="lf-add lf-code-row" data-line="446"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">446</td><td class="lf-sign">+</td><td>                jobs.append(job(family, opponent, top_up, range(DEALS, ENDPOINT_DEALS)))</td></tr>
+<tr class="lf-add lf-code-row" data-line="447"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">447</td><td class="lf-sign">+</td><td>        else:</td></tr>
+<tr class="lf-add lf-code-row" data-line="448"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">448</td><td class="lf-sign">+</td><td>            jobs.append(</td></tr>
+<tr class="lf-add lf-code-row" data-line="449"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">449</td><td class="lf-sign">+</td><td>                job(family, opponent, [c.candidate for c in group], group[0].deals)</td></tr>
+<tr class="lf-add lf-code-row" data-line="450"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">450</td><td class="lf-sign">+</td><td>            )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="424" data-line="451"><td class="lf-ln lf-ln-old">424</td><td class="lf-ln lf-ln-new">451</td><td class="lf-sign"> </td><td>    return jobs</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:546-598</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -516,29 +543,12 @@ def read_endpoint_deals(</td></tr>
+<tr class="lf-add lf-code-row" data-line="546"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">546</td><td class="lf-sign">+</td><td>def planned_matches(comparison: Comparison[CheckpointPlayer]) -&gt; tuple[Match, ...]:</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4"><code>planned_matches</code> builds the exact <code>Match</code> objects Etude resolves from <code>Seating</code>, eliminating <code>assemble()</code> and the checkpoint-key reverse join.</td></tr>
+<tr class="lf-add lf-code-row" data-line="547"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">547</td><td class="lf-sign">+</td><td>    players = (checkpoint_player(comparison.candidate.ref), comparison.opponent)</td></tr>
+<tr class="lf-add lf-code-row" data-line="548"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">548</td><td class="lf-sign">+</td><td>    return tuple(</td></tr>
+<tr class="lf-add lf-code-row" data-line="549"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">549</td><td class="lf-sign">+</td><td>        Match(players=players, config=as_config(held_out_deal(index)), index=0)</td></tr>
+<tr class="lf-add lf-code-row" data-line="550"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">550</td><td class="lf-sign">+</td><td>        for index in comparison.deals</td></tr>
+<tr class="lf-add lf-code-row" data-line="551"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">551</td><td class="lf-sign">+</td><td>    )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="542" data-line="552"><td class="lf-ln lf-ln-old">542</td><td class="lf-ln lf-ln-new">552</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="543" data-line="553"><td class="lf-ln lf-ln-old">543</td><td class="lf-ln lf-ln-new">553</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="544" data-line="554"><td class="lf-ln lf-ln-old">544</td><td class="lf-ln lf-ln-new">554</td><td class="lf-sign"> </td><td>def endpoint_results[C: BaseModel](</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -558,80 +568,34 @@ def endpoint_results[C: BaseModel](</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="558" data-line="568"><td class="lf-ln lf-ln-old">558</td><td class="lf-ln lf-ln-new">568</td><td class="lf-sign"> </td><td>    A score and its execution receipt require all four valid scored legs. Read</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="559" data-line="569"><td class="lf-ln lf-ln-old">559</td><td class="lf-ln lf-ln-new">569</td><td class="lf-sign"> </td><td>    from the trial&#39;s scoring revision and the same source as its state.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="560" data-line="570"><td class="lf-ln lf-ln-old">560</td><td class="lf-ln lf-ln-new">570</td><td class="lf-sign"> </td><td>    &quot;&quot;&quot;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="561"><td class="lf-ln lf-ln-old">561</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    selected = cohort(version)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="562"><td class="lf-ln lf-ln-old">562</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    controls = selected.controls(preset)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="563"><td class="lf-ln lf-ln-old">563</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    lines = state.lines</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="564"><td class="lf-ln lf-ln-old">564</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    roster = candidate_roster(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="565"><td class="lf-ln lf-ln-old">565</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        state,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="566"><td class="lf-ln lf-ln-old">566</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        lines,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="567"><td class="lf-ln lf-ln-old">567</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        training=training,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="568"><td class="lf-ln lf-ln-old">568</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        controls=controls,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="569"><td class="lf-ln lf-ln-old">569</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        endpoint=family,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="570"><td class="lf-ln lf-ln-old">570</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    )</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="571"><td class="lf-ln lf-ln-old">571</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    jobs = comparison_jobs(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="572"><td class="lf-ln lf-ln-old">572</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        lines,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="573"><td class="lf-ln lf-ln-old">573</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        roster.candidates,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="574"><td class="lf-ln lf-ln-old">574</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        name=training.name,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="575"><td class="lf-ln lf-ln-old">575</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        preset=preset,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="576"><td class="lf-ln lf-ln-old">576</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        selected=selected,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="577"><td class="lf-ln lf-ln-old">577</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        endpoint=family,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="578"><td class="lf-ln lf-ln-old">578</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    )</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="579"><td class="lf-ln lf-ln-old">579</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    environment = (</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="580"><td class="lf-ln lf-ln-old">580</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        jobs[0].tournament.environment</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="581"><td class="lf-ln lf-ln-old">581</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if jobs</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="582"><td class="lf-ln lf-ln-old">582</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        else trophy_environment(corpus_input().sha256)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="583"><td class="lf-ln lf-ln-old">583</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    )</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="584"><td class="lf-ln lf-ln-old">584</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    by_seed = {c.line.seed: c for c in roster.candidates}</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="585"><td class="lf-ln lf-ln-old">585</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    matches: list[Match] = []</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="586"><td class="lf-ln lf-ln-old">586</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    for job in jobs:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="587"><td class="lf-ln lf-ln-old">587</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        resolved, _ = assemble([job.recorded()]).resolve(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="588"><td class="lf-ln lf-ln-old">588</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            lines, experiment=state.experiment</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="589"><td class="lf-ln lf-ln-old">589</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        )</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="590"><td class="lf-ln lf-ln-old">590</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        matches.extend(scheduled.match for scheduled in resolved.schedule())</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="591"><td class="lf-ln lf-ln-old">591</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    by_pair: dict[tuple[str, str], list[EndpointDeal]] = defaultdict(list)</td></tr>
+<tr class="lf-add lf-code-row" data-line="571"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">571</td><td class="lf-sign">+</td><td>    plan = plan_comparisons(state, training=training, preset=preset, version=version)</td></tr>
+<tr class="lf-add lf-code-row" data-line="572"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">572</td><td class="lf-sign">+</td><td>    endpoints = [endpoint for endpoint in plan.endpoints if endpoint.family == family]</td></tr>
+<tr class="lf-add lf-code-row" data-line="573"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">573</td><td class="lf-sign">+</td><td>    matches = [</td></tr>
+<tr class="lf-add lf-code-row" data-line="574"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">574</td><td class="lf-sign">+</td><td>        match</td></tr>
+<tr class="lf-add lf-code-row" data-line="575"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">575</td><td class="lf-sign">+</td><td>        for endpoint in endpoints</td></tr>
+<tr class="lf-add lf-code-row" data-line="576"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">576</td><td class="lf-sign">+</td><td>        if endpoint.comparison is not None</td></tr>
+<tr class="lf-add lf-code-row" data-line="577"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">577</td><td class="lf-sign">+</td><td>        for match in planned_matches(endpoint.comparison)</td></tr>
+<tr class="lf-add lf-code-row" data-line="578"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">578</td><td class="lf-sign">+</td><td>    ]</td></tr>
+<tr class="lf-add lf-code-row" data-line="579"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">579</td><td class="lf-sign">+</td><td>    environment = trophy_environment(corpus_input().sha256)</td></tr>
+<tr class="lf-add lf-code-row" data-line="580"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">580</td><td class="lf-sign">+</td><td>    delivered = []</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="592" data-line="581"><td class="lf-ln lf-ln-old">592</td><td class="lf-ln lf-ln-new">581</td><td class="lf-sign"> </td><td>    if matches:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="593" data-line="582"><td class="lf-ln lf-ln-old">593</td><td class="lf-ln lf-ln-new">582</td><td class="lf-sign"> </td><td>        with statsdb(state.experiment, source) as db:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="594" data-line="583"><td class="lf-ln lf-ln-old">594</td><td class="lf-ln lf-ln-new">583</td><td class="lf-sign"> </td><td>            delivered = read_endpoint_deals(matches, db=db, environment=environment)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="595"><td class="lf-ln lf-ln-old">595</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    else:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="596"><td class="lf-ln lf-ln-old">596</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        delivered = []</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="597"><td class="lf-ln lf-ln-old">597</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    for deal in delivered:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="598"><td class="lf-ln lf-ln-old">598</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        learner, opponent = deal.match.players</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="633" data-line="584"><td class="lf-ln lf-ln-old">633</td><td class="lf-ln lf-ln-new">584</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="585"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">585</td><td class="lf-sign">+</td><td>    deals = iter(delivered)</td></tr>
+<tr class="lf-add lf-code-row" data-line="586"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">586</td><td class="lf-sign">+</td><td>    return [</td></tr>
+<tr class="lf-add lf-code-row" data-line="587"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">587</td><td class="lf-sign">+</td><td>        EndpointResult(</td></tr>
+<tr class="lf-add lf-code-row" data-line="588"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">588</td><td class="lf-sign">+</td><td>            seed=endpoint.seed,</td></tr>
+<tr class="lf-add lf-code-row" data-line="589"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">589</td><td class="lf-sign">+</td><td>            candidate=pair.candidate.ref if (pair := endpoint.comparison) else None,</td></tr>
+<tr class="lf-add lf-code-row" data-line="590"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">590</td><td class="lf-sign">+</td><td>            control=endpoint.control,</td></tr>
+<tr class="lf-add lf-code-row" data-line="591"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">591</td><td class="lf-sign">+</td><td>            control_pin=pair.opponent if pair else None,</td></tr>
+<tr class="lf-add lf-code-row" data-line="592"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">592</td><td class="lf-sign">+</td><td>            environment=environment,</td></tr>
+<tr class="lf-add lf-code-row" data-line="593"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">593</td><td class="lf-sign">+</td><td>            deals=tuple(islice(deals, len(pair.deals))) if pair else (),</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">One <code>read_endpoint_deals</code> query fetches all scheduled endpoint deals; <code>islice(deals, len(pair.deals))</code> slices them back onto each row in natural deal order.</td></tr>
+<tr class="lf-add lf-code-row" data-line="594"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">594</td><td class="lf-sign">+</td><td>            missing=endpoint.missing,</td></tr>
+<tr class="lf-add lf-code-row" data-line="595"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">595</td><td class="lf-sign">+</td><td>            competing_lines=endpoint.competing_lines,</td></tr>
+<tr class="lf-add lf-code-row" data-line="596"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">596</td><td class="lf-sign">+</td><td>        )</td></tr>
+<tr class="lf-add lf-code-row" data-line="597"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">597</td><td class="lf-sign">+</td><td>        for endpoint in endpoints</td></tr>
+<tr class="lf-add lf-code-row" data-line="598"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">598</td><td class="lf-sign">+</td><td>    ]</td></tr>
+</tbody></table></div></div>
+
+<h2>Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Attribution:</strong> Virtually all of the &minus;3.04% / +4.94% delta vs reference <code>142f2748d</code>
-  is already present on <code>main</code> at <code>6819b1f63e</code> (&minus;3.31% / +4.05%). The residual +0.89 pp
-  search-total difference sits inside within-runner ABBA sample variance (PR #782's two candidate search samples were
-  76.157 s vs 75.633 s, a 0.69% spread; <code>main</code>'s were 75.407 s vs 75.939 s, a 0.70% spread).</li>
-  <li><strong>Hot-path &amp; allocation impact:</strong> Zero edits to <code>managym/src/</code> or
-  <code>managym/state/</code>. No struct sizes, hot loops, or allocations changed. <em>Valakut, the Molten Pinnacle</em>
-  is not in the curated UR Lessons vs GW Allies benchmark decks, and catalog card count and definition ordering are
-  unchanged.</li>
+  <li><strong>Intentional behavior change: <code>EndpointResult.deals</code> order.</strong> Deals are now returned in natural deal order (<code>deal-1, deal-2, &hellip;, deal-160</code>) rather than <code>assemble()</code>'s lexicographic seating-name order (<code>deal-1, deal-10, deal-100, &hellip;</code>). Position <code>0</code> is unchanged (deal 1); position <code>1</code> is now deal 2 instead of deal 10. No experiment or doc indexes deal positions, and the one test checking <code>deals[1].run is None</code> passes unedited.</li>
+  <li><strong>Pure planner vs embedding provenance.</strong> Keeping <code>plan_comparisons</code> free of filesystem, git, and DuckDB I/O avoids ~60 ms of source-file hashing when no jobs are scheduled and lets planning tests run completely offline. The trade-off is representing the heuristic symbolically as <code>"heuristic"</code> until <code>control_evaluations</code> materializes <code>trophy_heuristic(HEURISTIC_VERSION)</code>.</li>
+  <li><strong>Whole deal ranges vs tournament slices.</strong> Storing <code>range(ENDPOINT_DEALS)</code> on terminal comparisons lets <code>endpoint_results</code> read the whole set directly while <code>control_evaluations</code> cuts at <code>DEALS</code> to preserve running tournament identity. Storing slices instead would have forced the readout to merge base and top-up pairs back together.</li>
+  <li><strong>Latest-only <code>endpoint_results</code> (no <code>run</code> parameter).</strong> Concept review reversed the kickoff plan's optional <code>run</code> argument because one endpoint's deals legitimately span multiple runs (base tournament, <code>-endpoint</code> top-up, a shared <code>equal-updates</code> run, or a local recovery replay). Reproducing a single sealed run stays on <code>read_endpoint_deals(..., run=...)</code>, as <code>experiments/tla_scene_throughput.py</code> already uses.</li>
+  <li><strong>Two types in two orders.</strong> Splitting playable <code>Comparison</code> (in <code>state.lines</code> order, which Etude <code>EvalJob</code> equality checks) from declared <code>Endpoint</code> (in <code>training.seeds</code> order) avoids nullable fields and a three-meaning <code>endpoint</code> flag on one combined record.</li>
+  <li><strong>Security.</strong> <code>manabot/eval/tla_control.py</code> is an internal offline/launcher planner with no new external input surfaces, credential handling, network calls, or shell invocations. The DuckDB query in <code>read_endpoint_deals</code> stays parameterized and untouched. <code>lf security-review</code> is not needed.</li>
 </ul>
 
-<h2>2. How it works</h2>
+<h2>Outside findings</h2>
 
-<p>No engine or <code>managym-state</code> change was required: <code>Except::Triggering</code> already existed and was
-already wired through trigger collection, trigger-time and resolution-time intervening-if evaluation, interchangeability,
-ability descriptions, and learning catalog tokens for <em>Roiling Canopy</em>
-(<a href="managym/cards/src/fra.rs">fra.rs</a>). Valakut adopts the same selector and subject in
-<a href="managym/cards/src/zen.rs">managym/cards/src/zen.rs</a>:</p>
-
-<div class="lf-codeblock" data-path="managym/cards/src/zen.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/zen.rs:202-230</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -201,6 +201,14 @@ fn bloodchief_ascension() -&gt; CardDefinition {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="202" data-line="202"><td class="lf-ln lf-ln-old">202</td><td class="lf-ln lf-ln-new">202</td><td class="lf-sign"> </td><td>fn valakut_the_molten_pinnacle() -&gt; CardDefinition {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="203" data-line="203"><td class="lf-ln lf-ln-old">203</td><td class="lf-ln lf-ln-new">203</td><td class="lf-sign"> </td><td>    let text_box = &quot;This land enters tapped.\nWhenever a Mountain you control enters, if you control at least five other Mountains, you may have this land deal 3 damage to any target.\n{T}: Add {R}.&quot;;</td></tr>
-<tr class="lf-add lf-code-row" data-line="204"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">204</td><td class="lf-sign">+</td><td>    let mountain = CardPredicate::subtype(&quot;Mountain&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="205"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">205</td><td class="lf-sign">+</td><td>    let other_mountains = ObjectSelector::Each {</td></tr>
-<tr class="lf-add lf-code-row" data-line="206"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">206</td><td class="lf-sign">+</td><td>        of: Scope::controlled_by(Actor::You),</td></tr>
-<tr class="lf-add lf-code-row" data-line="207"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">207</td><td class="lf-sign">+</td><td>        predicate: mountain.clone(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="208"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">208</td><td class="lf-sign">+</td><td>        except: Some(Except::Triggering),</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Reuses existing <code>Except::Triggering</code>. At trigger time (<code>frame.is_none()</code>), <code>GameValueEnv::visit_selector</code> excludes the entering permanent; on resolution, <code>excluded_objects</code> resolves <code>frame.context</code> through <code>permanent_object</code>, which returns <code>None</code> once that permanent has left the battlefield.</td></tr>
-<tr class="lf-add lf-code-row" data-line="209"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">209</td><td class="lf-sign">+</td><td>        max_mana_value: None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="210"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">210</td><td class="lf-sign">+</td><td>        exact_mana_value: None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="211"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">211</td><td class="lf-sign">+</td><td>    };</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="204" data-line="212"><td class="lf-ln lf-ln-old">204</td><td class="lf-ln lf-ln-new">212</td><td class="lf-sign"> </td><td>    CardDefinition {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="205" data-line="213"><td class="lf-ln lf-ln-old">205</td><td class="lf-ln lf-ln-new">213</td><td class="lf-sign"> </td><td>        key: &quot;zen.valakut_the_molten_pinnacle&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="206" data-line="214"><td class="lf-ln lf-ln-old">206</td><td class="lf-ln lf-ln-new">214</td><td class="lf-sign"> </td><td>        scryfall_id: &quot;37bce60d-2cb0-4772-9f5c-122a7ed426a0&quot;,</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -212,15 +220,9 @@ fn valakut_the_molten_pinnacle() -&gt; CardDefinition {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="212" data-line="220"><td class="lf-ln lf-ln-old">212</td><td class="lf-ln lf-ln-new">220</td><td class="lf-sign"> </td><td>                mana: Mana::parse(&quot;R&quot;),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="213" data-line="221"><td class="lf-ln lf-ln-old">213</td><td class="lf-ln lf-ln-new">221</td><td class="lf-sign"> </td><td>            }],</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="214" data-line="222"><td class="lf-ln lf-ln-old">214</td><td class="lf-ln lf-ln-new">222</td><td class="lf-sign"> </td><td>            abilities: vec![Ability::Triggered {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="215"><td class="lf-ln lf-ln-old">215</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                // The entering Mountain and at least five others.</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="216"><td class="lf-ln lf-ln-old">216</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                intervening_if: Some(Condition::at_least(</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="217"><td class="lf-ln lf-ln-old">217</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    ObjectSelector::each_you_control(CardPredicate::subtype(&quot;Mountain&quot;)).count(),</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="218"><td class="lf-ln lf-ln-old">218</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    6,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="219"><td class="lf-ln lf-ln-old">219</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                )),</td></tr>
-<tr class="lf-add lf-code-row" data-line="223"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">223</td><td class="lf-sign">+</td><td>                intervening_if: Some(Condition::at_least(other_mountains.count(), 5)),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="220" data-line="224"><td class="lf-ln lf-ln-old">220</td><td class="lf-ln lf-ln-new">224</td><td class="lf-sign"> </td><td>                condition: TriggerCondition::EntersTheBattlefield {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="221"><td class="lf-ln lf-ln-old">221</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    subject: TriggerSubject::another_you_control(CardPredicate::subtype(</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="222"><td class="lf-ln lf-ln-old">222</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        &quot;Mountain&quot;,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="223"><td class="lf-ln lf-ln-old">223</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    )),</td></tr>
-<tr class="lf-add lf-code-row" data-line="225"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">225</td><td class="lf-sign">+</td><td>                    subject: TriggerSubject::you_control(mountain),</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Widened from <code>another_you_control</code> to <code>you_control</code> to match Oracle text, <em>Roiling Canopy</em>, XMage, and Forge.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="224" data-line="226"><td class="lf-ln lf-ln-old">224</td><td class="lf-ln lf-ln-new">226</td><td class="lf-sign"> </td><td>                },</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="225" data-line="227"><td class="lf-ln lf-ln-old">225</td><td class="lf-ln lf-ln-new">227</td><td class="lf-sign"> </td><td>                effects: vec![Effect::TargetClause {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="226" data-line="228"><td class="lf-ln lf-ln-old">226</td><td class="lf-ln lf-ln-new">228</td><td class="lf-sign"> </td><td>                    requirement: TargetRequirement::one(TargetSpec::any_target()),</td></tr>
-</tbody></table></div></div>
-
-<p>The existing engine path this card relies on (unchanged):</p>
-<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:4722-4728</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="4722"><td class="lf-ln lf-ln-single">4722</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="4723"><td class="lf-ln lf-ln-single">4723</td><td>        let one = match except {</td></tr>
-<tr class="lf-code-row" data-line="4724"><td class="lf-ln lf-ln-single">4724</td><td>            Some(Except::This) =&gt; frame.source_ref(),</td></tr>
-<tr class="lf-code-row" data-line="4725"><td class="lf-ln lf-ln-single">4725</td><td>            Some(Except::Triggering) =&gt; frame.context.and_then(|target| self.target_object(target)),</td></tr>
-<tr class="lf-code-row" data-line="4726"><td class="lf-ln lf-ln-single">4726</td><td>            Some(Except::Target) =&gt; self</td></tr>
-<tr class="lf-code-row" data-line="4727"><td class="lf-ln lf-ln-single">4727</td><td>                .present_primary_target(frame)</td></tr>
-<tr class="lf-code-row" data-line="4728"><td class="lf-ln lf-ln-single">4728</td><td>                .and_then(|target| self.target_object(target)),</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/cards/src/fra.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/fra.rs:6364-6392</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="6364"><td class="lf-ln lf-ln-single">6364</td><td>fn roiling_canopy() -&gt; CardDefinition {</td></tr>
-<tr class="lf-code-row" data-line="6365"><td class="lf-ln lf-ln-single">6365</td><td>    let text_box = &quot;This land enters tapped.\nWhenever a Forest you control enters, if you control at least five other Forests, target creature you control gets +3/+3 until end of turn.\n{T}: Add {G}.&quot;;</td></tr>
-<tr class="lf-code-row" data-line="6366"><td class="lf-ln lf-ln-single">6366</td><td>    let forest = CardPredicate::subtype(&quot;Forest&quot;);</td></tr>
-<tr class="lf-code-row" data-line="6367"><td class="lf-ln lf-ln-single">6367</td><td>    let other_forests = ObjectSelector::Each {</td></tr>
-<tr class="lf-code-row" data-line="6368"><td class="lf-ln lf-ln-single">6368</td><td>        of: Scope::controlled_by(Actor::You),</td></tr>
-<tr class="lf-code-row" data-line="6369"><td class="lf-ln lf-ln-single">6369</td><td>        predicate: forest.clone(),</td></tr>
-<tr class="lf-code-row" data-line="6370"><td class="lf-ln lf-ln-single">6370</td><td>        except: Some(Except::Triggering),</td></tr>
-<tr class="lf-code-row" data-line="6371"><td class="lf-ln lf-ln-single">6371</td><td>        max_mana_value: None,</td></tr>
-<tr class="lf-code-row" data-line="6372"><td class="lf-ln lf-ln-single">6372</td><td>        exact_mana_value: None,</td></tr>
-<tr class="lf-code-row" data-line="6373"><td class="lf-ln lf-ln-single">6373</td><td>    };</td></tr>
-<tr class="lf-code-row" data-line="6374"><td class="lf-ln lf-ln-single">6374</td><td>    CardDefinition {</td></tr>
-<tr class="lf-code-row" data-line="6375"><td class="lf-ln lf-ln-single">6375</td><td>        key: &quot;fra.roiling_canopy&quot;,</td></tr>
-<tr class="lf-code-row" data-line="6376"><td class="lf-ln lf-ln-single">6376</td><td>        scryfall_id: &quot;db61361b-bd12-453e-abc2-bbe09b66e3d9&quot;,</td></tr>
-<tr class="lf-code-row" data-line="6377"><td class="lf-ln lf-ln-single">6377</td><td>        printed: PrintedCharacteristics {</td></tr>
-<tr class="lf-code-row" data-line="6378"><td class="lf-ln lf-ln-single">6378</td><td>            name: &quot;Roiling Canopy&quot;.into(),</td></tr>
-<tr class="lf-code-row" data-line="6379"><td class="lf-ln lf-ln-single">6379</td><td>            types: CardTypes::new([CardType::Land]),</td></tr>
-<tr class="lf-code-row" data-line="6380"><td class="lf-ln lf-ln-single">6380</td><td>            replacement_effects: vec![ReplacementEffect::EntersTapped],</td></tr>
-<tr class="lf-code-row" data-line="6381"><td class="lf-ln lf-ln-single">6381</td><td>            mana_abilities: vec![ManaAbility {</td></tr>
-<tr class="lf-code-row" data-line="6382"><td class="lf-ln lf-ln-single">6382</td><td>                mana: Mana::parse(&quot;G&quot;),</td></tr>
-<tr class="lf-code-row" data-line="6383"><td class="lf-ln lf-ln-single">6383</td><td>            }],</td></tr>
-<tr class="lf-code-row" data-line="6384"><td class="lf-ln lf-ln-single">6384</td><td>            text_box: text_box.into(),</td></tr>
-<tr class="lf-code-row" data-line="6385"><td class="lf-ln lf-ln-single">6385</td><td>            abilities: vec![Ability::Triggered {</td></tr>
-<tr class="lf-code-row" data-line="6386"><td class="lf-ln lf-ln-single">6386</td><td>                condition: TriggerCondition::EntersTheBattlefield {</td></tr>
-<tr class="lf-code-row" data-line="6387"><td class="lf-ln lf-ln-single">6387</td><td>                    subject: TriggerSubject::you_control(forest),</td></tr>
-<tr class="lf-code-row" data-line="6388"><td class="lf-ln lf-ln-single">6388</td><td>                },</td></tr>
-<tr class="lf-code-row" data-line="6389"><td class="lf-ln lf-ln-single">6389</td><td>                intervening_if: Some(Condition::compare(other_forests.count(), CompareOp::Ge, 5)),</td></tr>
-<tr class="lf-code-row" data-line="6390"><td class="lf-ln lf-ln-single">6390</td><td>                effects: vec![Effect::until_end_of_turn(</td></tr>
-<tr class="lf-code-row" data-line="6391"><td class="lf-ln lf-ln-single">6391</td><td>                    ObjectSelector::Target(TargetSpec::creature_you_control()),</td></tr>
-<tr class="lf-code-row" data-line="6392"><td class="lf-ln lf-ln-single">6392</td><td>                    Modification::pump(3, 3),</td></tr>
-</tbody></table></div></div>
-
-<p><strong>Directed witnesses</strong> in <a href="managym/cards/tests/cards/zen.rs">managym/cards/tests/cards/zen.rs</a>
-un-ignore the upstream XMage repro (<code>ValakutTheMoltenPinnacleTest::enteringMountainLeavesBeforeResolution</code>,
-already mapped in <a href="managym/tests/fixtures/external_scenarios.jsonl">external_scenarios.jsonl</a> line 204) and
-add three guards: the inverse departure (one of the other five leaves &rarr; no damage), simultaneous entry with partial
-departure (<em>Splendid Reclamation</em> returns 6 Mountains, 1 returns to hand &rarr; only the departed Mountain's trigger
-still sees 5 others and deals 3), and Valakut counting itself as a Mountain via <em>Energybending</em>:</p>
-
-<div class="lf-codeblock" data-path="managym/cards/tests/cards/zen.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/zen.rs:247-334</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -237,15 +241,97 @@ fn valakut_resolves_after_the_entering_mountain_leaves() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="247"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">247</td><td class="lf-sign">+</td><td>/// The intervening &quot;if&quot; counts Mountains other than the one that entered, so</td></tr>
-<tr class="lf-add lf-code-row" data-line="248"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">248</td><td class="lf-sign">+</td><td>/// it still holds on resolution after that Mountain has left the battlefield.</td></tr>
-<tr class="lf-add lf-code-row" data-line="249"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">249</td><td class="lf-sign">+</td><td>#[test]</td></tr>
-<tr class="lf-add lf-code-row" data-line="250"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">250</td><td class="lf-sign">+</td><td>fn valakut_resolves_after_the_entering_mountain_leaves() {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Formerly <code>#[ignore = "MTG-768: ..."]</code>; satisfies ledger row <code>enteringMountainLeavesBeforeResolution</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="251"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">251</td><td class="lf-sign">+</td><td>    let (mut s, entering, _) = valakut_trigger_waiting();</td></tr>
-<tr class="lf-add lf-code-row" data-line="252"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">252</td><td class="lf-sign">+</td><td>    let entering = move_card(&amp;mut s, entering, ZoneType::Hand);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="241" data-line="253"><td class="lf-ln lf-ln-old">241</td><td class="lf-ln lf-ln-new">253</td><td class="lf-sign"> </td><td>    settle_valakut(&amp;mut s);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="242" data-line="254"><td class="lf-ln lf-ln-old">242</td><td class="lf-ln lf-ln-new">254</td><td class="lf-sign"> </td><td>    assert_eq!(</td></tr>
-<tr class="lf-add lf-code-row" data-line="255"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">255</td><td class="lf-sign">+</td><td>        crate::support::inspect::zone_of(&amp;s, entering),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="244" data-line="256"><td class="lf-ln lf-ln-old">244</td><td class="lf-ln lf-ln-new">256</td><td class="lf-sign"> </td><td>        Some(ZoneType::Hand)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="245" data-line="257"><td class="lf-ln lf-ln-old">245</td><td class="lf-ln lf-ln-new">257</td><td class="lf-sign"> </td><td>    );</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="246" data-line="258"><td class="lf-ln lf-ln-old">246</td><td class="lf-ln lf-ln-new">258</td><td class="lf-sign"> </td><td>    s.assert_life(1, 17);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="247" data-line="259"><td class="lf-ln lf-ln-old">247</td><td class="lf-ln lf-ln-new">259</td><td class="lf-sign"> </td><td>}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="248" data-line="260"><td class="lf-ln lf-ln-old">248</td><td class="lf-ln lf-ln-new">260</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="261"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">261</td><td class="lf-sign">+</td><td>/// The intervening &quot;if&quot; is checked again on resolution: when one of the five</td></tr>
-<tr class="lf-add lf-code-row" data-line="262"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">262</td><td class="lf-sign">+</td><td>/// other Mountains leaves, four others remain and the trigger does nothing.</td></tr>
-<tr class="lf-add lf-code-row" data-line="263"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">263</td><td class="lf-sign">+</td><td>#[test]</td></tr>
-<tr class="lf-add lf-code-row" data-line="264"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">264</td><td class="lf-sign">+</td><td>fn valakut_does_nothing_after_another_mountain_leaves() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="265"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">265</td><td class="lf-sign">+</td><td>    let (mut s, _, others) = valakut_trigger_waiting();</td></tr>
-<tr class="lf-add lf-code-row" data-line="266"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">266</td><td class="lf-sign">+</td><td>    move_card(&amp;mut s, others[0], ZoneType::Hand);</td></tr>
-<tr class="lf-add lf-code-row" data-line="267"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">267</td><td class="lf-sign">+</td><td>    settle_valakut(&amp;mut s);</td></tr>
-<tr class="lf-add lf-code-row" data-line="268"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">268</td><td class="lf-sign">+</td><td>    assert_eq!(s.battlefield_permanents_named(0, &quot;Mountain&quot;).len(), 5);</td></tr>
-<tr class="lf-add lf-code-row" data-line="269"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">269</td><td class="lf-sign">+</td><td>    s.assert_life(1, 20);</td></tr>
-<tr class="lf-add lf-code-row" data-line="270"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">270</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="271"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">271</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="272"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">272</td><td class="lf-sign">+</td><td>/// Six Mountains enter together and one returns to hand before the triggers</td></tr>
-<tr class="lf-add lf-code-row" data-line="273"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">273</td><td class="lf-sign">+</td><td>/// resolve. Only the departed Mountain&#39;s trigger still sees five others; each</td></tr>
-<tr class="lf-add lf-code-row" data-line="274"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">274</td><td class="lf-sign">+</td><td>/// remaining trigger excludes its own Mountain and sees four.</td></tr>
-<tr class="lf-add lf-code-row" data-line="275"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">275</td><td class="lf-sign">+</td><td>#[test]</td></tr>
-<tr class="lf-add lf-code-row" data-line="276"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">276</td><td class="lf-sign">+</td><td>fn valakut_counts_five_others_for_only_the_departed_mountain() {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Verifies each of the six simultaneous triggers binds its own <code>PermanentId</code> context: removing one Mountain leaves 5 others for that trigger alone and 4 for the remaining five.</td></tr>
-<tr class="lf-add lf-code-row" data-line="277"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">277</td><td class="lf-sign">+</td><td>    use crate::support::{game::plant_in_graveyard, play::cast};</td></tr>
-<tr class="lf-add lf-code-row" data-line="278"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">278</td><td class="lf-sign">+</td><td>    use managym::state::game_object::Target;</td></tr>
-<tr class="lf-add lf-code-row" data-line="279"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">279</td><td class="lf-sign">+</td><td>    let valakut = &quot;Valakut, the Molten Pinnacle&quot;;</td></tr>
-<tr class="lf-add lf-code-row" data-line="280"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">280</td><td class="lf-sign">+</td><td>    let mut s = five_color_setup(&amp;[valakut, &quot;Splendid Reclamation&quot;]);</td></tr>
-<tr class="lf-add lf-code-row" data-line="281"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">281</td><td class="lf-sign">+</td><td>    for _ in 0..6 {</td></tr>
-<tr class="lf-add lf-code-row" data-line="282"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">282</td><td class="lf-sign">+</td><td>        plant_in_graveyard(&amp;mut s, 0, &quot;Mountain&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="283"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">283</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="284"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">284</td><td class="lf-sign">+</td><td>    s.force_permanent_on_battlefield(0, valakut);</td></tr>
-<tr class="lf-add lf-code-row" data-line="285"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">285</td><td class="lf-sign">+</td><td>    cast(&amp;mut s, &quot;Splendid Reclamation&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="286"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">286</td><td class="lf-sign">+</td><td>    spend_colorless(&amp;mut s);</td></tr>
-<tr class="lf-add lf-code-row" data-line="287"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">287</td><td class="lf-sign">+</td><td>    for _ in 0..80 {</td></tr>
-<tr class="lf-add lf-code-row" data-line="288"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">288</td><td class="lf-sign">+</td><td>        let space = s.action_space();</td></tr>
-<tr class="lf-add lf-code-row" data-line="289"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">289</td><td class="lf-sign">+</td><td>        if space</td></tr>
-<tr class="lf-add lf-code-row" data-line="290"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">290</td><td class="lf-sign">+</td><td>            .actions</td></tr>
-<tr class="lf-add lf-code-row" data-line="291"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">291</td><td class="lf-sign">+</td><td>            .iter()</td></tr>
-<tr class="lf-add lf-code-row" data-line="292"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">292</td><td class="lf-sign">+</td><td>            .any(|a| matches!(a, Action::ChooseTarget { .. }))</td></tr>
-<tr class="lf-add lf-code-row" data-line="293"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">293</td><td class="lf-sign">+</td><td>        {</td></tr>
-<tr class="lf-add lf-code-row" data-line="294"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">294</td><td class="lf-sign">+</td><td>            assert!(s.choose_target(Target::Player(PlayerId(1))));</td></tr>
-<tr class="lf-add lf-code-row" data-line="295"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">295</td><td class="lf-sign">+</td><td>        } else if space.kind == ActionSpaceKind::OrderTriggers {</td></tr>
-<tr class="lf-add lf-code-row" data-line="296"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">296</td><td class="lf-sign">+</td><td>            s.step_action(0);</td></tr>
-<tr class="lf-add lf-code-row" data-line="297"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">297</td><td class="lf-sign">+</td><td>        } else if s.game().state.stack_objects.len() == 6</td></tr>
-<tr class="lf-add lf-code-row" data-line="298"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">298</td><td class="lf-sign">+</td><td>            &amp;&amp; s.game().state.pending_triggers.is_empty()</td></tr>
-<tr class="lf-add lf-code-row" data-line="299"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">299</td><td class="lf-sign">+</td><td>        {</td></tr>
-<tr class="lf-add lf-code-row" data-line="300"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">300</td><td class="lf-sign">+</td><td>            break;</td></tr>
-<tr class="lf-add lf-code-row" data-line="301"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">301</td><td class="lf-sign">+</td><td>        } else {</td></tr>
-<tr class="lf-add lf-code-row" data-line="302"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">302</td><td class="lf-sign">+</td><td>            s.pass_priority();</td></tr>
-<tr class="lf-add lf-code-row" data-line="303"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">303</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="304"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">304</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="305"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">305</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.stack_objects.len(), 6);</td></tr>
-<tr class="lf-add lf-code-row" data-line="306"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">306</td><td class="lf-sign">+</td><td>    let departed = s.battlefield_permanents_named(0, &quot;Mountain&quot;)[0];</td></tr>
-<tr class="lf-add lf-code-row" data-line="307"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">307</td><td class="lf-sign">+</td><td>    let departed = card_of(&amp;s, departed);</td></tr>
-<tr class="lf-add lf-code-row" data-line="308"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">308</td><td class="lf-sign">+</td><td>    move_card(&amp;mut s, departed, ZoneType::Hand);</td></tr>
-<tr class="lf-add lf-code-row" data-line="309"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">309</td><td class="lf-sign">+</td><td>    settle_valakut(&amp;mut s);</td></tr>
-<tr class="lf-add lf-code-row" data-line="310"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">310</td><td class="lf-sign">+</td><td>    assert_eq!(s.battlefield_permanents_named(0, &quot;Mountain&quot;).len(), 5);</td></tr>
-<tr class="lf-add lf-code-row" data-line="311"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">311</td><td class="lf-sign">+</td><td>    s.assert_life(1, 17);</td></tr>
-<tr class="lf-add lf-code-row" data-line="312"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">312</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="313"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">313</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="314"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">314</td><td class="lf-sign">+</td><td>/// Energybending makes Valakut a Mountain, so with four Mountains beside it a</td></tr>
-<tr class="lf-add lf-code-row" data-line="315"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">315</td><td class="lf-sign">+</td><td>/// fifth entering sees five others.</td></tr>
-<tr class="lf-add lf-code-row" data-line="316"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">316</td><td class="lf-sign">+</td><td>#[test]</td></tr>
-<tr class="lf-add lf-code-row" data-line="317"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">317</td><td class="lf-sign">+</td><td>fn valakut_counts_itself_when_it_is_a_mountain() {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Uses real TLA card <em>Energybending</em> instead of a synthetic modification (concept-review finding <code>f1</code>).</td></tr>
-<tr class="lf-add lf-code-row" data-line="318"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">318</td><td class="lf-sign">+</td><td>    use crate::support::{game::five_color_unfunded_setup, play::cast};</td></tr>
-<tr class="lf-add lf-code-row" data-line="319"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">319</td><td class="lf-sign">+</td><td>    let valakut = &quot;Valakut, the Molten Pinnacle&quot;;</td></tr>
-<tr class="lf-add lf-code-row" data-line="320"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">320</td><td class="lf-sign">+</td><td>    let mut s = five_color_unfunded_setup(&amp;[valakut, &quot;Energybending&quot;]);</td></tr>
-<tr class="lf-add lf-code-row" data-line="321"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">321</td><td class="lf-sign">+</td><td>    s.force_permanent_on_battlefield(0, valakut);</td></tr>
-<tr class="lf-add lf-code-row" data-line="322"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">322</td><td class="lf-sign">+</td><td>    for _ in 0..4 {</td></tr>
-<tr class="lf-add lf-code-row" data-line="323"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">323</td><td class="lf-sign">+</td><td>        s.force_permanent_on_battlefield(0, &quot;Mountain&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="324"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">324</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="325"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">325</td><td class="lf-sign">+</td><td>    s.set_player_mana_pool(0, &quot;2&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="326"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">326</td><td class="lf-sign">+</td><td>    cast(&amp;mut s, &quot;Energybending&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="327"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">327</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
-<tr class="lf-add lf-code-row" data-line="328"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">328</td><td class="lf-sign">+</td><td>    let mountain = library_card(&amp;s, 0, &quot;Mountain&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="329"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">329</td><td class="lf-sign">+</td><td>    move_card(&amp;mut s, mountain, ZoneType::Battlefield);</td></tr>
-<tr class="lf-add lf-code-row" data-line="330"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">330</td><td class="lf-sign">+</td><td>    s.game_mut().scenario_refresh_priority().unwrap();</td></tr>
-<tr class="lf-add lf-code-row" data-line="331"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">331</td><td class="lf-sign">+</td><td>    settle_valakut(&amp;mut s);</td></tr>
-<tr class="lf-add lf-code-row" data-line="332"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">332</td><td class="lf-sign">+</td><td>    s.assert_life(1, 17);</td></tr>
-<tr class="lf-add lf-code-row" data-line="333"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">333</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="334"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">334</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="249" data-line="335"><td class="lf-ln lf-ln-old">249</td><td class="lf-ln lf-ln-new">335</td><td class="lf-sign"> </td><td>/// Six Mountains entering at once each see the other five, so each of the</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="250" data-line="336"><td class="lf-ln lf-ln-old">250</td><td class="lf-ln lf-ln-new">336</td><td class="lf-sign"> </td><td>/// six Valakut triggers deals 3. A Valakut entering with them sees them</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="251" data-line="337"><td class="lf-ln lf-ln-old">251</td><td class="lf-ln lf-ln-new">337</td><td class="lf-sign"> </td><td>/// enter, and nonbasic Mountains count like basic ones.</td></tr>
-</tbody></table></div></div>
-
-<h3>Affected surfaces &amp; contracts</h3>
-
-<table>
-  <thead>
-    <tr><th>Surface</th><th>Change</th><th>Notes</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>Card &amp; tests</td><td><a href="managym/cards/src/zen.rs">managym/cards/src/zen.rs</a>, <a href="managym/cards/tests/cards/zen.rs">managym/cards/tests/cards/zen.rs</a></td><td>1 card definition updated; 1 test un-ignored + 3 witnesses added; shared setup helper extracted in compress (<code>71b4c0e74d</code>).</td></tr>
-    <tr><td>Public API &amp; learning tokens</td><td>Unchanged</td><td><code>scripts/public_api.py check</code> passes; <code>Except::Triggering</code> was already in <code>catalog_tokens()</code> via <code>fra.roiling_canopy</code> (no vocabulary or checkpoint change).</td></tr>
-    <tr><td>Academy opening fixtures</td><td>5 JSON fixtures under <code>managym/academy/fixtures/</code></td><td>Digests and match IDs updated for the moved <code>content_digest</code>; offers and decision revisions unchanged.</td></tr>
-    <tr><td>Conformance receipts</td><td>New <code>valakut-other-mountains</code> trio; wired in <a href="managym/tests/semantic_conformance_tests.rs">semantic_conformance_tests.rs</a>, <a href="conformance/authored_match_receipt.py">authored_match_receipt.py</a>, <a href="conformance/authored_match_parity.py">authored_match_parity.py</a>, <a href="conformance/README.md">conformance/README.md</a></td><td>14 semantic cases (2,810 commands, same outcomes); authored match authority <code data-no-check>31f5962b...</code> / terminal <code data-no-check>6625994f...</code> (174 commands, 1,050 viewer comparisons agree). Prior <code>library-reveal-shuffle-boundaries</code> receipts stay frozen.</td></tr>
-    <tr><td>QA guide</td><td><a href=".lf/qa/engine.md">.lf/qa/engine.md</a></td><td>Records the <em>Goblin Firebomb</em> recipe for driving <code>Except::Triggering</code> intervening-if departures through real play.</td></tr>
-  </tbody>
-</table>
-
-<h2>3. Trade-offs &amp; security</h2>
-
-<ul>
-  <li><strong>Settled &mdash; reuse <code>Except::Triggering</code> struct literal vs adding a state helper.</strong>
-  Catalog cards write <code>except: Some(Except::&hellip;)</code> literals across 12 sites / 6 variants, and the sole
-  named &ldquo;other&rdquo; helper (<code>each_other_you_control</code>) means <code>Except::This</code>. Keeping the
-  explicit literal matches <em>Roiling Canopy</em> and avoids putting two meanings behind one word.</li>
-  <li><strong>Settled &mdash; one selector checked twice vs Forge's split encoding.</strong> XMage uses one
-  <code>OtherThanEnteringPredicate</code> (&ge; 5) at both trigger and resolution; Forge uses <code>GE6</code> at
-  trigger time and <code>!TriggeredCard GE5</code> on resolution. Both yield identical rules outcomes; managym follows
-  XMage with one selector checked twice.</li>
-  <li><strong>Settled (open to confirm as Question 1) &mdash; widen trigger subject to <code>TriggerSubject::you_control</code>.</strong>
-  Matches Oracle text, <em>Roiling Canopy</em>, XMage, and Forge, but is unreachable until a static land-type granter
-  (e.g. <em>Prismatic Omen</em>) enters the catalog. Practical effect: zero behavior change today; reverting would be
-  one line in <code>zen.rs</code> plus another receipt refresh.</li>
-  <li><strong>Intentional behavior change &mdash; response unfolding on mana taps.</strong> Reading
-  <code>trigger.context</code> causes <code>interchangeable.rs</code> to keep the entering Mountain unfolded while
-  Valakut's trigger is on the stack. This is required for removal/bounce targeting; as a side effect of the generic
-  <code>ReferenceCensus</code> walk, it also splits mana-tap choices while the trigger is pending (36 of 300 paired
-  random games in QA; 3 auto-paid costs became explicit decisions), matching <em>Roiling Canopy</em>.</li>
-  <li><strong>Security.</strong> No auth, secrets, network I/O, or untrusted input paths touched.
-  <code>lf security-review</code> is not needed.</li>
-</ul>
-
-<h2>4. Outside findings &amp; open questions</h2>
-
-<p>One unrelated CI precision flake cleared the bar for a standalone <code>infra</code> Task (filed as
-<code>198217</code>); the remaining five items stay dropped:</p>
+<p>All four deferred notes from concept review and both pre-existing QA rough edges sit below the bar for code edits or follow-up Tasks and are dropped.</p>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Unrelated CI failure: decision_memory numeric_binding float32 precision cliff</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
+    <span class="lf-decision-title">1. Off-grid final saves record a tournament slice (range(32, 160))</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Filed as <code>infra</code> Task <code>198217</code>.</strong>
-  <a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864/job/145683962161">Integration (ubuntu-latest, model)</a>
-  failed 1 of 1,557 tests:
-  <a href="tests/model/test_decision_memory.py">tests/model/test_decision_memory.py</a>::<code>test_decision_memory_distinguishes_previously_colliding_bindings[numeric_binding]</code>.
-  Confirmed unrelated to Valakut: <code>catalog_tables</code> builds its token vocabulary from
-  <code>sorted(set(pairs))</code>, which is bit-for-bit identical between <code>main</code> (<code>6819b1f63e</code>)
-  and PR #782 (6,738 embedding rows; Valakut added no new token pairs). On <code>6819b1f63e</code>,
-  <code>numeric_binding</code> swaps two identical-field tokens at positions <code>0/128</code> and <code>1/128</code>,
-  yielding a <code>2.384e-7</code> output delta on macOS ARM64 (vs <code>6.90e-5</code> to <code>9.79e-2</code> on the
-  other three cases), just 2 ULP above <code>atol=1e-7</code>; on the Linux <code>westus2</code> runner, float32
-  rounding dipped below <code>1e-7</code>. Handled by CI rerun / <code>ci-fix</code> for PR #782 and tracked in
-  Task <code>198217</code> for a durable fix.</p>
+  <p>Every other <code>Comparison</code> holds a pair's whole deal range; an off-grid final save records <code>range(DEALS, ENDPOINT_DEALS)</code> because that is all the prior schedule played. Every preset in use ends on its checkpoint grid, so this branch is reachable only in synthetic fixtures. Switching it to <code>range(ENDPOINT_DEALS)</code> would add 32 base games and alter scheduling parity.</p>
 </div>
-  <div data-choice="f1" data-label="1. Unrelated CI failure: decision_memory numeric_binding float32 precision cliff">
+  <div data-choice="f1" data-label="1. Off-grid final saves record a tournament slice (range(32, 160))">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1223,15 +1289,13 @@ still sees 5 others and deals 3), and Valakut counting itself as a Mountain via 
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Manual conformance receipt chain grows by hand on every catalog digest move</span>
+    <span class="lf-decision-title">2. Endpoint pairs optional comparison and missing fields instead of a union</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p>Each catalog <code>content_digest</code> edit adds three named receipt files alongside ~40 predecessors and
-  repoints three constants by hand. Already tracked by existing Task <strong>MTG-753</strong> (<em>Retire broken
-  public-commitment verifier and keep one current receipt per conformance corpus</em>), so no duplicate Task is filed.</p>
+  <p><code>plan_comparisons</code> guarantees exactly one of <code>Endpoint.comparison</code> or <code>Endpoint.missing</code> is set, while the type leaves both optional. <code>EndpointResult</code>, which experiments and <code>docs/experiments.md</code> read directly, uses the same optional-pair shape. Tightening <code>Endpoint</code> into a union belongs only with a wider reshape of <code>EndpointResult</code> (~20 lines plus every caller).</p>
 </div>
-  <div data-choice="f2" data-label="2. Manual conformance receipt chain grows by hand on every catalog digest move">
+  <div data-choice="f2" data-label="2. Endpoint pairs optional comparison and missing fields instead of a union">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1241,17 +1305,13 @@ still sees 5 others and deals 3), and Valakut counting itself as a Mountain via 
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. TriggerSubject::you_control is unreachable and untested in today&#39;s catalog</span>
+    <span class="lf-decision-title">3. ComparisonPlan.games is an Etude-only scheduling quota</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p>Valakut triggering on its own entry requires a static land-type granter that makes it a Mountain <em>as it enters</em>
-  (<em>Energybending</em> only modifies lands already on the battlefield per CR 611.2c). Already tracked on external
-  ledger row <code>ValakutTheMoltenPinnacleTest::withPrismaticOmen</code>
-  (<a href="managym/tests/fixtures/external_scenarios.jsonl">external_scenarios.jsonl</a> line 284,
-  <code>needs: ["prismatic-omen"]</code>), which brings the test when that card lands.</p>
+  <p>Only <code>control_evaluations</code> reads <code>ComparisonPlan.games</code>. Keeping it on the plan avoids re-deriving admitted scopes or passing <code>state.lines</code> through the job projection a second time.</p>
 </div>
-  <div data-choice="f3" data-label="3. TriggerSubject::you_control is unreachable and untested in today&#39;s catalog">
+  <div data-choice="f3" data-label="3. ComparisonPlan.games is an Etude-only scheduling quota">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1261,17 +1321,13 @@ still sees 5 others and deals 3), and Valakut counting itself as a Mountain via 
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">4. Generic ReferenceCensus unfolds mana-tap choices while Valakut&#39;s trigger is on the stack</span>
+    <span class="lf-decision-title">4. TimeComparison keeps its internal endpoint flag</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p>Worth knowing, not broken (from <a href=".lf/scratch/qa.page.html">QA</a>). Because <code>interchangeable.rs</code>
-  marks every permanent referenced by a pending/stacked trigger's <code>context</code>, tapping the entering Mountain
-  versus tapping another Mountain is offered separately while Valakut's trigger waits, even though tapped Mountains
-  still count. Matches <em>Roiling Canopy</em>; teaching <code>ReferenceCensus</code> tap-insensitivity per predicate is
-  speculative complexity not justified by this change.</p>
+  <p><code>time_comparisons</code> is unchanged by this branch and has direct unit tests; within that helper, <code>endpoint: bool</code> means only the save nearest the active-time overlap, which <code>plan_comparisons</code> converts to a deal range immediately.</p>
 </div>
-  <div data-choice="f4" data-label="4. Generic ReferenceCensus unfolds mana-tap choices while Valakut&#39;s trigger is on the stack">
+  <div data-choice="f4" data-label="4. TimeComparison keeps its internal endpoint flag">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1281,15 +1337,13 @@ still sees 5 others and deals 3), and Valakut counting itself as a Mountain via 
 
 <div class="lf-decision" data-decision-id="f5">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">5. Rust card tests move Mountains directly instead of witnessing response-target unfolding</span>
+    <span class="lf-decision-title">5. Pre-existing QA rough edges (locked SDK schema check and unplayed report notes)</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p>The four departure tests in <a href="managym/cards/tests/cards/zen.rs">zen.rs</a> call <code>move_card</code>
-  directly. QA verified live target unfolding through <em>Goblin Firebomb</em> in <code>managym.Env</code>, and
-  <code>interchangeable.rs</code> was untouched by this diff.</p>
+  <p>QA noted two pre-existing environment behaviors unchanged by this branch: running the <code>docs/experiments.md</code> snippet against a shared <code>~/.etude</code> written by a newer CLI fails under locked <code>etude-sdk 0.5.1</code> (<code>launcher.sqlite needs etude &gt;= 0.5.3</code>; workaround documented in <code>.lf/qa/experiments.md</code> using an isolated <code>ETUDE_HOME</code>), and an unplayed trial's report renders ~320 "which nothing holds" notes above its curves (already documented in <code>docs/experiments.md</code>).</p>
 </div>
-  <div data-choice="f5" data-label="5. Rust card tests move Mountains directly instead of witnessing response-target unfolding">
+  <div data-choice="f5" data-label="5. Pre-existing QA rough edges (locked SDK schema check and unplayed report notes)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1297,36 +1351,11 @@ still sees 5 others and deals 3), and Valakut counting itself as a Mountain via 
 </div>
 
 
-<div class="lf-decision" data-decision-id="f6">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">6. Academy browser table not exercised manually</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>Valakut appears in no Academy demo deck and no Academy code changed; all five refreshed opening fixtures pass
-  <code>test_choice_navigation.py</code>, <code>test_learn_setup.py</code>, and CI's Academy UI and Integration
-  checks.</p>
-</div>
-  <div data-choice="f6" data-label="6. Academy browser table not exercised manually">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
+<h2>Open questions</h2>
 
-
-<h3>Open questions (for confirmation before merge)</h3>
-
-<div data-choice="q1" data-label="Q1: Keep TriggerSubject::you_control now">
-  <p><strong>1. Keep <code>TriggerSubject::you_control</code> on Valakut now, even though no catalog card can make Valakut enter as a Mountain yet?</strong>
-  Practical effect: <code>1a</code> matches Oracle text, <em>Roiling Canopy</em>, XMage, and Forge immediately with no
-  behavioral change in today's catalog; <code>1b</code> reverts one line in <code>zen.rs</code> and requires refreshing
-  the five fixtures and three receipts again.</p>
-  <button data-value="1a">1a — Keep TriggerSubject::you_control (shipped default)</button>
-  <button data-value="1b">1b — Revert to another_you_control until a static land-type granter lands</button>
-</div>
+<p>None. All contract checks, offline job-parity comparisons (36 fixture states / 385 jobs), and smoked-trial comparisons against merge-base <code>89052b7c38</code> match; remaining CI jobs run on PR #789.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-768"},"directory":"/Users/jack/src/manabot.mtg-768-count-valakut-s","base":"6819b1f63e276aabde23dd344063ed66fa6ecc45","head":"85bc791c2c","path":".lf/scratch/ship-review.html","build_id":"2da76d37963c6ea1","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-732"},"directory":"/Users/jack/src/manabot.mtg-732-plan-tla-checkpoint","base":"89052b7c386b5370d523bbc3791e2ad47ce5652a","head":"2c5847b63f","path":".lf/scratch/ship-review.html","build_id":"db1eedcddb2a9db5","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

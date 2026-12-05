@@ -158,7 +158,7 @@ from .trace import GameConfig, PlayedFrom, Trace, TraceEvent
 from .villain import build_villain_policy
 from .work import Work, WorkStatus
 
-# Interactive remains a lightweight mirror of manabot.verify.util. Curated
+# Interactive is a small fixed deck. Curated
 # manifests are checked against the compiled rules setup without importing torch.
 INTERACTIVE_DECK = {
     "Island": 12,

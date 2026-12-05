@@ -3499,7 +3499,6 @@ impl Game {
         sacrifice: Option<PermanentId>,
         help: Help,
     ) -> PaymentModel<'_> {
-        let _scan = self.board_scan();
         let mut model = self.pure_payment_model(player);
         let profile = self.with_layer_board(|board| board.arithmetic);
         model.coupled = CoupledPayment::new(self, player, profile, help, &model.sources);
@@ -3634,7 +3633,6 @@ impl Game {
     /// Every permanent `player` controls as a mana source, before any
     /// reservation: a function of the game alone.
     fn payment_sources(&self, player: PlayerId) -> Vec<ManaSource> {
-        let _scan = self.board_scan();
         let reuse_exhaust = self.exhaust_reuse_available(player);
         let triggers = self.mana_triggers();
         let board = self.layer_board();
@@ -6400,7 +6398,6 @@ impl Game {
     /// land for mana gives none of them up.
     fn source_reluctance(&self, model: &PaymentModel) -> Vec<autotapper::Reluctance> {
         use autotapper::Reluctance;
-        let _scan = self.board_scan();
         self.with_layer_board(|board| {
             model
                 .sources
@@ -6505,9 +6502,8 @@ impl Game {
             cards => (1 << cards) - 1,
         };
         probe.tapping = vec![None; probe.followups.len()];
-        // One validated board for every view; a permanent with no activated
+        // One board for every view; a permanent with no activated
         // ability (a basic land's mana ability is not one) costs nothing more.
-        let _scan = self.board_scan();
         let board = self.layer_board();
         if self.nonmana_priority_locked(player) {
             return probe;

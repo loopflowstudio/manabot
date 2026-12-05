@@ -2500,8 +2500,8 @@ bytes before play, refuses an incompatible or replaced file with the sentence
 the menu shows, and records the identity as the trace's `opponent_checkpoint`
 in Play and in each seat's recorded player in Watch.
 
-Scored candidate evaluation on the selected matchup (`uv run python -m manabot.eval.evaluate`) is described in
-[evaluation.md](evaluation.md).
+Scored candidate evaluation on the selected matchup (`uv run --extra evaluation python -m manabot.eval.head_to_head`) is described in
+[evaluation.md](evaluation.md#quick-local-evaluation).
 
 ## Attempts and history
 

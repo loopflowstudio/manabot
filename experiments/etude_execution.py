@@ -8,6 +8,7 @@ regime or evidence is changed. The branch arm is a normal Etude recipe.
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
 from functools import cache
 import json
 import os
@@ -17,7 +18,7 @@ from typing import TYPE_CHECKING, Literal
 
 from etude.checkpoints import CheckpointRef
 from etude.eval.records import Match
-from etude.eval.result import Tables
+from etude.eval.result import Emit
 from etude.jobs import TrainingJob
 from etude.report import Report
 from pydantic import BaseModel
@@ -161,106 +162,51 @@ def measured_policies(device: EvalTarget, destination: Path) -> PolicyCache:
     return PolicyCache(load)
 
 
-def play(match: Match) -> Tables:
-    from manabot.eval.agent_loader import select_device
-    from manabot.eval.benchmark import play_match
+def play_batch(matches: Sequence[Match], emit: Emit) -> None:
+    """Head-to-head deals whose policies log each forward's batch size."""
+    from manabot.eval.batch_play import play_deals
+    from manabot.eval.head_to_head import deal_spec
 
-    policies = measured_policies(select_device(), Path(os.environ["EXECUTION_BATCHES"]))
-    return play_match(match, policies)
+    batches = Path(os.environ["EXECUTION_BATCHES"])
+    play_deals(
+        matches,
+        emit,
+        deal_spec,
+        policies_for=lambda target: measured_policies(target, batches),
+    )
 
 
 def evaluate(path: Path, out: Path) -> None:
-    """Replay-checked paired deals through the production managed callback."""
-    from etude.eval.records import (
-        Benchmark,
-        CheckpointSlot,
-        Code,
-        Composition,
-        Environment,
-        Seating,
-    )
+    """Replay-checked paired deals with mirrors against the heuristic."""
     from etude.eval.tournament import evaluating
-    from etude.records import ArtifactRef
 
-    from manabot.backends import resolve
-    from manabot.eval.agents import etude_registration
-    from manabot.eval.benchmark import Conditions
-    from manabot.eval.local import checkpoint_request
-    from manabot.infra.identity import canonical_sha256, file_sha256
-    from manabot.infra.provenance import runtime_fingerprints
-    from manabot.sim.registration import ETUDE_COMPUTE_CLASS
+    from manabot.eval.head_to_head import (
+        DEFAULT_MATCHUP,
+        deal_matches,
+        environment,
+        local_player,
+        seat,
+    )
 
-    request = checkpoint_request(
-        path,
-        backend=resolve("torch"),
-        include_mirrors=True,
-        deal_seeds=tuple(range(1_915_100_000, 1_915_100_016)),
+    matches = deal_matches(
+        [local_player(path)],
+        seat("heuristic"),
+        tuple(range(1_915_100_000, 1_915_100_016)),
+        DEFAULT_MATCHUP,
+        mirrors=True,
         game_seconds=60,
-    )
-    ref = CheckpointRef(
-        address="execution/policy",
-        artifact=ArtifactRef(
-            uri=path.resolve().as_uri(),
-            sha256=file_sha256(path),
-            size_bytes=path.stat().st_size,
-        ),
-    )
-    candidate = etude_registration(request.candidate)
-    tournament = Benchmark(
-        name="execution-cuda-agents-v1",
-        environment=Environment(
-            name="execution-comparison",
-            files=canonical_sha256(
-                {
-                    "harness": file_sha256(Path(__file__)),
-                    "runtime": runtime_fingerprints(),
-                }
-            ),
-        ),
-        seatings=tuple(
-            Seating(
-                name=f"deal-{deal}",
-                players=(
-                    Composition(
-                        type="etude:configured",
-                        fields={
-                            "over": CheckpointSlot().model_dump(mode="json"),
-                            "config": {
-                                "registration": candidate.model_dump(mode="json")
-                            },
-                        },
-                    ),
-                    Code(
-                        name="heuristic",
-                        config={
-                            "registration": request.opponent.model_dump(mode="json")
-                        },
-                    ),
-                ),
-                config=Conditions(
-                    deal=deal,
-                    key=request.key.model_copy(
-                        update={
-                            "evaluation_compute_envelope_id": ETUDE_COMPUTE_CLASS,
-                            "arena_version": "execution-cuda-agents-v1",
-                        }
-                    ),
-                    game_seconds=60,
-                    max_commands=10_000,
-                ).model_dump(mode="json"),
-                games=1,
-            )
-            for deal in request.deal_seeds
-        ),
     )
     out.mkdir(parents=True)
     os.environ["ETUDE_OUTPUT_DIR"] = str(out.resolve())
     os.environ["EXECUTION_BATCHES"] = str((out / "batches.jsonl").resolve())
     started = time.perf_counter()
     with evaluating(
-        tournament, experiment=out.name, checkpoint=ref, directory=out / "track"
+        environment("float32"),
+        experiment=out.name,
+        matches=matches,
+        directory=out / "track",
     ) as active:
-        result = active.play(play)
+        result = active.play_batch(play_batch)
     (out / "result.json").write_text(
         json.dumps(
             {

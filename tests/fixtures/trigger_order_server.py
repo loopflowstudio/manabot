@@ -4,12 +4,12 @@ from collections.abc import Sequence
 from typing import Any
 
 from manabot.verify.text_observation import keep_opening_hands
-from manabot.verify.trigger_order import DECK, SEED, configure_root
 import managym
 from managym.academy import server
 from managym.academy.opponent import policy_registry
 from managym.academy.trace import GameConfig
 from managym.policy import PolicyDecision, PolicyDescriptor, PolicyView
+from tests.fixtures.trigger_order import DECK, SEED, configure_root
 
 _new_game = server.GameSession.new_game
 _parse_game_config = server._parse_game_config
@@ -105,25 +105,15 @@ async def play_connection(game_id: str) -> bool:
 
 @app.get("/api/__fixtures/recorded-evaluation")
 def recorded_evaluation() -> dict[str, Any]:
-    """One verified source game for the release replay import proof."""
+    """One verified evaluation record for the release replay import proof."""
+    import json
     from pathlib import Path
     from tempfile import TemporaryDirectory
 
-    from manabot.eval.match import play_cell
-    from manabot.sim.replay import read_trace
-    from tests.eval.arena_fixture import arena_fixture
+    from tests.fixtures.evaluation_record import evaluation_record
 
-    fixture = arena_fixture()
     with TemporaryDirectory(prefix="academy-replay-source-") as directory:
-        _, trace, receipt = play_cell(
-            key=fixture.key,
-            player_a=fixture.anchors[0],
-            player_b=fixture.anchors[1],
-            deal_seeds=(777,),
-            out_dir=Path(directory),
-        )
-        assert receipt["passed"]
-        return read_trace(Path(trace["path"]))[0]
+        return json.loads(evaluation_record(Path(directory)).read_text())
 
 
 # Registered, action-only policies for repeated-session browser coverage. These

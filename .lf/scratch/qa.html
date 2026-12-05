@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-768 QA: Valakut counts five other Mountains</title>
+<title>MTG-732 QA: TLA comparison planning, driven as a trial author</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,48 +848,45 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-768 QA: Valakut counts five other Mountains</h1>
+<h1>MTG-732 QA: TLA comparison planning, driven as a trial author</h1>
 
-<p>Valakut was driven through real <code>managym.Env</code> games: forced boards, played lands and Goblin Firebomb responses, with the branch's installed extension and a release build of the merge base as the control (<code>PYTHONPATH</code> pointed at <code>.runs/qa-768/base-site</code>). Nothing was mocked. No fixes were needed; the only edit is a recipe in <code>.lf/qa/engine.md</code>.</p>
+<p>Copied <code>experiments/tla_trial_template.py</code> to a throwaway trial and ran the documented
+trial-author commands on the M4 Max: <code>etude check</code>, <code>etude smoke</code>,
+<code>etude eval</code> rerun, <code>etude report</code>, and the
+<code>docs/experiments.md</code> endpoint-readout snippet. Each scheduling and readout result was
+also compared with the merge-base (<code>89052b7c38</code>) on the same stored runs. No rentals; one
+smoke update (the documented ~3.5 min fixture size).</p>
 
-<h2>1. The fixed case, through real play</h2>
-<p>The hero has Valakut and N other Mountains, then plays a Mountain. Valakut's trigger targets the opponent. In the response cases the hero activates Goblin Firebomb ({7}, sacrifice: destroy target permanent) while the trigger is on the stack.</p>
+<h2>Nothing broke</h2>
+<p>No fixes were needed. Nothing is known broken.</p>
+
+<h2>Scenarios</h2>
 <table>
-<tr><th>Board</th><th>Firebomb destroys</th><th>Base: opponent life</th><th>Branch: opponent life</th><th>Rules</th></tr>
-<tr><td>4 others</td><td>none</td><td>20 (no trigger)</td><td>20 (no trigger)</td><td>✓</td></tr>
-<tr><td>5 others</td><td>none</td><td>17</td><td>17</td><td>✓</td></tr>
-<tr><td>6 others</td><td>none</td><td>17</td><td>17</td><td>✓</td></tr>
-<tr><td><b>5 others</b></td><td><b>the entering Mountain</b></td><td><b>20</b></td><td><b>17</b></td><td><b>fixed: five others remain</b></td></tr>
-<tr><td>5 others</td><td>another Mountain</td><td>20</td><td>20 (no "you may" prompt)</td><td>✓ four others remain</td></tr>
-<tr><td>6 others</td><td>the entering Mountain</td><td>17</td><td>17</td><td>✓</td></tr>
-<tr><td>6 others</td><td>another Mountain</td><td>17</td><td>17</td><td>✓</td></tr>
+<tr><th>Scenario</th><th>Result</th></tr>
+<tr><td>First arrival: <code>etude check</code> on the copy</td><td>ok, 2 runs, $12.00 cap, same text as the docs</td></tr>
+<tr><td><code>etude smoke --keep</code></td><td>train passed in 176.9 s (2 checkpoints); eval scheduled <code>tla-v2-medium-epochs-2-heuristic</code>, 32 matches played in 12.2 s; report drawn. 3 min 11 s total.</td></tr>
+<tr><td>Returning author: <code>etude eval --source &lt;store&gt;</code> rerun</td><td><code>eval tla-v2-medium-epochs-2-heuristic: nothing to play</code> (2.2 s)</td></tr>
+<tr><td><code>etude report --source &lt;store&gt;</code></td><td>Page renders. 322 "which nothing holds" notes for unplayed control seatings, as documented ("about 320"). Visible text identical to the merge-base's page.</td></tr>
+<tr><td>Endpoint-readout snippet from the docs</td><td>8 rows: seed 40901 <code>no-comparable-time</code> (equal-time) / <code>no-final-update</code> (equal-updates); seed 40902 <code>no-training-line</code> (smoke trains one seed).</td></tr>
+<tr><td>Scheduler jobs + readout, branch vs merge-base, same store</td><td>Identical JSON except the heuristic <code>Code</code>'s recorded <code>commit</code> (it records git HEAD).</td></tr>
+<tr><td>Bad input: <code>SMALL</code> preset, unknown <code>tla-v9</code></td><td>Both entry points raise the same <code>ValueError</code> messages as the merge-base.</td></tr>
 </table>
-<p>On base, Firebomb's target list was <code>[Valakut, Mountain, Firebomb]</code>: all six Mountains folded into one choice, so a player could not even pick the entering one. The branch offers <code>[Valakut, Mountain, Firebomb, entering Mountain]</code>. This is the response-target unfolding that the plan's deferred findings said the card tests do not cover. Real play now covers it.</p>
 
-<h2>2. What a player reads</h2>
-<pre>Valakut, the Molten Pinnacle — When a Mountain permanent you control enters the battlefield,
-if the number of other Mountain permanents you control is at least 5: Choose 1–1 target any target
-for this clause: You may pay {0}. If paid: Deal 3 damage to target any target. Otherwise: Do nothing
-— event: Mountain (object 89)</pre>
-<p>The stack text states the new condition and names the entering Mountain. Base read "When another Mountain … if you control 6 or more Mountain permanents". The "Choose 1–1 target any target" and "pay {0}" phrasing comes from the shared renderer and was there before this change.</p>
-
-<h2>3. Random games</h2>
+<h2>What this could not reach</h2>
 <ul>
-<li><b>Crash hunt (debug build, <code>debug_assert!</code> live):</b> 500 seeded random games, deck 22 Mountain / 4 Valakut / 6 Firebomb / 8 Lightning Bolt. All finished with 3,304 Valakut triggers seen, no errors, 38 s.</li>
-<li><b>Trigger census:</b> across 200 games per engine, no Valakut trigger ever reached the stack with fewer than six Mountains on either engine.</li>
-<li><b>Paired with base (300 seeds, same actions, trigger wording normalized):</b> 163 games identical to the end. In 134 the first difference is an unfold: the branch lists the entering Mountain as its own target (98) or mana-tap choice (36). In 3, base auto-paid a cost that the branch asks about, for the same reason. No game split on a rules outcome before an unfold.</li>
+<li><b>Control families with real games.</b> Smoke checkpoints (u0, u1) sit on no control grid and have no comparable active time, so the equal-time, equal-updates and anchor families plan nothing. Those paths stay covered by the fixture parity (13 + 36 offline states, 268 + 385 jobs) and the 50 scheduler/endpoint tests, not by a live run. Reaching them for real needs a trained MEDIUM candidate (≥100 updates on an L4), which is a rented run.</li>
+<li><b>Stored trials.</b> No experiment in R2 was scheduled through <code>control_evaluations</code>: the one copy that existed (<code>tla_w384l8_promotion</code>) never got a machine and was deleted.</li>
 </ul>
 
-<h2>4. Fixtures</h2>
-<p><code>scripts/refresh_academy_fixtures.py</code> (which also rebuilt the extension as a release build) left all five opening fixtures' digests unchanged. The only churn was the random <code>match_id</code> / <code>frame_hash</code> in <code>choice-navigation-opening-v1.json</code>, which the academy QA guide already says to restore. The file was restored. <code>tests/academy/test_choice_navigation.py</code> and <code>test_learn_setup.py</code> pass.</p>
+<h2>Rough edges (pre-existing, unchanged by this branch)</h2>
+<ul>
+<li>The docs' endpoint-readout snippet fails against the shared <code>~/.etude</code> with the locked SDK: <code>launcher.sqlite needs etude &gt;= 0.5.3</code>. Setting <code>ETUDE_HOME</code> to the smoke store works. Recorded in <code>.lf/qa/experiments.md</code>.</li>
+<li>An unplayed trial's report is ~320 warning cards before any curve. Documented behavior, but it buries the page.</li>
+</ul>
 
-<h2>Worth knowing (not broken)</h2>
-<ol>
-<li><b>More decisions while a Valakut trigger is pending.</b> Unfolding the entering Mountain also splits mana-tap choices ("tap the entering Mountain" versus "tap another"). That choice never changes Valakut's count, since tapped Mountains still count. In paired random play it turned 3 of 300 auto-paid costs into explicit decisions. Roiling Canopy already works the same way. This is the general interchangeability rule, not something this card adds.</li>
-<li><b>Not reached:</b> the Academy browser table. Valakut is in no Academy demo deck, and the change touches no Academy code.</li>
-</ol>
+<p>Drivers and outputs: <code>.runs/qa732/</code> (ignored).</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-768"},"directory":"/Users/jack/src/manabot.mtg-768-count-valakut-s","base":"24015d7cc967b1fe5d25d52d46b671a59e805af7","head":"71b4c0e74d","path":".lf/scratch/qa.html","build_id":"eb546dd6782ce26f","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-732"},"directory":"/Users/jack/src/manabot.mtg-732-plan-tla-checkpoint","base":"89052b7c386b5370d523bbc3791e2ad47ce5652a","head":"4f53b93e53","path":".lf/scratch/qa.html","build_id":"669df92f64f15a76","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

@@ -1,50 +1,39 @@
-"""Elemental groups in Etude game processes, using its built agents.
+"""Elemental groups as Etude matches, played on the vectorized pairing runner.
 
-Each match owns one deck/seat group. Native games run here, retain Commands,
-verify replays and hand card evidence to Etude. There are no nested workers,
-model downloads, device choices or private inference allocations.
+Each Etude match owns one deck/seat group: one leg of the authored pair across
+the group's deals. `play_batch` splits every group into one paired deal per
+deal seed (`deal_matches`), plays them all through `play_deals` and merges
+each group's deals back into its one result (`group_result`).
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from functools import cache
-import os
 from pathlib import Path
-from tempfile import TemporaryDirectory, mkdtemp
 from typing import Literal
 
 from etude.eval.match import environment
-from etude.eval.records import CheckpointPlayer, Code, Environment, Match
-from etude.eval.result import Result, Row
+from etude.eval.records import Code, Environment, Match
+from etude.eval.result import Emit, Result, Row, Tables
 from pydantic import BaseModel, ConfigDict
 
 from experiments.elemental_grid import (
     GAME_SECONDS,
     MAX_COMMANDS,
     PACK,
-    GameRow,
     Group,
     _legs,
 )
 from experiments.elemental_long import H2HGame
-from manabot.eval.admission import register_anchor
-from manabot.eval.agents import (
-    registration,
-    resident_policies,
-    scalar_players,
-)
-from manabot.eval.behaviour import Play, checkpoint_counts
-from manabot.eval.card_metrics import trace_card_tables
-from manabot.eval.evaluation import attempt_play_counts
-from manabot.eval.match import play_cell
-from manabot.eval.models import EvaluationKey
-from manabot.eval.results import EvaluationRow
-from manabot.infra.identity import canonical_sha256
+from manabot.eval.agent_loader import EvalTarget
+from manabot.eval.agents import PolicyCache, resident_policies
+from manabot.eval.batch_play import play_deals
+from manabot.eval.pairing import PairingSpec
 from manabot.sim.heuristic import heuristic_source_paths
 from manabot.sim.matchup import AuthoredMatchup
-from manabot.sim.registration import ETUDE_COMPUTE_CLASS
 
 ROOT = Path(__file__).resolve().parents[1]
 HEURISTIC = "heuristic"
+ARENA = "elemental"
 type Kind = Literal["full", "subset", "pair"]
 
 
@@ -64,14 +53,6 @@ def eval_environment() -> Environment:
     )
 
 
-def evidence_directory() -> Path:
-    """Arena evidence: a launched attempt's `$ETUDE_OUTPUT_DIR/arena`, else
-    `.runs/elemental/arena` for local `etude eval` and `etude smoke`."""
-    return (
-        Path(os.environ.get("ETUDE_OUTPUT_DIR") or ROOT / ".runs/elemental") / "arena"
-    )
-
-
 @cache
 def heuristic_code() -> Code:
     return Code(name=HEURISTIC, source=heuristic_source_paths())
@@ -81,7 +62,7 @@ class Conditions(BaseModel):
     """One row of a grid: player 0's deck against each opposing deck and seat.
 
     Each group is one (opposing deck, player 0's native seat) cell half of the
-    frozen schedule, played by one bounded worker process.
+    frozen schedule.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -103,161 +84,129 @@ def h2h_groups(games: Sequence[H2HGame]) -> list[Group]:
     ]
 
 
-def game_rows(rows: Sequence[GameRow], kind: Kind) -> list[Row]:
-    """Each game once per player; player 0's row is the rated checkpoint's.
-
-    `unit` is the match's kind: an endpoint on a subset cadence update plays
-    both heuristic grids, and the report keeps the full one.
-    `seat` indexes the Etude participants; `game_seat` is the native seat
-    (0 is on the play). `score` counts a draw as half and is null for an invalid
-    game, so Etude's `compare` and the report count only valid games.
-    """
-    found: list[Row] = []
-    for row in rows:
-        score = row.score if row.valid else None
-        sides = (
-            (row.model_deck, row.heuristic_deck, row.model_seat, score),
-            (
-                row.heuristic_deck,
-                row.model_deck,
-                1 - row.model_seat,
-                None if score is None else 1.0 - score,
-            ),
-        )
-        for seat, (deck, opponent_deck, game_seat, player_score) in enumerate(sides):
-            found.append(
-                {
-                    "seat": seat,
-                    "unit": kind,
-                    "deal": row.deal,
-                    "deck": deck,
-                    "opponent_deck": opponent_deck,
-                    "game_seat": game_seat,
-                    "score": player_score,
-                    "valid": row.valid,
-                    "terminated": row.terminated,
-                    "truncated": row.truncated,
-                    "failure": row.failure,
-                    "decisions": row.decisions,
-                    "seconds": row.seconds,
-                }
-            )
-    return found
-
-
 def rows(kind: Kind, found: Sequence[Group]) -> list[Conditions]:
     return [Conditions(kind=kind, deck=g.model_deck, groups=(g,)) for g in found]
 
 
-def play(match: Match[Conditions]) -> Result:
+def group_of(match: Match[Conditions]) -> tuple[Conditions, Group]:
     conditions = Conditions.model_validate(match.config)
     if len(conditions.groups) != 1:
         raise ValueError("new Elemental matches contain exactly one group")
     [group] = conditions.groups
     if group.model_deck != conditions.deck:
         raise ValueError("group differs from its declared deck")
+    return conditions, group
+
+
+def deal_matches(
+    match: Match[Conditions],
+) -> list[tuple[Match[dict[str, str | int]], PairingSpec]]:
+    """The group as paired deals, each playing only the group's leg.
+
+    The model (player 0) is the pairing's candidate; the group's leg puts its
+    deck in its seat. Each deal's game id names its own deal match, whose
+    config names the group match it belongs to.
+    """
+    _, group = group_of(match)
     role_a, role_b, leg = _legs(group)
     matchup = AuthoredMatchup(pack_key=PACK, role_a=role_a, role_b=role_b)
-    pair = conditions.kind == "pair"
-    names = ("newer", "older") if pair else ("model", "heuristic")
-    first = match.players[0]
-    if not isinstance(first, CheckpointPlayer):
-        raise TypeError("Elemental's first seat must be a checkpoint")
-    policies = resident_policies()
-    agents = scalar_players(match, policies=policies)
-    candidate = registration(
-        first,
-        name=names[0],
-        match=matchup.match(),
-        content_suite=matchup.content_suite,
-        role="challenger",
-        read=policies.read,
+    return [
+        (
+            Match[dict[str, str | int]](
+                players=match.players, config={"group": match.key, "deal": deal}
+            ),
+            PairingSpec(
+                matchup=matchup,
+                deal=deal,
+                matchup_mode="cross" if leg < 4 else "all",
+                game_seconds=GAME_SECONDS,
+                max_commands=MAX_COMMANDS,
+                arena=ARENA,
+                leg_indices=(leg,),
+            ),
+        )
+        for deal in group.deals
+    ]
+
+
+def group_result(
+    kind: Kind, specs: Sequence[PairingSpec], results: Sequence[Result]
+) -> Result:
+    """One group's deals as one result: `games` rows by player, per deal.
+
+    `games` is each deal's `plays` rows with the group's `unit` and the `deal`;
+    player 0's row is the rated checkpoint's. Behaviour and card tables pool
+    across deals. A group without one valid game raises so Etude plays it again.
+    """
+    tables: Tables = {}
+    for spec, result in zip(specs, results, strict=True):
+        for name, found in result.tables.items():
+            target = "games" if name == "plays" else name
+            extra: Row = (
+                {"unit": kind, "deal": spec.deal}
+                if name in ("plays", "behaviour")
+                else {}
+            )
+            tables.setdefault(target, []).extend({**row, **extra} for row in found)
+    if not any(row["valid"] for row in tables.get("games", ())):
+        raise ValueError(
+            "Elemental match has no valid replayed games; "
+            "invalid records are retained under ETUDE_OUTPUT_DIR"
+        )
+    execution = {key: value for r in results for key, value in r.execution.items()}
+    return Result(
+        tables=tables,
+        blobs=[blob for result in results for blob in result.blobs],
+        execution=execution,
     )
-    if pair:
-        second = match.players[1]
-        if not isinstance(second, CheckpointPlayer):
-            raise TypeError("a checkpoint pair needs two checkpoints")
-        opponent = registration(
-            second,
-            name=names[1],
-            match=matchup.match(),
-            content_suite=matchup.content_suite,
-            role="anchor",
-            read=policies.read,
+
+
+def play_batch(
+    matches: Sequence[Match[Conditions]],
+    emit: Emit[Conditions],
+    *,
+    policies_for: Callable[[EvalTarget], PolicyCache] = resident_policies,
+) -> None:
+    """Play every group's deals together; emit each group once all its deals end."""
+    groups: dict[str, list[tuple[Match[dict[str, str | int]], PairingSpec]]] = {}
+    for match in matches:
+        try:
+            groups[match.key] = deal_matches(match)
+        except Exception as error:
+            emit(match, error)
+    specs = {deal.key: spec for found in groups.values() for deal, spec in found}
+    outcomes: dict[str, Result | Exception] = {}
+
+    def collect(
+        deal: Match[dict[str, str | int]], outcome: Tables | Result | Exception
+    ) -> None:
+        outcomes[deal.key] = (
+            Result(tables=outcome) if isinstance(outcome, Mapping) else outcome
         )
-    else:
-        opponent = register_anchor(candidate, "heuristic", player_id=names[1])
-    key = EvaluationKey(
-        world="w17",
-        content_suite=matchup.content_suite,
-        viewer_boundary="acting-viewer",
-        arena_version="elemental-etude-agents-v1",
-        rating_model_version="unrated",
-        rating_prior_sha256=canonical_sha256({}),
-        anchor_cohort_sha256=canonical_sha256(opponent.model_dump(mode="json")),
-        evaluation_compute_envelope_id=ETUDE_COMPUTE_CLASS,
+
+    play_deals(
+        [deal for found in groups.values() for deal, _ in found],
+        collect,
+        lambda deal: specs[deal.key],
+        policies_for=policies_for,
     )
-    # One directory per invocation: a retry keeps earlier journals and traces,
-    # including those of an interrupted attempt.
-    attempts = evidence_directory() / match.key
-    attempts.mkdir(parents=True, exist_ok=True)
-    output = Path(mkdtemp(prefix="attempt-", dir=attempts))
-    with TemporaryDirectory() as scratch:
-        cards = Path(scratch)
-        played, trace, _ = play_cell(
-            key=key,
-            player_a=candidate,
-            player_b=opponent,
-            deal_seeds=group.deals,
-            out_dir=output,
-            game_seconds=GAME_SECONDS,
-            max_commands=MAX_COMMANDS,
-            authored_matchup=matchup,
-            matchup_mode="cross" if leg < 4 else "mirrors",
-            legs=(leg,),
-            card_evidence_dir=cards,
-            reducers=None if pair else {"play": Play()},
-            agents=dict(zip(names, agents, strict=True)),
-        )
-        found = trace_card_tables(cards, trace, names)
-        games = [
-            GameRow(
-                model_deck=group.model_deck,
-                heuristic_deck=group.heuristic_deck,
-                model_seat=r["player_a_seat"],
-                deal=r["deal_seed"],
-                score=r["score_a"],
-                valid=r["failure"] is None and r["replay_passed"],
-                terminated=r["terminated"],
-                truncated=r["truncated"],
-                failure=r["failure"],
-                decisions=r["decisions"],
-                model_decisions=r["latency"][names[0]]["count"],
-                seconds=r["game_seconds"],
+    for match in matches:
+        if match.key not in groups:
+            continue
+        found = groups[match.key]
+        played = [outcomes[deal.key] for deal, _ in found]
+        failed = next((o for o in played if isinstance(o, Exception)), None)
+        if failed is not None:
+            emit(match, failed)
+            continue
+        try:
+            conditions, _ = group_of(match)
+            result = group_result(
+                conditions.kind,
+                [spec for _, spec in found],
+                [o for o in played if isinstance(o, Result)],
             )
-            for r in played
-        ]
-        if not any(game.valid for game in games):
-            raise ValueError(
-                f"Elemental match has no valid replayed games; evidence retained: {output}"
-            )
-        tables = {"games": game_rows(games, conditions.kind), **found.tables}
-        if not pair:
-            counts = attempt_play_counts(
-                output, [EvaluationRow.model_validate(r) for r in played]
-            )
-            if counts:
-                tables["behaviour"] = [
-                    {
-                        **checkpoint_counts(seats, group.model_seat),
-                        "unit": conditions.kind,
-                        "deal": deal,
-                        "deck": group.model_deck,
-                        "opponent_deck": group.heuristic_deck,
-                    }
-                    for (deal, _), seats in counts.items()
-                ]
-        return Result(
-            tables=tables,
-            blobs=found.blobs,
-        )
+        except Exception as error:
+            emit(match, error)
+        else:
+            emit(match, result)

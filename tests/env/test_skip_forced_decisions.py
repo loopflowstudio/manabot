@@ -13,12 +13,11 @@ import managym
 
 ROOT = Path(__file__).parents[2]
 
-# Debugging fixtures: scripted walkers that drive both seats through
-# constructed positions one native window at a time. Neither plays a game for
-# a person, model or policy; anything else that turns skipping off is a
-# regression.
+# Debugging fixture: a scripted walker that drives both seats through
+# constructed positions one native window at a time. It plays no game for a
+# person, model or policy; anything else that turns skipping off is a
+# regression. Test fixtures under tests/ are outside this scan.
 DIAGNOSTIC_EXCEPTIONS = {
-    "manabot/verify/action_cases.py",
     "manabot/verify/text_observation.py",
 }
 

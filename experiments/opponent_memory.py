@@ -8,6 +8,7 @@ Runs recorded in the report keep their original source commits and receipts.
 `census` and `probe` are the USD0 commands. Nothing runs on import.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from itertools import combinations
@@ -25,14 +26,15 @@ from etude.eval.records import (
     Seating,
     checkpoint_player,
 )
-from etude.eval.result import Result
+from etude.eval.result import Emit
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
 from etude.report import Curve, Matches, Matrix, Ranking, Report, Score
 from etude.train.tracking import track
 from pydantic import BaseModel, ConfigDict
 
 from experiments.elemental_grid import DECKS, PACK
-from manabot.eval.pairing import PairingSpec, play_pairing
+from manabot.eval.batch_play import play_deals
+from manabot.eval.pairing import PairingSpec
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.run_settings import RunSettings
@@ -410,7 +412,7 @@ def evaluation_matchups(state: ExperimentState) -> tuple[Seating, ...]:
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     """Play stored branch exports; a capped pass retains matches for the next pass."""
-    from experiments.opponent_memory import play
+    from experiments.opponent_memory import play_batch
 
     seatings = evaluation_matchups(state)
     if not seatings:
@@ -432,7 +434,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                 ),
                 seatings=seatings,
             ),
-            play=play,
+            play_batch=play_batch,
             extras=("evaluation",),
             max_hours=3.0,
             max_usd=Decimal("4.00"),
@@ -441,15 +443,15 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     ]
 
 
-def play(match: Match) -> Result:
-    """Validate pilot conditions and delegate the paired deal to the shared arena."""
+def pairing_spec(match: Match) -> PairingSpec:
+    """Validate pilot conditions and name the deal's paired legs."""
     conditions = Conditions.model_validate(match.config)
     pairing = Pairing(
         role_a=conditions.role_a, role_b=conditions.role_b, deal=conditions.deal
     )
     if conditions.design != DESIGN.name or pairing not in DESIGN.pairings:
         raise ValueError("evaluation conditions differ from the frozen schedule")
-    spec = PairingSpec(
+    return PairingSpec(
         matchup=AuthoredMatchup(
             pack_key=DESIGN.pack,
             role_a=pairing.role_a,
@@ -462,7 +464,11 @@ def play(match: Match) -> Result:
         game_seconds=DESIGN.game_seconds,
         arena=DESIGN.name,
     )
-    return play_pairing(match, spec)
+
+
+def play_batch(matches: Sequence[Match], emit: Emit) -> None:
+    """Play the assigned paired deals through the shared vector arena."""
+    play_deals(matches, emit, pairing_spec)
 
 
 # ---------------------------------------------------------------------------

@@ -1,243 +1,138 @@
-<h1>MTG-768 ship review: Count Valakut's five other Mountains after the entering Mountain leaves</h1>
+<h1>MTG-732 ship review: Plan TLA checkpoint comparisons once for scheduling and reporting</h1>
 
-<p><strong>Status (headless ship-review).</strong> Built in two passes (<code>bf84ec7de5</code>, <code>2a5beba843</code>,
-<code>f1091f5962</code>), concept-reviewed on the plan (<code>bb4f33074c</code>), compressed (<code>71b4c0e74d</code>),
-QA-verified through real <code>managym.Env</code> play and 1,000 random games (<code>1ec6406929</code>), synced with
-<code>main</code> at <code>6819b1f63e</code> (<code>5279b49e37</code>), and published in
-<a href="https://github.com/loopflowstudio/manabot/pull/782">PR #782</a>. In CI
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864">run 47523218864</a>),
-<strong>Engine Budget</strong> passed with all four deterministic digests identical (zero trajectory shift;
-+0.27 pp steps / +0.89 pp search total vs merge-base <code>main</code> &mdash; pure runner jitter), alongside 25
-passing checks (Rust Tests, Semantic Kernel Conformance, Protocol v1 Conformance, Academy UI/Integration, Python Unit
-Tests, Clean-machine Play, Release packaging). One unrelated test failed in
-<code>Integration (ubuntu-latest, model)</code>
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864/job/145683962161">job 145683962161</a>):
-<code>test_decision_memory_distinguishes_previously_colliding_bindings[numeric_binding]</code> hit a pre-existing
-<code>float32</code> rounding cliff at <code>atol=1e-7</code> (filed as <code>infra</code> Task <code>198217</code>;
-see Outside findings <code>f1</code>; left to CI rerun / <code>ci-fix</code> during delivery). No MTG-768 code edits
-were needed; one small confirmation question remains below.</p>
+<p><strong>Status (headless ship-review).</strong> Implemented in <code>96cc0c2463</code>, concept-reviewed at <code>2a5bb0d6a7</code> (all five review targets met, verdict <strong>advance</strong>), compressed in <code>4f53b93e53</code>, QA-verified against a real smoked trial copy and merge-base <code>89052b7c38</code> in <code>aa3d4871db</code>, and open in <a href="https://github.com/loopflowstudio/manabot/pull/789">PR #789</a>. Excluding <code>.lf/</code>, the diff touches three files: <code>manabot/eval/tla_control.py</code> (+209/&minus;245, 743 &rarr; 707 lines, net &minus;36) and two test modules (<code>tests/eval/test_tla_control.py</code> +13/&minus;4, <code>tests/eval/test_tla_endpoints.py</code> +124). <code>managym/</code> is untouched, so CI skipped <code>Engine Budget</code>; integration and packaging jobs on PR #789 remain in progress and are deferred to CI. No polish edits or follow-up Tasks are needed.</p>
 
-<h2>1. What changes</h2>
+<h2>What changes for the person</h2>
 
-<p><em>Valakut, the Molten Pinnacle</em>'s triggered ability has an <strong>intervening &ldquo;if&rdquo; clause</strong>
-(CR 603.4 &mdash; checked once when the trigger would go on the stack, and checked again when it resolves):
-<em>&ldquo;Whenever a Mountain you control enters, if you control at least five other Mountains, you may have this land
-deal 3 damage to any target.&rdquo;</em></p>
+<p>Standing TLA trial authors and report readers now trace every scheduled tournament and every cited endpoint score to the same pure selection function, <code>plan_comparisons</code>. The mode-specific roster (<code>candidate_roster</code>), duplicate endpoint picker (<code>seed_endpoint</code>), and Etude schedule reverse join (<code>assemble().resolve()</code>) are gone.</p>
 
 <ul>
-  <li><strong>Counts five other Mountains, not six total.</strong> Previously,
-  <a href="managym/cards/src/zen.rs">managym/cards/src/zen.rs</a> encoded the condition as at least 6 controlled
-  Mountains. If a sixth Mountain entered and left the battlefield before the trigger resolved, only 5 Mountains remained
-  and the trigger fizzled. It now uses <code>Except::Triggering</code> (an existing selector exclusion that skips only
-  the exact entering permanent) with threshold <code>&gt;= 5</code>. Because a departed permanent's
-  <code>PermanentId</code> is no longer on the battlefield (and any re-entered copy is a new object under CR 400.7),
-  five remaining Mountains still satisfy the condition and Valakut deals 3 damage; if one of the <em>other</em> five
-  leaves instead, four others remain and the trigger does nothing.</li>
-  <li><strong>Trigger subject widened to Oracle wording.</strong> The trigger subject moves from
-  <code>TriggerSubject::another_you_control</code> to <code>TriggerSubject::you_control</code>, matching Oracle text,
-  <em>Roiling Canopy</em> (<a href="managym/cards/src/fra.rs">managym/cards/src/fra.rs</a>), XMage, and Forge. This has
-  no reachable difference in today's catalog (see Outside findings).</li>
-  <li><strong>Response-target unfolding.</strong> Because the trigger's <code>context</code> (the entering permanent's
-  identity carried on the pending/stacked trigger) is now read by the condition, the engine's
-  <strong>interchangeability</strong> folder (<a href="managym/src/flow/interchangeable.rs">interchangeable.rs</a>, which
-  collapses identical game objects into one choice) keeps the entering Mountain distinct from the other five Mountains
-  while the trigger is on the stack, so a player can specifically remove or bounce the entering Mountain vs another one.</li>
-  <li><strong>Catalog digest &amp; receipts.</strong> Editing <code>zen.rs</code> moves
-  <code>default_content_pack().content_digest()</code> (the catalog fingerprint included in match-state hash v42), so
-  five Academy opening fixtures and the active conformance receipt trio were updated to
-  <code>valakut-other-mountains</code> while prior receipts stay frozen.</li>
+  <li><strong>Three boundaries stay distinct in one plan.</strong> On a longer candidate horizon, the final candidate save (<code>heuristic</code> top-up and <code>anchors</code>), last shared control grid update (<code>equal-updates</code>), and comparable active-time boundary (<code>equal-time</code>) are selected once and projected without drifting apart.</li>
+  <li><strong>Zero changes to the trial workflow or stored evidence.</strong> <code>experiments/tla_trial_template.py</code>, <code>docs/experiments.md</code>, <code>control_report</code>, <code>read_endpoint_deals(..., run=...)</code>, tournament names, match keys, and public API surfaces are unchanged. In QA against an isolated smoke store, <code>control_evaluations</code> and <code>endpoint_results</code> matched merge-base <code>89052b7c38</code> byte-for-byte apart from the heuristic <code>Code</code> object's recorded git commit.</li>
 </ul>
 
-<p><strong>Try it</strong> (runs all 6 Valakut card tests including the formerly ignored repro, inverse departure,
-simultaneous-entry partial departure, and <em>Energybending</em> witnesses):</p>
-<pre><code data-no-check>CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
-  --manifest-path managym/Cargo.toml -p managym-cards --test s_z -E 'test(zen::valakut_)'</code></pre>
+<p>Inspect the planned boundaries directly on the synthetic three-boundary fixture (pure Python, no disk or network I/O):</p>
 
-<p><strong>Real QA output</strong> (from <a href=".lf/scratch/qa.page.html">QA</a>: hero controls Valakut + N other
-Mountains, plays a Mountain, targets opponent, and optionally activates <em>Goblin Firebomb</em> while the trigger is on
-the stack):</p>
+<pre><code>uv run --no-sync python -m pytest tests/eval/test_tla_endpoints.py -k "comparison_plan or distinguishes"</code></pre>
+
+<p>Real output of <code>plan_comparisons</code> on that fixture (candidate running to <code>u800</code> at 116.7 s/update against <code>tla-v2</code> <code>MEDIUM</code> controls ending at <code>u400</code>):</p>
+
+<pre><code>comparisons: 17 games/slot: 1
+heuristic     u800 vs heuristic (range(0, 160))
+anchors       u800 vs tla_trophies_colab_500k_v2/w160l8@40902-u2000 (range(160, 192))
+equal-time    seed=40901 control=screen-ep2@40901 -&gt; u300 vs tla_aligned_bf16/screen-ep2@40901-u400 (range(0, 160))
+equal-time    seed=40901 control=screen-ep2@40902 -&gt; u300 vs tla_aligned_bf16/screen-ep2@40902-u400 (range(0, 160))
+equal-updates seed=40901 control=screen-ep2@40901 -&gt; u400 vs tla_aligned_bf16/screen-ep2@40901-u400 (range(0, 160))
+equal-updates seed=40901 control=screen-ep2@40902 -&gt; u400 vs tla_aligned_bf16/screen-ep2@40902-u400 (range(0, 160))</code></pre>
+
+<h2>How it works</h2>
+
+<lf-component name="before-after">
+<slot name="before">
+<p>Before this branch, scheduling and endpoint reading ran two separate selection paths and bridged them by rebuilding Etude jobs and joining back on checkpoint keys.</p>
+<pre><code>candidate_roster(..., endpoint=...)      # mode-specific roster
+comparison_jobs(roster, ...)             # picks endpoints while building jobs
+seed_endpoint(...)                       # picks endpoints again for readout
+assemble([job.recorded()]).resolve(...)  # reverse join by (learner, pin) key</code></pre>
+</slot>
+<slot name="after">
+<p>Now one pure planner produces both the playable pairs and the per-(seed, control) endpoint rows; each consumer projects only what it owns.</p>
+<pre><code>plan = plan_comparisons(state, training=..., preset=..., version=...)
+control_evaluations(...)  # plan.comparisons -&gt; Etude EvalJobs (splits base/top-up)
+endpoint_results(...)     # plan.endpoints -&gt; planned_matches -&gt; read_endpoint_deals</code></pre>
+</slot>
+</lf-component>
+
+<h3>Core types future work builds on</h3>
 
 <table>
   <thead>
-    <tr><th>Board</th><th>Firebomb destroys</th><th>Base: opp life</th><th>Branch: opp life</th><th>Effect</th></tr>
+    <tr><th>Type / Function</th><th>Role</th><th>Ordering &amp; key invariants</th></tr>
   </thead>
   <tbody>
-    <tr><td>5 others</td><td><strong>the entering Mountain</strong></td><td>20 (fizzled)</td><td><strong>17</strong></td><td><strong>Fixed:</strong> five others remain; Firebomb target list now unfolds <code>[Valakut, Mountain, Firebomb, entering Mountain]</code></td></tr>
-    <tr><td>5 others</td><td>another Mountain</td><td>20</td><td>20 (no &ldquo;you may&rdquo; prompt)</td><td>Four others remain; intervening-if fails on resolution</td></tr>
-    <tr><td>6 others</td><td>either Mountain</td><td>17</td><td>17</td><td>Unchanged</td></tr>
+    <tr>
+      <td><code>Comparison[Player]</code></td>
+      <td>One playable <code>(family, candidate, opponent, deals)</code> pair.</td>
+      <td>No nullable fields and no <code>endpoint</code> flag. <code>opponent</code> is <code>"heuristic"</code> or a frozen <code>CheckpointPlayer</code>. Ordered by family (<code>heuristic</code>, <code>equal-time</code>, <code>equal-updates</code>, <code>anchors</code>) and <code>state.lines</code> so <code>equal-time</code> keeps Etude's first claim on shared matches.</td>
+    </tr>
+    <tr>
+      <td><code>Endpoint</code></td>
+      <td>One declared <code>(family, seed, control)</code> row for reporting.</td>
+      <td>Ordered by <code>training.seeds</code> &times; <code>controls</code>. Points to the exact <code>Comparison[CheckpointPlayer]</code> object in <code>plan.comparisons</code>, or sets <code>missing</code> (and <code>competing_lines</code> on ambiguity).</td>
+    </tr>
+    <tr>
+      <td><code>ComparisonPlan</code></td>
+      <td>Pure output of <code>plan_comparisons</code>: <code>games</code>, <code>comparisons</code>, <code>endpoints</code>.</td>
+      <td>Zero I/O (no <code>corpus_input</code>, <code>trophy_environment</code>, <code>trophy_heuristic</code>, or <code>statsdb</code>). Enforces single <code>(job, role)</code> scope across all entry points.</td>
+    </tr>
+    <tr>
+      <td><code>planned_matches</code></td>
+      <td>Projects a <code>Comparison[CheckpointPlayer]</code> to Etude <code>Match</code> keys.</td>
+      <td>Produces field-for-field identical <code>Match</code> objects and keys to <code>assemble([job.recorded()]).resolve(...)</code> in natural deal order <code>comparison.deals</code>.</td>
+    </tr>
   </tbody>
 </table>
 
-<p>Updated player-facing stack text (QA):</p>
-<pre><code data-no-check>Valakut, the Molten Pinnacle — When a Mountain permanent you control enters the battlefield,
-if the number of other Mountain permanents you control is at least 5: Choose 1–1 target any target
-for this clause: You may pay {0}. If paid: Deal 3 damage to target any target. Otherwise: Do nothing
-— event: Mountain (object 89)</code></pre>
+<h3>Types and pure planner</h3>
 
-<h3>Engine Budget &amp; hot-path performance diagnosis</h3>
-
-<p>Because the diff touches <code>managym/</code>, CI ran paired release <strong>Engine Budget</strong> benchmarks
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864/job/145683962186">PR #782 run 47523218864</a>,
-candidate <code>85bc791c2c</code> vs reference <code>142f2748d</code>, ABBA 2-sample median, tolerance 10%):
-<strong>PASS</strong>, with all four deterministic digests identical (<strong>zero trajectory shift</strong>). Comparing
-against our exact merge-base on <code>main</code>
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47521577125/job/145678943126">run 47521577125</a>,
-<code>6819b1f63e</code> &mdash; identical runner class: GitHub-hosted <code>ubuntu-24.04</code>, Intel Xeon 6975P-C 4 vCPU)
-separates MTG-768 from inherited <code>main</code> drift:</p>
-
-<table>
-  <thead>
-    <tr><th>Metric</th><th>Ref <code>142f2748d</code> &rarr; <code>main</code> <code>6819b1f63e</code></th><th>Ref <code>142f2748d</code> &rarr; PR #782 <code>85bc791c2c</code></th><th>Implied MTG-768 vs <code>main</code></th><th>Digest</th></tr>
-  </thead>
-  <tbody>
-    <tr><td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td><td>29,926.8 &rarr; 28,937.2/s (&minus;3.31%)</td><td>30,159.1 &rarr; 29,243.3/s (&minus;3.04%)</td><td><strong>+0.27 pp</strong> (noise)</td><td><code data-no-check>3012881727928954212</code> (match)</td></tr>
-    <tr><td><code>bench_search</code> total (seeds 1&ndash;3)</td><td>72.729 &rarr; 75.673 s (+4.05%)</td><td>72.320 &rarr; 75.895 s (+4.94%)</td><td><strong>+0.89 pp</strong> (noise)</td><td>All 3 match</td></tr>
-    <tr><td><code>bench_search</code> worst reply</td><td>1.723 &rarr; 1.770 s (+2.72%)</td><td>1.713 &rarr; 1.783 s (+4.07%)</td><td><strong>+1.35 pp</strong> (noise)</td><td>All 3 match</td></tr>
-    <tr><td>Per-seed breakdown (PR #782 artifact)</td><td colspan="3">Seed 1: 31.476 &rarr; 32.972 s (+4.75%, worst 1.713 &rarr; 1.783 s, +4.07%) &middot; Seed 2: 18.908 &rarr; 19.856 s (+5.01%, worst 1.022 &rarr; 1.064 s, +4.09%) &middot; Seed 3: 21.936 &rarr; 23.068 s (+5.16%, worst 1.194 &rarr; 1.269 s, +6.30%)</td><td><code data-no-check>16887867...</code>, <code data-no-check>47620827...</code>, <code data-no-check>50160264...</code></td></tr>
-  </tbody>
-</table>
-
-<ul>
-  <li><strong>Attribution:</strong> Virtually all of the &minus;3.04% / +4.94% delta vs reference <code>142f2748d</code>
-  is already present on <code>main</code> at <code>6819b1f63e</code> (&minus;3.31% / +4.05%). The residual +0.89 pp
-  search-total difference sits inside within-runner ABBA sample variance (PR #782's two candidate search samples were
-  76.157 s vs 75.633 s, a 0.69% spread; <code>main</code>'s were 75.407 s vs 75.939 s, a 0.70% spread).</li>
-  <li><strong>Hot-path &amp; allocation impact:</strong> Zero edits to <code>managym/src/</code> or
-  <code>managym/state/</code>. No struct sizes, hot loops, or allocations changed. <em>Valakut, the Molten Pinnacle</em>
-  is not in the curated UR Lessons vs GW Allies benchmark decks, and catalog card count and definition ordering are
-  unchanged.</li>
-</ul>
-
-<h2>2. How it works</h2>
-
-<p>No engine or <code>managym-state</code> change was required: <code>Except::Triggering</code> already existed and was
-already wired through trigger collection, trigger-time and resolution-time intervening-if evaluation, interchangeability,
-ability descriptions, and learning catalog tokens for <em>Roiling Canopy</em>
-(<a href="managym/cards/src/fra.rs">fra.rs</a>). Valakut adopts the same selector and subject in
-<a href="managym/cards/src/zen.rs">managym/cards/src/zen.rs</a>:</p>
-
-<lf-diff path="managym/cards/src/zen.rs" lines="202-230">
-  <lf-note line="208">Reuses existing <code>Except::Triggering</code>. At trigger time (<code>frame.is_none()</code>), <code>GameValueEnv::visit_selector</code> excludes the entering permanent; on resolution, <code>excluded_objects</code> resolves <code>frame.context</code> through <code>permanent_object</code>, which returns <code>None</code> once that permanent has left the battlefield.</lf-note>
-  <lf-note line="225">Widened from <code>another_you_control</code> to <code>you_control</code> to match Oracle text, <em>Roiling Canopy</em>, XMage, and Forge.</lf-note>
+<lf-diff path="manabot/eval/tla_control.py" lines="168-194">
+  <lf-note line="172"><code>Comparison</code> is generic over <code>Opponent = Literal["heuristic"] | CheckpointPlayer</code>, so <code>Endpoint.comparison</code> narrows directly to <code>Comparison[CheckpointPlayer]</code> without runtime casts.</lf-note>
 </lf-diff>
 
-<p>The existing engine path this card relies on (unchanged):</p>
-<lf-file path="managym/src/flow/resolution.rs" lines="4722-4728"></lf-file>
-<lf-file path="managym/cards/src/fra.rs" lines="6364-6392"></lf-file>
-
-<p><strong>Directed witnesses</strong> in <a href="managym/cards/tests/cards/zen.rs">managym/cards/tests/cards/zen.rs</a>
-un-ignore the upstream XMage repro (<code>ValakutTheMoltenPinnacleTest::enteringMountainLeavesBeforeResolution</code>,
-already mapped in <a href="managym/tests/fixtures/external_scenarios.jsonl">external_scenarios.jsonl</a> line 204) and
-add three guards: the inverse departure (one of the other five leaves &rarr; no damage), simultaneous entry with partial
-departure (<em>Splendid Reclamation</em> returns 6 Mountains, 1 returns to hand &rarr; only the departed Mountain's trigger
-still sees 5 others and deals 3), and Valakut counting itself as a Mountain via <em>Energybending</em>:</p>
-
-<lf-diff path="managym/cards/tests/cards/zen.rs" lines="247-334">
-  <lf-note line="250">Formerly <code>#[ignore = "MTG-768: ..."]</code>; satisfies ledger row <code>enteringMountainLeavesBeforeResolution</code>.</lf-note>
-  <lf-note line="276">Verifies each of the six simultaneous triggers binds its own <code>PermanentId</code> context: removing one Mountain leaves 5 others for that trigger alone and 4 for the remaining five.</lf-note>
-  <lf-note line="317">Uses real TLA card <em>Energybending</em> instead of a synthetic modification (concept-review finding <code>f1</code>).</lf-note>
+<lf-diff path="manabot/eval/tla_control.py" lines="270-364">
+  <lf-note line="286">Off-grid final saves keep only <code>range(DEALS, ENDPOINT_DEALS)</code> so synthetic off-grid presets preserve their previous Etude schedule; all presets in use end on their grid.</lf-note>
+  <lf-note line="298"><code>equal-time</code> is appended before <code>equal-updates</code> so Etude assigns any shared pending match to <code>equal-time</code> first.</lf-note>
+  <lf-note line="319"><code>dict(held).items()</code> keeps each seed's last save at the shared update (covering same-target continuations) while progress points retain every save.</lf-note>
+  <lf-note line="346">Missing reasons are assigned once per declared seed in priority order: ambiguity, absent line, no checkpoints, then family-specific gap.</lf-note>
 </lf-diff>
 
-<h3>Affected surfaces &amp; contracts</h3>
+<h3>Job and readout projections</h3>
 
-<table>
-  <thead>
-    <tr><th>Surface</th><th>Change</th><th>Notes</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>Card &amp; tests</td><td><a href="managym/cards/src/zen.rs">managym/cards/src/zen.rs</a>, <a href="managym/cards/tests/cards/zen.rs">managym/cards/tests/cards/zen.rs</a></td><td>1 card definition updated; 1 test un-ignored + 3 witnesses added; shared setup helper extracted in compress (<code>71b4c0e74d</code>).</td></tr>
-    <tr><td>Public API &amp; learning tokens</td><td>Unchanged</td><td><code>scripts/public_api.py check</code> passes; <code>Except::Triggering</code> was already in <code>catalog_tokens()</code> via <code>fra.roiling_canopy</code> (no vocabulary or checkpoint change).</td></tr>
-    <tr><td>Academy opening fixtures</td><td>5 JSON fixtures under <code>managym/academy/fixtures/</code></td><td>Digests and match IDs updated for the moved <code>content_digest</code>; offers and decision revisions unchanged.</td></tr>
-    <tr><td>Conformance receipts</td><td>New <code>valakut-other-mountains</code> trio; wired in <a href="managym/tests/semantic_conformance_tests.rs">semantic_conformance_tests.rs</a>, <a href="conformance/authored_match_receipt.py">authored_match_receipt.py</a>, <a href="conformance/authored_match_parity.py">authored_match_parity.py</a>, <a href="conformance/README.md">conformance/README.md</a></td><td>14 semantic cases (2,810 commands, same outcomes); authored match authority <code data-no-check>31f5962b...</code> / terminal <code data-no-check>6625994f...</code> (174 commands, 1,050 viewer comparisons agree). Prior <code>library-reveal-shuffle-boundaries</code> receipts stay frozen.</td></tr>
-    <tr><td>QA guide</td><td><a href=".lf/qa/engine.md">.lf/qa/engine.md</a></td><td>Records the <em>Goblin Firebomb</em> recipe for driving <code>Except::Triggering</code> intervening-if departures through real play.</td></tr>
-  </tbody>
-</table>
+<lf-diff path="manabot/eval/tla_control.py" lines="433-451">
+  <lf-note line="437"><code>trophy_heuristic</code> hashes tracked files via Etude source versioning, so it is materialized only here when building jobs.</lf-note>
+  <lf-note line="439">Only the Etude job projection cuts <code>heuristic</code> and <code>equal-time</code> at <code>DEALS</code> (32) into base + <code>-endpoint</code> top-up tournaments, keeping running tournaments stable when a run finishes.</lf-note>
+</lf-diff>
 
-<h2>3. Trade-offs &amp; security</h2>
+<lf-diff path="manabot/eval/tla_control.py" lines="546-598">
+  <lf-note line="546"><code>planned_matches</code> builds the exact <code>Match</code> objects Etude resolves from <code>Seating</code>, eliminating <code>assemble()</code> and the checkpoint-key reverse join.</lf-note>
+  <lf-note line="593">One <code>read_endpoint_deals</code> query fetches all scheduled endpoint deals; <code>islice(deals, len(pair.deals))</code> slices them back onto each row in natural deal order.</lf-note>
+</lf-diff>
+
+<h2>Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Settled &mdash; reuse <code>Except::Triggering</code> struct literal vs adding a state helper.</strong>
-  Catalog cards write <code>except: Some(Except::&hellip;)</code> literals across 12 sites / 6 variants, and the sole
-  named &ldquo;other&rdquo; helper (<code>each_other_you_control</code>) means <code>Except::This</code>. Keeping the
-  explicit literal matches <em>Roiling Canopy</em> and avoids putting two meanings behind one word.</li>
-  <li><strong>Settled &mdash; one selector checked twice vs Forge's split encoding.</strong> XMage uses one
-  <code>OtherThanEnteringPredicate</code> (&ge; 5) at both trigger and resolution; Forge uses <code>GE6</code> at
-  trigger time and <code>!TriggeredCard GE5</code> on resolution. Both yield identical rules outcomes; managym follows
-  XMage with one selector checked twice.</li>
-  <li><strong>Settled (open to confirm as Question 1) &mdash; widen trigger subject to <code>TriggerSubject::you_control</code>.</strong>
-  Matches Oracle text, <em>Roiling Canopy</em>, XMage, and Forge, but is unreachable until a static land-type granter
-  (e.g. <em>Prismatic Omen</em>) enters the catalog. Practical effect: zero behavior change today; reverting would be
-  one line in <code>zen.rs</code> plus another receipt refresh.</li>
-  <li><strong>Intentional behavior change &mdash; response unfolding on mana taps.</strong> Reading
-  <code>trigger.context</code> causes <code>interchangeable.rs</code> to keep the entering Mountain unfolded while
-  Valakut's trigger is on the stack. This is required for removal/bounce targeting; as a side effect of the generic
-  <code>ReferenceCensus</code> walk, it also splits mana-tap choices while the trigger is pending (36 of 300 paired
-  random games in QA; 3 auto-paid costs became explicit decisions), matching <em>Roiling Canopy</em>.</li>
-  <li><strong>Security.</strong> No auth, secrets, network I/O, or untrusted input paths touched.
-  <code>lf security-review</code> is not needed.</li>
+  <li><strong>Intentional behavior change: <code>EndpointResult.deals</code> order.</strong> Deals are now returned in natural deal order (<code>deal-1, deal-2, &hellip;, deal-160</code>) rather than <code>assemble()</code>'s lexicographic seating-name order (<code>deal-1, deal-10, deal-100, &hellip;</code>). Position <code>0</code> is unchanged (deal 1); position <code>1</code> is now deal 2 instead of deal 10. No experiment or doc indexes deal positions, and the one test checking <code>deals[1].run is None</code> passes unedited.</li>
+  <li><strong>Pure planner vs embedding provenance.</strong> Keeping <code>plan_comparisons</code> free of filesystem, git, and DuckDB I/O avoids ~60 ms of source-file hashing when no jobs are scheduled and lets planning tests run completely offline. The trade-off is representing the heuristic symbolically as <code>"heuristic"</code> until <code>control_evaluations</code> materializes <code>trophy_heuristic(HEURISTIC_VERSION)</code>.</li>
+  <li><strong>Whole deal ranges vs tournament slices.</strong> Storing <code>range(ENDPOINT_DEALS)</code> on terminal comparisons lets <code>endpoint_results</code> read the whole set directly while <code>control_evaluations</code> cuts at <code>DEALS</code> to preserve running tournament identity. Storing slices instead would have forced the readout to merge base and top-up pairs back together.</li>
+  <li><strong>Latest-only <code>endpoint_results</code> (no <code>run</code> parameter).</strong> Concept review reversed the kickoff plan's optional <code>run</code> argument because one endpoint's deals legitimately span multiple runs (base tournament, <code>-endpoint</code> top-up, a shared <code>equal-updates</code> run, or a local recovery replay). Reproducing a single sealed run stays on <code>read_endpoint_deals(..., run=...)</code>, as <code>experiments/tla_scene_throughput.py</code> already uses.</li>
+  <li><strong>Two types in two orders.</strong> Splitting playable <code>Comparison</code> (in <code>state.lines</code> order, which Etude <code>EvalJob</code> equality checks) from declared <code>Endpoint</code> (in <code>training.seeds</code> order) avoids nullable fields and a three-meaning <code>endpoint</code> flag on one combined record.</li>
+  <li><strong>Security.</strong> <code>manabot/eval/tla_control.py</code> is an internal offline/launcher planner with no new external input surfaces, credential handling, network calls, or shell invocations. The DuckDB query in <code>read_endpoint_deals</code> stays parameterized and untouched. <code>lf security-review</code> is not needed.</li>
 </ul>
 
-<h2>4. Outside findings &amp; open questions</h2>
+<h2>Outside findings</h2>
 
-<p>One unrelated CI precision flake cleared the bar for a standalone <code>infra</code> Task (filed as
-<code>198217</code>); the remaining five items stay dropped:</p>
+<p>All four deferred notes from concept review and both pre-existing QA rough edges sit below the bar for code edits or follow-up Tasks and are dropped.</p>
 
-<lf-component name="decision" id="f1" title="1. Unrelated CI failure: decision_memory numeric_binding float32 precision cliff" recommendation="File Task">
-  <p><strong>Filed as <code>infra</code> Task <code>198217</code>.</strong>
-  <a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864/job/145683962161">Integration (ubuntu-latest, model)</a>
-  failed 1 of 1,557 tests:
-  <a href="tests/model/test_decision_memory.py">tests/model/test_decision_memory.py</a>::<code>test_decision_memory_distinguishes_previously_colliding_bindings[numeric_binding]</code>.
-  Confirmed unrelated to Valakut: <code>catalog_tables</code> builds its token vocabulary from
-  <code>sorted(set(pairs))</code>, which is bit-for-bit identical between <code>main</code> (<code>6819b1f63e</code>)
-  and PR #782 (6,738 embedding rows; Valakut added no new token pairs). On <code>6819b1f63e</code>,
-  <code>numeric_binding</code> swaps two identical-field tokens at positions <code>0/128</code> and <code>1/128</code>,
-  yielding a <code>2.384e-7</code> output delta on macOS ARM64 (vs <code>6.90e-5</code> to <code>9.79e-2</code> on the
-  other three cases), just 2 ULP above <code>atol=1e-7</code>; on the Linux <code>westus2</code> runner, float32
-  rounding dipped below <code>1e-7</code>. Handled by CI rerun / <code>ci-fix</code> for PR #782 and tracked in
-  Task <code>198217</code> for a durable fix.</p>
+<lf-component name="decision" id="f1" title="1. Off-grid final saves record a tournament slice (range(32, 160))" recommendation="Drop">
+  <p>Every other <code>Comparison</code> holds a pair's whole deal range; an off-grid final save records <code>range(DEALS, ENDPOINT_DEALS)</code> because that is all the prior schedule played. Every preset in use ends on its checkpoint grid, so this branch is reachable only in synthetic fixtures. Switching it to <code>range(ENDPOINT_DEALS)</code> would add 32 base games and alter scheduling parity.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Manual conformance receipt chain grows by hand on every catalog digest move" recommendation="Drop">
-  <p>Each catalog <code>content_digest</code> edit adds three named receipt files alongside ~40 predecessors and
-  repoints three constants by hand. Already tracked by existing Task <strong>MTG-753</strong> (<em>Retire broken
-  public-commitment verifier and keep one current receipt per conformance corpus</em>), so no duplicate Task is filed.</p>
+<lf-component name="decision" id="f2" title="2. Endpoint pairs optional comparison and missing fields instead of a union" recommendation="Drop">
+  <p><code>plan_comparisons</code> guarantees exactly one of <code>Endpoint.comparison</code> or <code>Endpoint.missing</code> is set, while the type leaves both optional. <code>EndpointResult</code>, which experiments and <code>docs/experiments.md</code> read directly, uses the same optional-pair shape. Tightening <code>Endpoint</code> into a union belongs only with a wider reshape of <code>EndpointResult</code> (~20 lines plus every caller).</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. TriggerSubject::you_control is unreachable and untested in today's catalog" recommendation="Drop">
-  <p>Valakut triggering on its own entry requires a static land-type granter that makes it a Mountain <em>as it enters</em>
-  (<em>Energybending</em> only modifies lands already on the battlefield per CR 611.2c). Already tracked on external
-  ledger row <code>ValakutTheMoltenPinnacleTest::withPrismaticOmen</code>
-  (<a href="managym/tests/fixtures/external_scenarios.jsonl">external_scenarios.jsonl</a> line 284,
-  <code>needs: ["prismatic-omen"]</code>), which brings the test when that card lands.</p>
+<lf-component name="decision" id="f3" title="3. ComparisonPlan.games is an Etude-only scheduling quota" recommendation="Drop">
+  <p>Only <code>control_evaluations</code> reads <code>ComparisonPlan.games</code>. Keeping it on the plan avoids re-deriving admitted scopes or passing <code>state.lines</code> through the job projection a second time.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Generic ReferenceCensus unfolds mana-tap choices while Valakut's trigger is on the stack" recommendation="Drop">
-  <p>Worth knowing, not broken (from <a href=".lf/scratch/qa.page.html">QA</a>). Because <code>interchangeable.rs</code>
-  marks every permanent referenced by a pending/stacked trigger's <code>context</code>, tapping the entering Mountain
-  versus tapping another Mountain is offered separately while Valakut's trigger waits, even though tapped Mountains
-  still count. Matches <em>Roiling Canopy</em>; teaching <code>ReferenceCensus</code> tap-insensitivity per predicate is
-  speculative complexity not justified by this change.</p>
+<lf-component name="decision" id="f4" title="4. TimeComparison keeps its internal endpoint flag" recommendation="Drop">
+  <p><code>time_comparisons</code> is unchanged by this branch and has direct unit tests; within that helper, <code>endpoint: bool</code> means only the save nearest the active-time overlap, which <code>plan_comparisons</code> converts to a deal range immediately.</p>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="5. Rust card tests move Mountains directly instead of witnessing response-target unfolding" recommendation="Drop">
-  <p>The four departure tests in <a href="managym/cards/tests/cards/zen.rs">zen.rs</a> call <code>move_card</code>
-  directly. QA verified live target unfolding through <em>Goblin Firebomb</em> in <code>managym.Env</code>, and
-  <code>interchangeable.rs</code> was untouched by this diff.</p>
+<lf-component name="decision" id="f5" title="5. Pre-existing QA rough edges (locked SDK schema check and unplayed report notes)" recommendation="Drop">
+  <p>QA noted two pre-existing environment behaviors unchanged by this branch: running the <code>docs/experiments.md</code> snippet against a shared <code>~/.etude</code> written by a newer CLI fails under locked <code>etude-sdk 0.5.1</code> (<code>launcher.sqlite needs etude &gt;= 0.5.3</code>; workaround documented in <code>.lf/qa/experiments.md</code> using an isolated <code>ETUDE_HOME</code>), and an unplayed trial's report renders ~320 "which nothing holds" notes above its curves (already documented in <code>docs/experiments.md</code>).</p>
 </lf-component>
 
-<lf-component name="decision" id="f6" title="6. Academy browser table not exercised manually" recommendation="Drop">
-  <p>Valakut appears in no Academy demo deck and no Academy code changed; all five refreshed opening fixtures pass
-  <code>test_choice_navigation.py</code>, <code>test_learn_setup.py</code>, and CI's Academy UI and Integration
-  checks.</p>
-</lf-component>
+<h2>Open questions</h2>
 
-<h3>Open questions (for confirmation before merge)</h3>
-
-<div data-choice="q1" data-label="Q1: Keep TriggerSubject::you_control now">
-  <p><strong>1. Keep <code>TriggerSubject::you_control</code> on Valakut now, even though no catalog card can make Valakut enter as a Mountain yet?</strong>
-  Practical effect: <code>1a</code> matches Oracle text, <em>Roiling Canopy</em>, XMage, and Forge immediately with no
-  behavioral change in today's catalog; <code>1b</code> reverts one line in <code>zen.rs</code> and requires refreshing
-  the five fixtures and three receipts again.</p>
-  <button data-value="1a">1a — Keep TriggerSubject::you_control (shipped default)</button>
-  <button data-value="1b">1b — Revert to another_you_control until a static land-type granter lands</button>
-</div>
+<p>None. All contract checks, offline job-parity comparisons (36 fixture states / 385 jobs), and smoked-trial comparisons against merge-base <code>89052b7c38</code> match; remaining CI jobs run on PR #789.</p>

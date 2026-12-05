@@ -25,7 +25,7 @@ records, and the experiment adapters that read them, were removed from main;
 the last commit with them is `b49df79b49`. `input.json` and the producer still
 describe all three cases.
 
-The test recreates the benchmark's matches through `manabot.eval.benchmark` and
+The test recreates the benchmark's matches from these records and
 checks the retained filename keys, zero newly played matches, unchanged
 match/table bytes, participant scores and native-seat grouping. This is schema
 compatibility evidence, not a claim about policy strength.

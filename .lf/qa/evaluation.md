@@ -41,14 +41,11 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   encoder arm must pick identical Commands for a whole game (two 93-decision
   games per arm at 4 worlds × depth 20 took about 90 s).
 - Card-capture rejections in a retained evaluation (`match_failed: …
-  CapturedCards`): the arena key's `evaluation.json` `error` names the
-  validator message, and `failures/` stays empty for it. Find every rejected
-  match with `grep -l '<message>' */evaluation.json` under the arena output
-  directory, copy each key's `games/deals/*.jsonl` (all legs of one deal) into
-  `.runs/`, and replay each line through `capture_verified_game(GameTrace(
-  data=json.loads(line)))` → `retain_evidence` → `trace_card_tables`; no
-  checkpoint inference is needed. MTG-415: 51 MTG-408 trophy matches (204
-  games) replayed in about 3 minutes.
+  CapturedCards`): the match's `evaluation.json` `error` names the validator
+  message. Replay a stored leg in memory by reading its blob from the Etude
+  store (`card_query.audit(..., replay=True)` does this for every game), or a
+  retained `<out>/arena/<match>/failures/<deal>.<leg>.jsonl` record with
+  `uv run python -m managym.replay <file>`; no checkpoint inference is needed.
 - A frontier Small u1952 checkpoint uses v9. Local evaluation must reject it
   with a message naming v0.2.6. Its original evaluation is reproduced from
   the revision in `experiments/reports/best-player-on-main.md`.
@@ -63,39 +60,31 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   the Rust is unchanged), and run the driver with
   `PYTHONPATH=/private/tmp/<x>`; use the resolved `/private` path, or
   `_source()`'s `relative_to(ROOT)` fails. Remove the worktree afterwards.
-- Benchmarks on `play_pairing` and the card page: as the author, train
-  `uv run etude train manabot/recipes/local.py --experiment NAME --until updates=2`
-  (about 8 s) with `ETUDE_HOME` under `.runs/`, then write two files in a
-  `.runs/` directory on `PYTHONPATH`. In the callback module, follow
-  `experiments/opponent_memory.py` for a synchronous callback calling
-  `play_pairing(match, spec)`. Set the spec's matchup to
-  `AuthoredMatchup(pack_key="ur-lessons-vs-gw-allies",
-  role_a="ur_lessons", role_b="gw_allies", world=managym.WORLD_SETUP)`.
-  In `NAME.py`, import the callback and seat each run's last checkpoint against
-  `Code(name="heuristic", config={"version": "native-v4"})` in a new
-  `Benchmark` with a literal
-  `Environment(name="fixture", files="0"*64)` (ignored files cannot be digested). A callback
-  defined in the discovered file itself is `<run_path>` and cannot be
-  imported. `uv run --extra evaluation etude eval NAME.py --source "$ETUDE_HOME/track"`
-  with `ETUDE_OUTPUT_DIR` set to an existing directory played two deals in about 4 s; then run the three
-  `manabot.eval.cards` commands in `docs/evaluation.md#card-data`. For games
-  stored before a change, put the base's `pairing.py` in that directory under
-  another module name. Changing an existing seating's configs raises
-  `seating_conflict`; add a new seating instead.
+- Local head-to-head and card data: with `ETUDE_HOME` under `.runs/`, train
+  `uv run --no-sync etude train manabot/recipes/local.py` (about 11 s, 1.2 GB
+  peak). Its checkpoints bind the exact Allies/Lessons decks, so
+  `python -m manabot.eval.head_to_head --candidate <ema> --opponent heuristic
+  --deal-seed 1 --include-mirrors --out .runs/<x>` exercises mirror-leg
+  admission that code players skip; a `cards evaluate --spec` naming the
+  checkpoint plays mirrors too. Re-running the same command must play nothing;
+  adding a deal plays only that one. To test Ctrl-C, start the background job
+  under `perl -e '$SIG{INT}="DEFAULT"; exec @ARGV' ...` (non-interactive shells
+  start background jobs ignoring SIGINT) and kill its PID: it exits 130 and a
+  rerun plays only the missing deals. Then run `cards verify --games 8`
+  (about 15 s) and the `data`/`--html`/`audit --replay` commands in
+  `docs/evaluation.md#card-data`; screenshot the page with
+  `~/Library/Caches/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell
+  --headless --screenshot=<png> "file://<page>#seat=draw"`.
 - Vector trophy evaluation (`play_pairings`): drive
   `experiments/eval_throughput.py` as in its report's Reproduce section
-  with `--deals 4` (16 games): CPU scalar about 55 s, MPS/MLX vector-64
-  about 10–12 s on the M4 Max, `--slots 3` exercises backfill. Compare arms
-  leg for leg by reading every `arena/*/games/deals/*.jsonl` record's
-  `games[].actions`, `digests` and `end` keyed by
-  `context.evaluation.(deal_seed, leg)`. For scalar versus vector, keep the
-  action and digest entries whose annotation has
-  `extra.evaluation.player_id == "candidate"`. Scalar records contain both
-  seats and native-heuristic vector records surface only the checkpoint.
-  Float32 arms must agree and bf16 may differ. An engine merge can change
-  every digest while actions stay identical (the state hash moved). Compare
-  `actions` and the first differing digest index before calling it a regression.
-  All three throughput runners derive player seeds from the `eval-throughput` arena.
+  with `--deals 4` (16 games); MPS/MLX vector-64 takes about 10–12 s on the
+  M4 Max, and `--slots 3` exercises backfill. Games live in-memory and in Etude
+  evidence blobs; `keep_game_logs` or a failure writes `GameRecord` JSONL under
+  `<out>/arena/<match>/failures/`. Float32 arms must agree and bf16 may differ.
+  An engine merge can change every digest while actions stay identical (the
+  state hash moved). Compare `actions` and the first differing digest index
+  before calling it a regression. Throughput runners derive player seeds from
+  the `eval-throughput` arena.
 - Managed `play_batch` locally: `etude.eval.tournament.evaluating(
   Environment(...), experiment=..., matches=[Match(..., config=
   held_out_deal(i, precision).model_dump(), games=4)], directory=out / "track")`
@@ -196,10 +185,8 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   experiments.eval_throughput --output-dir <new> --runner vector
   --random-width 160 --deals 2` picks MLX bf16 by itself (8 games, about
   6 s end to end). Repeat with `--device mlx|mps|cpu --precision float32`
-  into fresh directories and compare `games[].actions` and `end` keyed by
-  `context.evaluation.(deal_seed, leg)` across
-  `arena/*/games/deals/*.jsonl`: all three devices and the bf16 auto run
-  played identical games. A Scene checkpoint (one CPU update of
+  into fresh directories and compare each leg's `actions` and `end` (MTG-733:
+  all three devices and the bf16 auto run played identical games). A Scene checkpoint (one CPU update of
   `tla_frontier.settings(FrontierConfig(size=SMALL, policy_input="scene",
   ...))` through `fresh_iteration`, about 30 s) is refused by this v11-only
   CLI as an argument error and leaves no output directory; check its
@@ -268,11 +255,9 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   32 held-out deals with `--timing-deals 32` take 34 s on release MLX.
 - Synchronous Etude pool as an experiment author (MTG-527): train
   `manabot/recipes/local.py --until updates=2` under a `.runs/` `ETUDE_HOME`,
-  then put two modules on `PYTHONPATH`: callbacks (`play(match)` returning
-  `play_pairing(match, spec(match))`, `play_batch(matches, emit)` calling
-  `play_deals(matches, emit, spec)`) and an experiment whose `eval_jobs`
-  returns `EvalJob(play=...)` and `EvalJob(play_batch=...)` over the last one
-  to three checkpoints. `etude eval FILE --source "$ETUDE_HOME/track"` played
+  then put two modules on `PYTHONPATH`: a callback `play_batch(matches, emit)`
+  calling `play_deals(matches, emit, spec)` and an experiment whose `eval_jobs`
+  returns `EvalJob(play_batch=...)` over the last one to three checkpoints. `etude eval FILE --source "$ETUDE_HOME/track"` played
   3 matches in 15 s and 18 three-checkpoint vector matches in 9 s on MLX; a
   rerun prints `nothing to play`. Seatings with equal environment, players and
   config share a match key across tournaments, so a second job over the same

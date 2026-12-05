@@ -1,135 +1,83 @@
-<h1>MTG-768 concept review: plan, before code</h1>
+<h1>MTG-732 concept review: the built plan</h1>
 
-<p><strong>Area taken.</strong> How an enters trigger's intervening "if" says "other" (CR 603.4): the
-<code>Except</code> family on <code>ObjectSelector::Each</code>, the trigger context that carries the entering
-permanent from trigger time to resolution, and the two catalog cards that print "if you control at least five
-other [land type]s": <em>Valakut, the Molten Pinnacle</em> and <em>Roiling Canopy</em>. The use: a TLA draft game
-where Valakut has its sixth Mountain enter and the opponent bounces or destroys a Mountain in response.</p>
+<p>Area: how a standing TLA trial decides which checkpoint plays which opponent on which deals, in <code>manabot/eval/tla_control.py</code>. One researcher's laptop declares the trial and reads endpoints from it; rented Etude workers play the tournaments the same declaration schedules. Reviewed at <code>2a5bb0d6a7</code>, the first pass with code.</p>
 
-<p><strong>Verdict.</strong> The plan picks the right concept and needs no engine work. Three corrections are
-applied to <code>.lf/scratch/plan.md</code>: one test moves onto a real catalog card, one test becomes a note,
-and the reason for not adding a helper is restated.</p>
+<p><strong>Verdict: advance.</strong> The code now has the concepts the plan review asked for, each once. All five review targets hold. Four below-bar notes wait for ship-review; none needs a person.</p>
 
-<h2>Domain vs code concepts</h2>
+<h2>Domain versus code</h2>
 
 <table>
-  <thead><tr><th>Domain</th><th>Code today</th><th>Aligned?</th></tr></thead>
-  <tbody>
-    <tr>
-      <td>"Other Mountains": every Mountain you control except the one whose entering triggered this ability.
-        An identity, checked twice (CR 603.4).</td>
-      <td>Valakut: "six Mountains in total". A count that stands in for the identity.</td>
-      <td><strong>No.</strong> The two agree only while the entering Mountain is still on the battlefield.</td>
-    </tr>
-    <tr>
-      <td>The same sentence on Roiling Canopy.</td>
-      <td><code>Except::Triggering</code> with <code>&gt;= 5</code>.</td>
-      <td>Yes. One printed template, two encodings: Valakut joins this one.</td>
-    </tr>
-    <tr>
-      <td>"Whenever a Mountain you control enters": Valakut included, if it is a Mountain.</td>
-      <td><code>TriggerSubject::another_you_control</code>.</td>
-      <td>No, but unreachable with today's catalog (see finding 3).</td>
-    </tr>
-    <tr>
-      <td>The entering Mountain that left is a new object wherever it went (CR 400.7).</td>
-      <td><code>permanent_object</code> returns <code>None</code> for a departed <code>PermanentId</code>, so
-        nothing is excluded and a re-entered copy counts as an "other".</td>
-      <td>Yes.</td>
-    </tr>
-  </tbody>
+<thead><tr><th>Domain concept</th><th>Before this pass</th><th>At HEAD</th><th>Match</th></tr></thead>
+<tbody>
+<tr><td>A comparison: one saved checkpoint against one opponent on a set of deals, in one family</td><td>Implicit in each <code>job(...)</code> call</td><td><code>Comparison</code>, four fields, none nullable</td><td>Yes</td></tr>
+<tr><td>An endpoint: the row a researcher cites for one declared seed and one control run</td><td>Chosen a second time by <code>seed_endpoint</code>; deals recovered by <code>assemble().resolve()</code> and a checkpoint-key join</td><td><code>Endpoint</code>, pointing at the same <code>Comparison</code> object the scheduler plays, or giving <code>missing</code></td><td>Yes</td></tr>
+<tr><td>The deal set a pair plays</td><td>Only as tournament slices</td><td>The whole set on the <code>Comparison</code>; <code>comparison_jobs</code> alone cuts at <code>DEALS</code></td><td>Yes, with one exception (note 1)</td></tr>
+<tr><td>A tournament: Etude's packing of comparisons sharing an opponent and a deal slice</td><td>Built beside the selection logic, twice</td><td>One projection, <code>comparison_jobs(plan)</code></td><td>Yes</td></tr>
+<tr><td>A delivery: which run supplied a deal's result</td><td><code>read_endpoint_deals</code></td><td>Unchanged; <code>endpoint_results</code> takes no run name</td><td>Yes</td></tr>
+</tbody>
 </table>
 
-<p>The departure path the plan relies on, read from the source:</p>
+<h2>Review targets</h2>
 
-<lf-file path="managym/src/flow/resolution.rs" lines="4716-4718"></lf-file>
-<lf-file path="managym/src/flow/identity.rs" lines="31-34"></lf-file>
+<table>
+<thead><tr><th>Target</th><th>Status</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>1. <code>Comparison</code> is always playable; <code>Endpoint</code> is the declared row; the three boundaries are told apart</td><td>Met</td><td>Types below. <code>test_plan_distinguishes_final_save_shared_update_and_active_time</code> pins final save 800, shared update 400 and active-time 300 as three different checkpoints of one run.</td></tr>
+<tr><td>2. The heuristic stays symbolic until the job projection; that projection alone cuts base from top-up</td><td>Met</td><td><code>plan_comparisons</code> runs with <code>corpus_input</code>, <code>trophy_environment</code>, <code>trophy_heuristic</code> and <code>statsdb</code> patched to fail. The cut is one branch in <code>comparison_jobs</code>.</td></tr>
+<tr><td>3. Ordered <code>EvalJob</code> equality against the pass base</td><td>Met, reproduced</td><td>Re-run independently in this review: the module at <code>1bf486baab</code> loaded beside HEAD, 36 fixture states (two presets, three cohorts, both seed orders, three speeds, running and finished, a checkpointless line), 385 jobs, lists equal.</td></tr>
+<tr><td>4. Endpoint matches equal the jobs' resolved matches; the readout builds no jobs</td><td>Met</td><td><code>test_comparison_plan_projects_the_same_pairs_to_jobs_and_reports</code> compares key and contents over six preset and cohort cells. <code>assemble</code> is no longer imported.</td></tr>
+<tr><td>5. Public API, environment identity, report declarations, evidence and docs unchanged</td><td>Met</td><td>The diff touches one internal module and two test files. <code>docs/experiments.md</code> calls <code>endpoint_results</code> with the same arguments.</td></tr>
+</tbody>
+</table>
 
-<h2>Biggest mismatch and recommendation</h2>
+<h2>Biggest mismatch, now closed: the endpoint was picked twice</h2>
 
 <lf-component name="before-after">
-  <slot name="before">
-    <p>Existing: the threshold absorbs the entering Mountain.</p>
-    <lf-file path="managym/cards/src/zen.rs" lines="214-224"></lf-file>
-  </slot>
-  <slot name="after">
-    <p>Proposed (not yet written): the selector names the entering Mountain, as Roiling Canopy does.</p>
-    <pre><code>let mountain = CardPredicate::subtype("Mountain");
-let other_mountains = ObjectSelector::Each {
-    of: Scope::controlled_by(Actor::You),
-    predicate: mountain.clone(),
-    except: Some(Except::Triggering),
-    max_mana_value: None,
-    exact_mana_value: None,
-};
-// ...
-intervening_if: Some(Condition::at_least(other_mountains.count(), 5)),
-condition: TriggerCondition::EntersTheBattlefield {
-    subject: TriggerSubject::you_control(mountain),
-},</code></pre>
-  </slot>
+<slot name="before">
+<p>At <code>1bf486baab</code>, the scheduler and the readout each chose the endpoint. The readout then rebuilt every job, resolved its schedule and joined matches back to seeds by checkpoint key.</p>
+<pre><code>candidate_roster(...)        # mode-specific roster
+comparison_jobs(roster, ...) # picks endpoints while building jobs
+seed_endpoint(...)           # picks them again for the readout
+assemble([job.recorded()]).resolve(...)  # reverse join</code></pre>
+</slot>
+<slot name="after">
+<p>At HEAD, one pure function picks; two projections read it.</p>
+<pre><code>plan = plan_comparisons(state, training=, preset=, version=)
+comparison_jobs(plan)        # plan.comparisons -> EvalJob
+planned_matches(endpoint.comparison)  # plan.endpoints -> Match keys</code></pre>
+</slot>
 </lf-component>
 
-<p>The shape it copies:</p>
-<lf-file path="managym/cards/src/fra.rs" lines="6367-6374"></lf-file>
+<lf-file path="manabot/eval/tla_control.py" lines="169-198"></lf-file>
 
-<h3>Reference engines</h3>
-<ul>
-  <li><strong>XMage</strong> (<code>ValakutTheMoltenPinnacle.java</code>): one filter with
-    <code>OtherThanEnteringPredicate</code>, <code>OR_GREATER, 5</code>, used as the intervening "if" at both
-    checks. Trigger filter is plain "a Mountain" you control. Same model as the plan.</li>
-  <li><strong>Forge</strong> (<code>valakut_the_molten_pinnacle.txt</code>): two encodings of the one rule,
-    <code>Mountain.YouCtrl GE6</code> at trigger time with <code>NoResolvingCheck</code>, then
-    <code>Mountain.YouCtrl+!TriggeredCard GE5</code> on resolution. Same outcomes; it is the split managym
-    avoids by evaluating one selector twice.</li>
-  <li><strong>Phase</strong>: not checked; neither reference disagrees, so nothing rests on it.</li>
-</ul>
+<p>The readout's projection is five lines, and the test proves it yields the same <code>Match</code> objects Etude resolves from the jobs:</p>
+
+<lf-file path="manabot/eval/tla_control.py" lines="556-561"></lf-file>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="Walk 'Valakut is itself a Mountain' with Energybending, not a synthetic modification" recommendation="Fix here">
-  <p><em>This work.</em> The plan's test (a) forced <code>Modification::AddSubtypes</code> onto Valakut.
-  <code>tla.energybending</code> ("Lands you control gain all basic land types until end of turn") sits in the
-  same TLA boosters as Valakut and makes the position reachable: Valakut and four Mountains, Energybending
-  resolves, a Mountain enters, Valakut is the fifth other Mountain and deals 3. Plan updated.</p>
-  <lf-file path="managym/cards/src/tla.rs" lines="3399-3412"></lf-file>
+<p>All four are below the bar for another pass. They are recorded under <code>## Deferred findings</code> in the plan.</p>
+
+<lf-component name="decision" id="n1" title="1. An off-grid final save records a tournament slice" recommendation="Drop">
+<p><em>Note.</em> A <code>Comparison</code>'s deals are the pair's whole set everywhere except here: a final save off the progress grid gets <code>range(DEALS, ENDPOINT_DEALS)</code>, because that is all the old schedule played for it.</p>
+<lf-file path="manabot/eval/tla_control.py" lines="279-288"></lf-file>
+<p>All four presets in use end on their grid, so the branch is reached only by a synthetic fixture. Changing it would change what such a preset schedules, which is new behavior and not this Task.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="No helper constructor: the literal is the catalog's convention" recommendation="Drop">
-  <p><em>This work, reasoning only.</em> The plan declined a helper to avoid a workspace rebuild, which is not a
-  design reason. The real one: catalog cards write <code>except: Some(Except::…)</code> literals for every
-  variant (12 sites, six variants), and the one named helper, <code>each_other_you_control</code>, means
-  <code>Except::This</code>. A second "other" helper for <code>Triggering</code> would put two meanings behind
-  one word. Two callers of a seven-line literal is cheaper than that. Plan wording updated.</p>
+<lf-component name="decision" id="n2" title="2. Endpoint holds two optional fields where exactly one is set" recommendation="Drop">
+<p><em>Note.</em> <code>comparison</code> is set exactly when <code>missing</code> is not; the planner guarantees it, the type does not. <code>EndpointResult</code>, which experiments and the docs already read, has the same shape (<code>candidate</code>, <code>control_pin</code>, <code>missing</code>). A union here would not reach the callers without reshaping that record. Cost if wanted later: about 20 lines plus every reader of <code>EndpointResult.missing</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="Valakut entering as a Mountain: keep the one-token subject change, drop its test to a note" recommendation="Drop">
-  <p><em>Note.</em> <code>TriggerSubject::you_control</code> matches the Oracle text, Roiling Canopy, XMage and
-  Forge, and costs one token. Its only observable difference needs Valakut to be a Mountain <em>as it
-  enters</em>. Energybending cannot do that: its effect fixes the set of lands when it resolves (CR 611.2c). No
-  catalog card has the static that can (<em>Prismatic Omen</em> is the named need on ledger row
-  <code>ValakutTheMoltenPinnacleTest::withPrismaticOmen</code>, which stays <code>needs</code>). The plan's
-  test (b) would have needed a synthetic static, so it is removed; the row's card brings the test when it
-  lands.</p>
+<lf-component name="decision" id="n3" title="3. ComparisonPlan.games is an Etude quota" recommendation="Drop">
+<p><em>Note.</em> <code>games</code> exists because Etude divides a slot's games across every line of the job and role. It is a scheduling fact that only <code>comparison_jobs</code> reads. It stays in the plan because it is derived from the same admitted lines and scope check, and moving it would pass <code>state</code> to the projection again.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="Each content-digest change adds a named conformance receipt by hand" recommendation="Drop">
-  <p><em>Separate outcome, not filed.</em> Pass 2 adds
-  <code>evidence-valakut-other-mountains.json</code> and two authored-match receipts beside about forty
-  predecessors, then repoints three constants. This diff follows the existing mechanism and neither adds to nor
-  edits it, so it stays out of this Task. Recorded under <code>## Deferred findings</code> for
-  <code>ship-review</code>.</p>
+<lf-component name="decision" id="n4" title="4. TimeComparison keeps an endpoint flag" recommendation="Drop">
+<p><em>Note.</em> <code>time_comparisons</code> still returns its own record with <code>endpoint: bool</code>. There it means one thing, the save nearest the time overlap, and <code>plan_comparisons</code> turns it into a deal range straight away. Its tests call it directly. Unchanged by the diff.</p>
 </lf-component>
 
-<h2>Notes (speculative, no action)</h2>
-<ul>
-  <li>Response folding: with Valakut's trigger on the stack, a bounce spell's targets "the entering Mountain"
-    and "one of the other five" lead to different outcomes. The plan cites the context walk in
-    <code>interchangeable.rs</code>; the two directed departure tests move cards directly and do not witness
-    the folding. Worth a look only if a bounce card's target list ever shows them merged.</li>
-  <li>The player-facing description renders both <code>Except::This</code> and
-    <code>Except::Triggering</code> as "other", which matches how Oracle prints them.</li>
-</ul>
+<p>Carried from the plan review and still true: <code>EndpointResult.deals</code> is now in deal order (1, 2, 3) where it was in seating-name order (1, 10, 100). The test that reads <code>deals[1]</code> passes unedited, and no experiment reads positions.</p>
 
 <h2>Open questions</h2>
-<p>None. Nothing here is irreversible: no state type, token, wire or public API changes.</p>
+
+<p>None. <code>manabot.eval.tla_control</code> is internal, match keys and tournament names are unchanged, and no stored evidence is rewritten. Full CI is deferred to the PR.</p>
