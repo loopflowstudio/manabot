@@ -129,7 +129,8 @@ No auth, credentials, telemetry, untrusted-input, or viewer-privacy changes (`tr
 
 - Pass 1 (`3f101bcb65`): fix plus tests. `scripts/verify_plan.py run --base 3ca4d8d742` passed in 285.7 s, covering Rust conformance, rules, card and engine checks and 294 Python tests. The debug Scene selection passed 8 of 8. The pinned pilot and the public API check passed.
 - Compress passed five debug engine tests covering the copy table, Scene, pending creation and departed forms. The Python Scry regression passed against the checkout’s existing extension.
-- Deferred to CI: the Engine Budget digest comparison. No movement is expected because the curated Lessons and Allies benchmark decks hold no double-faced copy host. Workspace `cargo fmt --check` flags an existing difference in `managym/src/agent/env/snapshot.rs` that this change did not introduce.
+- On the sync to `879aee0a37`, all 21 debug effect-execution and Scene tests passed, along with all 17 Python copy, vocabulary and pinned-pilot tests. The public API check and workspace formatting passed.
+- CI covers the Engine Budget digest comparison. The curated Lessons and Allies benchmark decks contain no double-faced copy host.
 
 ## Deferred findings
 

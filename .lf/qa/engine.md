@@ -591,10 +591,11 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   ObservationSpace().layout)` on the debug wheel to exercise the token guards.
 - Copy effects and runtime program tokens (copy rows, LKI, pending token
   copies): build debug wheels of the branch and of its merge base
-  (`.venv/bin/maturin build -i .venv/bin/python -m <tree>/managym/Cargo.toml -o
-  .runs/<dir>/wheels-<side>`, base with its own `CARGO_TARGET_DIR`, about 3 min
-  each), unzip each to `.runs/<dir>/<side>-site` and run scripts from
-  `.runs/<dir>` with `PYTHONPATH=$PWD/<side>-site uv run --project ../.. --no-sync`.
+  (`uv run --no-sync maturin build -i .venv/bin/python -m <tree>/managym/Cargo.toml
+  -o .runs/<dir>/wheels-<side>`). Give the base its own `CARGO_TARGET_DIR`.
+  Builds took about 3 min each. Unzip each to `.runs/<dir>/<side>-site` and run
+  scripts from `.runs/<dir>` with
+  `PYTHONPATH=$PWD/<side>-site uv run --project ../.. --no-sync`.
   For a forced board, `reset_to_first_main`, `scenario_force_card_in_hand(actor, host)`,
   six Islands and the target via `scenario_force_battlefield`; read the new
   permanent from `env.observation_for_player(actor)` (`agent_permanents`
