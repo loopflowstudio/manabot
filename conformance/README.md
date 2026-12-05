@@ -4,7 +4,7 @@ Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
   traces must match the per-case `trace_sha256` in
-  `evidence-unified-cost-modifications.json`.
+  `evidence-library-reveal-shuffle-boundaries.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -25,7 +25,17 @@ recorded them, with no active verifier script):
 - `public-commitment-parity-w17-v1/` and `public-commitment-parity-w17-v2/` —
   historical Academy public-commitment parity receipts.
 
-The active `unified-cost-modifications` receipts bind the catalog after spell
+The active `library-reveal-shuffle-boundaries` receipts bind the engine after
+library cards revealed during a resolving instruction became new objects when
+reordered or shuffled (CR 701.20d), and after Cruel Tutor, Campus Guide, Loyal
+Tutor and Old Thrush moved to the excluded-card `Effect::ShuffleAndPlace`
+(CR 701.24b). The 14 semantic cases retain their 2,810 commands and outcomes;
+their trace and terminal state digests move. The authored Academy match
+retains all 174 Commands, offers, presentation events, viewer observation
+digests and its winner; only the rules-state witnesses move. Live, headless
+and persisted replay agree across 1,050 viewer comparisons.
+
+The `unified-cost-modifications` receipts bind the catalog after spell
 and activation costs moved to `CostModification`, on top of the
 `cant-block-static` catalog. Match-state hash version 42
 includes the catalog digest, so the catalog change moves the recorded state
