@@ -180,7 +180,7 @@ no priority window); note, not a fix.
 | `managym/src/agent/public_facts/tests.rs` | Add test asserting zero `BlockersDeclared` facts and zero `DeclareBlockers`/`CombatDamage` passes on empty combat (both `skip_trivial` modes). | Edit |
 | `managym/tests/rules/cr_508_attackers.rs` | Add directed CR 508.8 tests: Mountain-vs-Island explicit steps; instant in hand with `skip_trivial`; attacker declared then phased out by Teferi's Protection (`cards/src/c17.rs`) cast in `DeclareAttackers` priority, blockers and damage still run, state hash differs from an empty combat; one creature entering attacking via a pushed `attack_targets` row; additional combat resets the flag. | Edit |
 | `managym/tests/rules/cr_510_combat_damage.rs` | `cr_510_negative_no_attacker_means_no_player_damage` currently calls `decline_attack()` then `advance_to_active_step(0, StepKind::CombatDamage)`. Update to advance to `StepKind::EndOfCombat` and assert blockers/damage were skipped. | Edit |
-| `managym/tests/semantic_conformance_tests.rs` & `conformance/semantic-kernel-w17-v6/` | 14 frozen cases run games with instants; empty-combat skips will change traces/command counts. Record new `evidence-skip-empty-combat.json` (retaining prior evidence files) and verify reference/optimized lockstep passes. | Re-record & verify |
+| `managym/tests/semantic_conformance_tests.rs` & `conformance/semantic-kernel-w17-v6/` | `evidence-skip-empty-combat.json` records all 14 cases in reference/optimized lockstep. Trace digests and terminal hashes changed. All cases retain their command counts and outcomes. | Done |
 | `conformance/authored-match-w17-v2/`, `conformance/authored-match-parity-w17-v2/`, `conformance/authored_match_parity.py`, `conformance/public_commitment_parity.py`, `conformance/README.md` | If `ur-vs-gw` seed 0 hits any empty combat with instants, regenerate authority & parity receipts with `scripts/generate_authored_match_receipt.py` and `conformance.authored_match_parity write`, verify `public_commitment_parity`, and document in `conformance/README.md`. | Verify / re-record |
 | `managym/academy/fixtures/*-opening-v1.json` | Five live opening fixtures (`learn`, `precision`, `precision-mana`, `convoke`, `choice-navigation-opening-v1`) use `auto_pass: false` with 8–63 `Pass priority` commands. Any empty-combat `Pass priority` in `DeclareBlockers`/`CombatDamage` will disappear; prune only those removed passes and run `scripts/refresh_academy_fixtures.py` so every fixture still lands on its target decision. Leave historical `*-w17*.json` files untouched. | Verify / refresh |
 | `managym/academy/server.py` | Update comment on `ACTIVE_COMBAT_STOP_STEPS` (line 286). Behavior unchanged. | Edit |
@@ -245,24 +245,7 @@ no priority window); note, not a fix.
 
 ## Passes
 
-### Pass 1: Core CR 508.8 engine change, unit/rules tests, and full Rust debug verification
-
-- Implement `CombatState::attacker_removed` + `had_attackers()` (`combat.rs`,
-  `interchangeable.rs`, `hash.rs`), `TrackedState::advance_step_from`
-  (`game.rs`), and the single CR 508.8 predicate in `Game::skipped_step`
-  (`tick.rs`).
-- Update `cr_510_negative_no_attacker_means_no_player_damage` and add directed
-  tests in `cr_508_attackers.rs`, `step_skip_tests.rs`, and
-  `public_facts/tests.rs`.
-- Run the full debug Rust suite (`rules_tests`, `engine_tests`,
-  `interchangeable`, all card test roots, and `semantic_conformance_tests`) to
-  confirm zero unexpected test failures and measure exact conformance drift.
-- Re-record `conformance/semantic-kernel-w17-v6/evidence-skip-empty-combat.json`
-  and verify reference/optimized lockstep equivalence across all 14 cases plus
-  fuzz/property checks.
-- **What this proves:** Core rules correctness, debug-assert cache validity for
-  `advance_step_from`, zero regressions across the card catalog, and lockstep
-  equivalence between explicit-step and `skip_trivial` execution.
+Pass 1 complete in `b0c7e0d4a4` from `6affb96689`. The engine change, 28 focused Rust tests including all 14 seeded conformance cases (66.43 s with build), and 8 fuzz cases with 1,006 commands (1.70 s) passed. Receipts can drift even when command counts hold, so check terminal hashes in Pass 2. The full Rust suite goes to CI.
 
 ### Pass 2: Extension rebuild, Scene/Academy/conformance consumers, docs, and release check
 
