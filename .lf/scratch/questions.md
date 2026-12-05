@@ -84,3 +84,28 @@ Headless kickoff choices (reversible, recorded for ship-review):
   pinned v11 passed 22 tests on the rebuilt extension in 8.51 seconds, with
   no re-record. Engine Budget, the frozen semantic replay audit and Academy
   checks remain for Pass 4.
+
+## Implementation pass 3
+
+- Treat nested effect scopes as part of their originating resolution when
+  finding its stack entry. An unrelated cost or replacement procedure does
+  not read a caller's snapshot. The copy must match the exact spell in the
+  trigger's context.
+- Use a constructed departure in Mirrorwing Dragon's ordering fixture so
+  its existing command and snapshot branches exercise the departed path.
+  The separate Ward + Teach by Example fixture still counters a real spell,
+  checks Sundial drops only its fork's copy, and verifies Forest payments
+  group after the original mana source untaps. The native ownership test
+  covers detached placement, ability copies, countering and reflexive
+  transfer. Fourteen directed debug tests passed, and the added Mirrorwing
+  stack/resolution projection assertion passed separately.
+- Pass start `d30c2108bb2593cddd5e0f27b3294ab5ac4ce2ea`.
+  `uv run --no-sync python scripts/verify_plan.py run --base d30c2108bb2593cddd5e0f27b3294ab5ac4ce2ea`
+  passed on `66cb1564eb` in 289.265 seconds. The receipt covers 3,048 Rust
+  and 297 Python tests and an atomic dev extension rebuild. See
+  `.cache/verify-plan.json` and `.cache/mtg-625-pass3-verify.log`.
+- Pass 4 still needs Engine Budget (`managym/perf/baseline.json`), frozen
+  semantic replays (`managym/tests/semantic_conformance_tests.rs`), Academy
+  fixtures (`scripts/refresh_academy_fixtures.py`), and final API and pilot
+  checks. Copy choices now affect the canonical digest through the owning
+  trigger rather than ordinary spell history. No evidence was re-recorded.

@@ -146,11 +146,7 @@ Explicitly excluded:
 
 ### Pass 2 — Built in `bc10bd0bbb` and `2aa116568b`: donor/slot identity, per-grant counts, and printed cast triggers. Pass 3 moves departed spell copy data without changing this trigger identity.
 
-### Pass 3 — Departed spell copy ownership on triggers (MTG-683 follow-up)
-1. Add `departed_spell: Option<Arc<CopiableSpell>>` to `PendingTrigger` and `TriggeredAbilityOnStack`; attach it lazily in `zones.rs` when a spell leaves the stack to every matching waiting/stacked trigger.
-2. Move copy readers (`retarget.rs`, `resolution.rs`, `decision.rs::OrderSpellCopies`), effect-projection readers (`effect_execution.rs`), and `interchangeable.rs` onto trigger/frame-owned `departed_spell`.
-3. Remove `SpellLki.copiable`, `trigger_names_spell`, and the `remove_stack_ability` / `exile_stack` release scans while keeping ordinary spell history in `SpellLki`.
-4. Update `stx.rs` (preserving Ward + Teach by Example + Sundial + Forest payment grouping) and `match_state_hash_tests.rs`.
+### Pass 3 — Built in `66cb1564eb`: waiting and stacked triggers share the final copy choices, and resolving frames read their stack entry. The diff verifier passed. Pass 4 audits the budget and frozen digests.
 
 ### Pass 4 — Full validation & hygiene
 1. Run `cargo fmt --manifest-path managym/Cargo.toml --all`, `cargo check -p managym --features python`, and atomic `.so` rebuild.
