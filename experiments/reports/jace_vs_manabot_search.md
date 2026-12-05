@@ -76,3 +76,18 @@ The four scheduled deals produced 16 replay-verified raw-versus-raw games and 19
 | Full mirror | 0.089 | 0.030 | 0.232 | 118 | 470 | 17.7 |
 
 All 760 timed choices and 2,876 played decisions had finite latency and prior readings. The 16 retained replay digests match both seats' result rows and the archived game bytes. Etude reported **approximately USD 0.16** for the run and confirmed deletion of its rental at 06:26 UTC. Fetch the measurements, schedule and native replays with `uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-84291e8ae0f5.zip`.
+
+### Width-384 screening against raw
+
+At default allocations on the four screening deals, Quick won 11/16 games, full mirror won 9/16 and both S2 executors won 8/16. Vector and serial S2 agreed on all 1,493 search decisions. Vector S2 selected a sub-1% offer on 76 of 301 rare roots and overrode policy top-1 on 174. Quick's 1% root floor excluded those offers. The fresh direct duel is the test of comparative strength.
+
+| Search | W/D/L | Mean / median / p95 s per search decision | Skipped / decisions | Commands/s | Rows/call | Mean s/game incl. replay | Verified games/worker h |
+|---|---|---|---:|---:|---:|---:|---:|
+| Serial S2 | 8/0/8 | 0.812 / 0.030 / 2.059 | 772/1,493 | 1,128 | 40.3 | 78.83 | 45.4 |
+| Vector S2 | 8/0/8 | 0.802 / 0.031 / 1.950 | 772/1,493 | 1,143 | 40.3 | 77.90 | 45.9 |
+| Quick flat | 11/0/5 | 0.219 / 0.030 / 0.476 | 791/1,478 | 970 | 32.8 | 23.02 | 150.2 |
+| Full mirror | 9/0/7 | 0.099 / 0.031 / 0.225 | 778/1,367 | 491 | 18.4 | 11.36 | 304.6 |
+
+Quick overrode policy top-1 on 50/274 rare roots and chose a sub-1% offer on 0/274. Full mirror did so on 49/252 and 1/252 respectively. Each arm encountered a rare root in all 16 of its games, so score conditional on encountering one equals its overall screening score here. These counts describe the trajectories each arm reached.
+
+All 16 scheduled four-game blocks finished at the declared update-800 checkpoint. All 64 replays matched their digests and all decision times and prior readings were finite. The launcher reported **approximately USD 0.97** for the screen. Rental `rp-l40s-s6-3f1fb04f233a` ended at 07:22 UTC. Fetch the game records and per-decision tables with `uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-9ca1f024ea80.zip`.
