@@ -1,135 +1,142 @@
-<h1>MTG-227 concept review: the deathtouch record and the state-based check</h1>
+<h1>MTG-780 concept review: what a coverage case is, and what a receipt remembers</h1>
 
-<p><strong>Area:</strong> managym's state-based action check (<code>flow/sba.rs</code>) and the damage facts it reads
-off <code>Permanent</code>, as used by every game runner, search fork and Academy session on one engine build.
-<strong>Stage:</strong> built review of the implementation pass.</p>
+<p><strong>Area:</strong> managym's bounded conformance runner (<code>conformance/bounded.rs</code>,
+<code>conformance/coverage.rs</code>, the <code>flow/ability_coverage.rs</code> sink) as the nightly
+<code>semantic_conformance coverage --sets all</code> job and a developer replaying one of its receipts on a laptop use it.
+<strong>Stage:</strong> plan review; no code exists on the branch yet.</p>
 
-<p><strong>Verdict: advance.</strong> The code now gives CR 704.5h's record the lifetime the rule gives it. The plan
-carries no review targets; the five <code>cr_704_5h</code> tests pass on this checkout, and each one stages the
-scenario its name cites. No finding blocks the outcome; three notes wait for ship-review.</p>
+<p><strong>Verdict:</strong> the direction holds (prefer unreached abilities, keep the first start lean, add follow-up
+games only for cards that need them). Three concepts in the plan were split or misplaced. They are fixed in
+<code>.lf/scratch/plan.md</code>; nothing needs a person's decision before <code>implement</code>.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-  <thead><tr><th>Domain (CR)</th><th>Code at HEAD</th><th>Match?</th></tr></thead>
-  <tbody>
-    <tr>
-      <td>704.5g: damage <em>marked</em> on a creature, removed at cleanup (514.2)</td>
-      <td><code>Permanent::damage</code>, cleared by <code>Game::clear_damage</code> at cleanup</td>
-      <td>Matches. Untouched by this change.</td>
-    </tr>
-    <tr>
-      <td>704.5h: dealt damage by a deathtouch source <em>since the last time state-based actions were checked</em></td>
-      <td><code>Permanent::deathtouch_damage</code>, set by <code>mark_damage</code> on positive damage, expired by
-      <code>TrackedState::clear_deathtouch_damage</code> in the batch that reads it</td>
-      <td><strong>Now matches.</strong> Before this branch the record lived until cleanup.</td>
-    </tr>
-    <tr>
-      <td>704.5b: drew from an empty library <em>since the last check</em></td>
-      <td><code>Player::drew_when_empty</code>, read then cleared in <code>commit_state_based_losses</code></td>
-      <td>Matches. The two since-the-last-check facts each expire where they are read.</td>
-    </tr>
-    <tr>
-      <td>One check = one simultaneous batch (704.3), legend choices included</td>
-      <td><code>perform_state_based_actions</code> → (optional <code>Decision::LegendRule</code>) → <code>perform_state_based_batch</code></td>
-      <td>Matches. <code>has_lethal_damage</code> has one caller, in the batch, so the batch is the single owner of "a check happened".</td>
-    </tr>
-  </tbody>
+<thead><tr><th>Domain concept</th><th>Code today</th><th>Plan as written</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr><td>A case: one start, one seed, a bounded number of commands</td><td><code>Case</code></td><td><code>Case</code> + <code>ChoicePolicy</code> + <code>CoverageFocus</code></td><td>Mismatch: how actions were chosen is not part of what was played. Fixed (below).</td></tr>
+<tr><td>A failure receipt: enough to reproduce the failing step</td><td><code>FailureReceipt</code> holds the tape, but only timeouts replay it</td><td>Receipt serializes the policy so choices regenerate</td><td>Biggest mismatch. Fixed.</td></tr>
+<tr><td>What the sweep still wants from a card</td><td>Implicit: <code>Status::NeverReached</code> rows computed at report time</td><td>Three encodings: <code>target: String</code>, a <code>CoverageFocus</code> mode, and a seven-variant scenario list</td><td>Split concept. One <code>BTreeSet&lt;AbilityKey&gt;</code> now drives selector, starts and stop.</td></tr>
+<tr><td>Which ability an action exercises</td><td>The sink decides when the object reaches the stack (<code>coverage_stack</code>)</td><td>The selector decides again from the offered action</td><td>Two owners of one mapping. Plan now has one function and an agreement test.</td></tr>
+<tr><td>Where the card under test starts</td><td>Always hand</td><td>Seven named scenarios</td><td>The real axis is the origin zone: hand, battlefield, graveyard. Collapsed to three.</td></tr>
+<tr><td>Counters on a permanent the start placed</td><td>Impossible in one edit batch</td><td><code>Start.post_counters</code></td><td>Matches. The engine forces the second batch (shown below).</td></tr>
+<tr><td>Coverage counts belong to the card whose game produced them</td><td><code>card_of_face(ability.0) == id</code> filter</td><td>Unchanged</td><td>Matches; scope invariance survives follow-up games because they depend only on the card's own counts.</td></tr>
+</tbody>
 </table>
 
-<h2>Biggest mismatch, closed</h2>
+<h2>Biggest mismatch: a receipt is its tape, not its policy</h2>
+
+<p>The receipt already records every action. Replay ignores that for everything except timeouts and regenerates the
+choices from <code>choice_seed</code>:</p>
+
+<lf-file path="managym/src/conformance/bounded.rs" lines="461-465"></lf-file>
+<lf-file path="managym/src/conformance/bounded.rs" lines="317-326"></lf-file>
+
+<p>That works today because the choice function is <code>rng.gen_range</code>, which never changes. The plan replaces it
+with a selector whose tiers Pass 3 is expected to tune, and whose preferences depend on card ASTs and fixture names.
+The receipt guards against drift with <code>content_digest</code>, which covers the content pack and not the selector.
+So after any selector tweak, a nightly receipt for a real engine bug would answer
+<em>"failure reproduction drifted"</em> while the bug is still there. Serializing <code>ChoicePolicy</code> into the
+receipt records the name of the function, not its behavior.</p>
 
 <lf-component name="before-after">
-  <slot name="before">
-    <p><strong>Base:</strong> the record outlived the check that read it. An indestructible creature dealt 1
-    deathtouch damage carried a hidden destruction obligation until cleanup; losing indestructible later in the turn
-    destroyed it.</p>
-    <lf-file path="managym/src/flow/statics.rs" lines="2614-2631"></lf-file>
-  </slot>
-  <slot name="after">
-    <p><strong>HEAD:</strong> the batch consumes the record for every live permanent, after candidates are bound and
-    before their death events run.</p>
-    <lf-diff path="managym/src/flow/sba.rs" lines="258-266"></lf-diff>
-  </slot>
+<slot name="before">
+<p><strong>Plan as written</strong></p>
+<pre>pub struct Case {
+    pub start: Start,
+    ...
+    #[serde(default, skip_serializing_if = "ChoicePolicy::is_uniform")]
+    pub policy: ChoicePolicy,      // Uniform | Coverage { target, focus }
+}
+pub enum CoverageFocus { .., CombatDamage, DayNight }
+
+// replay: rebuild the selector from the receipt, re-derive each choice,
+// compare the regenerated tape with the recorded one</pre>
+<p>Two new serialized types, a schema that must stay byte-identical for fuzz, and receipts that break when the
+selector improves.</p>
+</slot>
+<slot name="after">
+<p><strong>Plan now</strong></p>
+<pre>pub(super) fn run_case(
+    case: Case,
+    tape: Option&lt;&amp;[Value]&gt;,
+    choose: impl FnMut(&amp;Game, &amp;ActionSpace, &amp;mut ChaCha8Rng) -> usize,
+    ...
+)
+
+// fuzz:      choose = uniform
+// coverage:  choose = prefer wanted abilities
+// replay:    tape = Some(&amp;receipt.action_tape), always</pre>
+<p><code>Case</code> gains no field. The selector is ordinary code that can change freely. Existing v3 receipts
+replay unchanged because their tapes are complete.</p>
+</slot>
 </lf-component>
 
-<p>The writer and the new expiry. Neither advances a <code>Revisions</code> counter, the same as the neighbouring damage
-writes, and the expiry reports a write only when a record was set:</p>
-<lf-diff path="managym/src/flow/game.rs" lines="1100-1123"></lf-diff>
+<p>What this gives up: non-timeout replay no longer proves the uniform stream regenerates identically. The sweep's own
+determinism test (same seed, same report) already covers that. Recorded as an assumption in
+<code>.lf/scratch/questions.md</code>; it is internal and reversible.</p>
 
-<p>What the placement buys, each pinned by a directed test:</p>
-<table>
-  <thead><tr><th>Property</th><th>Test</th></tr></thead>
-  <tbody>
-    <tr><td>A survivor that later loses indestructible stays; a second 1-point deathtouch hit on the 3/3 destroys it</td>
-      <td><code>cr_704_5h_deathtouch_record_expires_at_the_sba_check</code> (Fynn + Bite Down on Hill Giant)</td></tr>
-    <tr><td>The grantor dies in batch 1; batch 2 does not destroy the creature it protected</td>
-      <td><code>cr_704_5h_indestructible_grantor_dies_in_the_same_batch</code> (The Walls of Ba Sing Se)</td></tr>
-    <tr><td>The record survives the legend-rule suspension, so the same simultaneous batch still destroys</td>
-      <td><code>cr_704_5h_deathtouch_waits_for_the_legend_choice</code></td></tr>
-    <tr><td>The scan covers permanents that are not creatures at the check</td>
-      <td><code>cr_704_5h_deathtouch_expires_if_the_permanent_is_not_a_creature_at_the_check</code></td></tr>
-    <tr><td>Expiring is not a performed action: the check returns <code>Stable</code>; zero damage sets no record</td>
-      <td><code>flow::sba::tests::cr_704_5h_expiring_the_record_is_not_a_state_based_action</code></td></tr>
-  </tbody>
-</table>
+<h2>Findings</h2>
 
-<h3>Reference engines</h3>
-<table>
-  <thead><tr><th>Engine</th><th>Representation</th><th>When the record clears</th></tr></thead>
-  <tbody>
-    <tr><td>Phase (<code>crates/engine/src/game/sba.rs</code>)</td><td><code>dealt_deathtouch_damage: bool</code> per object</td>
-      <td>Every check, for every battlefield object except that check's lethal candidates (Phase rediscovers candidates after a paused replacement choice, so it must keep theirs). Cites CR 704.5h.</td></tr>
-    <tr><td>Forge (<code>GameAction.checkStateEffects</code>)</td><td><code>hasBeenDealtDeathtouchDamage</code> per card</td>
-      <td>Only when the creature becomes a destruction candidate. The indestructible branch skips without clearing: the bug this Task fixes.</td></tr>
-    <tr><td>XMage (<code>PermanentImpl</code>)</td><td><code>deathtouched: boolean</code> per permanent</td>
-      <td>Only at end of turn and <code>removeAllDamage</code>: the same stale record.</td></tr>
-  </tbody>
-</table>
-<p>All three keep a per-object boolean, so the representation has full precedent; Phase alone has the
-per-check lifetime, and managym now matches it. managym may clear candidates' records too because its batch is bound
-before the clear (above).</p>
+<lf-component name="decision" id="f1" title="1. Replay every receipt from its action tape; pass the selector as a closure" recommendation="Fix here">
+<p><em>This work.</em> Applied to the plan (Design 1, Pass 1). Adds one test: a receipt recorded under the coverage
+selector still reproduces when replayed with a different <code>choose</code>. Removes <code>ChoicePolicy</code>,
+<code>CoverageFocus</code> and the <code>policy</code> receipt field before they exist.</p>
+</lf-component>
 
-<h2>What the fix settles beyond the rule</h2>
+<lf-component name="decision" id="f2" title="2. One wanted set instead of target + focus + scenario" recommendation="Fix here">
+<p><em>This work.</em> The plan had the selector read the game's own counts. In a follow-up game those start at
+zero, so it would chase abilities the first game already resolved. The sweep owns the truth
+(<code>Sweep.counts</code>); the wanted set is computed from it before each game and handed to the selector. Combat
+and day/night behavior are read off which abilities are wanted, so no mode enum is needed, and a follow-up game stops
+the moment its wanted set empties, which is where most of the runtime budget comes back.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Three origins, not seven scenarios" recommendation="Fix here">
+<p><em>This work.</em> <code>BoardBoosted</code>, <code>DayNight</code>, <code>CombatDamage</code> and
+<code>MeldPair</code> all start the card on Player 0's battlefield and their extras do not conflict (counters,
+fodder, tapped opposing creatures, the meld partner). <code>StackAndTargets</code> and <code>AlternateFace</code> both
+start it in hand. Composing by origin caps a card at four games instead of eight and removes a hand-grown variant
+family. Counts accumulate across a card's games, so follow-ups can only add resolved rows; the 92-row churn #785
+measured from reseeding does not apply to them.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. One mapping from offered action to AbilityKey" recommendation="Fix here">
+<p><em>This work.</em> The sink names an ability's key when it reaches the stack:</p>
+<lf-file path="managym/src/flow/ability_coverage.rs" lines="241-262"></lf-file>
+<p>The selector needs the same answer one step earlier, from the offer. If it guesses differently (Adventure vs
+Spell profile, keyword-trigger slots, layer-ordered activated indices), it will prefer actions that never clear a
+wanted row and the sweep quietly plateaus. The plan now puts that function beside the sink with a test that taking
+the preferred offer raises <code>stacked</code> for the same key.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Keep Start.post_counters; the engine requires the second batch" recommendation="Fix here">
+<p><em>This work, as planned.</em> An edit batch resolves permanent ids against the game before the batch:</p>
+<lf-file path="managym/src/flow/state_edit.rs" lines="305-314"></lf-file>
+<p>so <code>SetCounters</code> cannot address a permanent the same batch placed, and the planner cannot know its id
+without building the game. A name-addressed second batch on the internal <code>Start</code> is the smallest thing
+that works and leaves the published <code>GameStateEdit</code> alone. One clarification added: it applies to every
+permanent of that name the player controls, so a card that is also a fixture raises no ambiguity error.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="6. Every acting fixture is paid for in 1,843 games" recommendation="Fix here">
+<p><em>This work, measurement only.</em> The current start's comment argues its fixtures are inert:</p>
+<lf-file path="managym/src/conformance/coverage.rs" lines="161-165"></lf-file>
+<p>The planned start breaks that argument twice: the opponent gains a white <code>Savannah Lions</code> that
+<code>Honor of the Pure</code> pumps, and <code>Chameleon Colossus</code> can double its own power. #785 already
+learned this with Colossus Hammer. The plan now asks Pass 1 to measure each addition's gain and drop the ones that
+buy nothing.</p>
+</lf-component>
+
+<h2>Notes (speculative, no action)</h2>
 <ul>
-  <li><strong>The observability claim is true now.</strong> <code>deathtouch_damage</code> is <code>Seen::Transient</code>
-  because no player holds priority with the record set; the rationale string says the check consumes it.
-  <lf-diff path="managym/cards/tests/cards/observability.rs"></lf-diff></li>
-  <li><strong>Fewer distinct states.</strong> Two settled boards that differed only by a stale record hashed and behaved
-  differently. They now collapse. The frozen conformance digests did not move.</li>
+<li>The report does not say which start resolved a row. If the residual audit in Pass 3 needs it, add it then;
+<code>cases</code> stays the front-face count, as the tests assert, while <code>commands</code> grows.</li>
+<li>A guided selector is a weaker random fuzzer than uniform play. The first game's fourth tier is still uniform and
+<code>fuzz</code> is untouched, so no change is proposed.</li>
+<li>Timeout receipts from follow-up games get distinct filenames through their salted seeds; no label change needed.</li>
 </ul>
 
-<h2>Findings and open questions</h2>
-
-<p>The three plan-stage fixes (test placement in <code>cr_704_sba.rs</code>, the in-crate <code>Stable</code> assertion,
-dropping the unreachable replacement-saver rationale) all landed as planned. What remains is below the bar and sits
-in the plan's <code>## Deferred findings</code>.</p>
-
-<lf-component name="decision" id="f1" title="1. Two guards hold one invariant (record implies damage &gt; 0)" recommendation="Drop">
-  <p><em>Note for ship-review, no cost now.</em> <code>mark_damage</code> now sets the record only for positive damage,
-  and <code>has_lethal_damage</code> still checks <code>&amp;&amp; permanent.damage &gt; 0</code>. Every writer that zeroes
-  damage also clears the record, so the reader guard is redundant. It is one comparison and matches the documented
-  <code>SetDamage(0)</code> contract; revisit when a card removes damage mid-resolution.</p>
-</lf-component>
-
-<lf-component name="decision" id="f2" title="2. The record is invisible during the few decisions that precede its check" recommendation="Drop">
-  <p><em>Note (speculative).</em> A legend-rule or mid-resolution choice can be offered while a record is set. The viewer
-  sees marked damage but not its deathtouch origin. Walking two successive decisions: the damaged creature is on the
-  board at the choice and gone at the next priority, and no offered choice in the catalog changes that. No observation
-  change is warranted.</p>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="3. A recorded digest through an indestructible-plus-deathtouch board would move" recommendation="Drop">
-  <p><em>Note.</em> <code>Permanent</code> is part of the canonical state hash. None of the frozen manifests builds such a
-  board, so nothing moved. One that does later is a rules correction to re-record.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="4. Test fixtures write the record directly" recommendation="Drop">
-  <p><em>Note.</em> <code>mark_deathtouch_hit</code> in <code>cr_704_sba.rs</code> sets <code>damage</code> and the record on
-  the raw permanent because the integration crate cannot reach <code>TrackedState::mark_damage</code>. The headline
-  test deals its damage through real cards, so the writer path is covered end to end.</p>
-</lf-component>
-
-<p><strong>Considered and passed over:</strong> replacing the per-permanent flag with a drained per-check list on turn
-state. It makes the lifetime structural, but removes a serialized <code>Permanent</code> field (every digest moves) to
-save a boolean scan beside a loop that already walks the board.</p>
+<h2>Open questions</h2>
+<p>None that block. No published API, wire format or frozen evidence is touched: <code>GameStateEdit</code>,
+<code>tests/public_api.json</code> and receipt schema v3 stay as they are.</p>

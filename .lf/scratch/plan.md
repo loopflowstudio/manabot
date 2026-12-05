@@ -43,80 +43,81 @@ Exact AST breakdown of the **758 `never_reached`** rows (**653 Standard**):
 
 The 4 `stacked_never_resolved` rows are `rix.fanatical_firebrand`, `sth.fling`, `m21.heartfire_immolator` (self-targeting before sacrifice fizzle) and `vow.lantern_of_the_lost` (exiling graveyard in response to own ETB).
 
-## Design: coverage-guided selector + lean base start + AST-driven follow-up scenarios
+## Design: wanted abilities drive the selector, the start and the stop
 
-Reshape the existing `conformance/bounded.rs` and `conformance/coverage.rs` path instead of building a parallel runner or a per-card script table:
+Reshape the existing `conformance/bounded.rs` and `conformance/coverage.rs` path instead of building a parallel runner or a per-card script table. One concept carries the whole design: **the wanted abilities** — a `BTreeSet<AbilityKey>` of the card under test's rated abilities (front, back and meld faces) that the sweep has not yet resolved. It is owned by the sweep (`Sweep.counts` is its source), and it decides which action to prefer, which starts to play and when a game may stop. There is no `ChoicePolicy`, `CoverageFocus` or scenario enum.
 
-1. **`ChoicePolicy` on `Case` (`managym/src/conformance/bounded.rs`):**
-   - Add `#[serde(default, skip_serializing_if = "ChoicePolicy::is_uniform")] pub policy: ChoicePolicy` (`Uniform` default, or `Coverage { target: String, focus: CoverageFocus }`).
-   - `fuzz` and all existing v3 `FailureReceipt` JSONs stay `Uniform` with unchanged wire bytes; coverage receipts serialize `policy` and replay identically through `semantic_conformance replay <receipt.json>`.
-   - `select_coverage_action` inspects `&Game`, `&ActionSpace`, `target` front-face `CardDefId`, and `game.ability_coverage` counts to choose deterministically (with `rng` tie-breaking within each priority tier):
-     - **Mana payment (`TapForMana` / mana `ActivateAbility`):** pick `target`'s unreached mana or activated-mana ability first (or land-creature when `target` has an unreached `TriggeredMana`).
-     - **Player 0 Priority:** (1) unreached cast/play/foretell/turn-face-up of `target` (or casting `target` front face when battlefield abilities are unreached); (2) unreached `ActivateAbility`/`ActivateCardAbility` of `target`; (3) support spells/activations *only after* `target` has landed (fixes cast/ETB/life/draw/discard ordering); (4) normal play / pass, downweighting redundant basic-land plays once Player 0 controls ≥10 lands so turns advance cleanly.
-     - **Opponent Priority:** prefer casting opponent spells (creature/targeted instants) over passing or playing basics; downweight `Waterbending Scroll`.
-     - **Targets:** avoid self-targeting a permanent sacrificed by the same spell/ability when another legal target exists; opponent spells prefer targeting `target` (exercises `Ward`, `BecomesTargeted`, `Dies`).
-     - **PayOrNot:** prefer `PayCost` (Kicker, Cleave, Gift, Ward, Waterbend, optional costs).
-     - **Combat:** declare `target` (and larger partner for Training) as attacker; under `CoverageFocus::CombatDamage`, opponent declines blocking `target`.
-     - **DayNight focus:** once `target` is on the battlefield during Day, pass with 0 spells cast until Night transforms it under CR 732, then exercise back-face abilities.
+1. **A receipt is its action tape (`managym/src/conformance/bounded.rs`):**
+   - `run_case` takes a `choose: impl FnMut(&Game, &ActionSpace, &mut ChaCha8Rng) -> usize` closure. `fuzz` passes the uniform `rng.gen_range`; coverage passes the wanted-ability selector. `Case` gains no field and the selector is never serialized.
+   - `replay_failure_with` replays **every** receipt from `action_tape` (today only timeouts do; other failures regenerate choices from `choice_seed`). The selector's heuristics will keep changing while `content_digest` does not, so a receipt that re-derived choices would report "failure reproduction drifted" for a bug that is still there. `compare` keeps checking step, checkpoint and error. Existing v3 receipts need no change: their tapes already hold every action.
+   - `FailureReceipt` stays schema v3; the only new serialized field is `Start.post_counters` (below).
 
-2. **Upgraded lean Base start (`start_for` in `managym/src/conformance/coverage.rs`):**
+2. **Wanted-ability selector (`managym/src/conformance/coverage.rs`):** `choose` reads `&Game`, the offered actions, the wanted set and the game's own `ability_coverage` counts (a wanted key leaves the working set once this game resolves it), with `rng` tie-breaking inside each tier:
+   - **One mapping from offer to ability.** A function in `flow/ability_coverage.rs` names the `AbilityKey` an offered `Action` would stack (cast profile, activated index, mana ability), beside the sink code that counts it. The selector prefers offers whose key is wanted. A directed test takes the preferred offer and asserts the sink's `stacked` count rose for that same key, so the two cannot drift.
+   - **Mana payment (`TapForMana` / mana `ActivateAbility`):** a wanted mana ability first (or a land creature when a `TriggeredMana` is wanted).
+   - **Player 0 priority:** (1) cast/play/foretell/turn-face-up the card under test while any wanted ability needs it on the battlefield or stack; (2) a wanted activation; (3) support spells and activations *only after* the card has landed (fixes cast/ETB/life/draw/discard ordering); (4) uniform play, downweighting basic-land plays once Player 0 controls ≥10 lands.
+   - **Opponent priority:** prefer casting over passing or playing basics; downweight `Waterbending Scroll`.
+   - **Targets:** avoid targeting a permanent the same spell or ability sacrifices when another legal target exists; opponent spells prefer the card under test (`Ward`, `BecomesTargeted`, `Dies`).
+   - **PayOrNot:** prefer `PayCost` (Kicker, Cleave, Gift, Ward, Waterbend, optional costs).
+   - **Combat and day/night are read off the wanted set, not a mode:** a wanted `Attacks`/`DealsCombatDamage`/`Training` trigger makes the card attack (with a larger partner for Training) and the opponent decline to block it; a wanted nightbound or transformed-face ability makes Player 0 pass without casting until the card transforms (CR 732).
+   - **Stop:** a follow-up game ends as soon as its wanted set is empty. The first game always plays its full `max_commands`, so fuzzing depth never shrinks.
+
+3. **Lean first start (`start_for` in `managym/src/conformance/coverage.rs`):** the card under test starts in hand.
    - Player 0 battlefield: 4 of each basic land (20 lands, folded by interchangeability into 5 offers; covers up to 4 pips of one color and MV 20 on Turn 1), ready `Three Tree Mascot` (2/1 colorless Artifact Creature — Changeling: every tribe, artifact, power ≤ 2), ready `Chameleon Colossus` (4/4 green Changeling: power ≥ 4, 2nd creature sharing every tribe for Crew/Training/tap-two).
    - Player 0 graveyard: `Savannah Lions` (MV 1 creature), `Hill Giant` (MV 4 creature), `Three Tree Mascot` (artifact creature), `Divination` (sorcery), `Unsummon` (instant).
-   - Player 0 hand: `target`, `Three Tree Mascot` (`{2}` generic Changeling Artifact Creature — spendable by colorless and tribal-restricted mana), `Aang's Journey` (`{2}` Sorcery Lesson — search + gain 2 life), `Abandon Attachments` (`{1}{U/R}` Instant Lesson — discard + draw 2).
+   - Player 0 hand: the card under test, `Three Tree Mascot` (`{2}` generic Changeling Artifact Creature — spendable by colorless and tribal-restricted mana), `Aang's Journey` (`{2}` Sorcery Lesson — search + gain 2 life), `Abandon Attachments` (`{1}{U/R}` Instant Lesson — discard + draw 2).
    - Opponent battlefield: 1 of each basic land + `Azorius Guildgate` (nonbasic land), `Gray Ogre` (R), `Savannah Lions` (W), `Wind Drake` (U Flying), `token.bear_2_2_g` (G), `token.zombie_2_2_b` (B), `Wall of Stone` (0/8), `Waterbending Scroll` (artifact), `Honor of the Pure` (enchantment).
    - Opponent hand: `Giant Growth` (G instant), `Unsummon` (U targeted instant), `Lightning Bolt` (R targeted instant), `Savannah Lions` (W creature), `Typhoid Rats` (B creature).
-   - Deck builder distributes basic-land removals evenly across all 5 basics (keeping ≥6 of each basic in the 60-card deck) and enforces ≤4 copies when `target` is also a fixture card.
+   - Deck builder distributes basic-land removals evenly across all 5 basics (keeping ≥6 of each basic in the 60-card deck) and enforces ≤4 copies when the card under test is also a fixture card.
+   - Every fixture that can act is a cost paid in all 1,843 games (Colossus Hammer made Gray Ogre 12/12 in #785). `Honor of the Pure` now pumps the opponent's `Savannah Lions`, and `Chameleon Colossus` can pump itself; measure each addition's gain in Pass 1 and drop the ones that buy nothing, as #785 did with Giant Growth.
 
-3. **AST-driven follow-up scenarios + `Start.post_counters`:**
-   - Add optional `#[serde(default, skip_serializing_if = "Vec::is_empty")] pub post_counters: Vec<PermanentCounters>` to `Start` in `bounded.rs` (applied via a second `game.edit_game_state` call in `Start::build` by resolving `(player, name)` to the placed permanent's `Permanent.id` and issuing `GameStateEdit::SetCounters`). Keeps `GameStateEdit`, Python bindings, and `tests/public_api.json` completely untouched.
-   - After the Base scenario finishes for front-face card `C`, check whether `C` (front or back face) still has any `never_reached` or `stacked_never_resolved` rated ability. If all rated abilities resolved, stop immediately (zero extra games).
-   - Otherwise, derive only the applicable follow-up scenarios from the remaining unreached abilities' `PrintedCharacteristics`, each running with `follow_up_commands = max_commands / 2` (so `--max-commands 1` runs 0 follow-ups, preserving 1-command smoke tests and the watchdog test) and distinct seed tag `card_seed_key(key) ^ scenario.seed_salt()`:
-     - `Graveyard`: card has unreached graveyard activation, `InGraveyard` trigger, `Disturb`/`Flashback` back face, or graveyard-return ability — starts `C` directly in Player 0's graveyard.
-     - `BoardBoosted`: permanent has unreached loyalty ultimate, counter-gated ability/chapter, `Dies`/`Sacrificed`/`LTB`/`GainsLife`/`Draws`/`Discards`/`LosesLife`/token-sacrifice/life-threshold ability — starts `C` ready on Player 0's battlefield with `post_counters` (e.g. `Loyalty = 12`, `Lore = 2`, or the required counter kind), `Vampiric Rites`, `token.food`/`token.clue`/`token.blood`/`token.treasure`/`token.jace`, and `SetLife(0, 35)` when a life-total condition is present.
-     - `StackAndTargets`: unreached counterspell/copy/flash `Spell`, `Ward`, `BecomesTargeted`, `Opponent` cast trigger, `Blocks`, or `IsDealtDamage` — opponent starts with 2 of each basic and 5 cheap spells across all colors/types and targets `C` on Turn 1.
-     - `AlternateFace`: unreached `Adventure`, `Omen`, `Prepared`, `zone: Hand` activation, or MDFC back face — focuses exclusively on the unreached profile/ability.
-     - `DayNight`: unreached `Nightbound`/transform back face — starts `C` on battlefield and passes to trigger Night/transform cleanly.
-     - `CombatDamage`: unreached `Attacks`/`DealsCombatDamage`/`Training` — starts `C` ready on battlefield with opponent's creatures tapped (`tapped: true`) and `CoverageFocus::CombatDamage`.
-     - `MeldPair`: card's AST contains `Condition::OwnsMeldPair { partner }` — starts both halves on Player 0's battlefield so meld resolves naturally.
+4. **Follow-up starts derived from what is still wanted + `Start.post_counters`:**
+   - After the first game, recompute the wanted set from `Sweep.counts`. Empty → no more games for this card.
+   - Otherwise play at most one follow-up game per **origin of the card under test** that some wanted ability needs, each with `max_commands / 2` commands (so `--max-commands 1` plays no follow-up, preserving the 1-command smoke tests and the watchdog test) and seed identity `card_seed_key(key) ^ origin salt`. Counts accumulate across a card's games, so a follow-up can only add resolved rows, and each follow-up's wanted set is recomputed after the game before it:
+     - **Battlefield** (ready, under Player 0's control): loyalty ultimates, counter-gated abilities and chapters, `Dies`/`Sacrificed`/`LTB`/`GainsLife`/`Draws`/`Discards`/`LosesLife`, life thresholds, `Attacks`/`DealsCombatDamage`/`Training`, nightbound and other transformed faces, and meld. The wanted abilities add what they need to this one start: `post_counters` (`Loyalty = 12`, `Lore = 2`, or the named counter kind), `Vampiric Rites` and `token.food`/`token.clue`/`token.blood`/`token.treasure` as sacrifice and lifegain fodder, `SetLife(0, 35)` for a life condition, the opponent's creatures tapped for combat damage, and the `Condition::OwnsMeldPair { partner }` beside it.
+     - **Graveyard** (Player 0's): graveyard activations, `InGraveyard` triggers, `Disturb`/`Flashback` and graveyard-return abilities.
+     - **Hand, against an active opponent**: counterspells and copies, flash spells, `Ward`, `BecomesTargeted`, opponent cast triggers, `Blocks`, `IsDealtDamage`, and the `Adventure`/`Omen`/`Prepared`/hand-activation/MDFC-back rows the first game spent its single copy elsewhere on. The opponent starts with 2 of each basic and 5 cheap spells across colors and types.
+   - `post_counters: Vec<PermanentCounters>` on `Start` (`#[serde(default, skip_serializing_if = "Vec::is_empty")]`) exists because one `edit_game_state` batch resolves permanent ids against the game before the batch, so it cannot put counters on a permanent it just placed. `Start::build` applies it as a second batch, setting the counter on every permanent of that name the player controls (no ambiguity error when the card under test is also a fixture). `GameStateEdit`, the Python bindings and `tests/public_api.json` stay untouched.
 
 ## Source of truth & affected surfaces
 
-- **Canonical runner & types:** `managym/src/conformance/bounded.rs` (`Start`, `PermanentCounters`, `Case`, `ChoicePolicy`, `CoverageFocus`, `run_case`) and `managym/src/conformance/coverage.rs` (`coverage_with`, `start_for`, follow-up planner, coverage selector).
+- **Canonical runner & types:** `managym/src/conformance/bounded.rs` (`Start`, `PermanentCounters`, `run_case`'s `choose`, tape replay), `managym/src/flow/ability_coverage.rs` (offer → `AbilityKey`) and `managym/src/conformance/coverage.rs` (`coverage_with`, `start_for`, wanted set, selector).
 - **Consumers:**
   - `managym/src/bin/semantic_conformance.rs` (unchanged CLI interface).
   - `.github/workflows/ability-coverage-nightly.yml` and `.github/workflows/ci.yml` (unchanged invocations; same `--max-commands 128`).
   - `managym/tests/semantic_conformance_tests.rs` (report schema v2, `cases` = front-face count, determinism, scope invariance, `lea.lightning_bolt` 1/1 count).
   - `managym/README.md#ability-coverage-fuzzing` and `.lf/scratch/ability-sweep-report.md` (updated behavior & before/after measurements).
 - **Absent/error states:**
-  - Missing `policy` or `post_counters` in v3 `FailureReceipt` JSON defaults to `ChoicePolicy::Uniform` and empty `post_counters` (backwards-compatible).
+  - Missing `post_counters` in v3 `FailureReceipt` JSON defaults to empty (backwards-compatible).
+  - A tape action that the replayed game no longer offers reports the `semantic_action_index` error as a drifted reproduction.
   - Nonempty `post_counters` on a `reference` (`fuzz`) receipt is rejected alongside nonempty `edits`.
-  - Unknown `target` key in `ChoicePolicy::Coverage` or unfound permanent in `post_counters` returns a typed error before stepping.
+  - A `post_counters` name matching no permanent the player controls returns an error before stepping.
   - Coverage counts still aggregate strictly for `pack.card_of_face(ability.0) == id` (plus `MeldResult`), preserving exact row equality across `--sets all`, `--sets <set>`, and `--cards <key>`.
 - **Unchanged surfaces:** `GameStateEdit`, `managym` Python bindings, `tests/public_api.json`, frozen `semantic-kernel-w17-v6` traces, and release `Engine Budget` benchmarks are untouched (unless a real engine rules bug is fixed in Pass 3, in which case its impact is verified explicitly).
 
 ## Boundaries & security
 
-- **Nightly budget:** 60 minutes hard timeout on `ubuntu-latest`. Local M4 Max target: ≤4 minutes total wall time (~95 s Base + ~45–90 s for follow-ups on the ~25–35% of cards with unreached Base abilities), peak RSS ≤128 MiB (single live `Game` at a time, well within M4 Max 128 GiB host memory).
+- **Nightly budget:** 60 minutes hard timeout on `ubuntu-latest`. Local M4 Max target: ≤4 minutes total wall time (~95 s first games + ~45–90 s for follow-ups on the ~25–35% of cards with abilities still wanted), peak RSS ≤128 MiB (single live `Game` at a time, well within M4 Max 128 GiB host memory).
 - **Per-step watchdog:** unchanged 30 s process-CPU budget (`--case-timeout-ms 30000`). Any timeout writes a partial report (`stopped_at`, `not_run`) and replayable receipt.
 - **PR CI impact:** `--sets jou` (4 cards) and 4-card canary remain <3 s total in debug.
 - **Security:** `lf security-review` is **not** needed — offline deterministic game fuzzing with no auth, secrets, network I/O, or untrusted external input.
 
 ## What goes
 
-- No files deleted; the single static `start_for` assumption is replaced in place by the upgraded Base start + AST-driven follow-up planner in `managym/src/conformance/coverage.rs`.
-- **Exclusions:** Do not alter `AbilityRating` rules or relax `invariants::check` to inflate percentages; do not touch `fuzz` choice selection or frozen conformance receipts unless an actual rules bug requires a fix; do not add a hand-maintained 100-card override table where an AST-driven scenario works.
+- No files deleted; the single static `start_for` assumption is replaced in place by the lean first start plus follow-up starts derived from the wanted set in `managym/src/conformance/coverage.rs`.
+- **Exclusions:** Do not alter `AbilityRating` rules or relax `invariants::check` to inflate percentages; do not touch `fuzz` choice selection (uniform) or frozen conformance receipts unless an actual rules bug requires a fix; do not add a hand-maintained 100-card override table where an AST-driven scenario works.
 
 ## Passes
 
-### Pass 1: Coverage-guided selector + upgraded Base start (de-risks core mechanism)
-- Add `ChoicePolicy` and `CoverageFocus` to `Case` in `managym/src/conformance/bounded.rs`; route `run_case` action selection through `ChoicePolicy`.
-- Implement `select_coverage_action` and upgrade `start_for` (Base start) in `managym/src/conformance/coverage.rs`.
-- Add unit tests for coverage receipt replay (`ChoicePolicy::Coverage` round-trip and exact step reproduction) and mana-ability prioritization.
-- Run PR canary, `semantic_conformance_tests`, and full debug `--sets all` sweep. Measure Pass-1 resolved rate, wall time, RSS, and triage any surfaced failures.
+### Pass 1: Tape replay, wanted-ability selector, lean first start (de-risks core mechanism)
+- Give `run_case` its `choose` closure and replay every receipt from `action_tape` in `managym/src/conformance/bounded.rs`; keep `panic_and_invariant_failures_replay_at_the_recorded_action` passing and add a test that a receipt recorded under the coverage selector reproduces after the selector's preferences change (replay with a different `choose`).
+- Add the offer → `AbilityKey` mapping in `flow/ability_coverage.rs` with its agreement test; implement the selector and upgrade `start_for` in `managym/src/conformance/coverage.rs`.
+- Add a unit test for mana-ability prioritization.
+- Run PR canary, `semantic_conformance_tests`, and full debug `--sets all` sweep. Measure Pass-1 resolved rate, wall time, RSS, each fixture's gain, and triage any surfaced failures.
 
-### Pass 2: `Start.post_counters` + AST-driven follow-up scenarios
+### Pass 2: `Start.post_counters` + follow-up starts by origin
 - Add `PermanentCounters` / `post_counters` to `Start` in `bounded.rs` with validation and unit test.
-- Implement the AST-driven follow-up planner (`Graveyard`, `BoardBoosted`, `StackAndTargets`, `AlternateFace`, `DayNight`, `CombatDamage`, `MeldPair`) in `coverage.rs` with `follow_up_commands = max_commands / 2`, skipping follow-ups whenever all rated abilities already resolved.
+- Derive the Battlefield, Graveyard and active-opponent Hand starts from the wanted set in `coverage.rs` with `max_commands / 2` commands, stopping a follow-up when its wanted set empties and skipping all of them when nothing is wanted.
 - Add targeted unit tests for planeswalker ultimate reachability, Disturb/graveyard activation reachability, and `--max-commands 1` watchdog preservation.
 - Run full debug `--sets all` sweep; measure Pass-2 resolved rate, wall time, RSS, and capture any newly surfaced failures.
 
