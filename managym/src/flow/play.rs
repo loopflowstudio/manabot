@@ -71,6 +71,7 @@ struct RouteCast {
 }
 
 /// The terms fixed by a priority offer before X, optional costs, or targets.
+#[cfg(any(feature = "python", test))]
 pub(crate) struct CastPrice {
     pub mana: Option<ManaCost>,
     pub additional: Vec<crate::state::ability::PaymentCost>,
@@ -232,6 +233,7 @@ impl Game {
     }
 
     /// A price fixed by this offer that differs from the focused printing.
+    #[cfg(any(feature = "python", test))]
     pub(crate) fn priority_cast_price(
         &self,
         player: PlayerId,
