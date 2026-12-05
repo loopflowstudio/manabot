@@ -34,6 +34,7 @@ from scripts.bench_training_update import BenchmarkConfig, UpdateRow, measure_ru
 if TYPE_CHECKING:
     import torch
 
+    from manabot.backends.torch.learner import Learner
     from manabot.backends.torch.policy import ActorCritic
     from manabot.backends.torch.rollout import AdmittedRollout
     from manabot.backends.torch.scene_policy import ScenePolicy
@@ -410,8 +411,8 @@ def run_reading(config: Reading) -> None:
 
     def record_step(
         settings: execution.SelfPlay,
-        learner: execution.SelfPlayLearner,
-        ema: execution.BackendPolicy | None,
+        learner: Learner[ActorCritic | ScenePolicy],
+        ema: ActorCritic | ScenePolicy | None,
         collector: execution.Collector,
         counts: execution.Counts,
         rng: np.random.Generator,

@@ -18,7 +18,6 @@ import pytest
 import torch
 
 from experiments import tla_frontier, tla_scene_timing
-import manabot.backends.torch as torch_backend
 from manabot.backends.torch import learner as torch_learner
 from manabot.backends.torch.arrays import array_fields, on_device
 from manabot.backends.torch.checkpoint import TorchBackend
@@ -417,7 +416,7 @@ def test_learner_trace_uses_first_execution_chunk_after_filtering(
             close_collector(collector)
         learner = Learner(agent, "cpu", minibatch_rows=4, execution_rows=4)
         targets = compute_batch_targets(
-            torch_backend, learner, AdmittedRollout(agent, batch), learning
+            learner, AdmittedRollout(agent, batch), learning
         )
         # Admission sees [1, 4, 7] together. The original window ends before 4.
         selected = torch.zeros_like(targets.selected)
@@ -427,7 +426,6 @@ def test_learner_trace_uses_first_execution_chunk_after_filtering(
             tla_scene_timing.trace_learner(config),
         ):
             result = update_damped_iteration(
-                torch_backend,
                 learner,
                 batch,
                 learning,
@@ -500,7 +498,7 @@ def test_scene_trains_on_complete_tla_games(
         critic = learner.agent.value_node.weight
         before = critic.detach().clone()
         result = update_damped_iteration(
-            TorchBackend(), learner, batch, tla_frontier.learning(tla_frontier.SMALL), 1
+            learner, batch, tla_frontier.learning(tla_frontier.SMALL), 1
         )
         assert result["numerical"]["optimizer_steps"] > 0
         assert result["numerical"]["nonfinite_count"] == 0

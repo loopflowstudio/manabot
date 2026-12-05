@@ -9,10 +9,11 @@ resamples training seeds. Incomplete evidence is never a passing learning result
 import argparse
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
 import time
-from typing import Literal
+from typing import Literal, Protocol
 
 from etude.train.read import read_all
 import numpy as np
@@ -26,16 +27,28 @@ from manabot.infra.files import atomic_json
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.infra.schema import Strict
 from manabot.model.world import validate_agent_setup
-from manabot.policy.protocol import BackendPolicy, PolicyLoader
+from manabot.policy.protocol import Backend, BackendPolicy, PolicyLoader
 from manabot.policy.spans import PolicyObservation
 from manabot.sim.matchup import selected_decks
 from manabot.sim.search.flat_mc import ACTION_SPACE_KIND_NAMES
 from manabot.training.loops.self_play import Counts, SelfPlay
-from manabot.training.state.backend import VerificationBackend
 from manabot.training.state.policy_sources import learner_digest
 from manabot.verify.choice_corpus import PACK, Case, collect_choices, input_collisions
 from manabot.verify.choice_inputs import reorder_objects, reorder_offers
 import managym
+
+
+class ExecutionScope(Protocol):
+    def scoped(
+        self, threads: int, precision: Literal["float32"], device: str
+    ) -> AbstractContextManager[object]: ...
+    def preserve_rng(self, device: str) -> AbstractContextManager[object]: ...
+
+
+class VerificationBackend(Backend, Protocol):
+    @property
+    def runtime(self) -> ExecutionScope: ...
+
 
 Verdict = Literal["learning", "regression", "inconclusive", "error"]
 
@@ -501,7 +514,6 @@ def report_recipe(
                         request,
                         deadline=deadline,
                         out_dir=target,
-                        backend_name=backend.name,
                     )
                 result.validate_cohort()
                 if result.status != "completed" or result.request.deal_seeds != deals:

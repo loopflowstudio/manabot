@@ -1,220 +1,257 @@
-<h1>MTG-706 concept review: HOB 2 as built</h1>
+<h1>MTG-733 concept review 5: the two leftovers are gone; one seam waits for a person</h1>
 
-<p><strong>Area taken.</strong> The whole branch against its base <code>cae2b0cf2</code>: the 41 Hobbit cards and
-the seven shared mechanisms under them (<code>M1</code>–<code>M7</code>), followed from the card author's
-definitions through <code>managym/state</code> rules types, the engine's event pipeline, triggers, layers,
-and the policy, LLM text and Academy surfaces. The use: a card author composes HOB-style cards from
-existing verbs, and self-play and Academy players play them, including with Bard, King of Dale doubling
-draws and tokens. <code>origin/main</code> is one commit ahead (<code>8936514ea</code>, a coverage-audit
-script), so nothing in this area has diverged.</p>
+<p><strong>Area taken.</strong> How a policy is trained and scored by a framework, on the built branch at
+<code>b289129706</code> against <code>origin/main</code>: the whole diff (174 files, 12,298 net lines removed outside
+scratch), with pass E (<code>045cffd611</code>) in it. The use it serves: one person training with Torch on rented
+CUDA or the laptop's MPS, scoring checkpoints and running Academy search on an M4 Max through Metal, and writing
+experiments that vary one thing about a run.</p>
 
-<p><strong>Pass 8, at <code>cb46c17b5</code>.</strong> The work since pass 7 applied that pass's three
-fixes (<code>3d7f07f47</code>): one rules field removed, one effect-execution label added, one cap moved onto its owner.
-No new rules type, decision shape, Command or token kind arrived, so this pass checks the review targets and the
-one outward surface that moved (the <code>amassed</code> execution text).</p>
+<p><strong>Verdict.</strong> All three review targets hold and this pass found nothing new to build. Training is one
+Torch stack; Metal is one of four evaluation devices behind <code>select_device</code> and
+<code>load_evaluator</code>. Pass E removed the two things review 4 called this branch's own leftovers. What remains
+is what review 4 already named: the <code>MLXBackend</code> / <code>resolve("mlx")</code> seam, held for a person
+because it answers "retired or paused", and the Torch half of the word "backend", which is a separate Task. Neither
+needs another build pass before <code>ship-review</code>.</p>
 
-<p><strong>Verdict.</strong> The concepts line up. Every mechanic people know in this area (draw, amass,
-"when you do", "prevent all damage it would deal for as long as…", attach, equipped, a delayed trigger's count,
-a graveyard-departure trigger, a triggered divide) has one owner and one name in the code. The three review targets hold. Nothing
-is left for this Task. One older split stays a separate outcome: spells divide through two vocabularies (finding 4).</p>
+<h2>Review targets from the plan</h2>
 
-<h2>Review targets</h2>
 <table>
-<thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
+<thead><tr><th>Target</th><th>State</th><th>What I saw</th></tr></thead>
 <tbody>
-<tr><td>No <code>BattlefieldFacts.equipped</code>; no snapshot attachment scan; <code>hob::dain_*</code> passes; the in-layer path is gone or its reason recorded</td>
-<td>yes</td>
-<td><code>grep -rn equipped managym/state/src managym/src/flow/identity.rs</code> finds only the predicate
-(<code>predicate.rs</code> 200, 420) and doc comments. <code>DerivedStatus::Departed</code> answers <code>false</code>.
-The plan (line 264) records why the in-layer view stays: the MTG-671 guard checks zone references for payment rather than layer read
-sets, so it would not catch a static that under-reads <code>equipped</code>. <code>--test hob</code>: 90 ok.</td></tr>
-<tr><td>The effect-execution view lists the Army under <code>amassed</code>, with a directed test, and the vocabulary/text tables cover it</td>
-<td>yes</td>
-<td><code>effect_execution.rs</code> 1871 projects <code>amassed</code>, and <code>EXECUTION_TEXT</code> 135 adds the label.
-<code>hob::amass_shows_the_chosen_army_while_a_counter_replacement_is_pending</code> (Doubling Season + Caradora) passes.
-On a freshly rebuilt release extension, <code>test_pinned_pilot.py</code>, <code>test_record_coverage.py</code> and
-<code>test_effect_vocabulary.py</code> pass (39 ok). These were the checks the plan deferred to CI.</td></tr>
-<tr><td><code>trigger_requirements</code> takes its cap from <code>Game::effective_clause_max</code>; no second copy of the "each target gets at least one" rule</td>
-<td>yes</td>
-<td><code>triggers.rs</code> 513 calls <code>effective_clause_max</code>. <code>trigger_division_total</code> remains,
-but only to supply the total to <code>begin_division</code> (line 564). The cap rule now has one owner. Note:
-the total itself is computed twice (inside <code>effective_clause_max</code> and in <code>trigger_division_total</code>)
-over the same <code>announcement_division_total</code>. Both are thin wrappers, so this is not a finding.</td></tr>
+<tr><td>1. <code>TorchBackend</code> has no member without a caller in <code>manabot/</code>,
+<code>experiments/</code> or <code>scripts/</code>; tests reach Torch modules by import, not through
+<code>BACKEND</code></td><td>Met</td>
+<td>Ten members are left and each has a caller: <code>configure_cpu_inference</code>
+(<code>eval/local.py:134</code>, <code>sim/native_game.py:472</code>), <code>runtime</code>
+(<code>verify/</code>, eight sites), <code>save_policy</code> (<code>belief/demo.py:126</code>),
+<code>belief</code> (<code>reports/belief.py:323</code>), <code>collection</code>
+(<code>scripts/credit_assignment_probe.py:311</code>), <code>seeded_inference</code>
+(<code>verify/llm_opponent.py:61</code>, <code>belief/sampling_data.py:301</code>), <code>load_policy</code>,
+<code>read_policy</code>, <code>metadata</code>, <code>seed</code>. Tests for the eleven removed members import the
+module. About fifteen test lines still read a <em>surviving</em> member through the object
+(<code>resolve("torch").belief</code> as the sampler codec in four belief test files,
+<code>BACKEND.runtime.create_policy</code> in <code>tests/model/test_checkpoint_binding.py:272</code>,
+<code>BACKEND.save_policy</code> in <code>tests/academy/test_policy_runtime.py:144</code>). They mirror how the
+library callers reach the same members and leave with them in finding 4; not a pass of their own.</td></tr>
+<tr><td>2. <code>PolicyFactory</code> and <code>FreshPolicies</code> defined once in
+<code>manabot/policy/protocol.py</code>; three consumers import them; boundary tests pass; public API
+unchanged</td><td>Met</td>
+<td>One definition at <code>policy/protocol.py:173-187</code>; <code>belief/demo.py:25</code>,
+<code>verify/decision_profile.py:41</code> and <code>verify/record_coverage.py:25</code> import it, and the three
+modules joined <code>_TORCH_FREE_IMPORTS</code>. Ran at <code>HEAD</code>: the policy-contract, resolver,
+MLX-import and generic-learning boundary tests (6 passed, 3.7 s) and
+<code>scripts/public_api.py check</code> ("public API matches").</td></tr>
+<tr><td>3. R4-1 is built, or stands as <code>ship-review</code>'s first question; no doc teaches
+<code>resolve("mlx")</code> as the future direction beyond what the fence keeps</td><td>Met</td>
+<td>Not built. It is open question 1 in the plan with its recommendation. <code>manabot/backends/mlx.md:56,81</code>
+and <code>backends/README.md:118</code> describe <code>resolve("mlx")</code> as it exists and name
+<code>mlx_logits</code> as the standard entry; neither presents the resolver as where things are going. The
+<code>ship-review</code> page in scratch predates review 4 and does not carry the question yet; that step
+regenerates it.</td></tr>
 </tbody>
 </table>
 
-<h2>Domain concepts and code concepts</h2>
+<h2>Do the person's concepts and the code's concepts line up?</h2>
 
 <table>
-<thead><tr><th>What a person knows</th><th>Code concept</th><th>Lines up</th><th>Where it doesn't</th></tr></thead>
+<thead><tr><th>What the person knows and does</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr><td>Drawing cards, one at a time; a draw can be replaced (CR 121.2, 614)</td>
-<td><code>ProposedEvent::Draw</code> through the same <code>EventBatch</code> as every other event;
-<code>EventBinding::Draw { owed, start }</code> chains the rest; <code>PendingEvent.instead</code> holds the
-replacement's instructions</td><td>yes</td>
-<td>The separate draw path and its first-match shortcut are deleted. Bard and Eruth now get a real CR 616.1 order.</td></tr>
-<tr><td>"Except the first card you draw in each of your draw steps"</td>
-<td><code>DrawInstead.except_first_in_draw_step</code> + <code>TurnState.active_drew_this_step</code></td><td>yes</td>
-<td>Note: <code>ProposedEvent::Draw.draw_step</code> means "the turn-based draw" (presentation only), while
-the Bard check reads the step kind. They are two different facts with similar names. That is correct but easy to misread.</td></tr>
-<tr><td>Draws a replacement makes can't be replaced by it again (CR 614.5)</td>
-<td><code>EffectFrame.draw_applied</code>, inherited by child frames</td><td>yes</td><td></td></tr>
-<tr><td>Amass [subtype] N; "the Army you amassed"</td>
-<td><code>Effect::Amass</code>, <code>ObjectSelector::Amassed</code>, <code>EffectFrame.amassed</code>,
-<code>EventBinding::Amass</code>; the Army is an ordinary <code>ChooseObject</code></td>
-<td>yes</td>
-<td>The policy's effect-execution view names the Army under <code>amassed</code>. Fixed in pass 7 (finding 2).</td></tr>
-<tr><td>Recruit</td><td><code>recruit()</code> catalog helper over draw, discard, <code>CardsThisWayMatch</code></td><td>yes</td>
-<td>No card refers to recruiting as an event, so no keyword action is needed.</td></tr>
-<tr><td>"Exile it instead. When you do, …" (Head of the Hunt)</td>
-<td><code>ExileIfWouldDie.then</code> → <code>PendingEvent.reflexive</code> → the same
-<code>enqueue_inline_trigger</code> as <code>Effect::WhenYouDo</code></td><td>yes</td>
-<td>One reflexive execution path for both the resolution and replacement forms.</td></tr>
-<tr><td>"Prevent all damage it would deal for as long as this Saga remains"</td>
-<td><code>Modification::PreventDamageDealtBy</code> raised as a <code>ModifyDamage { PreventAll }</code> candidate;
-<code>EffectDuration::WhileSourceOnBattlefield</code></td><td>yes</td>
-<td>Reuses the damage-replacement pipeline, so CR 615.12 and ordering come for free.</td></tr>
-<tr><td>Attach A to B</td><td><code>Effect::Attach { attachment, what }</code>, one <code>attach_permanent_to</code></td><td>yes</td>
-<td>One verb for Equipment, Auras, Dáin's Axe and Goblin Plate Mail.</td></tr>
-<tr><td>"Equipped creature"</td>
-<td><code>CardPredicate.equipped</code> with three paths: live, in-layer
-(<code>CharacteristicView.equipped</code>) and departed (<code>BattlefieldFacts.equipped</code>)</td>
-<td>yes</td>
-<td>Two paths are left: live (Dáin) and in-layer, which is kept as a guard for a future static. The departed fact and its
-per-snapshot scan are gone (finding 1).</td></tr>
-<tr><td>A delayed trigger's count fixed now (the Eagles' Birds)</td>
-<td><code>CreateDelayedTrigger.x</code> → <code>DelayedTrigger.x</code> → <code>PendingTrigger.x</code></td><td>yes</td>
-<td>Same shape as <code>WhenYouDo.x</code>.</td></tr>
-<tr><td>"Gandalf's owner"</td><td><code>PlayerSelector::SourceOwner</code>, sharing <code>object_owner</code> with library placement</td><td>yes</td><td></td></tr>
-<tr><td>"Whenever a creature card leaves your graveyard"</td>
-<td><code>TriggerCondition::LeavesGraveyard { whose, predicate, per }</code></td><td>yes</td>
-<td>It replaced a single-card condition and has the same shape as <code>Attacks</code>/<code>EntersTheBattlefield</code>.</td></tr>
-<tr><td>Dividing damage among targets as a trigger goes on the stack (CR 603.3d)</td>
-<td><code>TargetRequirement.division</code> → <code>DivisionParent::Trigger</code> →
-<code>TriggeredAbilityOnStack.target_divisions</code></td><td><strong>partly</strong></td>
-<td>Triggers now cap through <code>effective_clause_max</code> (finding 3, fixed). Spells still keep a second, older
-dividing vocabulary (finding 4, separate outcome).</td></tr>
+<tr><td>Train a manabot with a recipe on a device</td>
+<td><code>SelfPlay</code> settings, <code>self_play(settings, run, updates=)</code>, <code>Learner</code>,
+<code>AdmittedRollout</code>, <code>torch.Tensor</code></td><td>Yes</td>
+<td>One stack, one set of types. A stale <code>{"backend": "mlx"}</code> is refused at config validation.</td></tr>
+<tr><td>Resume a run, or fork one, on another Torch device</td>
+<td><code>learner.safetensors</code>, <code>sampling.safetensors</code> with <code>torch:cpu|mps|cuda</code>
+domains; <code>admit_save_format</code></td><td>Yes</td>
+<td>An MLX save is refused before a learner is built, with the warm-start instruction.</td></tr>
+<tr><td>Score a checkpoint on this machine as fast as it allows</td>
+<td><code>select_device(checkpoints=)</code> → <code>load_evaluator(path, precision, device=)</code> →
+<code>PolicyEvaluator</code></td><td>Yes</td>
+<td>One front door for registered evaluation and search. A checkpoint Metal cannot score falls to MPS or names the
+unsupported field.</td></tr>
+<tr><td>Pick where it runs: CUDA, Metal, MPS or CPU</td>
+<td><code>EvalTarget = "cuda" | "mlx" | "mps" | "cpu"</code> <em>and</em>
+<code>BackendName = "torch" | "mlx"</code> with <code>resolve(name, precision=)</code>,
+<code>TorchBackend</code>, <code>MLXBackend</code></td><td><strong>No</strong></td>
+<td>One idea under two names. Unchanged since review 4 and held for a person. See below.</td></tr>
+<tr><td>Use a Torch model or helper (belief sampler, hand predictor, learner)</td>
+<td><code>manabot.backends.torch.&lt;module&gt;</code>, imported</td><td>Yes (was no)</td>
+<td>Pass E removed the eleven <code>TorchBackend</code> members that only forwarded to a module. The README examples
+now import <code>load_deck_hypothesizer</code> and <code>load_hand_predictor</code> directly.</td></tr>
+<tr><td>Check that a fresh policy learns, or profile its decisions</td>
+<td><code>FreshPolicies</code> / <code>PolicyFactory</code> in <code>policy/protocol.py</code></td>
+<td>Yes (was no)</td><td>One definition, three importers.</td></tr>
+<tr><td>Load, read or inspect a checkpoint from a tool or a test</td>
+<td><code>backend=resolve("torch")</code> or <code>backend=BACKEND</code> passed into about 25 functions that then
+call <code>backend.load_policy</code> / <code>read_policy</code> / <code>runtime</code></td>
+<td><strong>No</strong></td>
+<td>A parameter with one possible value. Finding 4, a separate Task.</td></tr>
+<tr><td>Rerun the compiled-versus-eager CUDA check after a Torch upgrade</td>
+<td><code>backends/torch/capture.py</code></td><td>Yes</td><td>One owner, no cross-framework half.</td></tr>
+<tr><td>Add a model option and decide whether Metal scores it</td>
+<td><code>MLX_MODEL_FIELDS</code> and the two-answer classification test</td><td>Yes</td>
+<td>The decision is forced once, at the field.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch (pass 7, now resolved): "equipped" was modelled for cards that don't exist</h2>
+<h2>The biggest mismatch: MLX is a device to the person and a backend to the code</h2>
 
-<p>Kept for the record. The departed field and its scan were cut. The in-layer path stays for the reason given under the review targets. The excerpts below show the code as it stands now.</p>
+<p>Before this Task, "backend" earned its name: recipes took <code>backend="mlx"</code>, the loop took either
+framework and the parity harness compared them. All of that is deleted. What remains is a resolver with two arms that
+no caller can swap:</p>
 
-<p><code>CardPredicate.equipped</code> has one reader, Dáin Ironfoot's attack trigger:
-"each equipped attacking creature gains double strike until end of turn". The trigger selects creatures
-on the battlefield as it resolves, so only the live path runs. The branch also added an in-layer path
-for a static ability that reads "equipped" (none exists) and a last-known-information
-fact for a departed object that reads it (none exists). The departed fact is not free. It is computed in
-<code>snapshot_current_permanent</code>, which runs on every zone move out of the battlefield, every trigger
-snapshot, search-state capture and observation projection. <code>attachments(host)</code> scans every permanent
-slot, then reads a layered view of each attachment.</p>
+<ul>
+<li>Unchanged since review 4. Every <code>resolve(...)</code> call in maintained code passes a literal. <code>"torch"</code> at about 25 sites
+(<code>verify/</code>, <code>sim/</code>, <code>eval/evaluate.py</code>, <code>cli.py</code>, experiments);
+<code>"mlx"</code> at three sites, all in <code>manabot/backends/inference.py</code>.</li>
+<li><code>MLXBackend.load_policy(path)</code> has no <code>bucketed_shapes</code> or <code>live_tokens</code>, so it is
+not a <code>PolicyLoader</code>. <code>MLXActorCritic</code> has <code>to</code>, <code>prepare_inference</code>,
+<code>evaluate_logits</code>, <code>evaluate</code>, <code>prepare</code>, <code>clear_cache</code>, so it is not a
+<code>BackendPolicy</code>. The union <code>resolve</code> returns is never used as a union.</li>
+<li><code>resolve</code>'s <code>precision</code> parameter exists for one arm and the other arm raises on it.</li>
+<li>The resolver's "requires the 'mlx' extra" error never reaches a person: <code>mlx_available()</code> catches
+it and <code>select_device</code> prints its own message with the <code>uv sync --extra mlx</code> hint.</li>
+</ul>
 
-<lf-diff path="managym/src/flow/layers.rs" lines="4079-4085">
-  <lf-note line="4083">As built now: entering and departed objects answer <code>false</code>, and no snapshot scans attachments.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/layers.rs" lines="3176-3190">
-  <lf-note line="3180">Kept: the in-layer path runs only when a predicate reads <code>equipped</code>, and no catalog guard would catch its absence.</lf-note>
-</lf-diff>
+<p>The same module already reaches Torch the direct way, a lazy
+<code>from manabot.backends.torch import placement</code>. MLX can be reached the same way.</p>
 
 <lf-component name="before-after">
-  <div slot="before">
-    <p><strong>At pass 7:</strong> three representations of one fact.</p>
-    <ul>
-      <li>live: <code>Game::permanent_equipped</code> (used by Dáin)</li>
-      <li>in-layer: <code>CharacteristicView.equipped</code> + <code>ReadSet</code> <code>SUBTYPES</code> bit</li>
-      <li>departed: <code>BattlefieldFacts.equipped</code>, set on every snapshot</li>
-    </ul>
-  </div>
-  <div slot="after">
-    <p><strong>As built after pass 7:</strong> two representations, each with a reason.</p>
-    <ul>
-      <li>live: <code>Game::permanent_equipped</code>, matched through <code>DerivedStatus::Live</code> (Dáin)</li>
-      <li>in-layer: <code>CharacteristicView.equipped</code>, kept because no guard would catch a static that reads <code>equipped</code> without it</li>
-      <li><code>DerivedStatus::Departed</code> answers <code>false</code>, and <code>BattlefieldFacts.equipped</code> is gone</li>
-    </ul>
-  </div>
+<slot name="before">
+<p><strong>Today.</strong> A resolver with a per-arm parameter, and a class holding one precision.</p>
+<lf-file path="manabot/backends/__init__.py" lines="31-53"></lf-file>
+<lf-file path="manabot/backends/mlx/checkpoint.py" lines="113-142"></lf-file>
+<lf-file path="manabot/backends/inference.py" lines="285-296"></lf-file>
+</slot>
+<slot name="after">
+<p><strong>Proposed (not built).</strong> Metal is a device <code>load_evaluator</code> knows how to load, like
+the other three.</p>
+<pre><code># manabot/backends/mlx/checkpoint.py
+def load_policy(
+    path: str | Path | PolicyCheckpoint, *, precision: Precision | None = None
+) -&gt; tuple[MLXActorCritic, ObservationSpace]:
+    checkpoint = path if isinstance(path, PolicyCheckpoint) else read_container(path)
+    policy = assemble(checkpoint, precision=precision)
+    validate_policy_input(policy, json.loads(checkpoint.metadata["world_binding"]))
+    ...
+    return policy, checkpoint.space
+
+# manabot/backends/inference.py
+def mlx_available() -&gt; bool:
+    if platform.system() != "Darwin" or platform.machine() != "arm64":
+        return False
+    try:
+        import mlx.core as mx
+    except ImportError:
+        return False
+    return mx.metal.is_available()
+
+    if device == "mlx":
+        ...
+        from manabot.backends.mlx import checkpoint as mlx
+        mlx_policy, _ = mlx.load_policy(
+            path, precision="bfloat16" if precision == "bf16" else "float32"
+        )
+
+# manabot/backends/__init__.py: resolve() keeps only its Torch arm and
+# loses `precision`, until the deferred Task removes it (finding 4).</code></pre>
+<p>Goes: <code>MLXBackend</code>, the MLX overload and arm of <code>resolve</code>, its <code>precision</code>
+parameter and the Torch-arm refusal, the "Equivalent direct calls through <code>resolve("mlx")</code>" block in
+<code>manabot/backends/mlx.md</code> and <code>backends/README.md:118</code>, and the MLX half of
+<code>test_backend_resolver_selects_configured_backends_and_names_missing_extras</code>. Stays: every
+<code>--device</code> behavior, the unsupported-checkpoint refusal, the bf16 rule, cache clearing
+(<code>mx.clear_cache()</code> called where <code>clear_backend_cache</code> already branches on the device).</p>
+</slot>
 </lf-component>
 
-<p>What was passed over: keeping the in-layer path as a guard. It is cheap, since it runs only when a
-predicate reads <code>equipped</code>. But it has no test that a static depends on it, and the
-<code>ReadSet</code> bit only matters for a static that doesn't exist. Before cutting it, check
-whether the static-classification catalog guard from MTG-671 would refuse a future
-<code>equipped</code> static whose read set is incomplete. If it would, cutting is safe. If not, keep the in-layer path and cut
-only the departed field. The departed field is the part with a real cost.</p>
+<p><strong>Normal path.</strong> <code>manabot eval ... --device mlx</code> on the M4 Max:
+<code>select_device</code> checks Metal and the checkpoint's fields, <code>load_evaluator</code> loads the MLX
+forward, the worker scores. Unchanged. <strong>Likely failure.</strong> The <code>mlx</code> extra is not installed:
+<code>mlx_available()</code> is false, auto-selection takes MPS, and an explicit <code>--device mlx</code> gets
+<code>select_device</code>'s message. Unchanged, and now the only message there is.
+<strong>Counterexample looked for.</strong> A caller that holds a backend and does not know which one it is. There is
+none at <code>HEAD</code>; the last was the self-play loop, converted in <code>c2eca005df</code>.</p>
+
+<p><strong>This collides with a fence the plan kept twice.</strong> Open question 2 ("multi-backend layout: retired
+or paused?") holds <code>resolve("mlx")</code> and <code>MLXBackend</code> in place until a person answers, on the
+grounds that the choice is expensive to undo. That was true of the training protocols. It is not true of what is left:
+the expensive part, 13,000 lines of MLX training and the protocols that let the loop take either framework, is what
+this branch deletes. The remaining seam cannot bring MLX training back and costs about sixty lines to restore. So the
+recommendation is to take the MLX half here, and it is flagged as question 1 because it revisits that fence.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Cut the unread equipped paths (BattlefieldFacts.equipped, departed and in-layer views)" recommendation="Done: departed field cut, in-layer kept">
-  <p><strong>This work.</strong> <code>managym/state/src/game_object.rs</code> <code>BattlefieldFacts.equipped</code>,
-  <code>managym/src/flow/identity.rs</code> line 214, <code>managym/src/flow/layers.rs</code>
-  <code>CharacteristicView.equipped</code> / <code>DerivedStatus::equipped</code> departed arm / the
-  <code>ReadSet</code> <code>SUBTYPES</code> addition. Narrow reproduction: <code>grep -rn "equipped: true" managym/cards/src</code>
-  returns only Dáin's trigger, which resolves against live permanents. Keep
-  <code>hob::dain_*</code> as the evidence. It must still pass, including the Aura-only attacker that stays without double strike.
-  <code>BattlefieldFacts.equipped</code> is <code>skip_serializing_if</code> false, so no recorded LKI carries it.</p>
+<lf-component name="decision" id="f1" title="1. Metal is an evaluation device: drop MLXBackend and resolve's MLX arm" recommendation="Decide at ship-review">
+<p>Carried from review 4, unchanged. About sixty lines out across <code>backends/__init__.py</code>,
+<code>backends/mlx/checkpoint.py</code>, <code>backends/inference.py</code>, two docs and one boundary test; the
+availability probe stays a function in <code>backends/mlx/checkpoint.py</code> so
+<code>test_only_the_mlx_backend_imports_mlx</code> is untouched. This work, one short pass, built only if question 1
+is answered "retired". <em>Revisits a prior constraint:</em> the 2026-11-12 multi-backend layout. Cheap to undo.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Show the amassed Army in the policy's frame view" recommendation="Done">
-  <p><strong>This work.</strong> <code>managym/src/agent/effect_execution.rs</code> near line 1869 lists
-  <code>this way</code>, <code>damaged</code> and <code>created</code>, but not <code>EffectFrame.amassed</code>
-  (<code>managym/src/flow/decision.rs</code> line 349). Scenario: Goblin Plate Mail enters with a counter
-  replacement on the board. Amass binds the Army, then a <code>ChooseReplacement</code> for its counters
-  shows the remaining <code>Attach(This, Amassed)</code> but not which Army it names. The fix is one
-  <code>out.objects("amassed", …)</code> plus an <code>EXECUTION_TEXT</code> entry. This is the same kind of append Slice 6 made for
-  <code>"draw"</code>. The Policy input must show every mechanic, so the frame that names an Army should show which one.</p>
+<lf-component name="decision" id="f2" title="2. TorchBackend members with no caller" recommendation="Built">
+<p>Pass E, <code>045cffd611</code>. Eleven members removed; ten remain, each with a caller (target 1).</p>
+<lf-file path="manabot/backends/torch/checkpoint.py" lines="444-474"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Triggers cap divided targets through effective_clause_max" recommendation="Done">
-  <p><strong>This work, small.</strong> <code>managym/src/flow/triggers.rs</code> <code>trigger_requirements</code>
-  computes <code>requirement.max.min(total)</code> through a new <code>trigger_division_total</code>.
-  <code>Game::effective_clause_max</code> (<code>managym/src/flow/play.rs</code> line 1826) is already the owner of
-  "each target of a divided clause gets at least one". Call it with the trigger's controller, source, X and
-  kicked, and keep <code>trigger_division_total</code> only for the total passed to <code>begin_division</code>.
-  This leaves one rule with one owner across spells, activations and triggers.</p>
+<lf-component name="decision" id="f3" title="3. One definition of FreshPolicies" recommendation="Built">
+<p>Pass E. <code>VerificationBackend</code> and <code>BeliefDemoBackend</code> stay local, one user each.</p>
+<lf-file path="manabot/policy/protocol.py" lines="173-187"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Retire the spell-only division vocabulary (PrintedCharacteristics.division / target_shares)" recommendation="File Task">
-  <p><strong>Separate outcome.</strong> The diff doesn't change this mechanism. Spells divide through
-  <code>PrintedCharacteristics.division: u8</code> → <code>PendingChoice::DivideAmongTargets</code> →
-  <code>SpellOnStack.target_shares</code> → <code>EffectValue::TargetShare</code>, and also through
-  <code>TargetRequirement.division</code> → <code>DivideAmount</code> → <code>target_divisions</code> →
-  <code>EffectValue::TargetDivision</code>. Only Biogenic Upgrade (<code>managym/cards/src/rna.rs</code>
-  line 166) uses the first. This branch made the second cover spells, activations and triggers, so the first is now
-  redundant. The work would move Biogenic Upgrade to <code>TargetRequirement.division</code>, rename
-  <code>EffectValue::TargetShare</code> → <code>TargetDivision</code> in <code>token_renames.rs</code> (a
-  compatible rename) and delete <code>DivideAmongTargets</code>, <code>target_shares</code> and their
-  observation, Scene, continuation and payment arms. The removed decision changes the action space for one card, so it needs
-  a pinned-pilot check and fresh Academy fixtures.</p>
-  <button data-lf='{"kind":"task.create","title":"Divide spells through one vocabulary: retire PrintedCharacteristics.division and target_shares"}'>File the Task</button>
+<lf-component name="decision" id="f4" title="4. File the Torch half: callers take Torch loaders, and resolve goes" recommendation="File Task">
+<p>Carried from review 4. A separate outcome: nothing in <code>manabot/</code> names a backend. About 25
+<code>resolve("torch")</code> sites and the <code>backend:</code> parameters in <code>verify/</code>,
+<code>sim/</code>, <code>belief/</code>, <code>model/catalog.py</code> and <code>eval/admission.py</code> become the
+Torch function they call; <code>TorchBackend</code>, <code>BACKEND</code>, <code>BackendName</code>,
+<code>Backend</code>, <code>SimulationBackend</code>, <code>SeededPolicyLoader</code>,
+<code>CheckpointReader</code>, <code>FreshPolicies</code> and the local Protocols go; the front-door example in
+<code>manabot/backends/README.md:5-8</code> becomes an import; the fifteen test lines of target 1 follow. Kept out of
+this PR because open PR #736 rewrites <code>BackendPolicy</code> and adds
+<code>PolicyEvaluator[BackendPolicy]</code> in the same files. It takes one pass after #736 lands. File it at
+<code>ship-review</code> with #736 as its dependency.</p>
 </lf-component>
-
-<h3>Notes (not findings)</h3>
-<ul>
-  <li><strong>Draw hot path.</strong> Every draw now builds an <code>EffectFrame</code> and an
-  <code>EventBatch</code> and runs a frame, including the turn-based draw. The plan's <code>StaticKinds</code> fast
-  path was not built. Release Engine Budget is deferred to CI. If <code>bench_steps</code> regresses,
-  the fix is a direct commit when no draw replacement functions, not a new concept.</li>
-  <li><strong><code>EventBinding::Amass</code></strong> exists only to drop the requeued, locked Amass when the
-  Army token was replaced away. Otherwise the requeued instruction would create another token. That is correct and
-  small. A marker on the locked instruction would be no simpler.</li>
-  <li><strong>Head of the Hunt's "when you do"</strong> fires if any arrival of the event is in exile at
-  commit. A later replacement redirecting the exiled creature again is not reachable with today's cards.</li>
-  <li><strong>Dáin under Bard</strong> attaches both Axes with one reflexive trigger (CR 603.12, plan M5).
-  Forge queues two. The plan reads this from the rules. No Oracle ruling was checked in this pass.</li>
-</ul>
-
-<h2>Cross-consumer checks</h2>
-<p>Pass 8: the release extension was rebuilt from <code>cb46c17b5</code> and installed atomically. On it, <code>test_pinned_pilot.py</code>, <code>test_record_coverage.py</code> and <code>test_effect_vocabulary.py</code> pass (39 ok), and <code>cargo test -p managym-cards --test hob</code> passes (90 ok). Earlier (pass 7): The handoff check log in the plan was recorded at <code>bcce0e30f</code>. Every commit since then touches only
-scratch notes, so no check is stale and none were rerun. The outward contracts were already appended:
-the v11 duration category grows 6→7 as a sized reading (<code>test_pinned_pilot.py</code> passed in the log),
-and the token renames <code>AttachSourceTo</code>→<code>Attach</code> and
-<code>CardsLeaveYourGraveyard</code>→<code>LeavesGraveyard</code> are in <code>token_renames.rs</code>. Not verified in
-this pass: the new <code>WhileSourceOnBattlefield</code> badge on a rendered Academy board.</p>
 
 <h2>Questions</h2>
-<ol>
-  <li>Finding 4: file the division unification as its own Task now (recommended), or leave it until a second
-  card needs the spell-only shape? <code>ship-review</code> decides.</li>
-</ol>
+
+<div data-choice="q1" data-label="1. The backend seam after MLX training is gone">
+<p>1. Finding 1 takes <code>MLXBackend</code> and <code>resolve("mlx")</code> out in this Task, which answers
+"multi-backend layout: retired or paused?" as retired for everything except the Torch call sites of finding 4.</p>
+<button data-value="1a">1a. Take it here (recommended)</button>
+<button data-value="1b">1b. Keep the seam as built; decide with finding 4's Task</button>
+<button data-value="1c">1c. Paused, not retired: keep the seam and do not file finding 4</button>
+</div>
+
+<div data-choice="q2" data-label="2. Order against PR #736">
+<p>2. The headless choice stands: this Task lands first and #736 rebases onto the trimmed MLX package.</p>
+<button data-value="2a">2a. This Task first (current)</button>
+<button data-value="2b">2b. #736 first</button>
+</div>
+
+<div data-choice="q3" data-label="3. Compiled-versus-eager capture check">
+<p>3. Kept as a rerunnable check in <code>torch/capture.py</code>.</p>
+<button data-value="3a">3a. Keep rerunnable (current)</button>
+<button data-value="3b">3b. One-time gate; delete capture</button>
+</div>
+
+<div data-question="q4" data-label="4. Scene on Metal">
+<p>4. Scene checkpoints fall back to MPS. Is an MLX Scene forward wanted later?</p>
+<textarea></textarea>
+</div>
+
+<h2>Notes (not fixes)</h2>
+
+<ul>
+<li><strong>Frozen experiments no longer run at <code>HEAD</code>.</strong>
+<code>experiments/tla_teacher_actor_rows.py:216</code> and <code>experiments/mini_baseline_backends.py:145</code>
+pass a <code>backend</code> to <code>self_play</code>. Frozen evidence; their report tests pass. One line in
+ship-review so nobody expects to relaunch them from <code>main</code>.</li>
+<li><strong><code>backends/torch/placement.py:80</code></strong> imports <code>BACKEND</code> from its own package
+to call <code>load_policy</code>, and <code>sim/policy_provider.py:229</code> calls
+<code>TorchBackend.load_policy</code> on the class. Both are finding 4's shape and go with it.</li>
+<li><strong>The shared <code>PolicyFactory</code> has only <code>create_policy</code>.</strong>
+<code>record_coverage.py:206</code> also calls <code>backend.runtime.configure</code>, on the concrete object from
+<code>resolve("torch")</code>, so it type-checks. No change asked.</li>
+<li><strong><code>"backend": "torch"</code></strong> in the run record and <code>"execution/backend"</code> in
+logged rows are serialized keys and keep their spelling under any answer to question 1.</li>
+</ul>
