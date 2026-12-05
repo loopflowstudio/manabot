@@ -572,6 +572,11 @@ score digests, simulation totals and zero cap hits. Peak RSS stayed below
 48 MiB in all full-recipe and curated runs. Raw results, the trace comparison
 and the separate scan instrumentation are in `.cache/mtg711-perf/slice13/`.
 
+All 121 debug mana tests, the layer binding check and the FIN fixture at every
+size passed. On `47520ae595`, `uv run --no-sync python scripts/verify_plan.py
+run --base d8cd13abf2` passed in 231.836 seconds (3 conformance, 354 rules,
+2,596 card, 40 vector and 235 Python tests).
+
 ## Review targets
 
 Concept review 2 (`b634fec473`) met all Slice 8 targets and aligned all five shared mechanisms; Slice 9 fixed the step-start cost (CI `Engine Budget` passed, digests identical). Ship-review 1 (`6808b78c77`) iterated only for three CI regressions, now repaired in Slice 10 (`4f39a9b073`):
