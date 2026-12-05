@@ -22,6 +22,10 @@ Keep MTG-731's plan, QA and reading order on their active Graph paths. The
 incoming MTG-746 versions remain available in main at `0bd39f924b`.
 Carry main's decision history forward below.
 
+The model admission test keeps its complete-game fixture and compares total
+admitted rows with the critic row count. The retained reset observation is
+unused, and the three-epoch PPO check still expects the same admissions.
+
 ## Headless ship-review
 
 Kept the built defaults (post-compress sibling credit reading `boundaries`,
