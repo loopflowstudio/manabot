@@ -6950,6 +6950,34 @@ fn thranduils_decree_exiles_permanent_spell_and_rejects_instant_under_rest_in_pe
 }
 
 #[test]
+fn burglars_plot_requires_a_shared_card_type_to_cast() {
+    use crate::support::{game::move_from_library, inspect::has_action, play::cast_profile};
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Bilbo, Luckwearer",
+        "Gray Ogre",
+        "Dwarven Shortsword",
+        "Runeclaw Bear",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Dwarven Shortsword");
+    let bilbo = move_from_library(&mut s, 0, "Bilbo, Luckwearer", ZoneType::Hand);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!has_action(&s, |action| matches!(action,
+        Action::CastSpell { object, profile: SpellProfile::Adventure, .. } if *object == bilbo
+    )));
+
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    cast_profile(&mut s, bilbo, SpellProfile::Adventure);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(offered_targets(&s).len(), 2);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(offered_targets(&s), vec![Target::Permanent(bear)]);
+    assert!(s.choose_target(Target::Permanent(bear)));
+}
+
+#[test]
 fn burglars_plot_exchange_shared_type_departure_and_same_controller() {
     use crate::support::{
         game::move_from_library,

@@ -1,3 +1,40 @@
+# MTG-730 decisions and assumptions
+
+Headless kickoff choices (reversible, recorded for ship-review):
+
+1. **New focused module `managym/src/flow/targeting.rs` (mirroring `flow/modes.rs` and `flow/retarget.rs`).** Placing `TargetAnnouncement`, `TargetStep`, the moved relation/division helpers, and the unified progression in `flow/targeting.rs` keeps `game.rs`, `play.rs`, and `triggers.rs` focused and avoids duplicating any filename across `managym` / `manabot`. Alternative: keep the code inside `play.rs`, which is already 3,296 lines.
+2. **Preserve existing `PendingChoice` variants (`ChooseTargets` with cached `legal_targets`, `ActivatedTarget`, `DivideAmount`) and v16 `serde` field layouts.** Custom `serialize_spell` / `serialize_activation` on `TargetAnnouncement` plus `PendingTrigger::serialize` keep state digests (`state_digest`, `search_state`, `conformance`) and v16 `PendingTrigger` / `ActivatedAbilityOnStack` JSON byte-identical without widening or renaming wire keys. Alternative: merge `ChooseTargets` and `ActivatedTarget` into one `PendingChoice` variant, which would alter serialized `PendingChoice` JSON digests mid-targeting.
+3. **Unify triggers onto per-clause division (matching spells and activations) and `with_partners` partner lookahead.** All existing divided triggers in the catalog (`hob.gandalf_spark_starter`) have a single clause, and no existing trigger uses `TargetsTogether::ShareCreatureType` or `ShareCardType`, so no existing card's offered choices or benchmark digests change; for a trigger during `DivideAmount`, `PendingTrigger.targets.clause` now names the clause actually being divided (`0`) rather than `clause + 1`, matching `SpellTargeting` and `ActivatedTargeting`. Alternative: keep `next_trigger_division` as a post-loop trigger-only pass.
+4. **Leave legacy `PendingChoice::DivideAmongTargets` (`PrintedCharacteristics.division: u8`, `target_shares: Vec<u8>`, used only by `rna.biogenic_upgrade`) untouched.** Changing it would alter offered choices (it prompts even on a single target and uses the `"target_shares"` stage/projection) and is out of scope for unifying target announcement.
+5. **Remove unused `<A = Box<ActivatedAbilityDefinition>>` generic parameter from `ActivatedTargeting`.** It existed solely so `activation_targets_available` could borrow `&ActivatedAbilityDefinition` while calling `with_activation_targets`; once `clause_candidates` takes `&TargetAnnouncement` and `&[TargetRequirement]` directly, `ActivatedTargeting` needs no generic parameter.
+
+Concept review (plan pass):
+
+6. **A clause that runs out of candidates below its minimum after a selection asserts and finishes, for every producer.** Today spells and activations finish silently and triggers are dropped. Returning `Impossible` there would reject an action the engine offered, and spells have no rewind path. Alternative for ship-review: return `Impossible` and rewind the announcement (closer to CR 601.2c).
+7. **The trigger cursor during division changes from `1` to `0` in serialized state (`hob.gandalf_spark_starter`).** Accepted as the one exception to byte-identical state; the alternative is a serializer that misreports the cursor.
+8. **The payable-prefix filter applies to every spell candidate, not only a clause's first.** Treated as inert pending the catalog scan in plan item 1.
+
+Implementation pass:
+
+9. **The spell cast-stage check keeps counting raw partners for Burglar’s Plot.** That adventure requires two nonland permanents sharing a card type. Counting only candidates with a matching partner would remove the historical cast offer on boards with two unrelated card types. The shared candidate reader defers that check to target announcement for spells. Secret Tunnel’s activation still requires a partner up front.
+10. **The placing-trigger observation keeps the v11 end-of-clauses marker during division.** For Gandalf, Spark Starter, the serialized state cursor becomes 0. The announcement frame still records clause 0 on each target slot and leaves `active_clause` unset. The placing-trigger frame still reports `active_clause: 1`.
+11. **No printed spell combines a multi-target clause with payable-prefix pricing.** The pass scanned `CostsLessIfTargets` and `AdditionalCost::Pay(PaymentCost::AnyOf(...))` across `managym/cards/src`. The four reduced-cost spells (Luminous Rebuke, Uneasy Partings, Magnificent End, Swampsnare Trap) all have one target. The printed alternatives (Feed the Cycle, Silence the Echo, Countersculpt, Stir Up Trouble, Silvergill Adept, Eaten Alive, Deadly Precision, Redirect Lightning) likewise have at most one target per clause, so none reoffers the same clause after a pick.
+
+12. **Use a constructed Fiery Annihilation for division followed by an empty optional clause.** Only Rolling Thunder has a printed spell division in a target clause. Its replay checks the divided spell through native Commands. The constructed spell keeps its printed clause positions for the Scene projection and adds a division budget to its first clause.
+13. **Use journaled board edits for printed-card replays.** That starts the fixtures at a bounded first-main decision and retains cold replay authority. Diaochan uses Lightning Bolt's issued priority addresses as object preconditions on its target Commands, since target prompts issue no addresses of their own.
+
+Concept review (built pass):
+
+14. **Item 9 is reversed.** The historical Burglar’s Plot cast offer on a board with no shared card type returns `AgentError("no legal targets")` when stepped. The spell cast-stage check should look for a partner like activations do, removing that offer. Taken without asking: it removes an action that could only fail.
+
+## MTG-730 sync with MTG-652
+
+Keep the target announcement plan and concept review at their working paths.
+The block-trigger versions remain in main at `0f43790005`. Keep both sets
+of decision notes in this file.
+
+---
+
 # MTG-734 decisions and assumptions
 
 Headless kickoff choices, marked for ship-review in `.lf/scratch/plan.md`:
