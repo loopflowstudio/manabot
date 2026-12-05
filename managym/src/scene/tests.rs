@@ -1009,3 +1009,124 @@ pub(crate) fn check_execution_choice(
         _ => panic!("unknown execution witness {case}"),
     }
 }
+
+/// Steps the first offered action matching `pick`.
+fn step_matching(game: &mut Game, pick: impl Fn(&Action) -> bool) {
+    let space = game.action_space().unwrap();
+    let index = space
+        .actions
+        .iter()
+        .position(pick)
+        .unwrap_or_else(|| panic!("no matching offer in {space:?}"));
+    game.step(index).unwrap();
+}
+
+/// A selection from cards already looked at or revealed in the same
+/// instruction shows those cards as the chooser's inspected pool, as a
+/// `LibraryTop` look does.
+#[test]
+fn nested_library_selections_show_their_looked_at_pool() {
+    use crate::state::{
+        ability::EffectValue, card::CardType, player::PlayerConfig, predicate::CardPredicate,
+    };
+    use std::collections::BTreeMap;
+
+    let looked = |game: &Game| {
+        let scene = project(game).unwrap().admit().unwrap();
+        assert_eq!(scene.viewer, PlayerId(0));
+        answers(&scene, "looked").count()
+    };
+    let deck = BTreeMap::from([
+        ("Gray Ogre".into(), 10),
+        ("Lightning Bolt".into(), 10),
+        ("Memories Returning".into(), 4),
+        ("Mountain".into(), 16),
+    ]);
+    let new_game = || {
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("p0", deck.clone()),
+                PlayerConfig::new("p1", deck.clone()),
+            ],
+            401_2,
+            false,
+        );
+        game.keep_opening_hands();
+        game
+    };
+    let in_hand = |game: &Game, name: &str| {
+        game.state
+            .latest_objects()
+            .find(|(id, object)| {
+                object.owner == PlayerId(0)
+                    && object.name == name
+                    && game.state.zones.zone_of(*id) == Some(ZoneType::Hand)
+            })
+            .map(|(id, _)| id)
+    };
+
+    // Memories Returning: every pick chooses from the publicly revealed pool.
+    let mut game = new_game();
+    game.scenario_force_card_in_hand(PlayerId(0), "Memories Returning")
+        .unwrap();
+    let spell = in_hand(&game, "Memories Returning").unwrap();
+    game.push_spell_to_stack(
+        spell,
+        PlayerId(0),
+        Vec::new(),
+        Vec::new(),
+        Default::default(),
+    );
+    game.resolve_top_of_stack();
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    assert_eq!(looked(&game), 5, "the caster's first pick");
+    step_matching(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+    step_matching(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+    assert_eq!(game.action_space().unwrap().player, Some(PlayerId(0)));
+    assert_eq!(looked(&game), 3, "the caster's second pick");
+
+    // A Choco-shaped look: decline the hand card, then choose lands from
+    // the same three privately looked-at cards.
+    let mut game = new_game();
+    game.scenario_force_card_in_hand(PlayerId(0), "Lightning Bolt")
+        .unwrap();
+    let vessel = in_hand(&game, "Lightning Bolt").unwrap();
+    let rest = || Effect::move_to(ObjectSelector::Unselected, ZoneType::Graveyard);
+    let lands = Effect::select_cards(
+        ObjectSelector::Unselected,
+        CardPredicate {
+            card_type: Some(CardType::Land),
+            ..Default::default()
+        },
+        0,
+        ObjectSelector::Unselected.count(),
+        vec![rest()],
+        vec![rest()],
+    );
+    game.state[vessel].spell_effects = vec![Effect::select_cards(
+        ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(3))),
+        CardPredicate::default(),
+        0,
+        1.into(),
+        vec![lands.clone()],
+        vec![lands],
+    )];
+    game.state[vessel].targeting = Vec::new();
+    game.push_spell_to_stack(
+        vessel,
+        PlayerId(0),
+        Vec::new(),
+        Vec::new(),
+        Default::default(),
+    );
+    game.resolve_top_of_stack();
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    assert_eq!(looked(&game), 3, "the hand pick");
+    step_matching(&mut game, |a| matches!(a, Action::Decline { .. }));
+    let stage = &game.state.suspended_decision.as_ref().unwrap().decision;
+    assert!(matches!(
+        stage,
+        crate::flow::decision::Decision::SelectCards { from: None, .. }
+    ));
+    assert_eq!(looked(&game), 3, "the land pick");
+}

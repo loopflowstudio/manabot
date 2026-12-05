@@ -1394,18 +1394,9 @@ impl Decision {
             | Self::Scry { player, looked, .. }
             | Self::ManifestDread { player, looked }
             | Self::Surveil { player, looked, .. } => Some((*player, looked)),
-            Self::SelectCards {
-                player,
-                pool,
-                from: Some(SelectionDomain::LibraryTop(_)),
-                ..
+            Self::SelectCards { player, pool, .. } if self.library_look().is_some() => {
+                Some((*player, pool))
             }
-            | Self::SelectCards {
-                player,
-                pool,
-                look: Some(_),
-                ..
-            } => Some((*player, pool)),
             Self::OrderLibrary {
                 player, object_ids, ..
             } => Some((*player, object_ids)),
@@ -1470,12 +1461,28 @@ impl Decision {
             } => looked,
             Self::ChoosePile { face_up, .. } => face_up,
             Self::OpponentSplitsRevealed { revealed, .. } => revealed,
-            Self::SelectCards {
-                pool,
-                look: Some(LibraryLook::Revealed),
-                ..
-            } => pool,
+            Self::SelectCards { pool, .. }
+                if self.library_look() == Some(LibraryLook::Revealed) =>
+            {
+                pool
+            }
             _ => &[],
+        }
+    }
+
+    /// Who sees a card selection's pool of cards in its chooser's library:
+    /// a `LibraryTop` domain is a private look, and a nested selection from
+    /// cards looked at or revealed earlier carries its own `look`.
+    pub fn library_look(&self) -> Option<LibraryLook> {
+        match self {
+            Self::SelectCards {
+                look: Some(look), ..
+            } => Some(*look),
+            Self::SelectCards {
+                from: Some(SelectionDomain::LibraryTop(_)),
+                ..
+            } => Some(LibraryLook::Private),
+            _ => None,
         }
     }
 

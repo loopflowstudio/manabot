@@ -2593,6 +2593,19 @@ fn revealed_events(s: &Scenario) -> usize {
         .count()
 }
 
+/// The chooser's look at a library pool, as policy input and Academy show it.
+fn assert_library_look(s: &Scenario, chooser: usize, stage: &str, instruction: &str) {
+    use managym::cards::tokens::TokenKind::Text;
+    crate::support::inspect::assert_execution_tokens(s, &[(Text, "inspected")]);
+    let context = s.game().decision_context(PlayerId(chooser)).unwrap();
+    assert_eq!(context.stage, stage);
+    assert!(
+        context.instruction.contains(instruction),
+        "{}",
+        context.instruction
+    );
+}
+
 #[test]
 fn memories_returning_alternates_revealed_picks_handles_short_libraries_and_forks_cleanly() {
     let mut s = five_color_setup(&["Memories Returning", "Gray Ogre"]);
@@ -2616,12 +2629,14 @@ fn memories_returning_alternates_revealed_picks_handles_short_libraries_and_fork
             "viewer {viewer}"
         );
     }
+    assert_library_look(&s, 0, "select_cards", "revealed to every player");
     pick(&mut s, top[0]);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     assert_eq!(offered_cards(&s).len(), 4);
     pick(&mut s, top[1]);
     // Back to the caster: three remain, still revealed to both seats.
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_library_look(&s, 0, "select_cards", "revealed to every player");
     for viewer in [0, 1] {
         assert_eq!(
             library_rows(&s, viewer),
@@ -2717,6 +2732,7 @@ fn choco_counts_attacking_birds_separates_hand_and_lands_and_preserves_privacy()
     assert_eq!(lands, expected);
     assert_eq!(library_rows(&s, 0), card_rows(&s, &[top[0], top[2]]));
     assert!(library_rows(&s, 1).is_empty());
+    assert_library_look(&s, 0, "private_inspection", "Only you have seen them");
     pick(&mut s, top[0]);
     command(&mut s, |a| matches!(a, Action::Decline { .. }));
     settle(&mut s);
@@ -2759,31 +2775,39 @@ fn choco_private_look_survives_only_the_choosers_sampled_worlds() {
     while offered_cards(&s).is_empty() {
         s.pass_priority();
     }
-    let names = |game: &managym::flow::game::Game| -> Vec<String> {
-        let library = game
-            .state
-            .zones
-            .zone_objects(ZoneType::Library, PlayerId(0))
-            .to_vec();
-        library[library.len() - 3..]
-            .iter()
-            .map(|object| game.state[*object].name.clone())
-            .collect()
-    };
-    let looked = names(s.game());
-    let mut resampled = false;
-    for seed in 0..16 {
-        // The chooser keeps the three cards it is looking at.
-        let mut mine = s.game().clone();
-        mine.determinize(PlayerId(0), seed).unwrap();
-        assert_eq!(names(&mine), looked);
-        // The opponent never saw them, so its worlds redeal that library.
-        let mut theirs = s.game().clone();
-        if theirs.determinize(PlayerId(1), seed).is_ok() {
-            resampled |= names(&theirs) != looked;
+    let check = |s: &Scenario, count: usize| {
+        let library = |game: &managym::flow::game::Game| -> Vec<String> {
+            let library = game
+                .state
+                .zones
+                .zone_objects(ZoneType::Library, PlayerId(0))
+                .to_vec();
+            library[library.len() - count..]
+                .iter()
+                .map(|object| game.state[*object].name.clone())
+                .collect()
+        };
+        let looked = library(s.game());
+        let mut resampled = false;
+        for seed in 0..16 {
+            // The chooser keeps the cards it is looking at.
+            let mut mine = s.game().clone();
+            mine.determinize(PlayerId(0), seed).unwrap();
+            assert_eq!(library(&mine), looked);
+            // The opponent never saw them, so its worlds redeal that library.
+            let mut theirs = s.game().clone();
+            if theirs.determinize(PlayerId(1), seed).is_ok() {
+                resampled |= library(&theirs) != looked;
+            }
         }
-    }
-    assert!(resampled, "the opponent's worlds pinned a private look");
+        assert!(resampled, "the opponent's worlds pinned a private look");
+    };
+    check(&s, 3);
+    // Declining the hand card leaves the land choice over the same three
+    // looked-at cards, still private to the chooser.
+    command(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(offered_cards(&s).len(), 2);
+    check(&s, 3);
 }
 
 #[test]
