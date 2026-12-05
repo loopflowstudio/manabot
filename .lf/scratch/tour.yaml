@@ -1,55 +1,51 @@
-at: 045cffd6112cccf75702a0ae5e6cc896750eccae
+at: 25435434e2671c9791f845679b65655f463611e3
 first:
   - path: docs/training-loop.md
-    why: The two Torch update entry points
+    why: Torch training entry points and update contracts
   - path: manabot/backends/mlx.md
-    why: Metal quickstart, checkpoint fallback, and supported forwards
-  - path: manabot/backends/README.md
-    why: Backend roles and direct Torch imports for belief models
-  - path: manabot/policy/README.md
-    why: Prepared arrays and the layouts each device uses
+    why: Metal quickstart, fallback, and supported checkpoints
   - path: manabot/policy/protocol.py
-    why: One framework-free contract for fresh policies and checkpoint loading
-  - path: manabot/backends/torch/checkpoint.py
-    why: Portable policy admission and the narrowed Torch resolver interface
-  - path: manabot/training/loops/self_play.py
-    why: Learner construction, collection, and milestone publication
-  - path: manabot/training/state/continuation.py
-    why: Sampling-domain admission and portable Torch recovery
-  - path: manabot/training/state/learner_checkpoint.py
-    why: Shared tensor format for resumes and warm forks
-  - path: manabot/training/updates/damped_policy.py
-    why: Forward, loss, readback, and Adam on Torch tensors
-  - path: manabot/training/updates/ppo.py
-    why: PPO on the same Torch primitives
-  - path: experiments/tla_aligned_bf16.py
-    why: Per-arm learner settings and the SDPA receipt
-  - path: manabot/backends/torch/capture.py
-    why: Minibatch capture for replaying a compiled CUDA update
+    why: Framework-free contracts for loading and seeding policies
   - path: manabot/backends/inference.py
-    why: Evaluation device selection from checkpoint headers
+    why: Device selection from checkpoint headers and evaluator construction
+  - path: manabot/backends/mlx/checkpoint.py
+    why: Bind portable weights and prepare them on Metal
   - path: manabot/backends/mlx/policy.py
-    why: Cached catalog encoding and fixed-weight Metal scoring
+    why: Cached catalog, action scoring, and critic values
+  - path: manabot/backends/torch/checkpoint.py
+    why: Torch checkpoint admission and resolver interface
+  - path: manabot/training/loops/self_play.py
+    why: Learner construction, collection, updates, and policy publication
+  - path: manabot/training/updates/targets.py
+    why: Frozen targets and ranked actor rows
+  - path: manabot/training/updates/bootstrap.py
+    why: Chunked critic predictions on the learner device
+  - path: manabot/training/updates/damped_policy.py
+    why: Teacher targets, forward, loss, and logical optimizer step
+  - path: manabot/training/updates/ppo.py
+    why: PPO control using the same selection and readback
+  - path: manabot/training/state/continuation.py
+    why: Sampling domains and cross-device recovery
+  - path: manabot/training/state/learner_checkpoint.py
+    why: Portable state for resumes and warm forks
+  - path: manabot/backends/torch/capture.py
+    why: Record and replay inputs for compiled CUDA checks
+  - path: experiments/tla_aligned_bf16.py
+    why: Per-arm learner settings and SDPA receipts
   - path: manabot/policy/prepare.py
-    why: Host layouts and the native buffer contract
-  - path: managym/src/python/policy_input_bindings.rs
-    why: Rust allocation ownership across the Python buffer protocol
+    why: Host layouts and native buffer contract
   - path: managym/src/policy_input/projection/attention.rs
-    why: Column selection and the CUDA live-token coordinates
-  - path: managym/src/policy_input/projection/records.rs
-    why: Fact rows and their object joins
-  - path: tests/training/test_tla_trophy_recipe.py
-    why: Bench options reach the learner during a CPU update
-  - path: tests/training/test_torch_continuation.py
-    why: MLX save refusal and Torch recovery
-  - path: tests/model/test_prepare_rows.py
-    why: Live-token coordinates and rejection of retired layouts
+    why: Column selection and CUDA live-token coordinates
+  - path: managym/src/python/policy_input_bindings.rs
+    why: Ownership of native buffers exposed to Python
   - path: tests/model/test_mlx_backend.py
-    why: Metal logits and values with live history and beliefs
+    why: Metal logits and values agree with Torch
+  - path: tests/training/test_learner_readback.py
+    why: Chunked updates, teacher selection, and failure evidence
+  - path: tests/training/test_torch_continuation.py
+    why: Cross-device recovery and refusal of retired saves
   - path: tests/test_package_boundaries.py
-    why: Torch-free imports for belief and verification entry points
-  - path: manabot/sim/search/local_update.py
-    why: Search admission fingerprints the surviving implementation owners
+    why: Framework import boundaries for training and evaluation
   - path: .lf/scratch/plan.md
-    why: Verification results and the acceptance checks
+    why: Acceptance results and open review decisions
 hide: []

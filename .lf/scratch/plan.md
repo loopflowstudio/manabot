@@ -250,3 +250,12 @@ All met (review 5, `.lf/scratch/concept-review.page.html`, at `b289129706`): `To
   36 tests in 103.58 s. Public API and changed-file Ruff checks passed in
   2.40 s and 0.11 s. The decision-profile, record-coverage and belief-demo
   CLI smoke passed in 9.47 s.
+
+- Compression at `25435434e2` removes another 123 net lines outside scratch,
+  bringing the branch reduction to 12,421. Metal float32 and bf16 logits and
+  values passed parity on all four model fixtures. Focused CPU and MPS tests
+  covered bootstrapping, actor selection, gradients, update capture, teacher
+  reuse and portable Adam. The first run had two stale fixture constructions
+  after the mask became a derived property. Both corrected cases and the
+  multi-epoch controls passed. Device selection, context docs, the public API
+  snapshot, changed-file Ruff and formatting checks passed.
