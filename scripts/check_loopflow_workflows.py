@@ -119,20 +119,38 @@ def _phase(steps: list[Step], plan: str, worker: str, review: str) -> list[Step]
     return steps[len(phase) :]
 
 
+def _optimization(steps: list[Step], measure: str, worker: str, review: str) -> list[Step]:
+    """Check one optimization phase and return the remaining steps.
+
+    Sync runs once before measuring so every pass compares against the same
+    base, and the review decides whether to return to the worker.
+    """
+    expected = ["sync", measure, worker, review]
+    phase = steps[: len(expected)]
+    assert [step.label for step in phase] == expected, phase
+    *_, build, gate = phase
+    assert gate.returns_to == build.key, f"{review} decides the optimization loop"
+    assert not any(step.interactive for step in phase), f"{measure} phase is headless"
+    return steps[len(phase) :]
+
+
 def _coverage(coverage: list[Step]) -> None:
-    """Check the two-pass coverage graph: sliced build/review, then card-perf xor."""
-    perf, *delivery = _phase(coverage, "card-batch", "card-implement", "card-review")
+    """Check the coverage graph: sliced build/review, compress, card-perf xor, qa."""
+    compress, perf, *delivery = _phase(
+        coverage, "card-batch", "card-implement", "card-review"
+    )
+    assert compress.label == "compress", "compress before measuring"
     assert perf.label == "card-perf" and perf.kind == "xor", perf
     routes = {path.name: path.steps for path in perf.paths}
     assert set(routes) == {"clean", "optimize"}, routes.keys()
-    assert routes["clean"] == [], "clean path exits directly to compress"
-    assert not _phase(
+    assert routes["clean"] == [], "clean path exits directly to qa"
+    assert not _optimization(
         routes["optimize"],
         "engine-measure",
         "engine-implement",
         "engine-performance-review",
     )
-    assert [step.label for step in delivery[:3]] == BUILD_DELIVERY
+    assert [step.label for step in delivery[:3]] == ["qa", *BUILD_DELIVERY[1:]]
     _delivery(coverage, coverage[0].key)
 
 
@@ -152,9 +170,9 @@ def _experiment(experiment: list[Step]) -> None:
 
 def _performance(steps: list[Step], measure: str, worker: str, review: str) -> None:
     """Check the optimization loop, final compress, and ship-review delivery."""
-    delivery = _phase(steps, measure, worker, review)
+    delivery = _optimization(steps, measure, worker, review)
     assert [step.label for step in delivery[:3]] == BUILD_DELIVERY
-    _delivery(steps, _one(steps, measure).key)
+    _delivery(steps, steps[0].key)
 
 
 def _academy(academy: list[Step]) -> None:

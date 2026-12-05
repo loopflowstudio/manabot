@@ -1,6 +1,7 @@
+# Sync once, then measure and improve against that fixed base: syncing between
+# passes would move the baseline and mix main's changes into each measurement.
+- cmd: sync
 - engine-measure
 - loop:
-    - loop:
-        - cmd: sync
-        - engine-implement             # one measured improvement; updates scratch/plan.md and decides: next slice or review
-    - engine-performance-review        # decides: another bottleneck, or done
+    - engine-implement                 # one measured improvement; updates scratch/plan.md
+    - engine-performance-review        # decides: another bottleneck (iterate), or done
