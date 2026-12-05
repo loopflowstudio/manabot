@@ -1669,3 +1669,9 @@ left running.
 The task-local plan, decisions, concept-review pair, and tour stay with MTG-737.
 The incoming MTG-227 scratch versions remain in `main` history. The ledger keeps
 both the incoming FRA/VOW curriculum row and the Scene encoder verdicts.
+
+## MTG-737 sync onto 3e8d6020e2
+
+Keep the Scene questions and tour at their Task paths. MTG-740's questions
+and tour remain in its main commit. Retain all three mirror-study ledger
+rows and both Scene verdicts. The writer archive stays pinned.
