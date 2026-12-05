@@ -4870,3 +4870,320 @@ fn thranduils_decree_exiles_permanent_spell_and_rejects_instant_under_rest_in_pe
         assert_eq!(s.life(1), 20);
     }
 }
+
+#[test]
+fn burglars_plot_exchange_shared_type_departure_and_same_controller() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::{now, permanent, zone_of},
+        play::{cast, cast_profile, resolve_top, spend_colorless},
+    };
+    use managym::state::{game_object::PermanentId, zone::ZoneType};
+    let names = [
+        "Bilbo, Luckwearer",
+        "Gray Ogre",
+        "Virulent Silencer",
+        "Dwarven Shortsword",
+        "Eaten by Piranhas",
+        "Lightning Bolt",
+        "Midnight Snack",
+    ];
+    let controller =
+        |s: &crate::support::game::Scenario, id: PermanentId| permanent(s, id).controller;
+    let plot = |s: &mut crate::support::game::Scenario, targets: [PermanentId; 2]| {
+        let card = move_from_library(s, 0, "Bilbo, Luckwearer", ZoneType::Hand);
+        cast_profile(s, card, SpellProfile::Adventure);
+        for target in targets {
+            assert!(s.choose_target(Target::Permanent(target)));
+        }
+        spend_colorless(s);
+        card
+    };
+
+    // Two creatures under different controllers trade; Bilbo goes on an
+    // Adventure. A lone enchantment has no partner, and a land is not offered.
+    let mut s = five_color_setup(&names);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let silencer = s.force_permanent_on_battlefield(1, "Virulent Silencer");
+    let sword = s.force_permanent_on_battlefield(0, "Dwarven Shortsword");
+    let rest = s.force_permanent_on_battlefield(1, "Midnight Snack");
+    let mut offered = s.clone();
+    let card = move_from_library(&mut offered, 0, "Bilbo, Luckwearer", ZoneType::Hand);
+    cast_profile(&mut offered, card, SpellProfile::Adventure);
+    let first = offered_targets(&offered);
+    assert!(first.contains(&Target::Permanent(sword)));
+    assert!(
+        !first.contains(&Target::Permanent(rest)),
+        "no enchantment partner"
+    );
+    assert!(offered.choose_target(Target::Permanent(sword)));
+    assert_eq!(offered_targets(&offered), vec![Target::Permanent(silencer)]);
+    let rest = s.game().permanent_object(rest).unwrap();
+    s.game_mut().move_object(rest, ZoneType::Exile);
+
+    let mut exchange = s.clone();
+    let card = plot(&mut exchange, [ogre, silencer]);
+    settle(&mut exchange);
+    assert_eq!(controller(&exchange, ogre), PlayerId(1));
+    assert_eq!(controller(&exchange, silencer), PlayerId(0));
+    assert_eq!(
+        zone_of(&exchange, now(&exchange, card)),
+        Some(ZoneType::Exile)
+    );
+
+    // Two of your own creatures: legal, but nothing changes hands.
+    let mut same = s.clone();
+    let mine = same.force_permanent_on_battlefield(0, "Virulent Silencer");
+    let card = plot(&mut same, [ogre, mine]);
+    settle(&mut same);
+    assert_eq!(controller(&same, ogre), PlayerId(0));
+    assert_eq!(controller(&same, mine), PlayerId(0));
+    assert_eq!(zone_of(&same, now(&same, card)), Some(ZoneType::Exile));
+
+    // One target leaves: the other still shares a type with its last known
+    // information, so the spell resolves, exchanges nothing and still exiles.
+    let mut departed = s.clone();
+    let card = plot(&mut departed, [ogre, silencer]);
+    cast(&mut departed, "Lightning Bolt");
+    assert!(departed.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut departed);
+    resolve_top(&mut departed);
+    assert!(departed.game().state.permanents[ogre].is_none());
+    settle(&mut departed);
+    assert_eq!(controller(&departed, silencer), PlayerId(1));
+    assert_eq!(
+        zone_of(&departed, now(&departed, card)),
+        Some(ZoneType::Exile)
+    );
+
+    // The artifact creature stops being an artifact: neither target shares a
+    // type with the other, so the Adventure fizzles to the graveyard.
+    let mut changed = s.clone();
+    let card = plot(&mut changed, [sword, silencer]);
+    cast(&mut changed, "Eaten by Piranhas");
+    assert!(changed.choose_target(Target::Permanent(silencer)));
+    spend_colorless(&mut changed);
+    resolve_top(&mut changed);
+    settle(&mut changed);
+    assert_eq!(controller(&changed, sword), PlayerId(0));
+    assert_eq!(controller(&changed, silencer), PlayerId(1));
+    assert_eq!(
+        zone_of(&changed, now(&changed, card)),
+        Some(ZoneType::Graveyard)
+    );
+}
+
+#[test]
+fn thranduils_decree_treats_an_adventure_on_the_stack_as_a_sorcery() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_from_library},
+        inspect::{can_cast, now, permanent, top_spell, zone_of},
+        play::{cast_card, cast_profile, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Bilbo, Luckwearer", "Thranduil's Decree", "Gray Ogre"]);
+    let ogres = [0, 1].map(|seat| s.force_permanent_on_battlefield(seat, "Gray Ogre"));
+    let card = move_from_library(&mut s, 0, "Bilbo, Luckwearer", ZoneType::Hand);
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    for ogre in ogres {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    spend_colorless(&mut s);
+    let plot = top_spell(&s).object;
+    let decree = force_new_card_in_hand(&mut s, 0, "Thranduil's Decree");
+    cast_card(&mut s, decree);
+    assert!(s.choose_target(Target::StackSpell(plot)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    // Burglar's Plot is a sorcery spell, though Bilbo is a creature card:
+    // countered, it goes to the graveyard without a cast permission.
+    let card = now(&s, card);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, card));
+    assert_eq!(permanent(&s, ogres[0]).controller, PlayerId(0));
+}
+
+#[test]
+fn eagles_rescue_returns_attached_from_the_graveyard_until_power_exceeds_one() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::{keywords, now, permanent, permanent_of, zone_of},
+        play::{activate_card, cast, resolve_top, spend_colorless, spend_named},
+    };
+    // Generic from colorless, hybrid from white.
+    let pay = |s: &mut crate::support::game::Scenario| {
+        while s.game().state.suspended_decision.is_some() {
+            spend_named(s, |label| {
+                label.starts_with("Spend {C}")
+                    || label.starts_with("Spend {W}") && !label.contains("{C}")
+            });
+        }
+    };
+    use managym::state::{game_object::AttachmentTarget, zone::ZoneType};
+    let mut s = five_color_setup(&[
+        "Eagle's Rescue",
+        "Llanowar Elves",
+        "Gray Ogre",
+        "Giant Growth",
+    ]);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let foe = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let rescue = move_from_library(&mut s, 0, "Eagle's Rescue", ZoneType::Graveyard);
+    let mut offered = s.clone();
+    activate_card(&mut offered, rescue, 0);
+    let targets = offered_targets(&offered);
+    assert!(!targets.contains(&Target::Permanent(ogre)), "power 2");
+    assert!(!targets.contains(&Target::Permanent(foe)), "not yours");
+
+    // Returned attached to a creature with power 1 or less: +2/+2 and flying.
+    let mut returned = s.clone();
+    activate_card(&mut returned, rescue, 0);
+    assert!(returned.choose_target(Target::Permanent(elves)));
+    pay(&mut returned);
+    settle(&mut returned);
+    let aura = permanent_of(&returned, now(&returned, rescue)).expect("on the battlefield");
+    let host = returned.game().permanent_object(elves).unwrap();
+    assert_eq!(
+        permanent(&returned, aura).attached_to,
+        Some(AttachmentTarget::Permanent(host)),
+        "enters attached (CR 303.4f)"
+    );
+    assert_eq!(returned.game().characteristics(elves).pt(), (3, 3));
+    assert!(keywords(&returned, elves).has(Keyword::Flying));
+
+    // Pumped above power 1 in response: the target is illegal and the card
+    // stays in the graveyard.
+    let mut pumped = s.clone();
+    activate_card(&mut pumped, rescue, 0);
+    assert!(pumped.choose_target(Target::Permanent(elves)));
+    pay(&mut pumped);
+    cast(&mut pumped, "Giant Growth");
+    assert!(pumped.choose_target(Target::Permanent(elves)));
+    spend_colorless(&mut pumped);
+    resolve_top(&mut pumped);
+    settle(&mut pumped);
+    assert_eq!(
+        zone_of(&pumped, now(&pumped, rescue)),
+        Some(ZoneType::Graveyard)
+    );
+    assert_eq!(pumped.game().characteristics(elves).pt(), (4, 4));
+}
+
+#[test]
+fn thorin_actual_attachment_reflexive_trigger_and_vow_to_erebor_optional_attach() {
+    use crate::support::{
+        inspect::{permanent, tapped},
+        play::{activate, cast, choose, enter_until_target, resolve_top, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::PermanentId, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&[
+        "Thorin, Mountain-king",
+        "Vow to Erebor",
+        "Gray Ogre",
+        "Well-Worn Spatula",
+        "Wall of Stone",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let worn = s.force_permanent_on_battlefield(0, "Well-Worn Spatula");
+    let fresh = s.force_permanent_on_battlefield(0, "Well-Worn Spatula");
+    let wall = s.force_permanent_on_battlefield(1, "Wall of Stone");
+    activate(&mut s, worn, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+    let host = |s: &crate::support::game::Scenario, equipment: PermanentId| {
+        permanent(s, equipment).attached_to
+    };
+    let worn_on = host(&s, worn);
+
+    // Announce the chosen Equipment, then the creature, and resolve the
+    // entry trigger. Whether a reflexive trigger asks for a target follows.
+    let thorin = |s: &mut crate::support::game::Scenario, equipment: &[PermanentId]| {
+        enter_until_target(s, "Thorin, Mountain-king");
+        for &id in equipment {
+            assert!(s.choose_target(Target::Permanent(id)));
+        }
+        // Stop adding Equipment while the clause still offers more.
+        if !offered_targets(s).contains(&Target::Permanent(ogre)) {
+            choose(s, |a| matches!(a, Action::Decline { .. }));
+        }
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(s);
+        s.action_space().kind == ActionSpaceKind::ChooseTarget
+    };
+
+    // A newly attached Equipment fires the reflexive trigger with the
+    // creature's power after equipping.
+    let mut attached = s.clone();
+    assert!(thorin(&mut attached, &[fresh]));
+    assert_eq!(host(&attached, fresh), worn_on);
+    assert!(attached.choose_target(Target::Permanent(wall)));
+    settle(&mut attached);
+    assert_eq!(permanent(&attached, wall).damage, 4);
+
+    // Re-attaching only the Equipment already on that creature, or none,
+    // attaches nothing and triggers nothing (CR 701.3b).
+    for equipment in [&[worn][..], &[]] {
+        let mut idle = s.clone();
+        assert!(!thorin(&mut idle, equipment));
+        settle(&mut idle);
+        assert_eq!(host(&idle, worn), worn_on);
+        assert_eq!(permanent(&idle, wall).damage, 0);
+        assert!(idle.game().state.stack_objects.is_empty());
+    }
+
+    // The creature leaves before the reflexive trigger resolves: its last
+    // known power (with both Equipment) is the damage.
+    let mut departed = s.clone();
+    assert!(thorin(&mut departed, &[fresh, worn]));
+    assert!(departed.choose_target(Target::Permanent(wall)));
+    let ogre_object = departed.game().permanent_object(ogre).unwrap();
+    departed
+        .game_mut()
+        .move_object(ogre_object, ZoneType::Graveyard);
+    settle(&mut departed);
+    assert_eq!(permanent(&departed, wall).damage, 4);
+
+    // Vow to Erebor: a non-Dwarf only untaps and grows; a Dwarf may take a
+    // chosen Equipment without targeting it, or decline.
+    let mut vow = s.clone();
+    let dwarf = vow.force_permanent_on_battlefield(0, "Thorin, Mountain-king");
+    vow.game_mut().scenario_refresh_priority().unwrap();
+    for (creature, attaches) in [(ogre, None), (dwarf, Some(false)), (dwarf, Some(true))] {
+        let mut branch = vow.clone();
+        cast(&mut branch, "Vow to Erebor");
+        assert!(branch.choose_target(Target::Permanent(creature)));
+        spend_colorless(&mut branch);
+        resolve_top(&mut branch);
+        let asked = branch.action_space().kind == ActionSpaceKind::LookAndSelect;
+        assert_eq!(asked, attaches.is_some());
+        match attaches {
+            Some(true) => {
+                let fresh_object = branch.game().permanent_object(fresh).unwrap();
+                choose(
+                    &mut branch,
+                    |a| matches!(a, Action::SelectCard { object, .. } if *object == fresh_object),
+                )
+            }
+            Some(false) => choose(&mut branch, |a| matches!(a, Action::Decline { .. })),
+            None => {}
+        }
+        settle(&mut branch);
+        assert!(!tapped(&branch, creature));
+        let dwarf_object = branch.game().permanent_object(dwarf).unwrap();
+        let expected = if attaches == Some(true) {
+            Some(managym::state::game_object::AttachmentTarget::Permanent(
+                dwarf_object,
+            ))
+        } else {
+            None
+        };
+        assert_eq!(host(&branch, fresh), expected);
+    }
+}

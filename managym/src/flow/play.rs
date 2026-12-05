@@ -2070,7 +2070,7 @@ impl Game {
             .zip(targeting.chosen.iter().copied());
         let candidates =
             |clause| self.legal_spell_targets(targeting.player, targeting.object, spell, clause);
-        candidates(requirement)
+        let legal = candidates(requirement)
             .filter(|target| {
                 self.can_add_clause_target(
                     requirement,
@@ -2079,7 +2079,8 @@ impl Game {
                     *target,
                 ) && self.relations_admit(requirements, clause, *target, pairs.clone(), candidates)
             })
-            .collect()
+            .collect();
+        self.with_partners(requirement, x, targeting.clause_targets(clause), legal)
     }
 
     /// Handle a ChooseTarget action for the pending cast.
@@ -2974,7 +2975,19 @@ impl Game {
                         })
             })
             .collect();
-        if !clause.shares_creature_type || chosen.clone().count() + 1 >= clause.min {
+        self.with_partners(clause, x, chosen, candidates)
+    }
+
+    /// "That share a [trait]": while the clause still needs another target,
+    /// a candidate is legal only with some partner among the candidates.
+    pub(super) fn with_partners(
+        &self,
+        clause: &TargetRequirement,
+        x: i32,
+        chosen: impl Iterator<Item = Target> + Clone,
+        candidates: Vec<Target>,
+    ) -> Vec<Target> {
+        if !clause.needs_partner() || chosen.clone().count() + 1 >= clause.min {
             return candidates;
         }
         candidates
@@ -3006,6 +3019,19 @@ impl Game {
             });
         }
         common.is_some_and(|common| !common.is_empty())
+    }
+
+    /// Whether the permanents among `targets` have a card type in common
+    /// ("that share a card type").
+    pub(super) fn targets_share_card_type(&self, targets: impl Iterator<Item = Target>) -> bool {
+        let types: Vec<_> = targets
+            .map(|target| match target {
+                Target::Permanent(id) => Some(self.characteristics(id).types.types.clone()),
+                _ => None,
+            })
+            .collect::<Option<_>>()
+            .unwrap_or_default();
+        share_a_card_type(&types)
     }
 
     /// The pending activation targeting.
@@ -3264,4 +3290,14 @@ impl Game {
         )
         .filter(move |target| *target != Target::StackSpell(object))
     }
+}
+
+/// Whether the card-type sets have one type in common ("share a card type").
+pub(super) fn share_a_card_type(types: &[std::collections::BTreeSet<CardType>]) -> bool {
+    let Some((first, rest)) = types.split_first() else {
+        return false;
+    };
+    first
+        .iter()
+        .any(|kind| rest.iter().all(|other| other.contains(kind)))
 }

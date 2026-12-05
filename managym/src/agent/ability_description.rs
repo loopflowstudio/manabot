@@ -7,8 +7,8 @@ use crate::cards::content_pack::default_content_pack;
 use crate::state::ability::Modes;
 use crate::state::{
     ability::{
-        Ability, Actor, Aggregate, ArithmeticOp, AttackSize, CastFrom, CastManaValue, CastWindow,
-        CompareOp, Condition, CopyTargets, DamageKind, DamageRecipientFilter, DayNight,
+        Ability, Actor, Aggregate, ArithmeticOp, AttachHost, AttackSize, CastFrom, CastManaValue,
+        CastWindow, CompareOp, Condition, CopyTargets, DamageKind, DamageRecipientFilter, DayNight,
         DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, EntryCounters, Except,
         HistoryTurn, KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty,
         ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
@@ -1342,6 +1342,7 @@ fn bounded_return_description(
         another,
         max_mana_value: Some(max),
         shares_creature_type: false,
+        shares_card_type: false,
         distinct_card_types: false,
         max_x: false,
         up_to_if_kicked: None,
@@ -2429,8 +2430,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             else if *unrevealed && *to == ZoneType::Hand { format!("Put {} into its owner's hand without revealing it", selector_description(triggering, what)) }
             else {
                 let mut text = move_description(triggering, what, *to, *tapped, *transformed, *attacking, under.as_ref(), with_counter.as_ref(), *linked);
-                if let Some(player) = attach_to {
-                    text.push_str(&format!(" attached to {}", player_description(player)));
+                match attach_to {
+                    Some(AttachHost::Player(player)) => text.push_str(&format!(" attached to {}", player_description(player))),
+                    Some(AttachHost::Permanent(host)) => text.push_str(&format!(" attached to {}", selector_description(triggering, host))),
+                    None => {}
                 }
                 for modification in entry_modifications {
                     text.push_str(". As it enters, ");
@@ -2637,6 +2640,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             effects_description_in(triggering, effects)
         ),
         GainControl { player, what, duration } => format!("{} gains control of {}{}", player_description(player), selector_description(triggering, what), match duration { EffectDuration::EndOfTurn => " until end of turn", _ => "" }),
+        ExchangeControl { what } => format!("Exchange control of {}", selector_description(triggering, what)),
         CopyTriggeringObject => "Copy it. You may choose new targets for the copy".into(),
         CopySpell { what, exceptions, targets } => {
             let spell = selector_description(triggering, what);
@@ -2776,7 +2780,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         AddManaPerColor { predicate } => format!("Add one mana of each color among {} you control", predicate_description(predicate, "permanents")),
         AddMana { mana, amount: EffectValue::Fixed(1), until_end_of_combat } => format!("Add {}{}",mana_description(mana),if *until_end_of_combat { ". This mana lasts until end of combat" } else { "" }),
         AddMana { mana, amount, until_end_of_combat } => format!("Add {} for each of {}{}", mana_description(mana), value_description(triggering, amount), if *until_end_of_combat { ". This mana lasts until end of combat" } else { "" }),
-        Attach { attachment, what } => format!("Attach {} to {}",if attachment.is_this() { "this".into() } else { selector_description(triggering, attachment) },selector_description(triggering, what)),
+        Attach { attachment, what, optional } => format!("{} {} to {}", if *optional { "You may attach" } else { "Attach" },if attachment.is_this() { "this".into() } else { selector_description(triggering, attachment) },selector_description(triggering, what)),
         DistributeCountersToTappedOpponentCreatures { kind, count } => format!("Distribute {count} {} counters among any number of tapped creatures your opponents control",counter_description(*kind)),
         ForEachTarget { effects } => format!("For each chosen target: {}",effects_description_in(triggering, effects)),
         Simultaneously { effects } => format!("At the same time: {}",effects_description_in(triggering, effects)),

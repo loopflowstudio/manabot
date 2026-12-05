@@ -7,12 +7,12 @@ use managym_state::permission::{
 };
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind,
-        DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-        EffectValue, Except, LibraryEnd, LinkedExile, Modes, ObjectProperty, ObjectSelector,
-        PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter, TargetRelation,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
-        Whose,
+        Ability, Actor, Aggregate, AttachHost, AttackSize, AttackedKind, CompareOp, Condition,
+        DamageKind, DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry, DelayedFrequency,
+        Effect, EffectValue, Except, LibraryEnd, LinkedExile, Modes, ObjectProperty,
+        ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
+        TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount,
+        TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -5861,7 +5861,9 @@ fn radiant_grace() -> CardDefinition {
                     with_counter: None,
                     entry_modifications: Vec::new(),
                     linked: None,
-                    attach_to: Some(PlayerSelector::Target(Box::new(TargetSpec::opponent()))),
+                    attach_to: Some(AttachHost::Player(PlayerSelector::Target(Box::new(
+                        TargetSpec::opponent(),
+                    )))),
                 }],
             }],
             ..aura("Radiant Grace", TargetSpec::creature(), text_box)

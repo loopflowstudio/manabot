@@ -27,11 +27,11 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Aggregate, CastFrom, CastManaValue, CastWindow, CompareOp,
-            Condition, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-            EffectValue, Except, LibraryEnd, LinkedChooser, LinkedExile, Modes, ObjectProperty,
-            ObjectSelector, PlayerSelector, PropertyValue, Scope, TargetRequirement, TargetSpec,
-            TriggerCondition, TriggerRule, ValueNeeds,
+            effect_target_requirements, Aggregate, AttachHost, CastFrom, CastManaValue, CastWindow,
+            CompareOp, Condition, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency,
+            Effect, EffectValue, Except, LibraryEnd, LinkedChooser, LinkedExile, Modes,
+            ObjectProperty, ObjectSelector, PlayerSelector, PropertyValue, Scope,
+            TargetRequirement, TargetSpec, TriggerCondition, TriggerRule, ValueNeeds,
         },
         binding::ZoneSelection,
         card::{
@@ -614,6 +614,13 @@ impl ValueEnv for GameValueEnv<'_> {
             ObjectSelector::Paid(how) => {
                 Some(aggregate.properties(self.frame?.spent.paid_as(*how).filter_map(live_or_lki)))
             }
+            // A remembered permanent that has left is read as it last
+            // existed (CR 608.2h): "that creature deals damage equal to its power".
+            ObjectSelector::Remembered => Some(aggregate.properties(
+                self.frame?.remembered.iter().filter_map(|binding| {
+                    live_or_lki(binding.object).or_else(|| property_of(binding.object))
+                }),
+            )),
             _ => aggregate.read(|add| {
                 self.for_each_object(of, |object, view| {
                     let value = if let Some((id, view)) = view {
@@ -1484,6 +1491,9 @@ impl Game {
             if requirement.shares_creature_type {
                 self.require_shared_creature_type(&mut slots, index);
             }
+            if requirement.shares_card_type {
+                self.require_shared_card_type(&mut slots, index);
+            }
             if requirement.distinct_card_types
                 && !self.targets_have_distinct_card_types(
                     slots
@@ -1590,6 +1600,35 @@ impl Game {
                 .iter()
                 .enumerate()
                 .all(|(other, theirs)| other == member || theirs.shares(own));
+        }
+    }
+
+    /// "That share a card type" (CR 608.2b), read like
+    /// [`Self::require_shared_creature_type`]: a departed target counts with
+    /// its card types as it last existed on the battlefield (CR 608.2h).
+    fn require_shared_card_type(&self, slots: &mut [ResolutionTarget], requirement: usize) {
+        let members: Vec<usize> = (0..slots.len())
+            .filter(|&index| slots[index].requirement == requirement)
+            .collect();
+        let types: Vec<_> = members
+            .iter()
+            .map(|&index| match slots[index].target {
+                Target::Permanent(id) => self
+                    .with_permanent_or_lki(
+                        id,
+                        |_| self.layer_view(id).types.types.clone(),
+                        |lki| lki.battlefield.types.types.clone(),
+                    )
+                    .unwrap_or_default(),
+                _ => Default::default(),
+            })
+            .collect();
+        for (member, &index) in members.iter().enumerate() {
+            let own = &types[member];
+            slots[index].legal &= types
+                .iter()
+                .enumerate()
+                .all(|(other, theirs)| other == member || !theirs.is_disjoint(own));
         }
     }
 
@@ -2150,13 +2189,17 @@ impl Game {
                     Some(PlayerSelector::Owner) => None,
                     Some(selector) => Some(self.selected_player(selector, frame)?),
                 };
-                // "Attached to target opponent": nothing to attach to once
-                // that player is no longer a legal target.
+                // "Attached to target opponent" or "to target creature":
+                // nothing to attach to once that target is no longer legal.
                 let attached_to = match attach_to {
                     None => None,
-                    Some(selector) => Some(AttachmentTarget::of_player(
+                    Some(AttachHost::Player(selector)) => Some(AttachmentTarget::of_player(
                         self.selected_player(selector, frame)?,
                     )),
+                    Some(AttachHost::Permanent(selector)) => {
+                        let host = *self.selected_permanents(selector, frame).first()?;
+                        Some(AttachmentTarget::Permanent(self.permanent_object(host)?))
+                    }
                 };
                 let mut counters = Counters::default();
                 if let Some(entry) = with_counter {
@@ -2841,6 +2884,31 @@ impl Game {
                     Modification::Control,
                     *duration,
                 );
+                None
+            }
+            Effect::ExchangeControl { what } => {
+                let pair: Vec<_> = self
+                    .selected_permanents(what, frame)
+                    .into_iter()
+                    .filter_map(|id| Some((self.state.permanents[id].as_ref()?.controller, id)))
+                    .collect();
+                let [(first_controller, first), (second_controller, second)] = pair[..] else {
+                    return None;
+                };
+                if first_controller == second_controller {
+                    return None;
+                }
+                for (player, id) in [(second_controller, first), (first_controller, second)] {
+                    let affected = self.affected_permanent(id);
+                    self.record_continuous(
+                        frame.source(),
+                        frame.source_ref(),
+                        player,
+                        affected,
+                        Modification::Control,
+                        EffectDuration::Indefinite,
+                    );
+                }
                 None
             }
             Effect::Airbend { what } => {
@@ -3535,11 +3603,20 @@ impl Game {
                 }
                 None
             }
-            Effect::Attach { attachment, what } => {
+            Effect::Attach {
+                attachment, what, ..
+            } => {
                 if !attachment.is_this() {
+                    // "Become attached ... this way" (CR 701.3b) names only
+                    // the attachments that moved, bound as `Moved`.
+                    let selected = self.selected_permanents(attachment, frame);
+                    frame.moved.clear();
+                    frame.moved_from = Default::default();
                     let host = *self.selected_permanents(what, frame).first()?;
-                    for attachment in self.selected_permanents(attachment, frame) {
-                        self.attach_permanent_to(attachment, host);
+                    for attachment in selected {
+                        if self.attach_permanent_to(attachment, host) {
+                            frame.moved.extend(self.permanent_object(attachment));
+                        }
                     }
                     return None;
                 }
@@ -4351,14 +4428,23 @@ impl Game {
         }
     }
 
-    /// The first object `what` names. A triggering permanent that has left
-    /// is read as it last existed (CR 608.2h), for verbs that use its
+    /// The first object `what` names. A triggering or remembered permanent
+    /// that has left is read as it last existed (CR 608.2h), for verbs that use its
     /// characteristics: a copy's values, a damage source.
     fn select_one_or_lki(&self, what: &ObjectSelector, frame: &EffectFrame) -> Option<ObjectId> {
         if let (ObjectSelector::Triggering, Some(Target::Permanent(id))) = (what, frame.context) {
             return self
                 .permanent_object(id)
                 .or_else(|| self.departed_permanent_lki(id).map(|lki| lki.object));
+        }
+        if *what == ObjectSelector::Remembered {
+            return frame
+                .remembered
+                .iter()
+                .map(|binding| binding.object)
+                .find(|&object| {
+                    self.state.live(object).is_some() || self.object_lki(object).is_some()
+                });
         }
         self.select(what, frame).into_iter().next()
     }
@@ -4737,17 +4823,28 @@ impl Game {
     /// (CR 701.3a). Nothing happens once either has left the battlefield, for
     /// an object attaching to itself, or when the host has protection from
     /// the attachment (CR 702.16c).
-    pub(crate) fn attach_permanent_to(&mut self, attachment: PermanentId, host: PermanentId) {
-        if attachment == host || self.state.permanents[attachment].is_none() {
-            return;
-        }
-        let Some(object) = self.permanent_object(host) else {
-            return;
+    /// Attach `attachment` to `host` (CR 701.3a). Whether it became
+    /// attached: an attachment already on `host`, or one that can't be
+    /// attached to it, stays where it is (CR 701.3b).
+    pub(crate) fn attach_permanent_to(
+        &mut self,
+        attachment: PermanentId,
+        host: PermanentId,
+    ) -> bool {
+        let Some(current) = self.state.permanents[attachment].as_ref() else {
+            return false;
         };
-        if self.protected_from_permanent(host, attachment) {
-            return;
+        let Some(object) = self.permanent_object(host) else {
+            return false;
+        };
+        if attachment == host
+            || current.attached_to == Some(AttachmentTarget::Permanent(object))
+            || self.protected_from_permanent(host, attachment)
+        {
+            return false;
         }
         self.attach(attachment, AttachmentTarget::Permanent(object));
+        true
     }
 
     /// Attach the resolving Aura to `player` if it can enchant them.

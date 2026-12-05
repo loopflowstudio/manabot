@@ -2048,12 +2048,23 @@ impl Game {
         }
         let player = self.entry_controller(object_id, entry);
         let enchant = face.enchant().filter(|_| !face.types.is_creature());
+        let aura = super::resolution::TargetingSource::printed(player, face);
+        let can_enchant = |id: PermanentId, spec: &crate::state::ability::TargetSpec| {
+            self.permanent_matches_spec(id, spec, player, Asker::Source(object_id))
+                && !self.protected_from(id, |quality| aura.matches(quality))
+        };
         if let Some(attachment) = entry.attached_to {
-            // CR 303.4g: an Aura that can't enchant the stated player stays put.
-            if let Some(seat) = attachment.player() {
-                if !enchant.is_some_and(|spec| self.can_enchant_player(seat, spec, player)) {
-                    pending.prevented = true;
-                }
+            // CR 303.4g: an Aura that can't enchant the stated object or
+            // player stays where it is.
+            let legal = enchant.is_some_and(|spec| match attachment.player() {
+                Some(seat) => self.can_enchant_player(seat, spec, player),
+                None => attachment
+                    .object()
+                    .and_then(|host| self.lookup_current_permanent(host).ok())
+                    .is_some_and(|id| can_enchant(id, spec)),
+            });
+            if !legal {
+                pending.prevented = true;
             }
             return None;
         }
@@ -2066,15 +2077,11 @@ impl Game {
                     .filter(|&seat| self.can_enchant_player(seat, spec, player))
                     .map(Target::Player),
             );
-            let aura = super::resolution::TargetingSource::printed(player, face);
             candidates.extend(
                 seats
                     .into_iter()
                     .flat_map(|seat| self.iter_battlefield_permanents(seat))
-                    .filter(|&id| {
-                        self.permanent_matches_spec(id, spec, player, Asker::Source(object_id))
-                            && !self.protected_from(id, |quality| aura.matches(quality))
-                    })
+                    .filter(|&id| can_enchant(id, spec))
                     .map(Target::Permanent),
             );
         }

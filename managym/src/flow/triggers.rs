@@ -613,7 +613,9 @@ impl Game {
             && (!requirement.distinct_card_types
                 || self.targets_have_distinct_card_types(chosen.clone().chain([target])))
             && (!requirement.shares_creature_type
-                || self.targets_share_creature_type(chosen.chain([target])))
+                || self.targets_share_creature_type(chosen.clone().chain([target])))
+            && (!requirement.shares_card_type
+                || self.targets_share_card_type(chosen.chain([target])))
     }
 
     /// Whether `target`, in clause `clause`, keeps the clause's relation to

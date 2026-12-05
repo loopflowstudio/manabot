@@ -1041,6 +1041,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::ForPlayer { .. } => "Effect::ForPlayer",
         Effect::RestoreController(_) => "Effect::RestoreController",
         Effect::GainControl { .. } => "Effect::GainControl",
+        Effect::ExchangeControl { .. } => "Effect::ExchangeControl",
         Effect::CopyTriggeringObject => "Effect::CopyTriggeringObject",
         Effect::CopySpell { .. } => "Effect::CopySpell",
         Effect::BecomeCopy { .. } => "Effect::BecomeCopy",
@@ -1055,7 +1056,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 104;
+const EFFECT_VARIANTS: usize = 105;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1378,6 +1379,10 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Attach {
             attachment: ObjectSelector::Remembered,
             what: ObjectSelector::Target(TargetSpec::creature_you_control()),
+            optional: false,
+        },
+        Effect::ExchangeControl {
+            what: ObjectSelector::Targets(target()),
         },
         Effect::DistributeCountersToTappedOpponentCreatures {
             kind: CounterKind::Stun,

@@ -3,16 +3,17 @@ use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, CompareOp, Condition, DelayedEvent, DelayedExpiry,
+        Ability, Actor, Aggregate, AttachHost, CompareOp, Condition, DelayedEvent, DelayedExpiry,
         DelayedFrequency, Effect, EffectValue, LibraryEnd, LinkedExile, Modes, ObjectProperty,
         ObjectSelector, PaymentCost, Per, PlayerSelector, Scope, TargetRequirement, TargetSpec,
         TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, AdditionalCost, BlockRestriction, CardDefinition, CardType,
-        CardTypes, EntryChoiceKind, GiftKind, InheritedAbilitySource, InsetSpell, Keyword,
-        Keywords, PrintedCharacteristics, ReplacementEffect, SacrificeCost, StaticAbility,
-        StaticContinuous, StaticScope, TargetCostReduction,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
+        BlockRestriction, CardDefinition, CardType, CardTypes, EntryChoiceKind, GiftKind,
+        InheritedAbilitySource, InsetSpell, Keyword, Keywords, PrintedCharacteristics,
+        ReplacementEffect, SacrificeCost, StaticAbility, StaticContinuous, StaticScope,
+        TargetCostReduction,
     },
     effect::{EffectDuration, Modification},
     mana::{Mana, ManaCost},
@@ -24,6 +25,10 @@ use managym_state::{
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
+        bilbo_luckwearer(),
+        eagles_rescue(),
+        thorin_mountain_king(),
+        vow_to_erebor(),
         long_bodied_grey_dog(),
         celebrate_the_mountain_king(),
         dwarven_shortsword(),
@@ -327,6 +332,205 @@ fn velvetwing_butterflies() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             inset: Some(InsetSpell::Adventure(inset.into())),
             text_box: "Flying".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn bilbo_luckwearer() -> CardDefinition {
+    let rules_text = "Exchange control of two target nonland permanents that share a card type. (Then exile this card. You may cast the creature later from exile.)";
+    let pair = TargetSpec::permanent(CardPredicate::nonland());
+    let inset = PrintedCharacteristics {
+        name: "Burglar's Plot".into(),
+        mana_cost: Some(ManaCost::parse("{4}{U}")),
+        types: CardTypes::new([CardType::Sorcery]),
+        subtypes: vec!["Adventure".into()],
+        spell_effects: vec![Effect::TargetClause {
+            requirement: TargetRequirement {
+                shares_card_type: true,
+                min: 2,
+                max: 2,
+                ..TargetRequirement::one(pair.clone())
+            },
+            effects: vec![Effect::ExchangeControl {
+                what: ObjectSelector::Targets(pair),
+            }],
+        }],
+        text_box: rules_text.into(),
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "hob.bilbo_luckwearer",
+        scryfall_id: "8bff0aa6-16d9-4c83-b598-ef00a3b33d2c",
+        printed: PrintedCharacteristics {
+            name: "Bilbo, Luckwearer".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Halfling".into(), "Rogue".into()],
+            power: Some(1),
+            toughness: Some(1),
+            statics: vec![StaticAbility::CantBeBlockedIf(Condition::Always)],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::DealsCombatDamage {
+                    subject: TriggerSubject::This,
+                    to: Some(Actor::AnyPlayer),
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                effects: vec![Effect::draw_cards(1.into()), Effect::discard()],
+            }],
+            inset: Some(InsetSpell::Adventure(inset.into())),
+            text_box: "Bilbo can't be blocked.\nWhenever Bilbo deals combat damage to a player, draw a card, then discard a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn eagles_rescue() -> CardDefinition {
+    let text_box = "Enchant creature\nEnchanted creature gets +2/+2 and has flying.\n{2}{W/U}{W/U}: Return this card from your graveyard to the battlefield attached to target creature you control with power 1 or less. Activate only as a sorcery.";
+    let small = TargetSpec::permanent_you_control(CardPredicate {
+        max_power: Some(1),
+        ..CardPredicate::creature()
+    });
+    CardDefinition {
+        key: "hob.eagles_rescue",
+        scryfall_id: "12c8f2cc-ac9d-4cf6-9025-efe366b4e07f",
+        printed: PrintedCharacteristics {
+            name: "Eagle's Rescue".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W/U}{W/U}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Aura".into()],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(2, 2),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+                ],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                mana_cost: ManaCost::parse("{2}{W/U}{W/U}"),
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![Effect::Move {
+                    entry_modifications: Vec::new(),
+                    what: ObjectSelector::This,
+                    to: ZoneType::Battlefield,
+                    tapped: false,
+                    attacking: false,
+                    transformed: false,
+                    under: None,
+                    with_counter: None,
+                    linked: None,
+                    attach_to: Some(AttachHost::Permanent(ObjectSelector::Target(small))),
+                    library_end: None,
+                    face_down: false,
+                    unrevealed: false,
+                }],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn equipment() -> CardPredicate {
+    CardPredicate::subtype("Equipment")
+}
+
+fn thorin_mountain_king() -> CardDefinition {
+    let text_box = "Trample\nWhen Thorin enters, attach any number of target Equipment you control to target creature you control. When one or more Equipment become attached to that creature this way, that creature deals damage equal to its power to up to one target creature.";
+    let victim = TargetSpec::creature();
+    CardDefinition {
+        key: "hob.thorin_mountain_king",
+        scryfall_id: "117347af-0dd7-4350-901d-8c8a81387e22",
+        printed: PrintedCharacteristics {
+            name: "Thorin, Mountain-king".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Dwarf".into(), "Noble".into()],
+            power: Some(3),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![Ability::enters(vec![
+                Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(
+                        TargetRequirement::ANY_NUMBER,
+                        TargetSpec::permanent_you_control(equipment()),
+                    ),
+                    effects: Vec::new(),
+                },
+                Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::creature_you_control()),
+                    effects: vec![
+                        Effect::Attach {
+                            attachment: ObjectSelector::ClauseTarget(0),
+                            what: ObjectSelector::ClauseTarget(1),
+                            optional: false,
+                        },
+                        // CR 603.12: one reflexive trigger, only when an
+                        // Equipment actually became attached (CR 701.3b).
+                        Effect::if_you_do(vec![
+                            Effect::Remember {
+                                what: ObjectSelector::ClauseTarget(1),
+                            },
+                            Effect::WhenYouDo {
+                                x: None,
+                                effects: vec![Effect::TargetClause {
+                                    requirement: TargetRequirement::up_to(1, victim.clone()),
+                                    effects: vec![Effect::DealDamage {
+                                        amount: ObjectSelector::Remembered
+                                            .property(ObjectProperty::Power, Aggregate::Sum),
+                                        what: ObjectSelector::Target(victim),
+                                        by: Some(ObjectSelector::Remembered),
+                                    }],
+                                }],
+                            },
+                        ]),
+                    ],
+                },
+            ])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn vow_to_erebor() -> CardDefinition {
+    let text_box = "Untap target creature you control. It gets +2/+2 until end of turn. If it's a Dwarf, you may attach an Equipment you control to it.";
+    let yours = TargetSpec::creature_you_control();
+    CardDefinition {
+        key: "hob.vow_to_erebor",
+        scryfall_id: "8d4f3eb5-fedf-45d6-8bd8-aacbe0ce33b2",
+        printed: PrintedCharacteristics {
+            name: "Vow to Erebor".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![
+                Effect::untap(ObjectSelector::Target(yours.clone())),
+                Effect::until_end_of_turn(
+                    ObjectSelector::Target(yours.clone()),
+                    Modification::pump(2, 2),
+                ),
+                Effect::If {
+                    condition: Condition::TargetMatches(CardPredicate::subtype("Dwarf")),
+                    then: vec![Effect::Attach {
+                        attachment: ObjectSelector::chosen(equipment()),
+                        what: ObjectSelector::Target(yours),
+                        optional: true,
+                    }],
+                    otherwise: Vec::new(),
+                },
+            ],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -3181,6 +3385,7 @@ fn dain_ironfoot() -> CardDefinition {
                                 effects: vec![Effect::Attach {
                                     attachment: ObjectSelector::Remembered,
                                     what: ObjectSelector::Target(TargetSpec::creature_you_control()),
+                                    optional: false,
                                 }],
                             },
                         ],

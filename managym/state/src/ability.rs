@@ -2554,10 +2554,10 @@ pub enum Effect {
         #[serde(skip_serializing_if = "Option::is_none")]
         linked: Option<LinkedExile>,
         /// An Aura entering the battlefield enters attached to this player
-        /// ("attached to target opponent", CR 303.4f); when it cannot
-        /// legally enchant that player it stays where it is (CR 303.4g).
+        /// or permanent ("attached to target opponent", CR 303.4f); when it
+        /// cannot legally enchant it, it stays where it is (CR 303.4g).
         #[serde(skip_serializing_if = "Option::is_none")]
-        attach_to: Option<PlayerSelector>,
+        attach_to: Option<AttachHost>,
     },
     /// Tap each permanent `what` names.
     Tap {
@@ -2832,6 +2832,12 @@ pub enum Effect {
         what: ObjectSelector,
         duration: EffectDuration,
     },
+    /// Exchange control of the two permanents `what` names (CR 701.10b):
+    /// each comes under the other's controller indefinitely. Nothing happens
+    /// unless both remain and have different controllers (CR 701.10a).
+    ExchangeControl {
+        what: ObjectSelector,
+    },
     /// Until the controller's next turn, opponents cast spells only from
     /// their hands.
     OpponentsCastOnlyFromHand,
@@ -3042,6 +3048,9 @@ pub enum Effect {
         )]
         attachment: ObjectSelector,
         what: ObjectSelector,
+        /// "You may attach": a `Chosen` attachment may be declined.
+        #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+        optional: bool,
     },
     /// "Distribute `count` [kind] counters among any number of tapped
     /// creatures your opponents control": the controller places them one
@@ -3629,6 +3638,22 @@ impl TargetSpec {
     }
 }
 
+/// What an Aura entering the battlefield is attached to (CR 303.4f).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum AttachHost {
+    Player(PlayerSelector),
+    Permanent(ObjectSelector),
+}
+
+impl AttachHost {
+    pub fn target_spec(&self) -> Option<&TargetSpec> {
+        match self {
+            Self::Player(player) => player.target_spec(),
+            Self::Permanent(object) => object.target_spec(),
+        }
+    }
+}
+
 /// One targeting clause of a spell: "[up to] N target [spec]".
 /// `min == 0` encodes "up to"; `max` bounds how many may be chosen.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -3637,6 +3662,10 @@ pub struct TargetRequirement {
     /// every chosen target must share one creature type with the others.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub shares_creature_type: bool,
+    /// "[N] target permanents that share a card type" (CR 115.1, 608.2b):
+    /// every chosen target must share a card type with each other target.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub shares_card_type: bool,
     /// Each targeted card must be assignable to a different card type it has.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub distinct_card_types: bool,
@@ -3831,6 +3860,7 @@ impl TargetRequirement {
     pub fn one(spec: TargetSpec) -> Self {
         Self {
             shares_creature_type: false,
+            shares_card_type: false,
             distinct_card_types: false,
             spec,
             min: 1,
@@ -3853,6 +3883,12 @@ impl TargetRequirement {
             another: true,
             ..Self::one(spec)
         }
+    }
+
+    /// Whether each target must share a trait with every other one, so a
+    /// first target with no possible partner is not a legal start.
+    pub fn needs_partner(&self) -> bool {
+        self.shares_creature_type || self.shares_card_type
     }
 
     /// Whether X must equal the number of targets ("X targets").
@@ -4110,7 +4146,9 @@ impl Effect {
                 second: on,
             } => f(from).or_else(|| f(on)),
             Effect::BecomeCopy { what, of, .. } => f(what).or_else(|| f(of)),
-            Effect::Attach { attachment, what } => f(attachment).or_else(|| f(what)),
+            Effect::Attach {
+                attachment, what, ..
+            } => f(attachment).or_else(|| f(what)),
             Effect::DealDamage { what, by, .. } => f(what).or_else(|| by.as_ref().and_then(f)),
             Effect::CopySpell { what, targets, .. } => f(what).or_else(|| match targets {
                 CopyTargets::Each(selector) | CopyTargets::Set(selector) => f(selector),
@@ -4143,6 +4181,7 @@ impl Effect {
             | Effect::Destroy { what: selector }
             | Effect::Airbend { what: selector }
             | Effect::GainControl { what: selector, .. }
+            | Effect::ExchangeControl { what: selector }
             | Effect::ControlPlayer { what: selector, .. }
             | Effect::Counter { what: selector, .. }
             | Effect::Earthbend { what: selector, .. }
@@ -4157,13 +4196,16 @@ impl Effect {
     }
 
     /// The choice a `Chosen` selector asks of the resolving player, if the
-    /// verb has one; only `Sacrifice` may let them decline.
+    /// verb has one; an optional `Sacrifice` or `Attach` lets them decline.
     pub fn chosen(&self) -> Option<(&CardPredicate, Option<&Except>, bool)> {
         let (predicate, except) = self.find_selector(|selector| match selector {
             ObjectSelector::Chosen { predicate, except } => Some((predicate, except.as_ref())),
             _ => None,
         })?;
-        let optional = matches!(self, Effect::Sacrifice { optional: true, .. });
+        let optional = matches!(
+            self,
+            Effect::Sacrifice { optional: true, .. } | Effect::Attach { optional: true, .. }
+        );
         Some((predicate, except, optional))
     }
 
@@ -4310,9 +4352,9 @@ impl Effect {
                 .target_spec()
                 .or_else(|| effects.iter().find_map(Effect::target_spec)),
             Effect::Move {
-                attach_to: Some(player),
+                attach_to: Some(host),
                 ..
-            } => player.target_spec(),
+            } => host.target_spec(),
             Effect::MayOnceEachTurn { effects }
             | Effect::EachPlayerMay { effects }
             | Effect::EachPlayerChooses { effects, .. }
@@ -4336,6 +4378,7 @@ impl Effect {
             | Effect::Destroy { .. }
             | Effect::Airbend { .. }
             | Effect::GainControl { .. }
+            | Effect::ExchangeControl { .. }
             | Effect::DealDamage { .. }
             | Effect::Counter { .. }
             | Effect::Earthbend { .. }
@@ -5040,6 +5083,7 @@ impl Effect {
         Effect::Attach {
             attachment: ObjectSelector::This,
             what,
+            optional: false,
         }
     }
 
