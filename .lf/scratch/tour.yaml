@@ -1,13 +1,13 @@
-at: 3f101bcb65d9d4502f6c2a55a3b5d1624b7f75f2
+at: 1206a121530fe9e9ed15d13fceb13e95b14ddb96
 first:
   - path: .lf/scratch/plan.md
-    why: Failure, runtime reference audit and verification
+    why: Failure, runtime reference audit and checkpoint constraints
   - path: managym/src/cards/content_pack.rs
-    why: Runtime rows omit back faces covered by a copy
+    why: One face lookup supplies the copy and its row
   - path: managym/src/agent/effect_execution.rs
-    why: Catalog matching and departed copy vocabulary regressions
+    why: Pending and departed programs for fifteen double-faced copies
   - path: managym/src/scene/tests.rs
-    why: Temporary copies of tokens reach Scene
+    why: Scene admits Delver temporarily copying a Zombie
   - path: tests/model/test_copy_override_vocabulary.py
-    why: The self-exploit reaches v11 preparation at Scry 1
+    why: Mirrorhall Mimic exploits itself before v11 prepares Scry
 hide: []
