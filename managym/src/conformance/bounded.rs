@@ -25,7 +25,7 @@ use crate::{
         search::mix_seed,
         state_edit::GameStateEdit,
     },
-    state::player::PlayerConfig,
+    state::{game_object::PlayerId, permanent::CounterKind, player::PlayerConfig},
 };
 
 const FAILURE_SCHEMA_VERSION: u32 = 3;
@@ -35,6 +35,16 @@ pub const DEFAULT_CASE_TIMEOUT_MS: u64 = 30_000;
 pub struct Start {
     pub decks: Vec<PlayerConfig>,
     pub edits: Vec<GameStateEdit>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub post_counters: Vec<PermanentCounters>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PermanentCounters {
+    pub player: usize,
+    pub name: String,
+    pub counter: CounterKind,
+    pub count: i32,
 }
 
 impl Start {
@@ -42,6 +52,7 @@ impl Start {
         Ok(Self {
             decks: player_configs(orientation)?,
             edits: Vec::new(),
+            post_counters: Vec::new(),
         })
     }
 
@@ -50,7 +61,7 @@ impl Start {
             return ConformancePair::from_configs(self.decks.clone(), seed).map(Execution::Paired);
         }
         let mut game = Game::new(self.decks.clone(), seed, true);
-        if !self.edits.is_empty() {
+        if !self.edits.is_empty() || !self.post_counters.is_empty() {
             while game.state.opening().is_some() {
                 let space = game
                     .action_space()
@@ -68,6 +79,29 @@ impl Start {
                 game.step(index).map_err(|error| error.to_string())?;
             }
             game.edit_game_state(&self.edits)
+                .map_err(|error| error.to_string())?;
+        }
+        if !self.post_counters.is_empty() {
+            let mut edits = Vec::new();
+            for counters in &self.post_counters {
+                let first = edits.len();
+                edits.extend(game.state.permanents.iter().flatten().filter_map(|row| {
+                    (row.controller == PlayerId(counters.player)
+                        && game.state[row.object].name == counters.name)
+                        .then_some(GameStateEdit::SetCounters {
+                            permanent: row.id.0 as i32,
+                            counter: counters.counter,
+                            count: counters.count,
+                        })
+                }));
+                if edits.len() == first {
+                    return Err(format!(
+                        "post_counters: player {} controls no permanent named {:?}",
+                        counters.player, counters.name
+                    ));
+                }
+            }
+            game.edit_game_state(&edits)
                 .map_err(|error| error.to_string())?;
         }
         game.ability_coverage = Some(Box::default());
@@ -462,7 +496,8 @@ pub(super) fn replay_failure_with(
     if !(1..=2_000).contains(&case.max_commands)
         || case.case_timeout_ms == 0
         || receipt.action_tape.len() > case.max_commands
-        || (case.reference.is_some() && !case.start.edits.is_empty())
+        || (case.reference.is_some()
+            && (!case.start.edits.is_empty() || !case.start.post_counters.is_empty()))
     {
         return Err("invalid failure receipt bounds or start".into());
     }
@@ -519,8 +554,66 @@ mod tests {
                 .map(|name| PlayerConfig::new(name, [("Forest".into(), 24)].into()))
                 .collect(),
             edits: Vec::new(),
+            post_counters: Vec::new(),
         };
         Case::new(start, 24301, 0, 1, timeout_ms, false)
+    }
+
+    #[test]
+    fn start_counts_are_applied_to_each_matching_permanent_after_moves() {
+        let mut start = probe(DEFAULT_CASE_TIMEOUT_MS).start;
+        for player in [0, 0, 1] {
+            start.edits.push(GameStateEdit::MoveToBattlefield {
+                player,
+                name: "Forest".into(),
+                zone: None,
+                controller: None,
+                ready: true,
+                tapped: false,
+                attached_to: None,
+            });
+        }
+        let old = serde_json::to_value(&start).unwrap();
+        assert!(old.get("post_counters").is_none());
+        assert_eq!(start, serde_json::from_value(old).unwrap());
+
+        start.post_counters.push(PermanentCounters {
+            player: 0,
+            name: "Forest".into(),
+            counter: CounterKind::PlusOnePlusOne,
+            count: 3,
+        });
+        let receipt = FailureReceipt::new(Case::new(
+            start.clone(),
+            24301,
+            0,
+            1,
+            DEFAULT_CASE_TIMEOUT_MS,
+            false,
+        ));
+        let restored: FailureReceipt =
+            serde_json::from_value(serde_json::to_value(receipt).unwrap()).unwrap();
+        let execution = restored
+            .case
+            .start
+            .build(restored.case.game_seed, false)
+            .unwrap();
+        let counts = execution
+            .game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .map(|row| row.counter_count(CounterKind::PlusOnePlusOne))
+            .collect::<Vec<_>>();
+        assert_eq!(counts, [3, 3, 0]);
+
+        start.post_counters[0].name = "Island".into();
+        assert!(start
+            .build(24301, false)
+            .err()
+            .unwrap()
+            .contains("controls no permanent named"));
     }
 
     #[test]

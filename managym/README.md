@@ -747,7 +747,8 @@ is empty:
 - **Battlefield** — starts the card ready under its owner's control with setup
   derived from its wanted abilities (starting counters such as loyalty or lore,
   sacrifice and lifegain fodder, raised life total, tapped blockers for combat
-  damage, or its meld partner).
+  damage, or its meld partner). Opponent spells prefer other legal targets
+  unless a wanted trigger needs the card to be targeted, damaged or removed.
 - **Graveyard** — starts the card in its owner's graveyard for graveyard
   activations, graveyard triggers, Disturb/Flashback and graveyard-return
   abilities.
