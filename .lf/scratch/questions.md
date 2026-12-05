@@ -7,29 +7,50 @@
 - Archetype factoring first (closed-decklist predictor, offline or from RL); a
   simple fixed schedule before any automated learning-progress gating.
 
-## Assumptions taken headless at design (reversible)
+## Verified by kickoff probes (2026-12-05)
+
+- Four-set union `Limited.of_boosters(["fdn", "vow", "fra", "tla"])` builds
+  cleanly (`1,180` cards, `0` missing catalog programs); all 4 member formats
+  are strict subsets (`outside_union=0`).
+- All `41,720` train + held-out trophy decks across `FDN`, `VOW`, `FRA`, `TLA`
+  fit their respective `Limited.of_boosters([set])` with `0` off-booster cards
+  and `0` format issues.
+- `managym.card_definitions_json()` exposes `mana_cost` (`cost`, `mana_value`,
+  `hybrid`, `monocolored_hybrid`, `x`) and `types.types` directly indexed by
+  `cards.columns` (`len == 2062 == cards.width`).
+- Pooled macro variance is `0.00486` (`land` std `0.012` vs `mv_2` std `0.088`)
+  compared to `0.876 nats` color pip KL vs uniform.
+
+## Assumptions taken headless at design & kickoff (reversible)
 
 1. **Archetype code is a deterministic soft bottleneck, not a marginalized
-   latent.** Keeps the Rao-Blackwell loss and IWAE bound exact and the cost
-   flat. If labels turn out mushy (near-uniform weights on complete decks), a
-   sharper code (temperature, Gumbel) is the next lever before a true mixture.
-2. **Generalize `OpponentDeckHypothesizer` in place** with a member axis whose
-   single-format case serializes to the historical layout, instead of a second
-   model class. The parity test on a pinned `identity` is what makes this safe.
-3. **No new `docs/curriculum-and-archetypes.md`.** The model gets a section in
-   `docs/belief-and-memory.md` when it lands; the ladder lives in the plan and
-   follow-up Task briefs. The Task's "design doc" deliverable is read as this
-   plan plus that section. Say so if a standalone doc is wanted.
-4. **No acceptance threshold for B2 vs B1.** The earlier draft's "within 0.01
-   nats/draw" is dropped; the call is made from the table.
-5. **`flat` is literally today's model** on the union axis, so the first number
-   exists before any model change.
-6. **Held-out set is `TLA` first, then rotated** for `flat` and the two best
-   arms, inside the USD 3 cap.
-7. **Live multi-format co-training is Slice 6**, not this PR. Offline `E0` must
-   show a gain first.
+   latent.** Keeps Rao-Blackwell loss and IWAE bound exact and cost flat.
+2. **Generalize `OpponentDeckHypothesizer` in place** using `MemberFormat` as
+   the single constructor and metadata type (`member_format(name, fmt)` helper)
+   so `load_deck_hypothesizer(path, fmt)` restores multi-member models with zero
+   extra arguments while keeping single-format models bit-identical to `main`.
+3. **Standardized macro MSE (`MACRO_SCALES`) with `stats_weight=0.25` default.**
+   Fixed reference scales `(0.015, 0.06, 0.06, 0.075×5)` prevent `color_loss`
+   and `deck_loss` from drowning out macro-strategy supervision by 180–750× and
+   put B1 and B2 on the exact same auxiliary objective.
+4. **Direct prototype-to-summary readout (`stats_head(weights)` /
+   `macro_stats_head(m)`) + zero-init `*_to_trunk` projection.** Avoids the
+   step-0 saddle point of reading through a zero-initialized embedding while
+   preserving exact zero-init trunk perturbation and strict gradient isolation
+   in B2.
+5. **Bundled `colab-g4-s8` Etude jobs (`e0-tla` + `e0-rotate`) and balanced set
+   sampling (`balance_members=True`) in `E0`.** 1-slot tuck-in (`threads=1`,
+   `workers=1`) avoids 28× `managym` compile overhead (~7 min/VM) to fit
+   comfortably under the USD 3.00 cap, and prevents `FDN` (14,899 decks) from
+   outweighing `FRA` (5,158 decks) 3:1.
+6. **Leave `DeckBeliefTraining` untouched in this PR.** Multi-format live
+   co-training is Slice 6; offline `E0` passes `members`/`archetypes` to
+   `create_deck_hypothesis_trainer` directly.
+7. **No new `docs/curriculum-and-archetypes.md`.** Add a concise cross-set
+   section to `docs/belief-and-memory.md` after `E0` lands.
+8. **No preset acceptance threshold for B2 vs B1.** Decide from the `E0` table.
 
-## Open threads
+## Open threads (downstream of E0)
 
 1. **Seat pairing default for multi-set self-play** (`b3846c`): assumed
    matched-format (`same_group_prob = 1.0`). `uniform-4set@40902` is the
@@ -37,9 +58,13 @@
 2. **`E2` target set:** assumed `TLA`; `FDN` is the simpler alternative.
 3. **Card-role columns in `DeckStats`** (removal, tricks, card draw, ramp):
    only if B2 trails B1 and the catalog can supply them soundly.
-4. **Compute for `E1–E3`** with the H-100 scheduler
-   (`session_fbc7465573144668badf89cd5aa442f9`): unanswered. `E0` fits under
-   the small-run allowance and does not wait on it.
-5. **Unverified at design time** (first checks in Slice 1): the four-set union
-   format builds with programs for every card; `card_definitions_json()`
-   carries pips, types and mana value per definition key.
+4. **Compute for `E0–E3`** (answered by H100 scheduler
+   `session_fbc7465573144668badf89cd5aa442f9`): target `--rent colab-g4-s8`
+   (`workers=1`, `threads=1`, `max_hours <= remaining lease`; avoid
+   `colab-g4-s4` and sparse G4 rentals; score RL evals at 0 CU on
+   `--pool mini-r2`). This PR stays software-only (local CPU unit tests +
+   `--smoke` + local `etude train` smoke, no remote GPU launch); `E0` is
+   green-lit to queue directly onto `colab-g4-s8` as a 1-slot tuck-in as soon
+   as this PR merges and `mini-heart` returns online. Coordinate multi-slot
+   `E1` (`u400–u600` first screen behind `MTG-785`), `E2`, and `E3` launches
+   before queuing so G4s stay packed 8/8 within the 750 CU floor.
