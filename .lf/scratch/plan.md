@@ -129,5 +129,9 @@ Reshape the existing `conformance/bounded.rs` and `conformance/coverage.rs` path
 ### Pass 4: Full verification, docs, and final report
 - Re-run the full debug sweep (`--sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000`), PR canary, `--sets jou`, `fuzz` smoke, `semantic_conformance_tests`, and `conformance` unit tests.
 - Record exact before/after per-set coverage table, runtime/RSS, and remaining `never_reached` families with reasons in `.lf/scratch/ability-sweep-report.md`.
-- Update `managym/README.md#ability-coverage-fuzzing` to match the final runner behavior.
+- Reconcile `managym/README.md#ability-coverage-fuzzing` with any fixture or selector adjustments made during Passes 1–3.
 - Run `cargo fmt --manifest-path managym/Cargo.toml --all --check` and `git diff --check`.
+
+## Docs updated
+
+- `managym/README.md` (`### Ability coverage fuzzing`): updated first start, wanted-ability selector, follow-up starts by origin (`Battlefield`, `Graveyard`, `Hand`), `cases`/`commands` accounting, `start.post_counters` in v3 `FailureReceipt`, and tape-based `replay` for every receipt. No open design questions surfaced.
