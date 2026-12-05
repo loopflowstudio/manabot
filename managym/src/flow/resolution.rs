@@ -1,3 +1,4 @@
+use crate::state::ability::{InlineTrigger, TriggerEvent, TriggerProgram};
 use crate::state::permission::PlayDuration;
 // resolution.rs
 // Resolving stack objects. Effects execute through an EffectFrame so a
@@ -27,10 +28,10 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Aggregate, AttachHost, CastFrom, CastManaValue, CastWindow,
-            CompareOp, Condition, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency,
-            Effect, EffectValue, Except, LibraryEnd, LinkedChooser, LinkedExile, Modes,
-            ObjectProperty, ObjectSelector, PlayerSelector, PropertyValue, Scope,
+            effect_target_requirements, Ability, Aggregate, AttachHost, CastFrom, CastManaValue,
+            CastWindow, CompareOp, Condition, CopyTargets, DelayedEvent, DelayedExpiry,
+            DelayedFrequency, Effect, EffectValue, Except, LibraryEnd, LinkedChooser, LinkedExile,
+            Modes, ObjectProperty, ObjectSelector, PlayerSelector, PropertyValue, Scope,
             TargetRequirement, TargetSpec, TargetsTogether, TriggerRule, ValueNeeds,
         },
         binding::ZoneSelection,
@@ -164,64 +165,54 @@ pub(crate) fn stacked_trigger_face(trigger: &TriggeredAbilityOnStack) -> &Printe
 }
 
 pub(crate) fn stacked_trigger_rule(trigger: &TriggeredAbilityOnStack) -> TriggerRule<'_> {
-    match &trigger.inline_effects {
-        Some(effects) => TriggerRule {
-            event: super::triggers::granted_event(
-                trigger.source_lki.as_deref(),
-                trigger.acquired,
-                trigger.ability_index,
-            ),
-            effects,
-            intervening_if: trigger.intervening_if.as_deref(),
-        },
+    match &trigger.inline {
+        Some(inline) => inline.rule(),
         None => stacked_trigger_face(trigger).abilities[trigger.ability_index].trigger_rule(),
     }
 }
 
-/// The program a catalog join and the projected mode cannot recover for a
-/// viewer or a suspended frame: an unrecoverable inline program, or a printed
-/// ability `catalog_join_misses`.
+/// The program a catalog join and the projected mode cannot recover.
 pub(crate) fn stacked_trigger_program(
     trigger: &TriggeredAbilityOnStack,
-) -> Option<std::borrow::Cow<'_, [Effect]>> {
-    let chosen_modes = Some(trigger.chosen_modes.as_slice());
-    let show_program = if trigger.inline_effects.is_some() {
-        trigger.program
-    } else {
-        catalog_join_misses(
-            stacked_trigger_face(trigger),
-            trigger.source_definition_id,
-            trigger.ability_index,
-            chosen_modes,
-        )
-    };
-    show_program.then(|| stacked_trigger_rule(trigger).shown(chosen_modes))
+) -> Option<crate::state::ability::TriggerRuleBody> {
+    let rule = stacked_trigger_rule(trigger);
+    let modes = Some(trigger.chosen_modes.as_slice());
+    stacked_trigger_needs_program(trigger, rule).then(|| rule.shown(modes))
 }
 
-/// Whether a viewer joining `definition`'s catalog row at `index` (and the
-/// single projected mode) misses what `face` runs there: the face is a
-/// snapshot whose ability differs from the catalog (a copy exception's
-/// grant), or a modal rule's chosen modes are other than exactly one.
-/// `chosen_modes` is `None` while modes are unchosen, when the viewer reads
-/// the whole modal rule.
+fn stacked_trigger_needs_program(trigger: &TriggeredAbilityOnStack, rule: TriggerRule<'_>) -> bool {
+    trigger.program
+        || catalog_join_misses(
+            rule,
+            trigger.inherited_from.or_else(|| {
+                trigger
+                    .inline
+                    .is_none()
+                    .then_some(trigger.source_definition_id)
+            }),
+            trigger.ability_index,
+            Some(&trigger.chosen_modes),
+        )
+}
+
+/// An inherited trigger joins its donor's slot, while a printed trigger joins
+/// its source's slot. A catalog grant without either uses its existing grant
+/// projection. When modes are unchosen, the whole catalog rule is visible.
 pub(crate) fn catalog_join_misses(
-    face: &PrintedCharacteristics,
-    definition: CardDefId,
+    rule: TriggerRule<'_>,
+    definition: Option<CardDefId>,
     index: usize,
     chosen_modes: Option<&[usize]>,
 ) -> bool {
-    let ability = face.abilities.get(index);
-    let catalog = default_content_pack()
-        .definition(definition)
-        .and_then(|row| row.abilities.get(index));
-    let modal = ability.is_some_and(|ability| ability.trigger_rule().modes().is_some());
-    catalog != ability || (modal && chosen_modes.is_some_and(|modes| modes.len() != 1))
-}
-
-/// The single chosen mode of a modal trigger, which a viewer joins to the
-/// catalog program; `None` for any other trigger.
-pub(crate) fn stacked_trigger_mode(trigger: &TriggeredAbilityOnStack) -> Option<usize> {
-    crate::state::ability::single_mode(&trigger.chosen_modes)
+    if rule.modes().is_some() && chosen_modes.is_some_and(|modes| modes.len() != 1) {
+        return true;
+    }
+    definition.is_some_and(|definition| {
+        default_content_pack()
+            .definition(definition)
+            .and_then(|row| row.abilities.get(index))
+            .is_none_or(|ability| ability.trigger_rule() != rule)
+    })
 }
 
 /// The live board supplies static reads. Spell pricing binds the selected
@@ -1164,9 +1155,6 @@ impl Game {
         self.state
             .stack_objects_mut()
             .retain(|item| matches!(item, StackObject::Spell(_)));
-        for lki in self.state.spell_lki_mut().values_mut() {
-            lki.copiable = None;
-        }
         let moves: Vec<_> = self
             .state
             .stack_objects
@@ -1387,41 +1375,42 @@ impl Game {
         triggered: TriggeredAbilityOnStack,
         targets: Vec<ResolutionTarget>,
     ) {
-        let program = stacked_trigger_program(&triggered)
-            .map(std::borrow::Cow::into_owned)
-            .unwrap_or_default();
         let source_controller = triggered
             .source_lki
             .as_ref()
             .map(|lki| lki.controller)
             .unwrap_or(triggered.controller);
         let rule = stacked_trigger_rule(&triggered);
-        let effects = rule
-            .effects_for_modes(Some(&triggered.chosen_modes))
-            .into_owned();
+        let project_program = stacked_trigger_needs_program(&triggered, rule);
+        let effects = rule.program.selected(&triggered.chosen_modes).into_owned();
         let intervening_if = rule.intervening_if.cloned();
         let reads_resolution_count = effects.iter().any(Effect::reads_resolution_count);
-        let ability = triggered
-            .inline_effects
-            .is_none()
-            .then_some(triggered.ability_index);
-        let copiable_ability = ability
-            .filter(|_| effects.iter().any(Effect::retains_copy_ability))
-            .map(|index| {
-                Arc::new(CopyException::GrantTriggered(Box::new(
-                    stacked_trigger_face(&triggered).abilities[index].clone(),
-                )))
-            });
+        let ability_key = triggered.ability_key();
+        let copiable_ability = match rule.event {
+            TriggerEvent::Condition(condition)
+                if effects.iter().any(Effect::retains_copy_ability) =>
+            {
+                Some(Arc::new(CopyException::GrantTriggered(Box::new(
+                    Ability::Triggered {
+                        condition: condition.clone(),
+                        intervening_if: intervening_if.clone(),
+                        program: rule.program.clone(),
+                    },
+                ))))
+            }
+            _ => None,
+        };
 
         let mut frame = EffectFrame {
-            program,
+            program: if project_program {
+                effects.clone()
+            } else {
+                Vec::new()
+            },
             copiable_ability,
             remembered: triggered.remembered,
             source_identity: Some(triggered.source_identity),
-            inherited_from: triggered
-                .source_lki
-                .as_ref()
-                .and_then(|lki| lki.inherited_from),
+            inherited_from: triggered.inherited_from,
             source_transforms: triggered.source_transforms,
             kicked: triggered.kicked,
             triggering_amount: triggered.triggering_amount,
@@ -1429,8 +1418,8 @@ impl Game {
             spent: triggered.spent,
             context: triggered.context,
             triggering_player: triggered.player,
-            ability,
-            ability_face: ability.map(|_| triggered.source_definition_id),
+            ability_key,
+            ability_face: ability_key.map(|_| triggered.source_definition_id),
             acquired: triggered.acquired,
             completion: FrameCompletion::Ability(triggered.id),
             ..EffectFrame::for_stack(triggered.controller, effects, targets)
@@ -1444,12 +1433,7 @@ impl Game {
             return;
         }
 
-        frame.resolutions_this_turn = if reads_resolution_count {
-            let key = (
-                triggered.source_identity.object(),
-                triggered.source_definition_id,
-                triggered.ability_index,
-            );
+        if let Some(key) = ability_key.filter(|_| reads_resolution_count) {
             let count = self
                 .state
                 .turn
@@ -1457,10 +1441,8 @@ impl Game {
                 .entry(key)
                 .or_default();
             *count += 1;
-            *count
-        } else {
-            0
-        };
+            frame.resolutions_this_turn = *count;
+        }
 
         self.run_frame(frame);
     }
@@ -2665,7 +2647,8 @@ impl Game {
                 })
             }
             Effect::CopyTriggeringObject => {
-                self.choose_copy_targets(frame.context?, frame.controller, &[])
+                let departed = self.frame_departed_spell(frame).cloned();
+                self.choose_copy_targets(frame.context?, frame.controller, &[], departed.as_deref())
             }
             Effect::ChangeTarget { may_keep, .. } => {
                 let object = self.present_primary_target(frame)?;
@@ -2713,9 +2696,15 @@ impl Game {
                     return None;
                 }
                 let resolved = self.resolve_copy_exceptions(exceptions, frame);
+                let departed = self.frame_departed_spell(frame).cloned();
                 let selector = match targets {
                     CopyTargets::MayChooseNew => {
-                        return self.choose_copy_targets(spell, frame.controller, &resolved);
+                        return self.choose_copy_targets(
+                            spell,
+                            frame.controller,
+                            &resolved,
+                            departed.as_deref(),
+                        );
                     }
                     CopyTargets::Each(selector) | CopyTargets::Set(selector) => selector,
                 };
@@ -2723,8 +2712,13 @@ impl Game {
                     .selected_permanents(selector, frame)
                     .into_iter()
                     .map(Target::Permanent);
-                let legal =
-                    self.legal_spell_copy_targets(spell, frame.controller, &resolved, candidates);
+                let legal = self.legal_spell_copy_targets(
+                    spell,
+                    frame.controller,
+                    &resolved,
+                    candidates,
+                    departed.as_deref(),
+                );
                 if matches!(targets, CopyTargets::Set(_)) && legal.len() > 1 {
                     let objects: Vec<_> = legal
                         .iter()
@@ -2762,7 +2756,13 @@ impl Game {
                         next: 0,
                     });
                 }
-                self.publish_spell_copies(spell, frame.controller, &resolved, legal);
+                self.publish_spell_copies(
+                    spell,
+                    frame.controller,
+                    &resolved,
+                    legal,
+                    departed.as_deref(),
+                );
                 None
             }
             Effect::WinGame => {
@@ -3423,16 +3423,18 @@ impl Game {
                 )
                 .decision(),
             ),
-            Effect::WhenYouDo { x, effects } => {
+            Effect::WhenYouDo { x, program } => {
                 let x = x.as_ref().map_or(frame.x, |x| self.effect_value(x, frame));
+                let departed = self.frame_departed_spell(frame).cloned();
                 // A spell's reflexive trigger has its card as its source.
                 let trigger = self.enqueue_inline_trigger(
                     frame.source_identity?,
                     frame.controller,
-                    effects.clone(),
+                    InlineTrigger::new(TriggerEvent::Reflexive, program.clone()),
                     frame.context,
                 );
                 trigger.remembered = frame.remembered.clone();
+                trigger.departed_spell = departed;
                 trigger.kicked = frame.kicked;
                 trigger.x = x;
                 trigger.spent = frame.spent.clone();
@@ -3441,7 +3443,7 @@ impl Game {
                 None
             }
             Effect::MayOnceEachTurn { effects } => {
-                let key = (frame.source_ref()?, frame.ability_face?, frame.ability?);
+                let key = frame.ability_key?;
                 if self
                     .state
                     .turn
@@ -3876,7 +3878,7 @@ impl Game {
                 expiry,
                 remember,
                 x,
-                effects,
+                program,
             } => {
                 let x = x.as_ref().map_or(0, |x| self.effect_value(x, frame));
                 let remembered = remember
@@ -3907,13 +3909,17 @@ impl Game {
                         vec![DelayedTriggerEvent::Whenever(condition.clone())]
                     }
                 };
-                let mut effects = effects.clone();
+                let mut program = program.clone();
                 if frame
                     .source_ref()
                     .is_some_and(|source| self.object_lki(source).is_some())
                 {
                     let env = GameValueEnv::resolving(self, frame);
-                    for instruction in &mut effects {
+                    let lists = match &mut program {
+                        TriggerProgram::Effects(effects) => std::slice::from_mut(effects),
+                        TriggerProgram::Modes(modes) => modes.modes.as_mut_slice(),
+                    };
+                    for instruction in lists.iter_mut().flatten() {
                         if let Effect::Move {
                             with_counter: Some(entry),
                             ..
@@ -3923,7 +3929,7 @@ impl Game {
                         }
                     }
                 }
-                let program = DelayedEffects::new(effects);
+                let program = DelayedEffects::new(program);
                 for event in events {
                     self.add_delayed_trigger(DelayedTrigger {
                         remembered: remembered.clone(),
@@ -4096,11 +4102,6 @@ impl Game {
             Effect::Learn => Some(Decision::Learn {
                 player: frame.controller,
             }),
-            // A trigger's mode is chosen as it is put on the stack, which
-            // replaces this effect with the chosen mode's effects.
-            Effect::TriggerModes(_) => {
-                unreachable!("trigger modes are chosen at placement")
-            }
             Effect::Modal(Modes { modes, .. }) => {
                 if modes.is_empty() {
                     return None;

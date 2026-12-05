@@ -64,13 +64,14 @@ fn standstill() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::casts(Actor::AnyPlayer, CardPredicate::default()),
-                effects: vec![
+                program: vec![
                     Effect::sacrifice_this(),
                     Effect::if_you_do(vec![Effect::DrawCards {
                         who: PlayerSelector::TriggeringPlayersOpponents,
                         count: 3.into(),
                     }]),
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

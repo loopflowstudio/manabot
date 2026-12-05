@@ -254,7 +254,7 @@ impl<'game> Projection<'game> {
             .ok_or_else(|| SceneReadError::projection("missing trigger rule"))?;
         let node = self.pending_trigger(trigger, rule)?;
         self.ask_on(node);
-        let text = Instructions::new(rule.effects, &trigger.chosen_modes);
+        let text = Instructions::trigger(rule.program, &trigger.chosen_modes);
         self.bind(
             node,
             &text,
@@ -1147,7 +1147,7 @@ impl<'game> Projection<'game> {
                     .ok_or_else(|| SceneReadError::projection("missing trigger modes"))?;
                 return self.modes(actions, &modes.modes);
             }
-            let text = Instructions::new(rule.effects, &trigger.chosen_modes);
+            let text = Instructions::trigger(rule.program, &trigger.chosen_modes);
             self.bind(
                 node,
                 &text,

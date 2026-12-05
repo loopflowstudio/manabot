@@ -81,8 +81,10 @@ fn ability_counts_saturate_but_their_sources_stay_distinct() {
         unreachable!("the deck holds Ogres");
     };
     let fingerprint_with = |game: &mut Game, object, count| {
-        game.state.turn.ability_resolutions_this_turn =
-            BTreeMap::from([((object, definition, 0), count)]);
+        game.state.turn.ability_resolutions_this_turn = BTreeMap::from([(
+            crate::state::ability::AbilityKey::printed(object, definition, 0),
+            count,
+        )]);
         game.state.loop_fingerprint()
     };
     let many = fingerprint_with(&mut game, first, 20);

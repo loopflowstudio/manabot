@@ -882,7 +882,7 @@ fn copying_a_prepare_spell_preserves_its_rules_identity() {
                 },
             ),
             intervening_if: None,
-            effects: vec![Effect::CopyTriggeringObject],
+            program: vec![Effect::CopyTriggeringObject].into(),
         },
     );
     enter_battlefield(&mut s, "Goblin Glasswright");

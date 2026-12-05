@@ -45,11 +45,12 @@ fn nessian_hornbeetle() -> CardDefinition {
                     CompareOp::Ge,
                     1,
                 )),
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
                     1,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

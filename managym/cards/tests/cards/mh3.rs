@@ -462,7 +462,7 @@ fn necrodominance_exiled_creatures_do_not_die() {
         Ability::Triggered {
             condition: TriggerCondition::dies(TriggerSubject::another(CardPredicate::creature())),
             intervening_if: None,
-            effects: vec![Effect::gain_life(1)],
+            program: vec![Effect::gain_life(1)].into(),
         },
     );
     let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");

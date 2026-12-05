@@ -1,6 +1,7 @@
 //! Magic Origins.
 use managym_state::ability::Modes;
 use managym_state::ability::PaymentCost;
+use managym_state::ability::TriggerProgram;
 use managym_state::ability::{
     Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, Per, TargetSpec,
     TriggerCondition, TriggerSubject, TurnStep,
@@ -44,7 +45,7 @@ fn sphinx_s_tutelage() -> CardDefinition {
                     nth: None,
                 },
                 intervening_if: None,
-                effects: vec![Effect::RepeatWhile {
+                program: vec![Effect::RepeatWhile {
                     effects: vec![Effect::MillCards {
                         count: EffectValue::Fixed(2),
                         target: Some(TargetSpec::opponent()),
@@ -56,7 +57,7 @@ fn sphinx_s_tutelage() -> CardDefinition {
                             predicate: CardPredicate::nonland(),
                         }),
                     },
-                }],
+                }].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{5}{U}"),
@@ -108,7 +109,7 @@ fn elemental_bond() -> CardDefinition {
                         ..CardPredicate::creature()
                     }),
                 },
-                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -160,7 +161,7 @@ fn demonic_pact() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
-                effects: vec![Effect::TriggerModes(Modes {
+                program: TriggerProgram::Modes(Modes {
                     min: 0,
                     up_to: None,
                     unchosen: true,
@@ -170,7 +171,7 @@ fn demonic_pact() -> CardDefinition {
                         vec![Effect::draw_cards(EffectValue::Fixed(2))],
                         vec![Effect::LoseGame],
                     ],
-                })],
+                }),
             }],
             ..Default::default()
         },
@@ -199,7 +200,7 @@ fn dwynens_elite() -> CardDefinition {
                     CompareOp::Ge,
                     1,
                 )),
-                effects: vec![Effect::create_tokens("token.elf_warrior_1_1_g", 1)],
+                program: vec![Effect::create_tokens("token.elf_warrior_1_1_g", 1)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -251,7 +252,7 @@ fn harbinger_of_the_tides() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: managym_state::ability::TargetRequirement::one(target.clone()),
                     effects: vec![Effect::select_cards(
                         ObjectSelector::Target(target),
@@ -261,7 +262,8 @@ fn harbinger_of_the_tides() -> CardDefinition {
                         vec![Effect::return_to_hand(ObjectSelector::Selected)],
                         vec![],
                     )],
-                }],
+                }]
+                .into(),
             }],
             ..Default::default()
         },
@@ -321,13 +323,14 @@ fn dwynen_gilt_leaf_daen() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
-                effects: vec![Effect::gain_life(
+                program: vec![Effect::gain_life(
                     ObjectSelector::each_you_control(CardPredicate {
                         attacking: true,
                         ..elf
                     })
                     .count(),
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
