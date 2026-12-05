@@ -8,6 +8,12 @@ Headless kickoff choices, marked for ship-review in `.lf/scratch/plan.md`:
 4. **Exclude sunsetting `managym/academy/packs/{elemental-world,tla-gw-allies-jeong-vs-ur-lessons}` from MTG-734.** Actively used by `DeckSelector.svelte` and `scripts/release/validate.py`; coordinate with `MTG-388`.
 5. **Delete all 4 `protocol/fixtures/advice-*.json` files plus un-run historical `conformance/public_commitment_parity.py` and `scripts/verify-public-commitment-parity`**, leaving frozen receipts under `conformance/public-commitment-parity-w17-{v1,v2}/` untouched.
 
+Plan-stage concept review (`bcf101e1d8`), recommended answers taken headless; each open for ship-review:
+
+6. **Fork order (1a):** retire Study Retry now; watched/imported games and opponent decisions have no fork until "Play on from any recorded decision" (`played_from` with a seat) lands as its own `academy` Task. Alternative 1b: hold the Study Retry deletion until then. This narrows Wave measure 4 for a release — a person should confirm.
+7. **Wave goal (2a):** rewrite GOAL.md's "Start from … Study forks, and fixture advice" to name Play on from here, See its line and saved analyses, with this delivery.
+8. **Frozen decision keys (3a):** empty `source`/`help`/`choices`/`answers` keys and the `object_candidates` numbering stay untagged frozen spellings of decision schema version 8. Alternative 3b: tag for 0.4.0, forcing a fingerprint/snapshot break then.
+
 ---
 
 # MTG-731 decisions and assumptions
