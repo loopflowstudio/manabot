@@ -472,3 +472,8 @@ repeated before abandoned local records were recovered (Etude Task a3689f).
 Used the synchronized merge base for the branch comparison. The Elrond/Bee
 board pays for Black Sun's Zenith with all N Elves and resolves the same spell
 as the wipe. The six board receipts are in the HOB 3 plan at `scratch/plan.md`.
+
+For MTG-705 engine measurement, reuse the same-host card-perf runs. The
+engine and both CI example sources at `a46e359423` match `ca334c26fd`.
+Use the HOB-free curated matchup for rule-omission controls in a temporary
+source archive. The six HOB boards always use the full rules.

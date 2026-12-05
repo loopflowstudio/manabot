@@ -215,6 +215,111 @@ Bolg's cold priority payment search made 11 / 15 / 23 calls and expanded 8 / 12 
 
 **Scope for `engine-measure`.** Profile the default `bench_search` regression and the faster-growing cells above: Bolg priority and sacrifice, Bifur and Kíli equipment priority, Kíli equip-target search, Elrond choose-X search and Key namesake search. Use the recorded simulation counts to distinguish wider choice sets from extra work per simulation. Pre-existing shared costs belong in `engine-performance` Tasks.
 
+### Engine measurements
+
+The engine at `a46e359423` matches the card-perf candidate. Reusing the
+uninstrumented runs above, wall times (base → candidate) were 3.10 → 2.94 s
+for steps and 43.12 → 42.06 s for search. The M4 Max was shared. Retired
+instructions increased in both workloads. The 35 s candidate search profile
+(`sample`, 1 ms interval) reproduced the three score digests and all action
+counts. Of 28,872 samples inside `flat_mc_scores`, 2,503 included
+`sync_enduring_story`. Of those, 2,185 included a board rebuild. Another
+320 samples included `declared_attack_tax` at declaration completion.
+Inclusive samples can include a board that a later reader also needs.
+
+| Counter-enabled workload | Layer boards, base → candidate | Trigger indexes, both | Payment witnesses |
+|---|---:|---:|---|
+| 512 games | 238,566 → 252,844 | 191,146 | Identical |
+| Search, all three seeds | 7,325,470 → 7,772,462 | 5,732,337 | Identical per seed |
+
+Two temporary controls isolated the incremental cost on the curated decks,
+which contain neither storied nor an attack tax. Each pair used the same
+diagnostic executable with one runtime switch. All four behavior digests,
+legal counts and simulation totals matched the stock builds.
+
+- Omitting storied reconciliation saved 0.43% of step instructions and 0.61%
+  of search instructions. The step run still built 252,844 boards. Most
+  of the inclusive cost moves to another reader. Keep the existing event
+  boundaries, including before Bifur's own entry triggers and the legend rule.
+- Omitting the final attack-tax query brought step boards back to the base's
+  238,566. Keeping the tax and answering an empty declaration before reading
+  the board took 243,413 builds, removing 9,431 of the 14,278 excess builds.
+  In a separate uninstrumented pair, the empty-declaration check took steps
+  from 37,275,963,545 to 37,104,516,341 instructions (−0.46%) and search from
+  670,508,114,050 to 665,962,334,778 (−0.68%). These are diagnostic deltas.
+  Recheck the implemented change against the stock candidate.
+
+The six stock `bench_states` recipes at 4, 8 and 16 reproduced all 402
+deterministic work rows, including the payment witnesses. Peak RSS was
+42.2 MiB at size 4 and 44.3 MiB across all three sizes. The combined digest was
+`1fb4dba6b7d3452881f42d4a5100754202b8e53c99432fa7dd682dba820703f6`.
+A temporary copy wrapped each selected checkpoint in a named function for
+sampling. It kept the three stock measurements per cell and reproduced all
+45 selected work rows. The profile counts below pool the three sizes and
+count each stack once within a search reply.
+
+| Search checkpoint | Million instructions per simulation, 4 / 8 / 16 | Sampled work |
+|---|---|---|
+| Bolg, priority | 5.89 / 11.16 / 25.36 | 178 of 200 samples in coupled payment planning, with 15 of those re-enumerating sacrifice offers during execution. Simulation count stays at 28. |
+| Bolg, sacrifice | 1.65 / 3.40 / 8.55 | 101 of 113 re-enumerating offers while executing the chosen action. |
+| Bifur, priority | 0.92 / 1.21 / 2.24 | 12 of 39 checking whether activation targets exist. |
+| Kíli, priority | 0.53 / 1.03 / 2.47 | 14 of 32 in that availability check. |
+| Kíli, equip target | 0.69 / 1.21 / 2.71 | 22 of 38 in that availability check during search. |
+| Elrond, choose X | 0.73 / 1.10 / 1.85 | 19 of 31 in payment frames. |
+| Key, namesake | 0.55 / 0.79 / 1.27 | 16 of 19 in rollouts, including 8 in payment frames. |
+
+On both equipment boards, LLDB counted 4 / 8 / 16 entries to
+`activation_targets_available` and 45 / 153 / 561 to `target_is_legal`
+during one cold priority action enumeration. Breakpoints were enabled at
+entry to `benchmark_layers::actions` and read on return. This identifies
+the quadratic work in the short priority operation independently of the
+rollout samples.
+
+### Profile-backed optimization slices
+
+- **Skip the final tax lookup for an empty declaration.** Read the suffix
+  of `combat.attack_targets` starting at `already_attacking` before asking
+  for the layered tax rules. Delete the board lookup when that suffix is
+  empty. Keep the payment and resume path for a nonempty declaration.
+  Compare the 512-game board count with the 243,413 control, then rerun
+  uninstrumented steps and search. Exercise zero declared attackers,
+  creatures already attacking, and Dáin's player tax, planeswalker
+  exemption and joint payment at sizes 4/8/16.
+- **Validate the Goblin selected for payment once.** At execution,
+  `pay_mana_chosen_cost` rebuilds every legal sacrifice offer to validate
+  one object. Share the per-candidate eligibility and complete-payment
+  witness check with offer generation. Delete the full action-vector build
+  and the witness searches for unselected candidates from execution. Keep
+  the current candidate order, joint reservations and exact coupled search.
+  On the Bolg fixture compare the ordered offers and the state after every
+  selection from the same fork, including rejection of a reserved or stale
+  object. Check `step:choice` and sacrifice search at 4/8/16, including
+  all 16 choices and 64 simulations at size 16. The payment instrumentation
+  hashes every query, so removing redundant queries can change its aggregate.
+  Compare retained witnesses, actions, successor digests and search scores
+  directly if it moves.
+- **Stop target availability at the required minimum.** Priority needs
+  proof that each activation clause has enough legal targets. Its current
+  call builds the full offer vector per Equipment just to read its length.
+  Let the same target traversal stop after the required number for this
+  query. Keep full ordered traversal for publication and lookahead for
+  shared-type partners, cross-clause relations and target-dependent prices.
+  Recount the cold scans and retired instructions on Bifur and Kíli, then
+  check the equip-target replies. Compare all ordered target offers, Kíli's
+  first equip, Mauler's reduction, an unpayable target and a shared-type
+  clause without a legal partner.
+
+Expected peak RSS for these local release benchmarks is under 64 MiB per process.
+After each slice, run the directed rules checks in debug with cache
+recomputation enabled. Compare the uninstrumented default examples with
+the branch readings above, keeping native skipping, observation capacities,
+ordered action counts, all four behavior digests and cap counts. Keep a
+slice only with a measured reduction on its target. Elrond and Key show
+both wider replies and higher per-simulation cost, but their short profiles
+did not isolate a redundant branch-specific operation. General rollout,
+layer evaluation and coupled-payment search remain follow-ups for
+`engine-performance`.
+
 ---
 
 ## Slices (in build order, riskiest primitive first)
