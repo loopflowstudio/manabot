@@ -4,8 +4,9 @@
 - **Scope of deterministic reductions (reversible; revised after concept review).** Taken: replace only `pool_programs`'s atomic scatter (proven, MTG-699) and measure A/B/C separately; message and readout `index_add` stay because graph-wide `embedding_bag` changes CPU float32 results (residual-first order) and the plan promises bit-exact checkpoints. Alternative passed over: all five sites up front — unattributed and breaks exactness.
 - **Exact CPU reproduction across revisions (needs a person).** Default: required. Relaxing it permits graph-wide fixed-order reductions.
 - **Zero within-mode drift as independent requirement (needs a person).** Default: reported target; decides whether wider reductions become mandatory if Pass 1 shows post-Adam message drift.
-- **Residual cuDNN FP32 batch-size rounding fallback (gated on Pass 1).** Taken: keep grouped batched `encode_printings` with `cudnn.allow_tf32 = False` for `bf16` + FP32 final critic MLP (`self.value`), passing over per-printing encoding (measured 26.5× slower on Blackwell in MTG-699). If the frontier (160/8/8) control still exceeds `0.002` after A+B+C, replay the first divergent op before widening.
-- **CUDA probe budget (reversible).** Taken: short (~5–10 min) runs on `bench-rp-pro6000` capped at USD 1.50 total (USD 1.00 Pass 1 + USD 0.50 Pass 3), well within the USD 25 self-authorized cap and Wave GPU packing rules.
+- **Residual cuDNN FP32 batch-size rounding fallback (gated on Pass 2).** Keep grouped `encode_printings`, disable CUDA cuDNN TF32 for BF16 stages, and run the final critic MLP in float32. Per-printing encoding measured 26.5× slower on Blackwell in MTG-699. If the frontier (160/8/8) control still exceeds `0.002` after A+B+C, replay the first divergent operation before widening.
+- **CUDA probe budget (reversible).** Use short (~5–10 min) runs on `bench-rp-pro6000` capped at USD 1.50 total (USD 1.00 Pass 2 and USD 0.50 Pass 3).
+- **Candidate A arithmetic.** Gather each token occurrence before building the bags so backward accumulates overlapping spans in the original order. A focused CPU test of the direct bag changed 15 of 352 gradient entries (maximum `2.98e-8`). The gather adds one occurrence index per pooled token. Include its time and memory in the Blackwell comparison.
 
 # MTG-725 open questions
 

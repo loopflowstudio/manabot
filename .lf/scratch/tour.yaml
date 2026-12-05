@@ -1,62 +1,27 @@
-at: 3dbcafa3aa10ca7bd3fd084f17f2630c9afd2c4c
+at: f8acd8e1aaa9cc986edcc02b596042c150c4c9c5
 first:
-  - path: managym/cards/src/hob.rs
-    why: Bard, Goblin Plate Mail and Gandalf use the rules
-  - path: managym/state/src/ability.rs
-    why: Amass, Army selection, attachment and delayed counts
-  - path: managym/state/src/card.rs
-    why: Draw and graveyard replacements
-  - path: managym/state/src/effect.rs
-    why: Source-bound duration and damage prevention
-  - path: managym/state/src/predicate.rs
-    why: Equipped and Army predicates
-  - path: managym/src/flow/proposed_event.rs
-    why: One proposal per draw and its replacement
-  - path: managym/src/flow/zones.rs
-    why: Proposes the next owed draw and commits completed draws
-  - path: managym/src/flow/decision.rs
-    why: Transfers remaining draws and binds Army results
-  - path: managym/src/flow/resolution.rs
-    why: Resolves amass, attachments and delayed counts
-  - path: managym/src/flow/game.rs
-    why: Completed draws advance turn history
-  - path: managym/src/flow/triggers.rs
-    why: Graveyard departures and triggered target division
-  - path: managym/src/flow/layers.rs
-    why: Equipment predicates during layer evaluation
-  - path: managym/src/cards/token_renames.rs
-    why: Maps historical attachment and graveyard trigger names
-  - path: managym/src/agent/effect_execution.rs
-    why: Exposes pending draws and the chosen Army
-  - path: managym/src/agent/record_vocabulary.rs
-  - path: managym/src/agent/observation_layout.rs
-    why: Extends effect duration category for source-bound prevention
-  - path: academy/ui/src/lib/board/badges.ts
-    why: Renders source-bound damage prevention and duration in Academy
-  - path: academy/ui/src/lib/board/inspect.ts
-  - path: manabot/semantic/text_observation.py
-    why: Renders source-bound damage prevention in LLM text
-  - path: managym/cards/src/tokens.rs
-    why: Army, Axe, Bird Soldier, Dwarf, Dragon and Boulder
-  - path: managym/cards/tests/cards/hob.rs
-    why: Card choices and outcomes
-  - path: managym/src/flow/resolution_tests.rs
-    why: Nested draws preserve player order and total
-  - path: managym/src/flow/statics.rs
-    why: Draw history and layer cache regression
-  - path: managym/cards/tests/cards/observability.rs
-  - path: academy/ui/src/lib/board/badges.test.ts
-  - path: managym/examples/bench_states/hob.rs
-    why: Six HOB measurement scenarios
-  - path: managym/examples/bench_states.rs
-hide:
-  - path: managym/academy/fixtures/
-    why: Regenerated openings after definition IDs shifted
-  - path: conformance/authored-match-w17-v2/
-    why: Regenerated receipt for the same 174 Commands
-  - path: conformance/authored-match-parity-w17-v2/
-    why: Regenerated parity receipt
-  - path: conformance/semantic-kernel-w17-v6/
-    why: Regenerated trace hashes for the catalog
-  - path: managym/tests/fixtures/scryfall_cards.json
-    why: Oracle rows checked by conformance tests
+  - path: .lf/scratch/plan.md
+    why: CUDA acceptance criteria and remaining measurements
+  - path: manabot/backends/README.md
+    why: Torch precision behavior in training and evaluation
+  - path: docs/training.md
+    why: Self-play precision by backend and device
+  - path: manabot/scene/input.py
+    why: Prepare span offsets in program row order
+  - path: manabot/backends/torch/scene_policy.py
+    why: Ordered program pooling and float32 critic
+  - path: manabot/backends/torch/precision.py
+    why: Stage TF32 switches and restoration
+  - path: manabot/backends/torch/runtime.py
+    why: Training scope covers collection, forwards and backward
+  - path: manabot/backends/torch/placement.py
+    why: Evaluation restores enclosing precision settings
+  - path: tests/training/test_scene_self_play.py
+    why: Cache, minibatch and optimizer parity gates
+  - path: tests/model/test_scene_programs.py
+    why: Exact CPU pooling with empty and overlapping spans
+  - path: tests/training/test_precision.py
+    why: Nested stages restore precision after exceptions
+  - path: .lf/scratch/mtg-744/verification.md
+    why: Reproduce the cross-revision checkpoint comparison
+hide: []

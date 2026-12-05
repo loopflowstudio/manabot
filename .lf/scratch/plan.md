@@ -131,21 +131,24 @@ Expected: passes for small, frontier and grouped controls (and both `card_frames
 
 ## Passes
 
-### Pass 1: Reproduce the eight-head failure and attribute it (de-risking)
-*Could prove the plan wrong: A+B+C leaves a frontier row above `0.002`, or B slows v11.*
+### Pass 1 complete: Local parity oracle and candidate implementation
 
-1. Strengthen the oracle first (`test_scene_self_play.py`): parametrize the three named controls on CUDA BF16; keep the fully-warm response; add a learner minibatch that selects and reorders retained decisions with different neighbours and a short tail, joined by original decision index and native legal slot (exercises singleton-dense and jagged routes); empty / partial / warm cache; repeat per mode at fixed weights; renew the collection scope after each fused Adam step (0, 1, 3). Report within-mode drift separately.
-2. Implement A, B (with restore in `torch_forward_context` and `runtime.scoped`, including exceptional exit) and C, each switchable in the probe script (not in the public API) so arms are measurable alone and combined.
-3. Capture a cross-revision CPU exactness fixture: save base-revision outputs from a real checkpoint with active (post-Adam) messages; compare candidate outputs `atol=0`.
-4. Local: Scene, precision, checkpoint, multiplicity, public-API, package-boundary tests on CPU/MPS.
-5. Blackwell probe (`bench-rp-pro6000`, ≤ USD 1.00, ~10 min): at base, capture one failing frontier row and its weights; run arms base, A, B, C, A+B+C at matched weights; if a row still fails, do the D replay (fixed printings, then fixed program states, first divergent op). Paired timing per the throughput boundary, including the v11 packed-GRU control. Confirm rental deletion; record receipts here.
+The three-control oracle landed in `cc6d306aa5`, scoped TF32 in `18acdd2843` (B), ordered spans in `ec0fa7e995` (A), and the float32 critic in `f8acd8e1aa` (C). The [local verification](mtg-744/verification.md) records checkpoint exactness and the overlapping-span gradient result.
 
-*Teaches:* whether the proven candidates suffice for the eight-head model, and whether B's process-wide scope is affordable for v11.
+### Pass 2: Reproduce and attribute the eight-head failure on Blackwell
 
-### Pass 2: Finalize tests, docs, and the CUDA gate
-1. Keep only the arms Pass 1 justified; remove probe switches. If D was needed, add the narrowest reduction with residual-first CPU arithmetic, or block for the exactness decision.
-2. Focused unit tests: empty spans, exact equivalence of span pooling to the old reduction on CPU (forward and backward), `shuffle_scene` invariance; precision restore after scoped training, nested CUDA eval, and exceptions.
-3. Reconcile `manabot/backends/README.md` and `docs/training.md` if Pass 1 drops or widens any arm (A/B/C/D).
+Which candidate accounts for the frontier critic drift at equal weights? The prediction is that the float32 value MLP removes the largest rounding jumps and that the combined arm meets the `0.002` bound. Measure v11 timing separately to test the cost of disabling cuDNN TF32.
+
+1. Build the probe from `tests/training/test_scene_self_play.py`. Preserve seed 609, post-cast/opening row order, and the partial-cache sampling stream. Use the individual candidate commits as probe arms and capture the base weights after 0, 1 and 3 fused Adam steps so every arm scores identical weights. Confirm the probe and the bounded recipe locally before launching.
+2. Run on `bench-rp-pro6000` (≤ USD 1.00, ~10 min). On the base, retain a failing frontier decision and its inputs and weights. Compare base, A, B, C and A+B+C, including the small and grouped controls. If the combined arm still exceeds `0.002`, replay with fixed printings and then fixed program states to identify the first divergent operation (D).
+3. Pair and alternate base and candidate timing for Scene frontier and small and the v11 packed-GRU control. Report work counts, spread and peak GPU memory under the throughput boundary. Confirm rental deletion and record the receipt.
+
+A gathers token occurrences before the bag reduction because the direct bag changed accumulation for overlapping-span gradients on CPU. Include the gather and its allocation in paired timing. Judge whether the candidates suffice for the eight-head model and whether the CUDA cuDNN policy is affordable for v11.
+
+### Pass 3: Finalize tests, docs, and the CUDA gate
+1. Keep the arms Pass 2 justified and remove temporary probe code. If D was needed, add the narrowest reduction with residual-first CPU arithmetic, or block for the exactness decision.
+2. Retain the local regression tests that cover the selected arms. Check `shuffle_scene` invariance and cross-revision CPU exactness after any follow-up model change.
+3. Reconcile `manabot/backends/README.md` and `docs/training.md` with the selected arms.
 4. Re-run the CUDA gate and paired timing on Blackwell (≤ USD 0.50; Task total ≤ USD 1.50); record final SHA, GPU/Torch/CUDA receipt, maxima per control, timing deltas.
 
 ## Review targets
@@ -166,7 +169,7 @@ The next review passes when:
 ## Open questions (for a person; defaults taken)
 
 - **Exact CPU reproduction of existing checkpoints across revisions?** Plan says yes; default preserves it, which keeps message/readout reductions on `index_add`. Relaxing it would allow graph-wide fixed-order reductions.
-- **Zero within-mode drift as an independent requirement** when every cross-mode error meets `0.002`? Default keeps it as a reported target; if Pass 1 shows message-scatter drift post-Adam, it decides whether D's wider reductions (and their cost) are mandatory.
+- **Zero within-mode drift as an independent requirement** when every cross-mode error meets `0.002`? Default keeps it as a reported target. If Pass 2 shows message-scatter drift after Adam, this decision determines whether D's wider reductions are required.
 
 ## Done when
 
