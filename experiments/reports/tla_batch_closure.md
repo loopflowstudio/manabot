@@ -51,6 +51,8 @@ At u1 each exact-quota seed completed four games. The bootstrap fractions were 9
 
 - 2026-12-05 05:50 UTC — Colab's assignment lookup on the Etude controller found no runtime for the cancelled 40901 control request `3ae718653764`. The same lookup found the live 40902 control on `04298059f100`. Etude still held the 40901 attempt with a December 6 05:49 UTC rental deadline. Its launcher cost is unknown. [Etude rental safeguards](loopflow://etude/task/1921b4)
 
+- 2026-12-05 11:40 UTC — `complete-games@40902` reached u800. Etude queued the equal-update matchup and the control's two u800 native-v4 evaluations on `mini-r2` as `tla_batch_closure/evals-d13e35cc0f99` at `bc650b2e748b`, with 160 TLA and 160 FDN deals each.
+
 ## Completed runs
 
 Run IDs below have the prefix `tla_batch_closure/`. Each u100 evaluation used Torch/MPS float32 on owned `mini-r2`. Each set contributed 32 complete four-game deals with zero draws or missing legs. The six published u100 score files under `experiments/data/mtg691/evaluations/` retain one row per game with its deal, score and execution receipt. [Data manifest](../data.manifest.json)
