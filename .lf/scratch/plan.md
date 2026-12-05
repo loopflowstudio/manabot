@@ -9,7 +9,7 @@ MTG-733 (`8dff6fcdab`) is on `main`: Torch is the sole training backend, MLX is 
 - **Learner and credit-clock contributors** work with one internal `TrajectoryBoundaries` record per rollout, computed once in `compute_batch_targets` and carried on `BatchTargets`. Adding a credit clock, return estimator or trajectory diagnostic needs no branch on rectangular `[T, E]` vs packed `TrajectorySpan` layouts and no second calling convention.
 - **Public library consumers** see no break: `RolloutBatch` and `AdmittedRollout` keep their `0.3.x` contracts and `tests/public_api.json` does not change. `docs/training-loop.md` and `minimal.py` keep calling `rl.transition_gae(rewards, values, ends, next_value, gamma, lam)` and `rl.categorical_lambda_returns(...)` unchanged.
 - **Complete-game updates** skip the critic forward pass on the unread reset observation in `next_obs`.
-- Packed (two-seat, snapshot, exact-quota) batches keep bit-identical targets. Fixed-horizon categorical targets may move by one ULP on cut rows (summation order; acceptable).
+- Packed (two-seat, snapshot, exact-quota) batches keep bit-identical targets. Fixed-horizon categorical targets take the frozen distribution directly at the cut. The rounding change can propagate through earlier returns.
 
 ## Source of truth
 
@@ -49,7 +49,7 @@ Consumers:
 
 1. **Boundaries live on `BatchTargets`, not `AdmittedRows`** (concept review finding 1). `AdmittedRollout` is policy × batch and is built 2–3 times per snapshot update; `BatchTargets` is already the once-per-rollout credit record checked against its batch. Reads the direction's "once at learner admission" as "once, before learning, in original row order". Passed over: `AdmittedRows.boundaries` (resolved per admission, hidden field on a published class, forces `TinyRollout` and a `getattr` chain). No `admission.py`, `bootstrap.py` or `TinyRollout` edits.
 2. **Snapshot sibling credit keeps the plan's split** (finding 5, fence kept): `grouped_roots` still validates `(snapshot_id, seat)` on spans; `replace_root_targets` reads endpoint and cut from `boundaries.last_step[start, 0]` / `bootstrap_indexes[end, 0]`. The review recommends leaving sibling credit wholly on spans (same lookup, no branch deleted, one source) or moving it wholly onto boundaries (needs a non-span seat check). The Task direction names sibling credit as a consumer, so the split stays; **ship-review should decide** whether to drop the direction's sibling-credit clause.
-3. **Exact `p` at every categorical cut** (finding 4). Passed over: uniform `(1-λ)p + λp`, which moves packed batches — what current recipes train on — by one ULP to keep a rectangular oracle bit-identical.
+3. **Exact `p` at every categorical cut** (finding 4). A seeded rectangular fixture differed from the starting revision by up to one ULP at cuts and two ULPs in earlier returns. Ship review should judge that propagation alongside bit-identical packed targets.
 
 ## Review targets
 
@@ -63,14 +63,16 @@ The next concept review checks these first:
 
 ## Passes
 
-### Pass 1 — Boundary type and estimators
-`TrajectoryBoundaries` + methods in `returns.py`; `trajectory_boundaries(batch)` in `collection.py` with `segment_ends()` / `bootstrapped_tail_fraction()` delegating; estimators take `boundaries`; `rl.py` wrappers via `of_columns`; delete `bootstrap_cuts` and the dual branches. Update `test_returns.py`, `test_rollout_transport.py`. Shows: packed bit-identity, public API unchanged, Torch-free rollout/policy imports.
-
-### Pass 2 — Learner and probe consumers
-`compute_batch_targets` → `BatchTargets.boundaries`, host estimators direct, bootstrap skip; `selection.py`, `ppo.py`, `damped_policy.py`, `replace_root_targets`; `credit_assignment_probe.py` + `scripts/credit_assignment_probe.py`. Shows: all existing training, snapshot, two-seat, exact-quota, memory-execution and probe tests pass with no layout branch left.
+- **Passes 1 and 2 are implemented in `d9b692199c`.** The boundary type, estimators, learner updates, sibling credit, probe and transport readers share the representation.
 
 ### Pass 3 — Parity and bounded update tests, docs, diff
-`tests/training/test_trajectory_boundaries.py`: validation; rectangular vs `.as_trajectories()` invariance; decision-aligned targets, selected rows, `selection_groups`, tail fraction, `value_scale`, credit clocks, RNG draw order, minibatches and one bounded optimizer update for complete games, one- and two-seat exact quota and snapshot cuts (sibling roots), scalar (PPO + damped) and categorical WDL (damped); complete-game bootstrap skip; `bootstrap_rows=2` chunking kept. Verify the docs written up front stay accurate against the final signatures and examples. Run the acceptance command.
+`tests/training/test_trajectory_boundaries.py` covers validation and layout invariance after aligning decisions. Compare targets, selected rows, `selection_groups`, tail fraction, `value_scale`, credit clocks, RNG draws, minibatch order and one bounded optimizer update to the starting revision for each layout. Cover complete games, one- and two-seat exact quota and snapshot cuts with sibling roots, using scalar PPO and damped updates and categorical WDL damped updates. Preserve the tested complete-game bootstrap skip and `bootstrap_rows=2` chunking. Verify the docs against the final signatures and examples and run the acceptance command.
+
+### Evidence from passes 1 and 2
+
+- The verifier used `9482494c0c47c56381237a3d99f5192f3750826c` as its base and passed 347 tests in 45.150 seconds after the final fix. The first run took 122.071 seconds with the dev engine build. The API snapshot check, changed-file Ruff check and framework import checks passed.
+- Against the same base, the seeded 2,000-row packed fixture matched scalar GAE and WDL bit for bit over five lambdas, decision and elapsed counters, and two discounts for GAE. The 17-by-128 rectangular WDL fixture exposed the rounding propagation recorded above.
+- The terminal-only test covers both packed batches and batches retaining a reset row. Scalar and WDL both skip forwarding that row. The wider run caught a critic config lookup on the skipped path, so the empty width now comes from the learning rule and all 70 PPO objective and snapshot retests passed in 16.63 seconds. The combined Python diff under `manabot/` removes four net lines.
 
 ## Docs
 
