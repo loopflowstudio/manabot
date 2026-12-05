@@ -3,11 +3,10 @@
 <p><strong>Area:</strong> managym's target lifecycle in <code>managym/src/flow/</code> (announcement in
 <code>targeting.rs</code>, copy and retarget in <code>retarget.rs</code>, resolution in <code>resolution.rs</code>) as
 every game runner uses it: training streams, the TLA pilot whose two retained <code>no legal targets</code> failures
-started this Task, and Academy sessions. <strong>Stage:</strong> built review at <code>00403d46ef</code>, after three
-implementation passes. <strong>Verdict:</strong> iterate once. The single slot accessor landed and is right; one
-caller widened a recipient binding across clauses, so a singular target read inside a per-recipient amount can name
-another clause's target. No authored card reaches it today; the engine now answers the question wrongly for the
-most ordinary two-clause shape there is.</p>
+started this Task, and Academy sessions. <strong>Stage:</strong> built review at <code>dae7f494a0</code>, after four
+implementation passes. <strong>Verdict:</strong> advance. The one review target from the previous pass is met:
+a singular target read inside a per-recipient amount stays on the active clause, and the recipient stands in only
+when it belongs to that clause. Nothing new reaches the review-target bar.</p>
 
 <h2>Domain vs code concepts</h2>
 
@@ -23,10 +22,11 @@ most ordinary two-clause shape there is.</p>
 <code>PutCounters</code> and <code>PlayerSelector::TargetClause</code> all call it</td>
 <td><strong>Matches now.</strong> Seven hand-written matches became one owner.</td></tr>
 <tr><td>"Its" amount, for each recipient of one instruction (a divided share, CR 601.2d)</td>
-<td><code>GameValueEnv.slot</code>: the recipient, read by <code>TargetDivision</code>, <code>TargetShare</code>
-<em>and</em> by every <code>ObjectSelector::Target(_)</code> property</td>
-<td><strong>Mismatch.</strong> "The recipient" and "the active clause's target" are one thing only when the
-recipient is in the active clause. See below.</td></tr>
+<td><code>GameValueEnv.slot</code>: the recipient. <code>TargetDivision</code> and <code>TargetShare</code> read
+its allocation; <code>ObjectSelector::Target(_)</code> reads it only when
+<code>slot.requirement == frame.active_requirement</code></td>
+<td><strong>Matches now.</strong> "The recipient" and "the active clause's target" are separate facts that
+coincide inside one clause.</td></tr>
 <tr><td>An amount divided among targets at announcement (CR 601.2d, 602.2b)</td>
 <td>Two representations kept: spell-level share (Biogenic Upgrade) and clause-level division (three cards)</td>
 <td>Known split, deferred with evidence: re-authoring moved <code>content_digest</code>. Needs a catalog refresh
@@ -52,92 +52,53 @@ and exile casts</td>
 
 <h2>Review targets</h2>
 
-<p><code>plan.md</code> carried no <code>## Review targets</code> into this pass; the plan-stage findings stood in
-for them.</p>
+<p>The previous pass recorded one target with three checks. All hold at <code>16e4444c65</code>; the implement
+pass removed the section from <code>plan.md</code>.</p>
 
 <table>
-<thead><tr><th>Plan-stage finding</th><th>State</th><th>Evidence</th></tr></thead>
+<thead><tr><th>Check</th><th>State</th><th>Evidence</th></tr></thead>
 <tbody>
-<tr><td>1. One slot accessor</td><td>Met, one caller wrong</td><td><code>decision.rs</code>
-<code>slots</code>/<code>legal_slots</code>; finding 1 below</td></tr>
-<tr><td>2. Fold share into division</td><td>Gate tripped, deferred</td><td>digest
-<code data-no-check>bd2b23f5…</code> → <code data-no-check>690e772c…</code>; card restored</td></tr>
-<tr><td>3–5. Drop flag, fight rewrite, backtracking</td><td>Met</td><td>none built; guard in
-<code>definitions.rs</code> pins the shapes</td></tr>
-<tr><td>6. One announcement frame</td><td>Met</td><td><code>at_announcement</code>; X threaded through
-<code>target_fits_clause</code> at copy, retarget, resolution</td></tr>
-<tr><td>7. Exact <code>PermanentTargeted</code> on retarget</td><td>Met</td><td><code>retarget.rs</code>
-<code>publish_targets</code></td></tr>
-<tr><td>8. <code>TargetOwner</code> after departure</td><td>Note</td><td>only Clash of Elements; its permanent
-branch already reads LKI</td></tr>
+<tr><td>4-power clause 0 target, 2-power clause 1 recipient: <code>Target.power</code> reads 4</td><td>Met</td>
+<td><code>per_recipient_amount_keeps_cross_clause_property_and_recipient_shares</code>; the same loop pins
+<code>TargetShare</code> = 2 and <code>TargetDivision</code> = 3 on the recipient</td></tr>
+<tr><td>Resolved <code>DealDamage</code> and <code>PutCounters</code> over <code>ClauseTarget(1)</code> give
+4</td><td>Met</td><td><code>per_recipient_amount_on_resolved_damage_and_counters</code>, cross-clause arm:
+<code>[(0, 0), (4, 4)]</code></td></tr>
+<tr><td>Two <code>Targets(_)</code> slots of one clause each read their own power</td><td>Met</td>
+<td>same test, same-clause arm: <code>[(4, 4), (2, 2)]</code></td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: the recipient binding crossed clauses</h2>
+<p>Both tests and the LKI witness were rerun in this pass and pass. The plan records that both reproduced 2
+instead of 4 before the fix.</p>
 
-<p>Before this branch only <code>PutCounters</code> over <code>Targets(_)</code> passed a recipient slot to the
-amount, and <code>Targets(_)</code> is always the active clause, so "this recipient" was always one of "the active
-clause's targets". The branch moved <code>DealDamage</code> and <code>PutCounters</code> onto
-<code>frame.slots(what)</code> for all four selectors, including <code>ClauseTarget(i)</code> and
-<code>AllTargets</code>, and kept the unconditional rebinding:</p>
+<h2>Biggest mismatch, now closed: the recipient binding crossed clauses</h2>
 
-<lf-diff path="managym/src/flow/resolution.rs" lines="602-620">
-<lf-note line="612">Any <code>Target(_)</code> read becomes the recipient, whichever clause the recipient
-belongs to.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/resolution.rs" lines="3160-3186">
-<lf-note line="3167"><code>slot</code> may now come from <code>ClauseTarget(1)</code> while
-<code>active_requirement</code> is 0.</lf-note>
-</lf-diff>
-
-<p>Walked case, the plainest bite: "Target creature you control deals damage equal to its power to target creature
-you don't control", authored as <code>DealDamage { amount: Target(mine).power, what: ClauseTarget(1), by: Target(mine) }</code>.
-A throwaway probe in <code>resolution_tests.rs</code> (run, then removed) built that frame with a 4-power biter in
-clause 0 and a 2-power victim in clause 1:</p>
-
-<pre>assert_eq!(game.effect_value(&amp;amount, &amp;frame), 4);                       // passes
-assert_eq!(game.effect_value_in(&amp;amount, &amp;frame, Some(recipient), ..), 4);  // left: 2, right: 4</pre>
-
-<p>The victim's power is substituted for the biter's. That is the Task's own sentence ("never substituting …
-another target … multi-clause") broken on a surface the branch widened. A scan of
-<code>managym/cards/src</code> finds every authored <code>DealDamage</code>/<code>PutCounters</code> over
-<code>ClauseTarget</code>/<code>AllTargets</code> using a fixed amount (SOM, M20, FDN, DKA, VOW), and the six bite
-cards use <code>TargetCreaturesDealPowerDamageToLastTarget</code>, so no game changes today and the directed suites
-stayed green.</p>
+<p>Passes 1–2 moved <code>DealDamage</code> and <code>PutCounters</code> onto per-slot amounts for
+<code>ClauseTarget(i)</code> and <code>AllTargets</code>, which let a recipient from another clause answer a
+singular <code>Target(_)</code> read: the victim's power for the biter's. No authored card reached it (every
+authored cross-clause damage or counter amount is fixed), so catalog identity did not move.</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>HEAD:</strong> <code>GameValueEnv.slot</code> means "the recipient" for amounts and silently also
-"the target" for every singular property read.</p>
+<p><strong><code>a5d1928c68</code>:</strong> <code>GameValueEnv.slot</code> meant "the recipient" for amounts and
+also "the target" for every singular property read.</p>
 <pre>if let (ObjectSelector::Target(_), Some(slot)) = (targets, self.slot) {
     return Some(aggregate.properties(target(slot.target).into_iter()));
 }</pre>
 </slot>
 <slot name="after">
-<p><strong>Proposed:</strong> the recipient stands in for <code>Target(_)</code> only when it is one of the
-active clause's slots; otherwise <code>Target(_)</code> keeps its one meaning, the first legal slot of the active
-clause. <code>TargetDivision</code> and <code>TargetShare</code> keep reading the recipient's own amount.</p>
-<pre>// proposed
-if let (ObjectSelector::Target(_), Some(slot)) = (targets, self.slot)
-    &amp;&amp; slot.requirement == frame.active_requirement
-{
-    return Some(aggregate.properties(target(slot.target).into_iter()));
-}</pre>
-<p>One condition and one rules witness. No token, state or size change.</p>
+<p><strong>HEAD:</strong> the recipient stands in for <code>Target(_)</code> only inside the active clause.</p>
+<lf-file path="managym/src/flow/resolution.rs" lines="606-621"></lf-file>
 </slot>
 </lf-component>
 
+<p><code>self.slot</code> has exactly this one property reader; the allocation readers are unchanged.
+<code>docs/engine.md</code> states the rule beside the target-selector fallbacks.</p>
+
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. A per-recipient amount must not rebind Target(_) across clauses" recommendation="Fix here">
-<p><em>This work.</em> Recorded as the plan's review target. Witnesses: the value read above, and a resolved
-<code>DealDamage</code> over <code>ClauseTarget(1)</code> whose amount is the clause 0 target's power dealing the
-biter's power; the same shape for <code>PutCounters</code>. A within-clause witness keeps the per-recipient read
-(two <code>Targets(_)</code> slots, each reading its own power).</p>
-</lf-component>
-
-<lf-component name="decision" id="f2" title="2. Counter runs a mutation inside an iterator adaptor" recommendation="Drop">
+<lf-component name="decision" id="f1" title="1. Counter runs a mutation inside an iterator adaptor" recommendation="Drop">
 <p><em>Deferred to ship-review; a readability note.</em> <code>Effect::Counter</code> calls
 <code>self.counter_ability</code> from within <code>filter_map</code> while collecting spells. Behaviour is right
 (abilities leave first, spells batch after; both paths re-check stack presence). A plain loop would say it more
@@ -145,7 +106,7 @@ honestly.</p>
 <lf-diff path="managym/src/flow/resolution.rs" lines="3283-3306"></lf-diff>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Divided amounts stay two representations" recommendation="File Task">
+<lf-component name="decision" id="f2" title="2. Divided amounts stay two representations" recommendation="File Task">
 <p><em>Separate outcome; irreversible for stored vocabularies.</em> The gate set at plan review tripped:
 re-authoring Biogenic Upgrade moved its token row (43 → 41) and <code>content_digest</code>, so the card and the
 share path were restored. Folding them needs a catalog refresh a person approves; cost is one card, one
@@ -166,7 +127,7 @@ share path were restored. Folding them needs a catalog refresh a person approves
 
 <h2>Not verified here</h2>
 <ul>
-<li>Full card, rules and conformance suites and Engine Budget: only directed tests ran locally in passes 1–3;
+<li>Full card, rules and conformance suites and Engine Budget: only directed tests ran locally in passes 1–4;
 left to CI.</li>
 <li>Forge and XMage precedent for the division mechanism is cited in the plan's <code>## Shared mechanisms</code>
 and was not re-read in this pass.</li>
