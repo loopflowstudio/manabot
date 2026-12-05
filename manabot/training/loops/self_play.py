@@ -740,6 +740,7 @@ def write_policy(
         "clock": "collect-update-iteration",
         "iteration": counts.updates,
         "rate": settings.learning.ema,
+        "warmup": settings.learning.ema_warmup,
     }
     # A fresh model constructed for admission must not draw from the loop's RNG.
     with runtime.preserve_rng(settings.device):
@@ -886,7 +887,10 @@ def learn(
         )
     if ema is not None and metrics.get("skipped") != "zero sample weight":
         assert settings.learning.ema is not None
-        update_ema(ema, learner.agent, settings.learning.ema)
+        decay = settings.learning.ema
+        if settings.learning.ema_warmup:
+            decay = min(decay, (1 + counts.updates) / (10 + counts.updates))
+        update_ema(ema, learner.agent, decay)
     return metrics
 
 
