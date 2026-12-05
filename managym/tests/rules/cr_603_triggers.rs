@@ -15,7 +15,37 @@ use managym::{
 use super::cr_400_identity::earthbend_forest;
 use crate::support::game::*;
 use crate::support::inspect::{counters, now, owned_card, permanent_of, tapped, zone_of};
-use crate::support::play::{bolt, cast, cast_card, choose, settle};
+use crate::support::play::{bolt, cast, cast_card, choose, pass_until, resolve_top, settle};
+
+/// CR 603.7c, 700.4: the watcher still fires if the same permanent becomes
+/// a noncreature before it goes from the battlefield to the graveyard.
+#[test]
+fn cr_603_7c_earthbend_returns_land_that_stopped_being_a_creature() {
+    let mut s = five_color_setup(&["Badgermole Cub", "Imprisoned in the Moon", "Meteor Sword"]);
+    let forest = earthbend_forest(&mut s);
+    let original = s.game().permanent_object(forest).unwrap();
+
+    cast(&mut s, "Imprisoned in the Moon");
+    assert!(s.choose_target(Target::Permanent(forest)));
+    settle(&mut s);
+    assert!(!s.game().characteristics(forest).is_creature());
+    assert_eq!(s.game().permanent_object(forest), Some(original));
+
+    s.set_player_mana_pool(0, "7");
+    cast(&mut s, "Meteor Sword");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(forest)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, original), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.stack_objects.len(), 1, "earthbend return");
+    assert!(s.game().state.delayed_triggers.is_empty());
+
+    settle(&mut s);
+    let returned = permanent_of(&s, original).expect("earthbend returns the Forest");
+    assert_ne!(returned, forest);
+    assert!(tapped(&s, returned));
+    assert_eq!(counters(&s, returned), 0);
+}
 
 #[test]
 fn cr_603_7c_earthbend_survives_characteristic_loss_but_drops_on_hand_bounce() {
