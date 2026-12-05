@@ -678,22 +678,18 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                         tags=(stage, arm),
                     )
                 )
+    environment = Environment(
+        name=ARENA,
+        files=source_bundle_sha256([*scoring_sources(), Path(__file__).resolve()]),
+        config={"pools": corpus_input().sha256, "decklists": "open"},
+    )
     return [
         EvalJob(
             play=play,
             workers=1,
             tournament=Benchmark(
-                name=f"{ARENA}-{stage}",
-                environment=Environment(
-                    name=ARENA,
-                    files=source_bundle_sha256(
-                        [
-                            *scoring_sources(),
-                            Path(__file__).resolve(),
-                        ]
-                    ),
-                    config={"pools": corpus_input().sha256, "decklists": "open"},
-                ),
+                name=f"{ARENA}-{stage}-{environment.identity[:12]}",
+                environment=environment,
                 seatings=tuple(seatings),
             ),
             inputs=(corpus_input(),),
