@@ -1665,3 +1665,8 @@ decision notes.
 - **Reversible — add `StaticAbility::restriction(scope, kind)` (`unless: None`) and use it for all six own-scope cant-block definitions.** The wrong spelling regressed three times because it was one line against five. Serialized definitions are unchanged by the constructor; the other 14 `unless: None` literals stay.
 - Deduplication in `unconditional_block_prohibitions` keeps first-seen order and removes non-adjacent repeats (`[self, Void Winnower, self]`).
 - Notes only, nothing built: the guard is syntactic (a total non-default predicate would pass); a static `Modification::CantBlock` is unread by `Game::cant_block`, and no card authors one.
+
+## MTG-649 implement pass 1
+
+- Local `cargo clippy --all-targets --all-features -- -D warnings` (clippy 0.1.98) fails on pre-existing `large_enum_variant`, `should_implement_trait` and other lints in untouched files; no finding lands on a line this Task changed. Left as is; CI runs no clippy job.
+- Volt-Charged Berserker's blocker exclusion is not walked through a combat (it transforms on its controller's turn); it shares the static and `block_prohibition_sources` path the other three walks cover.

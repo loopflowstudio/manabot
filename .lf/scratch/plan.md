@@ -58,26 +58,9 @@ All selected Rust catalog, observability, and card behavior tests pass in debug,
 
 ## Passes
 
-### Pass 1 — Baseline pilot check, engine invariant, VOW migration, and directed Rust coverage
+### Pass 1 — done in `c4004a4f06`
 
-1. **Before-change baseline:** Ensure `.venv` is synced (`uv sync --locked --python 3.13 --extra dev --extra artifacts --extra play --no-install-package managym`), build and atomically install the baseline CPython 3.13 extension, and run `tests/model/test_pinned_pilot.py` and `tests/model/test_checkpoint_binding.py::test_champion_checkpoint_token_vocabulary_binds` to record baseline parity before any edit.
-2. **One short spelling (`managym/state/src/card.rs`, card sets):** Add `StaticAbility::restriction(scope: StaticScope, kind: Restriction) -> Self` beside `controller_has`, building `Self::Restriction(StaticRestriction { scope, kind, unless: None })`. Replace `BlockRestriction::CantBlock(CardPredicate::default())` on `Volt-Charged Berserker`, `Falkenrath Forebear`, and `Blood Hypnotist` (`managym/cards/src/vow.rs`) with `StaticAbility::restriction(StaticScope::This, Restriction::CantBlock)`, and move the four existing own-scope sites (`isd.vampire_interloper`, `fdn.vampire_soulcaller`, `token.rat`, `hob.gollum_the_abandoned` in `managym/cards/src/hob.rs:6251`) onto it so all seven "this creature can't block" definitions read the same. Point the `Restriction::CantBlock` and `BlockRestriction::CantBlock` doc comments at the constructor. The other `unless: None` restriction literals (other kinds or scopes) may stay as they are.
-3. **Source deduplication (`managym/src/flow/combat_actions.rs`):**
-   - In `Game::unconditional_block_prohibitions`, deduplicate returned `PermanentId`s while preserving first-seen order, non-adjacent repeats included (so a permanent with both printed `Restriction::CantBlock` and `Modification::CantBlock` emits one own `RestrictionView` even with an external source such as Void Winnower between them).
-   - No assertion in `Game::blocker_can_block_attacker`; step 4 owns the nonempty-predicate rule.
-4. **Catalog-wide guard (`managym/cards/tests/cards/definitions.rs`):** Add `every_block_restriction_has_a_nonempty_predicate` scanning `authored_definitions()` plus `(managym_card_sets().meld_results)()` so no authored front face, back face, token, emblem, or meld result can use `CardPredicate::default()` in `BlockRestriction::CantBlock` or `BlockRestriction::CantBeBlockedBy`.
-5. **Directed Rust tests:**
-   - `managym/cards/tests/cards/vow.rs`:
-     - Update `voltaic_visionary_transforms_when_its_exiled_card_is_played` to assert `Restriction::CantBlock` (`StaticScope::This`), verify Volt-Charged Berserker is excluded from `eligible_blockers` / combat blocks, and reports `PermanentRestriction::CantBlock` (`source: None`) in `permanent_details`.
-     - Add directed blocking + `permanent_details` coverage for `Falkenrath Forebear` and `Blood Hypnotist` (including Blood Hypnotist's duration-limited `Modification::CantBlock` on an opponent's creature and deduplicated `permanent_details` when targeting itself). The self-target case is the dedup test: assert exactly one `RestrictionView { kind: CantBlock, source: None }`, so it fails if deduplication is removed.
-     - Extend `wanderlight_spirit_blocks_only_fliers` to confirm attacker-specific `BlockRestriction::CantBlock` does **not** report unconditional `PermanentRestriction::CantBlock` in `permanent_details`.
-   - `managym/cards/tests/cards/fdn.rs`:
-     - Add blocking + `eligible_blockers` + `permanent_details` coverage for `Vampire Soulcaller`.
-     - Extend `redcap_makes_nonblocking_rats_and_trades_one_for_a_counter_and_a_card` to assert `eligible_blockers` excludes the Rat tokens and `permanent_details` reports `PermanentRestriction::CantBlock` (`source: None`).
-   - `managym/cards/tests/cards/isd.rs`:
-     - Extend `cr_113_2a_vampire_interloper_cannot_block` to assert `permanent_details` reports `PermanentRestriction::CantBlock` (`source: None`), and verify that losing all abilities in Layer 6 restores Vampire Interloper's ability to block (CR 113.2a).
-   - Re-verify `bfz::void_winnower_keeps_only_even_mana_value_opposing_creatures_from_blocking` and `observability::every_static_and_cost_variant_reaches_the_learning_tokens`.
-6. **Pass 1 checks:** Run `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`, `cargo clippy --manifest-path managym/Cargo.toml --all-targets --all-features -- -D warnings`, and the debug nextest targets (`catalog`, `observability`, `vow`, `fdn`, `h_l`, `a_c`, and `rules_tests` for `cr_509_blockers` / `cr_613_continuous_effects`).
+Baseline on `1613d437bd`: pinned pilot + champion vocabulary 2 passed (12.5 s). Constructor, seven migrated sites, first-seen dedup, JSON-walk catalog guard (`every_block_restriction_has_a_nonempty_predicate` + `rejects_an_empty_block_restriction_predicate`) and directed tests landed; 22 directed card tests and 60 `rules_tests` cr_509/cr_613 pass in debug; both dedup tests fail with dedup removed. Non-adjacent dedup is `bfz::void_winnower_beside_a_creature_that_cant_block_reports_each_source_once` (Interloper, MV 2). Volt-Charged Berserker asserts the static and `permanent_details`; its blocker exclusion relies on the shared path the Forebear/Soulcaller/Hypnotist block walks cover. Shared helpers `cant_block_sources` / `blocks_against` live in `managym/tests/support/cards.rs`. Local clippy 0.1.98 fails on pre-existing lints outside this diff (none in it); CI has no clippy job.
 
 ### Pass 2 — Extension rebuild, checkpoint/pilot verification, and catalog-dependent fixture refresh
 
