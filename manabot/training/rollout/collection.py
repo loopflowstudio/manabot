@@ -33,6 +33,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field, replace
+from functools import partial
 from pathlib import Path
 import time
 from typing import Any, Literal, Protocol, TypedDict
@@ -61,7 +62,9 @@ from manabot.infra.profiler import Profiler
 from manabot.policy.buckets import AXES
 from manabot.policy.credit_clock import ENGINE_CLOCKS
 from manabot.policy.game_input import PolicyRows
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.protocol import BackendPolicy
+from manabot.policy.returns import TrajectoryBoundaries
 from manabot.policy.spans import BatchRow, ObservationSelection
 from manabot.scene.collection import SceneCollection
 from manabot.scene.rows import RecordedScenes, SceneRows, SceneSpace
@@ -118,6 +121,7 @@ from manabot.training.state.game_errors import (
     GameErrorState,
     GameOutcome,
     RecordAttempt,
+    UnreadableAttempt,
 )
 from managym import WORLD_SETUP, AgentError, Deck, GameSetup, PlayerConfig, SlotLoad
 from managym.recording import DecisionAnnotation
@@ -330,6 +334,9 @@ class RolloutBatch:
     # Recorded rows' bucket needs [N, len(AXES)], -1 where unmeasured.
     observation_needs: np.ndarray | None = None
     clock_readings: np.ndarray | None = None
+    # The layout these rows were collected under; learners prepare them with
+    # the same extents. None is the policy's one-row default.
+    layout: InferenceLayout | None = None
 
     def __post_init__(self) -> None:
         validate_rollout_metadata(self)
@@ -554,10 +561,7 @@ class RolloutBatch:
         """Explicit trace boundaries, or None for ordinary column trajectories."""
         if self.trajectories is None:
             return None
-        ends = np.zeros_like(self.dones)
-        for span in self.trajectories:
-            ends[span.stop - 1, 0] = True
-        return ends
+        return trajectory_boundaries(self).last.copy()
 
     def _trajectory_rows(self) -> Iterator[range]:
         if self.trajectories is not None:
@@ -582,12 +586,7 @@ class RolloutBatch:
 
     def bootstrapped_tail_fraction(self) -> float:
         """Share of seat trajectories whose outcomes are still unknown."""
-        cuts = (
-            np.count_nonzero(~self.dones[-1])
-            if self.trajectories is None
-            else sum(span.bootstrap_index is not None for span in self.trajectories)
-        )
-        return float(cuts / (cuts + np.count_nonzero(self.dones)))
+        return trajectory_boundaries(self).bootstrapped_tail_fraction
 
     def observations(self, indexes: np.ndarray) -> ActionRows:
         """Read flat trajectory indexes in order, including repeats and their behavior logs."""
@@ -627,6 +626,14 @@ class RolloutBatch:
         if self.observation_needs is None:
             return None
         return self.observation_needs[indexes]
+
+
+def trajectory_boundaries(batch: RolloutBatch) -> TrajectoryBoundaries:
+    """Resolve terminal and cut rows in rollout order, indexing the original next_obs."""
+    indexes = batch.bootstrap_indexes()
+    if indexes is None:
+        return TrajectoryBoundaries.of_columns(batch.dones)
+    return TrajectoryBoundaries(batch.dones, indexes)
 
 
 def concatenate_observations(
@@ -2775,37 +2782,43 @@ def _settle_attempt(
         != bool(observation and observation.max_decision_records)
         else None
     )
-    collector.game_error_state = collector._record_attempt(
-        collector.game_error_state,
-        GameAttempt(
-            stream=row,
-            seed=seed,
-            seat=seat,
-            matchup=branch.recipe.match
-            if branch is not None
-            else collector.stream_matches[row].config,
-            decks_digest=collector.decks_digest,
-            outcome=outcome,
-            actions=actions,
-            decision_memory=initial_memory,
-            interventions=inputs.interventions if inputs is not None else [],
-            object_candidate_frames=inputs.object_candidate_frames
-            if inputs is not None
-            else [],
-            error_class=error_class,
-            error=error,
-            frame_json=frame_json,
-            native_trace=native_trace,
+    make_attempt: Callable[..., GameAttempt] = GameAttempt
+    if outcome == "unreadable":
+        assert isinstance(collector._input, SceneCollection)
+        scene = collector._input.space
+        make_attempt = partial(
+            UnreadableAttempt,
             unreadable_site=unreadable_site,
-            scene_settings=collector._input.settings
-            if outcome == "unreadable"
-            else None,
-            observation=observation,
-            discarded_samples=discarded,
-            learned_samples=learned,
-            valid_samples=valid,
-            seconds=time.perf_counter() - collector._game_started[row],
-        ),
+            scene_settings=scene.settings,
+            card_frames=scene.card_frames,
+        )
+    attempt = make_attempt(
+        stream=row,
+        seed=seed,
+        seat=seat,
+        matchup=branch.recipe.match
+        if branch is not None
+        else collector.stream_matches[row].config,
+        decks_digest=collector.decks_digest,
+        outcome=outcome,
+        actions=actions,
+        decision_memory=initial_memory,
+        interventions=inputs.interventions if inputs is not None else [],
+        object_candidate_frames=inputs.object_candidate_frames
+        if inputs is not None
+        else [],
+        error_class=error_class,
+        error=error,
+        frame_json=frame_json,
+        native_trace=native_trace,
+        observation=observation,
+        discarded_samples=discarded,
+        learned_samples=learned,
+        valid_samples=valid,
+        seconds=time.perf_counter() - collector._game_started[row],
+    )
+    collector.game_error_state = collector._record_attempt(
+        collector.game_error_state, attempt
     )
     collector._game_actions[row].clear()
     collector._game_started[row] = time.perf_counter()
@@ -3101,6 +3114,7 @@ def _build_batch(
         else None,
         trajectories=trajectories,
         observation_needs=observation_needs,
+        layout=collector.numerics.layout,
         **provenance,
     )
     if snapshots is not None and snapshots.plan is not None:

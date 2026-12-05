@@ -38,8 +38,7 @@ from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
 from manabot.env.opponents import RandomPolicy, build_opponent_policy
-from manabot.policy.protocol import BackendPolicy
-from manabot.training.state.backend import FreshPolicies
+from manabot.policy.protocol import BackendPolicy, FreshPolicies
 from manabot.verify.games import (
     INTERACTIVE_DECK,
     STANDARD_DECK,

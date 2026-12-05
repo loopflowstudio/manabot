@@ -44,7 +44,7 @@ fn bribery() -> CardDefinition {
                         attacking: false,
                         under: Some(PlayerSelector::You),
                         with_counter: None,
-                        add_type: None,
+                        entry_modifications: Vec::new(),
                         linked: None,
                         attach_to: None,
                     },

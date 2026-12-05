@@ -115,7 +115,6 @@ fn dragonlords_servant() -> CardDefinition {
             power: Some(1),
             toughness: Some(3),
             statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                first_on_own_turn: false,
                 predicate: CardPredicate::subtype("Dragon"),
                 condition: Condition::Always,
                 generic: EffectValue::Fixed(1),

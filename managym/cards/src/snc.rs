@@ -77,7 +77,7 @@ fn an_offer_you_cant_refuse() -> CardDefinition {
                     what: ObjectSelector::Target(TargetSpec::spell_matching(
                         CardPredicate::noncreature(),
                     )),
-                    exile: false,
+                    exile_if: None,
                 },
                 // Its controller as it is or last existed, whether or not
                 // the spell could be countered.
@@ -200,9 +200,7 @@ fn fake_your_own_death() -> CardDefinition {
                 Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature()),
                     Modification::GrantTriggered(Box::new(Ability::Triggered {
-                        condition: TriggerCondition::Dies {
-                            subject: TriggerSubject::This,
-                        },
+                        condition: TriggerCondition::dies(TriggerSubject::This),
                         intervening_if: None,
                         effects: vec![
                             Effect::return_to_owner(ObjectSelector::This, true, None),

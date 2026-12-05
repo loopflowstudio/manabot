@@ -122,7 +122,6 @@ fn prepare_reserves_the_aligned_float_slab() {
                     attention: "padded".into(),
                     facts: facts.into(),
                     value_token: false,
-                    memory: false,
                     select_programs: false,
                     belief: (belief_width > 0)
                         .then(|| (belief_width, vec![vec![(true, false); belief_width]; rows])),

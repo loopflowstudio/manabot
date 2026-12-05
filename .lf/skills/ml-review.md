@@ -39,11 +39,15 @@ fix on the review page for `realign`. Do not edit code during review.
      (belief encoders must drop `offered` edges and never read action-space
      size).
 
-3. **Judge strength on held-out deals.** Play candidate and incumbent head to
-   head and against a common heuristic. Use the same deals with seats swapped.
-   Default to at least 50 deals per training seed and checkpoint. Label smaller
-   panels preliminary. When the candidate trails, check training and evaluation
-   code, profiles and checkpoints for confounds before a paid rerun.
+3. **Judge strength on held-out deals.** Compare candidate and incumbent head to
+   head and against a common heuristic on the same seat-swapped deals. Default
+   to 50 or more deals per seed and checkpoint. Mark smaller panels preliminary.
+   For card representations, use saved early checkpoints to test learning speed
+   and a held-out set with unseen cards to test transfer. If one model size gives
+   inconclusive results and the feature adds overhead, keep it opt-in with no
+   extra work when disabled so other sizes and encoders can be compared.
+   If the candidate trails, check training and evaluation code, profiles and
+   checkpoints for confounds before a paid rerun.
 
 4. **Shared contracts and boundaries.** Verify `uv run python
    scripts/public_api.py check`, `tests/test_package_boundaries.py`, and that

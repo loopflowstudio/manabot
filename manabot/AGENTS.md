@@ -25,11 +25,13 @@
   (`tests/test_package_boundaries.py` enforces the child modules). Launch
   evaluation children with `manabot.sim.child.ChildProcess`, not
   `multiprocessing` spawn, which re-imports the parent's `__main__`.
-- Library code receives a framework backend (the module for an update, a
-  `BackendPolicy` for simulation and evaluation) and never imports
-  `manabot.backends.*`. Only composition roots choose one: `experiments/`,
-  `scripts/`, recipe entry points, the CLI and child-process entry points, `manabot/sim/policy_provider.py` and the
-  backends' tests, by import or `manabot.backends.resolve("torch")`.
+- `manabot/training/` and `manabot/recipes/` import `manabot.backends.torch`
+  directly. Outside training, library modules in simulation, evaluation,
+  belief, and verification receive a `BackendPolicy`, `PolicyLoader`, or
+  `CheckpointReader` and never import `manabot.backends.*`. Only composition
+  roots choose a backend: `experiments/`, `scripts/`, the CLI and child-process
+  entry points, `manabot/eval/agent_loader.py`, `manabot/sim/policy_provider.py`,
+  and the backends' tests, by import or `manabot.backends.resolve(...)`.
   `tests/test_package_boundaries.py` enforces roots and named entry-point scopes
   in mixed CLI/library modules ([who chooses a backend](backends/README.md#who-chooses-a-backend)).
 - Standalone local checkpoint admission and scalar games can run with

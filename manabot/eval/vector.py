@@ -6,7 +6,8 @@ decision for the acting policy after stepping. In each round, every active slot
 needing the same checkpoint and precision is gathered into one `Prepared` input
 for one synchronous forward. The native engine settles built-in opponents between
 checkpoint choices, while registered code seats choose from detached native
-observations. Finished or natively-failed legs free their slot for backfill via
+observations. Search seats use the same initial forward and pool their sampled
+worlds at each rollout ply. Finished or failed legs free their slot for backfill via
 seeded `SlotLoad.fresh(..., seed=)`. Replay workers verify and retain each
 finished match while the runner continues stepping other matches.
 
@@ -16,7 +17,7 @@ This module is Torch-free (`tests/test_package_boundaries.py`).
 from __future__ import annotations
 
 from collections import defaultdict, deque
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Collection, Generator, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -35,14 +36,14 @@ from manabot.env.failures import PolicyActionCutoffs, RecordedVectorEnv
 from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import step_buffers
 from manabot.eval.agents import (
-    CheckpointInputs,
     CodeSeat,
     ForwardError,
     NativeHeuristic,
     PolicyCache,
     PolicyKey,
+    ResidentPolicy,
     Sampler,
-    SceneSpec,
+    UnadmittedPolicyRows,
     checked_logits,
     checkpoint_digest,
     checkpoint_player_spec,
@@ -64,12 +65,13 @@ from manabot.eval.pairing import (
     pairing_attempt,
     pairing_result,
 )
+from manabot.eval.search_seat import SearchRequest, prepare_search, search_actions
 from manabot.infra.config import MatchConfig
-from manabot.policy.admission import Spec
 from manabot.policy.game_input import GamePolicyInput, VectorDecisions, game_input
+from manabot.policy.inference import InferenceExecution
 from manabot.policy.prepare import Prepared
 from manabot.policy.spans import ObservationSelection
-from manabot.scene.rows import SceneRows
+from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.sim.agent import GameChoice
 from manabot.sim.evaluation_records import (
     DecisionIdentity,
@@ -81,10 +83,12 @@ from manabot.sim.native_game import (
     resolve_game_match,
 )
 from manabot.sim.performance import EvalPerformance
-from manabot.sim.registration import EvalPrecision, require_open_decklists
+from manabot.sim.registration import require_open_decklists
+from manabot.sim.search.local_update import local_search_seed
 from manabot.sim.supervision import failure_record, is_game_error, settle_record
 import managym
 from managym.recording import GameEnd
+from managym.search import Root, SearchError, policy_probabilities, restrict_prior
 
 
 @dataclass(frozen=True)
@@ -120,9 +124,8 @@ class ActiveMatch[M: Match]:
     keys: frozenset[PolicyKey]
     plan: CellPlan
     space: GamePolicyInput
-    inputs: dict[str, CheckpointInputs]
-    precision: EvalPrecision
     started: float
+    inference: dict[str, InferenceExecution] = field(default_factory=dict)
     finished_games: int = 0
 
 
@@ -186,8 +189,6 @@ def admit_active_match[M: Match](
         keys=keys,
         plan=plan,
         space=space,
-        inputs=inputs,
-        precision=spec.precision,
         started=time.perf_counter(),
     )
     code_seats = {
@@ -241,7 +242,13 @@ def admit_active_match[M: Match](
         )
     for name, player in checkpoints.items():
         forward = policies.forward(player.checkpoint, spec.precision, active=active)
-        sampler = checkpoint_sampler(player, forward)
+        active_match.inference[name] = forward.execution
+        registration = (
+            admitted.request.candidate
+            if name == "candidate"
+            else admitted.request.opponent
+        )
+        sampler = checkpoint_sampler(player, forward, registration=registration)
         for leg in legs:
             leg.choosers[name] = sampler
     return active_match, legs
@@ -314,7 +321,9 @@ def finalize_match[M: Match](active_match: ActiveMatch[M]) -> Result:
             started=active_match.started,
             card_evidence_dir=cards,
         )
-        return pairing_result(result, out=out, cards=cards)
+        return pairing_result(
+            result, out=out, cards=cards, inference=active_match.inference
+        )
 
 
 def open_vector(
@@ -347,18 +356,18 @@ def open_vector(
 
 
 @dataclass(frozen=True)
-class PlayedRound:
+class PlayedRound[M: Match]:
     players: dict[int, str]
     seconds_per_slot: float
-    errors: dict[PolicyKey, Exception]
-    code_errors: dict[int, BaseException]
+    match_errors: dict[ActiveMatch[M], Exception]
+    decision_errors: dict[int, BaseException]
 
 
 type ObserveForward = Callable[
     [
         Prepared[np.ndarray],
         ObservationSelection | SceneRows,
-        Spec | SceneSpec,
+        ResidentPolicy,
         np.ndarray,
     ],
     None,
@@ -370,10 +379,14 @@ class ForwardTiming:
     seconds: float = 0.0
     rows: list[int] = field(default_factory=list)
 
+    def record(self, rows: int, seconds: float) -> None:
+        self.seconds += seconds
+        self.rows.append(rows)
+
 
 def forward_logits(sampler: Sampler, batch: Prepared[np.ndarray]) -> np.ndarray:
     try:
-        return checked_logits(sampler.forward(batch), batch)
+        return checked_logits(sampler.policy(batch), batch)
     except RetryRequested:
         raise
     except Exception as error:
@@ -382,13 +395,80 @@ def forward_logits(sampler: Sampler, batch: Prepared[np.ndarray]) -> np.ndarray:
     raise ForwardError(sampler.checkpoint_key, message)
 
 
+@dataclass(frozen=True)
+class WaitingSearch[M: Match]:
+    request: SearchRequest
+    match: ActiveMatch[M]
+
+
+def choose_search_round[M: Match](
+    vector: RecordedVectorEnv,
+    waiting: dict[int, WaitingSearch[M]],
+    chosen: dict[int, tuple[int, float]],
+    errors: dict[PolicyKey, Exception],
+    decision_errors: dict[int, BaseException],
+    timing: ForwardTiming | None,
+) -> None:
+    # A prior that already chose an offer needs no snapshot or rollout.
+    snapshots = vector.snapshot_slots(
+        [slot in waiting for slot in range(len(vector.games))]
+    )
+    groups: dict[tuple[PolicyKey, int], list[tuple[int, Root, SearchRequest]]] = (
+        defaultdict(list)
+    )
+    for slot, search in waiting.items():
+        snapshot = snapshots[slot]
+        assert snapshot is not None
+        request = search.request
+        try:
+            root = prepare_search(request, snapshot)
+        except BaseException as error:
+            if not (
+                is_game_error(error) or isinstance(error, (SearchError, TimeoutError))
+            ):
+                raise
+            decision_errors[slot] = error
+        else:
+            groups[request.policy.key, request.config.depth].append(
+                (slot, root, request)
+            )
+
+    for (key, _), members in groups.items():
+        if key in errors:
+            continue
+        try:
+            actions = search_actions(
+                [root for _, root, _ in members],
+                [request for _, _, request in members],
+                timing.record if timing is not None else None,
+            )
+        except (ForwardError, RetryRequested) as error:
+            errors[key] = error
+        except BaseException as error:
+            if not (
+                is_game_error(error)
+                or isinstance(
+                    error, (TimeoutError, SearchError, managym.ObservationCapacity)
+                )
+            ):
+                raise
+            decision_errors.update({slot: error for slot, _, _ in members})
+        else:
+            for (slot, _, request), action in zip(members, actions, strict=True):
+                if isinstance(action, TimeoutError):
+                    decision_errors[slot] = action
+                else:
+                    chosen[slot] = (action, monotonic() - request.started)
+
+
 def step_round[M: Match](
     vector: RecordedVectorEnv,
     states: list[SlotState[M] | None],
+    held: Collection[ActiveMatch[M]],
     space: GamePolicyInput,
     observe_forward: ObserveForward | None,
     timing: ForwardTiming | None,
-) -> PlayedRound:
+) -> PlayedRound[M]:
     """Choose once per live slot, omitting matches whose checkpoint failed."""
     started = monotonic()
     active = [state is not None for state in states]
@@ -409,49 +489,115 @@ def step_round[M: Match](
         turns[slot] = turn
         chooser = state.leg.choosers[turn.player_id]
         if isinstance(chooser, Sampler):
-            match = state.leg.active_match
-            key = (match.inputs[turn.player_id].sha256, match.precision)
-            groups[key].append((state, chooser))
+            groups[chooser.policy.key].append((state, chooser))
         else:
             code[slot] = chooser
 
     chosen: dict[int, tuple[int, float]] = {}
-    errors: dict[PolicyKey, Exception] = {}
+    match_errors: dict[ActiveMatch[M], Exception] = {}
+    checkpoint_errors: dict[PolicyKey, Exception] = {}
+    decision_errors: dict[int, BaseException] = {}
+    waiting: dict[int, WaitingSearch[M]] = {}
     if groups:
         decisions = VectorDecisions(vector, len(states), space)
         for key, members in groups.items():
-            first, sampler = members[0]
-            input = first.leg.active_match.inputs[turns[first.slot].player_id].input
+            _, sampler = members[0]
+            policy = sampler.policy
+            seat_space = sampler.space
             try:
-                prepared, selection = input.vector(
-                    vector,
-                    np.asarray([state.slot for state, _ in members]),
-                    decisions,
-                    [seat.blank_decision_memory for _, seat in members],
-                )
+                while members:
+                    if match_errors:
+                        members = [
+                            (state, seat)
+                            for state, seat in members
+                            if state.leg.active_match not in match_errors
+                        ]
+                        if not members:
+                            break
+                    slots = np.asarray([state.slot for state, _ in members])
+                    selection = (
+                        seat_space.vector_rows(vector, slots)
+                        if isinstance(seat_space, SceneSpace)
+                        else ObservationSelection(
+                            seat_space,
+                            decisions.select(
+                                slots,
+                                [seat.blank_decision_memory for _, seat in members],
+                            ),
+                        )
+                    )
+                    try:
+                        prepared = policy.prepare(selection)
+                    except UnadmittedPolicyRows as error:
+                        for row in error.rows:
+                            match_errors[members[row][0].leg.active_match] = error
+                    else:
+                        break
+                if not members:
+                    continue
                 began = monotonic()
                 logits = forward_logits(sampler, prepared)
                 elapsed = monotonic() - began
                 if observe_forward is not None:
-                    observe_forward(prepared, selection, input.forward_spec, logits)
+                    observe_forward(prepared, selection, policy, logits)
             except Exception as error:
-                errors[key] = error
+                checkpoint_errors[key] = error
                 continue
             if timing is not None:
-                timing.seconds += elapsed
-                timing.rows.append(prepared.batch)
+                timing.record(prepared.batch, elapsed)
             for row, (state, seat) in enumerate(members):
-                action = seat.sample(
-                    logits[row], prepared.legal[row], turns[state.slot].policy_seed
+                slot = state.slot
+                turn = turns[slot]
+                if seat.search is None:
+                    action = seat.sample(
+                        logits[row], prepared.legal[row], turn.policy_seed
+                    )
+                    chosen[slot] = (action, elapsed / len(members))
+                    continue
+                (base,) = policy_probabilities(
+                    logits[row : row + 1], [int(prepared.legal[row].sum())]
                 )
-                chosen[state.slot] = (action, elapsed / len(members))
+                prior, actions = restrict_prior(base, seat.search.prior_floor)
+                if len(actions) == 1:
+                    chosen[slot] = (actions[0], monotonic() - began)
+                    continue
+                waiting[slot] = WaitingSearch(
+                    SearchRequest(
+                        seat.search,
+                        seat.policy,
+                        seat.checkpoint_key,
+                        prior,
+                        actions,
+                        local_search_seed(turn.player_seed, turn.ordinal),
+                        began,
+                    ),
+                    state.leg.active_match,
+                )
             del prepared, logits
 
-    if errors:
+    waiting = {
+        slot: search
+        for slot, search in waiting.items()
+        if search.match not in match_errors
+        and not search.match.keys.intersection(checkpoint_errors)
+    }
+    if waiting:
+        choose_search_round(
+            vector, waiting, chosen, checkpoint_errors, decision_errors, timing
+        )
+
+    # A failed checkpoint also invalidates held matches awaiting a slot.
+    for key, failure in checkpoint_errors.items():
+        for match in held:
+            if key in match.keys:
+                match_errors.setdefault(match, failure)
+    if match_errors:
         for state in states:
-            if state is not None and state.leg.active_match.keys.intersection(errors):
+            if state is not None and state.leg.active_match in match_errors:
                 active[state.slot] = False
-    code_errors: dict[int, BaseException] = {}
+                decision_errors.pop(state.slot, None)
+    for slot in decision_errors:
+        active[slot] = False
     code_active = [on and slot in code for slot, on in enumerate(active)]
     if any(code_active):
         observations = vector.decision_observations(code_active)
@@ -468,7 +614,7 @@ def step_round[M: Match](
             except BaseException as error:
                 if not is_game_error(error):
                     raise
-                code_errors[slot] = error
+                decision_errors[slot] = error
                 active[slot] = False
                 continue
             if not 0 <= action < len(raw.action_space.actions):
@@ -476,7 +622,7 @@ def step_round[M: Match](
             chosen[slot] = action, elapsed
     players = {slot: turn.player_id for slot, turn in turns.items() if active[slot]}
     if not players:
-        return PlayedRound(players, 0.0, errors, code_errors)
+        return PlayedRound(players, 0.0, match_errors, decision_errors)
 
     summaries = (
         vector.current_action_summaries()
@@ -503,7 +649,7 @@ def step_round[M: Match](
         actions, active, recover_capacity=True, annotations=annotations
     )
     return PlayedRound(
-        players, (monotonic() - started) / len(players), errors, code_errors
+        players, (monotonic() - started) / len(players), match_errors, decision_errors
     )
 
 
@@ -826,42 +972,44 @@ def play_pairings[M: Match](
             round_result = step_round(
                 vector,
                 slot_states,
+                held.keys(),
                 current_space,
                 observe_forward,
                 timing,
             )
             gameplay_seconds += round_result.seconds_per_slot
-            if round_result.errors:
+            if round_result.match_errors:
                 for match in list(held):
-                    for key, error in round_result.errors.items():
-                        if key in match.keys:
-                            del held[match]
-                            ready_errors.append((match.match, error))
-                            break
+                    if match in round_result.match_errors:
+                        del held[match]
+                        ready_errors.append(
+                            (match.match, round_result.match_errors[match])
+                        )
                 for slot, state in enumerate(slot_states):
                     if state is not None and state.leg.active_match not in held:
                         slot_states[slot] = None
-            if round_result.code_errors:
+            if round_result.decision_errors:
                 actors = vector.current_agent_indices()
                 digests = vector.state_digests(
-                    [i in round_result.code_errors for i in range(len(slot_states))]
+                    [i in round_result.decision_errors for i in range(len(slot_states))]
                 )
-                for slot, error in round_result.code_errors.items():
+                for slot, error in round_result.decision_errors.items():
                     slot_state = slot_states[slot]
                     assert slot_state is not None
                     game = slot_state.leg.game
                     game["error_class"] = type(error).__name__
                     game["failure_trace"] = "".join(traceback.format_exception(error))
+                    reason = "timeout" if isinstance(error, TimeoutError) else "crash"
                     failure_record(
                         game,
-                        "crash",
+                        reason,
                         f"{type(error).__name__}: {error}",
                         game["seat_players"][actors[slot]],
                     )
                     complete_leg(
                         slot_state,
                         end=GameEnd(
-                            status="interrupted", reason="crash", digest=digests[slot]
+                            status="interrupted", reason=reason, digest=digests[slot]
                         ),
                     )
             if not round_result.players:

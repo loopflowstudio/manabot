@@ -121,7 +121,6 @@ fn mocking_sprite() -> CardDefinition {
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Flying]),
             statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                first_on_own_turn: false,
                 predicate: CardPredicate::instant_or_sorcery(),
                 condition: Condition::Always,
                 generic: EffectValue::Fixed(1),

@@ -183,9 +183,7 @@ fn pelakka_wurm() -> CardDefinition {
                 Ability::when_enters(TriggerSubject::This, vec![Effect::gain_life(7)]),
                 Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::This),
                     effects: vec![Effect::draw_cards(1.into())],
                 },
             ],
@@ -269,6 +267,7 @@ fn splinter_twin() -> CardDefinition {
                         tapped_and_attacking: false,
                     },
                     Effect::CreateDelayedTrigger {
+                        x: None,
                         remember: Some(ObjectSelector::CreatedThisWay),
                         event: DelayedEvent::EndStep { your_turn: false },
                         frequency: DelayedFrequency::Once,

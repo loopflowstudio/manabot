@@ -5136,7 +5136,14 @@ fn determinize_fills_two_foretold_slots_with_distinct_cards() {
             .to_vec();
         assert_eq!(foretold.len(), 2);
         let grants = &game.state.cast_permissions.grants;
-        assert_eq!(grants.iter().filter(|grant| grant.foretold).count(), 2);
+        assert_eq!(
+            grants
+                .iter()
+                .filter(|grant| grant.keyword
+                    == Some(managym::state::permission::PlayKeyword::Foretold))
+                .count(),
+            2
+        );
         for object_id in &foretold {
             assert_eq!(game.state[*object_id].name, "Sozin's Comet");
             let object = game.state.live(*object_id);
@@ -6343,39 +6350,31 @@ fn the_lion_turtle_waits_for_three_lessons_to_fight() {
     assert_eq!(*pool(&s), Mana::parse("B"));
     untap(&mut s, turtle);
 
-    s.advance_until(
-        |s| s.action_space().kind == ActionSpaceKind::DeclareAttacker,
-        "attackers".into(),
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert_eq!(
+        s.action_space().kind,
+        ActionSpaceKind::Priority,
+        "can't attack"
     );
-    assert!(!offered_in_combat(&s, turtle), "can't attack");
     s.advance_to_active_step(1, StepKind::DeclareAttackers);
     s.declare_attack();
-    s.advance_until(
-        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
-        "blockers".into(),
+    s.advance_to_active_step(1, StepKind::DeclareBlockers);
+    assert_eq!(
+        s.action_space().kind,
+        ActionSpaceKind::Priority,
+        "can't block"
     );
-    assert!(!offered_in_combat(&s, turtle), "can't block");
 
     for _ in 0..3 {
         let lesson = library_card(&s, 0, "Waterbending Lesson");
         move_card(&mut s, lesson, ZoneType::Graveyard);
     }
     s.advance_to_active_step(1, StepKind::Main);
-    s.advance_until(
-        |s| s.action_space().kind == ActionSpaceKind::DeclareAttacker,
-        "attackers".into(),
-    );
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
     s.declare_attack();
-    s.advance_until(
-        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
-        "blockers".into(),
-    );
+    s.advance_to_active_step(1, StepKind::DeclareBlockers);
     assert!(offered_in_combat(&s, turtle), "blocks with three Lessons");
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    s.advance_until(
-        |s| s.action_space().kind == ActionSpaceKind::DeclareAttacker,
-        "attackers".into(),
-    );
     choose(
         &mut s,
         |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == turtle),
@@ -8018,7 +8017,7 @@ fn iroh_leaves_graveyard_permanents_to_muldrothas_permission() {
     let mut deck = vec!["Iroh, Grand Lotus", "Muldrotha, the Gravetide"];
     deck.extend(permanents);
     let mut s = five_color_setup(&deck);
-    s.force_permanent_on_battlefield(0, "Iroh, Grand Lotus");
+    let iroh = s.force_permanent_on_battlefield(0, "Iroh, Grand Lotus");
     let cards = permanents.map(|name| plant_in_graveyard(&mut s, 0, name));
     s.game_mut().scenario_refresh_priority().unwrap();
     for (card, name) in cards.into_iter().zip(permanents) {
@@ -8045,7 +8044,12 @@ fn iroh_leaves_graveyard_permanents_to_muldrothas_permission() {
     actions.push(Action::CastSpell {
         player: PlayerId(0),
         object: ogre,
-        route: Some(PlayRoute::GrantedFlashback),
+        route: Some(PlayRoute::Static {
+            source: s.game().state.permanents[iroh].as_ref().unwrap().object,
+            permanent_id: s.game().state.permanents[iroh].as_ref().unwrap().id,
+            slot: 1,
+            kind: None,
+        }),
         profile: SpellProfile::Front,
     });
     let before = witness(&forged);
@@ -16511,10 +16515,10 @@ fn sozin_payment_setup() -> Scenario {
         |sc| sc.action_space().kind == ActionSpaceKind::Modal,
         "Sozin offers optional X".into(),
     );
-    assert!(
-        s.game().state.stack_objects.is_empty(),
-        "original trigger is resolving"
-    );
+    let [StackObject::TriggeredAbility(trigger)] = s.game().state.stack_objects.as_slice() else {
+        panic!("Sozin's original trigger stays on the stack during the choice")
+    };
+    assert_eq!(trigger.source_ref(), Some(permanent(&s, sozin).object));
     assert!(s
         .game()
         .state
@@ -18381,4 +18385,59 @@ fn permanent_details_hide_manifest_and_foretold_identities() {
         serde_json::to_value(before).unwrap(),
         serde_json::to_value(s.game().permanent_details(PlayerId(1))).unwrap()
     );
+}
+
+#[test]
+fn vizier_and_hakoda_share_one_cast_offer_for_the_top_ally() {
+    let mut s = five_color_setup(&[
+        "Vizier of the Menagerie",
+        "Hakoda, Selfless Commander",
+        "Avatar Enthusiasts",
+    ]);
+    let top = library_to_top(&mut s, 0, "Avatar Enthusiasts");
+    let vizier = s.force_permanent_on_battlefield(0, "Vizier of the Menagerie");
+    let vizier = card_of(&s, vizier);
+    let offers = |s: &mut Scenario| {
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.action_space()
+            .actions
+            .iter()
+            .filter(|action| matches!(action, Action::CastSpell {object, ..} if *object == top))
+            .count()
+    };
+    assert_eq!(offers(&mut s), 1);
+    s.force_permanent_on_battlefield(0, "Hakoda, Selfless Commander");
+    assert_eq!(offers(&mut s), 1);
+    move_card(&mut s, vizier, ZoneType::Graveyard);
+    assert_eq!(offers(&mut s), 1);
+}
+
+#[test]
+fn iroh_combines_only_equal_flashback_casts() {
+    let mut s = five_color_setup(&[
+        "Iroh, Grand Lotus",
+        "Revenge of the Rats",
+        "Inspiration from Beyond",
+    ]);
+    s.force_permanent_on_battlefield(0, "Iroh, Grand Lotus");
+    let rats = plant_in_graveyard(&mut s, 0, "Revenge of the Rats");
+    let inspiration = plant_in_graveyard(&mut s, 0, "Inspiration from Beyond");
+    s.set_player_mana_pool(0, "5BBUU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let observation = Observation::for_player(s.game(), PlayerId(0));
+    let offers = |spell| {
+        s.action_space()
+            .actions
+            .iter()
+            .zip(&observation.action_space.actions)
+            .filter_map(|(action, offer)| {
+                matches!(action, Action::CastSpell {object, ..} if *object == spell).then_some((
+                    offer.play_route.unwrap_or_default(),
+                    offer.route_mana_value.unwrap_or_default(),
+                ))
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(offers(rats), [(4, 4)]);
+    assert_eq!(offers(inspiration), [(4, 7), (5, 3)]);
 }

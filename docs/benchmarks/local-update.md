@@ -1,10 +1,9 @@
 # Batched local-update search
 
-`LocalUpdateTeacher` advances independently seeded branches together and evaluates
-each live frontier in one policy/value forward. `Rollout` owns branch execution;
-`RolloutReceipt` owns its immutable replay evidence. Finished branches leave the
-frontier, and unfinished leaves retain actor-relative value signs. Native
-Commands, legal support, canonical hashes and private branch audits remain intact.
+`LocalUpdateTeacher` searches the same sampled worlds and legal offers in both
+evidence modes. Compact mode uses `managym.search.rollout_values` to batch
+native steps and policy evaluation. Full mode uses `Rollout` to retain the
+acting viewer's hashes and native Command witnesses on each branch.
 See [usage and limits](../../manabot/README.md#local-update-search).
 
 ## Measured results — 2026-11-09
@@ -60,16 +59,16 @@ the belief sampler from that checkout. Retained native comparisons also need
 the original receipts listed in the complete measurement record. Games and
 evaluations for this work run on the Mac mini or CI.
 
-The current benchmark compares compact and full evidence on the same packed
-frontiers. Use an ordinary release extension for latency.
+The current benchmark compares compact vector rollouts and full audited rollouts
+on the same search roots. Use an ordinary release extension for latency.
 
 ```sh
 uv run --extra dev python scripts/bench_local_update.py --worlds 16 --inference-threads 1
 ```
 
-Each arm runs the same roots and seeds. The script checks that the arms choose
-identical Commands, write identical tensors and produce values within the
-tolerances above before it reports latencies. It fails if they differ. Change
+Each arm runs the same roots and seeds. Before timing, the script checks that
+the arms agree on Command counts, sampled worlds, searched actions, terminal
+flags and predictions within the tolerances above. Change
 `--inference-threads` between invocations, never within one, because the
 thread count is fixed when the process starts.
 

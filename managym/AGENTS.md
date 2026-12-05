@@ -35,6 +35,10 @@ Env dispatch, observations and Command/offer actors read that chooser directly;
 never remap it again. Player control grants in-game inspection through native
 `shares_information`, never private sideboard access or outside-game selection.
 
+Use distinguishable objects in fixtures that need a live object choice.
+The engine folds interchangeable objects into one offer, which automatic
+decision skipping can take before the fixture observes it.
+
 A `ForPlayer` instruction changes who performs its effects. The resolving
 spell or ability keeps its controller across that scope and any choice in
 it. Discard replacements use that controller to determine who caused the
@@ -115,8 +119,11 @@ the card's object id.
   weights without advancing PyTorch version counters.
   Scene collects complete games with both seats learning. Its rolling save
   owns recovery, and its milestones publish raw and EMA policies.
-  For an earlier Scene checkpoint, use its writing revision. The public
-  library continues to use v11 configuration and checkpoint admission.
+  The ordinary Scene reader admits both card-frame layouts and binds the
+  exact columns from checkpoint metadata. The arena fingerprints their shared
+  projection contract because the opponent's registration sets policy seeds.
+  Other Scene layouts need their writing revision. The public library
+  continues to use v11 configuration and checkpoint admission.
 - Open-ended vocabularies (counter kinds, added subtypes, set names, used
   abilities, continuous-effect records, copy effects and their exceptions) are
   fact rows, never columns. Active effects are shared records: `effects`

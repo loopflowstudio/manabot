@@ -24,13 +24,14 @@ import pytest
 import torch
 
 from experiments import tla_frontier
+from manabot.backends import inference
 from manabot.backends.torch.checkpoint import save_checkpoint, save_scene_policy
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import ObservationSpace
-from manabot.eval import agent_loader, agents, pairing
-from manabot.eval.agents import ScalarSampler, blank_decision_memory
+from manabot.eval import agents, pairing
+from manabot.eval.agents import Sampler, blank_decision_memory
 from manabot.eval.card_query import CardSelection, audit, card_data, card_db
 from manabot.eval.evaluation import EvaluationRequest
 from manabot.eval.match import derive_seed
@@ -88,12 +89,12 @@ def fixture_checkpoint(
 
 
 def fixture_scene_checkpoint(
-    directory: Path, observation: ObservationConfig
+    directory: Path, observation: ObservationConfig, *, card_frames: bool = False
 ) -> CheckpointRef:
     path = directory / "scene.safetensors"
-    space = SceneSpace.from_config(observation)
+    space = SceneSpace.from_config(observation, card_frames=card_frames)
     save_scene_policy(
-        ScenePolicy(16, 2, depth=1, space=space),
+        ScenePolicy(16, 2, depth=1, space=space, card_frames=card_frames),
         space,
         path,
         player_configs=None,
@@ -110,9 +111,11 @@ def fixture_scene_checkpoint(
     )
 
 
-@pytest.mark.parametrize("family", ["scene", "v11"])
+@pytest.mark.parametrize(
+    "card_frames", [False, True, None], ids=["scene-20", "scene-47", "v11"]
+)
 def test_frontier_registers_its_checkpoint_layout(
-    tmp_path: Path, cpu_threads: None, family: Literal["scene", "v11"]
+    tmp_path: Path, cpu_threads: None, card_frames: bool | None
 ) -> None:
     fresh = tla_frontier.settings(tla_frontier.FrontierConfig(size="w64")).observation
     assert fresh.policy_input_version == 11
@@ -120,15 +123,21 @@ def test_frontier_registers_its_checkpoint_layout(
     matchup = tla_frontier.deck_matchup(
         tla_frontier.corpus(), protocol, protocol.pairs[0]
     )
-    ref = (
-        fixture_scene_checkpoint(tmp_path, fresh)
-        if family == "scene"
-        else fixture_checkpoint(tmp_path, 19, ObservationSpace(fresh))
-    )
+    if card_frames is None:
+        ref = fixture_checkpoint(tmp_path, 19, ObservationSpace(fresh))
+    else:
+        ref = fixture_scene_checkpoint(tmp_path, fresh, card_frames=card_frames)
     player = checkpoint_player(ref)
     read = agents.policy_cache("cpu").read
-    _, path = tla_frontier._registration(player, "candidate", matchup, fresh, read=read)
+    registered, path = tla_frontier._registration(
+        player, "candidate", matchup, fresh, read=read
+    )
     assert path == player.checkpoint.path
+    assert registered.checkpoint_sha256 == ref.artifact.sha256
+    if card_frames is not None:
+        assert read(player.checkpoint).space == SceneSpace.from_config(
+            fresh, card_frames=card_frames
+        )
     with pytest.raises(ValueError, match="observation differs"):
         tla_frontier._registration(
             player,
@@ -146,7 +155,7 @@ def test_frontier_play_keeps_the_scoring_cache_through_both_registrations(
     monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
     monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path))
     available = {"cuda": False, "mlx": True, "mps": False, "cpu": True}
-    monkeypatch.setattr(agent_loader, "device_available", available.__getitem__)
+    monkeypatch.setattr(inference, "device_available", available.__getitem__)
     observation = tla_frontier.OBSERVATION
     scene = fixture_scene_checkpoint(tmp_path, observation)
     v11 = fixture_checkpoint(tmp_path, 20, ObservationSpace(observation))
@@ -241,8 +250,8 @@ def test_pairing_plays_native_disclosure_and_blanked_checkpoint(
     assert bool(decklists[1].any()) == (disclosure == "open")
     assert request.opponent.player_spec.get("blank_decision_memory", False) == blank
     sampled_opponent = evaluate.call_args.kwargs["agents"]["opponent"]
-    assert isinstance(sampled_opponent, ScalarSampler)
-    assert sampled_opponent.sampler.blank_decision_memory == blank
+    assert isinstance(sampled_opponent, Sampler)
+    assert sampled_opponent.blank_decision_memory == blank
     if blank:
         assert request.candidate.checkpoint_sha256 == request.opponent.checkpoint_sha256
         assert request.candidate.identity_sha256 != request.opponent.identity_sha256

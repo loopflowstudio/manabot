@@ -27,7 +27,6 @@ use crate::{
         game::{CastChoices, Game},
         knowledge::Announcement,
         payment::{CostComponent, Payment, PaymentProgress},
-        play::CastAuthority,
         proposed_event::{
             BatchProgress, DiscardCause, EntryFace, EventBatch, EventBinding, EventResult,
             ReplacementCandidate, ZoneEntry,
@@ -38,14 +37,15 @@ use crate::{
         turn::OnceEachTurnKey,
     },
     state::{
-        ability::{Effect, LibraryEnd, LinkedGrant},
-        card::{ActivatedAbilityDefinition, TapCost},
+        ability::{Effect, LibraryEnd},
+        card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
         effect::CopyException,
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         knowledge::LibraryKnowledge,
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
         permanent::{CounterKind, EntryChoice, SpellEntry},
+        permission::{LeaveStack, PlayDuration, PlayTerms},
         predicate::CardPredicate,
         zone::ZoneType,
     },
@@ -62,6 +62,13 @@ pub struct ManaUpfrontActivation {
     pub(crate) add_counters: Option<(CounterKind, u16)>,
     pub(crate) life_cost: u32,
     pub(crate) sacrifice_source: bool,
+    /// "Sacrifice [another] [predicate]": permanents chosen before the fee
+    /// and sacrificed with the other costs (CR 601.2h, 605.3b).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) sacrifice: Option<SacrificeCost>,
+    /// The permanents chosen so far for `sacrifice`, owed until it commits.
+    #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
+    pub(crate) chosen: PaymentReceipt,
     pub(crate) output: Effect,
     pub(crate) suffix: Vec<Effect>,
 }
@@ -77,9 +84,16 @@ impl ManaUpfrontActivation {
             add_counters: raw.add_counters(),
             life_cost: raw.life_cost(),
             sacrifice_source: raw.sacrifices_source(),
+            sacrifice: raw.sacrifice().cloned(),
+            chosen: PaymentReceipt::default(),
             output: output.clone(),
             suffix: suffix.to_vec(),
         }
+    }
+
+    /// The permanents chosen to be sacrificed, in choice order.
+    pub(crate) fn sacrificed(&self) -> impl Iterator<Item = ObjectId> + '_ {
+        self.chosen.paid_as(How::Sacrificed)
     }
 }
 
@@ -100,11 +114,14 @@ pub struct PendingManaOutput {
 
 /// The caller awaiting a frame's completion. A child owns exactly one return
 /// destination; unfinished effects never grant priority or expose a saved
-/// decision. Spells leave the stack as the final part of resolution (CR 608.2m).
+/// decision. Spells and abilities leave the stack as their final step
+/// (CR 608.2m/n).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum FrameCompletion {
-    /// A completed root ability restarts the priority round.
+    /// A root frame with no stack object restarts the priority round.
     Priority,
+    /// Remove the resolving ability and restart the priority round.
+    Ability(PublicId),
     /// The committed manifest payment reveals this exact appearance when paid.
     TurnFaceUp(#[serde(serialize_with = "crate::state::game_object::exact")] ObjectId),
     /// A turn action or rule batch returns to the existing tick/priority state.
@@ -284,6 +301,11 @@ pub struct EffectFrame {
     pub life_lost: i32,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub cards_drawn: i32,
+    /// Inside a draw replacement's instructions: the replacements already
+    /// applied to the draw they replace, which never apply to the draws
+    /// those instructions make (CR 614.5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) draw_applied: Option<Box<Vec<crate::flow::proposed_event::ReplacementId>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) chosen_value: Option<Box<EntryChoice>>,
     #[serde(skip_serializing_if = "is_no_acceptance")]
@@ -338,6 +360,10 @@ pub struct EffectFrame {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub created: Vec<ObjectId>,
+    /// The Army the scope's latest amass chose (CR 701.47c).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub amassed: Option<ObjectId>,
     /// Chosen slots, with eligibility retained across instructions and choices.
     pub targets: Vec<ResolutionTarget>,
     pub active_requirement: usize,
@@ -437,6 +463,7 @@ impl EffectFrame {
             excess_damage: 0,
             life_lost: 0,
             cards_drawn: 0,
+            draw_applied: None,
             chosen_value: None,
             accepting: [false; 2],
             this_way: Vec::new(),
@@ -450,6 +477,7 @@ impl EffectFrame {
             moved_from: Arc::default(),
             chosen: None,
             created: Vec::new(),
+            amassed: None,
             targets: Vec::new(),
             active_requirement: 0,
             context: None,
@@ -494,6 +522,7 @@ impl EffectFrame {
             ability: self.ability,
             ability_face: self.ability_face,
             acquired: self.acquired,
+            draw_applied: self.draw_applied.clone(),
             ..Self::new(self.controller, effects)
         }
     }
@@ -606,8 +635,8 @@ pub struct CastOffer {
     pub free: bool,
     /// An instant or sorcery cast this way is exiled instead of going to
     /// its owner's graveyard.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub exile_instead_of_graveyard: bool,
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub leave_stack: LeaveStack,
     /// Instructions that run if the window closes with nothing cast. A
     /// cast clears them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -654,7 +683,7 @@ impl CastOffer {
             budget: None,
             remaining: Some(1),
             free: false,
-            exile_instead_of_graveyard: false,
+            leave_stack: LeaveStack::Normal,
             if_none_cast: Vec::new(),
             leftover: Leftover::Stay,
         }
@@ -927,6 +956,10 @@ pub enum Decision {
         activation: Box<ManaUpfrontActivation>,
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         tap_remaining: usize,
+        /// Permanents still to choose for the activation's sacrifice cost,
+        /// after its taps.
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        sacrifice_remaining: usize,
         resume: Option<Box<Decision>>,
     },
     /// A choice of mana to add during a mana production: the mana ability's
@@ -1089,7 +1122,8 @@ pub enum Decision {
         zone: ZoneType,
         predicate: CardPredicate,
         up_to: bool,
-        grant: LinkedGrant,
+        until: PlayDuration,
+        terms: Box<PlayTerms>,
         grantee: PlayerId,
         #[serde(serialize_with = "crate::state::game_object::exact")]
         source: Option<ObjectId>,
@@ -1393,7 +1427,7 @@ impl SuspendedResolution {
         chain
     }
 
-    pub(crate) fn append_continuation<'a>(&'a self, chain: &mut Vec<ResolutionRef<'a>>) {
+    fn append_continuation<'a>(&'a self, chain: &mut Vec<ResolutionRef<'a>>) {
         fn completion_chain<'a>(completion: &'a FrameCompletion, out: &mut Vec<ResolutionRef<'a>>) {
             match completion {
                 FrameCompletion::Frame(parent)
@@ -1418,6 +1452,7 @@ impl SuspendedResolution {
                 | FrameCompletion::Activated { .. }
                 | FrameCompletion::EndTurn
                 | FrameCompletion::Priority
+                | FrameCompletion::Ability(_)
                 | FrameCompletion::TurnFaceUp(_)
                 | FrameCompletion::PlayLand(_)
                 | FrameCompletion::Continue
@@ -1463,6 +1498,21 @@ impl SuspendedResolution {
 }
 
 impl Game {
+    /// Outermost first, including the caller saved while a nested spell is cast.
+    pub(crate) fn resolution_continuation(&self) -> Vec<ResolutionRef<'_>> {
+        let mut parts = Vec::new();
+        for suspended in self
+            .state
+            .cast_caller
+            .as_deref()
+            .into_iter()
+            .chain(self.state.suspended_decision.as_ref())
+        {
+            suspended.append_continuation(&mut parts);
+        }
+        parts
+    }
+
     /// Record that the exact source took its ability's once-each-turn option.
     pub(crate) fn spend_once_each_turn(&mut self, key: OnceEachTurnKey) {
         *self
@@ -1576,6 +1626,12 @@ impl Game {
             .filter(|id| self.permanent_matches_predicate(*id, predicate, asker))
             .filter(|id| !excluded.contains(id))
             .collect()
+    }
+
+    pub(super) fn controls_army(&self, frame: &EffectFrame) -> bool {
+        let army = CardPredicate::army_creature();
+        self.iter_battlefield_permanents(frame.controller)
+            .any(|id| self.permanent_matches_predicate(id, &army, Asker::Frame(frame)))
     }
 
     /// Temporary native permission to inspect another player's hidden zones.
@@ -1726,7 +1782,7 @@ impl Game {
                         return Ok(());
                     }
                     BatchProgress::Complete { results, followups } => {
-                        self.bind_event_results(&mut frame, &batch, &results);
+                        self.bind_event_results(&mut frame, batch, &results);
                         self.refresh_visible_cards();
                         // Cards returning as a linked exile ends are the
                         // instruction's next simultaneous event; its bound
@@ -1849,6 +1905,7 @@ impl Game {
                         source_after_cost,
                         cycling,
                     } => {
+                        let activated_from = ability.source_object;
                         // CR 400.7j: a cost that discarded the source finds
                         // the object it became.
                         if let Some(source) =
@@ -1886,6 +1943,7 @@ impl Game {
                         if let Some(event) = loyalty {
                             self.emit(event);
                         }
+                        self.emit_ability_activated(controller, activated_from);
                         if let Some(event) = cycled {
                             self.emit_trigger_event(event);
                         }
@@ -1950,8 +2008,11 @@ impl Game {
                                         ZoneType::Graveyard
                                     },
                                     crate::flow::proposed_event::ZoneEntry {
-                                        resolving_adventure: (profile == SpellProfile::Adventure)
-                                            .then_some(frame.controller),
+                                        resolving_adventure: (profile == SpellProfile::Adventure
+                                            || self.spell_on_stack(object).is_some_and(|spell| {
+                                                spell.leave_stack == LeaveStack::AdventureExile
+                                            }))
+                                        .then_some(frame.controller),
                                         ..Default::default()
                                     },
                                 )
@@ -1999,6 +2060,10 @@ impl Game {
                         self.capture_resolution(&frame);
                         self.emit(GameEvent::SpellResolved { object_id: object });
                     }
+                    FrameCompletion::Ability(id) => {
+                        self.remove_stack_ability(id);
+                        self.capture_resolution(&frame);
+                    }
                     FrameCompletion::Priority => self.capture_resolution(&frame),
                 }
                 self.restart_priority_round();
@@ -2020,7 +2085,7 @@ impl Game {
     fn bind_event_results(
         &mut self,
         frame: &mut EffectFrame,
-        batch: &EventBatch,
+        batch: EventBatch,
         results: &[EventResult],
     ) {
         let moved = results.iter().flat_map(|result| result.arrivals());
@@ -2060,13 +2125,18 @@ impl Game {
             | EventBinding::Combat
             | EventBinding::OwnSacrifices
             | EventBinding::Exploit { .. } => {}
-            EventBinding::Countered { by } => {
+            EventBinding::Countered { by, ref exiled } => {
+                frame.moved.clear();
                 for (event, result) in batch.events.iter().zip(results) {
-                    if let super::proposed_event::ProposedEvent::ZoneMove { object_id, .. } =
-                        event.event
+                    if let super::proposed_event::ProposedEvent::ZoneMove {
+                        object_id, to, ..
+                    } = event.event
                     {
                         if result.committed {
                             self.emit(GameEvent::SpellCountered { object_id, by });
+                            if to == ZoneType::Exile && exiled.contains(&object_id) {
+                                frame.moved.extend(result.arrivals());
+                            }
                         }
                     }
                 }
@@ -2087,6 +2157,14 @@ impl Game {
             }
             EventBinding::Shuffle { player } => self.shuffle_library(player),
             EventBinding::Created { .. } => frame.created = moved.collect(),
+            // The Army creation may have been replaced by something else
+            // (CR 701.47a): without an Army there is nothing to choose.
+            EventBinding::Amass => {
+                if !self.controls_army(frame) {
+                    debug_assert!(matches!(frame.queue.front(), Some(Effect::Amass { .. })));
+                    frame.queue.pop_front();
+                }
+            }
             EventBinding::Damage { result: measured } => {
                 // Each damage instruction measures its own excess: prevented
                 // or redirected damage leaves none, never an earlier one's.
@@ -2143,15 +2221,36 @@ impl Game {
                     })
                     .collect();
             }
+            EventBinding::Draw { owed, start } => {
+                let drawn = self.cards_drawn_by_seat();
+                frame.cards_drawn = (0..2)
+                    .map(|seat| drawn[seat].saturating_sub(start[seat]))
+                    .sum::<u32>() as i32;
+                let instead = batch
+                    .events
+                    .into_iter()
+                    .next()
+                    .and_then(|draw| draw.instead);
+                // A replaced draw runs its replacement's instructions first
+                // (CR 614.6), then the draws still owed; the batch after them
+                // recounts the cards drawn this way, those instructions' included.
+                if instead.is_some() || !owed.is_empty() {
+                    frame.batch = Some(self.draw_batch(frame, owed, start, false));
+                }
+                if let Some(instead) = instead {
+                    frame.enter_child(*instead);
+                }
+            }
             EventBinding::ExileLinked {
                 grantee,
                 source,
-                ref grant,
+                until,
+                ref terms,
                 ..
             } => {
                 if let Some(source) = source {
                     for object in moved {
-                        self.grant_exile_linked(object, grantee, source, grant.clone());
+                        self.grant_exile_linked(object, grantee, source, until, (**terms).clone());
                     }
                 }
             }
@@ -2284,12 +2383,13 @@ impl Game {
             Decision::ManaUpfront {
                 player,
                 tap_remaining,
+                sacrifice_remaining,
                 ..
             } => {
-                let (kind, actions) = if *tap_remaining > 0 {
+                let (kind, actions) = if *tap_remaining > 0 || *sacrifice_remaining > 0 {
                     (
                         ActionSpaceKind::LookAndSelect,
-                        self.mana_tap_cost_actions(*player),
+                        self.mana_chosen_cost_actions(*player, None),
                     )
                 } else {
                     (
@@ -2930,6 +3030,7 @@ impl Game {
             Decision::ManaUpfront {
                 player,
                 tap_remaining: 0,
+                sacrifice_remaining: 0,
                 ..
             },
             Action::PayCost { .. },
@@ -2938,15 +3039,19 @@ impl Game {
             return self.pay_mana_upfront(*player);
         }
         if let (
-            Decision::ManaUpfront { tap_remaining, .. },
+            Decision::ManaUpfront {
+                tap_remaining,
+                sacrifice_remaining,
+                ..
+            },
             Action::SelectCard {
                 player,
                 object: object_id,
             },
         ) = (&suspended.decision, action)
         {
-            if *tap_remaining > 0 {
-                return self.pay_mana_tap_cost(*player, *object_id);
+            if *tap_remaining > 0 || *sacrifice_remaining > 0 {
+                return self.pay_mana_chosen_cost(*player, *object_id);
             }
         }
         if let (Decision::ManaSpend { .. }, Action::ChooseMode { mode, .. }) =
@@ -3088,6 +3193,9 @@ impl Game {
                                     self.change_life(*player, -(life as i32));
                                 }
                                 EntryChoice::Number(life)
+                            }
+                            EntryChoiceKind::Parity => {
+                                EntryChoice::Parity(crate::state::permanent::Parity::ALL[row])
                             }
                             EntryChoiceKind::CardName => {
                                 unreachable!("card naming has its own vocabulary")
@@ -3341,13 +3449,11 @@ impl Game {
                 }
                 match payment.counters_on_decline {
                     Some(Target::StackSpell(object_id)) => {
-                        let to = if payment.exiles_countered {
-                            ZoneType::Exile
-                        } else {
-                            ZoneType::Graveyard
-                        };
-                        suspended.frame.batch =
-                            Some(self.counter_spells([object_id], suspended.frame.source(), to));
+                        let batch =
+                            self.counter_spells([object_id], suspended.frame.source(), |_| {
+                                payment.exiles_countered
+                            });
+                        suspended.frame.batch = Some(batch);
                     }
                     Some(Target::StackAbility(id)) => {
                         self.counter_ability(id, suspended.frame.source())
@@ -3785,7 +3891,8 @@ impl Game {
             (
                 Decision::ExileLinked {
                     player,
-                    grant,
+                    until,
+                    terms,
                     grantee,
                     source,
                     ..
@@ -3798,7 +3905,8 @@ impl Game {
                     actor: *player,
                     grantee: *grantee,
                     source: *source,
-                    grant: grant.clone(),
+                    until: *until,
+                    terms: terms.clone(),
                 };
                 if !self
                     .linked_exile_candidates(&suspended.decision, Asker::Frame(&suspended.frame))
@@ -4162,6 +4270,22 @@ impl Game {
         })
     }
 
+    pub(crate) fn remaining_sideboard(
+        &self,
+        player: PlayerId,
+    ) -> impl Iterator<Item = CardId> + '_ {
+        self.state.players[player.0]
+            .sideboard
+            .iter()
+            .copied()
+            .filter(|&card| {
+                self.state
+                    .zones
+                    .zone_of(self.state.object_of(card))
+                    .is_none()
+            })
+    }
+
     pub(crate) fn outside_game_candidates(
         &self,
         player: PlayerId,
@@ -4171,14 +4295,9 @@ impl Game {
         if self.decision_controller(player) != player {
             return Vec::new();
         }
-        self.state.players[player.0]
-            .sideboard
-            .iter()
-            .map(|&card| self.state.object_of(card))
-            .filter(|&object| {
-                self.state.zones.zone_of(object).is_none()
-                    && self.printing_matches_predicate(object, predicate, asker)
-            })
+        self.remaining_sideboard(player)
+            .map(|card| self.state.object_of(card))
+            .filter(|&object| self.printing_matches_predicate(object, predicate, asker))
             .collect()
     }
 
@@ -4342,9 +4461,7 @@ impl Game {
         for object in objects {
             let definition = &self.state[object];
             for profile in definition.spell_profiles() {
-                let Some(cast) =
-                    self.cast_choices(player, object, profile, CastAuthority::Resolution(offer))
-                else {
+                let Some(cast) = offer.cast_choices(definition, profile) else {
                     continue;
                 };
                 let spell = cast.spell(definition);
@@ -6087,7 +6204,7 @@ mod event_result_tests {
                 reveal: false,
                 attacking: false,
             };
-            game.bind_event_results(&mut frame, &batch, &results);
+            game.bind_event_results(&mut frame, batch, &results);
             assert_eq!(frame.this_way, [discarded]);
             assert_eq!(frame.moved, [pair[0], pair[1], discarded]);
             let mut second_from_top = game.clone();

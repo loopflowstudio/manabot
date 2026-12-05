@@ -1,10 +1,11 @@
 //! Odyssey.
 use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
+use managym_state::permission::{PlayCost, PlayDuration, PlayTerms};
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PlayWindow, PlayerSelector,
-        TargetRequirement, TargetSpec, TriggerCondition,
+        Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetRequirement,
+        TargetSpec, TriggerCondition,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, ManaAbility,
@@ -144,12 +145,8 @@ fn recoup() -> CardDefinition {
                 what: ObjectSelector::Target(TargetSpec::graveyard_card_you_own(
                     CardPredicate::card_type(CardType::Sorcery),
                 )),
-                until: PlayWindow::ThisTurn,
-                play_lands: false,
-                flashback: true,
-                spending: None,
-                condition: None,
-                spells: None,
+                until: PlayDuration::ThisTurn,
+                terms: Box::new(PlayTerms::flashback(PlayCost::OwnManaCost)),
             }],
             statics: vec![StaticAbility::Flashback {
                 mana: ManaCost::parse("{3}{R}"),
@@ -173,7 +170,7 @@ fn syncopate() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::CounterUnlessPays {
                 cost: PaymentCost::Mana(ManaCost::parse("{X}")),
-                exile: true,
+                exile_if: Some(CardPredicate::default()),
             }],
             targeting: vec![TargetRequirement::one(TargetSpec::spell())],
             text_box: text_box.into(),

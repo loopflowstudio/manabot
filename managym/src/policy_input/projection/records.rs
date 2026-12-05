@@ -49,15 +49,11 @@ impl Batch<'_> {
         let vocabulary = &config.vocabulary;
         let catalog = !config.name_rows.is_empty();
         let kind = schema.field("kind");
-        let compact = matches!(
-            self.options.facts.as_str(),
-            "live_rows" | "bucketed_live_rows"
-        );
+        let compact = self.options.facts == "bucketed_live_rows";
         let known = |record: &[u8]| kind.integer(record) <= config.fact_kinds;
         let f = match self.options.facts.as_str() {
             "padded" => cap,
             "used_columns" => (0..self.rows).map(|i| rows.count(i)).max().unwrap_or(0),
-            "live_rows" => rows.rows().filter(|r| known(r)).count(),
             "bucketed_live_rows" => bucket(
                 rows.rows().filter(|r| known(r)).count(),
                 usize::MAX,

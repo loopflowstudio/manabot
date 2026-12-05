@@ -1,6 +1,10 @@
 //! Magic 2012.
+use std::sync::Arc;
+
+use managym_state::ability::Actor;
 use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
+use managym_state::permission::{PlayScope, PlayTerms, StaticPlay};
 use managym_state::{
     ability::{
         Ability, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
@@ -194,9 +198,7 @@ fn angelic_destiny() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
-            spell_effects: vec![Effect::AttachSourceTo {
-                what: ObjectSelector::Target(TargetSpec::creature()),
-            }],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             statics: vec![StaticAbility::Continuous(StaticContinuous {
                 scope: StaticScope::Attached,
                 condition: None,
@@ -214,9 +216,7 @@ fn angelic_destiny() -> CardDefinition {
                 ],
             })],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::Attached,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::Attached),
                 intervening_if: None,
                 effects: vec![Effect::return_to_hand(ObjectSelector::This)],
             }],
@@ -324,10 +324,13 @@ fn garruks_horde() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Trample]),
             statics: vec![
                 StaticAbility::RevealLibraryTop,
-                StaticAbility::CastFromLibraryTop {
-                    predicate: CardPredicate::creature(),
-                    once_each_turn: false,
-                },
+                StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                    PlayScope::LibraryTop { owner: Actor::You },
+                    PlayTerms {
+                        predicate: CardPredicate::creature(),
+                        ..PlayTerms::default()
+                    },
+                ))),
             ],
             text_box: text_box.into(),
             ..Default::default()

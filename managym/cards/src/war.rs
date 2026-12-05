@@ -10,7 +10,7 @@ use managym_state::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
         PrintedCharacteristics, StaticAbility, StaticKeywordGrant, StaticScope,
     },
-    effect::Modification,
+    effect::{MaxHandSize, Modification},
     mana::{Mana, ManaCost},
     predicate::CardPredicate,
 };
@@ -86,9 +86,9 @@ fn liliana_dreadhorde_general() -> CardDefinition {
             subtypes: vec!["Liliana".into()],
             loyalty: Some(6),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::you_control(CardPredicate::creature()),
-                },
+                condition: TriggerCondition::dies(TriggerSubject::you_control(
+                    CardPredicate::creature(),
+                )),
                 intervening_if: None,
                 effects: vec![Effect::draw_cards(1.into())],
             }],
@@ -146,7 +146,10 @@ fn finale_of_revelation() -> CardDefinition {
                             }],
                             vec![],
                         ),
-                        Effect::indefinitely(ObjectSelector::You, Modification::NoMaximumHandSize),
+                        Effect::indefinitely(
+                            ObjectSelector::You,
+                            Modification::MaxHandSize(MaxHandSize::Unlimited),
+                        ),
                     ],
                     otherwise: vec![Effect::draw_cards(EffectValue::X)],
                 },

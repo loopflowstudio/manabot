@@ -23,6 +23,7 @@ from etude.spec import Input
 from etude.storage import run_directory
 from pydantic import TypeAdapter
 
+from manabot.backends.torch.checkpoint import load_metadata
 from manabot.infra.identity import SHA256_PATTERN, canonical_sha256, file_sha256
 from manabot.policy.checkpoint import (
     LEARNER_KIND,
@@ -33,7 +34,6 @@ from manabot.training.corpus import ParentCheckpoint
 
 if TYPE_CHECKING:
     from manabot.training.loops.self_play import SelfPlay
-    from manabot.training.state.backend import SelfPlayBackend
 
 
 class PolicyReference(ParentCheckpoint):
@@ -211,7 +211,7 @@ class LearnerSource(TypedDict):
     etude_experiment: str | None
 
 
-def admit_policy(path: Path, staged: Path, backend: SelfPlayBackend) -> AdmittedPolicy:
+def admit_policy(path: Path, staged: Path) -> AdmittedPolicy:
     """Bind metadata and weight loading to one private snapshot of the input."""
     digest = stage_policy(path, staged)
     metadata = learner_metadata(staged)
@@ -222,7 +222,7 @@ def admit_policy(path: Path, staged: Path, backend: SelfPlayBackend) -> Admitted
         update = TypeAdapter(int).validate_json(metadata.get("update", ""), strict=True)
         weights = LEARNER_KIND
     else:
-        record = backend.metadata(staged)
+        record = load_metadata(staged)
         provenance = record.get("source") or {}
         milestone = record.get("bc") or {}
         update = milestone.get("update")
@@ -289,7 +289,6 @@ def resume_policy(
 @contextmanager
 def admit_policies(
     settings: SelfPlay,
-    backend: SelfPlayBackend,
     *,
     out: Path,
     inputs: PolicyReferences | None = None,
@@ -317,7 +316,7 @@ def admit_policies(
             if path is None:
                 return None
             try:
-                return admit_policy(path, staged, backend)
+                return admit_policy(path, staged)
             except NotAContainer as error:
                 # Name the recipe's file, not the private staged copy.
                 message = str(error).replace(str(staged), str(path))

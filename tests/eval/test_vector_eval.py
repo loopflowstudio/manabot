@@ -10,12 +10,15 @@ from functools import partial
 import json
 from pathlib import Path
 from threading import Event, Thread
+from time import monotonic
 from typing import Any, Literal
+from unittest.mock import Mock
 
 from etude.checkpoints import CheckpointRef
 from etude.errors import RetryRequested
 from etude.eval.records import (
     Benchmark,
+    CheckpointPlayer,
     Code,
     Environment,
     Match,
@@ -30,6 +33,9 @@ import pytest
 import torch
 
 from experiments import tla_frontier
+from experiments.search_sweep import seatings
+from manabot.backends import inference
+from manabot.backends.torch import policy as torch_policy
 from manabot.backends.torch.checkpoint import BACKEND, save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match as EnvMatch
@@ -39,12 +45,14 @@ from manabot.eval import (
     agents as agent_module,
     batch_play,
     benchmark as scalar_benchmark,
+    search_seat,
     tla_trophy_deals,
     vector as vector_runner,
 )
 from manabot.eval.admission import register_anchor, register_checkpoint
-from manabot.eval.agent_loader import Logits, load_with_precision
-from manabot.eval.agents import ForwardError, PolicyCache, code_seat
+from manabot.eval.agent_loader import load_with_precision
+from manabot.eval.agents import ForwardError, PolicyCache, code_seat, policy_cache
+from manabot.eval.batch_play import play_batch
 from manabot.eval.card_query import CardSelection, audit, card_data, card_db
 from manabot.eval.evaluate import registration_source_paths, source_digest
 from manabot.eval.match import build_cell_plan
@@ -52,7 +60,9 @@ from manabot.eval.pairing import PairingSpec, admit_pairing, play_pairing
 from manabot.eval.vector import play_pairings
 from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
 from manabot.infra.identity import canonical_sha256, file_sha256
+from manabot.policy.inference import CriticPolicy, Evaluator, PolicyEvaluator
 from manabot.policy.prepare import Prepared
+from manabot.policy.spans import ObservationSelection
 from manabot.scene.checkpoint import training_input
 from manabot.scene.input import program_vocabulary
 from manabot.scene.rows import SceneRows, SceneSpace
@@ -60,18 +70,26 @@ from manabot.sim.frames import recorded_viewer_frame
 from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
 from manabot.sim.match import play_game
 from manabot.sim.matchup import AuthoredMatchup, DeckMatchup
+from manabot.sim.policy_provider import BaselineSession
+from manabot.sim.registration import PlayerRegistration
 from manabot.sim.replay import (
     read_trace,
     replay_environment,
     replay_failure,
     replay_game,
 )
+from manabot.sim.search.local_update_receipt import LocalSearchConfig
 from manabot.training.loops.self_play import fresh_iteration
 from manabot.training.state.run_record import training_admission
 from manabot.training.state.training_setup import resume_setup
+from manabot.verify.text_observation import reset_to_first_main
 import managym
+from managym import search
+from managym.policy import PolicyDescriptor, PolicyRunner, PolicySpec
 from managym.recording import GameRecord, RecordedVectorEnv, read_record
 from managym.replay import RecordedDecision, replay_failure_inputs, walk
+from managym.search import Evaluate, RolloutValues, Root
+from tests.eval.policy_fixture import StubEvaluator, stub_evaluator
 
 
 @pytest.fixture
@@ -91,6 +109,7 @@ def _fixture_checkpoint(
     *,
     memory: Literal["none", "gru"] = "none",
     setup: managym.GameSetup | None = None,
+    signed_values: bool = False,
 ) -> CheckpointRef:
     torch.manual_seed(seed)
     model = ActorCritic(
@@ -107,7 +126,13 @@ def _fixture_checkpoint(
         ),
     )
     path = directory / f"ckpt-{seed}-{memory}.safetensors"
-    save_checkpoint(model, space, path, player_configs=setup)
+    save_checkpoint(
+        model,
+        space,
+        path,
+        player_configs=setup,
+        extra={"value_semantic": "signed_outcome"} if signed_values else None,
+    )
     return CheckpointRef(
         experiment="fixture",
         job="vector",
@@ -122,12 +147,12 @@ def _fixture_checkpoint(
     )
 
 
-def observed_forward(forward: Logits, batch_sizes: list[int]) -> Logits:
+def observed_forward(forward: Evaluator, batch_sizes: list[int]) -> Evaluator:
     def observe(batch: Prepared[np.ndarray]) -> np.ndarray:
         batch_sizes.append(batch.batch)
         return forward(batch)
 
-    return observe
+    return StubEvaluator(forward.prepare, observe, forward.execution)
 
 
 def uniform_logits(batch: Prepared[np.ndarray]) -> np.ndarray:
@@ -145,7 +170,10 @@ def play_local(
     return list(
         play_pairings(
             [(match, spec_for(match)) for match in matches],
-            policies=policies or PolicyCache(lambda ref, precision: uniform_logits),
+            policies=policies
+            or PolicyCache(
+                lambda ref, precision: stub_evaluator(ref, precision, uniform_logits)
+            ),
             slots=slots,
             output_dir=output_dir,
         )
@@ -233,6 +261,321 @@ def _allies_lessons_matchup() -> DeckMatchup:
     )
 
 
+def test_vector_benchmark_records_resident_forward_phases(
+    tmp_path: Path, cpu_eval: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    forward = Mock(wraps=torch_policy.forward_inference)
+    monkeypatch.setattr(torch_policy, "forward_inference", forward)
+    ref = _fixture_checkpoint(tmp_path, 38, ObservationSpace())
+    matchup = DeckMatchup(
+        population_sha256="a" * 64,
+        entries=("red", "green"),
+        lists=(
+            managym.Deck({"Mountain": 10, "Lightning Bolt": 4}),
+            managym.Deck({"Forest": 10, "Llanowar Elves": 4}),
+        ),
+    )
+    match = Match(
+        players=(
+            checkpoint_player(ref),
+            Code(name="heuristic", config={"version": HEURISTIC_VERSION}),
+        ),
+        games=4,
+        config={"deal": 38},
+    )
+    results: list[Result | Exception] = []
+    report = play_batch(
+        [(match, PairingSpec(matchup, 38, "cross", 60, "fixture"))],
+        lambda _, result: results.append(result),
+        policies=policy_cache("cpu", profile_inference=True),
+        slots=4,
+        output_dir=tmp_path,
+    )
+    [result] = results
+    assert isinstance(result, Result), result
+    assert all(row["valid"] for row in result.tables["plays"])
+    assert result.execution["inference"] == {
+        "candidate": {
+            "backend": "torch",
+            "device": "cpu",
+            "precision": "float32",
+            "compiled": False,
+            "layout": {
+                "bucketed_shapes": False,
+                "attention": "used_columns",
+                "facts": "used_columns",
+            },
+        }
+    }
+    [timing] = report.inference
+    assert timing.counters.calls == len(report.forward_rows) > 0
+    assert forward.call_count == timing.counters.calls
+    assert timing.counters.rows == sum(report.forward_rows)
+    for phase in (
+        "prepare",
+        "forward/transfer",
+        "forward/model",
+        "forward/readback",
+        "forward/mask",
+    ):
+        assert timing.phases[f"time/{phase}"] > 0
+
+
+def test_local_update_pools_waiting_paired_legs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_eval: None
+) -> None:
+    # Small decks keep a complete paired game cheap while exercising real
+    # private draws, casting choices and both native seats.
+    matchup = DeckMatchup(
+        population_sha256="a" * 64,
+        entries=("red", "green"),
+        lists=(
+            managym.Deck({"Mountain": 6, "Lightning Bolt": 4}),
+            managym.Deck({"Forest": 6, "Llanowar Elves": 4}),
+        ),
+        decklists="open",
+    )
+    space = ObservationSpace(ObservationConfig(mana_payment="auto"))
+    ref = _fixture_checkpoint(tmp_path, 83, space, signed_values=True)
+    pilot = checkpoint_player(ref)
+    searcher = pilot.model_copy(
+        update={
+            "config": {
+                "local_update": {
+                    "worlds": 2,
+                    "depth": 2,
+                    "decision_seconds": 30,
+                    "prior_floor": 0.01,
+                    "sampling": "physical_deal",
+                }
+            }
+        }
+    )
+    heuristic = Code(name="heuristic", config={"version": HEURISTIC_VERSION})
+    matches = [
+        Match(players=(searcher, opponent), games=4, config={"deal": deal})
+        for deal, opponent in enumerate((heuristic, pilot), start=123)
+    ]
+    calls: list[int] = []
+    pooled_frontiers: list[int] = []
+    rollout = search_seat.rollout_values
+
+    def count_roots(
+        roots: Sequence[Root],
+        evaluate: Evaluate,
+        layout: managym.ObservationLayout,
+        **settings: Any,
+    ) -> list[RolloutValues]:
+        calls.append(len(roots))
+        forwards: list[int] = []
+
+        def count_forward(
+            batch: managym.ObservationBatch,
+        ) -> tuple[np.ndarray, np.ndarray]:
+            forwards.append(batch.batch_size)
+            return evaluate(batch)
+
+        results = rollout(roots, count_forward, layout, **settings)
+        assert len(forwards) <= settings["depth"]
+        if len(roots) > 1:
+            pooled_frontiers.extend(forwards)
+        return results
+
+    monkeypatch.setattr(search_seat, "rollout_values", count_roots)
+
+    def spec_for(match: Match) -> PairingSpec:
+        return PairingSpec(matchup, int(match.config["deal"]), "cross", 90, "search")
+
+    policies = agent_module.policy_cache("cpu")
+    evidence: dict[int, dict[str, list[dict[str, Any]]]] = {}
+    for slots in (1, 8):
+        calls.clear()
+        root = tmp_path / str(slots)
+        games_by_match = {}
+        for match, result in play_local(
+            matches,
+            spec_for,
+            slots=slots,
+            output_dir=root,
+            policies=policies,
+        ):
+            assert isinstance(result, Result), result
+            assert len(result.blobs) == 4
+            retained = root / "arena" / match.key
+            assert json.loads((retained / "replay.json").read_bytes())["passed"]
+            games = read_trace(retained / "games" / "candidate__opponent.jsonl")
+            assert len(games) == 4
+            assert all(game["terminated"] and game["failure"] is None for game in games)
+            for game in games:
+                candidate = next(
+                    reg
+                    for reg in game["registrations"]
+                    if reg["player_id"] == "candidate"
+                )
+                assert candidate["player_spec"]["kind"] == "local_update"
+                assert candidate["player_spec"]["config"]["sampling"] == "physical_deal"
+                assert candidate["player_spec"]["config"]["prior_floor"] == 0.01
+                assert "prior_floor" not in candidate["player_spec"]
+                receipt, _ = replay_game(game)
+                assert receipt.passed
+            games_by_match[match.key] = [
+                _canonical_game_summary(game) for game in games
+            ]
+        assert len(games_by_match) == len(matches)
+        assert calls and (max(calls) == 1 if slots == 1 else max(calls) > 1)
+        evidence[slots] = games_by_match
+    assert evidence[1] == evidence[8]
+    assert pooled_frontiers and max(pooled_frontiers) > 2
+    assert policies.loads == 1
+
+
+def test_pooled_search_requires_physical_deal(
+    tmp_path: Path,
+) -> None:
+    ref = _fixture_checkpoint(tmp_path, 83, ObservationSpace(), signed_values=True)
+    panel = seatings(ref, deals=1)[0]
+    player = panel.players[0]
+    assert isinstance(player, CheckpointPlayer)
+    match = _allies_lessons_matchup().match(0).model_copy(update={"decklists": "open"})
+
+    def register(candidate: CheckpointPlayer) -> PlayerRegistration:
+        return agent_module.registration(
+            candidate,
+            name="candidate",
+            match=match,
+            content_suite="fixture",
+            role="challenger",
+        )
+
+    registered = register(player).model_dump()
+    assert registered["player_spec"]["config"]["sampling"] == "physical_deal"
+    config = {**player.config["local_update"], "sampling": "compatible_prior"}
+    with pytest.raises(ValueError, match="physical_deal"):
+        register(player.model_copy(update={"config": {"local_update": config}}))
+    registered["player_spec"]["config"] = config
+    with pytest.raises(ValueError, match="physical_deal"):
+        PlayerRegistration.model_validate(registered)
+
+
+@pytest.mark.parametrize("total_rollouts", [None, 31])
+def test_quick_search_matches_academy_on_cpu(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    cpu_eval: None,
+    total_rollouts: int | None,
+) -> None:
+    ref = _fixture_checkpoint(tmp_path, 83, ObservationSpace(), signed_values=True)
+    quick = LocalSearchConfig(
+        worlds=16,
+        depth=12,
+        prior_floor=0.01,
+        alpha=0.02,
+        beta=1,
+        decision_seconds=120,
+        sampling="physical_deal",
+    )
+    registered = (
+        LocalSearchConfig.model_validate(panel.players[0].config["local_update"])
+        for panel in seatings(ref, deals=1)
+    )
+    (config,) = (arm for arm in registered if arm == quick)
+    budget = {"worlds": 16} if total_rollouts is None else {"rollouts": total_rollouts}
+    if total_rollouts is not None:
+        config = LocalSearchConfig.model_validate(
+            {**config.model_dump(), "worlds": None, **budget}
+        )
+    policy = BaselineSession(PolicySpec("manabot", str(ref.path)), seed=0)
+    with closing(policy):
+        engine = managym.Env(seed=42)
+        setup = managym.GameSetup(
+            [
+                managym.PlayerConfig("a", {"Mountain": 8, "Forest": 8, "Gray Ogre": 8}),
+                managym.PlayerConfig("b", {"Forest": 12, "Llanowar Elves": 12}),
+            ],
+            decklists="open",
+        )
+        viewer = reset_to_first_main(engine, setup)
+        obs = engine.observation_for_player(viewer)
+        assert engine.action_count() == 3
+        original_forward = PolicyEvaluator._forward
+
+        def fix_root_prior(
+            self: PolicyEvaluator[CriticPolicy],
+            batch: Prepared[np.ndarray],
+            *,
+            values: bool,
+        ) -> tuple[np.ndarray, np.ndarray | None]:
+            logits, critic = original_forward(self, batch, values=values)
+            if batch.batch == 1 and batch.legal[0].sum() == 3:
+                # The first prior leads by more than any signed value difference.
+                # The third offer has positive prior below the floor.
+                logits[0, :3] = [2.25, 0.0, -7.0]
+            return logits, critic
+
+        monkeypatch.setattr(PolicyEvaluator, "_forward", fix_root_prior)
+        resident = policy_cache("cpu").forward(ref, "float32")
+        layout = policy.observation_layout()
+        batch = managym.encode_observation_batch([obs], layout)
+        logits = resident(resident.prepare(batch))
+        (base,) = search.policy_probabilities(logits, batch.action_counts)
+        prior, actions = search.restrict_prior(base, config.prior_floor)
+        assert actions == [0, 1] and base[2] > 0
+        # This seed draws above 0.995, past the first offer for all signed values.
+        seed = 53
+        snapshot = engine.snapshot()
+        request = search_seat.SearchRequest(
+            config, resident, ref.key, prior, actions, seed, monotonic()
+        )
+        root = search_seat.prepare_search(request, snapshot)
+        assert len(root.worlds) == 16
+
+        def world_digests(root: Root) -> list[str]:
+            return [
+                world.state_digest()
+                if isinstance(world, managym.Env)
+                else world.state_digest
+                for world in root.worlds
+            ]
+
+        def check_worlds(
+            roots: Sequence[Root],
+            evaluate: Evaluate,
+            layout: managym.ObservationLayout,
+            **settings: Any,
+        ) -> list[RolloutValues]:
+            (academy_root,) = roots
+            assert academy_root.actions == root.actions
+            assert academy_root.rollout_seeds == root.rollout_seeds
+            assert list(academy_root.weights) == list(root.weights)
+            assert world_digests(academy_root) == world_digests(root)
+            return search_seat.rollout_values(roots, evaluate, layout, **settings)
+
+        monkeypatch.setattr(search, "rollout_values", check_worlds)
+        runner = PolicyRunner(
+            policy,
+            PolicyDescriptor("Shared", "test", "cpu", supports_search=True),
+            viewer,
+        )
+        academy = search.search_decision(
+            runner, engine, obs, search.SearchConfig(depth=12, **budget), seed=seed
+        )
+
+        arena_targets: list[np.ndarray] = []
+
+        def sample(target: np.ndarray, *, seed: int) -> int:
+            arena_targets.append(target.copy())
+            return search.sample_search_target(target, seed=seed)
+
+        monkeypatch.setattr(search_seat, "sample_search_target", sample)
+        [action] = search_seat.search_actions([root], [request], record_forward=None)
+        [target] = arena_targets
+        # Different batching layouts can round the shared float32 critic differently.
+        np.testing.assert_allclose(target, academy.probabilities, rtol=0, atol=1e-7)
+        assert target.argmax() == 0
+        assert action == academy.action == 1
+        assert engine.state_digest() == snapshot.state_digest
+
+
 def test_scene_only_vector_opens_without_v11_layout() -> None:
     config = ObservationConfig(max_actions=1, action_overflow="first-legal")
     space = SceneSpace.from_config(config)
@@ -271,14 +614,16 @@ def test_scene_and_v11_share_paired_tla_games(
 ) -> None:
     monkeypatch.delenv("MANABOT_EVAL_DEVICE")
     monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
-    if not agent_loader.mlx_available():
+    if not inference.mlx_available():
         monkeypatch.setattr(
             agent_loader,
-            "mlx_logits",
-            lambda path, precision: agent_loader.torch_logits(path, precision, "cpu"),
+            "load_evaluator",
+            lambda path, precision, *, device, **kwargs: inference.load_evaluator(
+                path, precision, device="cpu", **kwargs
+            ),
         )
     available = {"cpu": True, "mps": False, "mlx": True, "cuda": False}
-    monkeypatch.setattr(agent_loader, "device_available", available.__getitem__)
+    monkeypatch.setattr(inference, "device_available", available.__getitem__)
     agent_module._worker_policies.cache_clear()
 
     matchup = _allies_lessons_matchup()
@@ -296,7 +641,7 @@ def test_scene_and_v11_share_paired_tla_games(
         )
     )
     out = tmp_path / "train"
-    trained = fresh_iteration(settings, backend=BACKEND, seed=50902, out=out)
+    trained = fresh_iteration(settings, seed=50902, out=out)
     assert trained.counts.updates == 1
     scene_path = trained.checkpoint
     admission = training_admission(out)
@@ -306,8 +651,11 @@ def test_scene_and_v11_share_paired_tla_games(
     space = SceneSpace.from_config(settings.observation)
     resume_setup(inputs, inputs, space)
     vocabulary = program_vocabulary()
-    printing, *other_printings = vocabulary.printed
-    changed = replace(vocabulary, printed=(printing * 2, *other_printings))
+    catalog = vocabulary.catalog
+    printing, *other_printings = catalog.printed
+    changed = replace(
+        vocabulary, catalog=replace(catalog, printed=(printing * 2, *other_printings))
+    )
     with pytest.raises(ValueError, match="resumed Scene architecture or input"):
         resume_setup(
             inputs,
@@ -352,24 +700,21 @@ def test_scene_and_v11_share_paired_tla_games(
         scalar_dir = tmp_path / "scalar"
         monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(scalar_dir))
         scalar = play_pairing(match, spec)
-        policies = agent_module.resident_policies("cpu")
         vector_dir = tmp_path / "vector"
         seen: dict[str, int] = {}
 
         def compare(
             prepared: Prepared[np.ndarray],
-            rows: vector_runner.ObservationSelection | SceneRows,
-            model: vector_runner.Spec | agent_module.SceneSpec,
+            rows: ObservationSelection | SceneRows,
+            policy: agent_module.ResidentPolicy,
             logits: np.ndarray,
         ) -> None:
             if isinstance(rows, SceneRows):
-                assert isinstance(model, agent_module.SceneSpec)
-                forward = policies.forward(scene, "float32")
                 for i in range(len(rows)):
-                    single = model.prepare(rows.select(slice(i, i + 1)))
+                    single = policy.prepare(rows.select(slice(i, i + 1)))
                     legal = prepared.legal[i]
                     np.testing.assert_allclose(
-                        forward(single)[0, legal], logits[i, legal], atol=2e-6
+                        policy(single)[0, legal], logits[i, legal], atol=2e-6
                     )
                 seen["scene"] = max(seen.get("scene", 0), len(rows))
             else:
@@ -532,6 +877,10 @@ def test_slot_load_fresh_explicit_seed_matches_scalar_reset() -> None:
         )
         assert restored.acting_player == 1
         assert vector.game_inputs(0).player_policies == policies[1]
+        vector.load_slots_into_buffers(
+            [managym.SlotLoad.snapshot(0, swapped, managym.RestoreOptions._rollout())]
+        )
+        assert vector.current_player_policies() == [("agent", "agent"), policies[1]]
 
         explicit_seed = 777_123
         loaded = vector.load_slots_into_buffers(
@@ -1210,8 +1559,8 @@ def test_vector_runner_isolates_admission_and_checkpoint_failures(
         (retry_checkpoint, str(retry), RetryRequested),
     ):
         policies = PolicyCache(
-            lambda ref, precision: (
-                forward if ref.key == failed_ref.key else uniform_logits
+            lambda ref, precision: stub_evaluator(
+                ref, precision, forward if ref.key == failed_ref.key else uniform_logits
             )
         )
         settled = play_local(
@@ -1293,7 +1642,11 @@ def test_vector_runner_yields_replay_error_and_joins_running_replay_on_close(
         with closing(
             play_pairings(
                 [(match, spec_for(match)) for match in matches],
-                policies=PolicyCache(lambda ref, precision: uniform_logits),
+                policies=PolicyCache(
+                    lambda ref, precision: stub_evaluator(
+                        ref, precision, uniform_logits
+                    )
+                ),
                 slots=8,
                 output_dir=tmp_path,
             )
@@ -1403,7 +1756,9 @@ def test_vector_runner_bounds_deferred_layouts_before_play(
     settled = []
     for match, outcome in play_pairings(
         [(match, spec_for(match)) for match in matches],
-        policies=PolicyCache(lambda ref, precision: uniform_logits),
+        policies=PolicyCache(
+            lambda ref, precision: stub_evaluator(ref, precision, uniform_logits)
+        ),
         slots=5,
         replay_workers=1,
         output_dir=tmp_path,
@@ -1649,7 +2004,9 @@ def test_vector_runner_drains_checkpoint_failures_before_backfill(
 
     monkeypatch.setattr(vector_runner, "admit_active_match", observe_admission)
     policies = PolicyCache(
-        lambda ref, precision: broken if ref.key == broken_ref.key else uniform_logits
+        lambda ref, precision: stub_evaluator(
+            ref, precision, broken if ref.key == broken_ref.key else uniform_logits
+        )
     )
     matchup = _allies_lessons_matchup()
 

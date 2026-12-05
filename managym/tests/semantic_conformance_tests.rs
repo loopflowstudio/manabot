@@ -54,7 +54,7 @@ fn manifest() -> Manifest {
 
 fn evidence() -> Evidence {
     serde_json::from_slice(include_bytes!(
-        "../../conformance/semantic-kernel-w17-v6/evidence-fra-special-guests-hob-batch-1-vow-commons.json"
+        "../../conformance/semantic-kernel-w17-v6/evidence-hob-3-4-skip-empty-combat.json"
     ))
     .expect("pinned evidence")
 }

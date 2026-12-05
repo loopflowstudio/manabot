@@ -23,6 +23,7 @@ const DURATIONS: Record<string, string> = {
   EndOfTurn: 'until end of turn',
   UntilYourNextTurn: 'until your next turn',
   WhileYouControlSource: 'while its source is controlled',
+  WhileSourceOnBattlefield: 'while its source remains on the battlefield',
 };
 
 export function effectLabel(effect: ContinuousEffect): string {
@@ -114,6 +115,7 @@ export function permissionTerms(card: Pick<CardState, 'cast_permission' | 'cast_
     if (grant.flash) rest.push('as though it had flash');
     if (grant.any_mana) rest.push('spending mana of any type');
     if (grant.waterbend) rest.push('paying generic mana by waterbending');
+    if (grant.pay_life) rest.push('paying life equal to its mana value instead of its mana cost');
     if (grant.foretold) rest.push('foretold, face down');
     if (grant.face_down) rest.push('face down, seen only while it may be played');
     if (grant.prepared) rest.push('as a prepared copy kept while linked to its source');

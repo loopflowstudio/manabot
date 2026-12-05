@@ -7,10 +7,9 @@ use crate::payment::PaymentReceipt;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct SpellOnStack {
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub exile_instead_of_graveyard: bool,
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub leave_stack: crate::permission::LeaveStack,
     pub cast_from: super::zone::ZoneType,
-    pub flashback: bool,
     /// Cast from a prepared copy (a "prepared spell"). Copies of it are not.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub from_prepared: bool,
@@ -76,6 +75,7 @@ pub struct CopiableSpell {
 /// spells are spells too (CR 707.10); one cast without paying mana spent none.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct SpellLki {
+    /// Retained while a waiting or stacked trigger names this spell.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub copiable: Option<std::sync::Arc<CopiableSpell>>,
     #[serde(serialize_with = "super::game_object::exact")]
@@ -86,9 +86,11 @@ pub struct SpellLki {
     pub profile: SpellProfile,
     /// Including its announced X (CR 202.3e).
     pub mana_value: u8,
-    /// Total mana actually spent to cast it (CR 601.2h).
-    #[serde(skip_serializing_if = "crate::is_zero")]
-    pub spent: u16,
+    /// The mana actually spent to cast it (CR 601.2h) and the objects
+    /// that produced it, for "mana spent to cast" and "mana from a
+    /// Treasure was spent" after the spell has left the stack.
+    #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
+    pub spent: PaymentReceipt,
     #[serde(skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub colors: crate::mana::Colors,
 }
@@ -180,12 +182,16 @@ pub struct TriggeredAbilityOnStack {
     pub controller: PlayerId,
     #[serde(flatten)]
     pub source_identity: AbilitySource,
-    pub source_lki: Option<ObjectLki>,
+    pub source_lki: Option<std::sync::Arc<ObjectLki>>,
     #[serde(rename = "source_card_registry_key")]
     pub source_definition_id: CardDefId,
     pub ability_index: usize,
     pub targets: Vec<Target>,
     pub target_req_indices: Vec<usize>,
+    /// Divided amounts announced as the ability was put on the stack
+    /// (CR 603.3d); empty while undivided.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub target_divisions: Vec<i32>,
     /// Object from the triggering event that the ability's effects
     /// reference (e.g. the spell that targeted a warded permanent).
     pub context: Option<Target>,
@@ -340,7 +346,7 @@ impl StackObject {
         match self {
             Self::Spell(spell) => &spell.target_divisions,
             Self::ActivatedAbility(ability) => &ability.target_divisions,
-            Self::TriggeredAbility(_) => &[],
+            Self::TriggeredAbility(ability) => &ability.target_divisions,
         }
     }
 
