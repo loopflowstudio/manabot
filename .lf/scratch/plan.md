@@ -12,12 +12,11 @@ Headless acceptance check (run from the repo root):
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 \
   -p managym-engine --lib -E 'test(target_authority_tests)' && \
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 \
-  --test n_r --test hob --test fdn --test match_state_hash_tests \
-  -E 'test(diaochan) | test(gandalf_spark_starter) | test(chandra) | test(match_state_hash)' && \
-CARGO_BUILD_JOBS=2 cargo run --manifest-path managym/Cargo.toml --release --locked --example bench_steps
+  -p managym-cards -p managym --test n_r --test hob --test fdn --test search_state_contract \
+  -E 'test(diaochan) | test(gandalf_spark_starter) | test(chandra) | test(burglar) | binary(=search_state_contract)'
 ```
 
-The first two commands pass in debug (with all `debug_assert!` invariants active, covering v16 `PendingTrigger` / targeting serialization, divided multi-clause spells with skipped clauses, opponent-chosen activation targets, and modal triggers with impossible required clauses), and `bench_steps` reproduces `managym/perf/baseline.json`'s exact digest (`3012881727928954212`) across 512 games / 115,897 steps.
+Both commands pass in debug with all `debug_assert!` invariants active. The directed fixtures cover v16 targeting serialization, divided multi-clause spells with skipped clauses, opponent-chosen activation targets, and modal triggers with impossible required clauses. Engine Budget CI checks the `bench_steps` digest (`3012881727928954212`) across 512 games and 115,897 steps.
 
 ## Source of truth & affected surfaces
 
@@ -128,13 +127,7 @@ Explicitly excluded (preserved untouched):
 
 ## Passes
 
-### Pass 1: Unified `TargetAnnouncement` & progression across spells, activations, and triggers
-
-Create `managym/src/flow/targeting.rs` (mark with `git add -N`), mount in `managym/src/flow/mod.rs`, embed `TargetAnnouncement` in `SpellTargeting`, `ActivatedTargeting` (dropping `<A>`), and `PendingTrigger`, and route spells, activations, and triggers (including per-clause division) through the single progression engine while deleting all replaced cursor/slot/progression/division code across `game.rs`, `play.rs`, `trigger.rs`, `triggers.rs`, and `action.rs`. Update field readers in `interchangeable.rs`, `agent/continuation.rs`, `scene/choices.rs`, `flow/mana/preview.rs`, and `benchmark_layers.rs`.
-
-Verify immediately (proves serialization, digest, and core rules parity):
-- `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 -p managym-engine --lib -E 'test(target_authority_tests)'`
-- `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 --test n_r --test hob --test fdn --test match_state_hash_tests -E 'test(diaochan) | test(gandalf_spark_starter) | test(chandra) | test(match_state_hash)'`
+- Pass 1 implemented the shared representation and progression in `5d38dce37a` (33 fewer production engine lines). The 42 authority tests and 10 targeted card and state tests passed. `uv run --no-sync python scripts/verify_plan.py run --base 19b81861ade09a7d5f620eded1c8067ae752bdd3` passed in 245.537s, including 2,411 card tests and 297 Python tests. The receipt records the implementation commit. Keep Burglar’s Plot’s raw cast-stage partner count and Gandalf’s v11 observation projection while pinning the v16 trigger cursor change in pass 2.
 
 ### Pass 2: Directed verification for the three named scenarios, serialization contracts, Commands, observations, and replay digests
 
@@ -150,5 +143,5 @@ Verify with `cargo nextest` on `target_authority_tests` and `resolution_tests`.
 
 1. Run `cargo fmt --manifest-path managym/Cargo.toml --all` and `cargo check --manifest-path managym/Cargo.toml -p managym --features python`.
 2. Run `uv run --no-sync python scripts/verify_plan.py run` from the repo root (all selected Rust card/engine/rules debug tests, dev extension rebuild, and Python checks).
-3. Run release `bench_steps` and `bench_search` (seed 1 or full) and verify digests match `managym/perf/baseline.json` (`bench_steps` digest `3012881727928954212`, `bench_search` seed 1 digest `16887867001761502607`) with no regression.
+3. Verify Engine Budget CI reports no regression and digests match `managym/perf/baseline.json` (`bench_steps` digest `3012881727928954212`, `bench_search` seed 1 digest `16887867001761502607`).
 4. Check `git diff --stat main -- managym/src/` to confirm a clean net reduction in production engine lines.
