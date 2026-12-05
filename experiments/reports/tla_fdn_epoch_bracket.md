@@ -16,7 +16,7 @@ All six arms are defined in [`experiments/tla_fdn_epoch_bracket.py`](../tla_fdn_
 
 Scaling `learning_rate_max` alone would decay back toward `0.0001` by update 400 under `min(lr_max, lr_scale / pos^1.1)`. Every rate multiplier therefore scales both the cap and the decaying numerator proportionally so each arm holds its target rate through update 400.
 
-| Arm | Epochs | Learning rate (u1–u400) | Decaying numerator | Nominal displacement vs baseline |
+| Arm | Epochs | Learning rate (updates 1–400) | Decaying numerator | Nominal displacement vs baseline |
 | --- | ---: | ---: | ---: | ---: |
 | 1 epoch, 1× rate (baseline) | 1 | `0.0001` | `0.5` | `1×` |
 | 2 epochs, 1× rate | 2 | `0.0001` | `0.5` | `2×` |
@@ -40,18 +40,18 @@ The figure shows pooled head-to-head scores and 95% deal-clustered intervals. An
 
 ### 1. Does taking more epochs or raising learning rate beat the baseline per rollout (equal updates)?
 
-The two-epoch arms gained ground per rollout at the middle checkpoints. At update 200, the baseline-rate and 3×-rate arms scored **56.6% ± 4.9** and **54.3% ± 4.7** against the control. At update 300 they scored **54.7% ± 4.6** and **55.1% ± 5.1**. FDN contributed the larger advantage at both milestones. By update 400 the baseline-rate arm scored **50.4% ± 3.1** (48.8% FDN, 52.0% TLA), and the 3×-rate arm scored **48.2% ± 3.6** (48.0% FDN, 48.4% TLA). Each endpoint covers 128 crossed deals and 512 games. At four epochs, both rates trailed the control on FDN and TLA at update 400. Pooled scores were **43.2% ± 3.2** at the baseline rate and **37.7% ± 3.2** at 3× rate, after 10.42 and 10.34 active hours.
+The two-epoch arms gained ground per rollout at the middle checkpoints. At update 200, the baseline-rate and 3×-rate arms scored **56.6% ± 4.9** (`+6.6 pts`) and **54.3% ± 4.7** (`+4.3 pts`) against the control. At update 300 they scored **54.7% ± 4.6** (`+4.7 pts`) and **55.1% ± 5.1** (`+5.1 pts`). FDN contributed the larger advantage at both milestones. By update 400 the baseline-rate arm returned to parity at **50.4% ± 3.1** (`+0.4 pts`; 48.8% FDN, 52.0% TLA), and the 3×-rate arm scored **48.2% ± 3.6** (`−1.8 pts`; 48.0% FDN, 48.4% TLA). Each endpoint covers 128 crossed deals and 512 games. At four epochs, both rates trailed the control on FDN and TLA at update 400: pooled scores were **43.2% ± 3.2** (`−6.8 pts`) at the baseline rate and **37.7% ± 3.2** (`−12.3 pts`) at 3× rate, after 10.42 and 10.34 active hours.
 
-| Arm | Active speed (mean; 6-slot phase) | Active time to u400 | H2H vs baseline, u100 (FDN / TLA · pooled) | H2H vs baseline, u200 (FDN / TLA · pooled) | H2H vs baseline, u300 (FDN / TLA · pooled) | H2H vs baseline, u400 (FDN / TLA · pooled) |
+| Arm | Active speed (mean; 6-slot phase) | Active time to update 400 | Head-to-head vs baseline, update 100 (FDN / TLA · pooled) | Head-to-head vs baseline, update 200 (FDN / TLA · pooled) | Head-to-head vs baseline, update 300 (FDN / TLA · pooled) | Head-to-head vs baseline, update 400 (FDN / TLA · pooled) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1 epoch, 1× rate (baseline) | `19.0k g/h` · `51.3 s/upd` (`59.2 s`) | `5.70 h` | `50.0%` (ref) | `50.0%` (ref) | `50.0%` (ref) | `50.0%` (ref) |
 | 2 epochs, 1× rate | `13.6k g/h` · `71.7 s/upd` (`83.0 s`) | `7.97 h` | `53.9 / 52.3` · **`53.1% ± 4.4`** | `60.9 / 52.3` · **`56.6% ± 4.9`** | `58.6 / 50.8` · **`54.7% ± 4.6`** | `48.8 / 52.0` · **`50.4% ± 3.1`** |
 | 2 epochs, 3× rate | `13.8k g/h` · `70.9 s/upd` (`83.6 s`) | `7.88 h` | `55.5 / 53.1` · **`54.3% ± 4.7`** | `56.2 / 52.3` · **`54.3% ± 4.7`** | `58.6 / 51.6` · **`55.1% ± 5.1`** | `48.0 / 48.4` · **`48.2% ± 3.6`** |
-| 1 epoch, 4× rate | `16.3k g/h` · `60.9 s/upd` (`61.0 s`) | stopped u107 (`1.79 h`) | `41.4 / 48.4` · **`44.9% ± 4.5`** | — | — | — |
-| 4 epochs, 1× rate | `10.5k g/h` · `93.8 s/upd` (`137.3 s`) | `10.42 h` | `42.2 / 44.5` · **`43.4% ± 5.0`** | `50.8 / 46.9–47.7` · **`48.8–49.2%`** | `44.5 / 45.3` · **`44.9% ± 4.5`** | `43.0 / 43.4` · **`43.2% ± 3.2`** |
+| 1 epoch, 4× rate | `16.3k g/h` · `60.9 s/upd` (`61.0 s`) | stopped update 107 (`1.79 h`) | `41.4 / 48.4` · **`44.9% ± 4.5`** | — | — | — |
+| 4 epochs, 1× rate | `10.5k g/h` · `93.8 s/upd` (`137.3 s`) | `10.42 h` | `42.2 / 44.5` · **`43.4% ± 5.0`** | `50.8 / 46.9–47.7` · **`48.8–49.2%`**\* | `44.5 / 45.3` · **`44.9% ± 4.5`** | `43.0 / 43.4` · **`43.2% ± 3.2`** |
 | 4 epochs, 3× rate | `10.5k g/h` · `93.0 s/upd` (`136.8 s`) | `10.34 h` | `45.3 / 44.5` · **`44.9% ± 4.9`** | `42.2 / 39.1` · **`40.6% ± 5.0`** | `50.0 / 39.8` · **`44.9% ± 4.6`** | `41.8 / 33.6` · **`37.7% ± 3.2`** |
 
-*Scores are percentages. Each set contributes 32 deals at updates 100–300 and 64 at update 400. The pooled intervals use 64 and 128 deal clusters, respectively. Ranges give the full-schedule bounds when a leg failed.*
+*Scores are percentages. Each set contributes 32 deals at updates 100–300 and 64 at update 400. The pooled intervals use 64 and 128 deal clusters, respectively. \*One timed-out TLA leg (deal 40921, leg 3) stays in the denominator, giving full-schedule pooled bounds `48.8–49.2%` with outer 95% interval `[44.5%, 53.7%]` (TLA outer `[39.7%, 55.0%]`).*
 
 ### 2. Does any arm beat the baseline at matched active training time?
 
@@ -59,33 +59,33 @@ The two-epoch arms gained ground per rollout at the middle checkpoints. At updat
 
 Separating the shared-GPU run by concurrent slot count explains why 2 epochs could not keep its equal-update lead per hour: during the **6-slot phase** (first `1.65 h`, all six learners active), `2 epochs` took `83.0–83.6 s/update` (`1.40×–1.41×` the baseline's `59.2 s/update`) and `4 epochs` took `136.8–137.3 s/update` (`2.31×–2.32×`); during the **5-slot phase** (`1.75–5.6 h`), `2 epochs, 1× rate` took `75.5 s/update` (`1.56×` the baseline's `48.4 s/update`). The two-epoch arm's update-300 checkpoint was comparable in strength to the baseline at update 400, with 11% more active training time.
 
-| Arm | Candidate milestone (active time) | Matched baseline (active time, Δt) | FDN H2H (32 deals) | TLA H2H (32 deals) | Pooled H2H (64 deals, 256 games) |
+| Arm | Candidate milestone (active time) | Matched baseline (active time, Δt) | FDN head-to-head (32 deals) | TLA head-to-head (32 deals) | Pooled head-to-head (64 deals, 256 games) |
 | --- | --- | --- | ---: | ---: | ---: |
-| 1 epoch, 4× rate | u100 (`1.69 h`) | u100 (`1.65 h`, `+2.9%`) | `41.4% ± 6.3` | `48.4% ± 6.5` | **`44.9% ± 4.5`** (`−5.1 pts`) |
-| 2 epochs, 1× rate | u200 (`4.37 h`) | u300 (`4.21 h`, `+3.9%`) | `53.9% ± 6.9` | `45.3% ± 7.0` | **`49.6% ± 4.9`** (`−0.4 pts`) |
-| 2 epochs, 1× rate | u300 (`6.32 h`) | u400 (`5.70 h`, `+11.0%`) | `51.6% ± 7.6` | `49.2% ± 7.4` | **`50.4% ± 5.2`** (`+0.4 pts`) |
-| 2 epochs, 3× rate | u200 (`4.14 h`) | u300 (`4.21 h`, `−1.6%`) | `47.7% ± 7.0` | `46.9% ± 8.2` | **`47.3% ± 5.2`** (`−2.7 pts`) |
-| 2 epochs, 3× rate | u300 (`6.12 h`) | u400 (`5.70 h`, `+7.4%`) | `45.3% ± 5.8` | `46.1% ± 6.9` | **`45.7% ± 4.4`** (`−4.3 pts`) |
-| 4 epochs, 1× rate | u100 (`3.50 h`) | u200 (`2.99 h`, `+17.1%`) | `49.2% ± 7.1` | `38.3% ± 8.2` | **`43.8% ± 5.5`** (`−6.2 pts`) |
-| 4 epochs, 3× rate | u100 (`3.41 h`) | u200 (`2.99 h`, `+14.1%`) | `39.8% ± 8.5` | `35.9% ± 8.2` | **`37.9% ± 5.8`** (`−12.1 pts`) |
-| 4 epochs, 3× rate | u200 (`6.31 h`) | u400 (`5.70 h`, `+10.8%`) | `34.4% ± 6.4` | `29.7% ± 7.4` | **`32.0% ± 4.8`** (`−18.0 pts`) |
+| 1 epoch, 4× rate | Update 100 (`1.69 h`) | Update 100 (`1.65 h`, `+2.9%`) | `41.4% ± 6.3` | `48.4% ± 6.5` | **`44.9% ± 4.5`** (`−5.1 pts`) |
+| 2 epochs, 1× rate | Update 200 (`4.37 h`) | Update 300 (`4.21 h`, `+3.9%`) | `53.9% ± 6.9` | `45.3% ± 7.0` | **`49.6% ± 4.9`** (`−0.4 pts`) |
+| 2 epochs, 1× rate | Update 300 (`6.32 h`) | Update 400 (`5.70 h`, `+11.0%`) | `51.6% ± 7.6` | `49.2% ± 7.4` | **`50.4% ± 5.2`** (`+0.4 pts`) |
+| 2 epochs, 3× rate | Update 200 (`4.14 h`) | Update 300 (`4.21 h`, `−1.6%`) | `47.7% ± 7.0` | `46.9% ± 8.2` | **`47.3% ± 5.2`** (`−2.7 pts`) |
+| 2 epochs, 3× rate | Update 300 (`6.12 h`) | Update 400 (`5.70 h`, `+7.4%`) | `45.3% ± 5.8` | `46.1% ± 6.9` | **`45.7% ± 4.4`** (`−4.3 pts`) |
+| 4 epochs, 1× rate | Update 100 (`3.50 h`) | Update 200 (`2.99 h`, `+17.1%`) | `49.2% ± 7.1` | `38.3% ± 8.2` | **`43.8% ± 5.5`** (`−6.2 pts`) |
+| 4 epochs, 3× rate | Update 100 (`3.41 h`) | Update 200 (`2.99 h`, `+14.1%`) | `39.8% ± 8.5` | `35.9% ± 8.2` | **`37.9% ± 5.8`** (`−12.1 pts`) |
+| 4 epochs, 3× rate | Update 200 (`6.31 h`) | Update 400 (`5.70 h`, `+10.8%`) | `34.4% ± 6.4` | `29.7% ± 7.4` | **`32.0% ± 4.8`** (`−18.0 pts`) |
 
 *All eight matched-time pairs are complete. The table reports signed time differences relative to the baseline. Eligibility divides by the longer time, so the 4-epoch, 1× pair with +17.1% in the table falls within the 15% tolerance (14.6% of the longer run).*
 
 ### 3. How did each arm progress against the `native-v4` heuristic?
 
-**The two-epoch baseline-rate arm also scored ahead of the one-epoch baseline against the heuristic at updates 200 and 300.** The 1-epoch baseline climbed steadily from `24.6% ± 5.2` pooled at update 100 to **`44.3% ± 3.8`** at update 400 (`48.0% ± 4.9` on FDN, `40.6% ± 5.9` on TLA; `123` and `104` points out of `256`). At equal updates, `2 epochs, 1× rate` pulled ahead by **`+9.4 ± 5.5 pts`** paired at update 200 (`41.8%` vs `32.4%` pooled) and **`+8.6` to `+9.0 ± 6.4 pts`** paired at update 300 (`44.5–44.9%` vs `35.9%` pooled, keeping one crashed FDN leg in the denominator) — reaching baseline update-400 heuristic strength (`44.3%`) at update 300, again at `6.32 h` vs `5.70 h`. At update 400, `2 epochs, 1× rate` scored 47.3% ± 4.1 pooled against native-v4 (53.1% FDN, 41.4% TLA), and `2 epochs, 3× rate` scored 43.6% ± 4.2. The arm with `4 epochs, 3× rate` trailed the baseline by `−5.9 ± 5.3 pts` at update 100 and `−5.5 ± 4.8 pts` at update 200.
+**The two-epoch baseline-rate arm also scored ahead of the one-epoch baseline against the heuristic at updates 200 and 300, then converged within noise by update 400.** The 1-epoch baseline climbed steadily from `24.6% ± 5.2` pooled at update 100 to **`44.3% ± 3.8`** at update 400 (`48.0% ± 4.9` on FDN, `40.6% ± 5.9` on TLA; `123` and `104` points out of `256`). At equal updates, `2 epochs, 1× rate` pulled ahead by **`+9.4 ± 5.5 pts`** paired at update 200 (`41.8%` vs `32.4%` pooled) and **`+8.6` to `+9.0 ± 6.4 pts`** paired at update 300 (`44.5–44.9%` vs `35.9%` pooled, keeping one failed FDN leg in the denominator) — reaching baseline update-400 heuristic strength (`44.3%`) at update 300, again at `6.32 h` vs `5.70 h`. By update 400, the paired gap narrowed to **`+2.9 ± 4.0 pts`** (`47.3% ± 4.1` pooled; `53.1%` FDN, `41.4%` TLA) for `2 epochs, 1× rate` and **`−0.8 ± 4.5 pts`** (`43.6% ± 4.2`) for `2 epochs, 3× rate`. Both four-epoch arms lagged at update 400: **`−4.7 ± 4.0 pts`** (`39.6% ± 3.6`) at `1×` rate and **`−9.4` to `−9.2 ± 4.6 pts`** (`35.0–35.2%`) at `3×` rate, which had already trailed the baseline by `−5.9 ± 5.3 pts` at update 100 and `−5.5 ± 4.8 pts` at update 200.
 
 | Arm | Update 100 (FDN / TLA) | Update 200 (FDN / TLA) | Update 300 (FDN / TLA) | Update 400 (FDN / TLA) |
 | --- | ---: | ---: | ---: | ---: |
 | 1 epoch, 1× rate (baseline) | `28.1 ± 6.8` / `21.1 ± 8.0` | `34.4 ± 7.1` / `30.5 ± 8.5` | `41.4 ± 8.4` / `30.5 ± 8.2` | `48.0 ± 4.9` / `40.6 ± 5.9` |
-| 2 epochs, 1× rate | `30.5 ± 8.5` / `26.6 ± 7.9` | `46.9 ± 7.1` / `36.7 ± 7.2` | `46.9–47.7` / `42.2 ± 7.7` | `53.1 ± 5.6` / `41.4 ± 5.8` |
+| 2 epochs, 1× rate | `30.5 ± 8.5` / `26.6 ± 7.9` | `46.9 ± 7.1` / `36.7 ± 7.2` | `46.9–47.7`\* / `42.2 ± 7.7` | `53.1 ± 5.6` / `41.4 ± 5.8` |
 | 2 epochs, 3× rate | `32.0 ± 8.9` / `25.0 ± 7.6` | `45.3 ± 9.0` / `30.5 ± 7.1` | `43.0 ± 8.0` / `37.5 ± 9.2` | `47.3 ± 6.1` / `39.8 ± 5.9` |
 | 1 epoch, 4× rate | `24.2 ± 7.1` / `20.3 ± 7.0` | — | — | — |
 | 4 epochs, 1× rate | `31.2 ± 8.6` / `19.5 ± 7.5` | `31.2 ± 7.6` / `33.6 ± 7.8` | `40.6 ± 7.8` / `41.4 ± 8.1` | `42.2 ± 5.1` / `37.1 ± 5.1` |
-| 4 epochs, 3× rate | `25.0 ± 7.2` / `12.5 ± 6.5` | `31.2 ± 8.3` / `22.7 ± 6.2` | `32.0 ± 8.6` / `32.0 ± 9.2` | `38.3–38.7` / `31.6 ± 4.9` |
+| 4 epochs, 3× rate | `25.0 ± 7.2` / `12.5 ± 6.5` | `31.2 ± 8.3` / `22.7 ± 6.2` | `32.0 ± 8.6` / `32.0 ± 9.2` | `38.3–38.7`\* / `31.6 ± 4.9` |
 
-*FDN deal 54008, leg 1, exceeded the 96-permanent limit in two heuristic comparisons. At update 300, the two-epoch baseline-rate arm earned 60 points in 127 scored games (60–61 of 128 scheduled). At update 400, the four-epoch 3×-rate arm earned 98 points in 255 scored games (98–99 of 256 scheduled).*
+*\*FDN deal 54008, leg 1, exceeded the 96-permanent limit in two heuristic comparisons. At update 300, the two-epoch baseline-rate arm earned 60 points in 127 scored games (`60–61` of `128`, FDN outer 95% interval `[38.4%, 56.0%]`). At update 400, the four-epoch 3×-rate arm earned 98 points in 255 scored games (`98–99` of `256`, FDN outer 95% interval `[32.7%, 44.3%]`).*
 
 ### 4. How did training metrics change with more epochs?
 
@@ -93,20 +93,32 @@ Separating the shared-GPU run by concurrent slot count explains why 2 epochs cou
 
 | Arm | Policy and critic metrics window | Adam steps / upd | Mean s / upd (6-slot s / upd) | Entropy | Collection KL | Critic EV | Logit z RMS | Clip fraction | Rejected steps |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 epoch, 1× rate (baseline) | u381–400 | `40.4` | `51.3` (`59.2`) | `0.341` | `0.0140` | `0.928` | `2.89` | `0.081` | `0` |
-| 2 epochs, 1× rate | u381–400 | `82.4` | `71.7` (`83.0`) | `0.386` | `0.0287` | `0.923` | `2.16` | `0.155` | `0` |
-| 2 epochs, 3× rate | u381–400 | `80.9` | `70.9` (`83.6`) | `0.418` | `0.0273` | `0.929` | `2.16` | `0.174` | `0` |
-| 4 epochs, 1× rate | u381–400 | `158.7` | `93.8` (`137.3`) | `0.528` | `0.0548` | `0.917` | `1.80` | `0.372` | `0` |
-| 4 epochs, 3× rate | u381–400 | `161.4` | `93.0` (`136.8`) | `0.564` | `0.0570` | `0.923` | `1.64` | `0.370` | `0` |
-| 1 epoch, 4× rate\* | u87–106 | `41.4` | `60.9` (`61.0`) | `0.510` | `0.0129` | `0.925` | `2.23` | `0.113` | `0` |
+| 1 epoch, 1× rate (baseline) | Updates 381–400 | `40.4` | `51.3` (`59.2`) | `0.341` | `0.0140` | `0.928` | `2.89` | `0.081` | `0` |
+| 2 epochs, 1× rate | Updates 381–400 | `82.4` | `71.7` (`83.0`) | `0.386` | `0.0287` | `0.923` | `2.16` | `0.155` | `0` |
+| 2 epochs, 3× rate | Updates 381–400 | `80.9` | `70.9` (`83.6`) | `0.418` | `0.0273` | `0.929` | `2.16` | `0.174` | `0` |
+| 4 epochs, 1× rate | Updates 381–400 | `158.7` | `93.8` (`137.3`) | `0.528` | `0.0548` | `0.917` | `1.80` | `0.372` | `0` |
+| 4 epochs, 3× rate | Updates 381–400 | `161.4` | `93.0` (`136.8`) | `0.564` | `0.0570` | `0.923` | `1.64` | `0.370` | `0` |
+| 1 epoch, 4× rate\* | Updates 87–106 | `41.4` | `60.9` (`61.0`) | `0.510` | `0.0129` | `0.925` | `2.23` | `0.113` | `0` |
 
 *Adam steps, active pace and rejected steps summarize all 400 logged updates (106 for `1 epoch, 4× rate`). The policy and critic metrics use the last 20 updates.*
 
-*\*`1 epoch, 4× rate` stopped at update 107, so its tail window (`u87–106`) is earlier than the other five arms (`u381–400`). At matched updates `u81–100`, the baseline had entropy `0.416`, collection KL `0.0111`, clip fraction `0.073`, and logit z RMS `2.54` (vs `1 epoch, 4× rate` at `u81–100`: entropy `0.535`, collection KL `0.0131`, clip fraction `0.106`, logit z RMS `2.09`).*
+*\*`1 epoch, 4× rate` stopped at update 107, so its tail window (updates 87–106) is earlier than the other five arms (updates 381–400). At matched updates 81–100, the baseline had entropy `0.416`, collection KL `0.0111`, clip fraction `0.073`, and logit z RMS `2.54` (vs `1 epoch, 4× rate` at updates 81–100: entropy `0.535`, collection KL `0.0131`, clip fraction `0.106`, logit z RMS `2.09`).*
+
+## What they support
+
+Because all six arms trained on a single seed (`40902`) while sharing one GPU, these results are directional evidence for prioritizing follow-up work rather than findings.
+
+- **Four epochs degrade strength at both tested rates.** Taking four passes per rollout slowed 6-slot training by `2.3×`, drove collection KL to `4×` baseline and PPO clipping to `~37%`, and lost clearly at both equal updates (`43.2% ± 3.2` and `37.7% ± 3.2` at update 400) and matched active time (`32.0%–43.8%`).
+- **Large learning-rate jumps (`3×–4×`) did not improve matched-time or endpoint play.** Combining `3×` rate with two epochs scored below parity at matched time (`47.3% ± 5.2`, `45.7% ± 4.4`) and update 400 (`48.2% ± 3.6`), and `1 epoch, 4× rate` trailed by `−5.1 ± 4.5` points at update 100 before stopping on OOM.
+- **Two epochs at the baseline rate traded wall time for mid-training rollout efficiency.** It beat the baseline per rollout at updates 200 and 300 in both head-to-head and paired heuristic play, but its `1.40×–1.56×` extra learner time on this packed L40S erased that gain at matched active time (`49.6% ± 4.9`, `50.4% ± 5.2`), and the equal-update lead disappeared by update 400 (`50.4% ± 3.1`).
+- **Stabilized `w384l8` (`tla-v3`) remained numerically clean across the full sweep.** Zero rejected, skipped, or nonfinite updates occurred across `2,106` delivered updates even at 4 epochs and `3×–4×` learning rates.
+- **What the numbers cannot settle:** training-seed variance (only one seed ran); whether two epochs would win at matched time on less-contended or compiled CUDA hardware where learner passes take a smaller share of update time; whether an equal-update gap would reopen past update 400; whether a smaller rate bump (such as `1.5×–2×` at one epoch) helps; or which metric shift caused the 4-epoch drop.
 
 ## Recommendation
 
-Keep one epoch at the baseline learning rate for this packed L40S configuration. Two epochs bought a mid-training advantage per rollout on one seed. The baseline-rate arm took 40% longer to reach update 400, where its head-to-head interval spanned parity. Its scores at both comparable training times also spanned parity. An independently seeded matched-time advantage on the hardware used for training would warrant revisiting the second pass.
+Keep one epoch at the baseline learning rate (`epochs=1`, `learning_rate_max=0.0001`, `learning_rate_scale=0.5`) as the default for freshly trained `w384l8` (`tla-v3`) self-play. Two epochs bought a mid-training advantage per rollout on one seed, but the baseline-rate arm took 40% longer to reach update 400, where its head-to-head interval spanned parity, and its scores at both comparable training times also spanned parity.
+
+**What changes next:** drop four epochs and `3×–4×` learning-rate multipliers from future `w384l8` sweeps, and record two epochs at the baseline rate as inconclusive and four epochs and `3×–4×` rates as rejected for this regime in [`experiments/ledger.tsv`](../ledger.tsv). **What would change this recommendation:** an independently seeded multi-seed comparison showing a matched-time head-to-head advantage on the target training hardware (such as compiled CUDA with lower learner overhead), or evidence that a modest rate increase (`1.5×–2×` at one epoch) beats the baseline without adding optimizer passes.
 
 ## Caveats
 
@@ -120,16 +132,16 @@ Keep one epoch at the baseline learning rate for this packed L40S configuration.
 
 ### Run ledger
 
-Etude launched these run IDs at commit `4c4535ddb4c5839786d3f7d219eb91be1249de25` (UTC 2026-12-04). Etude confirmed that rental `rp-l40s-s6-6e4cb9c80e7d` ended at 12:04 UTC. The 12:08 UTC launcher read estimated USD 10.84 against the USD 15 cap and attributed the following cost to each run.
+Etude launched all six training runs at commit `4c4535ddb4c5839786d3f7d219eb91be1249de25` (UTC 2026-12-04). Etude confirmed that rental `rp-l40s-s6-6e4cb9c80e7d` ended at 12:04 UTC. The 12:08 UTC launcher read estimated USD 10.84 against the USD 15 cap and attributed the following cost to each run. All 105 evaluation runs ran from the same commit (`4c4535ddb4c5839786d3f7d219eb91be1249de25`) on owned `mini-r2` at `USD 0.00` rental cost (enumerated in `evaluation/evaluation-runs.csv`).
 
-| Etude run ID | Arm | Status | Completed training games (recovered) | Launcher cost (USD) |
-| --- | --- | --- | ---: | ---: |
-| `tla_fdn_epoch_bracket/ep1-lr1@40902` | 1 epoch, 1× rate (baseline) | Succeeded, u400 | `108,447` (`6`) | `~1.8073` |
-| `tla_fdn_epoch_bracket/ep2-lr1@40902` | 2 epochs, 1× rate | Succeeded, u400 | `108,477` (`15`) | `~1.8073` |
-| `tla_fdn_epoch_bracket/ep4-lr1@40902` | 4 epochs, 1× rate | Succeeded, u400 | `109,011` (`4`) | `~1.8073` |
-| `tla_fdn_epoch_bracket/ep1-lr4@40902` | 1 epoch, 4× rate | Failed at u107 (CUDA OOM), u100 available | `29,156` (`3`) | `~1.8073` |
-| `tla_fdn_epoch_bracket/ep2-lr3@40902` | 2 epochs, 3× rate | Succeeded, u400 | `109,014` (`6`) | `~1.8073` |
-| `tla_fdn_epoch_bracket/ep4-lr3@40902` | 4 epochs, 3× rate | Succeeded, u400 | `108,939` (`24`) | `~1.8073` |
+| Etude run ID | Commit | Arm | Status | Completed training games (recovered) | Launcher cost (USD) |
+| --- | --- | --- | --- | ---: | ---: |
+| `tla_fdn_epoch_bracket/ep1-lr1@40902` | `4c4535ddb4` | 1 epoch, 1× rate (baseline) | Succeeded, u400 | `108,447` (`6`) | `~1.8073` |
+| `tla_fdn_epoch_bracket/ep2-lr1@40902` | `4c4535ddb4` | 2 epochs, 1× rate | Succeeded, u400 | `108,477` (`15`) | `~1.8073` |
+| `tla_fdn_epoch_bracket/ep4-lr1@40902` | `4c4535ddb4` | 4 epochs, 1× rate | Succeeded, u400 | `109,011` (`4`) | `~1.8073` |
+| `tla_fdn_epoch_bracket/ep1-lr4@40902` | `4c4535ddb4` | 1 epoch, 4× rate | Failed at u107 (CUDA OOM), u100 available | `29,156` (`3`) | `~1.8073` |
+| `tla_fdn_epoch_bracket/ep2-lr3@40902` | `4c4535ddb4` | 2 epochs, 3× rate | Succeeded, u400 | `109,014` (`6`) | `~1.8073` |
+| `tla_fdn_epoch_bracket/ep4-lr3@40902` | `4c4535ddb4` | 4 epochs, 3× rate | Succeeded, u400 | `108,939` (`24`) | `~1.8073` |
 
 ### Evaluation delivery and artifact summary
 
