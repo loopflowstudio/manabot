@@ -290,47 +290,9 @@ Prototype builds, profiles and binaries are in `.cache/mtg711-measure/`
 
 ### Slice 9 — done in `6940d37a53` (engine-measure). `on_step_start` writes `combat_phases`/`end_steps` through `turn_history_mut` only at `BeginningOfCombat`/`End`; `TurnState::record_occurrence` deleted; `ReadSet::condition` declares `history` for `FirstOfTurn`. Release on the same host vs base `5feea24c69`: `bench_steps` 35.87e9 vs 35.68e9 (+0.5%, was +7.7%), digest `3012881727928954212`; `bench_search` 667.5e9 vs 661.6–662.3e9 (+0.8%, was +13.4%), digest `5016026495055840944`. `bench_states yshtola-end-steps-and-genji-combats --sizes 4,8,16`: search boards fall at every checkpoint (blink-target 897/1516/2722 → 585/996/1786; attack and priority −29 to −31), no counter rises, per-row outputs and witness digests identical (the aggregate digest moved with the synced engine's match-state hash). Tests: `fin` 61, `turn::additional_end_steps_*`. Diff verifier from `f46f89fa7d` on `6940d37a53` passed in 304s. Engine-performance review re-ran `bench_steps` on the same binaries, alternating order: base 35.65e9 / 35.59e9, `6940d37a53` 35.90e9 / 35.83e9 (+0.6%), digest `3012881727928954212` on all four. No branch regression remains to chase; the open follow-ups are the catalog-growth cost (~1% per ~20 cards, `engine-performance`) and watching `blitzball` postcombat search growth (×2.35 from 8 to 16, more casts per rollout, not per-rollout payment cost).
 
-### Slice 10 — Ship-review 1 CI repair (not started)
+### Slice 10 — Ship-review 1 CI repair — built `4f39a9b073`
 
-All 44 cards and 5 shared mechanisms are built and design-settled; **do not reopen design or re-audit cards**. Fix the three remaining branch-caused regressions from CI run `47527003691` on PR #787 (the fourth, `tests/verify/test_native_observation_contract.py`, is already fixed in `6808b78c77` with 24/24 passing; catalog-growth overhead is tracked separately in `MTG-776`):
-
-1. **Wastes basic land station split (`CR 100.2a`, `CR 205.3i`, `MTR 7.3`):**
-   - **Owners:** `managym/state/src/subtype.rs` (`pub const BASIC_LAND_TYPES: [&str; 5]` + `pub fn is_basic_land_type(name: &str) -> bool`, reused by `PropertyValue::basic_land_types` in `managym/state/src/ability.rs`) and `managym/src/format/mod.rs` (`Axis.{basics, unlimited}`).
-   - **Change:** Separate `basics` (non-snow basic lands with a basic land type — Plains, Island, Swamp, Mountain, Forest — for the Limited basic land station and `include_basics=True`) from `unlimited` (all eligible basic lands including Wastes and Snow-Covered basics, plus `StaticAbility::AnyNumberInDeck`, for Constructed copy limits when legal in the format). Update the doc comments on `Axis.{basics, unlimited}` to state the CR 100.2a / MTR 7.3 distinction.
-   - **Tests:** Update `managym/cards/tests/cards/ogw.rs:274` to assert `!managym::format::basics()[id.0 as usize]`, `!managym::format::basic_lands().contains(&"Wastes".to_string())`, `Constructed::new(&["Wastes".into()], ...)` leaves Wastes unlimited while a Constructed format omitting Wastes excludes it, and `Limited::default()` with a pool bounds Wastes to the pool count. Add a matching Wastes format check in `tests/training/test_format_legality.py` alongside the three existing TLA/FDN/FRA booster/set assertions (`test_tla_booster_format_includes_exactly_the_main_set_and_bonus_sheet`, `test_fdn_booster_format_includes_exactly_the_foundations_special_guests`, `test_fra_booster_format_includes_main_set_and_special_guests`).
-   - **Surfaces:** `format::basics()`, `format::basic_lands()`, `Constructed.{basics, basic_cards, cards, unlimited}`, `Limited.{basics, basic_cards, cards}`. No signature, wire, observation, or `public_api.json` change.
-
-2. **Cross-step pass-run folding (`managym/src/agent/public_facts.rs`):**
-   - **Owner:** `managym/src/agent/public_facts.rs` (`PublicBoard::same_position`).
-   - **Change:** Compare both `a.agent` vs `b.agent` and `a.opponent` vs `b.opponent` modulo `turn_history.{combat_phases, end_steps}` (step-progression counters whose transitions already travel on pass descriptors, like `turn.phase` and `turn.step`), keeping `additional_combats`, `additional_end_steps`, and every other `PlayerData` / `PlayerTurnHistory` field strictly compared (compare via a small helper that normalizes only `combat_phases` and `end_steps` so future `PlayerData` fields cannot be silently dropped). Checking both `agent` and `opponent` handles seat 0's and seat 1's turns symmetrically.
-   - **Tests:** Verify `agent::public_facts::tests::public_facts_pass_groups_cross_steps_and_preserve_cursors` passes (`Main` → `BeginningOfCombat`), and add a directed check in `managym/src/agent/public_facts/tests.rs` that empty passes crossing `PostcombatMain` → `End` (including on seat 1's turn) fold into one `PassRun`, while a change to `additional_end_steps` still cuts a new board.
-   - **Surfaces:** Internal `PublicFactLog` board cutting only; no wire, schema, v11, or `public_api.json` change.
-
-3. **Stabilize Scene multiplicity gradient check (`tests/model/test_scene_multiplicity.py`):**
-   - **Root cause:** Catalog growth shifted `ScenePolicy.words` RNG draws on `seed=609`, placing one neuron (`blocks.1.mlp.1[11, 17]`) at `+2.77e-8` (`stacked`) vs `-2.70e-9` (`separate`) across `nn.ReLU`'s `0.0` kink, causing a discontinuous `5.28e-5` gradient jump despite forward agreement to `3e-8`.
-   - **Change:** Run `test_native_stacks_expand_to_same_logits_value_and_gradients` in `float64` (`policy.double()` plus a small local `_to_double` helper casting floating tensors in `stacked`/`separate` while preserving the shared `programs` table identity checked by `ScenePolicy.forward_many`). Matches existing `float64` gradient-parity tests (`test_packed_gru.py`, `test_shared_effects.py`, `test_policy_catalog.py`), keeps the exact `ScenePolicy` architecture and tight `atol`/`rtol` tolerances (`max grad diff ~4.75e-8` on `seed=609`), and eliminates catalog-size RNG fragility across future sets.
-   - **Surfaces:** Test-only (`tests/model/test_scene_multiplicity.py`).
-
-- **Obsolete symbols deleted:** None (deduplicates `ability.rs:1505`'s inline basic-land-type list onto `subtype::BASIC_LAND_TYPES`).
-- **Card test roots & focused checks:**
-  - `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-state subtype::)`
-  - `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib format::)`
-  - `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib agent::public_facts::)`
-  - `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test n_r ogw::)`
-  - `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test fin)`
-  - Rebuild and atomically install the CPython 3.13 release extension (`maturin build --release`), then from repository root:
-    - `uv run --extra dev python -m pytest tests/training/test_format_legality.py tests/model/test_scene_multiplicity.py tests/verify/test_native_observation_contract.py -q`
-- **Final [handoff checks](docs/development.md#card-batch-handoff-checks) (required after `managym/state/` and `managym/src/` edits + extension rebuild):**
-  1. `(cd managym && cargo test --test conformance_tests)`
-  2. `(cd managym && cargo test -p managym-cards --test catalog scryfall::)`
-  3. `(cd managym && cargo test -p managym-engine --lib state_edit)`
-  4. `(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 -p managym-engine -p managym-cards --lib --test observability -E 'test(record_vocabulary) | test(effect_execution) | test(observability::every_effect_variant_reaches_the_learning_tokens)')`
-  5. From repository root (after atomic extension install):
-     - `uv run --extra dev python -m pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q`
-     - `uv run --extra dev python -m pytest tests/model/test_input_scales.py -q`
-     - `uv run --extra dev python -m pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py tests/model/test_record_coverage.py -q`
-     - `uv run --extra dev python -m pytest tests/env/test_named_observation_layout.py tests/env/test_game_state_edits.py tests/env/test_observation_batch_archive.py -q`
-     - `uv run python scripts/public_api.py check && uv run --extra dev python -m pytest tests/test_public_api_contract.py -q`
+Wastes off `format::basics()` (non-snow basics with a basic land type, MTR 7.3; still in `unlimited` for Constructed, CR 100.2a; `subtype::BASIC_LAND_TYPES` shared with `PropertyValue::basic_land_types`), `public_facts::same_player` folds `turn_history.{combat_phases, end_steps}` while `additional_end_steps` still cuts (new `public_facts_step_counters_fold_passes_but_scheduled_end_steps_cut` fails on the old comparison), Scene multiplicity gradient check in float64. Checks on `4f39a9b073` (2026-12-05): public_facts 31/31, format 8/8, ogw 7/7, fin 62/62, catalog 27/27, conformance 3/3, state_edit 24/24, nextest observability filter 23/23, pytest format/scene/observation-contract 77/77, text_observation 14/14, input_scales 14/14; `verify_plan.py run --base e19f2d197d` passed in 219 s (288 pytest). CI rerun on PR #787 is the remaining confirmation.
 
 ## Review targets
 
