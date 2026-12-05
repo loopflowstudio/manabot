@@ -179,7 +179,7 @@ class VectorFrontier:
             snapshot = group[0][0]
             vector = managym.VectorEnv(
                 n,
-                threads=min(n, 8),
+                threads=1,
                 skip_trivial=True,
                 decision_memory_include_own=snapshot.decision_memory_include_own,
                 decision_events=self.layout.policy_history,
@@ -388,7 +388,9 @@ def search(
                 return greedy, values
             return logits, values
 
-        (result,) = rollout_values([root], tail, layout, depth=12, check=lambda: None)
+        (result,) = rollout_values(
+            [root], tail, layout, depth=12, threads=1, check=lambda: None
+        )
         q = np.full_like(prior, np.nan)
         q[actions] = result.pooled
         target = regularized_update(
@@ -536,6 +538,10 @@ def play(match: Match[Panel]) -> Result:
     assert ref.artifact.sha256 and ref.artifact.size_bytes
     verify_file(ref.path, ref.artifact.sha256, ref.artifact.size_bytes)
     device = select_device(deal.backend, checkpoints=(ref.path,))
+    if device == "cuda":
+        import torch
+
+        torch.set_num_threads(1)
     model = load_evaluator(
         ref.path,
         deal.precision,
@@ -658,8 +664,6 @@ def play(match: Match[Panel]) -> Result:
             )
     hardware = platform.node()
     if device == "cuda":
-        import torch
-
         hardware += " " + torch.cuda.get_device_name()
     return Result(
         tables={
@@ -781,6 +785,9 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             raise ValueError(f"unknown retry seatings: {sorted(missing)}")
     # Two calibration allocations at the same deal retain distinct tournament memberships.
     schedule = "-".join(timing) if timing else "-".join(sorted(names))
+    hours = 12 if backend == "mlx" else 4
+    if backend == "cuda" and phase == "confirmation":
+        hours = 16
     return [
         EvalJob(
             play=play,
@@ -803,7 +810,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             inputs=(corpus_input(),),
             setup=machine_setup(" --extra artifacts --extra evaluation --extra mlx"),
             extras=("artifacts", "evaluation", "mlx"),
-            max_hours=12 if backend == "mlx" else 4,
+            max_hours=hours,
             max_usd=Decimal("1" if backend == "mlx" else "8"),
             max_attempts=1,
         )
