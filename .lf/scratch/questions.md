@@ -1626,3 +1626,27 @@ The declaration gives each blocker one attacker. Keep the existing attacker orde
 Keep the block-trigger plan, QA and tour at the active scratch paths. Main
 at `60c5947856` retains the Academy retirement versions. Keep both Tasks’
 decision notes.
+
+
+## MTG-652 ship-review (headless)
+
+- All 27 PR #773 CI checks passed on `076ce28c45`.
+- Verified paired CI `Engine Budget` (run `47499510211`, job `145610182162`,
+  candidate `076ce28c45` vs reference `142f2748d`): PASS, all 4 digests
+  identical (`bench_steps` 27,006.5 → 26,184.2/s [-3.04%], `bench_search` total
+  80.996 → 83.186 s [+2.70%], worst reply 1.914 → 1.960 s [+2.41%]). Per-seed
+  deltas are uniform (+2.63% / +2.84% / +2.69%) with zero trajectory shifts,
+  reflecting cumulative `main` drift since `142f2748d` (PR #772 already
+  measured -1.26% / +1.11%) plus small combat/entry additions; MTG-652 adds 0
+  bytes to `GameState` (`CombatState` is boxed), removes nested `Vec`
+  allocations from `BlocksAssigned`, and deletes Scene's temporary blocker
+  `HashSet`.
+- No code or copy issues found to fix inline; no deferred findings cleared the
+  bar for speculative backlog Tasks (multi-block kept as a one-click `data-lf`
+  action on the page).
+- Kept the three headless defaults (Q1 → 1a single live attacker per blocker,
+  Q2 → 2a `MATCH_STATE_HASH_VERSION = 42` with skip-if-empty
+  `orphaned_blockers`, Q3 → 3a post-declaration effect routes), all marked open
+  for Jack Heart on `.lf/scratch/ship-review.page.html`.
+- Refreshed `.lf/scratch/tour.yaml` at `076ce28c45`, compiled
+  `.lf/scratch/ship-review.html`, and advanced to delivery.

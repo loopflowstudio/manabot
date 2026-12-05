@@ -1,21 +1,28 @@
-at: 29c0e4ebf25e2b602347054faf7776c78ae03484
+at: 076ce28c45c03fafa524d61fd745752e72365b28
 first:
   - path: docs/engine.md
     why: Which block triggers fire for each route
+  - path: managym/README.md
   - path: managym/src/flow/event.rs
     why: One row names both combatants and their transitions
   - path: managym/src/flow/combat.rs
     why: Assign blockers and retain blocking after attackers leave
   - path: managym/src/flow/combat_actions.rs
-    why: Validate effect assignments and mark blockerless attackers
+    why: Validate effect assignments, mark blockerless attackers, look up live attacker
   - path: managym/src/flow/tick.rs
     why: Emit declared pairs in combat order
   - path: managym/src/flow/proposed_event.rs
     why: Resolve entering blockers on the completed battlefield
+  - path: managym/src/flow/zones.rs
   - path: managym/src/flow/triggers.rs
     why: Bind each matching combatant and its controller
   - path: managym/src/agent/observation.rs
     why: Show the live attacker for each blocker
+  - path: managym/src/agent/decision_memory.rs
+  - path: managym/src/scene/mod.rs
+    why: Reflect blocking and entering-blocking in Scene
+  - path: managym/src/scene/nodes.rs
+  - path: managym/src/scene/replacements.rs
   - path: managym/src/state/hash.rs
     why: Hash orphaned blockers when present
   - path: managym/tests/rules/cr_509_blockers.rs
