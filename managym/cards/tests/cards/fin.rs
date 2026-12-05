@@ -4310,6 +4310,46 @@ fn gilgamesh_puts_equipment_from_the_top_six_and_may_attach_one_to_a_samurai() {
     for &card in &top {
         assert!(bottom[..6].contains(&now(&s, card)));
     }
+
+    // Gilgamesh gone before the reflexive trigger resolves: with no Samurai
+    // it offers no choice and the Equipment stays unattached.
+    let mut s = five_color_setup(&["Gilgamesh, Master-at-Arms", "Fireshrieker"]);
+    let top = pin_top(
+        &mut s,
+        &[
+            "Fireshrieker",
+            "Forest",
+            "Plains",
+            "Island",
+            "Swamp",
+            "Mountain",
+        ],
+    );
+    let gilgamesh = s.force_permanent_on_battlefield(0, "Gilgamesh, Master-at-Arms");
+    clear_summoning_sickness(&mut s, gilgamesh);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, gilgamesh);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top[0]);
+    finish_selection(&mut s);
+    let shrieker = permanent_of(&s, now(&s, top[0])).expect("entered");
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "the reflexive trigger"
+    );
+    let gilgamesh = s.game().permanent_object(gilgamesh).unwrap();
+    move_card(&mut s, gilgamesh, ZoneType::Graveyard);
+    while !s.game().state.stack_objects.is_empty() {
+        assert_ne!(
+            s.action_space().kind,
+            ActionSpaceKind::LookAndSelect,
+            "no choice of Equipment"
+        );
+        s.pass_priority();
+    }
+    assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert_eq!(permanent(&s, shrieker).attached_to, None);
 }
 
 #[test]
