@@ -1,7 +1,7 @@
-at: 9c90af7133ed4a099b4136e77021df2f3371fc73
+at: 0755e95b5dff5cb93f8d8d1862b68bef7f1b2a35
 first:
   - path: experiments/reports/tla_scene_encoder_2x2.md
-    why: Frozen scoring rule and verified training and early scores
+    why: Frozen scoring rule, training receipts, and held-out scores
   - path: docs/engine.md
     why: What the caster sees for a selected route
   - path: managym/src/flow/play.rs
@@ -18,6 +18,8 @@ first:
     why: Depth-eight cache and learner parity before and after Adam
   - path: experiments/tla_scene_encoder_2x2.py
     why: Verified smoke pins and explicit corrected cohort selection
+  - path: .lf/scratch/mtg-737/score_endpoint.py
+    why: Arena-scoped resumption of frozen endpoint panels
   - path: .lf/scratch/mtg-737/read_comparison.py
     why: Paired deal estimates and frozen promotion rule
   - path: .lf/scratch/mtg-737/test_read_comparison.py
