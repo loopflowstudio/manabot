@@ -16,6 +16,7 @@ use managym::{
         turn::{PhaseKind, StepKind},
     },
     state::{
+        ability::{Effect, ObjectSelector, TargetSpec},
         game_object::{ObjectId, PermanentId, PlayerId},
         payment::{How, Toward},
         player::ManaPayment,
@@ -927,6 +928,20 @@ pub fn bolt(s: &mut Scenario, target: PermanentId) {
     assert!(s.choose_target(Target::Permanent(target)));
     s.pass_priority();
     s.pass_priority();
+}
+
+/// Cast a modified Unsummon that exiles a creature and immediately returns it.
+pub fn flicker_permanent(s: &mut Scenario, target: PermanentId) {
+    let spell = move_to_hand(s, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![
+        Effect::exile(ObjectSelector::Target(TargetSpec::creature())),
+        Effect::return_to_owner(ObjectSelector::Moved, false, None),
+    ];
+    cast_card(s, spell);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+    resolve_top(s);
 }
 
 /// Both players pass priority once.

@@ -478,7 +478,15 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   `-E 'test(cr_examples)'`: a typo in a `test` path, `unreviewed` in a reviewed
   section, a `bug` row relabelled `tested`, and deleting a `bug` test's
   `#[ignore = "MTG-…"]` (expects "change this row to `tested`"). Confirm `bug`
-  rows still fail with `--run-ignored only`. New cards: build a debug wheel to
+  rows still fail with `--run-ignored only`. For the external scenarios ledger,
+  run `-E 'test(external_scenarios)'` with a mistyped witness, a swapped or
+  duplicated row, an invalid slug, `out-of-scope`, a trailing blank line and
+  a bare `#[ignore]` on a witness. Verify the upstream names separately. Fetch
+  each distinct `source_file` with `gh api -H 'Accept: application/vnd.github.raw'
+  'repos/<repo>/contents/<path>?ref=<pin>'` and look up each `source_test` in
+  that file. Run the cited `cards::<set>::<fn>` witnesses
+  with `-p managym-cards -E 'test(=<set>::<fn>)'`; nextest names omit the
+  `cards::` prefix. New cards: build a debug wheel to
   `.runs/<dir>/wheels`, unzip to `site`, and play biased random games
   (85 % land/cast/activate) between two decks of the new cards, tracking each
   name's zones from both viewers and walking `semantic_decision_frame_json()`
