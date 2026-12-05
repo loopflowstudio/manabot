@@ -1328,6 +1328,12 @@ Use a study-local `ETUDE_HOME` for the locked 0.5.1 CPU scorer. Read launch
 status and spend with the installed Etude 0.5.3 client. Scoring discovers
 the checkpoints directly in R2 with credentials from `manabot/prd`.
 
+Keep the paired readout in the Task scratch directory so it leaves the
+frozen scoring source identity intact. The overlap tiebreak uses each arm's
+mean of its two seed-level warm milliseconds-per-learner-row medians.
+The scorer smoke uses the two admitted update-10 timing artifacts and a
+separate track from the frozen u200 and endpoint panels.
+
 ## MTG-737 sync with the rules scenario ledger
 
 Keep the Scene plan, concept review and tour at their working paths.

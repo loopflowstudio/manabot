@@ -277,21 +277,32 @@ Then run the corrected cohort to u300 and do Pass 4 scoring.
 **Pass 5 complete** in `4a110290c2`. The cast repair and depth-8 Blackwell gate passed, and launch `f7dfdce6a9a8` placed all eight `cast-pricing` jobs on one Blackwell with 18,000 seconds per worker. The report records the replay limits, smoke receipts, and placement.
 
 ### Pass 6: Local CPU / `mini-r2` scoring, report, ledger, default decision
-- The December 5 07:28 UTC check found all eight corrected runs at updates
-  20–29 and USD 18.18 committed. R2 had only update 0 for each run, so no
-  scoring panels were eligible. Both corpus digests and both 64-deal panels
-  passed preflight with the corrected catalog in 7.59 seconds. Etude's
-  scoped R2 scoring discovery completed in 23.85 seconds. This check began
-  at `fde2e17ab2` and changed only prose. The diff verifier's native build
-  and broad integration selection are deferred to CI. The report has the
-  scorer command and credentials source.
+- **Scoring preflight and readout complete** in `e96655c514` and `cab64ef478`. Both frozen panels passed preflight, all eight corrected workers delivered u100, and one timing-artifact deal per format passed four Command replays on CPU. The readout consumes the sealed local score track and the corrected R2 training deliveries.
+- From `bb99c3cf52`, the scoped verifier passed 234 tests in 46.624 seconds,
+  including the dev extension build. Two readout tests passed in 6.95 seconds.
+  The live R2 readout took 36.20 seconds and saw metrics through updates
+  106–130. The two CPU scorer smoke deals took 66.36 seconds and replayed
+  757 decisions. Both CUDA and broad branch checks remain covered by the
+  previous receipts and CI.
 - Wait for launch `f7dfdce6a9a8` to deliver updates 200 and 300 for both seeds
   in all four arms. Verify the final health and settled Etude spend. Use the
   engine and catalog from `4a110290c2` for the `cast-pricing` checkpoints.
-  Fetch the pools corpora, play the frozen panels, compute whole-deal intervals and
-  the frames interaction, and record vocabulary coverage. Apply the default
-  rule and update `experiments/ledger.tsv`. If promoted, change `SceneConfig`
-  and `ScenePolicy()` together and pin historical jobs and smoke configs.
+  Fetch the pools corpora and play the frozen panels with the command in
+  `experiments/reports/tla_scene_encoder_2x2.md`. Run the readout on the
+  scorer's host and track once deliveries arrive.
+
+  ```sh
+  study_dir="$PWD/.runs/tla-scene-encoder-2x2"
+  doppler run --project manabot --config prd -- env \
+    ETUDE_HOME="$study_dir/etude-home" \
+    uv run --no-sync python .lf/scratch/mtg-737/read_comparison.py \
+      --track "$study_dir/track" --output "$study_dir/readout.json"
+  ```
+
+  Transfer the paired intervals, frames interaction and vocabulary counts
+  to the report. Apply the default rule and update `experiments/ledger.tsv`.
+  If promoted, change `SceneConfig` and `ScenePolicy()` together and pin
+  historical jobs and smoke configs.
 - For checkpoints from `67a7280ce8`, use that revision's engine and catalog.
   The archived scorer admitted both 64-deal panels and found 257 of 262 FDN
   main-deck names absent from TLA training mains.

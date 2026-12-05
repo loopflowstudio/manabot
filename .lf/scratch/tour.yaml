@@ -1,4 +1,4 @@
-at: 02322104fe6a0db0ad25f30b4911aa100fcb2c9d
+at: cab64ef4782342a4705f6ad911d5048b8b8340d1
 first:
   - path: experiments/reports/tla_scene_encoder_2x2.md
     why: Frozen scoring rule, original failures, and corrected placement
@@ -18,6 +18,10 @@ first:
     why: Depth-eight cache and learner parity before and after Adam
   - path: experiments/tla_scene_encoder_2x2.py
     why: Verified smoke pins and explicit corrected cohort selection
+  - path: .lf/scratch/mtg-737/read_comparison.py
+    why: Sealed deal readout and frozen promotion rule
+  - path: .lf/scratch/mtg-737/test_read_comparison.py
+    why: Missing legs and paired promotion coverage
   - path: tests/eval/test_tla_scene_encoder_2x2.py
     why: Fresh matched declarations and shared scoring checkpoint budgets
 hide: []
