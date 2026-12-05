@@ -48,10 +48,7 @@ Reshape the existing shared paths in `managym/src/flow/` instead of adding paral
    - Add `EffectFrame::slots(&ObjectSelector) -> Option<impl Iterator<Item = ResolutionTarget>>`: the legal announced slots a target selector names (`Target(_)` first legal slot of the active clause, `Targets(_)` the active clause, `ClauseTarget(i)` clause `i`, `AllTargets` every legal slot); `None` for other selectors.
    - Move every reader onto it: `select` (`4492-4514`), `resolve_affected` (`1934-1950`), `GameValueEnv::property` (`605-612`, reading `target_property` live or LKI per slot), `Effect::Counter` (`3298`, any selected `Target::StackAbility`), `excluded_objects` for `Except::Target` (`4725`, every present active slot), and the per-slot amount loops in `Effect::DealDamage` and `PutCounters` (`2061`). Presence and LKI stay at the call site.
    - `Effect::DealDamage` over a target selector evaluates `effect_value_in(amount, frame, Some(slot), ...)` per slot, deleting the `TargetDivision`-only branch (`3161`). `EffectValue::TargetDivision` reads `self.slot` first.
-2. **One divided-amount representation (CR 601.2d / 602.2b) — gated:**
-   - Re-author Biogenic Upgrade (`cards/src/rna.rs`) with `TargetRequirement { division: Some(3.into()), max: 3, .. }` and `EffectValue::TargetDivision`. Then delete its now-callerless path: `PrintedCharacteristics.division`, `AnnouncedSpell.target_shares` / `shares` / `remaining_shares`, `PendingChoice::DivideAmongTargets`, `ResolutionTarget.share`, `EffectValue::TargetShare` and their description, heuristic and interchangeable arms.
-   - **Gate, run before deleting:** with only the card re-authored, `uv run python -m pytest tests/model/test_pinned_pilot.py`, `uv run python scripts/public_api.py check` and the Engine Budget digests must hold. If any moves, revert this item, keep both paths, and list the break under `## Deferred findings` for a person to approve; do not use `--allow-break`.
-   - Write the `## Shared mechanisms` note for divided amounts, checking Forge (`DividedAsYouChoose`) and XMage (`TargetAmount`) through the card-batch entry points.
+2. **Divided amounts (CR 601.2d / 602.2b):** Preserve the two authored representations. The compatibility experiment re-authored Biogenic Upgrade with `TargetRequirement.division` and `TargetDivision` and changed the catalog fingerprint. Both representations still retain the amounts in stack-slot order. See Shared mechanisms and Deferred findings.
 3. **One announcement frame (`targeting.rs:842-855`, `resolution.rs:5073`):**
    - `announcement_division_total` and `target_clause_filter` build the same frame; only the first binds X. Extract one constructor `(controller, source, x)` used by both, and pass the announced X (`TargetContext.x`; the stacked object's X at copy, retarget and resolution). No authored requirement reads X in `max_mana_value` today, so one unit test over a constructed requirement is the whole witness.
 4. **CR 115.7d `PermanentTargeted` on retarget (`retarget.rs:360-374`):**
@@ -89,36 +86,36 @@ Reshape the existing shared paths in `managym/src/flow/` instead of adding paral
 - **Docs updated (`write-docs`):**
   - `docs/engine.md` (`## Cards as programs`, `### Targets`, `## Resolution contracts`)
   - `managym/README.md` (`## Architecture` targeting & divided-clause notes)
-  - Note: both docs reflect the settled direction (fix 2 folding `PrintedCharacteristics.division` / `EffectValue::TargetShare` into `TargetRequirement.division` / `EffectValue::TargetDivision`). If fix 2's gate fails in Pass 2 and the share path stays, restore `TargetShare` in `docs/engine.md` and the printed `division` note in `managym/README.md`.
+  - Both docs describe the retained spell-level division for Biogenic Upgrade and the clause-level representation for divided targeting.
 - **Unchanged surfaces:**
   - Academy narration (`managym/src/flow/presentation_lines.rs`, `academy/ui`) — owned by MTG-444.
-  - `tests/public_api.json`, the pinned TLA pilot, frozen `experiments/data/mtg213/gpu-v10-20261105/` artifacts, and `managym/perf/baseline.json`. `catalog_tokens` and `content_digest` move only for Biogenic Upgrade and the removed share tokens, and only if fix 2's gate holds.
+  - `tests/public_api.json`, authored catalog tokens and content, the pinned TLA pilot, frozen `experiments/data/mtg213/gpu-v10-20261105/` artifacts, and `managym/perf/baseline.json`.
 
 ## Boundaries & security
 
-- **Performance & inline size:** `EffectFrame::slots` iterates the frame's own slots without an intermediate allocation. Deleting `ResolutionTarget.share` may only shrink the inline sizes checked in `managym/src/flow/game.rs`.
+- **Performance & inline size:** `EffectFrame::slots` iterates the frame's own slots without an intermediate allocation.
 - **Memory & test limits:** All validation runs locally on small constructed fixtures well under CI's 5-minute nextest limit and laptop RAM budget (`CARGO_BUILD_JOBS=2 --test-threads 2`). No artificial load, random-game search, or paid compute.
 - **Security:** `lf security-review` is **not** needed — offline deterministic rules engine changes with no auth, secrets, network I/O, or untrusted input surfaces.
 
 ## What goes
 
 - The per-reader selector matches in `select`, `resolve_affected`, `property`, `Counter` and `excluded_objects`, and the `TargetDivision`-only branch in `Effect::DealDamage`: all read `EffectFrame::slots`.
-- The share representation of a divided amount (fix 2), if its gate holds.
 - The second announcement-frame construction in `target_clause_filter`.
-- **Exclusions:** No Academy narration edits (MTG-444); no token change beyond fix 2's gated one; no edits to frozen MTG-213/MTG-259 evidence files or deck admission rules.
+- **Exclusions:** No Academy narration edits (MTG-444), catalog token changes, or edits to frozen MTG-213/MTG-259 evidence files or deck admission rules.
 
 ## Passes
 
 - **Pass 1 — `bec48765f8` (started at `b58bd818a4`):** Landed shared slot reads, announced X, exact retarget events and the ordinary, Flashback and exile MTG-259 witnesses. Debug nextest passed 54 target-authority tests (58.37s build / 0.963s tests), four Solstice card tests (43.83s / 0.064s, including the non-test engine layout assertions at build), and four counter/LKI resolution tests (0.03s / 0.025s). Formatting and diff checks passed. The original-scope verifier preview selected all 17 card roots plus Rust and Python suites, so broad verification stays with CI.
 
-### Pass 2 — Divided amounts, witnesses & catalog guard
+- **Pass 2 — `a5d1928c68` (started at `b96f30f79d`):** Added the catalog guard and its negative fixtures, and witnessed legal-slot countering, `Except::Target`, LKI, divided counters and both linked-host hexproof cases. Ten directed debug tests passed (43.30s build / 0.165s tests), and the two guard tests passed after extending coverage to granted and replacement-triggered abilities (1.71s / 0.019s). The candidate Biogenic Upgrade re-authoring passed the pinned pilot and API checks but changed catalog identity, so the re-authoring was reverted. The verifier preview at the original base again selected all 17 card roots, rules, conformance and Python checks. No passing verifier receipt was produced. Full suites and Engine Budget are deferred to CI.
 
-Run fix 2's gate, then fold or defer the share path. Add directed debug witnesses in `resolution_tests.rs`, `target_authority_tests.rs`, `fdn.rs`, `vow.rs` and `rna.rs` for the accessor's callers (multi-slot `Counter`, `Except::Target`, LKI over `ClauseTarget`/`Targets`/`AllTargets`), divided amounts through partial illegality and a copied, retargeted Biogenic Upgrade, and CR 608.2b host hexproof (`Fiery Annihilation`, `Witness the Future`). Add the catalog guard (and negative unit tests) to `managym/cards/tests/cards/definitions.rs`, fixing any authored card defect it flags. The relevant Cargo card test roots are `catalog` for definitions and `n_r` for RNA.
+- **Pass 3 — verified `a5d1928c68`:** Atomically rebuilt the retained catalog's dev extension (8.64s build). Twenty-five directed debug tests passed (7.74s build / 0.222s tests), including the complete definitions module, all Solstice witnesses, and cold restore for Rolling Thunder and Gandalf divisions. The public API check passed (2.06s), and 76 pinned-pilot, API contract, package boundary, Academy stack-target and replay tests passed (17.03s). Formatting and diff checks passed.
 
-### Pass 3 — Extension rebuild and Python validation
+## Shared mechanisms
 
-Format workspace (`cargo fmt --manifest-path managym/Cargo.toml --all`), run the remaining affected debug witnesses, and leave suites outside the directed scope to CI. Rebuild `managym/_managym.cpython-313-darwin.so` atomically and verify `scripts/public_api.py check`, `test_pinned_pilot.py`, `test_public_api_contract.py`, `test_package_boundaries.py`, and affected Academy/replay tests pass. If fix 2 landed, exercise a recorded object-bound Command for Biogenic Upgrade's division through cold restore.
+**Announced divisions (CR 601.2d, 602.2b).** Forge attaches `DividedAsYouChoose` to Biogenic Upgrade's counter-placement instruction, copies the allocations by corresponding target, then doubles counters in a subability. XMage uses `TargetCreaturePermanentAmount(3)` and pairs `DistributeCountersEffect` with a second effect that reads each creature's current count. Both separate the announced amount from the resolution-time count. Managym keeps each amount with its announced slot, including on a copy with changed targets. `rna::biogenic_upgrade_announces_shares_and_loses_only_an_illegal_targets_share` also checks already-present counters, and `rna::biogenic_upgrade_copy_keeps_the_division_when_retargeted` checks unequal amounts after retargeting. [Forge card](https://raw.githubusercontent.com/Card-Forge/forge/master/forge-gui/res/cardsfolder/b/biogenic_upgrade.txt), [Forge copy projection](https://github.com/Card-Forge/forge/blob/master/forge-ai/src/main/java/forge/ai/simulation/SpellAbilityChoiceCopier.java), [XMage card](https://raw.githubusercontent.com/magefree/mage/master/Mage.Sets/src/mage/cards/b/BiogenicUpgrade.java).
 
 ## Deferred findings
 
+- **Biogenic Upgrade catalog migration:** Changing only `rna.biogenic_upgrade` to clause division reduced its definition token row from 43 to 41 and changed `content_digest` from `bd2b23f54d4c4712db37860247ada4679e9f514704e1637347b3ee08f6236d85` to `690e772c3da23ca8a5e770866d5bff1460175727a8045297d658040b22f57ab0` across atomically installed dev wheels. The pinned TLA pilot and public API check passed on the candidate, so neither alone is a catalog-identity gate. The Engine Budget benchmark was not run locally. Restored `rna.rs` and its original catalog program, and did not remove the spell-level share path. Revisit when a catalog refresh can explicitly handle the persisted vocabulary and replay identities.
 - **Stack or graveyard `TargetOwner`:** The sole authored use is *Clash of Elements* (`cards/src/fra.rs`). `OwnerPutsIntoLibrary` targets only a permanent, moves it to the library, then applies the two damage via `TargetOwner` only if the top placement happened. The permanent branch already uses `with_permanent_or_lki`, so no owner is lost on that path. Leave stack and graveyard ownership behavior alone until a card reaches it.

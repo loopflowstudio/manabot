@@ -19,3 +19,5 @@
 - **Pass 1 used directed debug checks.** The diff-verifier preview at `b58bd818a4` expanded to all 17 card roots and additional Rust and Python suites. The implement pass excludes whole-package tests, so no all-root run or passing verifier receipt was attempted. The original scope and directed results are in the plan.
 
 - **Sync onto `7ecaa35f17`:** Keep the four MTG-601 scratch files as the live plan, decisions, and concept review. The incoming versions document other Tasks and remain in the main parent. The FIN rules and its conformance receipts merge unchanged.
+
+- **Retain spell-level division:** Neither a green pinned game nor a matching public API snapshot proves an identical catalog. A dev build with the re-authored Biogenic Upgrade changed both its token row and the content digest before any share code was removed. Restored the card and the user docs to their shipped representation. Engine Budget remains with CI.
