@@ -235,7 +235,7 @@ Built: `CardPredicate.dealt_damage_this_turn` (live from `damage_history.taken_t
 
 ### Slice 8 — done in `43a815bed5` (17 W/U/B + RW/UB cards, `token.knight_2_2_w`, `token.wizard_0_1_b`); fin+observability+catalog roots 228 passed. Also fixed the sync's `CounterUnlessPays { x }` literal in `definitions.rs`.
 
-### Slice 9 — built in `SLICE9` (19 R/G/RG/GU/Artifact/Land cards, `token.bird_2_2_g_landfall`); fin+catalog+observability roots 247 passed, `conformance_tests` 3 passed. Clash's lore modes became separate `TargetClause`s (identical implicit specs merged into one target).
+### Slice 9 — built in `a13ce7e5c7` (19 R/G/RG/GU/Artifact/Land cards, `token.bird_2_2_g_landfall`); fin+catalog+observability roots 247 passed, `conformance_tests` 3 passed. Clash's lore modes became separate `TargetClause`s (identical implicit specs merged into one target).
 
 ### Handoff checks — next pass
 
