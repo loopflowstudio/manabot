@@ -1,127 +1,258 @@
-<h1>MTG-707 concept review: HOB 4 as built</h1>
+<h1>MTG-754 concept review: the external-engine scenario ledger, before it is built</h1>
 
-<p><strong>Area taken.</strong> The whole Task against its base (<code>196824659b</code>, synced to
-<code>31a2adc5c3</code>): 32 Hobbit cards and the twelve shared mechanisms under them
-(<code>M1</code>–<code>M12</code>), followed from card definitions through <code>managym/state</code>
-rules types, targeting, triggers, layers and the cast-permission view that policy, LLM text and Academy read.
-The use: a card author composes HOB-style cards from native verbs, and self-play and Academy players cast
-Adventures, flashback spells and exiled cards, promise gifts and equip. This is the second pass, rewritten at <code>02d1c64202</code> after slice 7;
-the first pass is in <code>2223ea31d2</code>.</p>
+<p><strong>Area taken.</strong> The whole thing the plan builds, not only its first pass: the rules-test suite
+under <code>managym/tests/rules/</code>, the two ledgers that will index it (the existing Comprehensive Rules
+example ledger and the planned external-engine ledger), their guards, and the bug-witness convention that ties a
+failing test to a Task. The use: one maintainer or a headless verification run on one checkout, with no network
+at test time, who (a) mines a scenario from XMage, Forge or Phase, (b) fixes a filed divergence later, or
+(c) authors a mechanic and wants to know which scenarios it unlocks. Nothing is built yet; the branch holds only
+the plan (<code data-no-check>e4c418c699</code>).</p>
 
-<p><strong>Verdict.</strong> The concepts line up. Slice 7 (<code>93a53cb30a</code>) fixed both
-this-Task findings from the previous pass: the four within-clause target booleans are one
-<code>TargetsTogether</code> enum with one checker, and trigger doubling reads its scope through the shared
-static-scope matcher. All three review targets hold. The one remaining mismatch, the cast-permission view's
-cost booleans (finding 3), is a separate outcome that needs a person's approval for a published-surface change.
-Nothing more to fix on this Task.</p>
+<p><strong>Verdict.</strong> The outcome is right and the reuse of the CR-ledger pattern is right. The plan then
+re-invents three things that pattern already settled: the status vocabulary, where a known bug is recorded, and
+where a rules test lives. Each one makes the person learn a second way to do something the repository already
+does one way. Seven findings, all changes to the plan; none needs new machinery, and five remove some. The plan
+has no <code>## Review targets</code> section, so there are none to check.</p>
 
-<h2>Review targets</h2>
+<h2>Do the concepts line up?</h2>
+
 <table>
-<thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
+<thead><tr><th>What a person works with</th><th>What the plan gives it in code</th><th>Lines up?</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr><td>One <code>together: Option&lt;TargetsTogether&gt;</code>, one checker for announcement, partner pruning and resolution</td><td>yes</td><td><code>git grep</code> for the four old names finds only <code>token_renames.rs</code>. <code>Game::targets_hold_together</code> is called from <code>triggers.rs:603</code> (announcement, which partner pruning in <code>play.rs:2981</code> reuses through <code>can_add_clause_target</code>) and <code>resolution.rs:1533</code>. Pinned pilot passes on the rebuilt extension (it was left to CI in slice 7).</td></tr>
-<tr><td>No <code>unreachable!</code> or per-scope match in <code>additional_trigger_times</code>; <code>OtherYouControl</code> doubles another creature's trigger, not its own</td><td>yes</td><td>It calls <code>matches_static_scope</code> with a predicate closure that reads live state or LKI; <code>target_authority_tests::other_you_control_doubles_another_permanents_trigger_not_its_own</code> exists. The <code>Attached</code> arm now finds a host that just left through LKI, which is correct for CR 603.10a and shared with every other static.</td></tr>
-<tr><td>Gollum's ETB fizzles when its only target leaves</td><td>yes</td><td><code>hob::gollum_the_abandoned_enter_trigger_fizzles_when_its_target_leaves</code>.</td></tr>
+<tr><td>A rules scenario: a position, some actions, and the outcome the Comprehensive Rules require</td>
+<td>A <code>#[test]</code> in one of five new <code>external_&lt;family&gt;.rs</code> modules, named
+<code>&lt;engine&gt;_…</code></td><td><strong>No</strong></td>
+<td>One idea in two homes. The suite files tests by rule (<code>cr_614_replacement.rs</code>,
+<code>cr_702_keywords.rs</code>). A mined CR 614.12 scenario would sit in <code>external_replacements.rs</code>
+beside none of the other 614 tests. Finding 2.</td></tr>
+<tr><td>Where a scenario came from (engine, file, test method)</td>
+<td>Ledger row key <code>(engine, source_file, source_test)</code> and also the test's module and name prefix</td>
+<td><strong>No</strong></td>
+<td>Provenance is stored twice, and the test-name copy breaks as soon as two engines test the same scenario
+(first strike mid-combat exists in all three). Finding 2.</td></tr>
+<tr><td>"This scenario is covered"</td><td><code>status: "pass"</code></td><td><strong>No</strong></td>
+<td>The CR ledger calls the same state <code>tested</code>. Two names for one idea. Finding 1.</td></tr>
+<tr><td>"managym gets this wrong; Task X will fix it"</td>
+<td><code>status: "fail"</code> + <code>task</code> + <code>why</code> in the row, and
+<code>#[ignore = "X: why"]</code> on the test</td><td><strong>No</strong></td>
+<td>Two records of one fact. The CR ledger keeps it only on the test, so fixing the bug needs no ledger edit.
+Finding 1.</td></tr>
+<tr><td>"Fixed while mining"</td><td>optional <code>repaired</code> string on a <code>pass</code> row</td>
+<td><strong>No</strong></td><td>History in a ledger the plan calls timeless. The commit and the PR body already
+say it. Finding 1.</td></tr>
+<tr><td>"We want this scenario and can't run it yet"</td><td><code>status: "needs"</code> + slugs</td>
+<td>Yes</td><td>Same name, same shape as the CR ledger, so one <code>jq</code> query for a slug works over both
+files. Its scope is unclear, though. Finding 4.</td></tr>
+<tr><td>"We looked at this external file"</td><td>Nothing; implied by rows that share a
+<code>source_file</code></td><td><strong>No</strong></td>
+<td>The plan promises no silent omission inside an audited file, yet has no record of an audit and skips
+multiplayer methods without a row. Finding 4.</td></tr>
+<tr><td>The rule that decides the outcome</td><td><code>rule</code>, validated like the CR ledger</td><td>Yes</td>
+<td>—</td></tr>
+<tr><td>Mechanic family</td><td><code>mechanic</code>: closed five-slug enum, first sort key</td>
+<td><strong>No</strong></td><td>A concept the code has and the person never uses. It is the plan's work order
+written into the data. Finding 5.</td></tr>
+<tr><td>The version of each engine that was read</td><td>Three <code>_REV</code> constants in the guard, mirrored
+in the README</td><td><strong>No</strong></td><td>Nothing reads the constants; the same fact is in two places.
+Finding 7.</td></tr>
+<tr><td>Checking a ledger against the tests</td><td>A second guard that "mirrors"
+<code>cr_examples_ledger.rs</code></td><td><strong>No</strong></td><td>One action, two owners. Finding 3.</td></tr>
 </tbody>
 </table>
 
-<h2>Concepts people work with vs. the code</h2>
-<table>
-<thead><tr><th>What a person knows</th><th>Code concept</th><th>Lines up</th><th>Note</th></tr></thead>
-<tbody>
-<tr><td>Adventure: cast the spell, then cast the creature from exile</td><td><code>InsetSpell::Adventure</code>, <code>PlayGrant</code> (on-adventure)</td><td>yes</td><td>Unchanged; four HOB Adventures compose it.</td></tr>
-<tr><td>Flashback, "if cast from a graveyard"</td><td><code>StaticAbility::Flashback</code>, <code>Condition::CastFrom</code></td><td>yes</td><td><code>hob_flashback_spell</code> names the frame three cards share.</td></tr>
-<tr><td>Gift a Treasure, "if the gift was promised"</td><td><code>AdditionalCost::Gift(GiftKind)</code>, <code>CastOption::Gift</code> on <code>KickerChoice</code></td><td>yes</td><td>One optional-cost choice, named by its <code>CastOption</code>; gift delivered before the spell's effects.</td></tr>
-<tr><td>"Players can't cast spells this turn"</td><td><code>Modification::CantCast</code> → <code>CastProhibition</code></td><td>yes</td><td>Static <code>CantCast</code> and the turn-long record feed one prohibition check (<code>source</code> now optional).</td></tr>
-<tr><td>Pay life equal to mana value instead</td><td><code>PlayCost::PayLifeManaValue</code></td><td>yes</td><td>One cost variant priced by <code>PlayPermission::life_cost</code>.</td></tr>
-<tr><td>Counter it; exile it if it's a permanent spell</td><td><code>Effect::Counter { exile_if }</code>, <code>EventBinding::Countered.exiled</code></td><td>yes</td><td>Read on the stack, so an Adventure sorcery is not a permanent spell.</td></tr>
-<tr><td>Exchange control</td><td><code>Effect::ExchangeControl</code></td><td>yes</td><td>Two indefinite control records.</td></tr>
-<tr><td>Two target permanents that share a card type</td><td><code>TargetRequirement.together: Option&lt;TargetsTogether&gt;</code></td><td>yes</td><td>One enum for all four within-clause relations; clause text names each one.</td></tr>
-<tr><td>"They're Food artifacts" as they enter</td><td><code>Effect::Move.entry_modifications</code> → <code>ZoneEntry</code></td><td>yes</td><td>Replaced the one-off <code>add_type</code>.</td></tr>
-<tr><td>Return an Aura attached to a creature</td><td><code>Effect::Move.attach_to: AttachHost</code></td><td>yes</td><td>Same CR 303.4g entry gate as Aura spells.</td></tr>
-<tr><td>"You may attach", "Equipment attached this way"</td><td><code>Effect::Attach { optional }</code>, <code>attach_permanent_to → bool</code>, <code>Moved</code></td><td>yes</td><td>Already-attached does nothing (CR 701.3b).</td></tr>
-<tr><td>Hone counters</td><td><code>CounterKind::Hone</code>, <code>modifies_pt</code></td><td>yes</td><td>Layer 7c, survives ability loss.</td></tr>
-<tr><td>Flash / extra land "as long as …"</td><td><code>CastSpellsAsThoughFlash { condition }</code>, <code>ControllerHas { condition }</code></td><td>yes</td><td>Same optional-condition shape <code>StaticKeywordGrant</code> already uses.</td></tr>
-<tr><td>Can't attack</td><td><code>Restriction::CantAttack</code></td><td>yes</td><td>Badge in Academy and protocol schemas.</td></tr>
-<tr><td>"Equipped creature's triggered abilities trigger an additional time"</td><td><code>TriggersAdditionalTime(StaticScope)</code></td><td>yes</td><td>Every scope answered by <code>matches_static_scope</code>.</td></tr>
-<tr><td>Has the activated abilities of Elf cards in your graveyard</td><td><code>HasActivatedAbilitiesOf { source, predicate }</code>, <code>GrantKey.donor</code></td><td>yes</td><td>Graveyard and exiled-with share one owner; links die with the donor appearance.</td></tr>
-<tr><td>What it costs to cast this exiled card</td><td><code>CastPermissionData</code> flags <code>waterbend</code>, <code>foretold</code>, <code>pay_life</code></td><td><strong>no</strong></td><td>One enum on the rules side, booleans per variant on the view; free and fixed-mana grants have none (finding 3).</td></tr>
-</tbody>
-</table>
+<h2>The biggest mismatch: a known bug gets two records and a new vocabulary</h2>
 
-<h2>Biggest mismatch: resolved here — how targets in one clause relate</h2>
+<p>Walk the likeliest thing that happens after this Task lands. Mining finds a divergence, a Task is filed, and
+weeks later someone picks it up. They grep for the Task ID, land on the ignored test, fix the engine and delete
+the <code>#[ignore]</code>. Under the plan the build then goes red: the row still says <code>fail</code>, and
+they have to learn a second file's schema to flip it to <code>pass</code> and delete <code>task</code> and
+<code>why</code>. The plan rejected a <code>fixed</code> status because it "rots over time"; <code>fail</code>
+rots the same way, for the same reason.</p>
 
-<p>The previous pass called this the biggest mismatch: "two target permanents that share a card type"
-was a fourth single-card boolean beside three others, each checked in turn by three readers. It is now
-one type, and the three readers call one function that reads each target live or, if it has left, as it
-last existed on the battlefield.</p>
+<p>The repository already answered this. The CR ledger has one status for a row backed by a test, and the
+test's own attribute says whether it is a known bug:</p>
 
-<lf-diff path="managym/state/src/ability.rs" lines="3657-3690"></lf-diff>
+<lf-file path="managym/tests/rules/cr_examples_ledger.rs" lines="144-153"></lf-file>
+<lf-file path="managym/cards/tests/cards/README.md" lines="76-80"></lf-file>
 
 <lf-component name="before-after">
-<div slot="before"><pre>pub struct TargetRequirement {
-    pub shares_creature_type: bool,
-    pub shares_card_type: bool,
-    pub distinct_card_types: bool,
-    pub same_graveyard: bool,
-    ...
-}
-// triggers.rs, play.rs, resolution.rs each test
-// every boolean with their own helper</pre></div>
-<div slot="after"><pre>pub struct TargetRequirement {
-    pub together: Option&lt;TargetsTogether&gt;,
-    ...
-}
-// Game::targets_hold_together(together, targets)
-// serves announcement, partner pruning and
-// resolution; a failed relation at resolution
-// makes every target of the clause illegal.</pre></div>
+<slot name="before">
+<p><strong>Plan: three statuses, bug recorded twice</strong></p>
+<pre><code>{"engine":"phase", …, "mechanic":"triggers-lki-priority",
+ "rule":"704.3", "status":"fail",
+ "test":"rules::external_triggers_priority::phase_sba_choice_batch_isolation",
+ "task":"MTG-999",
+ "why":"Legend-rule choice flushes deferred triggers …",
+ "summary":"…"}
+
+#[test]
+#[ignore = "MTG-999: legend-rule choice flushes deferred triggers …"]
+fn phase_sba_choice_batch_isolation() { … }</code></pre>
+<p>Fixing MTG-999 = edit the engine, the test attribute and the ledger row.</p>
+</slot>
+<slot name="after">
+<p><strong>Proposed: the CR ledger's statuses, bug recorded once</strong></p>
+<pre><code>{"engine":"phase",
+ "source_file":"crates/engine/src/game/sba_choice_batch_isolation_tests.rs",
+ "source_test":"mixed_sba_choice_orders_sba_triggers_together",
+ "rule":"704.3", "status":"tested",
+ "test":"rules::cr_704_sba::cr_704_3_sba_triggers_share_one_ordering_window",
+ "summary":"…"}
+
+#[test]
+#[ignore = "MTG-999: legend-rule choice flushes deferred triggers …"]
+fn cr_704_3_sba_triggers_share_one_ordering_window() { … }</code></pre>
+<p>Fixing MTG-999 = edit the engine and delete one attribute. "Which fail and why" is the list of ignored
+tests:</p>
+<pre><code>git grep -n 'ignore = "MTG-' -- managym/tests/rules</code></pre>
+</slot>
 </lf-component>
 
-<p>Trigger doubling no longer matches scopes itself:</p>
-<lf-diff path="managym/src/flow/triggers.rs" lines="2073-2103"></lf-diff>
+<p><strong>What survives.</strong> The Task's outcome, "a ledger of which pass, which fail and why", still
+holds: the ledger says which scenarios are tested and which are blocked, and the failing ones are exactly the
+referenced tests that carry a bug ignore, with the Task and the reason on that line.
+<strong>What changes on purpose.</strong> A <code>jq</code>-only query can no longer split pass from fail; the
+README gives the grep above and <code>--run-ignored only</code> instead.
+<strong>Counterexample kept.</strong> If a per-engine pass/fail table from one command is wanted, the guard can
+print it from the attributes it already parses; that is a few lines in the shared guard, not a stored
+field. I would not add it until someone asks.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Within-clause target booleans folded into one enum" recommendation="Drop">
-<p>Done in slice 7; kept here so the numbering matches the plan. Program tokens moved as a compatible
-rename (<code>shares_creature_type → together</code>; the other two retired), and the pinned pilot passes.</p>
+<lf-component name="decision" id="f1" title="1. Use the CR ledger's statuses; record a known bug only on the test" recommendation="Fix here">
+<p>This work. Statuses become <code>tested</code> and <code>needs</code>. Drop <code>fail</code>,
+<code>task</code>, <code>why</code> and <code>repaired</code> from the row schema. A divergence is a
+<code>tested</code> row whose test carries <code>#[ignore = "MTG-&lt;n&gt;: &lt;reason&gt;"]</code>. Fixes made
+while mining are listed in the PR body. Passed over: keeping <code>fail</code> so <code>jq</code> alone can
+count failures; it costs every later bug fix a second edit and puts two vocabularies in one test directory.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Trigger doubling reads its scope through the shared static-scope matcher" recommendation="Drop">
-<p>Done in slice 7, with the directed <code>OtherYouControl</code> test. Trigger doubling now ignores
-sources that are not permanents and have no battlefield LKI; no doubled trigger has such a source today.</p>
+<lf-component name="decision" id="f2" title="2. File mined tests by rule, in the existing cr_NNN modules; keep provenance only in the ledger" recommendation="Fix here">
+<p>This work. Wizards' rules decide every expected outcome, and each row already names its rule. So a mined
+test is a rules test like any other: it goes in the <code>cr_NNN_*.rs</code> module of its rule and is named for
+the rule and behavior, as its neighbours are. The five <code>external_*.rs</code> modules and the
+<code>xmage_</code>/<code>forge_</code>/<code>phase_</code> name prefixes go.</p>
+<p>Two things this buys beyond tidiness. First, before writing a test the miner looks at the module where the
+scenario would live, and when managym already tests it the row points at the existing test (the CR ledger
+already lets several rows name one test). The plan has no such step, and overlap is certain: the catalog has
+Doubling Season and Clone with dozens of tests, <code>cr_614_replacement.rs</code> is 424 lines and
+<code>cr_613_continuous_effects.rs</code> is 2,051. Second, when XMage and Forge test the same scenario, two
+rows name one test, which an engine-prefixed test name cannot express.</p>
+<p>What changes on purpose: there is no <code>-E 'test(external_)'</code> filter. The acceptance command runs
+<code>rules_tests</code> whole, which takes seconds. Passed over: keeping the origin-named modules for a
+one-line filter nobody needs after the mining run.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. The cast-permission view names its cost by flag, not by PlayCost" recommendation="File Task">
-<p><code>CastPermissionData</code> mirrors <code>PlayCost</code> with one boolean per variant someone
-needed (<code>waterbend</code>, <code>foretold</code>, now <code>pay_life</code>). Variants with no
-boolean are invisible on the permission row: Thranduil's Decree's
-<code>WithoutPayingManaCost</code> grant reads the same as a normal-cost grant until the cast offer
-prices it. The direct shape is <code>cost: PlayCostData</code> serialized by name. This changes the
-published observation, protocol schemas, Academy and the <code>tests/public_api.json</code> surface, a
-break nobody has approved, so it is a separate outcome: one Task that replaces the cost booleans with a
-named cost (old keys kept as deprecated readers for 0.Y.x) and adds the free/mana variants. Not
-blocking this Task: <code>pay_life</code> follows the existing pattern and is correct.</p>
+<lf-component name="decision" id="f3" title="3. One guard implementation for both ledgers" recommendation="Fix here">
+<p>This work; it closes a split the branch would otherwise open. "Mirroring" <code>cr_examples_ledger.rs</code>
+means a second copy of <code>registered_modules</code>, <code>referenced_test</code>, <code>rule_number</code>,
+the slug check and <code>is_bug_reason</code>, about 120 of its 207 lines. Move those into one helper module
+that both guards call; each guard keeps only its own row type and ordering check. With finding 1 the two
+ledgers share the status enum too.</p>
+<p>The plan also widens the bug-ID grammar to accept a six-hex Loopflow ID in the new guard only. One grammar:
+either widen it in the shared function for both ledgers, or keep <code>MTG-&lt;n&gt;</code> and run
+<code>lf task sync</code> before committing the ignore. Question 3.</p>
+<lf-file path="managym/tests/rules/cr_examples_ledger.rs" lines="66-74"></lf-file>
 </lf-component>
 
-<h3>Notes (speculative or already recorded)</h3>
+<lf-component name="decision" id="f4" title="4. A row is a scenario someone chose; drop the per-file completeness claim" recommendation="Fix here">
+<p>This work. The plan says two things that cannot both hold. "Done when" item 4 says every method in an
+audited file gets a row, never a silent omission. The exclusions say only high-signal scenarios are mined and
+that Forge's command-zone tests are "skipped/excluded". XMage's <code>FirstStrikeTest.java</code> at the pinned
+commit has 16 methods; perhaps five are worth a test here, one needs ninjutsu, and ten are things
+<code>cr_702_keywords.rs</code> already covers.</p>
+<p>The CR ledger can promise completeness because its world is closed: 278 examples, counted by the guard. This
+one is open: tens of thousands of external tests, of which 60 to 85 are chosen. So say what a row is: a
+scenario worth having. <code>tested</code> means we have it; <code>needs</code> means we want it and a named
+mechanic or card is missing. No row means not chosen, and that is not a claim. This also removes any need for
+an <code>out-of-scope</code> status here. Passed over: recording audited files with method counts so
+completeness could be checked; that is machinery for a claim nobody will use.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Drop the stored mechanic field; order rows by rule" recommendation="Fix here">
+<p>This work. "Start with mechanics the catalog uses most" is an instruction about the order of work. The plan
+turns it into a closed enum of five invented slugs (<code>triggers-lki-priority</code>,
+<code>layers-attachments-copy</code>) that the guard must police and every later miner must learn, and makes it
+the first sort key. The rule number already groups rows: 506–510 and 702 are combat, 613 and 707 are layers and
+copying, 614–616 are replacements, 601–602 and 115 are casting and targeting, 603, 704 and 117 are triggers and
+priority. Sort by <code>(rule, engine, source_file, source_test)</code>, as the CR ledger sorts by rule, and
+summarize with <code>jq</code> on the rule's section.</p>
+<p>What changes on purpose: the acceptance check "non-zero for all three engines in all five families" goes.
+It was a quota, and it pushes toward padding thin cells (Forge has one combat file in the plan). Replace it
+with: every engine has tested rows, and the PR body reports counts by rule section in catalog-frequency order.
+Question 1 flags this because the plan's README outcome asks for a summary "by mechanic".</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="6. First slice: combat with the guard, not replacements" recommendation="Fix here">
+<p>This work. The brief says to start with what the catalog uses most. The plan's own table ranks combat first
+(939 keyword uses) and replacements last (104), then starts with replacements to "de-risk the architecture".
+The architecture is a copy of a guard that already works, and after findings 1 and 3 it is smaller still. The
+open risks are whether external scenarios translate faithfully onto catalog cards and how many real
+divergences turn up, and combat answers both on the mechanics that matter most. If the run is cut short, the
+top-ranked family should be the one that is done. Order the passes by the table: combat, triggers, layers,
+casting, replacements.</p>
+</lf-component>
+
+<lf-component name="decision" id="f7" title="7. State each engine's pinned revision once" recommendation="Fix here">
+<p>This work, small. <code>XMAGE_REV</code>, <code>FORGE_REV</code> and <code>PHASE_REV</code> in the guard are
+read by nothing, since tests make no network calls, and the README repeats them. Keep them in the README
+section only, as links to each repository's tree at that commit, so a reader can click from
+<code>source_file</code> to the source. The repository already holds other pins of the same engines in frozen
+evidence (<code>PHASE_REVISION</code> in <code>managym/src/conformance.rs</code>, the 2026-11 research
+report); those stay as they are.</p>
+</lf-component>
+
+<h2>Notes (speculative or outside this work)</h2>
 <ul>
-<li>CR 603.10a: if Wizard's Staff and its creature leave simultaneously, the creature's dies trigger is not doubled (the static is not looked back on). Needs a wrath with the Staff on board; recorded in slice 5.</li>
-<li>Gift on permanent spells (CR 702.174j) is unmodeled; no HOB card needs it. BLB will.</li>
-<li>Once-each-turn usage on an inherited ability is keyed by effective ability index, so a graveyard reorder could shift it; no HOB card has such an ability (recorded in slice 1).</li>
-<li><code>targets_hold_together</code> drops a target with no live or LKI reading from the comparison, and <code>ShareCreatureType</code> now ignores non-permanent targets where it used to fail. Every clause using it targets permanents only, so nothing changes in play.</li>
-<li>Static <code>CantCast { who, spells }</code> and <code>Modification::CantCast</code> are the ordinary static/effect-record pair feeding one <code>CastProhibition</code>; no change.</li>
+<li><strong>Re-pinning.</strong> A later mining pass at newer commits would leave rows read at different
+revisions under one pin per engine. Not likely soon enough to design for; if it happens, add an optional
+per-row <code>rev</code> then.</li>
+<li><strong>Size.</strong> 60–85 tests at roughly 40 lines each is 3–4k lines with the ledger. That is above
+the comfortable 2k and under the 5k that is too much. If engine fixes push it past 5k, publish at a pass
+boundary; rule-filed tests (finding 2) make that split clean.</li>
+<li><strong>Stand-in cards.</strong> The plan allows scenario-local mutations when a printing is not authored
+(Humility, Pillar of Flame and Anger of the Gods are not in the catalog; Doubling Season and Clone are). That
+matches <code>cr_614_replacement.rs</code> and is fine. Use the catalog card whenever it exists, and have the
+row's <code>summary</code> describe the rule, not the external card, so a stand-in does not read as coverage of
+that card.</li>
+<li><strong>Unverifiable source names.</strong> The guard cannot check <code>source_test</code> offline. The
+plan's own schema example cites <code>loseFirstStrikeAfterFirstDamageStep</code>; the method at the pinned
+commit is <code>firstStrikeLostMidCombat</code>. Copy names from the fetched file, never from memory.</li>
+<li><strong>Existing Phase overlap matrix.</strong> <code>conformance/semantic-kernel-w17-v*/phase-overlap.json</code>
+is an earlier, frozen record of the same kind of comparison for Phase, with its own
+<code>match</code>/<code>mismatch</code>/<code>excluded</code> statuses. It is frozen evidence and is left
+alone; the new ledger does not extend or reuse it.</li>
+<li><strong>Other ignore reasons.</strong> Two tests in <code>cr_608_resolution.rs</code> carry
+<code>#[ignore = "audit proposal: …"]</code> with no Task. They are not this work, but with finding 2 they
+show up next to the new witnesses under <code>--run-ignored only</code>.</li>
 </ul>
 
-<h2>Cross-consumer checks</h2>
-<p>Slice 7 ran the five affected card roots, the engine filters for targeting, token renames, resolution,
-triggers and play, <code>public_api.py check</code> and <code>verify_plan.py</code>. This pass ran the one check left
-to CI, <code>tests/model/test_pinned_pilot.py</code>, on the extension built after <code>93a53cb30a</code>: it passes with no drift.
-No Academy, Python or protocol schema file names the old fields (<code>git grep</code> outside <code>.lf</code>
-finds only <code>token_renames.rs</code>). Engine Budget and the debug suite are left to CI.</p>
-
 <h2>Questions</h2>
-<ol>
-<li>Finding 3: file the named-cost Task for <code>CastPermissionData</code> now, or wait until another cost variant needs a view?</li>
-</ol>
+
+<div data-choice="q1" data-label="1. Mechanic field">
+<p>1. Drop the stored <code>mechanic</code> field and group by rule section (finding 5)? This removes the
+plan's "by mechanic" summary and the three-engines-by-five-families acceptance check.</p>
+<button data-value="a">a. Drop it; group by rule section (recommended)</button>
+<button data-value="b">b. Keep the five-slug field</button>
+</div>
+
+<div data-choice="q2" data-label="2. Pass/fail in the ledger">
+<p>2. Is "which fail and why" met by the ignored tests themselves (finding 1), or must the JSONL alone answer
+it?</p>
+<button data-value="a">a. Ignored tests are the record (recommended)</button>
+<button data-value="b">b. Also print a pass/fail table from the guard</button>
+<button data-value="c">c. Keep <code>fail</code>/<code>task</code>/<code>why</code> in rows</button>
+</div>
+
+<div data-choice="q3" data-label="3. Bug ID grammar">
+<p>3. A Task filed while Linear is unreachable gets a six-hex ID until it syncs.</p>
+<button data-value="a">a. Keep <code>MTG-&lt;n&gt;</code> only; sync before committing (recommended)</button>
+<button data-value="b">b. Accept six-hex IDs in the shared check, for both ledgers</button>
+</div>
+
+<div data-choice="q4" data-label="4. Scenario count">
+<p>4. Does the 60–85 target count only <code>tested</code> rows? Counting <code>needs</code> rows would let
+the target be met without running anything.</p>
+<button data-value="a">a. Tested rows only (recommended)</button>
+<button data-value="b">b. All rows</button>
+</div>
