@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from pathlib import Path
+import sys
 from time import perf_counter
 
 from etude.controller.declarations import asked, read_experiment
@@ -227,6 +228,28 @@ def test_calibration_freezes_by_band_floor_and_repeated_budget() -> None:
     assert cycle.reason == "repeated-integer" and cycle.next_budget is None
     assert cycle.closest.budget == 2
     assert not search.Timing(0.52, 0.51, 0.64).meets(0.5)
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [("summarize",), ("calibrate", "--comparison", "flat", "--target", "0.5")],
+)
+def test_ladder_cli_preserves_etude_bucket_uri(
+    arguments: tuple[str, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from etude.eval import query
+
+    source = "r2://manabot/jobs/search_ladder"
+
+    def open_statsdb(experiment: str, store: str) -> None:
+        assert experiment == search_ladder.EXPERIMENT
+        assert store == source
+        raise FileNotFoundError("no delivery yet")
+
+    monkeypatch.setattr(query, "statsdb", open_statsdb)
+    monkeypatch.setattr(sys, "argv", ["search_ladder", *arguments, "--input", source])
+    with pytest.raises(FileNotFoundError, match="no delivery yet"):
+        search_ladder.main()
 
 
 def test_score_pairs_only_on_shared_complete_deals_and_reports_duel_ratio() -> None:

@@ -251,7 +251,7 @@ def render_results(stage: Stage, results: Sequence[Sequence[DealResult]]) -> str
     return "\n".join(lines)
 
 
-def summarize(stage: Stage, source: Path) -> str:
+def summarize(stage: Stage, source: str | Path) -> str:
     from etude.eval.query import statsdb
 
     jobs = jobs_for(stage)
@@ -260,7 +260,7 @@ def summarize(stage: Stage, source: Path) -> str:
 
 
 def calibrate(
-    stages: Sequence[Stage], source: Path, comparison: str, target: float
+    stages: Sequence[Stage], source: str | Path, comparison: str, target: float
 ) -> str:
     from etude.eval.query import statsdb
 
@@ -444,10 +444,14 @@ def main() -> None:
     local = commands.add_parser("smoke")
     local.add_argument("--deals", type=int, default=1)
     report = commands.add_parser("summarize")
-    report.add_argument("--input", type=Path, required=True)
+    report.add_argument(
+        "--input", required=True, help="Etude runs directory or bucket URI"
+    )
     report.add_argument("--stage", type=Path)
     calibration = commands.add_parser("calibrate")
-    calibration.add_argument("--input", type=Path, required=True)
+    calibration.add_argument(
+        "--input", required=True, help="Etude runs directory or bucket URI"
+    )
     calibration.add_argument("--stage", action="append", metavar="FILE")
     calibration.add_argument("--comparison", required=True)
     calibration.add_argument("--target", type=float, required=True)

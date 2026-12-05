@@ -999,6 +999,8 @@ Omit `--stage` to read the built-in initial screen. For several passes,
 repeat `--stage` in measurement order and use `--stage initial` for the
 built-in screen. A null
 `next_budget` freezes the closest measured budget for a confirmation stage.
+Both `calibrate` and `summarize` accept a local Etude runs directory or a
+bucket URI such as `r2://manabot/jobs/search_ladder` for delivered runs.
 
 ```bash
 uv run --extra evaluation python -m experiments.search_ladder calibrate \
