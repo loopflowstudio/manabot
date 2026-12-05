@@ -1,137 +1,135 @@
-<h1>MTG-766 concept review: built, at <code>d7c985e3c0</code></h1>
+<h1>MTG-768 concept review: plan, before code</h1>
 
-<p><strong>Area taken.</strong> How a triggered ability learns how many times it triggers (CR 603.2d) when its
-event is one the rules read from the past (CR 603.10a): <code>Game::additional_trigger_times</code>,
-<code>TriggerSourceSnapshot</code>, the pre-batch source lists <code>commit_event_batch</code> hands to
-<code>drain_pending_events</code>, and the <code>StaticScope::Attached</code> arm of
-<code>matches_static_scope</code>. The use: a game with <em>Wizard's Staff</em>, <em>Katara, the Fearless</em> or
-<em>Bifur, Melodic Rider</em> on the battlefield when a board wipe, combat or a sacrifice removes several
-permanents at once.</p>
+<p><strong>Area taken.</strong> How an enters trigger's intervening "if" says "other" (CR 603.4): the
+<code>Except</code> family on <code>ObjectSelector::Each</code>, the trigger context that carries the entering
+permanent from trigger time to resolution, and the two catalog cards that print "if you control at least five
+other [land type]s": <em>Valakut, the Molten Pinnacle</em> and <em>Roiling Canopy</em>. The use: a TLA draft game
+where Valakut has its sixth Mountain enter and the opponent bounces or destroys a Mountain in response.</p>
 
-<p><strong>Verdict.</strong> The code now has one answer to "what did the doubler see before the event", taken
-on the board the rule names. Both review targets hold. Nothing public, serialized or on the wire moved. Phase,
-the engine the plan-stage review could not read, latches its doublers at the same moment, so all three reference
-engines agree on the rule. <strong>Advance.</strong></p>
+<p><strong>Verdict.</strong> The plan picks the right concept and needs no engine work. Three corrections are
+applied to <code>.lf/scratch/plan.md</code>: one test moves onto a real catalog card, one test becomes a note,
+and the reason for not adding a helper is restated.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-<thead><tr><th>Domain (CR)</th><th>Code at <code>d7c985e3c0</code></th><th>Aligned?</th></tr></thead>
-<tbody>
-<tr><td>603.10a: a leaves-the-battlefield or leaves-a-graveyard trigger reads the game as it was immediately
-before the event.</td>
-<td><code>commit_event_batch</code> takes <code>snapshot_trigger_sources()</code> and
-<code>graveyard_departure_sources()</code> before any member commits. Both now go through
-<code>snapshot_lookback_sources</code>.</td><td>Yes.</td></tr>
-<tr><td>603.2d: "determine how many times it should trigger". For a look-back trigger that is part of the same
-pre-event reading.</td>
-<td><code>snapshot_lookback_sources</code> asks <code>additional_trigger_times</code> while the pre-batch board
-exists and stores <code>additional_triggers: Some(n)</code> on the snapshot. Firing reads the stored number.</td>
-<td>Yes.</td></tr>
-<tr><td>Any other trigger (entry, damage, counters, spells) counts doublers on the board as it is.</td>
-<td><code>additional_triggers: None</code>; the live board answers, and a source that is no longer a permanent
-gets 0.</td><td>Yes. <code>None</code> has one meaning and the field's comment says it.</td></tr>
-<tr><td>"Equipped creature" is the creature the Equipment is attached to.</td>
-<td><code>StaticScope::Attached</code> reads <code>attached_permanent</code>.
-<code>attached_permanent_or_departed</code> is gone.</td><td>Yes.</td></tr>
-<tr><td>A doubler is a static ability of an object on the battlefield or in the command zone.</td>
-<td><code>StaticKinds::trigger_doubler</code>, set in <code>StaticKinds::note</code> beside the other
-whole-board static flags. A board without one answers 0 without a scan.</td><td>Yes.</td></tr>
-</tbody>
+  <thead><tr><th>Domain</th><th>Code today</th><th>Aligned?</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>"Other Mountains": every Mountain you control except the one whose entering triggered this ability.
+        An identity, checked twice (CR 603.4).</td>
+      <td>Valakut: "six Mountains in total". A count that stands in for the identity.</td>
+      <td><strong>No.</strong> The two agree only while the entering Mountain is still on the battlefield.</td>
+    </tr>
+    <tr>
+      <td>The same sentence on Roiling Canopy.</td>
+      <td><code>Except::Triggering</code> with <code>&gt;= 5</code>.</td>
+      <td>Yes. One printed template, two encodings: Valakut joins this one.</td>
+    </tr>
+    <tr>
+      <td>"Whenever a Mountain you control enters": Valakut included, if it is a Mountain.</td>
+      <td><code>TriggerSubject::another_you_control</code>.</td>
+      <td>No, but unreachable with today's catalog (see finding 3).</td>
+    </tr>
+    <tr>
+      <td>The entering Mountain that left is a new object wherever it went (CR 400.7).</td>
+      <td><code>permanent_object</code> returns <code>None</code> for a departed <code>PermanentId</code>, so
+        nothing is excluded and a re-entered copy counts as an "other".</td>
+      <td>Yes.</td>
+    </tr>
+  </tbody>
 </table>
 
-<h2>Review targets</h2>
+<p>The departure path the plan relies on, read from the source:</p>
 
-<ol>
-<li><strong>Met.</strong> <code>grep -rn attached_permanent_or_departed managym/</code> is empty.
-<code>cargo test --package managym-cards --test hob wizards_staff_doubles_dies_damage</code> at
-<code>d7c985e3c0</code>: 2 passed, 0 ignored, including the sacrifice control that used to pass only through the
-deleted function. So sacrifices reach the frozen count.</li>
-<li><strong>Met.</strong> <code>additional_trigger_times</code> has no last-known-information fallback, and
-<code>retained_departure_predicate_uses_departing_copy_after_reentry</code> takes its source from
-<code>snapshot_trigger_sources()</code>. Its expected count rose from 1 to 2: the departing copy is itself a
-doubler and counts, which is the <em>Drivnod</em> ruling.</li>
-</ol>
+<lf-file path="managym/src/flow/resolution.rs" lines="4716-4718"></lf-file>
+<lf-file path="managym/src/flow/identity.rs" lines="31-34"></lf-file>
 
-<h2>Biggest mismatch, now closed</h2>
+<h2>Biggest mismatch and recommendation</h2>
 
 <lf-component name="before-after">
-<slot name="before">
-<p><strong>Base <code>5feea24c69</code>.</strong> A pre-event question answered from the post-event board.</p>
+  <slot name="before">
+    <p>Existing: the threshold absorbs the entering Mountain.</p>
+    <lf-file path="managym/cards/src/zen.rs" lines="214-224"></lf-file>
+  </slot>
+  <slot name="after">
+    <p>Proposed (not yet written): the selector names the entering Mountain, as Roiling Canopy does.</p>
+    <pre><code>let mountain = CardPredicate::subtype("Mountain");
+let other_mountains = ObjectSelector::Each {
+    of: Scope::controlled_by(Actor::You),
+    predicate: mountain.clone(),
+    except: Some(Except::Triggering),
+    max_mana_value: None,
+    exact_mana_value: None,
+};
+// ...
+intervening_if: Some(Condition::at_least(other_mountains.count(), 5)),
+condition: TriggerCondition::EntersTheBattlefield {
+    subject: TriggerSubject::you_control(mountain),
+},</code></pre>
+  </slot>
+</lf-component>
+
+<p>The shape it copies:</p>
+<lf-file path="managym/cards/src/fra.rs" lines="6367-6374"></lf-file>
+
+<h3>Reference engines</h3>
 <ul>
-<li><code>additional_trigger_times</code> scanned the statics left after the batch.</li>
-<li>Two hand patches: the source's <code>lki.permanent</code>, and
-<code>attached_permanent_or_departed</code> for an Equipment whose host had left.</li>
-<li>A doubler that left with the source was missed; one that entered with the batch was counted.</li>
+  <li><strong>XMage</strong> (<code>ValakutTheMoltenPinnacle.java</code>): one filter with
+    <code>OtherThanEnteringPredicate</code>, <code>OR_GREATER, 5</code>, used as the intervening "if" at both
+    checks. Trigger filter is plain "a Mountain" you control. Same model as the plan.</li>
+  <li><strong>Forge</strong> (<code>valakut_the_molten_pinnacle.txt</code>): two encodings of the one rule,
+    <code>Mountain.YouCtrl GE6</code> at trigger time with <code>NoResolvingCheck</code>, then
+    <code>Mountain.YouCtrl+!TriggeredCard GE5</code> on resolution. Same outcomes; it is the split managym
+    avoids by evaluating one selector twice.</li>
+  <li><strong>Phase</strong>: not checked; neither reference disagrees, so nothing rests on it.</li>
 </ul>
-</slot>
-<slot name="after">
-<p><strong>Now.</strong> Counted before the batch, carried on the snapshot.</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="Walk 'Valakut is itself a Mountain' with Energybending, not a synthetic modification" recommendation="Fix here">
+  <p><em>This work.</em> The plan's test (a) forced <code>Modification::AddSubtypes</code> onto Valakut.
+  <code>tla.energybending</code> ("Lands you control gain all basic land types until end of turn") sits in the
+  same TLA boosters as Valakut and makes the position reachable: Valakut and four Mountains, Energybending
+  resolves, a Mountain enters, Valakut is the fifth other Mountain and deals 3. Plan updated.</p>
+  <lf-file path="managym/cards/src/tla.rs" lines="3399-3412"></lf-file>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="No helper constructor: the literal is the catalog's convention" recommendation="Drop">
+  <p><em>This work, reasoning only.</em> The plan declined a helper to avoid a workspace rebuild, which is not a
+  design reason. The real one: catalog cards write <code>except: Some(Except::…)</code> literals for every
+  variant (12 sites, six variants), and the one named helper, <code>each_other_you_control</code>, means
+  <code>Except::This</code>. A second "other" helper for <code>Triggering</code> would put two meanings behind
+  one word. Two callers of a seven-line literal is cheaper than that. Plan wording updated.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="Valakut entering as a Mountain: keep the one-token subject change, drop its test to a note" recommendation="Drop">
+  <p><em>Note.</em> <code>TriggerSubject::you_control</code> matches the Oracle text, Roiling Canopy, XMage and
+  Forge, and costs one token. Its only observable difference needs Valakut to be a Mountain <em>as it
+  enters</em>. Energybending cannot do that: its effect fixes the set of lands when it resolves (CR 611.2c). No
+  catalog card has the static that can (<em>Prismatic Omen</em> is the named need on ledger row
+  <code>ValakutTheMoltenPinnacleTest::withPrismaticOmen</code>, which stays <code>needs</code>). The plan's
+  test (b) would have needed a synthetic static, so it is removed; the row's card brings the test when it
+  lands.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="Each content-digest change adds a named conformance receipt by hand" recommendation="Drop">
+  <p><em>Separate outcome, not filed.</em> Pass 2 adds
+  <code>evidence-valakut-other-mountains.json</code> and two authored-match receipts beside about forty
+  predecessors, then repoints three constants. This diff follows the existing mechanism and neither adds to nor
+  edits it, so it stays out of this Task. Recorded under <code>## Deferred findings</code> for
+  <code>ship-review</code>.</p>
+</lf-component>
+
+<h2>Notes (speculative, no action)</h2>
 <ul>
-<li>A look-back source carries <code>Some(n)</code>.</li>
-<li><code>None</code> means the current board answers.</li>
-<li><code>StaticScope::Attached</code> means attached now.</li>
+  <li>Response folding: with Valakut's trigger on the stack, a bounce spell's targets "the entering Mountain"
+    and "one of the other five" lead to different outcomes. The plan cites the context walk in
+    <code>interchangeable.rs</code>; the two directed departure tests move cards directly and do not witness
+    the folding. Worth a look only if a bounce card's target list ever shows them merged.</li>
+  <li>The player-facing description renders both <code>Except::This</code> and
+    <code>Except::Triggering</code> as "other", which matches how Oracle prints them.</li>
 </ul>
-</slot>
-</lf-component>
 
-<lf-diff path="managym/src/flow/triggers.rs"></lf-diff>
-<lf-diff path="managym/src/flow/statics.rs"></lf-diff>
-
-<h2>Shared mechanism: look-back trigger doubling against the other engines</h2>
-
-<table>
-<thead><tr><th>Engine</th><th>How it answers</th><th>Evidence</th></tr></thead>
-<tbody>
-<tr><td>XMage</td>
-<td>Expects the doubling. <code>WizardsStaffTest.testSimultateousDeathTrigger</code> destroys the Staff with its
-wearer and asserts two 4-damage triggers, citing the 2023-02-04 <em>Drivnod, Carnage Dominus</em> ruling.</td>
-<td>Pinned test source in the census cache; ledger row 224 binds it to the witness.</td></tr>
-<tr><td>Forge</td>
-<td><code>StaticAbilityPanharmonicon.countPanharmonicon</code> scans <code>LastStateBattlefield</code> when the
-trigger <code>looksBackInTime()</code>.</td>
-<td>Forge <code>master</code>, not the census pin.</td></tr>
-<tr><td>Phase</td>
-<td>Latches the doublers with the look-back watchers: <code>doublers:
-Arc&lt;Vec&lt;LatchedTriggerDoubler&gt;&gt;</code> on the event payload, "every functioning trigger-doubling
-static, with its controller, immediately before the instruction. A look-back watcher's trigger counts its
-additional triggers against these, not against a doubler the instruction itself moved or removed."</td>
-<td><code>crates/engine/src/types/events.rs</code> on Phase's default branch, read 2026-12-05. This closes the gap
-the plan-stage review left.</td></tr>
-</tbody>
-</table>
-
-<p>All three read the doublers before the event. Forge and Phase keep the doublers and count at firing; managym
-counts at the snapshot and keeps the number. Their shape is what an event-filtered doubler needs
-(Phase's latch carries a <code>cause</code>); managym's is enough for the three catalog cards, none of which
-filters by event. See finding 1.</p>
-
-<p>The directed tests exercise the cited scenario and each clause of the outcome:</p>
-<lf-diff path="managym/tests/rules/cr_603_trigger_examples.rs"></lf-diff>
-
-<h2>Findings and open questions</h2>
-
-<p>None blocks the outcome. All three are in <code>plan.md</code> under <code>## Deferred findings</code> for
-<code>ship-review</code>.</p>
-
-<lf-component name="decision" id="f1" title="1. The frozen value is a count per source, with no event in it" recommendation="Drop">
-<p><em>Note; no catalog card needs it.</em> <em>Teysa Karlov</em>, <em>Drivnod</em> and <em>Gandalf the
-White</em> double only for particular events. The first such card replaces the number with the matching doublers
-and their event filters, counted at firing, which is the shape Phase and Forge already have. The field is
-crate-private and unserialized, so that change breaks nothing.</p>
-</lf-component>
-
-<lf-component name="decision" id="f2" title="2. Eager counting on boards that have a doubler" recommendation="Drop">
-<p><em>Note.</em> On a board with a doubler, each batch that contains a departure counts every look-back source
-against every functioning static, whether or not anything fires. Boards without one pay a flag read and lose
-the old per-trigger scan. Engine Budget decks hold no doubler. Measure only if a recipe deck plays
-<em>Katara, the Fearless</em>.</p>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="3. Two cases share the tested path without a test of their own" recommendation="Drop">
-<p><em>Note.</em> Simultaneous lethal combat damage commits through the same <code>commit_event_batch</code> as
-the board wipe the tests use. A graveyard departure in the same batch as a battlefield-departing doubler has no
-single-event fixture. Neither has a separate code path to get wrong.</p>
-</lf-component>
-
-<p><strong>Loop decision:</strong> advance.</p>
+<h2>Open questions</h2>
+<p>None. Nothing here is irreversible: no state type, token, wire or public API changes.</p>

@@ -1911,3 +1911,15 @@ later if review wants the filler methods recorded as needs.
   control enters" and `fra::roiling_canopy`), so Valakut triggers on itself if
   a continuous effect gives it the Mountain subtype as it enters while leaving
   ordinary non-Mountain entry unchanged. Reversible in one line in `zen.rs`.
+
+## MTG-768 concept review of the plan (headless)
+
+- Engine path verified in source: `excluded_objects` resolves `Except::Triggering`
+  through `permanent_object`, which returns `None` once the entering Mountain
+  has left. XMage (`OtherThanEnteringPredicate`, 5) and Forge (`GE6` then
+  `!TriggeredCard GE5`) give the same outcomes.
+- Assumed the "Valakut is itself a Mountain" witness should use
+  `tla.energybending` instead of a forced modification, and that "Valakut
+  enters as a Mountain" needs no test until Prismatic Omen exists (CR 611.2c
+  keeps Energybending from reaching it). Both reversible in the test file.
+- No irreversible question. Nothing blocks implementation.

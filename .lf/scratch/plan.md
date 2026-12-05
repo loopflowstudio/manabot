@@ -6,14 +6,14 @@
 
 ## Outcome & demo
 
-*Valakut, the Molten Pinnacle* counts Mountains you control **other than the triggering Mountain** at both trigger time and resolution (`>= 5`), rather than counting `>= 6` total Mountains. When a sixth Mountain enters and leaves the battlefield before Valakut's trigger resolves, the five remaining Mountains still satisfy "at least five other Mountains" and Valakut deals 3 damage; conversely, if one of the *other* five Mountains leaves while the entering Mountain remains, only four other Mountains remain and the trigger does nothing on resolution. Valakut also triggers on `"Whenever a Mountain you control enters"` (`TriggerSubject::you_control`), matching its Oracle text and allowing it to trigger for itself if a continuous effect gives it the Mountain subtype as it enters.
+*Valakut, the Molten Pinnacle* counts Mountains you control **other than the triggering Mountain** at both trigger time and resolution (`>= 5`), rather than counting `>= 6` total Mountains. When a sixth Mountain enters and leaves the battlefield before Valakut's trigger resolves, the five remaining Mountains still satisfy "at least five other Mountains" and Valakut deals 3 damage; conversely, if one of the *other* five Mountains leaves while the entering Mountain remains, only four other Mountains remain and the trigger does nothing on resolution. Valakut also triggers on `"Whenever a Mountain you control enters"` (`TriggerSubject::you_control`), matching its Oracle text, `fra::roiling_canopy`, XMage and Forge. That subject change has no reachable difference in today's catalog (see Deferred findings).
 
 **Headless acceptance check:**
 ```sh
 CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
   --manifest-path managym/Cargo.toml -p managym-cards --test s_z -E 'test(zen::valakut_)'
 ```
-`zen::valakut_resolves_after_the_entering_mountain_leaves` is no longer `#[ignore]` and passes (player 1 life goes from 20 to 17), alongside the existing Valakut tests and new inverse/subtype/simultaneous-departure witnesses, while `rules_tests -E 'test(external_scenarios)'` keeps the `ValakutTheMoltenPinnacleTest::enteringMountainLeavesBeforeResolution` row green.
+`zen::valakut_resolves_after_the_entering_mountain_leaves` is no longer `#[ignore]` and passes (player 1 life goes from 20 to 17), alongside the existing Valakut tests and new inverse, Energybending and simultaneous-departure witnesses, while `rules_tests -E 'test(external_scenarios)'` keeps the `ValakutTheMoltenPinnacleTest::enteringMountainLeavesBeforeResolution` row green.
 
 ## Source of truth & affected surfaces
 
@@ -60,7 +60,7 @@ Verified engine path for `ObjectSelector::Each { of: Scope::controlled_by(Actor:
 ## What goes
 
 - Delete the `#[ignore = "MTG-768: Valakut counts six Mountains, not five others"]` attribute on `valakut_resolves_after_the_entering_mountain_leaves` and the stale `// The entering Mountain and at least five others.` comment in `managym/cards/src/zen.rs`.
-- **Exclusions:** Do not add a new `Condition` variant or `ObjectSelector` helper in `managym/state/` (avoiding a workspace-wide rebuild for a 2-card selector shape); do not touch `managym/src/`; do not edit or delete frozen historical conformance receipts.
+- **Exclusions:** Do not add a new `Condition` variant or `ObjectSelector` helper in `managym/state/`. Catalog cards write `except: Some(Except::…)` literals for every variant, and the one named helper (`each_other_you_control`) means `Except::This`; a second "other" helper for `Triggering` would put two meanings behind one word. do not touch `managym/src/`; do not edit or delete frozen historical conformance receipts.
 
 ## Passes
 
@@ -83,7 +83,8 @@ Verified engine path for `ObjectSelector::Each { of: Scope::controlled_by(Actor:
    - Add directed tests in `zen.rs` covering:
      - **Other Mountain leaves before resolution:** Valakut + 5 Mountains, 6th Mountain enters and triggers targeting player 1, one of the *original* 5 Mountains leaves to hand while the 6th stays -> intervening-if fails on resolution, player 1 stays at 20 life.
      - **Simultaneous entry with one departure before resolution:** 6 Mountains enter together beside Valakut (6 triggers stack targeting player 1), then one of those 6 Mountains returns to hand before resolution -> only the departed Mountain's trigger still sees 5 other Mountains (deals 3); the other 5 triggers each exclude themselves and see only 4 others (deal 0); player 1 ends at 17 life.
-     - **Valakut itself is a Mountain** (via continuous `Modification::AddSubtypes(vec!["Mountain".into()])` on Valakut): (a) Valakut-as-Mountain + 4 Mountains + entering Mountain counts Valakut as one of the five other Mountains and deals 3; (b) Valakut entering as a Mountain beside 5 Mountains triggers for itself and deals 3.
+     - **Valakut itself is a Mountain, by a catalog card:** Valakut + 4 Mountains, cast and resolve `tla.energybending` ("Lands you control gain all basic land types until end of turn"; it shares TLA boosters with Valakut), then a Mountain enters -> Valakut is the fifth other Mountain and the trigger deals 3. Use the real card, not a forced `Modification::AddSubtypes`.
+   - Do not test "Valakut enters as a Mountain and triggers for itself": Energybending fixes its set of lands on resolution (CR 611.2c), so no catalog card reaches it. Ledger row `ValakutTheMoltenPinnacleTest::withPrismaticOmen` stays `needs: ["prismatic-omen"]` and brings that test.
 3. Verify in debug:
    ```sh
    cargo check --manifest-path managym/Cargo.toml -p managym-cards
@@ -118,3 +119,14 @@ Verified engine path for `ObjectSelector::Each { of: Scope::controlled_by(Actor:
    uv run --no-project python scripts/card_tests.py
    uv run --no-sync python scripts/verify_plan.py run
    ```
+
+## Reference engines
+
+- **XMage** `ValakutTheMoltenPinnacle.java`: one `OtherThanEnteringPredicate` filter, `OR_GREATER 5`, as the intervening "if" at both checks; trigger filter is "a Mountain" you control. Same model as this plan.
+- **Forge** `valakut_the_molten_pinnacle.txt`: `Mountain.YouCtrl GE6` at trigger time with `NoResolvingCheck`, then `Mountain.YouCtrl+!TriggeredCard GE5` on resolution. Same outcomes from two encodings; managym evaluates one selector twice instead.
+
+## Deferred findings
+
+- **Subject change is untested by design.** `TriggerSubject::you_control` differs from `another_you_control` only when Valakut is a Mountain as it enters, which needs a static land-type granter (Prismatic Omen) the catalog lacks. The ledger row above owns the test.
+- **Receipt chain grows by hand.** Each content-digest change adds a named evidence file and two authored-match receipts and repoints three constants. This diff follows the mechanism without editing it; simplifying it is a separate outcome.
+- **Note:** the departure tests move cards directly, so they do not witness that response targets "entering Mountain" and "another Mountain" stay unfolded in `interchangeable.rs`.
