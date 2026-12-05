@@ -1,243 +1,424 @@
-<h1>MTG-768 ship review: Count Valakut's five other Mountains after the entering Mountain leaves</h1>
+<h1>MTG-711 ship review: Make 44 Final Fantasy cards playable (core, mana, and scheduled effects)</h1>
 
-<p><strong>Status (headless ship-review).</strong> Built in two passes (<code>bf84ec7de5</code>, <code>2a5beba843</code>,
-<code>f1091f5962</code>), concept-reviewed on the plan (<code>bb4f33074c</code>), compressed (<code>71b4c0e74d</code>),
-QA-verified through real <code>managym.Env</code> play and 1,000 random games (<code>1ec6406929</code>), synced with
-<code>main</code> at <code>6819b1f63e</code> (<code>5279b49e37</code>), and published in
-<a href="https://github.com/loopflowstudio/manabot/pull/782">PR #782</a>. In CI
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864">run 47523218864</a>),
-<strong>Engine Budget</strong> passed with all four deterministic digests identical (zero trajectory shift;
-+0.27 pp steps / +0.89 pp search total vs merge-base <code>main</code> &mdash; pure runner jitter), alongside 25
-passing checks (Rust Tests, Semantic Kernel Conformance, Protocol v1 Conformance, Academy UI/Integration, Python Unit
-Tests, Clean-machine Play, Release packaging). One unrelated test failed in
-<code>Integration (ubuntu-latest, model)</code>
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864/job/145683962161">job 145683962161</a>):
-<code>test_decision_memory_distinguishes_previously_colliding_bindings[numeric_binding]</code> hit a pre-existing
-<code>float32</code> rounding cliff at <code>atol=1e-7</code> (filed as <code>infra</code> Task <code>198217</code>;
-see Outside findings <code>f1</code>; left to CI rerun / <code>ci-fix</code> during delivery). No MTG-768 code edits
-were needed; one small confirmation question remains below.</p>
+<p><strong>Status (headless ship-review, pass 1 &rarr; iterate for Slice 10).</strong> All 44 promised cards
+(43 new <code>fin.*</code> printings plus <code>ogw.wastes</code>, and <code>token.hero</code> /
+<code>token.moogle</code>) and all five shared rules mechanisms are built, concept-reviewed twice
+(<code>f800a750e0</code>, <code>b634fec473</code>), performance-measured and fixed in Slice 9
+(<code>6940d37a53</code>), compressed (<code>c7007c9600</code>), and published in
+<a href="https://github.com/loopflowstudio/manabot/pull/787">PR #787</a>.
+In CI (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47527003691">run 47527003691</a>),
+<strong>Engine Budget</strong> passed with all four deterministic digests identical (zero trajectory shift),
+alongside 12 other green suites (Semantic Kernel Conformance, Protocol v1 Conformance, Python Unit Tests,
+Clean-machine Play, Academy UI, Academy Integration play &amp; contracts, Integration sim / evaluation /
+evaluation-long).</p>
 
-<h2>1. What changes</h2>
+<p><strong>Why this pass iterates (not a design reopen):</strong> CI surfaced three concrete, repairable
+regressions caused by this branch&mdash;two inside <code>managym</code> and one deterministic test cliff:
+(1) adding <code>Wastes</code> leaked it into <code>managym::format::basics()</code>, making Wastes illegally
+admitted in TLA/FDN/FRA Limited and Constructed formats and free outside Limited pools (violating MTR 7.3;
+3 failures in <code>tests/training/test_format_legality.py</code>);
+(2) incrementing <code>turn_history.combat_phases</code> at <code>BeginningOfCombat</code> broke
+<code>PublicBoard::same_position</code> across empty steps (failing
+<code>agent::public_facts::tests::public_facts_pass_groups_cross_steps_and_preserve_cursors</code> in
+<code>Rust Tests</code>); and
+(3) expanding the catalog shifted the <code>seed=609</code> RNG draw in
+<code>tests/model/test_scene_multiplicity.py</code> onto a deterministic float32 gradient cliff
+(<code>5.28e-5</code> vs <code>4e-6</code>; <code>seed=610/611</code> pass at <code>3&ndash;4e-8</code>).
+A fourth failure&mdash;<code>tests/verify/test_native_observation_contract.py</code> expecting 20 instead of
+21 trailing <code>agent_player</code> columns after adding <code>additional_end_steps</code>&mdash;is
+already fixed here (24/24 passed locally). Slice 10 targets are written into
+<a href="scratch/plan.md">scratch/plan.md</a> for one narrow repair pass; catalog-growth overhead
+(~1.1% per ~20 cards) is filed separately as <strong>MTG-776</strong> in the <code>engine</code> wave.</p>
 
-<p><em>Valakut, the Molten Pinnacle</em>'s triggered ability has an <strong>intervening &ldquo;if&rdquo; clause</strong>
-(CR 603.4 &mdash; checked once when the trigger would go on the stack, and checked again when it resolves):
-<em>&ldquo;Whenever a Mountain you control enters, if you control at least five other Mountains, you may have this land
-deal 3 damage to any target.&rdquo;</em></p>
+<h2>1. What was built</h2>
+
+<p>With this branch, <code>managym.set_cards(["fin"])</code> exposes <strong>57 playable Final Fantasy
+cards</strong> (50 <code>fin.*</code> definitions&mdash;7 prior plus 43 new&mdash;and 7 indexed reprints,
+including the newly authored colorless basic land <em>Wastes</em> in
+<a href="managym/cards/src/ogw.rs">ogw.rs</a>), plus two new tokens (<code>token.hero</code> 1/1 colorless
+Hero and <code>token.moogle</code> 1/2 white lifelink Moogle in
+<a href="managym/cards/src/tokens.rs">tokens.rs</a>). Thirty-seven cards compose existing native rules types
+directly; seven cards land five reusable rules mechanisms:</p>
 
 <ul>
-  <li><strong>Counts five other Mountains, not six total.</strong> Previously,
-  <a href="managym/cards/src/zen.rs">managym/cards/src/zen.rs</a> encoded the condition as at least 6 controlled
-  Mountains. If a sixth Mountain entered and left the battlefield before the trigger resolved, only 5 Mountains remained
-  and the trigger fizzled. It now uses <code>Except::Triggering</code> (an existing selector exclusion that skips only
-  the exact entering permanent) with threshold <code>&gt;= 5</code>. Because a departed permanent's
-  <code>PermanentId</code> is no longer on the battlefield (and any re-entered copy is a new object under CR 400.7),
-  five remaining Mountains still satisfy the condition and Valakut deals 3 damage; if one of the <em>other</em> five
-  leaves instead, four others remain and the trigger does nothing.</li>
-  <li><strong>Trigger subject widened to Oracle wording.</strong> The trigger subject moves from
-  <code>TriggerSubject::another_you_control</code> to <code>TriggerSubject::you_control</code>, matching Oracle text,
-  <em>Roiling Canopy</em> (<a href="managym/cards/src/fra.rs">managym/cards/src/fra.rs</a>), XMage, and Forge. This has
-  no reachable difference in today's catalog (see Outside findings).</li>
-  <li><strong>Response-target unfolding.</strong> Because the trigger's <code>context</code> (the entering permanent's
-  identity carried on the pending/stacked trigger) is now read by the condition, the engine's
-  <strong>interchangeability</strong> folder (<a href="managym/src/flow/interchangeable.rs">interchangeable.rs</a>, which
-  collapses identical game objects into one choice) keeps the entering Mountain distinct from the other five Mountains
-  while the trigger is on the stack, so a player can specifically remove or bounce the entering Mountain vs another one.</li>
-  <li><strong>Catalog digest &amp; receipts.</strong> Editing <code>zen.rs</code> moves
-  <code>default_content_pack().content_digest()</code> (the catalog fingerprint included in match-state hash v42), so
-  five Academy opening fixtures and the active conformance receipt trio were updated to
-  <code>valakut-other-mountains</code> while prior receipts stay frozen.</li>
+  <li><strong>Variable multi-color combination mana (<em>Vivi Ornitier</em>):</strong>
+  <code>Effect::AddManaCombination</code> produces X mana in any combination of <code>{U}</code> and/or
+  <code>{R}</code>, where X is Vivi&rsquo;s current power (clamped at 0). At priority and during spell payment,
+  feasible color multisets are offered through existing <code>ManaChoice</code> offers (<code>{U}{R}</code> and
+  <code>{R}{U}</code> fold into one choice), once per turn during your own turn.</li>
+  <li><strong>First-of-turn occurrence counts &amp; additional end steps (<em>Y&rsquo;shtola Rhul</em>,
+  <em>Genji Glove</em>, <em>Ultima</em>):</strong> Turn history counts how many combat phases and end steps
+  actually <em>began</em> this turn (CR 500.11: skipped steps never count), powering
+  <strong>intervening &ldquo;if&rdquo;</strong> clauses (CR 603.4, checked both on trigger and on resolution)
+  for first combat and first end step. <em>Y&rsquo;shtola</em> schedules an extra end step via
+  <code>Effect::AdditionalEndStep</code> (firing delayed end-step triggers such as <em>The Fire Crystal</em>&rsquo;s
+  sacrifice); <em>Ultima</em>&rsquo;s <code>EndTheTurn</code> clears any scheduled extra end steps on cleanup
+  (CR 725.1d).</li>
+  <li><strong>Exact-incarnation turn crew provenance (<em>Balthier and Fran</em>):</strong>
+  <code>TurnState.crewed_this_turn</code> records <code>(crewer, vehicle)</code> battlefield appearance pairs
+  when the crew cost is paid (CR 702.122d: still counts if the crew ability is countered). Leaving and returning
+  mints a new object identity (CR 400.7), so a blinked or bounced Vehicle loses its crew link even if re-crewed
+  by another creature. The engine&rsquo;s <strong>interchangeability</strong> folder (which collapses identical
+  objects into one choice) keeps Balthier-crewed Vehicles distinct from other Vehicles.</li>
+  <li><strong>Typed activation spending restrictions (<em>Cargo Ship</em>, <em>Freya Crescent</em>):</strong>
+  <code>SpendingObject.types</code> replaces the old <code>creature: bool</code> snapshot flag, and
+  <code>SpendingContext::Activate.equip</code> tags equip abilities (CR 702.6a). Restricted mana can now require
+  an artifact source&rsquo;s activated ability (<em>Cargo Ship</em>) or specifically an equip ability
+  (<em>Freya Crescent</em>), while resolving costs (such as ward) still refuse restricted mana.</li>
+  <li><strong>Damage-time combat hit source snapshots (<em>Blitzball</em>):</strong> When a creature deals
+  positive combat damage to a player, the engine records one <strong>LKI</strong> (last known information,
+  CR 608.2h) snapshot of the attacker in <code>TurnState.combat_hit_sources</code>.
+  <code>Condition::DealtCombatDamageBy</code> checks what the attacker was <em>when it dealt damage</em>, so
+  a legendary attacker that dies or loses legendary status still unlocks <em>Blitzball</em>&rsquo;s draw, while
+  noncombat damage (like <em>Vivi</em>&rsquo;s ping) or a creature that becomes legendary later does not.
+  Slice 8 folded the previous duplicate combat-player damage log into this single record.</li>
 </ul>
 
-<p><strong>Try it</strong> (runs all 6 Valakut card tests including the formerly ignored repro, inverse departure,
-simultaneous-entry partial departure, and <em>Energybending</em> witnesses):</p>
-<pre><code data-no-check>CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
-  --manifest-path managym/Cargo.toml -p managym-cards --test s_z -E 'test(zen::valakut_)'</code></pre>
+<p><strong>How to try it:</strong>
+<code data-no-check>CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 --manifest-path managym/Cargo.toml -p managym-cards --test fin</code></p>
 
-<p><strong>Real QA output</strong> (from <a href=".lf/scratch/qa.page.html">QA</a>: hero controls Valakut + N other
-Mountains, plays a Mountain, targets opponent, and optionally activates <em>Goblin Firebomb</em> while the trigger is on
-the stack):</p>
+<p><strong>Real output</strong> from the live CPython 3.13 extension on this checkout:</p>
+<pre><code data-no-check>$ uv run --extra dev python -c "import managym; fin = managym.set_cards(['fin']); fin_own = [c for c in fin if c['key'].startswith('fin.')]; reprints = [c['key'] for c in fin if not c['key'].startswith('fin.')]; print(f'Total FIN set cards: {len(fin)} ({len(fin_own)} fin.* definitions + {len(reprints)} reprints: {sorted(reprints)})')"
+Total FIN set cards: 57 (50 fin.* definitions + 7 reprints: ['lea.forest', 'lea.island', 'lea.mountain', 'lea.plains', 'lea.swamp', 'ody.syncopate', 'ogw.wastes'])</code></pre>
 
-<table>
-  <thead>
-    <tr><th>Board</th><th>Firebomb destroys</th><th>Base: opp life</th><th>Branch: opp life</th><th>Effect</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>5 others</td><td><strong>the entering Mountain</strong></td><td>20 (fizzled)</td><td><strong>17</strong></td><td><strong>Fixed:</strong> five others remain; Firebomb target list now unfolds <code>[Valakut, Mountain, Firebomb, entering Mountain]</code></td></tr>
-    <tr><td>5 others</td><td>another Mountain</td><td>20</td><td>20 (no &ldquo;you may&rdquo; prompt)</td><td>Four others remain; intervening-if fails on resolution</td></tr>
-    <tr><td>6 others</td><td>either Mountain</td><td>17</td><td>17</td><td>Unchanged</td></tr>
-  </tbody>
-</table>
-
-<p>Updated player-facing stack text (QA):</p>
-<pre><code data-no-check>Valakut, the Molten Pinnacle — When a Mountain permanent you control enters the battlefield,
-if the number of other Mountain permanents you control is at least 5: Choose 1–1 target any target
-for this clause: You may pay {0}. If paid: Deal 3 damage to target any target. Otherwise: Do nothing
-— event: Mountain (object 89)</code></pre>
+<p>Real player-facing text observation rendered via <code>manabot.semantic.text_observation.capture_text_decision</code>
+for a Turn 1 main-phase FIN deck:</p>
+<pre><code data-no-check>Bound public card definitions:
+D1 — Balthier and Fran. Legendary Creature; cost {1}{R}{G}; power/toughness 4/3; subtypes Human, Rabbit; keywords reach; ...
+  Whenever a Vehicle crewed by Balthier and Fran this turn attacks, if it's the first combat phase of the turn, you may pay {1}{R}{G}. If you do, after this phase, there is an additional combat phase.
+D2 — Blitzball. Artifact; cost {3}; ...
+  GOOOOAAAALLL! — {T}, Sacrifice this artifact: Draw two cards. Activate only if an opponent was dealt combat damage by a legendary creature this turn.
+D3 — Cargo Ship. Artifact; cost {1}{U}; power/toughness 2/3; subtypes Vehicle; keywords flying, vigilance; ...
+  {T}: Add {C}. Spend this mana only to cast an artifact spell or activate an ability of an artifact source.
+D7 — Vivi Ornitier. Legendary Creature; cost {1}{U}{R}; power/toughness 0/3; subtypes Wizard; ...
+  {0}: Add X mana in any combination of {U} and/or {R}, where X is Vivi Ornitier's power. Activate only during your turn and only once each turn.
+D8 — Wastes. basic Land; no mana cost; ... Rules: {T}: Add {C}.
+D9 — Y'shtola Rhul. Legendary Creature; cost {4}{U}{U}; power/toughness 3/5; subtypes Cat, Druid; ...
+  At the beginning of your end step, exile target creature you control, then return it to the battlefield under its owner's control. Then if it's the first end step of the turn, there is an additional end step after this step.</code></pre>
 
 <h3>Engine Budget &amp; hot-path performance diagnosis</h3>
 
-<p>Because the diff touches <code>managym/</code>, CI ran paired release <strong>Engine Budget</strong> benchmarks
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864/job/145683962186">PR #782 run 47523218864</a>,
-candidate <code>85bc791c2c</code> vs reference <code>142f2748d</code>, ABBA 2-sample median, tolerance 10%):
-<strong>PASS</strong>, with all four deterministic digests identical (<strong>zero trajectory shift</strong>). Comparing
-against our exact merge-base on <code>main</code>
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47521577125/job/145678943126">run 47521577125</a>,
-<code>6819b1f63e</code> &mdash; identical runner class: GitHub-hosted <code>ubuntu-24.04</code>, Intel Xeon 6975P-C 4 vCPU)
-separates MTG-768 from inherited <code>main</code> drift:</p>
+<p>This diff touches <code>managym/</code>. Both the CI paired <strong>Engine Budget</strong> run
+(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47527003691/job/145695828029">run 47527003691</a>,
+artifact <code data-no-check>15936420517</code>, GitHub-hosted Intel Xeon 6975P-C 4 vCPU, release, comparing
+candidate <code>a42ff997d4</code> against baseline commit <code>142f2748d6</code>) and local M4 Max
+retired-instruction measurements against FIN 1&rsquo;s own merge-base <code>5feea24c69</code> were inspected:</p>
 
 <table>
   <thead>
-    <tr><th>Metric</th><th>Ref <code>142f2748d</code> &rarr; <code>main</code> <code>6819b1f63e</code></th><th>Ref <code>142f2748d</code> &rarr; PR #782 <code>85bc791c2c</code></th><th>Implied MTG-768 vs <code>main</code></th><th>Digest</th></tr>
+    <tr>
+      <th>Metric</th>
+      <th>CI ref (<code>142f2748d6</code>)</th>
+      <th>CI cand (<code>a42ff997d4</code>)</th>
+      <th>CI &Delta;</th>
+      <th>M4 Max vs branch base (<code>5feea24c69</code>)</th>
+      <th>Digest / trajectory</th>
+    </tr>
   </thead>
   <tbody>
-    <tr><td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td><td>29,926.8 &rarr; 28,937.2/s (&minus;3.31%)</td><td>30,159.1 &rarr; 29,243.3/s (&minus;3.04%)</td><td><strong>+0.27 pp</strong> (noise)</td><td><code data-no-check>3012881727928954212</code> (match)</td></tr>
-    <tr><td><code>bench_search</code> total (seeds 1&ndash;3)</td><td>72.729 &rarr; 75.673 s (+4.05%)</td><td>72.320 &rarr; 75.895 s (+4.94%)</td><td><strong>+0.89 pp</strong> (noise)</td><td>All 3 match</td></tr>
-    <tr><td><code>bench_search</code> worst reply</td><td>1.723 &rarr; 1.770 s (+2.72%)</td><td>1.713 &rarr; 1.783 s (+4.07%)</td><td><strong>+1.35 pp</strong> (noise)</td><td>All 3 match</td></tr>
-    <tr><td>Per-seed breakdown (PR #782 artifact)</td><td colspan="3">Seed 1: 31.476 &rarr; 32.972 s (+4.75%, worst 1.713 &rarr; 1.783 s, +4.07%) &middot; Seed 2: 18.908 &rarr; 19.856 s (+5.01%, worst 1.022 &rarr; 1.064 s, +4.09%) &middot; Seed 3: 21.936 &rarr; 23.068 s (+5.16%, worst 1.194 &rarr; 1.269 s, +6.30%)</td><td><code data-no-check>16887867...</code>, <code data-no-check>47620827...</code>, <code data-no-check>50160264...</code></td></tr>
+    <tr>
+      <td><code>bench_steps</code> (512 games, 115,897 steps)</td>
+      <td>30,051.6 steps/s (3.854 s)</td>
+      <td>28,826.4 steps/s (4.017 / 4.024 s)</td>
+      <td><strong>&minus;4.08%</strong> (ok)</td>
+      <td><strong>+0.5&ndash;0.6%</strong> instructions (35.87e9 vs 35.68e9; was +8.2% before Slice 9)</td>
+      <td><code data-no-check>3012881727928954212</code> (identical)</td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> total (3 seeds)</td>
+      <td>72.232 s</td>
+      <td>75.327 s (75.205 / 75.448 s)</td>
+      <td><strong>+4.28%</strong> (ok)</td>
+      <td><strong>+0.8%</strong> instructions on seed 0 (667.5e9 vs 661.6&ndash;662.3e9; was +13.4% before Slice 9)</td>
+      <td>All 3 seeds identical (8,448 / 7,168 / 6,656 sims)</td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> seed 1</td>
+      <td>31.434 s (worst 1.709 s)</td>
+      <td>32.747 s (worst 1.763 s)</td>
+      <td>+4.18% / +3.17%</td>
+      <td>&mdash;</td>
+      <td><code data-no-check>16887867001761502607</code> (identical)</td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> seed 2</td>
+      <td>18.854 s (worst 1.020 s)</td>
+      <td>19.650 s (worst 1.052 s)</td>
+      <td>+4.22% / +3.09%</td>
+      <td>&mdash;</td>
+      <td><code data-no-check>4762082723140902459</code> (identical)</td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> seed 3</td>
+      <td>21.944 s (worst 1.196 s)</td>
+      <td>22.929 s (worst 1.261 s)</td>
+      <td>+4.49% / +5.51%</td>
+      <td>&mdash;</td>
+      <td><code data-no-check>5016026495055840944</code> (identical)</td>
+    </tr>
   </tbody>
 </table>
 
 <ul>
-  <li><strong>Attribution:</strong> Virtually all of the &minus;3.04% / +4.94% delta vs reference <code>142f2748d</code>
-  is already present on <code>main</code> at <code>6819b1f63e</code> (&minus;3.31% / +4.05%). The residual +0.89 pp
-  search-total difference sits inside within-runner ABBA sample variance (PR #782's two candidate search samples were
-  76.157 s vs 75.633 s, a 0.69% spread; <code>main</code>'s were 75.407 s vs 75.939 s, a 0.70% spread).</li>
-  <li><strong>Hot-path &amp; allocation impact:</strong> Zero edits to <code>managym/src/</code> or
-  <code>managym/state/</code>. No struct sizes, hot loops, or allocations changed. <em>Valakut, the Molten Pinnacle</em>
-  is not in the curated UR Lessons vs GW Allies benchmark decks, and catalog card count and definition ordering are
-  unchanged.</li>
+  <li><strong>Zero trajectory shift:</strong> All four deterministic digests, all 40-decision
+  <code>action_counts</code>, simulation counts (8,448 / 7,168 / 6,656), and <code>score_digest_blake3</code>
+  values match identically between reference and candidate.</li>
+  <li><strong>Hot-path regression caught and fixed before ship-review (Slice 9):</strong>
+  <code>card-perf</code> initially measured <code>bench_steps</code> +8.2% and <code>bench_search</code> +13.4%.
+  Bisecting by commit isolated +6.3% to Slice 2 (<code>1fb83b2f6d</code>): <code>Game::on_step_start</code>
+  wrote <code>self.state.turn</code> through <code>TrackedState</code>&rsquo;s <code>DerefMut</code>
+  (the engine&rsquo;s write-tracking wrapper that bumps cache revisions), invalidating the layer board, trigger
+  index, and characteristics cache at every step of every game. Routing the write through
+  <code>TrackedState::turn_history_mut</code> only on <code>BeginningOfCombat</code> and <code>End</code>
+  (<code>6940d37a53</code>) dropped FIN 1&rsquo;s own overhead to <strong>+0.5&ndash;0.6%</strong> on
+  <code>bench_steps</code> and <strong>+0.8%</strong> on <code>bench_search</code>.</li>
+  <li><strong>Separating CI&rsquo;s +4.2% from FIN 1&rsquo;s +0.6%:</strong> CI&rsquo;s baseline commit
+  <code>142f2748d6</code> sits <strong>16 commits behind <code>main</code> (<code>cd80069563</code>)</strong>,
+  predating HOB 2 (32 cards), HOB 3, unified targeting, <code>CostModification</code>, trigger doublers, library
+  reveals, and Valakut. Roughly 3.5 percentage points of CI&rsquo;s +4.2% uniform per-step shift is cumulative
+  catalog and rules growth across those 16 intervening commits on <code>main</code>; Slice 6 alone
+  (<code>bf7de09710</code>, 19 colored FIN cards + 2 tokens with zero engine changes) measured +1.1% retired
+  instructions on untouched games via inlining and allocator layout drift. That catalog-scaling trend is filed
+  as <strong>MTG-776</strong> (<code>engine</code> wave).</li>
+  <li><strong>New-card stress states (<a href="managym/examples/bench_states/fin.rs">bench_states/fin.rs</a>):</strong>
+  All five planned FIN stress boards were measured at sizes 4, 8, and 16. None shows per-rollout superlinear
+  payment or trigger work; <code>blitzball-legendary-combat-and-realm-reborn</code> grows &times;2.35 from size 8
+  to 16 in postcombat search because larger mana boards fund more casts per rollout, while its action-layer
+  payment calls stay sublinear (73 / 109 / 168).</li>
 </ul>
 
 <h2>2. How it works</h2>
 
-<p>No engine or <code>managym-state</code> change was required: <code>Except::Triggering</code> already existed and was
-already wired through trigger collection, trigger-time and resolution-time intervening-if evaluation, interchangeability,
-ability descriptions, and learning catalog tokens for <em>Roiling Canopy</em>
-(<a href="managym/cards/src/fra.rs">fra.rs</a>). Valakut adopts the same selector and subject in
-<a href="managym/cards/src/zen.rs">managym/cards/src/zen.rs</a>:</p>
+<h3>Vivi&rsquo;s combination mana and shared cycling</h3>
+<p><code>Effect::AddManaCombination</code> resolves X at finalization time into canonical non-decreasing
+<code>Mana</code> modes, reusing existing payment feasibility filtering, labels, and replay with zero new
+<code>ActionSpaceKind</code>. Plain <code>ActivatedAbilityDefinition::cycling</code> shares its hand-discard
+builder with <code>typecycling</code>:</p>
+<lf-diff path="managym/state/src/card.rs" lines="905-946">
+  <lf-note line="911">Clamps negative power to 0 (CR 107.1b) and generates multisets in non-decreasing color order so {U}{R} and {R}{U} are one mode.</lf-note>
+</lf-diff>
+<lf-diff path="managym/state/src/card.rs" lines="1005-1035"></lf-diff>
 
-<lf-diff path="managym/cards/src/zen.rs" lines="202-230">
-  <lf-note line="208">Reuses existing <code>Except::Triggering</code>. At trigger time (<code>frame.is_none()</code>), <code>GameValueEnv::visit_selector</code> excludes the entering permanent; on resolution, <code>excluded_objects</code> resolves <code>frame.context</code> through <code>permanent_object</code>, which returns <code>None</code> once that permanent has left the battlefield.</lf-note>
-  <lf-note line="225">Widened from <code>another_you_control</code> to <code>you_control</code> to match Oracle text, <em>Roiling Canopy</em>, XMage, and Forge.</lf-note>
+<h3>Step-start occurrence counts without invalidating layer caches</h3>
+<p>Slice 9 replaced the broad <code>TrackedState::DerefMut</code> write with <code>turn_history_mut</code>
+only at the two steps that have occurrence conditions, keeping layer boards and trigger indices intact on every
+other step:</p>
+<lf-diff path="managym/src/flow/tick.rs" lines="348-360">
+  <lf-note line="354">turn_history_mut bumps only revisions.history; ReadSet::condition declares history for Condition::FirstOfTurn.</lf-note>
 </lf-diff>
 
-<p>The existing engine path this card relies on (unchanged):</p>
-<lf-file path="managym/src/flow/resolution.rs" lines="4722-4728"></lf-file>
-<lf-file path="managym/cards/src/fra.rs" lines="6364-6392"></lf-file>
-
-<p><strong>Directed witnesses</strong> in <a href="managym/cards/tests/cards/zen.rs">managym/cards/tests/cards/zen.rs</a>
-un-ignore the upstream XMage repro (<code>ValakutTheMoltenPinnacleTest::enteringMountainLeavesBeforeResolution</code>,
-already mapped in <a href="managym/tests/fixtures/external_scenarios.jsonl">external_scenarios.jsonl</a> line 204) and
-add three guards: the inverse departure (one of the other five leaves &rarr; no damage), simultaneous entry with partial
-departure (<em>Splendid Reclamation</em> returns 6 Mountains, 1 returns to hand &rarr; only the departed Mountain's trigger
-still sees 5 others and deals 3), and Valakut counting itself as a Mountain via <em>Energybending</em>:</p>
-
-<lf-diff path="managym/cards/tests/cards/zen.rs" lines="247-334">
-  <lf-note line="250">Formerly <code>#[ignore = "MTG-768: ..."]</code>; satisfies ledger row <code>enteringMountainLeavesBeforeResolution</code>.</lf-note>
-  <lf-note line="276">Verifies each of the six simultaneous triggers binds its own <code>PermanentId</code> context: removing one Mountain leaves 5 others for that trigger alone and 4 for the remaining five.</lf-note>
-  <lf-note line="317">Uses real TLA card <em>Energybending</em> instead of a synthetic modification (concept-review finding <code>f1</code>).</lf-note>
+<h3>One combat-hit record and exact-incarnation crew pairs</h3>
+<p><code>TurnState</code> now stores permanent-to-permanent <code>damage_pairs</code> separately from
+player combat hits (<code>combat_hit_sources</code>, captured as <code>ObjectLki</code> at damage time in
+<code>damage.rs</code>) and exact <code>(crewer, vehicle)</code> pairs in <code>crewed_this_turn</code>.
+<code>TurnState::combat_players</code> serves both observation rows and <code>Scope::DamagedBySourceInCombat</code>:</p>
+<lf-diff path="managym/src/flow/turn.rs" lines="477-503"></lf-diff>
+<lf-diff path="managym/src/flow/turn.rs" lines="558-575"></lf-diff>
+<lf-diff path="managym/src/flow/damage.rs" lines="146-165">
+  <lf-note line="151">Only battlefield creatures deal combat damage (CR 510.1), so snapshot_current_permanent is always Some in debug.</lf-note>
 </lf-diff>
 
-<h3>Affected surfaces &amp; contracts</h3>
+<h3>Typed activation spending restrictions</h3>
+<p><code>SpendingObject.types: CardTypes</code> replaces <code>creature: bool</code> and shares one
+<code>Arc&lt;SpendingObject&gt;</code> across all activated abilities on a permanent, varying only the
+<code>equip: bool</code> flag on <code>SpendingContext::Activate</code>:</p>
+<lf-diff path="managym/state/src/mana.rs" lines="183-208"></lf-diff>
+<lf-diff path="managym/state/src/mana.rs" lines="576-604"></lf-diff>
+
+<h3>v11 policy input and backward-compatible archive reading</h3>
+<p>Crew relations append as relation kind <code>12</code> beside damage relations (kind <code>11</code>).
+Combat-hit sources emit as ordinal-id fact kind <code>23</code> (<code>CombatDamageSource</code>) on the
+damaged player row, with <code>Fact.source_definition</code> cleanly separated from effect provenance (fixing
+a pre-compress keyword-counter timestamp bug). Earlier v11 archives strip all five FIN additions in
+<code>earlier_archive_layout</code>:</p>
+<lf-diff path="managym/src/agent/observation_encoder.rs" lines="550-568"></lf-diff>
+<lf-diff path="managym/src/agent/observation_encoder.rs" lines="999-1030"></lf-diff>
+<lf-diff path="managym/src/python/observation_batch/archive.rs" lines="123-160"></lf-diff>
+
+<h3>Unchanged context behind the two Slice 10 CI defects</h3>
+<p>In <a href="managym/src/format/mod.rs">format/mod.rs</a>, <code>basics</code> currently matches any basic
+land&mdash;which pulled <code>Wastes</code> into the 5-card Limited basic land station and into
+TLA/FDN/FRA formats. In <a href="managym/src/agent/public_facts.rs">public_facts.rs</a>,
+<code>PublicBoard::same_position</code> checks <code>a.agent == b.agent</code> verbatim, so incrementing
+<code>turn_history.combat_phases</code> at <code>BeginningOfCombat</code> now breaks empty cross-step pass
+runs:</p>
+<lf-file path="managym/src/format/mod.rs" lines="48-65"></lf-file>
+<lf-file path="managym/src/agent/public_facts.rs" lines="65-83"></lf-file>
+
+<h2>3. Key data structures and APIs</h2>
 
 <table>
   <thead>
-    <tr><th>Surface</th><th>Change</th><th>Notes</th></tr>
+    <tr><th>Layer</th><th>Type / surface</th><th>Shape &amp; semantics</th></tr>
   </thead>
   <tbody>
-    <tr><td>Card &amp; tests</td><td><a href="managym/cards/src/zen.rs">managym/cards/src/zen.rs</a>, <a href="managym/cards/tests/cards/zen.rs">managym/cards/tests/cards/zen.rs</a></td><td>1 card definition updated; 1 test un-ignored + 3 witnesses added; shared setup helper extracted in compress (<code>71b4c0e74d</code>).</td></tr>
-    <tr><td>Public API &amp; learning tokens</td><td>Unchanged</td><td><code>scripts/public_api.py check</code> passes; <code>Except::Triggering</code> was already in <code>catalog_tokens()</code> via <code>fra.roiling_canopy</code> (no vocabulary or checkpoint change).</td></tr>
-    <tr><td>Academy opening fixtures</td><td>5 JSON fixtures under <code>managym/academy/fixtures/</code></td><td>Digests and match IDs updated for the moved <code>content_digest</code>; offers and decision revisions unchanged.</td></tr>
-    <tr><td>Conformance receipts</td><td>New <code>valakut-other-mountains</code> trio; wired in <a href="managym/tests/semantic_conformance_tests.rs">semantic_conformance_tests.rs</a>, <a href="conformance/authored_match_receipt.py">authored_match_receipt.py</a>, <a href="conformance/authored_match_parity.py">authored_match_parity.py</a>, <a href="conformance/README.md">conformance/README.md</a></td><td>14 semantic cases (2,810 commands, same outcomes); authored match authority <code data-no-check>31f5962b...</code> / terminal <code data-no-check>6625994f...</code> (174 commands, 1,050 viewer comparisons agree). Prior <code>library-reveal-shuffle-boundaries</code> receipts stay frozen.</td></tr>
-    <tr><td>QA guide</td><td><a href=".lf/qa/engine.md">.lf/qa/engine.md</a></td><td>Records the <em>Goblin Firebomb</em> recipe for driving <code>Except::Triggering</code> intervening-if departures through real play.</td></tr>
+    <tr>
+      <td>Rules IR (<code>managym-state</code>)</td>
+      <td><code>Effect::AddManaCombination</code>, <code>Effect::AdditionalEndStep</code>, <code>TurnOccurrence</code>, <code>Condition::FirstOfTurn</code>, <code>Condition::DealtCombatDamageBy</code>, <code>TriggerSubject::CrewedByThis</code></td>
+      <td>Native rules variants; all reach catalog tokens, <code>ability_description.rs</code>, <code>record_vocabulary.rs</code>, and exhaustive <code>observability.rs</code> witnesses.</td>
+    </tr>
+    <tr>
+      <td>Mana pricing (<code>managym-state</code>)</td>
+      <td><code>SpendingObject.types: CardTypes</code>, <code>SpendingContext::Activate { zone, source, equip }</code>, <code>SpendPredicate::{ActivateCardType(CardType), ActivateEquip}</code></td>
+      <td>Internal pricing snapshot shared per permanent via <code>Arc&lt;SpendingObject&gt;</code>; pooled restricted mana describes itself via <code>ManaRestriction::describe()</code>.</td>
+    </tr>
+    <tr>
+      <td>Turn state (<code>managym-engine</code>)</td>
+      <td><code>PlayerTurnHistory.{combat_phases, end_steps}</code>, <code>TurnState.{additional_end_steps, crewed_this_turn, combat_hit_sources}</code>, <code>DamageHistory</code></td>
+      <td>Counts live once on active player&rsquo;s history; <code>DamageHistory</code> now stores only permanent-to-permanent <code>DamagePair(ObjectId, ObjectId)</code>; <code>combat_hit_sources</code> stores distinct <code>CombatHitSource { player, source: ObjectLki }</code> entries hashed in <code>CanonicalTurn</code> and pinned in <code>interchangeable.rs</code>.</td>
+    </tr>
+    <tr>
+      <td>Public Python &amp; Academy wire</td>
+      <td><code>Player.{additional_end_steps, combat_damage_sources}</code>, <code>PlayerTurnHistory.{combat_phases, end_steps}</code>, <code>Permanent.crewed_vehicles</code>, <code>ScheduleView.additional_end_steps</code></td>
+      <td>Exposed in <code>managym/__init__.pyi</code>, <code>tests/public_api.json</code>, <code>protocol/experience-v1.schema.json</code>, <code>academy/ui/src/lib/types.ts</code>, and <code>manabot/semantic/text_observation.py</code>.</td>
+    </tr>
+    <tr>
+      <td>Policy input <strong>v11</strong> (fixed-schema tensor layout)</td>
+      <td><code>player::ADDITIONAL_END_STEPS</code> (col 79; width 104&rarr;105), <code>turn_state::{COMBAT_PHASES, END_STEPS}</code> (cols 31&ndash;32; width 39&rarr;41), relation kind <code>12</code> (crewed Vehicle), fact kind <code>23</code> (<code>combat_damage_source</code>, ordinal-id in <code>manabot/policy/prepare.py</code>)</td>
+      <td>Append-only additions; <code>earlier_archive_layout</code> strips all five for pre-FIN v11 archives. Existing v11 checkpoints keep reading their trained columns/widths; checkpoints pinned to exact decks may reject the updated catalog manifest digest.</td>
+    </tr>
+    <tr>
+      <td>Conformance receipts</td>
+      <td><code>conformance/semantic-kernel-w17-v6/evidence-fin-1-core.json</code>, <code>conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-fin-1-core.json</code>, <code>conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-fin-1-core.json</code></td>
+      <td>Refreshed on top of Valakut base <code>cd80069563</code>; semantic corpus keeps 14 cases / 2,810 commands and outcomes, authored match keeps 174 Commands and winner, live/headless/persisted replay agree across 1,050 viewer comparisons. Prior receipts remain frozen.</td>
+    </tr>
   </tbody>
 </table>
 
-<h2>3. Trade-offs &amp; security</h2>
+<h2>4. Trade-offs and invariants going forward</h2>
 
 <ul>
-  <li><strong>Settled &mdash; reuse <code>Except::Triggering</code> struct literal vs adding a state helper.</strong>
-  Catalog cards write <code>except: Some(Except::&hellip;)</code> literals across 12 sites / 6 variants, and the sole
-  named &ldquo;other&rdquo; helper (<code>each_other_you_control</code>) means <code>Except::This</code>. Keeping the
-  explicit literal matches <em>Roiling Canopy</em> and avoids putting two meanings behind one word.</li>
-  <li><strong>Settled &mdash; one selector checked twice vs Forge's split encoding.</strong> XMage uses one
-  <code>OtherThanEnteringPredicate</code> (&ge; 5) at both trigger and resolution; Forge uses <code>GE6</code> at
-  trigger time and <code>!TriggeredCard GE5</code> on resolution. Both yield identical rules outcomes; managym follows
-  XMage with one selector checked twice.</li>
-  <li><strong>Settled (open to confirm as Question 1) &mdash; widen trigger subject to <code>TriggerSubject::you_control</code>.</strong>
-  Matches Oracle text, <em>Roiling Canopy</em>, XMage, and Forge, but is unreachable until a static land-type granter
-  (e.g. <em>Prismatic Omen</em>) enters the catalog. Practical effect: zero behavior change today; reverting would be
-  one line in <code>zen.rs</code> plus another receipt refresh.</li>
-  <li><strong>Intentional behavior change &mdash; response unfolding on mana taps.</strong> Reading
-  <code>trigger.context</code> causes <code>interchangeable.rs</code> to keep the entering Mountain unfolded while
-  Valakut's trigger is on the stack. This is required for removal/bounce targeting; as a side effect of the generic
-  <code>ReferenceCensus</code> walk, it also splits mana-tap choices while the trigger is pending (36 of 300 paired
-  random games in QA; 3 auto-paid costs became explicit decisions), matching <em>Roiling Canopy</em>.</li>
-  <li><strong>Security.</strong> No auth, secrets, network I/O, or untrusted input paths touched.
-  <code>lf security-review</code> is not needed.</li>
+  <li><strong>Flat combination modes over a new decision kind (settled default):</strong>
+  <code>materialize_mana_combination</code> expands Vivi&rsquo;s power X into X+1 <code>ManaChoice</code> modes
+  (17 at power 16; payment filters to feasible splits only). Passed over adding a bounded sequential
+  <code>Decision::ManaCombination</code> because two-color boards stay linear in <code>card-perf</code> and
+  reusing <code>ManaChoice</code> avoids a new decision protocol. Revisit only if a 3+&ndash;color combination
+  mana card arrives or real games hit policy action-cap truncation.</li>
+  <li><strong>Single-owner turn occurrence counts (settled default):</strong> Stored once on the active
+  player&rsquo;s <code>PlayerTurnHistory</code> and written via <code>TrackedState::turn_history_mut</code>
+  only at <code>BeginningOfCombat</code> and <code>End</code>. <em>Invariant:</em> never write step-start
+  counters through <code>TrackedState::DerefMut</code>, or every step in every game drops the layer board
+  and trigger index (+6&ndash;13% regression).</li>
+  <li><strong><code>TriggerSubject::CrewedByThis</code> over <code>SourceRelation</code> (settled default):</strong>
+  Only trigger subjects ask &ldquo;crewed by this permanent this turn&rdquo;; threading candidate object IDs
+  through every predicate reader in layers/spells was passed over. Crew pairs are recorded at cost-payment
+  commit (CR 702.122d) and bound to exact <code>ObjectId</code> incarnations (CR 400.7).</li>
+  <li><strong><code>ObjectLki</code> snapshot + player fact kind 23 for combat hits (settled default):</strong>
+  Reuses existing <code>lki_matches_predicate</code> and folds former <code>DamageRecipient::CombatPlayer</code>
+  duplicates into one source of truth (<code>TurnState.combat_hit_sources</code>). <em>Invariant:</em> every
+  combat damage source is on the battlefield (CR 510.1, <code>debug_assert!</code>ed in <code>damage.rs</code>),
+  and <code>Fact.source_definition</code> stays separate from effect provenance so duration-0 facts never drop
+  keyword-counter timestamps.</li>
+  <li><strong>Card-pack digest &amp; Academy fixtures:</strong> Adding 44 cards shifts name-ordered definition IDs
+  and <code>ContentPack</code> digest (moving match-state hashes). Five Academy opening fixtures were refreshed
+  with identical offer labels.</li>
+  <li><strong>Security &amp; boundary check:</strong> No auth, credentials, outbound telemetry, untrusted network
+  parsing, or deployment configuration changed in this PR. <code>scripts/refresh_card_fixture.py</code> (which
+  hardcodes a personal contact in its Scryfall User-Agent) was intentionally left untouched; no
+  <code>lf security-review</code> is needed.</li>
 </ul>
 
-<h2>4. Outside findings &amp; open questions</h2>
+<h2>5. Findings</h2>
 
-<p>One unrelated CI precision flake cleared the bar for a standalone <code>infra</code> Task (filed as
-<code>198217</code>); the remaining five items stay dropped:</p>
-
-<lf-component name="decision" id="f1" title="1. Unrelated CI failure: decision_memory numeric_binding float32 precision cliff" recommendation="File Task">
-  <p><strong>Filed as <code>infra</code> Task <code>198217</code>.</strong>
-  <a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864/job/145683962161">Integration (ubuntu-latest, model)</a>
-  failed 1 of 1,557 tests:
-  <a href="tests/model/test_decision_memory.py">tests/model/test_decision_memory.py</a>::<code>test_decision_memory_distinguishes_previously_colliding_bindings[numeric_binding]</code>.
-  Confirmed unrelated to Valakut: <code>catalog_tables</code> builds its token vocabulary from
-  <code>sorted(set(pairs))</code>, which is bit-for-bit identical between <code>main</code> (<code>6819b1f63e</code>)
-  and PR #782 (6,738 embedding rows; Valakut added no new token pairs). On <code>6819b1f63e</code>,
-  <code>numeric_binding</code> swaps two identical-field tokens at positions <code>0/128</code> and <code>1/128</code>,
-  yielding a <code>2.384e-7</code> output delta on macOS ARM64 (vs <code>6.90e-5</code> to <code>9.79e-2</code> on the
-  other three cases), just 2 ULP above <code>atol=1e-7</code>; on the Linux <code>westus2</code> runner, float32
-  rounding dipped below <code>1e-7</code>. Handled by CI rerun / <code>ci-fix</code> for PR #782 and tracked in
-  Task <code>198217</code> for a durable fix.</p>
+<lf-component name="decision" id="f1" title="Separate Wastes from the 5-card basic land station in format/mod.rs (CI training failure)" recommendation="Fix here">
+<p>Adding <code>ogw.wastes</code> caused <code>managym::format::basics()</code> to return 6 cards instead of the
+5 basic-land-type lands (Plains, Island, Swamp, Mountain, Forest), leaking <code>Wastes</code> into
+<code>Constructed.of_sets(["tla"])</code> and <code>Limited.of_boosters(["tla"|"fdn"|"fra"])</code> (3 failures
+in <code>tests/training/test_format_legality.py</code>) and letting Limited decks pull unlimited Wastes outside
+their drafted/sealed pool (violating MTR 7.3). <code>Wastes</code> should stay <code>unlimited</code> in
+Constructed when legal in the format (CR 100.2a), not in <code>basics()</code>. Targeted for Slice 10 along with
+updating <code>managym/cards/tests/cards/ogw.rs:274</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Manual conformance receipt chain grows by hand on every catalog digest move" recommendation="Drop">
-  <p>Each catalog <code>content_digest</code> edit adds three named receipt files alongside ~40 predecessors and
-  repoints three constants by hand. Already tracked by existing Task <strong>MTG-753</strong> (<em>Retire broken
-  public-commitment verifier and keep one current receipt per conformance corpus</em>), so no duplicate Task is filed.</p>
+<lf-component name="decision" id="f2" title="Preserve cross-step PassRun folding in PublicBoard::same_position (CI Rust Tests failure)" recommendation="Fix here">
+<p><code>PublicBoard::same_position</code> (<code>managym/src/agent/public_facts.rs:65</code>) compares
+<code>a.agent == b.agent</code> verbatim. Incrementing <code>turn_history.combat_phases</code> at
+<code>BeginningOfCombat</code> now splits an empty <code>Main &rarr; BeginningOfCombat</code> pass run, failing
+<code>agent::public_facts::tests::public_facts_pass_groups_cross_steps_and_preserve_cursors</code> (1/3,918 in
+<code>Rust Tests</code>). Exclude step-progression counters (<code>combat_phases</code>, <code>end_steps</code>)
+from <code>same_position</code>&rsquo;s player equality in Slice 10.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. TriggerSubject::you_control is unreachable and untested in today's catalog" recommendation="Drop">
-  <p>Valakut triggering on its own entry requires a static land-type granter that makes it a Mountain <em>as it enters</em>
-  (<em>Energybending</em> only modifies lands already on the battlefield per CR 611.2c). Already tracked on external
-  ledger row <code>ValakutTheMoltenPinnacleTest::withPrismaticOmen</code>
-  (<a href="managym/tests/fixtures/external_scenarios.jsonl">external_scenarios.jsonl</a> line 284,
-  <code>needs: ["prismatic-omen"]</code>), which brings the test when that card lands.</p>
+<lf-component name="decision" id="f3" title="Update native observation contract for additional_end_steps column (CI experiment failure)" recommendation="Fix here">
+<p><code>tests/verify/test_native_observation_contract.py:303</code> asserted 20 trailing
+<code>agent_player</code> columns after <code>PLAYER_NO_MAXIMUM_HAND_SIZE_INDEX</code>; Slice 2 appended
+<code>additional_end_steps</code> (21 columns). <strong>Already fixed in this ship-review pass</strong>
+(sets <code>agent.additional_end_steps = 1</code> and asserts all 21 columns; 24/24 passed locally).</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Generic ReferenceCensus unfolds mana-tap choices while Valakut's trigger is on the stack" recommendation="Drop">
-  <p>Worth knowing, not broken (from <a href=".lf/scratch/qa.page.html">QA</a>). Because <code>interchangeable.rs</code>
-  marks every permanent referenced by a pending/stacked trigger's <code>context</code>, tapping the entering Mountain
-  versus tapping another Mountain is offered separately while Valakut's trigger waits, even though tapped Mountains
-  still count. Matches <em>Roiling Canopy</em>; teaching <code>ReferenceCensus</code> tap-insensitivity per predicate is
-  speculative complexity not justified by this change.</p>
+<lf-component name="decision" id="f4" title="Stabilize catalog-size float32 gradient cliff in test_scene_multiplicity (CI model failure)" recommendation="Fix here">
+<p><code>tests/model/test_scene_multiplicity.py::test_native_stacks_expand_to_same_logits_value_and_gradients[False-battlefield]</code>
+failed deterministically on both CI Linux and local macOS (<code>5.28e-5</code> vs <code>4e-6</code> in
+<code>blocks[0].qkv.weight</code> gradient, while forward logits/value pass within <code>2e-6</code>). Growing
+the catalog shifted <code>policy.words.weight</code>&rsquo;s RNG draw on <code>seed=609</code> onto a float32
+ReLU kink (<code>seed=610</code> gives <code>3.35e-8</code>, <code>seed=611</code> gives <code>4.47e-8</code>;
+sibling of <code>MTG-772</code>). Stabilize the test in Slice 10 so future catalog PRs do not trip it.</p>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="5. Rust card tests move Mountains directly instead of witnessing response-target unfolding" recommendation="Drop">
-  <p>The four departure tests in <a href="managym/cards/tests/cards/zen.rs">zen.rs</a> call <code>move_card</code>
-  directly. QA verified live target unfolding through <em>Goblin Firebomb</em> in <code>managym.Env</code>, and
-  <code>interchangeable.rs</code> was untouched by this diff.</p>
+<lf-component name="decision" id="f5" title="Investigate catalog-growth overhead (~1.1% bench_steps per ~20 cards in untouched games)" recommendation="File Task">
+<p>Slice 6 (<code>bf7de09710</code>, 19 colored FIN cards + 2 tokens, zero engine changes) added +1.1% retired
+instructions on curated games containing zero FIN cards, with profiles showing inlining shifts
+(<code>Game::characteristics</code>, <code>object_pt</code>) and extra allocator <code>madvise</code> rather than
+a catalog scan. Across 16 commits from baseline <code>142f2748d6</code> through FIN 1, CI
+<code>Engine Budget</code> shows &minus;4.08% steps / +4.28% search total (still well within the 10% budget).
+With ~298 more FIN cards ahead, this compounds across batches. <strong>Filed as Task MTG-776 in the
+<code>engine</code> wave.</strong></p>
 </lf-component>
 
-<lf-component name="decision" id="f6" title="6. Academy browser table not exercised manually" recommendation="Drop">
-  <p>Valakut appears in no Academy demo deck and no Academy code changed; all five refreshed opening fixtures pass
-  <code>test_choice_navigation.py</code>, <code>test_learn_setup.py</code>, and CI's Academy UI and Integration
-  checks.</p>
+<lf-component name="decision" id="f6" title="Vivi flat combination width at absurd power (concept review N1)" recommendation="Drop">
+<p>At power P with priority floats enabled, Vivi offers P+1 modes (17 at power 16; payment filters to feasible
+splits). Only absurd power above the 64-slot policy action cap or a future 3+&ndash;color combination card would
+require sequential <code>Decision::ManaCombination</code>. <code>bench_states</code> confirmed
+<code>vivi-high-power-payment</code> is linear. Keep flat modes until a multi-color combination card arrives.</p>
 </lf-component>
 
-<h3>Open questions (for confirmation before merge)</h3>
+<lf-component name="decision" id="f7" title="Watch Blitzball + A Realm Reborn postcombat search growth (&times;2.35 from size 8 to 16)" recommendation="Drop">
+<p>On <code>blitzball-legendary-combat-and-realm-reborn</code>, action-layer payment calls are sublinear
+(73 / 109 / 168), while postcombat search calls grow 9,174 / 15,589 / 24,126 / 36,631 across 28 fixed
+simulations because larger mana boards fund more spell casts per rollout. Not a per-rollout payment blowup;
+the stress board stays checked into <code>bench_states/fin.rs</code> for ongoing tracking.</p>
+</lf-component>
 
-<div data-choice="q1" data-label="Q1: Keep TriggerSubject::you_control now">
-  <p><strong>1. Keep <code>TriggerSubject::you_control</code> on Valakut now, even though no catalog card can make Valakut enter as a Mountain yet?</strong>
-  Practical effect: <code>1a</code> matches Oracle text, <em>Roiling Canopy</em>, XMage, and Forge immediately with no
-  behavioral change in today's catalog; <code>1b</code> reverts one line in <code>zen.rs</code> and requires refreshing
-  the five fixtures and three receipts again.</p>
-  <button data-value="1a">1a — Keep TriggerSubject::you_control (shipped default)</button>
-  <button data-value="1b">1b — Revert to another_you_control until a static land-type granter lands</button>
-</div>
+<lf-component name="decision" id="f8" title="Speculative abstractions: TriggerSubject::ByThisThisTurn (N2) and typed combat_damage_sources (N3)" recommendation="Drop">
+<p><code>N2</code>: Only two &ldquo;&hellip;by this this turn&rdquo; trigger subjects exist
+(<code>CreatureDamagedByThis</code> and <code>CrewedByThis</code>), already grouped at
+<code>triggers.rs:3464</code>; generalize when a third arrives. <code>N3</code>:
+<code>combat_damage_sources</code> pairs <code>(definition, legendary)</code> for Blitzball today; expand to a
+shown type line only when a future card checks another subtype/type at combat-damage time.</p>
+</lf-component>
+
+<lf-component name="decision" id="f9" title="Repo-wide printings drift, refresh_card_fixture.py contact, and construction-only edge tests" recommendation="Drop">
+<p>Three low-priority leftovers kept outside MTG-711: (a) unrelated Scryfall drift in <code>boosters.tsv</code> /
+<code>reprints.tsv</code> across older sets (already covered by <code>MTG-729</code>); (b)
+<code>scripts/refresh_card_fixture.py</code> hardcoding a personal contact in its Scryfall User-Agent (skipped in
+headless runs; see Question 2); and (c) three edge cases that hold by construction without a FIN 1 catalog
+enabler&mdash;countered crew ability (CR 702.122d), prevented combat damage / nonlegendary becoming legendary
+for Blitzball, and off-battlefield artifact cycling.</p>
+</lf-component>
+
+<h2>6. Questions (still open for Jack Heart)</h2>
+
+<ol>
+  <li><strong>Basic land station contract for <code>managym::format::basics()</code> (Slice 10):</strong>
+    <ul>
+      <li><strong>1a (default taken for Slice 10):</strong> Restrict <code>format::basics()</code> to non-snow
+      basic lands with a basic land type (Plains, Island, Swamp, Mountain, Forest per MTR 7.3), keeping all basic
+      lands including <em>Wastes</em> in <code>unlimited</code> for Constructed copy limits when legal in the
+      format. <em>Effect:</em> Fixes all three TLA/FDN/FRA format-legality failures and prevents Limited decks
+      from pulling free Wastes outside their pool; requires updating <code>ogw.rs:274</code>.</li>
+      <li><strong>1b:</strong> Keep <code>basics()</code> as &ldquo;all basic lands&rdquo; and add a separate
+      <code>station_basics()</code> mask for Limited/<code>include_basics</code>. <em>Effect:</em> Preserves
+      <code>basics()[wastes] == True</code> for Python callers, at the cost of a second basic-land concept in
+      <code>managym.format</code>.</li>
+    </ul>
+  </li>
+  <li><strong>Scryfall User-Agent in <code>scripts/refresh_card_fixture.py</code>:</strong>
+    <ul>
+      <li><strong>2a (default):</strong> Leave as-is (headless runs fetch via generic client name and leave the
+      script untouched).</li>
+      <li><strong>2b:</strong> Read the contact string from an environment variable (e.g.
+      <code>SCRYFALL_USER_AGENT</code>) in a small follow-up so headless card batches can run the script directly
+      without touching a personal address.</li>
+    </ul>
+  </li>
+</ol>
