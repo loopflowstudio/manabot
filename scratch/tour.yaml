@@ -1,27 +1,29 @@
-at: ffe9fff8aa2ab940674dcd79fb41a8a14d16d863
+at: b1750348f9534a1f2a5c686659b9fcd52b4dc268
 first:
   - path: experiments/reports/tla_scene_throughput.md
     why: Sealed strength, eager L4 timings, and parity evidence
-  - path: scratch/plan.md
-    why: Admission regression results and the MTG-744 parity follow-up
-  - path: experiments/tla_scene_throughput.py
-    why: Sealed admission cutoffs and live equal-time scheduling
-  - path: experiments/tla_scene_timing.py
-    why: Eager timing workers, receipts, and first-chunk diagnostics
-  - path: manabot/eval/tla_control.py
-    why: Latest or named tournament deliveries for aligned endpoints
   - path: experiments/ledger.tsv
     why: Preparation promotion and rejected CUDA trials
+  - path: scratch/plan.md
+    why: Study endpoints and the open MTG-744 critic follow-up
+  - path: experiments/tla_scene_throughput.py
+    why: Live scheduling and sealed checkpoint admission
+  - path: manabot/eval/tla_control.py
+    why: Named and latest tournament deliveries
+  - path: experiments/tla_scene_timing.py
+    why: Block timings, pooled workload medians, and matched controls
   - path: manabot/scene/input.py
     why: Chunk-wide numeric readings in selection order
   - path: manabot/training/updates/damped_policy.py
     why: Learner execution chunks and preparation timer
   - path: experiments/tla_scene_l4_parity.py
-    why: Fixed-printing CUDA control and ordinary parity gate
+    why: Fixed-printing control and ordinary CUDA parity gate
   - path: tests/eval/test_tla_scene_throughput.py
-    why: Resumed checkpoint regression, sealed scoring, and eager v11 dispatch
+    why: Sealed report stability after resumed training
   - path: tests/eval/test_tla_endpoints.py
     why: Per-control targets and latest delivery selection
+  - path: tests/fixtures/scene_nodes.py
+    why: Shared reordered Opt rows from two native buffers
   - path: tests/model/test_scene_vector.py
     why: Prepared arrays, native slots, scores, and gradients
   - path: tests/training/test_scene_self_play.py
