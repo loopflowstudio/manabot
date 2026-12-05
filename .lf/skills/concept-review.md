@@ -50,11 +50,12 @@ XMage using the [card-batch entry points](card-batch.md). Verify that the
 directed Rust test exercises the cited scenario. Fill any gaps in the
 finding, including where an engine has no precedent.
 
-**Plan the next pass.** In a built review, every `Fix here` finding belongs
-under `## Review targets` as a checkable outcome. Batch those fixes with the
-planned slice in one 30–50 minute pass. Only `File Task` and `Drop` belong
-under `## Deferred findings`, each with its reason. PR size alone never
-justifies deferral.
+**Plan the next pass.** In this repository, the `Fix here` disposition sets the
+built-review bar for both the plan update and the loop decision. Turn every
+`Fix here` finding into a checkable outcome under `## Review targets` and
+batch those fixes with the planned slice in one 30–50 minute pass. Put only
+`File Task` and `Drop` under `## Deferred findings`, each with its reason.
+PR size alone never justifies deferral.
 
 Reduce each finished slice to one line with its commit. Keep remaining slices,
 open defects with reproductions and what people said. Read the slice's commits
