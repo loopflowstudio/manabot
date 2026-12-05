@@ -55,6 +55,7 @@ The Etude declaration takes the confirmed settings in `MANABOT_TREE_SETTINGS` as
 | --- | --- | --- | --- | --- |
 | Initial w64 calibration, deals 28–31 | `02f1672df630` | `search_tree_architecture/evals-9ae8d5fe431c` | Cancelled while queued, 0 / 4 blocks, no worker started | USD 0.00 |
 | Initial w64 calibration, rerun after opening fix | `fdb92ba08dfa` | `search_tree_architecture/evals-9ae8d5fe431c-2` | Failed during result delivery on `mini-r2`, 0 / 4 blocks admitted | USD 0.00 |
+| Initial w64 calibration, rerun after table delivery fix | `b164c113665d` | `search_tree_architecture/evals-9ae8d5fe431c-3` | Queued on `mini-r2`, four deals requested | USD 0.00 |
 | Upstream filter confirmation (MTG-720) | `ac57a0f622` | `search_filtering/evals-eff5bb33773f` · [PR #745](https://github.com/loopflowstudio/manabot/pull/745) | Completed (1,008 games); confirmed `tree_filter="plain"` (beat top-2 26/48, beat flat 28/48 = 58.3%) and standing flat incumbent (`plain`, `floor`, 0.01, 32 rollouts, depth 12, alpha 0.02, beta 1.0) | $0.00 |
 | Upstream batched rollouts (MTG-677) | Merged on `main` | [PR #723](https://github.com/loopflowstudio/manabot/pull/723) | Merged; supplies `rollout_values`, `Root.from_physical_worlds`, and `experiments.search_sweep` | — |
 | Upstream compact inference (MTG-693) | Merged on `main` | [PR #736](https://github.com/loopflowstudio/manabot/pull/736) | Merged; unified `load_evaluator` (`InferenceLayout.fastest`) and `PolicyEvaluator.prepare` | — |
