@@ -1160,3 +1160,10 @@ payment previews. Both use only its native revision and fingerprint, which
 the published decision already owns. Use that address for previews and each
 compiled step. Keep the clone used inside native preview and the checkpoints
 used for checkout conformance.
+
+## QA (2026-12-04)
+
+- Pre-existing, out of scope: every Play on from here observation stores a
+  ~55 KB `definition_names` map (584 KB for a 9-event fork on this branch,
+  1.18 MB on the base). Ship-review may file it as its own Task. Replay's
+  "Finished · You wins" grammar also predates this branch.

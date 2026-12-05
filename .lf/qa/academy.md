@@ -327,10 +327,13 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
 - Live Academy QA without fixtures: build first, then start the ordinary
   `managym.academy.server:app` with `ACADEMY_TRACES_DIR` pointing into an ignored
   `.runs/` directory and `ACADEMY_PLAY_RECORD_ORIGIN=automated_validation`.
-  The dev `.venv` has no uvicorn/fastapi. Start the API with
-  `UV_PROJECT_ENVIRONMENT=<ignored .runs dir>/play-venv uv run --python 3.13
-  --locked --only-group play-runtime uvicorn …` from the root, which imports the
-  checkout's `managym`. Without `UV_PROJECT_ENVIRONMENT`, `--only-group` syncs the
+  A synced dev `.venv` (`--extra play --extra dev`) has uvicorn, FastAPI and
+  the `manabot` bot providers: `.venv/bin/python -m uvicorn
+  managym.academy.server:app` offers the hosted policy as opponent and in
+  Replay's "Policy to analyse with". The play-runtime venv
+  (`UV_PROJECT_ENVIRONMENT=<ignored .runs dir>/play-venv uv run --python 3.13
+  --locked --only-group play-runtime uvicorn …`) has no providers, only Random
+  and Passive. Without `UV_PROJECT_ENVIRONMENT`, `--only-group` syncs the
   shared `.venv` down to that group. Saved games are rows in
   `<traces>/play.sqlite` `attempts.trace_json` (`config` omits default
   settings). In zsh, pass multi-word script arguments explicitly, because
@@ -721,3 +724,21 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   `--traces-dir` and open `/?game=<id>`: a changed rule shows "This game no
   longer plays as recorded at step N" with "Open its Replay", whose last
   position reads "Stopped · saved recording only".
+- Games saved by an older trace format (returning user): add a detached
+  worktree at the base, APFS-clone `managym/target/release` into it, build
+  with this checkout's `.venv/bin/maturin build --release` (about 4 min),
+  symlink `academy/ui/node_modules` from this checkout and run
+  `ACADEMY_STATIC_BUILD=1 npm run build` there. Serve its API from
+  `/private/tmp` with `sys.path.insert(0, '<base>')` and its `npm run preview`
+  on other ports, record games into a `.runs/` traces dir (one finished, one
+  left mid-game), copy the dir as a pristine baseline, then point this
+  checkout's server at it. Check `attempts.trace_json` keys before and after:
+  reading must not rewrite a row; the first save after `/?game=<id>` does.
+- Replay's `recording-status` and the Analysis menu sit inside the closed
+  Settings `<details>`: wait with `state: 'attached'` and read `textContent`.
+  After "Analyse with…", the open menu covers **See its line**; click
+  `game-menu` again to close it (Escape does not). The UI's "Position N" is
+  1-based: Position 14 is `positions[13]`.
+- `/ws/play` sends two `command_outcome` messages per accepted Command, the
+  early commitment and the settled reply, with the same `update.receipt`;
+  count Commands by `receipt.command_id`, not by messages.
