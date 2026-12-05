@@ -1655,3 +1655,20 @@ witness for Forge's `testMustAttackRequirement` and all 71 new MTG-758 rows.
 - MTG-766 uses a pre-batch trigger-doubling regression and a passing
   sacrifice control. The issue has an assigned Linear ID. Loopflow reported
   the ordering writeback queued because it could not read the credential.
+
+## MTG-758 VOW and recent-set choices
+
+- Use Glasspool Mimic for the creature-front modal card, Great Ugly-Looking
+  Goblin for the sorcery Adventure, and Hero's Downfall for generic creature
+  destruction. Preserve the independent Arsonist target choices with Ajani
+  as the planeswalker and use a local animated Equipment for the Lizard
+  Blades type-layer case. The Scavenger Regent scenario starts after the
+  Hideaway choice and models the free cast during the land's activation.
+- Brine Comber's bestow case and Cemetery Illuminator's morph case need
+  their named mechanics. The ordinary Aura and Adventure cases have active
+  witnesses.
+- Keep the Mechanist Thopter failure under MTG-767. Its printed animation
+  adds Construct where CR 205.1b calls for replacing the creature subtype.
+  Changing the card program moves the content digest used by Academy demo
+  manifests. Linear assigned the issue and Loopflow queued its ordering
+  writeback when the local credential read failed.

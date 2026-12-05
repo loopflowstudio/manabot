@@ -133,17 +133,15 @@ Each pass: read the pinned upstream files in `.cache/external/`, check existing 
 
 `6a85765e73` (started at `340ba4787142ce818533bcb743f5275f96775cb5`) reconciled 38 dedicated HOB methods and the Elrond and Eagle's Rescue topic methods. Of these, 39 pass and one reproduces MTG-766: simultaneous destruction of Wizard's Staff and its wearer produces one 4-damage dies trigger instead of two. The census dropped from 261 to 223 missing whole-file rows. The diff verifier passed 547 Rust tests in 22.527s, including both ledger guards and 176 active HOB tests. The ignored MTG-766 witness reproduced separately. The card crate check and formatting passed.
 
-### Pass 1 continued — Recent-set XMage card and topic tests
+### VOW and recent-set topic slice
 
-- **Five dedicated VOW files (14 methods):** `VolatileArsonistTest` (2), `BrineComberTest` (4), `CemeteryIlluminatorTest` (3), `SaviorOfOllenbockTest` (4), `VoltaicVisionaryTest` (1). Read the pinned sources under `.cache/external/xmage/Mage.Tests/src/test/java/org/mage/test/cards/` and reconcile them through `managym/cards/tests/cards/vow.rs` and `managym/tests/fixtures/external_scenarios.jsonl`.
-- **Remaining recent-set topic methods:** `Magma Pummeler` (4), `The Mechanist, Aerial Artisan` (2), `Radiant Grace` (2), `Serpentine Ambush` (2), `Tetsuko Umezawa, Pursuer` (1), `Geistlight Snare` (1), `Wolfkin Outcast` (1), `Esper Origins` (1), plus the `Scavenger Regent` / `Deathcap Glade` / `Howlpack Piper` catalog-card cases.
-- Run `uv run --no-project python scripts/external_census.py` to find the remaining whole-file methods. XMage has dedicated files for 71 of 1,838 cards (3.9%). Four subjects so far have only out-of-scope rows. Recompute the overall catalog hit rate from the accepted subjects in the selected mechanic, topic and Forge scenarios at final verification.
-- Verify each slice with `scripts/verify_plan.py run` against its starting commit. Full-suite verification remains deferred to final acceptance.
+`b303a5bad2` (started at `10785988d58f26b83d2f010a701df24b38d67a5e`) reconciled 14 dedicated VOW methods and 18 topic methods. The ledger has 29 passing scenarios, two needs for bestow and morph, and the MTG-767 witness for The Mechanist leaving the Thopter subtype on an animated Construct. The census dropped from 223 to 209 missing whole-file rows. The scoped verifier passed 1,241 Rust tests in 51.844s, including both ledger guards and 870 active TDM/TLA/VOW tests. The reused FRA and FIN witnesses passed separately, as did card crate checking and formatting. The ignored MTG-767 test reproduced at the subtype assertion. Full-suite verification remains for final acceptance.
 
 ### Pass 2 — High-complexity older dedicated XMage card files (84 new scenarios across 13 files)
 
 Covers the densest, gnarliest rules-interaction cards in the older catalog:
 
+- Start with the 21 remaining Doubling Season and Muldrotha methods in `managym/cards/tests/cards/rav.rs`, `managym/cards/tests/cards/dom.rs`, and `managym/tests/fixtures/external_scenarios.jsonl`. Reuse exact rule witnesses, including the land-creature case in `managym/tests/rules/cr_712_modal_faces.rs`. Verify the `n_r` and `d_g` modules and target a census drop from 209 to 188.
 - `DoublingSeasonTest` (10 new / 12), `MuldrothaTheGravetideTest` (11), `MuragandaPetroglyphsTest` (10), `ThousandYearStormTest` (9), `VizierOfTheMenagerieTest` (8), `DryadMilitantTest` (7), `ValakutTheMoltenPinnacleTest` (7), `CloneTest` (4 new / 7), `LightningBoltTest` (6), `CounterspellTest` (4), `HuntmasterOfTheFellsTest` (4), `WerewolfRansackerTest` (3), `ThaliaGuardianOfThrabenTest` (1 new / 2).
 - Verify `rules_tests` and the affected card test roots (`a_c`, `d_g`, `h_l`, `m`, `n_r`, `s_z`).
 
