@@ -68,3 +68,8 @@ These are written into stored data once games are played, so they are worth a lo
 23. **New card games are admitted without per-player ABI checks.** Play-time `admit_pairing` binds checkpoint ABIs and the environment binds engine/content identity; `admit_card_game` still checks registration ABIs for historical games. The schedule test dropped its `observation_abi_sha256` case. A checkpoint seat's trained mana settings are taken from the game's own setup when comparing it to the schedule.
 
 - Pass 2c: `tla_frontier` and `mana_taps` reports now score Etude's `plays` table (from `pairing_result`) instead of each callback's own `games` table. Results stored by earlier revisions keep `games`; their reports are read at the commit that wrote them (the freeze is the commit and run ID). `tla_frontier` no longer checks a checkpoint's observation against `OBSERVATION` before play; vector admission validates seats. Reversible by restoring the check in `pairing_spec` with a checkpoint read.
+
+## Pass 2d (implement, 2026-12-05)
+
+24. **Elemental scores a `games` table built from `plays` rows** (plus `unit`, `deal`) rather than switching its report to `plays`, so the report keeps reading retained Elemental tournaments. New rows drop `terminated`/`truncated`/`decisions`/`seconds`; the environment is unchanged, so a resumed tournament mixes old and new rows for different matches. Bumping the environment config would separate them at the cost of replaying every group.
+25. **Elemental retains records only under `ETUDE_OUTPUT_DIR`** (the `.runs/elemental` fallback is gone, like 18). A forward error now fails the group as `ForwardError` instead of producing invalid games.
