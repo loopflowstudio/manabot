@@ -1,3 +1,87 @@
+# MTG-730 decisions and assumptions
+
+Headless kickoff choices (reversible, recorded for ship-review):
+
+1. **New focused module `managym/src/flow/targeting.rs` (mirroring `flow/modes.rs` and `flow/retarget.rs`).** Placing `TargetAnnouncement`, `TargetStep`, the moved relation/division helpers, and the unified progression in `flow/targeting.rs` keeps `game.rs`, `play.rs`, and `triggers.rs` focused and avoids duplicating any filename across `managym` / `manabot`. Alternative: keep the code inside `play.rs`, which is already 3,296 lines.
+2. **Preserve existing `PendingChoice` variants (`ChooseTargets` with cached `legal_targets`, `ActivatedTarget`, `DivideAmount`) and v16 `serde` field layouts.** Custom `serialize_spell` / `serialize_activation` on `TargetAnnouncement` plus `PendingTrigger::serialize` keep state digests (`state_digest`, `search_state`, `conformance`) and v16 `PendingTrigger` / `ActivatedAbilityOnStack` JSON byte-identical without widening or renaming wire keys. Alternative: merge `ChooseTargets` and `ActivatedTarget` into one `PendingChoice` variant, which would alter serialized `PendingChoice` JSON digests mid-targeting.
+3. **Unify triggers onto per-clause division (matching spells and activations) and `with_partners` partner lookahead.** All existing divided triggers in the catalog (`hob.gandalf_spark_starter`) have a single clause, and no existing trigger uses `TargetsTogether::ShareCreatureType` or `ShareCardType`, so no existing card's offered choices or benchmark digests change; for a trigger during `DivideAmount`, `PendingTrigger.targets.clause` now names the clause actually being divided (`0`) rather than `clause + 1`, matching `SpellTargeting` and `ActivatedTargeting`. Alternative: keep `next_trigger_division` as a post-loop trigger-only pass.
+4. **Leave legacy `PendingChoice::DivideAmongTargets` (`PrintedCharacteristics.division: u8`, `target_shares: Vec<u8>`, used only by `rna.biogenic_upgrade`) untouched.** Changing it would alter offered choices (it prompts even on a single target and uses the `"target_shares"` stage/projection) and is out of scope for unifying target announcement.
+5. **Remove unused `<A = Box<ActivatedAbilityDefinition>>` generic parameter from `ActivatedTargeting`.** It existed solely so `activation_targets_available` could borrow `&ActivatedAbilityDefinition` while calling `with_activation_targets`; once `clause_candidates` takes `&TargetAnnouncement` and `&[TargetRequirement]` directly, `ActivatedTargeting` needs no generic parameter.
+
+Concept review (plan pass):
+
+6. **A clause that runs out of candidates below its minimum after a selection asserts and finishes, for every producer.** Today spells and activations finish silently and triggers are dropped. Returning `Impossible` there would reject an action the engine offered, and spells have no rewind path. Alternative for ship-review: return `Impossible` and rewind the announcement (closer to CR 601.2c).
+7. **The trigger cursor during division changes from `1` to `0` in serialized state (`hob.gandalf_spark_starter`).** Accepted as the one exception to byte-identical state; the alternative is a serializer that misreports the cursor.
+8. **The payable-prefix filter applies to every spell candidate, not only a clause's first.** Treated as inert pending the catalog scan in plan item 1.
+
+Implementation pass:
+
+9. **The spell cast-stage check keeps counting raw partners for Burglar’s Plot.** That adventure requires two nonland permanents sharing a card type. Counting only candidates with a matching partner would remove the historical cast offer on boards with two unrelated card types. The shared candidate reader defers that check to target announcement for spells. Secret Tunnel’s activation still requires a partner up front.
+10. **The placing-trigger observation keeps the v11 end-of-clauses marker during division.** For Gandalf, Spark Starter, the serialized state cursor becomes 0. The announcement frame still records clause 0 on each target slot and leaves `active_clause` unset. The placing-trigger frame still reports `active_clause: 1`.
+11. **No printed spell combines a multi-target clause with payable-prefix pricing.** The pass scanned `CostsLessIfTargets` and `AdditionalCost::Pay(PaymentCost::AnyOf(...))` across `managym/cards/src`. The four reduced-cost spells (Luminous Rebuke, Uneasy Partings, Magnificent End, Swampsnare Trap) all have one target. The printed alternatives (Feed the Cycle, Silence the Echo, Countersculpt, Stir Up Trouble, Silvergill Adept, Eaten Alive, Deadly Precision, Redirect Lightning) likewise have at most one target per clause, so none reoffers the same clause after a pick.
+
+12. **Use a constructed Fiery Annihilation for division followed by an empty optional clause.** Only Rolling Thunder has a printed spell division in a target clause. Its replay checks the divided spell through native Commands. The constructed spell keeps its printed clause positions for the Scene projection and adds a division budget to its first clause.
+13. **Use journaled board edits for printed-card replays.** That starts the fixtures at a bounded first-main decision and retains cold replay authority. Diaochan uses Lightning Bolt's issued priority addresses as object preconditions on its target Commands, since target prompts issue no addresses of their own.
+
+Concept review (built pass):
+
+14. **Item 9 is reversed.** The historical Burglar’s Plot cast offer on a board with no shared card type returns `AgentError("no legal targets")` when stepped. The spell cast-stage check should look for a partner like activations do, removing that offer. Taken without asking: it removes an action that could only fail.
+
+## MTG-730 sync with MTG-652
+
+Keep the target announcement plan and concept review at their working paths.
+The block-trigger versions remain in main at `0f43790005`. Keep both sets
+of decision notes in this file.
+
+---
+
+# MTG-734 decisions and assumptions
+
+Headless kickoff choices, marked for ship-review in `.lf/scratch/plan.md`:
+
+1. **Retire single-step Study Retry (`study_branch.py`, "Try another line", `self._study_roots`) alongside Study-v1 Evidence.** Play on from here + See its line already deliver persistent multi-step forks via SQLite + `RecordWalker`, and retiring Study Retry removes ~1,100+ additional lines, eliminates per-decision `env.clone_env()` RAM growth, and lets `CanonicalReplayV1` / `replay_index.py` / `replay-index.ts` delete cleanly. Watch games currently have no Play-on-from-here button (can be added later on `played_from` + `RecordWalker`).
+2. **Retire unreferenced `POST /api/watch` alongside the 3 legacy Trace/Watch read routes.** Zero `academy/ui/src/` callers (UI uses `/api/watch/setups/{handle}`); retiring it lets the CI route-reachability gate start with an empty allowlist while keeping internal `watch.create_watch()`.
+3. **Keep `ChoiceStep` / `CandidateSource` / `ChoiceAnswer` additive in `protocol/experience-v1.schema.json` (`experience.rs`, `experience.py`, `types.ts`) until `0.4.0`, tagged `# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)`.** Deleting all ~1,850L of compound-offer lowering in `decision_surface.rs` is independent of `experience.rs` and ships now; keeping `experience-v1.schema.json` unchanged keeps `0.3.x` patch-clean and preserves `experience_protocol_sha256` and `bolt-target.json`.
+4. **Exclude sunsetting `managym/academy/packs/{elemental-world,tla-gw-allies-jeong-vs-ur-lessons}` from MTG-734.** Actively used by `DeckSelector.svelte` and `scripts/release/validate.py`; coordinate with `MTG-388`.
+5. **Delete all 4 `protocol/fixtures/advice-*.json` files plus un-run historical `conformance/public_commitment_parity.py` and `scripts/verify-public-commitment-parity`**, leaving frozen receipts under `conformance/public-commitment-parity-w17-{v1,v2}/` untouched.
+
+Plan-stage concept review (`bcf101e1d8`), recommended answers taken headless; each open for ship-review:
+
+6. **Fork order (1a):** retire Study Retry now; watched/imported games and opponent decisions have no fork until "Play on from any recorded decision" (`played_from` with a seat) lands as its own `academy` Task. Alternative 1b: hold the Study Retry deletion until then. This narrows Wave measure 4 for a release — a person should confirm.
+7. **Wave goal (2a):** rewrite GOAL.md's "Start from … Study forks, and fixture advice" to name Play on from here, See its line and saved analyses, with this delivery.
+8. **Frozen decision keys (3a):** empty `source`/`help`/`choices`/`answers` keys and the `object_candidates` numbering stay untagged frozen spellings of decision schema version 8. Alternative 3b: tag for 0.4.0, forcing a fingerprint/snapshot break then.
+
+Pass 2 took three local choices.
+
+- Checkpoint capture runs before the native step and the rules RNG draw. Only conformance accumulates those engine snapshots. The live session keeps its pending decision clone for previews and grouped Commands.
+- Replace the deleted Rust structured-offer test in the parity source manifest with the checkpoint probe. Build the browser unit tests' priority and attack cases from existing board fixtures. The frozen receipts were verified byte for byte.
+- A Watch step whose producer has left memory returns HTTP 409 with `watch_stopped`.
+
+Pass 3 keeps only the acting observation, the chosen Command and its
+frame metadata in each deliberate step. Retain prompt controls and displayed
+deck names with the frame because stops and seat swaps can change them.
+Watch keeps the other hand separately for spectator reveal. Compact JSON
+separators contribute to the storage reduction without changing JSON values.
+An old encoded choice link opens the latest saved position.
+
+The storage comparison held the freshly rebuilt native extension constant.
+Both runs played UR Lessons against random GW Allies with deal seed 0, stops
+off and human choices from `random.Random(3)` for eight prompts, then a
+new `Random(3)` to finish. Read `attempts.trace_json` as UTF-8. The 152-step
+game ended with seat 1 winning in both runs. The old and compact unfinished
+rows resumed at `42d7eed889127320af762d94dba0edb2ac357fadfd6c266b615a511d475ef03e`.
+Reading and reopening left the old JSON untouched. One further Command
+produced a compact row with 20 steps.
+
+Pass 4 uses the existing unsupported-message reply for the retired indexed
+action. The route check reads full path templates in History and Replay,
+including the two preview variants. The WebSocket comparison ran the original
+and compact serializers on the same installed engine with fixed game IDs and
+time. Play used UR Lessons against random GW Allies with deal seed 0 and auto
+pass off. The measurements are the raw UTF-8 sizes of the first observation.
+
+---
+
 # MTG-731 decisions and assumptions
 
 Headless choices, marked for ship-review in `.lf/scratch/plan.md`:
@@ -1239,6 +1323,15 @@ condition. Preserve the learned program for an unconditional controller
 predicate. Use the shared target relation for partner checks and keep the
 activation cost check within candidate selection.
 
+## MTG-734 sync with MTG-707
+
+Keep the Academy retirement plan, concept review and tour at the working paths.
+The HOB 4 versions remain in main at `145eab78b0`. Keep both Tasks' decision
+notes here. The five retired schemas duplicated main's additions to the live
+Experience v1 schema (`pay_life` and `cant_attack`). Keep those additions in
+Experience v1 and keep the obsolete schemas deleted. Retain main's frozen HOB
+4 conformance receipts.
+
 ## MTG-660 sync with MTG-707
 
 Keep MTG-660's plan and reviews at the active scratch paths and both sets of
@@ -1257,9 +1350,400 @@ its recording revision. Generate the combined receipts from the engine
 and regenerate the Academy openings from MTG-660's shorter Command
 sequences.
 
+---
 
-## MTG-711 FIN 1 card-batch assumptions (2026-12-04, headless)
+# MTG-754 (8cfbd7) decisions and assumptions
 
-- **Wastes in `format/mod.rs` (`Limited` vs `Constructed`):** `ogw.wastes` is defined with `supertypes: vec!["basic".into()]`, empty `subtypes`, and printed `{T}: Add {C}.`, matching CR 205.4c / CR 100.2a (unlimited Constructed copies, matches `CardPredicate::basic_land()`, 0 `BasicLandTypes`). Left `format/mod.rs`'s existing `basics()` contract untouched (so `Constructed.basic_cards() == Limited.basic_cards()` and existing `tests/training/test_format_legality.py` / `test_deck_building_foundations.py` remain intact). Reversible: if MTR 7.2 pool-restricted Wastes in Limited is later needed, split `typed_basic_lands` from `basic_lands` in a dedicated format Task.
-- **Vivi Ornitier high-power mana choices:** Chose bounded sequential `Decision::ManaCombination` (non-decreasing color cursor, width `<= colors.len()`) plus analytic `ManaChoices::Combination` in `PaymentModel` rather than flat `X + 1` `Decision::ManaChoice` modes, keeping action width `<= 2` at arbitrary power and avoiding combinatorial blowup for future 5-color combination abilities. Reversible within `flow/mana.rs` / `decision.rs`.
-- **Turn-schedule observability placement:** Planned `additional_end_steps` on `PlayerData` (parallel to `additional_combats`, append-only v11 `player::ADDITIONAL_END_STEPS`) and `combat_phases` / `end_steps` on `PlayerTurnHistory` (append-only v11 `turn_state::COMBAT_PHASES`, `turn_state::END_STEPS`), plus `crewed_this_turn` and `combat_damage_players` as append-only `relations` row kinds 12 and 13 (mirroring `Damage this turn` kind 11). Reversible before Slice 2/3/5 lands.
+Headless kickoff choices, marked for review in `.lf/scratch/plan.md`:
+
+1. **JSONL ledger + `syn` AST guard in `rules_tests`** (`managym/tests/fixtures/external_scenarios.jsonl` + `managym/tests/rules/external_scenarios_ledger.rs`), mirroring `cr_examples_ledger.rs` rather than a Markdown report or separate Cargo test binary.
+2. **No new card definitions in `managym/cards/src/`.** Mined engine rules scenarios live in `managym/tests/rules/external_*.rs` and use existing catalog cards plus scenario-local COW mutations on `s.game_mut().state[object]` so definition IDs and Academy fixtures stay untouched.
+3. **Three timeless ledger statuses (`pass` with optional `repaired`, `fail` with `task` + `why`, and `needs`)**, keeping the ledger durable as filed bug Tasks later land and un-ignore tests.
+4. **Cheap-fix bar:** fix localized single-owner `managym/src/flow/` bugs inline (~≤100 LOC, zero `managym-state`/schema/API changes); file broader divergences as Wave `coverage` Tasks with faithful `#[ignore = "<TASK-ID>: <reason>"]` tests.
+5. **Pinned source commits (2026-12-04 HEAD):** XMage `2fa03deedc0950efa2a41563ea01c86823962524`, Forge `068513f95dba4820cd02d9c7c96581559f364fda`, Phase `9afbeabdbb819761a01ea3b4b3267247befe4f8d`; expected outcomes strictly follow Wizards Comprehensive Rules `2026-11-06` and Oracle rulings.
+
+## MTG-754 pass 3
+
+Used scenario-local stand-ins for unavailable cards and reused the Adaptive
+Automaton, legend-rule and Radiant Grace card tests. The mined Phase Aura
+tests contribute entry and attachment behavior. The projection-build count
+concerns Phase's implementation. The Forge witness casts an enchantment copy
+from exile and checks that both newly exiled cards can be cast through the
+token's own permission.
+
+Pass start `4d97e1ad09`. Formatting, both ledger guards, ten new rules tests
+and all three referenced card tests passed. The diff verifier passed in
+97.837 seconds, including 336 active rules tests.
+
+## MTG-754 pass 4
+
+Use the pinned CR 716.3a for Adventures. The My Precious test exercises both
+cast faces at upkeep and main phase, with and without a payable sacrifice.
+Use Omniscience for Forge's hand-cost scenario and a fixture spell for its
+graveyard exile and cast permission. The other stand-ins isolate the upstream
+single-target X spell, optional modal instruction, and targeted discard.
+Reuse the convoke, Powerstone, library Adventure and kicker tests.
+
+Pass start `a23afe1507`. Formatting, both ledger guards and all four
+referenced card tests passed. The diff verifier passed in 28.569 seconds
+with 343 active rules tests, 3 conformance tests and 40 vector tests.
+Two pre-existing rules ignores remain. Pass 5 covers replacements and final
+checks against the complete ledger.
+
+## MTG-754 pass 5
+
+Use a land with a scenario-local Island check, an enchantment that sets
+nonbasic lands to Mountains or animates Forests, and one spell to return both
+graveyard permanents together. Use Pyroclasm with a scenario-local death
+replacement for the Phase mass-damage cases. Reuse Wilt-Leaf Liege, Wolfbat,
+Combustion Technique and the Doubling Season loyalty check. Record Forge's
+Solemnity and Phase's optional Abundance draw as needs.
+
+Pass start `59c8d12362`. The scenario commit is `f35474320d`.
+Clippy found redundant conversions in the earlier first-strike fixture, fixed
+in `3ece03cdd2`. The final verifier receipt covered the pass-start diff in
+27.276 seconds. Strict Clippy with dependencies stops at pre-existing
+`managym-state` warnings. Strict Clippy on the rules target passes with
+`--no-deps`. The deathtouch audit remains a failing pre-existing ignore,
+and the earthbend audit passes when explicitly run.
+
+## MTG-754 sync with MTG-697
+
+Keep the MTG-754 working notes and merge the MTG-697 publication notes from
+main at `5660c4d58a`. The earlier HOB 3 notes remain in main's history.
+
+## MTG-754 realign after concept review (headless)
+
+Adopted every recommended answer from `concept-review.page.html` before any
+code: (1) drop the `mechanic` field, group by rule section; (2) ignored tests
+are the record of failures; (3) `MTG-<n>` only, sync before committing an
+ignore; (4) 60–85 counts tested rows. Also: tests filed in `cr_NNN_*.rs`,
+one shared guard helper, pins only in the README, passes in catalog order.
+All reversible; listed under "Design choices made for review" in the plan.
+
+## MTG-754 sync with MTG-660
+
+Keep MTG-754's plan and concept review at the active scratch paths and preserve
+both Tasks' decision notes. The MTG-660 plan and concept review are available
+at `df32d944ee`. Check the incoming CR 508.8 witnesses when selecting combat
+scenarios so the ledger can reuse tests where they cover the same behavior.
+
+## MTG-754 combat pass
+
+Forge's `PlayerMustAttackTest.java` requires attack costs for both scenarios.
+Those rows use `needs`. Its pinned `CombatExplainerTest.java` supplies five
+testable attack-legality scenarios. Reuse the native structured attacker test
+that enumerates both legal Juggernaut declarations with both declaration orders.
+The Phase engine paths at the pin start with `crates/engine/`.
+
+The seven new fixtures use catalog creatures and put keyword and power changes
+directly at the first-strike priority window. A legal mana float keeps that
+window observable with native trivial-decision skipping enabled.
+
+Pass start `87a2b9798b`. The diff verifier passed in 28.815 seconds with 314
+rules tests (two pre-existing ignores), 3 conformance tests, 40 vector tests
+and 5 context-doc tests. Rust formatting passed. All three referenced card tests
+passed in a single nextest run (45.95 seconds to build, 0.043 seconds to run).
+
+## MTG-754 trigger, last known information, state-based action and priority pass
+
+Pass start `42f8ecf207`. The new rows use catalog cards where they already
+express the scenario. The resolution, batch-entry and cleanup tests use
+scenario-local effects where the upstream card is absent. One fixture can
+witness both branches when the same response changes the outcome, as with
+live versus last known toughness and a pump's live versus returned source.
+The two untested Forge untap scenarios require casting during a library
+search and Panglacial Wurm. All selected runnable scenarios passed.
+
+The diff verifier passed in 30.918 seconds with 324 rules tests including
+both guards (two pre-existing ignores), 3 conformance tests, and 40 vector
+tests. Formatting and all five reused card tests passed. The card checks
+built in 8.23 seconds and ran in 0.104 seconds.
+
+## MTG-754 realign after the built-ledger concept review (2026-12-04)
+
+- Kept `optional-draw-replacement`: managym already has mandatory draw
+  replacement (`ReplacementEffect::DrawInstead`), so only the optional form is
+  missing. Renamed only `blocking-additional-creatures` → `multi-blocking`.
+- Took review option 2a: move the three scenario helpers from `rules/mod.rs`
+  into `tests/support/` in this PR.
+
+## MTG-754 compression
+
+Use a catalog card when its printed ability exercises the rule named by the
+ledger row. Maro supplies the hand-size characteristic and Shivan Dragon
+supplies the self-pump. For effects absent from the catalog, change only
+the relevant ability. Fund both copies of An Unexpected Party with eight
+white mana so either payment can cover the second spell's white requirement.
+
+## MTG-754 publication review
+
+Keep the shared decisions from main and the Task's own review notes in this
+checkout. The earlier HOB 3 plans and reviews remain at `467329fd19`.
+Cite CR 611.3a for the Phase scenario where a static type penalty reaches
+later entrants. Its upstream and managym tests both check the entrants'
+eventual stats. The existing CR 611.3c test separately checks entry-trigger timing.
+
+## MTG-754 ship-review (headless)
+
+- Fixed one stale `needs` slug in `719712559e`: replaced `attack-costs` with
+  `player-must-attack` on Forge's two `PlayerMustAttackTest` rows in
+  `managym/tests/fixtures/external_scenarios.jsonl` and the matching example in
+  `managym/README.md`, because `StaticAbility::AttackTax` (CR 508.1d/h/i)
+  landed in `467329fd19` (HOB 3) after pass 1; only the player-level
+  must-attack requirement (*Trove of Temptation*) remains unmodeled.
+- Confirmed zero edits under `managym/src/`, `managym/state/`, or
+  `managym/cards/` (CI `Detect Changes` skipped `Engine Budget`; zero hot-path,
+  allocation, or digest impact).
+- Filed zero new Tasks: `cr_608_resolution.rs` audits are already tracked by
+  `MTG-227` (failing deathtouch) and `MTG-228` (passing earthbend), and the
+  remaining deferred items (`cr_examples.jsonl` `draw-replacement` slug and
+  optional guard/ledger extras) are drops.
+- Built `.lf/scratch/ship-review.html` and advanced to delivery; questions 1–2
+  remain open on the page for confirmation or reversal.
+
+## MTG-734 sync with MTG-660
+
+Keep the Academy retirement plan, concept review and tour at the active
+paths. Main at `df32d944ee` retains MTG-660's versions. Keep both Tasks'
+decision notes and main's CR 508.8 receipts. Document those receipts beside
+the live authority probe and the frozen public-commitment evidence.
+
+## MTG-734 built concept review (`ebc05649d2`)
+
+Open for ship-review, recommended option taken headless:
+
+- Fork gap (finding 1): **1a** ship with the gap stated and the "Play on from
+  any recorded decision" Task filed; alternative 1b holds the branch until the
+  wider fork lands.
+- Pre-SQLite JSON traces (finding 3): recommend **2a**, tag for 0.4.0 in a
+  separate Task; alternatives delete now or keep indefinitely.
+- At 0.4.0: **3a** rename `recovery` on ordinary observations with the
+  compound-choice removal, or 3b keep the released name.
+
+## MTG-734 compression
+
+The plan kept one cloned engine at the current prompt for grouped input and
+payment previews. Both use only its native revision and fingerprint, which
+the published decision already owns. Use that address for previews and each
+compiled step. Keep the clone used inside native preview and the checkpoints
+used for checkout conformance.
+
+## QA (2026-12-04)
+
+- Pre-existing, out of scope: every Play on from here observation stores a
+  ~55 KB `definition_names` map (584 KB for a 9-event fork on this branch,
+  1.18 MB on the base). Ship-review may file it as its own Task. Replay's
+  "Finished · You wins" grammar also predates this branch.
+
+## MTG-734 publication sync
+
+Keep the Academy retirement plan, concept review and tour at the active paths
+and preserve both sets of decision notes. The HOB 3 originals remain in main
+at `7bd946a171`. Keep HOB 3's payment-provenance schema additions in the live
+Experience v1 schema and keep the five superseded schemas retired. Retain main's
+new frozen conformance receipts.
+
+
+The subsequent sync with `762d196508` brought in the external rules
+scenario tests and their ledger. Keep both sets of notes and the Academy
+QA at its working paths. The upstream review pages remain at that revision.
+Keep earlier QA screenshots that this review does not replace.
+
+After compression, resuming at a saved human decision makes no Python
+engine clone. The resume test refuses any clone during that call and still
+compares the frame, native state digest and stored trace history.
+
+The synced 0.3.2 extension passed the public API check. Svelte check,
+the static build, 520 Vitest tests, seven Watch, Replay, import and swap
+Chromium tests, and the checkout Python and CLI replay smoke passed.
+All 14 resume tests passed with the updated assertion. The full browser
+matrix and isolated release-wheel smokes remain for CI.
+The wider Python run passed 306 checks, including the public package
+boundaries, CI selection, compatibility deadlines and recording contracts.
+Its only two failures were the stale clone assertion in the two resume
+variants fixed above. The checked authored-match parity and authority
+receipts also passed after rebuilding the 0.3.2 extension.
+The new rules ledger referenced a deleted compound-offer test. Its Forge
+508.1d case now points to the surviving grouped combat test, which rejects
+attacking with the optional Gray Ogre alone and accepts declaring both
+creatures. The final scoped nextest run passed 381 tests with two skipped,
+covering Experience v1, rules, interchangeability and semantic conformance.
+The final focused Python run passed all 13 checks.
+
+
+## MTG-734 ship-review (headless)
+
+- Fixed two small items inline in `95c206753f`:
+  1. `tests/semantic/test_elemental_world.py:255` (`frame = update["frame"]` →
+     `update["recovery"]["frame"]`), which was the sole failure in CI run
+     `47495899172` (`Academy Integration / contracts`).
+  2. `academy/ui/src/routes/replay/+page.svelte:276` (`"Finished · You wins"` →
+     `"Finished · You win"`), surfaced in QA.
+- Verified CI `Engine Budget` (run `47495899172`, candidate `b454d9f480` vs
+  reference `142f2748d`): PASS, all 4 digests identical, `bench_steps`
+  29,986.8 → 29,608.0/s (-1.26%), `bench_search` total 72.589 → 73.396 s
+  (+1.11%), worst reply 1.711 → 1.735 s (+1.40%), zero hot-path or allocation
+  changes.
+- Filed three follow-up Tasks in the `academy` Wave (saved locally; Linear sync
+  pending via `lf task sync <id>` because headless `mini-heart` has no Linear
+  credential):
+  - `d760b6`: *Play on from any recorded decision: watched and imported games,
+    either seat* (also named in PR #772's `## Player impact` section).
+  - `671270`: *Tag pre-SQLite JSON trace reading for 0.4.0 and track 0.4.0
+    Academy wire cleanup*.
+  - `fe8e76`: *Narrow open-decklist observation definition_names to cards in
+    the match*.
+- Dropped path-only route-method matching and `ed2.` bookmark fidelity; left
+  `SEMANTIC_DECISION_VERSION` v8→v9 untagged with a one-click `data-lf` filing
+  button on `.lf/scratch/ship-review.page.html`.
+- Refreshed `.lf/scratch/tour.yaml`, compiled `.lf/scratch/ship-review.html`,
+  and advanced to delivery; questions 1–4 remain open on the page for
+  confirmation or reversal before merge.
+
+## MTG-652 kickoff assumptions (made for review)
+
+- **Engine rules producers vs. card-language `Effect` variants**: Expose the
+  three CR 509.3a–d effect routes as `Game` / `ZoneEntry` rules producers
+  (`make_creature_block`, `make_attacker_blocked`, `ZoneEntry.blocking` with
+  `create_token_blocking` / `create_tokens_blocking` /
+  `move_onto_battlefield_blocking`, mirroring `create_token_attacking`), rather
+  than adding speculative unused `Effect` variants to `managym-state` before
+  authored cards require them.
+- **State hash version**: Keep `MATCH_STATE_HASH_VERSION = 42` by omitting
+  empty `orphaned_blockers`, `already_blocked`, and `already_blocking` in
+  `CanonicalCombat` and `None` `ZoneEntry.blocking`, so ordinary games retain
+  byte-identical digests across conformance receipts, Academy fixtures, and
+  `Engine Budget`.
+
+## MTG-652 concept review 1 choices (headless, for ship-review)
+
+- Q1 → 1a: effect-added blocks act only after the blocker declaration
+  completes. The plan's pre-declaration tracking (`already_blocked`,
+  `already_blocking`, offer and Academy slice changes) is dropped. Alternative:
+  keep it for symmetry with `already_attacking`. It was passed over because the
+  CR leaves the case undefined and no card needs it, and adding fields later
+  needs no migration.
+- Q2 → 2a: engine verbs plus directed tests, no authored card. Alternative:
+  one card per route.
+- The kickoff's hash note now covers one field: only `orphaned_blockers` is
+  hashed (skip-if-empty), and the version stays 42.
+
+## MTG-652 sync with main
+
+Keep the MTG-652 plan and concept review at their active scratch paths.
+The MTG-660 plan and HOB 3 concept review remain in `467329fd19`.
+
+## MTG-652 implementation choices
+
+- Capture effect-created block triggers at the mutation. `process_game_events`
+  records predicate matches and counterpart controllers while the event is
+  current. Priority setup retains stack placement and target choices.
+- Keep `create_token_blocking` as the single new public entry helper. Use
+  `PermanentId` at the method boundary and resolve it to an exact `ObjectId`
+  in the pending `ZoneEntry`. Engine unit tests use the private batch path for
+  cards and multiple tokens. Validate entering pairs on the completed batch
+  after control refresh so simultaneous departures have the same outcome in
+  either proposal order.
+- Use the current CR 506.3e citation for defending-player restrictions on
+  entrants. The existing-creature verb keeps the planned live-defender scope.
+  Blockerless effects test whether a creature is still attacking and unblocked.
+
+## MTG-652 concept review 2 (realign, headless)
+
+- Q1 make_creature_block on a creature already blocking a different live attacker: took 1a (return false). Alternatives 1b (fix 510.1d damage split + Observation here) and 1c (keep, note for first card) passed over. Ship-review decides.
+- Q2 orphaned_blockers in the match-state hash: took 2a (keep version 42, skip-if-empty) conditional on identical Engine Budget digests; otherwise bump (2b). Ship-review decides; irreversible once replays record against it.
+
+## MTG-652 compression
+
+The declaration gives each blocker one attacker. Keep the existing attacker order and each attacker’s blocker order. Its first blocker carries the blocked transition. The existing one-live-attacker limit and version 42 hash decision still apply.
+
+## MTG-652 publication sync
+
+Keep the block-trigger plan, QA and tour at the active scratch paths. Main
+at `60c5947856` retains the Academy retirement versions. Keep both Tasks’
+decision notes.
+
+
+## MTG-652 ship-review (headless)
+
+- All 27 PR #773 CI checks passed on `076ce28c45`.
+- Verified paired CI `Engine Budget` (run `47499510211`, job `145610182162`,
+  candidate `076ce28c45` vs reference `142f2748d`): PASS, all 4 digests
+  identical (`bench_steps` 27,006.5 → 26,184.2/s [-3.04%], `bench_search` total
+  80.996 → 83.186 s [+2.70%], worst reply 1.914 → 1.960 s [+2.41%]). Per-seed
+  deltas are uniform (+2.63% / +2.84% / +2.69%) with zero trajectory shifts,
+  reflecting cumulative `main` drift since `142f2748d` (PR #772 already
+  measured -1.26% / +1.11%) plus small combat/entry additions; MTG-652 adds 0
+  bytes to `GameState` (`CombatState` is boxed), removes nested `Vec`
+  allocations from `BlocksAssigned`, and deletes Scene's temporary blocker
+  `HashSet`.
+- No code or copy issues found to fix inline; no deferred findings cleared the
+  bar for speculative backlog Tasks (multi-block kept as a one-click `data-lf`
+  action on the page).
+- Kept the three headless defaults (Q1 → 1a single live attacker per blocker,
+  Q2 → 2a `MATCH_STATE_HASH_VERSION = 42` with skip-if-empty
+  `orphaned_blockers`, Q3 → 3a post-declaration effect routes), all marked open
+  for Jack Heart on `.lf/scratch/ship-review.page.html`.
+- Refreshed `.lf/scratch/tour.yaml` at `076ce28c45`, compiled
+  `.lf/scratch/ship-review.html`, and advanced to delivery.
+
+
+## MTG-649 kickoff (headless)
+
+- Probing `0f43790005` showed that `4433cd3240` (MTG-588, PR #684) already migrated `isd.vampire_interloper`, `fdn.vampire_soulcaller`, and `token.rat` to `StaticAbility::Restriction(Restriction::CantBlock, StaticScope::This)` and removed `Game::cant_block_unconditionally`. However, three Crimson Vow definitions landed afterwards using `BlockRestriction::CantBlock(CardPredicate::default())` (`vow.voltaic_visionary` back face `Volt-Charged Berserker`, `vow.falkenrath_forebear`, and `vow.blood_hypnotist`), which currently miss `PermanentRestriction::CantBlock` in `permanent_details` and stay in `eligible_blockers`.
+- **Reversible choice 1 — Enforce nonempty predicates on both `BlockRestriction` variants in `definitions.rs` and `debug_assert_ne!` in `blocker_can_block_attacker`:** Every existing `BlockRestriction::CantBeBlockedBy` is already nonempty (8 of 8), and unconditional unblockability uses `Restriction::CantBeBlocked` / `Modification::CantBeBlocked`. Keeping `BlockRestriction` strictly for nonempty predicates prevents the regression from recurring on either side.
+- **Reversible choice 2 — Deduplicate `PermanentId` sources in `Game::unconditional_block_prohibitions`:** Keeps `block_prohibition_sources` zero-allocation on the `can_block` hot path while preventing duplicate `RestrictionView { kind: CantBlock, source: None }` entries when a creature with printed `Restriction::CantBlock` (like Blood Hypnotist) is also affected by `Modification::CantBlock`.
+- **Reversible choice 3 — New named conformance receipt trio (`cant-block-static`), zero `token_renames.rs` or `pinned_pilot` churn:** Learning token vocabulary is set-invariant (both `BlockRestriction::CantBlock` and `Restriction::CantBlock` remain live), so shipped checkpoints and the pinned pilot need no shim or re-recording; only `content_digest`-bound Academy opening fixtures and a fresh named conformance receipt trio update while prior frozen receipts stay intact.
+
+## MTG-649 concept review 1 (plan, headless)
+
+- **Reversible — no `debug_assert_ne!` in `blocker_can_block_attacker`.** An empty predicate still refuses every attacker pairwise; "nonempty" is an authoring convention, so the catalog test `every_block_restriction_has_a_nonempty_predicate` is its only guard. Overrides kickoff choice 1's engine half; the catalog half stands for both `BlockRestriction` variants.
+- **Reversible — add `StaticAbility::restriction(scope, kind)` (`unless: None`) and use it for all six own-scope cant-block definitions.** The wrong spelling regressed three times because it was one line against five. Serialized definitions are unchanged by the constructor; the other 14 `unless: None` literals stay.
+- Deduplication in `unconditional_block_prohibitions` keeps first-seen order and removes non-adjacent repeats (`[self, Void Winnower, self]`).
+- Notes only, nothing built: the guard is syntactic (a total non-default predicate would pass); a static `Modification::CantBlock` is unread by `Game::cant_block`, and no card authors one.
+
+## MTG-649 implement pass 1
+
+- Local `cargo clippy --all-targets --all-features -- -D warnings` (clippy 0.1.98) fails on pre-existing `large_enum_variant`, `should_implement_trait` and other lints in untouched files; no finding lands on a line this Task changed. Left as is; CI runs no clippy job.
+- Volt-Charged Berserker's blocker exclusion is not walked through a combat (it transforms on its controller's turn); it shares the static and `block_prohibition_sources` path the other three walks cover.
+
+## MTG-649 concept review 2 (built, headless)
+
+- Advance. Moved the CR 205.3 doc comment back onto `every_authored_subtype_has_a_category` in `definitions.rs` (the guard had been inserted between them); comment-only, not rebuilt.
+- Deferred to ship-review: tie the guard's `scanned` floor to the JSON walk.
+
+## MTG-649 ship-review (headless)
+
+- Built `.lf/scratch/ship-review.page.html` / `.lf/scratch/ship-review.html` and updated `.lf/scratch/tour.yaml` at `76ca1be44a01d231ecd84318ea06cb81eada0ffe`.
+- No code fixes or backlog Tasks needed: concept review 2's only deferred item (tying the catalog guard's `scanned >= 3` floor to JSON-visited keys) already landed in `76d827a8af`, and all five remaining outside items (non-`CantBlock` `unless: None` literals, syntactic guard scope, unread static `Modification::CantBlock`, minor QA notes, and unrelated CI flake) drop cleanly.
+- Verified paired `Engine Budget` CI (`run 47505969428`, job `145630271744`, candidate `76ca1be44a` vs reference `142f2748d`): PASS, all 4 digests identical, `-2.32%` steps (`30,156.6` -> `29,458.3/s`), `+3.25%` search total (`71.867` -> `74.204 s`), `+2.56%` worst reply (`1.707` -> `1.750 s`). Matches cumulative `main` drift already present at base `0f43790005`; zero hot-path or allocation changes in this diff.
+- Noted unrelated `Academy UI` CI failure (`e2e/search.spec.ts` dark-mode Watch `card-policy` timeout; light mode passed, zero `academy/ui/` or search files changed) for delivery CI re-run.
+- Kept headless defaults (`1a` catalog-only guard, `2a` leave non-`CantBlock` `unless: None` literals untouched) and left questions 1–2 open for Jack Heart on `.lf/scratch/ship-review.page.html`; advancing to delivery.
+
+## MTG-651 kickoff (headless)
+
+- **Reversible choice 1 — Model CR 701.24b with an explicit `Effect::ShuffleAndPlace { what, end }` variant rather than `frame.queue` lookahead fusion in `Effect::ShuffleLibrary`:** One concept, one type; matches `managym/cards/AGENTS.md` ("new behavior is a new rules-type variant") and eliminates the `shuffle_library_with_selection` rebind hack cleanly across `Cruel Tutor`, `Campus Guide`, `Loyal Tutor`, and `Old Thrush`. Keeps `Effect::ShuffleLibrary` as a unit variant (zero `token_renames.rs` churn) and shifts `content_digest` for those four cards, handled via the standard Academy opening-fixture refresh and a fresh named conformance receipt trio. Passed over: pattern-matching `frame.queue.front()` inside `Effect::ShuffleLibrary` (avoids `content_digest` churn, but leaves the compound CR 701.24b boundary hidden behind fragile queue-peeking magic).
+- **Reversible choice 2 — Store instruction-scoped library reveals as `EffectFrame::revealed_in_library: Option<Box<BTreeSet<ObjectId>>>` transferred across child scopes (`take` down, merge-and-prune up) rather than a flat field on `GameState`:** Keeps instruction reveals strictly scoped to the resolving spell/ability even across nested casts/payments (`CastDuringResolution`, `ManaOutput`, `DiscardPayment`), adds only 8 bytes inline to `EffectFrame` (zero allocation on the common path), keeps `MATCH_STATE_HASH_VERSION` at `42` via `skip_serializing_if = "Option::is_none"`, and leaves `GameState::library_top_exposure` solely for standing CR 401.6 effects.
+- **Reversible choice 3 — Retire revealed library cards via a unified pre/post-index comparison across each reorder operation (and unconditionally for multi-card `BottomRandom` and full shuffles):** Fixes an intermediate-shift blind spot in `place_library_order` and `Decision::Scry` where a revealed card could be pushed to a new rank by another card's placement without retiring, while ensuring a revealed card already in its final place (1-card `BottomRandom` at bottom, or `Cruel Tutor`/`Campus Guide` selecting the card already on top) keeps its exact `ObjectId`.
+- **Reversible choice 4 — Buried `Campus Guide` / `Loyal Tutor` / `Old Thrush` selection retires when placed on top:** `Effect::Reveal { what: Selected }` reveals the card while it is still at its buried library rank (CR 701.20b); `ShuffleAndPlace` excludes it from the shuffle (CR 701.24b) and moves it to rank 0, changing its library position so it stops being revealed and becomes a new object under CR 701.20d while `remember_placed_top` keeps `{0: definition}` public in `known_library`. Selecting a basic land already on top (rank 0 -> rank 0) keeps its exact `ObjectId` and avoids any duplicate Melek reveal.
+
+## MTG-651 concept review 1 (plan, headless)
+
+- **Replaces kickoff choice 2.** Instruction reveals live in game state beside the standing CR 401.6 set (an `instruction` set on the boxed exposure record), cleared at root-frame completion, instead of on `EffectFrame` with take-down/merge-up. Reason: the plan's own retirement sites include frame-less ones (`proposed_event.rs:1824` replacement shuffle and `:1840` placement, `shuffle_library`'s eight callers, `place_in_library`), and `was_revealed_in_library` is already the one predicate they read. Reversible; nothing serialized exists yet.
+- **Narrows kickoff choice 3.** Retirement compares only the cards a reorder places (whole-operation, as `put_on_top_of_library` does). A revealed card that another card's placement merely shifts stays live. Assumption: CR 701.20d's "revealed cards that are reordered" means the cards the operation moves; this also matches what happens today when a card arrives on top from another zone. If a person reads 701.20d as "any revealed card whose rank changes", the helper widens to the plan's original index comparison measured from the top.
+- **Trimmed from choice 1.** `Effect::ShuffleAndPlace` stays (the frame loop refreshes visibility between queued effects, so two effects cannot hold the boundary), but its bespoke multi-card `OrderLibrary` and `BottomRandom` branches go: no card among the four needs them, and placement reuses `reorder_library_cards`.
+- **Not verified.** Phase, Forge and XMage were not consulted in this pass; from memory none models the CR 701.24b exclusion or retires revealed library identities. The built review checks them against the directed tests.
+
+
+## MTG-651 ship-review (headless)
+
+- Built `.lf/scratch/ship-review.page.html` and compiled `.lf/scratch/ship-review.html`; refreshed `.lf/scratch/tour.yaml` at `3b51607082`. All 27 PR #781 CI checks passed on `3b51607082`.
+- Verified paired CI `Engine Budget` (PR #781 run `47518449526`, job `145669212189`, candidate `3b51607082` vs reference `142f2748d`, Intel Xeon 6975P-C 4 vCPU): **PASS**, all 4 digests identical (zero trajectory shift). Against merge-base `main` (`6dacc9ef70`, run `47515180689`, job `145659056087`, same runner class): `bench_steps` 30,194.7 → 29,389.4/s (−2.67% vs `main`'s −2.51%, implied −0.16 pp), `bench_search` total 71.710 → 74.710 s (+4.18% vs `main`'s +3.99%, implied +0.19 pp), worst reply 1.699 → 1.748 s (+2.89% vs `main`'s +2.55%, implied +0.34 pp) — all within ABBA sample variance. Zero inline bytes added to `GameState`, `TrackedState`, `Game`, `EffectFrame`, or `Effect`; zero heap allocations on common `library_top_exposure == None` path and ordinary full shuffles.
+- All three actionable concept-review 2 items (`reveal_cards` folding `reveal_in_library`, `.replacen` in `ability_description.rs`, and the empty-exclusion in-place shuffle fast path) were already resolved in `f985bc82cc`. None of the five remaining notes (`library_top_exposure` rename on next hash bump, speculative nested `Continue`, `ShuffleAndPlace.end` only exercising `Top`, selector repetition in ability text, Phase not consulted) clears the bar for a standalone Task; all dropped on the page (with an optional one-click `data-lf` button on `f1`).
+- Kept headless defaults (Q1 → `1a` placed-cards-only retirement under CR 701.20d; Q2 → `2a` keep `library_top_exposure` at `MATCH_STATE_HASH_VERSION = 42`), left open for Jack Heart on `.lf/scratch/ship-review.page.html`, and advancing to deliver.
+## MTG-711 publish review
+
+Use `origin/main` as the base. Restore unrelated QA and ship-review pages and
+keep the shared decision history from main. FIN's own build decisions are in
+`../../scratch/questions.md`.

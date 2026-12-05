@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-660 QA: empty combats skip blockers and damage (CR 508.8)</title>
+<title>MTG-651 QA: library reveal and shuffle boundaries</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,97 +848,64 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-660 QA: empty combats skip blockers and damage (CR 508.8)</h1>
+<h1>MTG-651 QA: library reveal and shuffle boundaries</h1>
 
-<p>The people this is for: Academy players holding instants (especially with Full control on), and every runner
-(training, search, conformance) that used to get priority windows in Declare blockers and Combat damage after nobody attacked.
-QA rebuilt the release extension from HEAD (<code data-no-check>ee9e16d942</code>, after compress changed <code>tick.rs</code>),
-installed it atomically, and drove the real Python API and the real Academy server in Chromium. The base engine
-(<code data-no-check>23f3098b02</code>) was built in a detached worktree for the before/after and returning-user checks.
-Nothing broke within the change's scope; no code was changed.</p>
+<p>I ran the engine at HEAD through the public Python API, the way training, search and Academy use it: a release extension swapped into <code>managym/</code>, plus a debug wheel in <code>.runs/qa651/dbg-site</code> with <code>debug_assert!</code> live. Scripts are in <code>.runs/qa651/</code> (<code>sweep.py</code>, <code>melek2.py</code>, <code>tutors.py</code>, <code>text.py</code>).</p>
 
-<h2>1. The demo through the Python API</h2>
-<pre>Env(seed=1, skip_trivial=False), Mountain vs Island, turn 1 steps:
-['BeginningUntap', 'BeginningUpkeep', 'BeginningDraw', 'PrecombatMainStep', 'CombatBegin',
- 'CombatDeclareAttackers', 'CombatEnd', 'PostcombatMainStep', 'EndingEnd']</pre>
-<p>No <code>CombatDeclareBlockers</code>, no <code>CombatDamage</code>.</p>
+<h2>Still broken</h2>
+<p>Nothing I reached. I made no fixes.</p>
 
-<h2>2. 120 random games with instants, both <code>skip_trivial</code> modes</h2>
-<p>60 seeds of Mountain/Savannah Lions/Lightning Bolt against Plains/Savannah Lions/Razor Rings, random actions. At every decision
-the script read the step and whether any permanent was attacking.</p>
-<pre>decisions in blockers/damage with no attacker seen: [] 0
-skip=False attacked=False reached_blk_or_dmg=False turns=2338
-skip=False attacked=True  reached_blk_or_dmg=True  turns=432
-skip=True  attacked=False reached_blk_or_dmg=False turns=2402
-skip=True  attacked=True  reached_blk_or_dmg=False turns=204   # forced passes skipped as before
-skip=True  attacked=True  reached_blk_or_dmg=True  turns=182</pre>
-<p>Every turn without an attacker skipped both steps; every combat with an attacker still reached them when a choice existed.</p>
+<h2>1. Seeded random play with every reveal and shuffle card</h2>
+<p>Both seats played the same deck: Cruel Tutor, Campus Guide, Loyal Tutor, Old Thrush, Melek, Spinner of Souls, Fact or Fiction, Part in Friendship, Curator of Destinies, Riddles in the Dark, Getaway Barrel, Delver, Loot, Consuming Aberration, Garruk's Horde and Extrapolate the Impossible, with five of each basic land. Every 7th decision, three copies had to reach the same <code>state_digest()</code> after taking the same offer: a cold <code>from_replay_json</code>, a <code>restore()</code> and a <code>clone_env()</code>.</p>
+<pre>
+release  seeds 0–599   600 games  73,612 decisions  10,265 replay checks  0 errors  35 s
+debug    seeds 0–199   200 games  27,783 decisions   3,891 replay checks  0 errors  6 min
+decisions sourced from: Fact or Fiction 4524 · Riddles 3972 · Curator 2681 · Campus Guide 2252
+  Old Thrush 1529 · Delver 1517 · Spinner of Souls 1193 · Loot 1030 · Cruel Tutor 1013
+</pre>
+<p>The debug run would have panicked if an instruction reveal had outlived its instruction into a priority window.</p>
 
-<h2>3. Academy, Full control, nobody attacks</h2>
-<p>Configured launch, hero holding four Lightning Bolts against Passive, auto-pass off. Each priority window has a real choice
-(Cast Lightning Bolt), so Full control stops in every window the engine opens. Six turns, both players' combats:</p>
-<pre>t1 you COMBAT_BEGIN              | To attackers
-t1 you COMBAT_DECLARE_ATTACKERS  | To end of combat
-t1 you COMBAT_END                | To main 2
-t2 opponent COMBAT_BEGIN         | To attackers
-t2 opponent COMBAT_DECLARE_ATTACKERS | To end of combat
-t2 opponent COMBAT_END           | To main 2
-… identical on turns 3–16</pre>
-<div class="lf-before-after">
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">Before</div>
-    <p>Base engine, turn 5: the button promised “To end of combat”, then play stopped in Blockers (“To damage”) and again in Damage with nobody attacking.</p><img src="qa/660-base-phantom-blockers.png" alt="Base engine stopping in Declare blockers during an empty combat" width="100%">
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    <p>Branch, turn 1: Declare attackers → End of combat. The button's “To end of combat” is now true.</p><img src="qa/660-empty-end.png" alt="Branch engine going from Declare attackers to End of combat" width="100%">
-  </div>
-</div>
+<h2>2. Melek + tutor: what each viewer sees</h2>
+<p><code>edit_game_state</code> put Melek, Izzet Paragon and three lands on seat 0's battlefield. Seat 0 then cast the tutor. I tried every <code>select_card</code> offer on a live clone and on a cold replay of the search position, and counted the <code>revealed</code> facts seen by the opponent (seat 1).</p>
+<pre>
+Cruel Tutor   Select Cruel Tutor  ×16 → [Cruel Tutor]   ×1 (already on top) → []
+              Select Forest ×4 → [Forest]   Island ×3 → [Island]   Swamp ×5 → [Swamp]
+Campus Guide  Select Swamp  ×4 → [Swamp] [Swamp]      ×1 (on top) → [Swamp]
+              Select Island ×4 → [Island] [Island]
+Old Thrush    Select Swamp  ×5 → [Swamp] [Swamp]      ×1 (on top) → [Swamp]
+              Select Island ×2 → [Island] [Island]
+Loyal Tutor   Select Vivien Reid ×3 → [Vivien Reid] [Vivien Reid]
+</pre>
+<p>Campus Guide, Old Thrush and Loyal Tutor say “reveal it”, which accounts for their first reveal. Melek adds a second reveal only when the found card moves to the top as a new object. The opponent never sees the random card beneath the placed card. For every choice, the live clone and the cold replay agreed on the digest and on the facts.</p>
 
+<h2>3. Ability text</h2>
+<pre>
+Campus Guide — When this enters the battlefield: Choose one — Choose 0–1 basic land cards from your library:
+  Reveal the selected cards. Shuffle your library except the selected cards, then put the selected cards
+  on top of its owner's library. If none chosen: Shuffle your library; or Do nothing
+</pre>
+<p>This text reads correctly in the decision context and the opponent's observation. The phrase “selected cards … its owner's library” comes from the shared <code>library_placement</code> wording that already existed before this change.</p>
 
-<h2>4. Academy, real combats still run</h2>
-<p>MTG-475's Plains/Savannah Lions/Razor Rings mirror against Heuristic, seed 3. Hero attacked on turns 5, 7 and 11 through the board
-draft (“Attack with 3/2/1”); Heuristic attacked on turns 10–16. Every attacked combat reached Declare blockers, the block draft
-(“No blocks”), Combat damage and End of combat, and the hero cast Razor Rings in Declare attackers with an attacker.</p>
-<pre>t10 opponent COMBAT_DECLARE_ATTACKERS | To blockers
-t10 opponent COMBAT_DECLARE_BLOCKERS  | draft: No blocks
-t10 opponent COMBAT_DECLARE_BLOCKERS  | To damage
-t10 opponent COMBAT_DAMAGE            | To end of combat
-t10 opponent COMBAT_END               | To main 2</pre>
-<img src="qa/660-real-blockers.png" alt="Declare blockers during a real attack" width="70%">
-
-<h2>5. Returning player: a game saved before the change</h2>
-<p>Played a game on the base engine to turn 6 and left it parked in an empty-combat Declare blockers window (a position that no
-longer exists). Restarted the server on the branch engine with the same traces directory and opened <code>/?game=&lt;id&gt;</code>.</p>
-<pre>{"type":"error","message":"record_diverged: This game no longer plays as recorded at step 23."}</pre>
-<img src="qa/660-resume-refused.png" alt="Resume refused with a link to the replay" width="70%">
-<p>“Open its Replay” opens the recording: positions verified through the first changed window, later boards as recorded,
-“Stopped · saved recording only”. That is the existing handling for any rules change. Games recorded on the branch replay
-<code>complete</code> through the same reader. Older databases copied from other checkouts stop at step 0 with
-<code>ValueError</code>; they were recorded under other rule revisions, so they say nothing about this change.</p>
-<img src="qa/660-replay-old.png" alt="Replay of the pre-change game" width="70%">
-
-<h2>What works now</h2>
-<ul>
-  <li>Empty combats go Declare attackers → End of combat in the engine, the Python API and Academy, with and without <code>skip_trivial</code> and with Full control.</li>
-  <li>Combats with attackers still run blockers and damage, including the board drafts and instant windows.</li>
-  <li>A game saved before the change refuses to resume with a clear message and still replays.</li>
-</ul>
+<h2>4. Checks re-run after the compress commit</h2>
+<p>The conformance receipts were recorded before <code>f985bc82cc</code> changed Rust, so I re-ran them at HEAD:</p>
+<pre>
+semantic_conformance_tests                       20 passed
+generate_authored_match_receipt.py --check       exit 0
+tests/academy (rebuilt cp313 extension)          551 passed, 3 skipped
+managym-engine --lib                             755 passed
+plan's directed card tests (fdn n_r s_z fra hob d_g observability)   all pass
+</pre>
 
 <h2>Not reached</h2>
 <ul>
-  <li>An attacker removed from combat during Declare attackers priority (blockers and damage must still run) was not reached in a live game; the directed Rust test covers it.</li>
-  <li>Full Rust debug suite, Academy e2e suites and the Engine Budget run are left to CI, as the plan says.</li>
+<li>In random play, Loyal Tutor, Part in Friendship, Getaway Barrel, Garruk's Horde, Extrapolate the Impossible and Consuming Aberration never produced a decision tagged with their source. Section 2 covers Loyal Tutor, and the directed card tests cover the rest.</li>
+<li>I did not open the Academy table in a browser. The change adds no UI, and the Academy fixtures and their 551 tests pass on the rebuilt extension.</li>
+<li>Private search offers list every card separately: 17 “Select Cruel Tutor” offers, and also 5 for Swamp and 4 for Forest, none of which were revealed. So the search offers are not folded at all, and this change's reveal marking doesn't cause it. I didn't compare it against <code>main</code>.</li>
 </ul>
 
-<h2>Still wrong, worst first (outside this change)</h2>
-<ol>
-  <li><strong>Academy predicts the next step itself.</strong> <code>academy/ui/src/lib/board/prompt.ts</code> labels the Declare attackers button “To end of combat” whenever no permanent is attacking. After an attacker is removed from combat, the engine now enters Declare blockers while the button still says “To end of combat”. The engine has the right answer (<code>Game::step_after_passes</code>); exposing it in the frame would be a protocol change, so it is noted, not fixed.</li>
-  <li><strong>The primary button truncates “To end of combat”</strong> to “To end of co…” at 1440×900 beside its Space key. It was already shown in empty combats before this change.<br><img src="qa/660-empty-attackers.png" alt="Truncated primary button in Declare attackers" width="70%"></li>
-  <li>The resume refusal counts “step 23” while the replay says “through step 17” for the same game: two different counters for one divergence.</li>
-</ol>
+<p>I added a reusable recipe to <code>.lf/qa/engine.md</code> under “Library reveals, reorders and shuffles”.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-660"},"directory":"/Users/jack/src/manabot.mtg-660-skip-declare-blockers","base":"23f3098b02dca1fc754ccc0e484e7fc03d4f799d","head":"ee9e16d942","path":".lf/scratch/qa.html","build_id":"7f29e61d88851fbf","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-651"},"directory":"/Users/jack/src/manabot.mtg-651-preserve-reveal-and","base":"91fa97c740b80a07bb9b66dbc68c1cf5bd2b98ed","head":"f985bc82cc","path":".lf/scratch/qa.html","build_id":"534e99b6ebabeb8f","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

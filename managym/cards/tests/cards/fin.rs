@@ -1457,6 +1457,31 @@ fn balthier_and_fran_forgets_its_crew_after_it_changes_zones() {
 }
 
 #[test]
+fn balthier_and_fran_cannot_use_crew_history_from_a_returned_vehicle() {
+    let (mut s, balthier) = balthier_board(&[]);
+    let ship = vehicle(&mut s);
+    crew_with(&mut s, ship, &[balthier]);
+    assert!(s.game().characteristics(ship).is_creature());
+
+    // XMage's bounced Vehicle scenario: reentry loses both the animation
+    // and the link to the creature that paid the old crew cost (CR 400.7).
+    let ship_object = permanent(&s, ship).object;
+    move_card(&mut s, ship_object, ZoneType::Hand);
+    let returned = move_card(&mut s, ship_object, ZoneType::Battlefield);
+    let returned = permanent_of(&s, returned).unwrap();
+    clear_summoning_sickness(&mut s, returned);
+    assert!(!s.game().characteristics(returned).is_creature());
+
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crew_with(&mut s, returned, &[ogre]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, returned);
+    s.set_player_mana_pool(0, "1RG");
+    assert_eq!(answer_payments(&mut s, true), 0);
+    assert!(s.game().state.turn.additional_combats.is_empty());
+}
+
+#[test]
 fn balthier_and_fran_declined_payment_adds_no_combat() {
     let (mut s, balthier) = balthier_board(&[]);
     let ship = vehicle(&mut s);
