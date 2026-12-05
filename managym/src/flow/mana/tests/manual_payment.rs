@@ -1462,7 +1462,14 @@ fn chosen_mana_sacrifice_rejects_reserved_and_stale_objects() {
         [select(reserved), select(returned)]
     );
     game.execute_decision_action(&select(reserved)).unwrap();
+    // The last sacrifice settles the zero-mana fee on its fork.
+    let source_models = game.payment_cache.borrow().coupled.source_models;
+    assert!(source_models > 0, "choosing two sacrifices needs sources");
     assert_eq!(game.mana_chosen_cost_actions(player), [select(returned)]);
+    assert_eq!(
+        game.payment_cache.borrow().coupled.source_models,
+        source_models
+    );
 
     let before = game.state.deterministic_hash();
     for invalid in [source_object, reserved, stale] {

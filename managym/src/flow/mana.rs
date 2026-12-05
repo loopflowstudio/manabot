@@ -1666,6 +1666,7 @@ struct CoupledSearchCounts {
     searches: usize,
     states: usize,
     memo_hits: usize,
+    source_models: usize,
 }
 
 #[cfg(feature = "benchmark")]

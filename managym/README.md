@@ -936,9 +936,11 @@ stays outside hashes and observations; debug builds recompute every hit.
 
 A cached board profile identifies payments where one step can change a later
 cost or mana output. For those payments, `PaymentModel` tries activations,
-taps, Delve exiles and choices on game forks. Each fork uses its own mana pool
-and can finish with the pure solver once its remaining sources suffice. The
-search remembers failed payment states within the query. Its key includes the
+taps, Delve exiles and choices on game forks. Once the player has chosen
+the objects for an activation, the fork tries to pay its fee from its own
+mana pool before scanning sources. The fork can finish with the pure solver
+once its remaining sources suffice.
+The search remembers failed payment states within the query. Its key includes the
 remaining obligations, board resources and continuation. Each branch tests
 one representative of interchangeable sources or graveyard cards. The
 graveyard and exile reads determine which card characteristics matter. Each

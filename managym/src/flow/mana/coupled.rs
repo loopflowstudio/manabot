@@ -649,16 +649,28 @@ impl CoupledSearch<'_, '_> {
         result
     }
 
-    fn expand(&mut self, mut game: Game, obligations: &[Obligation]) -> Option<Vec<PaymentStep>> {
-        let player = self.payment.player;
-        let mut model = game.pure_payment_model(player);
+    fn source_model<'g>(&self, game: &'g Game) -> PaymentModel<'g> {
+        #[cfg(test)]
+        {
+            self.payment
+                .game
+                .payment_cache
+                .borrow_mut()
+                .coupled
+                .source_models += 1;
+        }
+        let mut model = game.pure_payment_model(self.payment.player);
         model.cache = None;
         for &reservation in &self.payment.reservations {
             model.reserve_source(reservation);
         }
         game.reserve_mana_callers(&mut model);
         game.mark_help_taps(&mut model, self.payment.help);
-        let profile = game.with_layer_board(|board| board.arithmetic);
+        model
+    }
+
+    fn expand(&mut self, mut game: Game, obligations: &[Obligation]) -> Option<Vec<PaymentStep>> {
+        let player = self.payment.player;
         let pool = game.pooled_mana(player);
         let mut fee_purpose: &[SpendingContext] = &[];
         if let Some(suspended) = &game.state.suspended_decision {
@@ -723,6 +735,7 @@ impl CoupledSearch<'_, '_> {
                                 ),
                             )
                         };
+                        let model = self.source_model(&game);
                         let mut classes = SourceClassCache::new(&model, obligations, &[]);
                         let resources = model.resources();
                         return candidates.into_iter().find_map(|candidate| {
@@ -760,6 +773,8 @@ impl CoupledSearch<'_, '_> {
         if !funding && obligations.is_empty() {
             return Some(Vec::new());
         }
+        let model = self.source_model(&game);
+        let profile = game.with_layer_board(|board| board.arithmetic);
         let loses_rules = model
             .sources
             .iter()
