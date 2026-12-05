@@ -33,7 +33,7 @@ RECEIPT_PATH = (
     ROOT
     / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-hob-2-play-permissions.json"
 )
-AUTHORITY_SHA256 = "020b265eb3dbab4a92f020d44042e0ad1207c414353e57a54b2a8ab976d74fc7"
+AUTHORITY_SHA256 = "cd0c74028b9a25bdc5a7e2c8a8d9ccdaacc976a63d4868b9c45d70defa72b820"
 TERMINAL_STATE = "da49eebd86277dd51208efe52a7a48697fb2eeb6cf9752ebdf88b6be5e826b9f"
 
 COMMAND_COUNT = 174
