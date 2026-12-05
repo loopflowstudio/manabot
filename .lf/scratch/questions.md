@@ -10,8 +10,12 @@ Headless kickoff choices (reversible, recorded for ship-review):
    - Probed `managym/src/flow/layers.rs` and `managym/src/agent/observation.rs`: `SetCreatureTypes` sets `creature_types_set = true` and populates `PermanentData.creature_types = Some(vec!["Construct"])` while intentionally leaving `PermanentData.temp_subtypes` empty (matching `managym/cards/tests/cards/lci.rs:86-87`, `"set, not added"`).
    - Alternative passed over: making `SetCreatureTypes` also push to `added_subtypes` / `temp_subtypes`. That would contradict the established `lci.rs` / `snc.rs` / `emn.rs` contract and change engine layer semantics across all `SetCreatureTypes` cards.
 
-3. **Name the new active conformance and parity receipts `mechanist-creature-types` and keep `valakut-other-mountains` frozen.**
+3. **Name the new active conformance and parity receipts `artifact-creature-types` and keep `valakut-other-mountains` frozen.**
    - Follows the exact precedent of `cd80069563` (MTG-768: `valakut-other-mountains`), keeping historical receipts immutable while binding current `ContentPack.content_digest` and match-state hash v42.
 
 4. **Leave `managym/perf/baseline.json` untouched.**
    - Probed `managym/examples/` and `conformance/semantic-kernel-w17-v6/`: `The Mechanist, Aerial Artisan` does not appear in any `bench_search` or `bench_steps` decklist, and those benchmark digests do not hash `ContentPack.content_digest`.
+
+Concept review (plan pass):
+
+5. **`vow.sanguine_statuette` moves with The Mechanist.** Its text ("become a 3/3 Vampire artifact creature") is the same CR 205.1b wording and it used the same `AddSubtypes`. Folding it in costs one line and one test and shares the receipt refresh; leaving it would need a second full refresh later. Because two cards now move, the receipt set is named `artifact-creature-types` for the rule instead of `mechanist-creature-types`. Reversible: drop the vow edit and test to return to the single-card plan.
