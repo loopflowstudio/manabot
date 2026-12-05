@@ -1,209 +1,219 @@
-<h1>MTG-683 concept review 4: the concepts line up; two held receipts have one cause each</h1>
+<h1>MTG-660 concept review 1 (plan, nothing built): the skip has one owner; the memory of "had attackers" is stored at the wrong end</h1>
 
-<p><strong>Area taken.</strong> How the engine represents "this spell or ability is resolving", and every
-reader of the stack, with the whole branch in it against its base. This pass looks hardest at what Pass 5
-built (the end of a departed spell's copy data) and at the two comparisons Pass 5 held back: the frozen
-Academy receipts and the Engine Budget baseline. The use is training, search and Academy games on
-<code>managym</code>, where a ward counter and a mid-resolution choice are ordinary events.</p>
+<p><strong>Area taken.</strong> How the engine decides which steps of a turn are played, and how a combat
+remembers that it had attackers, as both would stand with the planned CR 508.8 change in them. The use is
+ordinary training, search and Academy games on <code>managym</code>, where about half of all combats have no
+attackers. The branch holds only the plan (<code data-no-check>6121d0fe71</code>), so this reviews the plan against the
+code on its base. The plan has no <code>## Review targets</code>.</p>
 
-<p><strong>Verdict.</strong> The rules concepts and the code concepts now line up. Pass 5 gave the copy data
-the lifetime the rules give it. The two held comparisons are not open design problems. Each was held because
-a review target was worded narrower than what the change does:</p>
+<p><strong>Verdict.</strong> The plan puts the rule in the right place (<code>Game::skipped_step</code>, already
+shared by turn progression and Scene's <code>step_after_passes</code>). Two parts are bigger than they need
+to be: the stored fact, and the shape of the skip return. Both are fixed in Pass 1 before code is written.</p>
+
+<h2>Walking it</h2>
+
+<p>A person plays a turn with no attack. Today they pass in beginning of combat, declare attackers, declare
+blockers, combat damage and end of combat. With the change the two middle windows are gone. Nothing new to
+learn, nothing to configure. A policy sees <code>step_after_passes</code> say end of combat while no attacker
+is declared. That is the whole front door, and the plan gets it right.</p>
+
+<p>The likely failure in real play is a declared attacker that stops attacking before blockers. Two cases,
+and the code already treats them differently:</p>
+
 <ul>
-<li>Academy: a fifth reader of the stack, whole-game decision memory, was never on the plan's list. It
-records the stack at each choice, so it now names the resolving ability, exactly as it already names a
-resolving spell (finding 1).</li>
-<li>Engine Budget: every moved digest is reproduced on the base by ignoring expired copy records. That is
-one cause. The target named only its mana half (finding 2).</li>
+  <li>The attacker dies or is bounced. Its row stays in <code>attack_targets</code>, so the combat is visibly
+  non-empty and both steps run. No memory needed.</li>
+  <li>The attacker phases out or changes controller. <code>remove_from_combat</code> deletes its row. This is
+  the only place the fact "this combat had an attacker" is lost.</li>
 </ul>
 
-<p>I read code, the plan and the receipts under <code>.cache/mtg683/receipts/</code>. I ran no tests or
-benchmarks; test results quoted here are the plan's records.</p>
+<lf-file path="managym/src/flow/combat.rs" lines="126-130"></lf-file>
+<lf-file path="managym/src/flow/statics.rs" lines="2405-2406"></lf-file>
 
-<h2>Review targets</h2>
-
-<table>
-<thead><tr><th>Target</th><th>Met?</th><th>What I saw</th></tr></thead>
-<tbody>
-<tr><td>1. <code>SpellLki.copiable</code> is <code>None</code> once no waiting or stacked trigger names the
-departed spell; one predicate for capture and release; <code>remove_stack_ability</code> and
-<code>exile_stack</code> are the only release sites; both directed tests</td>
-<td><strong>Yes</strong></td>
-<td><code>trigger_names_spell</code> is the one predicate (below). The ward-only test ends with
-<code>copiable.is_none()</code>; the ward-plus-Teach test asserts it is present after ward, cleared by
-Sundial of the Infinite, and gone after Teach's copy resolves with Gray Ogre 8/8. One path does not release,
-a trigger dropped at placement; no known card reaches it (note 1).</td></tr>
-<tr><td>2. The Academy comparison differs only at the four suspended choices and two inventory rows;
-receipts re-recorded or held</td>
-<td><strong>Held, correctly; the scope was incomplete</strong></td>
-<td>Rules state, Commands, offers, events, viewer 1 and the terminal witness differ only as expected. Live
-viewer 0 digests differ at all 122 checkpoints from revision 53 on, because four decision-memory records
-gained a reference to the resolving ability. Removing those four references reproduces the frozen digests
-at all 118 non-suspended revisions. Finding 1.</td></tr>
-<tr><td>3. One paired run attributes every moved workload digest to the base's dead-receipt land splitting;
-baseline updated; worst reply within 10%</td>
-<td><strong>Attributed, to a wider cause; baseline not updated</strong></td>
-<td>Timings are within 10% (worst reply 0.993 → 1.029 s). The <code>dead-copy</code> control on the base
-reproduces all 512 step games and all three search digests. Mana receipts alone explain step seed 30 and
-search seed 1; seeds 2 and 3 also need the expired record's nonland targets. Finding 2.</td></tr>
-<tr><td>4. Prior targets stay met</td>
-<td><strong>Yes</strong></td>
-<td>After the sync with main: <code>finish ability</code> is still emitted and registered, the four exits
-still call <code>remove_stack_ability</code>, and <code>resolving_state_trigger</code> appears nowhere in
-<code>managym/</code> or <code>docs/</code>.</td></tr>
-</tbody>
-</table>
-
-<h2>Do the rules concepts and the code concepts line up?</h2>
+<h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>What a player knows</th><th>Code on this branch</th><th>Lines up?</th></tr></thead>
-<tbody>
-<tr><td>The stack: every spell and ability not yet finished</td>
-<td><code>stack_objects</code>, complete</td><td><strong>Yes</strong></td></tr>
-<tr><td>The object resolving right now</td>
-<td>Root frame completion, <code>Spell { object }</code> or <code>Ability(PublicId)</code></td>
-<td><strong>Yes</strong></td></tr>
-<tr><td>An ability leaves the stack</td>
-<td><code>remove_stack_ability</code>; <code>exile_stack</code> for CR 725.1b</td><td><strong>Yes</strong></td></tr>
-<tr><td>A state trigger does not repeat while waiting or on the stack (CR 603.8)</td>
-<td>Unplaced triggers and <code>stack_objects</code></td><td><strong>Yes</strong></td></tr>
-<tr><td>A viewer can tell which stack row is resolving</td>
-<td>v11 <code>finish ability</code> + stack reference; Scene holder → ability edge</td><td><strong>Yes</strong></td></tr>
-<tr><td>What a departed spell was (CR 608.2h)</td>
-<td><code>SpellLki</code>, kept for the game</td><td><strong>Yes</strong></td></tr>
-<tr><td>"Copy that spell" works after the spell left, while a trigger that says so exists</td>
-<td><code>SpellLki.copiable</code>, captured and released by <code>trigger_names_spell</code></td>
-<td><strong>Yes</strong> (was No in review 3)</td></tr>
-<tr><td>Two equal untapped lands are the same choice when paying</td>
-<td><code>interchangeable.rs</code> walks live copy data only, because only live copy data exists</td>
-<td><strong>Yes</strong> (was Mostly)</td></tr>
-<tr><td>What was on the stack when the opponent made a choice</td>
-<td><code>DecisionRecord.response</code>: every stack object's source and targets at the choice</td>
-<td><strong>Yes in code, missing from the plan and docs.</strong> It now includes the resolving ability.
-Nothing in the plan's surface table, the Done-when list or <code>docs/observation-and-model.md</code> says
-so (finding 1).</td></tr>
-</tbody>
+  <thead><tr><th>What a person knows</th><th>Code concept (as planned)</th><th>Lines up?</th><th>What is wrong</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>"Nobody attacked, so combat goes straight to its end"</td>
+      <td><code>Game::skipped_step</code>, read by <code>skip_steps_if_required</code> and <code>step_after_passes</code></td>
+      <td>yes</td>
+      <td>One authority for the turn and for the policy input. Keep.</td>
+    </tr>
+    <tr>
+      <td>"A step is either played or skipped"</td>
+      <td><code>skipped_step</code> returns <code>Some(step + 1)</code> for declare blockers and <code>Some(step)</code> for combat damage</td>
+      <td>no</td>
+      <td>One rule written twice with two return shapes. The second branch exists only to catch what the first jumps over. (Finding 2)</td>
+    </tr>
+    <tr>
+      <td>"This combat had an attacker"</td>
+      <td>field <code>had_attackers</code>, method <code>had_attackers()</code> with a different value, hash field <code>had_attackers_removed</code></td>
+      <td>no</td>
+      <td>One idea under three names, and one name (<code>had_attackers</code>) for two values. Two write sites record what the rows already show; the one site that loses the fact records nothing. (Finding 1)</td>
+    </tr>
+    <tr>
+      <td>"A creature came in attacking" (CR 508.4)</td>
+      <td>extra write in <code>install_permanent</code></td>
+      <td>no</td>
+      <td>The row push two lines above it already says so. The write has no reader that the row does not serve.</td>
+    </tr>
+    <tr>
+      <td>Players still get a window in declare attackers (CR 508.2)</td>
+      <td>unchanged priority and <code>AttackersDeclared</code> fact</td>
+      <td>yes</td>
+      <td>An empty declaration is a public choice worth recording.</td>
+    </tr>
+    <tr>
+      <td>Academy stops hold only while something is attacking</td>
+      <td><code>ACTIVE_COMBAT_STOP_STEPS</code> + <code>_has_attackers(obs)</code></td>
+      <td>yes</td>
+      <td>Still needed for declare attackers and for a blockers step whose attackers all died. Only its comment ("without altering engine step progression") becomes false.</td>
+    </tr>
+    <tr>
+      <td>Skipping a step costs nothing</td>
+      <td><code>TrackedState::advance_step_from</code></td>
+      <td>yes</td>
+      <td>Matches the existing untracked turn setters; <code>advance_step</code> already moves the step without bumping revisions.</td>
+    </tr>
+  </tbody>
 </table>
 
-<h2>What Pass 5 built</h2>
+<h2>Biggest mismatch: remember the removal, not the declaration</h2>
 
-<p>The exit verb releases the copy data with the last trigger that names the spell, and capture uses the
-same predicate:</p>
-
-<lf-diff path="managym/src/flow/zones.rs" lines="910-942"></lf-diff>
-
-<p>Normal path: ward counters a spell with nothing else waiting; the data lasts through ward's own
-resolution and goes at its final step. Copy path: Teach by Example's trigger still names the spell after
-ward leaves, so the data stays until Teach's trigger leaves. End the turn: no trigger survives, so
-<code>exile_stack</code> clears every entry. All three are in the directed tests.</p>
-
-<h2>The biggest mismatch: a reader of the stack the plan never listed</h2>
-
-<p>Decision memory records, for each committed opponent choice, what was on the stack:</p>
-
-<lf-file path="managym/src/agent/decision_memory.rs" lines="1076-1090"></lf-file>
-
-<p>Walk two choices from viewer 0's seat. The opponent's Water Tribe Rallier ability resolves and asks them
-to look at cards and pick one. On the base, the record of that pick had an empty <code>response</code>: the
-ability had been popped, so the viewer's history said "the opponent picked a card" with no cause. On this
-branch the record names Water Tribe Rallier. If the same pick came from a resolving sorcery, both builds
-already named the sorcery. So this is the Task's rule reaching one more reader, and the new record is the
-truer one. It is permanent history, which is why viewer 0's digest differs at every later checkpoint, not
-only at the four suspended ones.</p>
+<p><code>attack_targets</code> is already the record of who attacked this combat, kept through death and
+bounce. The fact is lost in exactly one function. Record it there and CR 508.8 becomes one line with one
+writer. Phase does the same thing:
+<code>combat.attackers.is_empty() &amp;&amp; combat.removed_attackers_this_combat.is_empty()</code>
+(<code>crates/engine/src/game/turns.rs</code>). Forge (<code>combat.getAttackers().isEmpty()</code>) and XMage
+(<code>Combat.noAttackers()</code>) look only at current attackers and so skip the steps after a removal,
+which CR 508.8 does not allow. The plan is right to keep the memory; it only needs less of it.</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Accepted difference list in the plan</strong></p>
-<ul>
-<li>Rules state at 4 suspended choices (revisions 53, 66, 71, 90)</li>
-<li>2 authority inventory rows (Rallier at 66, Healer at 71)</li>
-</ul>
-<p>The comparison found more than this, so the frozen receipts were held.</p>
+<p><strong>Plan</strong> (proposed, not built)</p>
+<pre><code>// combat.rs
+pub had_attackers: bool,
+pub fn had_attackers(&amp;self) -> bool {
+    self.had_attackers || !self.attack_targets.is_empty()
+}
+
+// tick.rs, declaration commit
+combat.had_attackers = true;
+
+// zones.rs, install_permanent
+combat.had_attackers = true;
+
+// hash.rs, a different fact under a third name
+had_attackers_removed:
+    combat.had_attackers &amp;&amp; combat.attack_targets.is_empty(),
+
+// tick.rs, skipped_step
+DeclareBlockers if no attackers => Some(step + 1),
+CombatDamage    if no attackers => Some(step),</code></pre>
 </slot>
 <slot name="after">
-<p><strong>Recommended list</strong> (proposed)</p>
-<ul>
-<li>Rules state at 4 suspended choices</li>
-<li>2 authority inventory rows</li>
-<li>4 decision-memory records (23, 27, 32, 39) each gain the resolving ability as response context;
-viewer 0's live digest therefore differs from revision 53 to terminal</li>
-</ul>
-<p>Nothing else differs. Re-record both receipts against this list.</p>
+<p><strong>Recommended</strong> (proposed)</p>
+<pre><code>// combat.rs
+/// An attacker was removed from combat (CR 506.4). Its row is
+/// gone, but the combat still had an attacker (CR 508.8).
+#[serde(skip_serializing_if = "std::ops::Not::not")]
+pub attacker_removed: bool,
+
+pub fn remove_from_combat(&amp;mut self, id: PermanentId) {
+    if let Some(index) = /* attacker row */ {
+        self.attack_targets.remove(index);
+        self.attacker_removed = true;
+        ...
+
+pub fn had_attackers(&amp;self) -> bool {
+    !self.attack_targets.is_empty() || self.attacker_removed
+}
+
+// hash.rs: the same field, same skip rule, version stays 42
+
+// tick.rs, skipped_step: one predicate, both steps
+} else if self.skips_step(active, kind)
+    || self.skipped_without_attackers(kind) {
+    Some(step)
+}</code></pre>
 </slot>
 </lf-component>
 
-<p><strong>Passed over.</strong> Leaving the resolving object out of <code>response</code>, on the reading
-that a choice inside a resolution is not a "response" to it. That would need a "which entry is resolving"
-filter in decision memory, would make abilities differ from spells again, and would delete the one fact
-that says why the opponent was choosing. The field name is a little loose for this case; it was already
-loose for spells and is a serialized key, so it stays.</p>
+<p>What survives: every case in the plan's "Done when". Declared then destroyed: row stays, steps run.
+Declared then phased out: flag set, steps run. Token enters attacking in beginning of combat: row pushed,
+steps run. Additional combat: <code>Box::default()</code> resets the flag. Fixtures that build a
+<code>CombatState</code> from <code>attack_targets</code> alone keep working because the predicate reads the
+rows first, with no fallback written for them.</p>
+
+<p>What changes on purpose: two write sites become one, the field/method name clash goes, and the hash
+stores the field the state stores.</p>
+
+<p>Counterexample kept: an Academy state edit that removes a partly declared attacker while declaration is
+still open sets the flag, so that combat runs blockers and damage with no attackers. That is today's
+behaviour, and only an edit can reach it because declaration has no priority window. Note, not a fix.</p>
+
+<p>The skip function today, where the rule lands:</p>
+<lf-file path="managym/src/flow/tick.rs" lines="276-304"></lf-file>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Decision memory is a stack reader: say so, test it, re-record Academy" recommendation="Fix here">
-<p><strong>This work.</strong> Three small things, no engine change:</p>
+<lf-component name="decision" id="f1" title="1. Store attacker_removed at the one site that deletes an attacker row" recommendation="Fix here">
+<p>This work, Pass 1. Replaces the plan's <code>had_attackers</code> field, its two write sites
+(<code>tick.rs</code> commit, <code>zones.rs</code> entry), the same-named fallback accessor and the derived
+<code>had_attackers_removed</code> hash field. <code>interchangeable.rs</code> still needs the new field in
+its exhaustive destructure. Passed over: the plan's version (three names, three sites); and checking
+<code>attack_targets.is_empty()</code> alone as Forge and XMage do (wrong after a removal).</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. One skip predicate for both steps; drop the step + 1 jump" recommendation="Fix here">
+<p>This work, Pass 1. <code>skip_steps_if_required</code> and <code>step_after_passes</code> already loop, so
+returning <code>Some(step)</code> for declare blockers lands on combat damage, which the same predicate skips.
+The cost is one more loop turn per empty combat (<code>remember_player_information(false)</code> returns
+early in the common case). The doc comment on <code>skipped_step</code> names CR 614.10 as "the one skip
+rule"; it should name CR 508.8 beside it.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Name the card behind the removed-attacker test" recommendation="Fix here">
+<p>This work, Pass 1. The plan lists a "removed attacker" test without saying how the attacker leaves
+combat. The reachable routes in the engine are phasing out (<code>effects.rs:121</code>) and a control
+change (<code>zones.rs:1572</code>); the plan also names regeneration, which does not call
+<code>remove_permanent_from_combat</code> today. Use a catalog card that phases out or steals at instant
+speed and say which. For "enters attacking with no declared attacker", finding 1 leaves no dedicated code to
+test; one directed test through the row is enough, and no card needs to be invented for it.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Keep removed attackers as rows, so no flag is needed at all" recommendation="Drop">
+<p>Separate outcome, not recommended now. If <code>remove_from_combat</code> kept the row the way death does,
+CR 508.8 would be <code>attack_targets.is_empty()</code> with no new state. It would change what
+<code>still_in_combat</code> means (a live, phased-in permanent that is no longer attacking) and touch every
+reader of <code>attack_targets</code> and <code>attackers()</code>: about 13 call sites across damage, blocks,
+layers, Scene and the hash. The plan neither adds to nor edits that mechanism, and one bool does the job.</p>
+</lf-component>
+
+<h3>Notes (no action)</h3>
 <ul>
-<li>Add decision memory to the plan's affected surfaces and to the stack-residency paragraph in
-<code>docs/observation-and-model.md</code>: a record of a choice made while an ability resolves names that
-ability, as it does a spell.</li>
-<li>Add one assertion to an existing directed suspended-choice test with decision memory on: the committed
-record's <code>response</code> holds the resolving ability's source. Today only the frozen Academy replay
-would notice this reader breaking.</li>
-<li>Re-record the Academy authority and parity receipts with the three-part list above in the PR. The
-staged receipts already pass against the new engine. Re-recording frozen evidence is a person's call at
-ship review; the recommendation is to do it.</li>
-</ul>
-</lf-component>
-
-<lf-component name="decision" id="f2" title="2. Adopt the Engine Budget baseline: the cause is expired copy records, not only their mana" recommendation="Fix here">
-<p><strong>This work, evidence only.</strong> On the base, a departed spell's copy record stayed forever and
-the payment census treated everything it referred to as distinguished: the lands that paid and the
-permanents it targeted. The branch ends the record, so both stop. The <code>dead-copy</code> control (base
-plus "ignore expired copy records in the census") matches the candidate on all 512 step games and all three
-search digests, so nothing else moved the games. The target said "dead-receipt land splitting", which is
-half of that one cause; the plan held the baseline for that reason alone. Record the new baseline from the
-PR's CI run with the reason "expired spell copy records no longer distinguish their payments and targets",
-and state both halves in the plan. Timing is within 10% on the paired run. Adopting a baseline is a
-person's call at ship review; the recommendation is to do it.</p>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="3. Let the trigger own its copy data" recommendation="File Task">
-<p><strong>Separate outcome, already in MTG-625's brief.</strong> Unchanged from review 3. Note 1 below is
-one more reason: with the data on the trigger there is no release to miss.</p>
-</lf-component>
-
-<h2>Notes (no fix asked)</h2>
-
-<ul>
-<li><strong>1. Speculative: a trigger dropped at placement.</strong> A waiting trigger with no legal target
-or mode is discarded in <code>flush_triggers</code> without reaching the stack, so it never passes through
-<code>remove_stack_ability</code>. If it named a spell that left the stack while it waited, that spell's
-copy data would stay for the game, as on the base. It needs a targeted or modal trigger naming a spell that
-departs before the trigger is placed. I know of no card in the pool that does this, and the cost is the old
-behavior for one record. Not worth a third release site; finding 3 removes it by construction.</li>
-<li>Scene and v11 still find the resolving ability by two different walks. Give <code>Game</code> one query
-if a third reader appears.</li>
-<li><code>spell_lki</code> grows by one small entry per spell for the game. An
-<code>engine-performance</code> question if a footprint run points at it.</li>
+  <li>Recorded seed-and-action replays that pass in the removed windows will not replay on the new engine.
+  Replays bind to engine source bytes, so they are refused, not misplayed. The plan re-records the conformance
+  and Academy fixtures that are live.</li>
+  <li><code>docs/academy.md</code> says Full control pauses "including empty combat". Still true for beginning
+  of combat, declare attackers and end of combat; no edit needed beyond the plan's engine note.</li>
+  <li>With finding 1, a combat with one attacker removed and one still attacking carries the flag and hashes
+  apart from a combat where only the second was declared. Those states already differ in turn history
+  (<code>record_attack</code>), so no transposition is lost. See question 2.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Academy receipts">
-<p>1. Re-record the frozen Academy authority and parity receipts against the three-part list (finding 1)?</p>
-<button data-value="a">1a. Yes, in this PR, with the list in the PR body (recommended)</button>
-<button data-value="b">1b. Keep the resolving object out of decision memory and re-record the two-part list</button>
-<button data-value="c">1c. Hold the PR and decide separately</button>
+<div data-choice="q1" data-label="1. Which fact does CombatState store?">
+  <p>1. Which fact does <code>CombatState</code> store for CR 508.8?</p>
+  <button data-value="a">1a. attacker_removed, set in remove_from_combat (recommended)</button>
+  <button data-value="b">1b. had_attackers, set at declaration and entry (plan)</button>
 </div>
 
-<div data-choice="q2" data-label="2. Engine Budget baseline">
-<p>2. Adopt the new baseline from the PR's CI run with expired copy records as the recorded cause
-(finding 2)?</p>
-<button data-value="a">2a. Yes (recommended)</button>
-<button data-value="b">2b. Bring the CI comparison to a person before recording</button>
-</div>
-
-<div data-question="q3" data-label="3. Anything this review read wrongly">
-<textarea></textarea>
+<div data-choice="q2" data-label="2. How does the state hash carry it?">
+  <p>2. How does the state hash carry it? Either way <code>MATCH_STATE_HASH_VERSION</code> stays 42.</p>
+  <button data-value="a">2a. The same field, emitted whenever set (recommended)</button>
+  <button data-value="b">2b. Emitted only when no attacker rows remain</button>
 </div>
