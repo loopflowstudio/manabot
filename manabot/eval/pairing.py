@@ -63,7 +63,6 @@ class PairingSpec:
     arena: str
     precision: EvalPrecision = "float32"
     max_commands: int = 10_000
-    bootstrap_seed: int = 6510
     keep_game_logs: bool = False
     # A subset of the mode's legs to play; None plays every leg.
     leg_indices: tuple[int, ...] | None = None
@@ -212,7 +211,7 @@ def pairing_legs(
     return tuple(legs)
 
 
-def leg_directory(match: Match, spec: PairingSpec, output_dir: Path) -> Path:
+def leg_directory(match: Match, output_dir: Path) -> Path:
     """Where a deal's retained game records go."""
     return output_dir / "arena" / match.key / "failures"
 

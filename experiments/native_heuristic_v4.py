@@ -143,7 +143,7 @@ def summarize(
         if not all(row["valid"] for row in plays):
             failures[match.key] = "one or more legs failed arena validation"
             continue
-        directory = leg_directory(match, spec, out)
+        directory = leg_directory(match, out)
         block = []
         for leg, pair in enumerate(retained_counts(directory, spec)):
             for participant in (0, 1):

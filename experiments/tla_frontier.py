@@ -1219,7 +1219,6 @@ def pairing_spec(match: Match[Pair]) -> PairingSpec:
         game_seconds=protocol.game_seconds,
         arena="tla-frontier-c5fba4-agents-v1",
         max_commands=protocol.max_commands,
-        bootstrap_seed=protocol.bootstrap_seed,
     )
 
 

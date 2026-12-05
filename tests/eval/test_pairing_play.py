@@ -194,7 +194,7 @@ def test_retained_records_feed_spot_checks_and_behaviour(
     assert {row["replay_sha256"] for row in spots} == {
         hashlib.sha256(blob).hexdigest() for blob in checked.blobs[-4:]
     }
-    directory = pairing.leg_directory(match, spec, tmp_path / "out")
+    directory = pairing.leg_directory(match, tmp_path / "out")
     counts = native_heuristic_v4.retained_counts(directory, spec)
     assert [tuple(row.seat for row in pair) for pair in counts] == [(0, 1)] * 4
 

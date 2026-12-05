@@ -391,7 +391,7 @@ def with_spot_checks(match: Match[Deals], result: Result) -> Result:
     output = os.environ.get("ETUDE_OUTPUT_DIR")
     if not output:
         raise ValueError("mana spot checks read retained records from ETUDE_OUTPUT_DIR")
-    directory = leg_directory(match, spec, Path(output))
+    directory = leg_directory(match, Path(output))
     spots: list[Row] = []
     blobs: list[bytes] = []
     for leg in spec.leg_numbers:

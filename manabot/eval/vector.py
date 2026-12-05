@@ -166,7 +166,6 @@ class ActiveMatch[M: Match]:
     retain: Path | None
     keys: frozenset[PolicyKey]
     space: GamePolicyInput
-    legs: int
     inference: dict[str, InferenceExecution] = field(default_factory=dict)
     records: list[tuple[Leg, GameRecord]] = field(default_factory=list)
 
@@ -216,10 +215,9 @@ def admit_active_match[M: Match](
     active_match = ActiveMatch(
         match=match,
         spec=spec,
-        retain=None if output_dir is None else leg_directory(match, spec, output_dir),
+        retain=None if output_dir is None else leg_directory(match, output_dir),
         keys=keys,
         space=space,
-        legs=spec.legs,
     )
     code_seats = {
         name: code_seat(player)
@@ -799,10 +797,10 @@ def play_pairings[M: Match](
         active_match = slot_state.pending.active_match
         active_match.records.append((slot_state.pending.leg, record))
         slot_states[slot] = None
-        if len(active_match.records) == active_match.legs:
+        if len(active_match.records) == active_match.spec.legs:
             del held[active_match]
             future = replay_pool.submit(settle_match, active_match)
-            replays[future] = (active_match.match, active_match.legs)
+            replays[future] = (active_match.match, active_match.spec.legs)
 
     def complete_failed_leg(slot_state: SlotState[M], info: dict[str, Any]) -> None:
         error_class = str(info.get("game_error_class", "AgentError"))

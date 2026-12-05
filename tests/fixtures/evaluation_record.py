@@ -33,4 +33,4 @@ def evaluation_record(directory: Path, *, deal: int = 777) -> Path:
     )
     if not isinstance(result, Result):
         raise result
-    return leg_directory(match, spec, directory) / f"{deal}.0.jsonl"
+    return leg_directory(match, directory) / f"{deal}.0.jsonl"
