@@ -26920,5 +26920,44 @@
     "power": null,
     "toughness": null,
     "type_line": "Instant"
+  },
+  "Garnet, Princess of Alexandria": {
+    "colors": [
+      "G",
+      "W"
+    ],
+    "keywords": [
+      "Lifelink"
+    ],
+    "mana_cost": "{G}{W}",
+    "name": "Garnet, Princess of Alexandria",
+    "oracle_text": "Lifelink\nWhenever Garnet attacks, you may remove a lore counter from each of any number of Sagas you control. Put a +1/+1 counter on Garnet for each lore counter removed this way.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Noble Cleric"
+  },
+  "Stiltzkin, Moogle Merchant": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Lifelink"
+    ],
+    "mana_cost": "{W}",
+    "name": "Stiltzkin, Moogle Merchant",
+    "oracle_text": "Lifelink\n{2}, {T}: Target opponent gains control of another target permanent you control. If they do, you draw a card.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Moogle"
+  },
+  "Elixir": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{1}",
+    "name": "Elixir",
+    "oracle_text": "This artifact enters tapped.\n{5}, {T}, Exile this artifact: Shuffle all nonland cards from your graveyard into your library. You gain life equal to the number of cards shuffled into your library this way.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
   }
 }

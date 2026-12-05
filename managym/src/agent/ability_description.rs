@@ -1981,6 +1981,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             }
         }
         EffectValue::CardsDrawnThisWay => "the number of cards drawn this way".into(),
+        EffectValue::CountersRemovedThisWay => "the number of counters removed this way".into(),
         EffectValue::TargetShare => "the share assigned to that target".into(),
         EffectValue::ExcessDamage => "the excess damage dealt this way".into(),
         EffectValue::TriggeringAmount if triggering.amount > 0 => {

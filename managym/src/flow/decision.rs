@@ -327,6 +327,10 @@ pub struct EffectFrame {
     pub life_lost: i32,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub cards_drawn: i32,
+    /// Counters actually removed by this scope's `RemoveCounters`
+    /// instructions; a child scope starts its own count.
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub counters_removed: i32,
     /// Inside a draw replacement's instructions: the replacements already
     /// applied to the draw they replace, which never apply to the draws
     /// those instructions make (CR 614.5).
@@ -493,6 +497,7 @@ impl EffectFrame {
             excess_damage: 0,
             life_lost: 0,
             cards_drawn: 0,
+            counters_removed: 0,
             draw_applied: None,
             chosen_value: None,
             accepting: [false; 2],
@@ -2172,6 +2177,7 @@ impl Game {
                 | EventBinding::OwnSacrifices
                 | EventBinding::Exploit { .. }
                 | EventBinding::Destroyed
+                | EventBinding::Shuffle { .. }
         ) {
             frame.moved.clear();
             let mut departures = Vec::new();

@@ -14,7 +14,7 @@ use managym_state::{
         PrintedCharacteristics, ReplacementEffect, SacrificeCost, StaticAbility,
         StaticKeywordGrant, StaticScope,
     },
-    effect::Modification,
+    effect::{EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction, SpendPredicate},
     permanent::CounterKind,
     permission::PlayDuration,
@@ -81,6 +81,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         the_gold_saucer(),
         zodiark_umbral_god(),
         swallowed_by_leviathan(),
+        garnet_princess_of_alexandria(),
+        stiltzkin_moogle_merchant(),
+        elixir(),
     ]
 }
 
@@ -1895,6 +1898,129 @@ fn swallowed_by_leviathan() -> CardDefinition {
                 },
             ],
             targeting: vec![TargetRequirement::one(TargetSpec::spell())],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn garnet_princess_of_alexandria() -> CardDefinition {
+    let text_box = "Lifelink\nWhenever Garnet attacks, you may remove a lore counter from each of any number of Sagas you control. Put a +1/+1 counter on Garnet for each lore counter removed this way.";
+    let sagas = ObjectSelector::each_you_control(CardPredicate {
+        with_counter: Some(CounterKind::Lore),
+        ..CardPredicate::subtype("Saga")
+    });
+    CardDefinition {
+        key: "fin.garnet_princess_of_alexandria",
+        scryfall_id: "b883df14-8d7b-4f6a-9a6a-2f71f5b6ddda",
+        printed: PrintedCharacteristics {
+            name: "Garnet, Princess of Alexandria".into(),
+            mana_cost: Some(ManaCost::parse("{G}{W}")),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Noble".into(), "Cleric".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                effects: vec![Effect::select_cards(
+                    sagas.clone(),
+                    CardPredicate::default(),
+                    0,
+                    sagas.count(),
+                    vec![
+                        Effect::remove_counter(ObjectSelector::Selected, CounterKind::Lore),
+                        Effect::put_counters(
+                            ObjectSelector::This,
+                            CounterKind::PlusOnePlusOne,
+                            EffectValue::CountersRemovedThisWay,
+                        ),
+                    ],
+                    vec![],
+                )],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn stiltzkin_moogle_merchant() -> CardDefinition {
+    let text_box = "Lifelink\n{2}, {T}: Target opponent gains control of another target permanent you control. If they do, you draw a card.";
+    let permanent = TargetSpec::permanent_you_control(CardPredicate::default());
+    CardDefinition {
+        key: "fin.stiltzkin_moogle_merchant",
+        scryfall_id: "06a972a4-0c1b-4f12-a5a5-fdea47c4cd35",
+        printed: PrintedCharacteristics {
+            name: "Stiltzkin, Moogle Merchant".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Moogle".into()],
+            power: Some(1),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}"),
+                costs: tap_source(),
+                effects: vec![
+                    Effect::TargetClause {
+                        requirement: TargetRequirement::one(TargetSpec::opponent()),
+                        effects: vec![],
+                    },
+                    Effect::TargetClause {
+                        requirement: TargetRequirement::another(permanent.clone()),
+                        effects: vec![
+                            Effect::GainControl {
+                                player: PlayerSelector::TargetClause(0),
+                                what: ObjectSelector::Target(permanent),
+                                duration: EffectDuration::Indefinite,
+                            },
+                            Effect::if_you_do(vec![Effect::draw_cards(1.into())]),
+                        ],
+                    },
+                ],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn elixir() -> CardDefinition {
+    let text_box = "This artifact enters tapped.\n{5}, {T}, Exile this artifact: Shuffle all nonland cards from your graveyard into your library. You gain life equal to the number of cards shuffled into your library this way.";
+    CardDefinition {
+        key: "fin.elixir",
+        scryfall_id: "a4b05d37-df62-475c-8371-735ed2fa1b05",
+        printed: PrintedCharacteristics {
+            name: "Elixir".into(),
+            mana_cost: Some(ManaCost::parse("{1}")),
+            types: CardTypes::new([CardType::Artifact]),
+            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{5}"),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Exiled),
+                ],
+                effects: vec![
+                    Effect::ShuffleIntoLibrary {
+                        player: PlayerSelector::You,
+                        what: ObjectSelector::graveyard(Actor::You, CardPredicate::nonland()),
+                    },
+                    Effect::gain_life(EffectValue::Objects {
+                        of: Box::new(ObjectSelector::Moved),
+                        in_zone: Some(ZoneType::Library),
+                    }),
+                ],
+                ..Default::default()
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

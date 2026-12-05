@@ -3185,3 +3185,191 @@ fn swallowed_by_leviathan_surveils_two_before_computing_graveyard_counter_tax() 
     resolve_everything(&mut s);
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
+
+/// Garnet attacking beside Sagas with the given lore counts; distinct Saga
+/// names keep each one a separate offer.
+fn garnet_attacks(lore: &[i32]) -> (Scenario, PermanentId, Vec<PermanentId>) {
+    let names = [
+        "Leaves from the Vine",
+        "The Legend of Kyoshi",
+        "The Cave of Two Lovers",
+    ];
+    let mut cards = vec!["Garnet, Princess of Alexandria"];
+    cards.extend(&names[..lore.len()]);
+    let mut s = five_color_setup(&cards);
+    let garnet = s.force_permanent_on_battlefield(0, "Garnet, Princess of Alexandria");
+    clear_summoning_sickness(&mut s, garnet);
+    let sagas = names
+        .iter()
+        .zip(lore)
+        .map(|(name, &count)| {
+            let saga = s.force_permanent_on_battlefield(0, name);
+            set_counters(&mut s, saga, CounterKind::Lore, count);
+            saga
+        })
+        .collect();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, garnet);
+    (s, garnet, sagas)
+}
+
+fn garnet_offers(s: &mut Scenario) -> Vec<ObjectId> {
+    crate::support::play::pass_until(s, ActionSpaceKind::LookAndSelect);
+    offered_cards(s)
+}
+
+/// XMage `GarnetPrincessOfAlexandriaTest`: with no Saga Garnet asks nothing
+/// and deals 2; one Saga at one lore goes to zero and stays; two Sagas lose
+/// one each and Garnet gets both counters in one batch. A Saga without lore
+/// counters is never offered, and choosing a strict subset counts only it.
+#[test]
+fn garnet_removes_lore_from_chosen_saga_subset_and_adds_matching_counters() {
+    use crate::support::play::select_card;
+
+    // test_Targets_0
+    let (mut s, garnet, _) = garnet_attacks(&[]);
+    let lives = [s.life(0), s.life(1)];
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(counters_of(&s, garnet, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(s.life(1), lives[1] - 2);
+    assert_eq!(s.life(0), lives[0] + 2, "lifelink");
+
+    // test_Targets_1
+    let (mut s, garnet, sagas) = garnet_attacks(&[1]);
+    let offered = garnet_offers(&mut s);
+    assert_eq!(offered.len(), 1);
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, sagas[0], CounterKind::Lore), 0);
+    assert!(
+        s.game().state.permanents[sagas[0]].is_some(),
+        "removing lore never sacrifices the Saga"
+    );
+    assert_eq!(counters_of(&s, garnet, CounterKind::PlusOnePlusOne), 1);
+
+    // test_Targets_2, beside a Saga with no lore counter
+    let (mut s, garnet, sagas) = garnet_attacks(&[2, 2, 0]);
+    let offered = garnet_offers(&mut s);
+    assert_eq!(
+        offered.len(),
+        2,
+        "a Saga with no lore counter is not offered"
+    );
+    for &saga in &offered {
+        select_card(&mut s, saga);
+    }
+    settle(&mut s);
+    for &saga in &sagas[..2] {
+        assert_eq!(counters_of(&s, saga, CounterKind::Lore), 1);
+    }
+    assert_eq!(counters_of(&s, sagas[2], CounterKind::Lore), 0);
+    assert_eq!(counters_of(&s, garnet, CounterKind::PlusOnePlusOne), 2);
+
+    // A strict subset: one of two Sagas.
+    let (mut s, garnet, sagas) = garnet_attacks(&[2, 1]);
+    let offered = garnet_offers(&mut s);
+    assert_eq!(offered.len(), 2);
+    let chosen = card_of(&s, sagas[0]);
+    select_card(&mut s, chosen);
+    command(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, sagas[0], CounterKind::Lore), 1);
+    assert_eq!(counters_of(&s, sagas[1], CounterKind::Lore), 1);
+    assert_eq!(counters_of(&s, garnet, CounterKind::PlusOnePlusOne), 1);
+}
+
+fn stiltzkin_board() -> (Scenario, PermanentId, PermanentId) {
+    use crate::support::inspect::offered_targets;
+    let mut s = five_color_setup(&["Stiltzkin, Moogle Merchant", "Gray Ogre"]);
+    let stiltzkin = s.force_permanent_on_battlefield(0, "Stiltzkin, Moogle Merchant");
+    clear_summoning_sickness(&mut s, stiltzkin);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2");
+    s.allow_priority_floats();
+    activate(&mut s, stiltzkin, 0);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget
+        && offered_targets(&s).contains(&Target::Player(PlayerId(1)))
+    {
+        s.choose_target(Target::Player(PlayerId(1)));
+    }
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Permanent(ogre)));
+    assert!(
+        !targets.contains(&Target::Permanent(stiltzkin)),
+        "another target permanent"
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    (s, stiltzkin, ogre)
+}
+
+/// "If they do" reads whether control actually changed (XMage
+/// `StiltzkinMoogleMerchant` checks `isControlledBy(opponent)` after the
+/// change; Forge `RememberControlled`).
+#[test]
+fn stiltzkin_transfers_other_permanent_and_draws_only_when_control_changes() {
+    let (mut s, _, ogre) = stiltzkin_board();
+    let before = hand(&s, 0).len();
+    resolve_top(&mut s);
+    assert_eq!(permanent(&s, ogre).controller, PlayerId(1));
+    assert_eq!(hand(&s, 0).len(), before + 1, "control changed: draw");
+
+    // The target leaves in response: the ability does nothing.
+    let (mut s, _, ogre) = stiltzkin_board();
+    let before = hand(&s, 0).len();
+    let object = card_of(&s, ogre);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), before, "nothing changed control");
+}
+
+/// Elixir enters tapped, exiles itself to pay, and shuffles only nonland
+/// cards from the graveyard into the library, gaining one life for each
+/// (XMage `Elixir`: `retainZone(LIBRARY)` after the shuffle). With nothing
+/// to move it still shuffles and gains nothing (CR 701.24d).
+#[test]
+fn elixir_enters_tapped_shuffles_nonlands_and_gains_life_for_cards_moved_to_library() {
+    let mut s = five_color_setup(&["Elixir", "Gray Ogre", "Llanowar Elves"]);
+    s.force_card_in_hand(0, "Elixir");
+    s.set_player_mana_pool(0, "1");
+    cast(&mut s, "Elixir");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let elixir = s.battlefield_permanents_named(0, "Elixir")[0];
+    assert!(permanent(&s, elixir).tapped, "enters tapped");
+
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    let forest = plant_in_graveyard(&mut s, 0, "Forest");
+    let elixir_card = card_of(&s, elixir);
+    s.game_mut().state.permanents[elixir]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    s.set_player_mana_pool(0, "5");
+    s.allow_priority_floats();
+    let life = s.life(0);
+    activate(&mut s, elixir, 0);
+    spend_colorless(&mut s);
+    assert_eq!(zone_of(&s, elixir_card), Some(ZoneType::Exile), "cost");
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Library));
+    assert_eq!(zone_of(&s, elves), Some(ZoneType::Library));
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, elixir_card), Some(ZoneType::Exile));
+    assert_eq!(s.life(0), life + 2);
+
+    // Nothing nonland to move: still a shuffle, no life.
+    let mut s = five_color_setup(&["Elixir"]);
+    let elixir = s.force_permanent_on_battlefield(0, "Elixir");
+    plant_in_graveyard(&mut s, 0, "Forest");
+    s.set_player_mana_pool(0, "5");
+    s.allow_priority_floats();
+    let order = library(&s, 0);
+    let life = s.life(0);
+    activate(&mut s, elixir, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_ne!(library(&s, 0), order, "the library is shuffled");
+    assert_eq!(s.life(0), life);
+}

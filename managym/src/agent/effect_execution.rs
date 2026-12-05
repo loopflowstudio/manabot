@@ -137,6 +137,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "cards drawn this way",
     "chosen resolution value",
     "chosen to proliferate",
+    "counters removed this way",
     "entering Aura",
     "legal attachment",
     "player counter placement",
@@ -1899,6 +1900,9 @@ fn project_frame(out: &mut Projection<'_>, effect: &EffectFrame, following: &[Re
     }
     if effect.life_lost != 0 {
         out.field("life lost this way", &effect.life_lost);
+    }
+    if effect.counters_removed != 0 {
+        out.field("counters removed this way", &effect.counters_removed);
     }
     let source_definition = effect
         .source()

@@ -1327,6 +1327,7 @@ impl<'a> ReferenceCensus<'a> {
             accepting: _,
             life_lost: _,
             cards_drawn: _,
+            counters_removed: _,
             draw_applied,
             this_way,
             damaged,

@@ -720,6 +720,7 @@ impl ValueEnv for GameValueEnv<'_> {
             EffectValue::ExcessDamage => frame.excess_damage,
             EffectValue::LifeLostThisWay => frame.life_lost,
             EffectValue::CardsDrawnThisWay => frame.cards_drawn,
+            EffectValue::CountersRemovedThisWay => frame.counters_removed,
             EffectValue::StationAmount => frame
                 .spent
                 .contributed(How::Tapped, Toward::Station)
@@ -2409,12 +2410,27 @@ impl Game {
                 optional,
                 chosen,
             } => {
-                let permanent_id = *self.selected_permanents(from, frame).first()?;
+                let permanents = self.selected_permanents(from, frame);
                 let mut remaining = self.effect_value(count, frame);
-                if let Some(kind) = chosen {
-                    self.change_counters(permanent_id, *kind, -1);
+                if let Some(kind) = *chosen {
+                    for &id in &permanents {
+                        let present = |game: &Self| {
+                            game.state.permanents[id]
+                                .as_ref()
+                                .map_or(0, |permanent| permanent.counter_count(kind))
+                        };
+                        let before = present(self);
+                        if before > 0 {
+                            self.change_counters(id, kind, -1);
+                            frame.counters_removed += before - present(self);
+                        }
+                    }
                     remaining -= 1;
                 }
+                // Choosing among kinds continues on one permanent only.
+                let [permanent_id] = permanents[..] else {
+                    return None;
+                };
                 let permanent = self.state.permanents[permanent_id].as_ref()?;
                 let mut modes: Vec<Vec<Effect>> = CounterKind::ALL
                     .into_iter()
@@ -2950,11 +2966,23 @@ impl Game {
                 what,
                 duration,
             } => {
+                // "If they do" (CR 608.2c) names the permanents whose
+                // control actually changed to the player, bound as `Moved`.
+                frame.moved.clear();
+                frame.moved_from = Default::default();
                 let player = self.selected_player(player, frame)?;
-                let affected: Vec<_> = self
-                    .selected_permanents(what, frame)
-                    .into_iter()
-                    .filter_map(|id| self.affected_permanent(id))
+                let permanents = self.selected_permanents(what, frame);
+                let before: Vec<_> = permanents
+                    .iter()
+                    .map(|&id| {
+                        self.state.permanents[id]
+                            .as_ref()
+                            .map(|permanent| permanent.controller)
+                    })
+                    .collect();
+                let affected: Vec<_> = permanents
+                    .iter()
+                    .filter_map(|&id| self.affected_permanent(id))
                     .collect();
                 self.record_continuous(
                     frame.source(),
@@ -2964,6 +2992,16 @@ impl Game {
                     Modification::Control,
                     *duration,
                 );
+                for (id, before) in permanents.into_iter().zip(before) {
+                    if before != Some(player)
+                        && self.state.permanents[id]
+                            .as_ref()
+                            .map(|permanent| permanent.controller)
+                            == Some(player)
+                    {
+                        frame.moved.extend(self.permanent_object(id));
+                    }
+                }
                 None
             }
             Effect::ExchangeControl { what } => {
