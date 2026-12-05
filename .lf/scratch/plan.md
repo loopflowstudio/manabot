@@ -72,17 +72,9 @@ Both commands exit 0 with `0 failures`, `stopped_at` absent, and `not_run` empty
 
 **Pass 1 complete.** Full-catalog debug sweep at `c805f25dd7`: 1,843 cases, 0 failures, 108 s wall (well under the 18 min shard threshold — no `--shard`), 94 MB RSS. Baseline in `.lf/scratch/ability-sweep-report.md`: all 1,422/2,330 (61.0%); Standard union 1,208/1,986 (60.8%), 776 `never_reached`; catalog `stacked_never_resolved` = Firebrand, Felidar Sovereign, Lantern of the Lost. Deferred: release `bench_steps`/`bench_search` digests (census index allocates per run in release; check in Pass 4), `bench_footprint`, `verify_plan.py`.
 
-### Pass 2: Triage `stacked_never_resolved` (catalog) and `never_reached` (Standard) and fix/file bugs
+### Pass 2: Triage (done: `c4fd5e3182`, `5c5d90b9b4`)
 
-1. **Triage every `stacked_never_resolved` row in the full catalog**:
-   - Fix game-ending resolution attribution in `managym/src/flow/decision.rs` (`run_payment_frame`): when an instruction ends the game (`Effect::WinGame`, `Effect::LoseGame`) before `FrameCompletion` runs, record `ability_coverage.resolve(&frame)` (without disturbing `card_capture` or frozen replay digests) and add a directed test in `flow/ability_coverage.rs` (verifying `zen.felidar_sovereign`).
-   - Inspect every remaining `stacked_never_resolved` row (probed: `rix.fanatical_firebrand`, `vow.lantern_of_the_lost`, plus any newly exposed rows) in a constructed `Scenario::new` position to confirm legitimate fizzle/counter/command-cap vs engine/card defect.
-2. **Triage every `never_reached` (and `never_applied`) row in Standard sets (`vow`, `fra`, `hob`, `tla`, `fdn`)**:
-   - Work from the `--sets vow,fra,hob,tla,fdn` report, which includes reprints.
-   - Cluster rows by mechanical prerequisite so repeated start-state gaps are quantified for Pass 3.
-   - Cross-check each ability against existing tests in `managym/cards/tests/cards/{vow,fra,hob,tla,fdn}.rs` (and original set test files for reprints). For every unreached ability not already exercised by a passing test — or whose prerequisites are already met in `start_for` — write and run a constructed `Scenario::new` probe.
-   - **Real bugs**: fix localized card/rules bugs directly with directed tests in the owning test file; for non-trivial engine bugs needing new state variants or broader design work, commit an `#[ignore = "Task <ID>: ..."]` reproducing witness test and file a `coverage` Task via `lf task create`.
-   - Record every disposition in `.lf/scratch/ability-sweep-report.md`.
+Felidar Sovereign attribution fixed with a directed test. Firebrand and Lantern are legitimate fizzles. Standard `never_reached` clustered in `.lf/scratch/ability-sweep-report.md` (`.lf/scratch/sweep/prereq.py`): measured fixture clusters are a friendly creature (≤177 rows + 34 Equip + 9 raid), a second cheap spell in hand (78 cast-trigger rows), and an opponent artifact/enchantment (24). Four untested abilities got passing tests; no engine bug found, so no Task filed. Open: Weaver of Blossoms' nightbound face has no test. A per-row check of the abilities on test-named cards is still open; take it on only if Pass 3 still leaves suspicious rows.
 
 ### Pass 3: Improve `start_for` harness for top gaps and re-run full catalog
 
