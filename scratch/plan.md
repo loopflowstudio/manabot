@@ -818,6 +818,9 @@ simulation totals and zero cap hits. Games retired 37,205,621,964
 instructions (−0.003% from the control), and search retired 671,764,489,997
 (−0.002%). The scoped performance passes are complete.
 
+The pass verifier from `ca216b7c48` through `6ca199328e` passed in
+248.570 s with 2,727 Rust and 234 Python tests.
+
 ---
 
 ## Slices (in build order, riskiest primitive first)
