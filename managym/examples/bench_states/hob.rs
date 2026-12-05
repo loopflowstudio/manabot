@@ -37,7 +37,10 @@ pub(super) fn is_state(name: &str) -> bool {
     )
 }
 
-fn distinct_cards(size: usize, matches: impl Fn(&PrintedCharacteristics) -> bool) -> Vec<String> {
+pub(super) fn distinct_cards(
+    size: usize,
+    matches: impl Fn(&PrintedCharacteristics) -> bool,
+) -> Vec<String> {
     let cards: Vec<_> = default_content_pack()
         .rows()
         .map(|(_, row)| row)
@@ -52,7 +55,7 @@ fn distinct_cards(size: usize, matches: impl Fn(&PrintedCharacteristics) -> bool
 }
 
 /// `size` distinct vanilla, nonlegendary creature cards.
-fn vanilla_creatures(size: usize) -> Vec<String> {
+pub(super) fn vanilla_creatures(size: usize) -> Vec<String> {
     distinct_cards(size, |c| {
         c.types.is_creature()
             && c.supertypes.is_empty()
@@ -730,7 +733,7 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
     points
 }
 
-fn choose_named(env: &mut Env, name: &str) {
+pub(super) fn choose_named(env: &mut Env, name: &str) {
     let offered = actions(env);
     let game = env.fixture_game_mut();
     let index = offered

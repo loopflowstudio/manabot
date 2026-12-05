@@ -14,6 +14,7 @@ use crate::{
     state::{
         card::{BlockRestriction, CombatRule, Restriction, StaticAbility},
         game_object::{ObjectId, PermanentId, PlayerId},
+        mana::ManaCost,
     },
 };
 
@@ -255,11 +256,183 @@ impl Game {
                 }
             }
         }
-        if self.must_attack(attacker) {
+        if self.must_attack(attacker) && self.untaxed_attack_exists() {
             AttackObligation::MustAttack
         } else {
             AttackObligation::Free
         }
+    }
+
+    /// The mana that must be paid for one creature to attack `target`: the
+    /// sum of the attack taxes the defending player's permanents impose
+    /// (CR 508.1d), `None` when attacking it is free. Planeswalkers and
+    /// battles are never taxed by "can't attack you" (CR 506.2).
+    pub(crate) fn attack_tax(&self, target: AttackTarget) -> Option<ManaCost> {
+        let AttackTarget::Player(defender) = target else {
+            return None;
+        };
+        if !self.layer_board().static_kinds.attack_tax {
+            return None;
+        }
+        let mut total: Option<ManaCost> = None;
+        let _ = self.try_for_each_functioning_static(Some(defender), |source, ability| {
+            if let StaticAbility::AttackTax { cost, condition } = ability {
+                if condition.as_ref().is_none_or(|condition| {
+                    self.condition_holds(
+                        condition,
+                        source.controller,
+                        None,
+                        Some(source.object),
+                        None,
+                    )
+                }) {
+                    total = Some(
+                        total
+                            .as_ref()
+                            .map_or_else(|| cost.clone(), |t| t.plus(cost)),
+                    );
+                }
+            }
+            std::ops::ControlFlow::Continue(())
+        });
+        total
+    }
+
+    /// CR 508.1d: a requirement never obliges paying a cost to attack, so
+    /// "attacks each combat if able" binds only while a defender can be
+    /// attacked for free.
+    fn untaxed_attack_exists(&self) -> bool {
+        let active = self.active_player();
+        !self.layer_board().static_kinds.attack_tax
+            || self
+                .declaration_targets(active)
+                .any(|target| self.attack_tax(target).is_none())
+    }
+
+    /// The total attack tax owed by the creatures declared in this
+    /// declaration so far (CR 508.1h), `None` when it is free.
+    pub(crate) fn declared_attack_tax(&self) -> Option<ManaCost> {
+        let combat = self.state.combat.as_ref()?;
+        let declared = &combat.attack_targets[combat.already_attacking..];
+        if declared.is_empty() || !self.layer_board().static_kinds.attack_tax {
+            return None;
+        }
+        declared
+            .iter()
+            .filter_map(|&(_, target)| self.attack_tax(target?))
+            .reduce(|total, cost| total.plus(&cost))
+    }
+
+    /// Whether the active player could still pay every attack tax if
+    /// `attacker` also attacked `target` (CR 508.1h). A creature without
+    /// vigilance taps as it attacks (CR 508.1f), before costs are paid, so it
+    /// can't tap for mana toward the declaration's taxes.
+    pub(crate) fn attack_affordable(&self, attacker: PermanentId, target: AttackTarget) -> bool {
+        if !self.layer_board().static_kinds.attack_tax {
+            return true;
+        }
+        let owed = match (self.declared_attack_tax(), self.attack_tax(target)) {
+            (Some(declared), Some(tax)) => declared.plus(&tax),
+            (Some(cost), None) | (None, Some(cost)) => cost,
+            (None, None) => return true,
+        };
+        let player = self.live_permanent(attacker).controller;
+        let taps = !self
+            .characteristics(attacker)
+            .keywords
+            .has(Keyword::Vigilance);
+        let permissions =
+            crate::flow::payment::CostPermissionContext::from_help(Default::default())
+                .with_reserved_tap(taps.then_some(attacker));
+        self.payable_with_help(player, &self.pooled_mana(player), &owed, permissions)
+    }
+
+    /// A tax can make a required future attack or a lone attacker's partner
+    /// unpayable. Test the remaining declaration on a fork before allowing
+    /// a choice that could leave no legal way to finish.
+    pub(crate) fn leaves_payable_attack_declaration(
+        &self,
+        attacker: PermanentId,
+        target: Option<AttackTarget>,
+    ) -> bool {
+        let Some(combat) = &self.state.combat else {
+            return true;
+        };
+        if combat.attackers_to_declare.is_empty() || !self.layer_board().static_kinds.attack_tax {
+            return true;
+        }
+        let declared = &combat.attack_targets[combat.already_attacking..];
+        let lone = match (declared, target) {
+            ([], Some(_)) => Some(attacker),
+            ([(partner, _)], None) => Some(*partner),
+            _ => None,
+        };
+        let needs_partner =
+            lone.is_some_and(|id| self.has_restriction(id, Restriction::CantAttackAlone));
+        let opponent = AttackTarget::Player(self.non_active_player());
+        let owes_tax = target == Some(opponent)
+            || declared.iter().any(|&(_, target)| target == Some(opponent));
+        let needs_untaxed_attack = owes_tax
+            && combat
+                .attackers_to_declare
+                .iter()
+                .any(|&id| self.must_attack(id))
+            && self.untaxed_attack_exists();
+        if (!needs_partner && !needs_untaxed_attack) || self.attack_tax(opponent).is_none() {
+            return true;
+        }
+
+        let mut draft = self.clone();
+        if draft.declare_attacker(attacker, target).is_err() {
+            return false;
+        }
+        let next = draft
+            .state
+            .combat
+            .as_mut()
+            .unwrap()
+            .attackers_to_declare
+            .pop()
+            .expect("an attacker is still to declare");
+        let obligation = draft.attack_obligation(next);
+        (obligation != AttackObligation::MustAttack
+            && draft.leaves_payable_attack_declaration(next, None))
+            || (obligation != AttackObligation::CantAttack
+                && draft
+                    .declaration_targets(draft.active_player())
+                    .any(|defender| {
+                        draft.attack_affordable(next, defender)
+                            && draft.leaves_payable_attack_declaration(next, Some(defender))
+                    }))
+    }
+
+    /// CR 508.1h: once every creature has answered, the active player pays
+    /// the declaration's total attack tax through the resolution payment.
+    /// Each declaration was offered only while the total stayed payable, so
+    /// the payment can't be declined.
+    pub(crate) fn charge_attack_tax(&mut self, active: PlayerId) -> bool {
+        let Some(owed) = self.declared_attack_tax() else {
+            return false;
+        };
+        self.state
+            .combat
+            .as_mut()
+            .expect("declaration in progress")
+            .attack_tax_charged = true;
+        let mut payment = crate::flow::payment::PaymentProgress::new(
+            active,
+            vec![crate::flow::payment::CostComponent::mana(owed)],
+            Vec::new(),
+            Vec::new(),
+        );
+        payment.committed = true;
+        let mut frame = EffectFrame::new(active, Vec::new());
+        frame.completion = FrameCompletion::Continue;
+        *self.state.suspended_decision_mut() = Some(SuspendedResolution {
+            frame,
+            decision: payment.decision(),
+        });
+        true
     }
 
     pub(crate) fn declare_attacker(
@@ -290,6 +463,9 @@ impl Game {
             }
             if obligation == AttackObligation::CantAttack {
                 return Err(AgentError("creature can't attack alone".to_string()));
+            }
+            if !self.attack_affordable(permanent_id, target) {
+                return Err(AgentError("can't pay the cost to attack".to_string()));
             }
             self.characteristics(permanent_id)
                 .keywords

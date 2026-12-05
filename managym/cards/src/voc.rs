@@ -34,9 +34,7 @@ fn crossway_troublemakers() -> CardDefinition {
                 keywords: Keywords::of(&[Keyword::Deathtouch, Keyword::Lifelink]),
             })],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::you_control(vampire),
-                },
+                condition: TriggerCondition::dies(TriggerSubject::you_control(vampire)),
                 intervening_if: None,
                 effects: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Life(2),

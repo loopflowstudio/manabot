@@ -154,7 +154,10 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
         | StaticAbility::ReuseExhaustOnceEachTurn
+        | StaticAbility::EquipTargetingThisCostsLess(_)
+        | StaticAbility::FirstEquipZeroCost { .. }
         | StaticAbility::CombatRule { .. }
+        | StaticAbility::AttackTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
         | StaticAbility::EntersTapped { .. }
         | StaticAbility::SetsLandType(_)
@@ -215,7 +218,6 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::Chapter { .. }
         | TriggerCondition::NthCounter { .. }
         | TriggerCondition::LastCounterRemoved { .. }
-        | TriggerCondition::PutsCounters { .. }
         | TriggerCondition::PutsCountersOn { .. }
         | TriggerCondition::Casts { .. }
         | TriggerCondition::Draws { .. }
@@ -225,6 +227,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::Performs { .. }
         | TriggerCondition::Discards { .. }
         | TriggerCondition::ActivatesLoyaltyAbility { .. }
+        | TriggerCondition::ActivatesAbility { .. }
         | TriggerCondition::PutIntoGraveyard { .. }
         | TriggerCondition::DealsCombatDamage { .. }
         | TriggerCondition::LeavesGraveyard { .. }

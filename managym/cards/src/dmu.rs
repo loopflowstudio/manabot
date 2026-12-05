@@ -38,9 +38,9 @@ fn garna_bloodfist_of_keld() -> CardDefinition {
             power: Some(4),
             toughness: Some(3),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::another_you_control(CardPredicate::creature()),
-                },
+                condition: TriggerCondition::dies(TriggerSubject::another_you_control(
+                    CardPredicate::creature(),
+                )),
                 intervening_if: None,
                 // Whether it was attacking is its last known information
                 // (CR 603.10a), read as the ability resolves.

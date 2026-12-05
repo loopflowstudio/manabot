@@ -23,9 +23,7 @@ fn maalfeld_twins() -> CardDefinition {
             toughness: Some(4),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 effects: vec![Effect::create_tokens("token.zombie_2_2_b", 2)],
             }],
             text_box: text_box.into(),
@@ -48,9 +46,7 @@ fn driver_of_the_dead() -> CardDefinition {
             power: Some(3),
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 intervening_if: None,
                 effects: vec![Effect::put_onto_battlefield(
                     ObjectSelector::Target(TargetSpec::graveyard_card_you_own(CardPredicate {

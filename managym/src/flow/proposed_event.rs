@@ -845,6 +845,7 @@ impl EntryQuestion {
             EntryChoiceKind::CreatureType => crate::state::subtype::creature_type_names().len(),
             EntryChoiceKind::Number { min, max } => usize::from(max.saturating_sub(min)) + 1,
             EntryChoiceKind::LifeToPay => game.life_budget(player).most_payable() as usize + 1,
+            EntryChoiceKind::Parity => crate::state::permanent::Parity::ALL.len(),
         };
         Decision::ChooseEntryValue {
             player,
@@ -1515,6 +1516,7 @@ impl Game {
         let mut results = Vec::with_capacity(batch.events.len());
         let mut followups = Vec::new();
         let mut died = Vec::new();
+        let mut deaths = Vec::new();
         let mut destroyed = Vec::new();
         let mut shuffles = Vec::new();
         let mut fixed_arrivals = Vec::new();
@@ -1687,7 +1689,26 @@ impl Game {
                 } if entry.discard.is_some() => Some(self.state.entry_object(*object_id).owner),
                 _ => None,
             };
+            let dying = match event {
+                ProposedEvent::ZoneMove { object_id, .. } => departing_lki
+                    .as_ref()
+                    .map(|lki| (*object_id, lki.controller)),
+                _ => None,
+            };
             let mut result = self.commit_proposed_event(event, departing_lki, &mut followups);
+            if let Some((departed, controller)) = dying.filter(|_| result.committed) {
+                // CR 700.4: it died if it arrived in a graveyard.
+                if let Some(arrival) = result
+                    .arrivals()
+                    .find(|&arrival| self.state.zones.zone_of(arrival) == Some(ZoneType::Graveyard))
+                {
+                    deaths.push(crate::flow::event::Death {
+                        arrival,
+                        departed,
+                        controller,
+                    });
+                }
+            }
             if let Some(second_first) = pending.second_card_first {
                 self.order_meld_arrivals(&mut result, second_first, &batch.binding);
             }
@@ -1859,6 +1880,9 @@ impl Game {
         }
         if !died.is_empty() {
             self.emit_observation_event(GameEvent::PermanentsDied { objects: died });
+        }
+        if !deaths.is_empty() {
+            self.emit_trigger_event(GameEvent::DeathBatch { deaths });
         }
         if !destroyed.is_empty() {
             self.presentation_destroyed(&destroyed);

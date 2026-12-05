@@ -520,6 +520,7 @@ fn sacrifice_colossus_for_mana(
         effects: vec![Effect::AddOneColorManaValue {
             amount: EffectValue::Fixed(1),
             chosen_color: false,
+            restriction: None,
             creature_purposes: Vec::new(),
         }],
         ..Default::default()

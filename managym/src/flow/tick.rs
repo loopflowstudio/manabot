@@ -476,8 +476,15 @@ impl Game {
             }
             StepKind::DeclareAttackers => {
                 let active = self.active_player();
+                if self.state.combat.as_ref().is_some_and(|combat| {
+                    combat.attackers_to_declare.is_empty() && !combat.attack_tax_charged
+                }) && self.charge_attack_tax(active)
+                {
+                    return self.suspended_decision_action_space();
+                }
                 let combat = self.state.combat.get_or_insert_default();
                 let Some(attacker) = combat.attackers_to_declare.pop() else {
+                    combat.attack_tax_charged = false;
                     combat.declined_attackers.clear();
                     combat.detached_declarers.clear();
                     // CR 508.1 — Attack triggers fire once the whole batch of
@@ -512,12 +519,24 @@ impl Game {
                         .iter()
                         .filter_map(|&permanent| self.permanent_event_ref(permanent))
                         .collect();
+                    let total_power = self.with_layer_board(|board| {
+                        attackers
+                            .iter()
+                            .map(|&id| board.view(id).power)
+                            .sum::<i32>()
+                    });
+                    let total_power = u32::try_from(total_power).unwrap_or(0);
+                    let history = self.state.turn_history_mut(active);
+                    let earlier_max_power = history.max_attack_batch_power;
+                    history.max_attack_batch_power = earlier_max_power.max(total_power);
                     self.record_public_attackers(active, first);
                     self.emit(GameEvent::AttackersDeclared {
                         permanent_defenders: (!permanent_defenders.is_empty())
                             .then(|| Box::new(permanent_defenders)),
                         player: active,
                         attackers,
+                        total_power,
+                        earlier_max_power,
                     });
                     if !visible_attackers.is_empty() {
                         self.emit_observation_event(GameEvent::CombatAttackersDeclared {
@@ -606,8 +625,9 @@ impl Game {
     ) -> ActionSpace {
         let obligation = self.attack_obligation(attacker);
         let must_attack = obligation == AttackObligation::MustAttack;
+        let can_decline = !must_attack && self.leaves_payable_attack_declaration(attacker, None);
         let suppress_attack = obligation == AttackObligation::CantAttack
-            || (!must_attack && self.declined_interchangeable_attacker(attacker));
+            || (can_decline && self.declined_interchangeable_attacker(attacker));
         let actions = if suppress_attack {
             vec![Action::DeclareAttacker {
                 player: active,
@@ -615,12 +635,15 @@ impl Game {
                 attack: None,
             }]
         } else {
-            let mut targets = self.declaration_targets(active);
+            let mut targets = self.declaration_targets(active).filter(|&target| {
+                self.attack_affordable(attacker, target)
+                    && self.leaves_payable_attack_declaration(attacker, Some(target))
+            });
             targets
                 .next()
                 .map(Some)
                 .into_iter()
-                .chain((!must_attack).then_some(None))
+                .chain(can_decline.then_some(None))
                 .chain(targets.map(Some))
                 .map(|attack| Action::DeclareAttacker {
                     player: active,

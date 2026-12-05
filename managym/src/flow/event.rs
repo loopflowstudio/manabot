@@ -54,6 +54,17 @@ pub struct CombatPlayerHit {
     pub amount: i32,
 }
 
+/// One permanent that died in a simultaneous event: its graveyard arrival,
+/// the departed battlefield object and its controller as it last existed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Death {
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub arrival: ObjectId,
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub departed: ObjectId,
+    pub controller: PlayerId,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum GameEvent {
     PermanentSacrificed {
@@ -158,6 +169,14 @@ pub enum GameEvent {
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         counters_removed: u32,
     },
+    /// A player activated an ability (CR 602.2i), a mana ability included
+    /// (CR 605.3b), of `source_object` as it was at activation.
+    /// Trigger-only (`Game::emit_trigger_event`), and emitted only while an
+    /// ability watches activations.
+    AbilityActivated {
+        player: PlayerId,
+        source_object: ObjectId,
+    },
     /// A player drew a card; `nth_this_turn` counts that player's draws
     /// this turn (resets each turn).
     CardDrawn {
@@ -194,6 +213,13 @@ pub enum GameEvent {
         #[allow(clippy::box_collection)] // a thin pointer; `Vec` would widen every event
         #[serde(skip_serializing_if = "Option::is_none")]
         permanent_defenders: Option<Box<Vec<(PermanentId, super::combat::AttackTarget)>>>,
+        /// The attackers' total power as they were declared (negative
+        /// totals read zero).
+        total_power: u32,
+        /// The greatest `total_power` among this player's earlier
+        /// declarations this turn, so "the first time each turn" survives
+        /// the history update this declaration makes.
+        earlier_max_power: u32,
     },
     /// Viewer-safe attacker identities captured at declaration completion.
     CombatAttackersDeclared {
@@ -307,6 +333,12 @@ pub enum GameEvent {
     CombatDamageTotals {
         dealt: Vec<(ObjectId, u32)>,
     },
+    /// The permanents one simultaneous event put from the battlefield into
+    /// a graveyard (CR 700.4), for "one or more ... die" triggers.
+    /// Trigger-only (`Game::emit_trigger_event`).
+    DeathBatch {
+        deaths: Vec<Death>,
+    },
     /// One simultaneous state-based death batch in deterministic object order.
     PermanentsDied {
         objects: Vec<ObjectEventRef>,
@@ -382,6 +414,8 @@ pub enum EventKind {
     LandPlayed,
     PermanentUntapped,
     LoyaltyAbilityActivated,
+    AbilityActivated,
+    DeathBatch,
     CardsDiscarded,
     BlocksAssigned,
     CardCycled,
@@ -420,6 +454,8 @@ impl GameEvent {
             GameEvent::AbilityCountered { .. } => EventKind::AbilityCountered,
             GameEvent::AbilityTriggered { .. } => EventKind::AbilityTriggered,
             GameEvent::LoyaltyAbilityActivated { .. } => EventKind::LoyaltyAbilityActivated,
+            GameEvent::AbilityActivated { .. } => EventKind::AbilityActivated,
+            GameEvent::DeathBatch { .. } => EventKind::DeathBatch,
             GameEvent::CardDrawn { .. } => EventKind::CardDrawn,
             GameEvent::PermanentTapped { .. } => EventKind::PermanentTapped,
             GameEvent::PermanentUntapped { .. } => EventKind::PermanentUntapped,
