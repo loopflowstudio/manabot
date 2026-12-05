@@ -4465,7 +4465,7 @@ impl PyEnv {
     //
     // FOR TEST AND MEASUREMENT HARNESSES ONLY — they mutate state directly,
     // bypassing the rules engine (no events, no triggers, no costs). Used by
-    // manabot/verify/competency.py to construct scored mid-game positions.
+    // manabot/env/target_practice.py to construct mid-game positions.
     // Priority injections need scenario_refresh() once. The naming fixture
     // instead requires a pending name decision and republishes it directly.
     // ------------------------------------------------------------------

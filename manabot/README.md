@@ -937,7 +937,6 @@ world. The cross-package contracts are in the
 2. **`manabot.model`**: trainable policy and value models (`ActorCritic`);
    `manabot.training` owns the self-play loop and `Learner`
 3. **`manabot.sim`**: players and game runners.
-   `sim/action` owns the structured-offer prototype decoder and its benchmark.
    `sim/search` owns frozen-policy planning, world sampling and search evidence:
    `puct.py` implements tree search; `conditional.py` compares its action estimates
    under different hidden-information assumptions at the same decision;
@@ -1013,8 +1012,7 @@ set `statistics: true` to write every game’s native summary to private
 
 The retired behavioral-study and structural/opcode experiment tools are retained
 in Git history. Their archived inputs and receipts are indexed in
-[repository archive](../docs/development.md#retained-evidence-and-archived-corpora). Shared target inspection
-now belongs to `sim/action/targeting.py`.
+[repository archive](../docs/development.md#retained-evidence-and-archived-corpora).
 
 Select `--opponent heuristic` in `manabot.eval.head_to_head` (or
 `Code(name="heuristic", config={"version": "native-v4", "max_actions": 64})` in

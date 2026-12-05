@@ -107,9 +107,9 @@ Where classes are valuable here, with the examples to copy:
   timers). The methods exist so no caller can break the invariant; name it
   in the docstring and keep orchestration out.
 - **Interchangeable parts behind one small interface** (the LLM runtimes,
-  the scenario trackers in `verify/scenarios.py`, the loop's `Tracker`
-  protocol). Declare the interface as a `Protocol`; pick an implementation
-  with a table or an argument, not an `isinstance` chain.
+  the loop's `Tracker` protocol). Declare the interface as a `Protocol`;
+  pick an implementation with a table or an argument, not an `isinstance`
+  chain.
 - **Exceptions** callers catch by type or that carry a typed payload.
 
 These are examples, not a closed list. For a class of another kind, ask what
