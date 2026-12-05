@@ -1079,3 +1079,5 @@ Reuse the shortened Academy Command sequences and regenerate their witnesses
 and the conformance receipts against the combined engine and catalog.
 
 MTG-756 uses two split plies, a four-of-sixteen-world probe, the MTG-720 full tree's 114-Command confirmation allocation, and 24 fresh four-leg deals. The preregistration freezes the contrasts and cost matching before scoring.
+
+MTG-756 uses Etude 0.5.3 for admission and the repository lock for execution. For the first width-64 submission, the scoped R2 prefix and the shared launcher's full run list were both empty. The client used an empty local records directory for that verified state, avoiding the unrelated experiments in the named bucket.

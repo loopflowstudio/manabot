@@ -37,3 +37,11 @@ Serial S2 steps individual native environments with exact snapshot restores and 
 Use `experiments/jace_vs_manabot_search.py` at the committed revision. The declaration starts with `JACE_PHASE=timing`, `JACE_WIDTH=64`, and `JACE_BACKEND=mlx` on mini-r2. Set the phase to `screen` for the four-deal game comparisons. For `calibration`, set `JACE_OPPONENT` to the selected `tree`, `quick` or `loose` and `JACE_WORLDS` to the comma-separated S2 world counts to time. An opponent suffix such as `tree@160` sets a tree Command allocation; a flat suffix sets worlds per retained offer. For `confirmation`, supply one measured S2 world count and the matched opponent. A host change requires another timing and calibration pass on that host. Use `JACE_WIDTH=384 JACE_BACKEND=cuda` for the champion. Both widths use compact eager inference to keep compilation outside the comparison. Launch each phase with the same experiment-wide `--max-usd 20`. Each result carries the per-decision readings and four native game records.
 
 Before scoring, a one-world width-64 check on the seed-42 turn-three fixture gave matching serial and vector values on all four offers (absolute tolerance 1e-5), the same selected offer, two splits and 142 Commands apiece. With uniform priors the same fixture exercised nine splits and 367 Commands in both executors. At one split ply an independent scalar traversal matched both expectimax and minimax values. Four short basic-land fixture legs passed native capture and replay. These are implementation checks.
+
+## Run record
+
+| Stage | Frozen revision | Etude run | Placement | Coverage |
+|---|---|---|---|---|
+| Width-64 common-position timing | `807d5bde42b0e77f2a976056ec52d57a9725aa58` | `jace_vs_manabot_search/evals-2e687ef85508` | owned mini-r2, MLX fp32 | 4 deals scheduled (seeds 40928–40931), 4 crossed games each |
+
+2026-12-05 05:55 UTC — Etude admitted the timing run under the stored USD 20 experiment limit. The launcher reported it queued for mini-r2. Both checkpoint objects were present in R2 at their declared sizes before submission.
