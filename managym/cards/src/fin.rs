@@ -119,7 +119,7 @@ fn fang() -> CardDefinition {
             power: Some(2),
             toughness: Some(3),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::OnceEachTurn { condition: Box::new(TriggerCondition::CardsLeaveYourGraveyard) },
+                condition: TriggerCondition::OnceEachTurn { condition: Box::new(TriggerCondition::LeavesGraveyard { whose: Actor::You, predicate: CardPredicate::default(), per: Per::Batch }) },
                 intervening_if: None,
                 effects: vec![Effect::draw_cards(EffectValue::Fixed(1)), Effect::LoseLife { player: PlayerSelector::You, amount: EffectValue::Fixed(1) }],
             }],
@@ -390,6 +390,7 @@ fn the_fire_crystal() -> CardDefinition {
                         1,
                     ),
                     Effect::CreateDelayedTrigger {
+                        x: None,
                         remember: Some(ObjectSelector::CreatedThisWay),
                         event: DelayedEvent::EndStep { your_turn: false },
                         frequency: DelayedFrequency::Once,

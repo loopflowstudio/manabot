@@ -785,7 +785,12 @@ impl Game {
             view.stage = stage.into();
             view.instruction = instruction.into();
         }
-        if let Some(placement) = &self.state.trigger_placement {
+        if let Some(placement) = self
+            .state
+            .trigger_placement
+            .as_ref()
+            .filter(|_| self.pending_choice.is_none())
+        {
             let choosing_mode = placement
                 .placing
                 .as_ref()

@@ -6,7 +6,7 @@
 //! source snapshot and returns its results with the consequences its caller
 //! runs next.
 
-use std::sync::Arc;
+use std::{collections::VecDeque, sync::Arc};
 
 use super::{
     decision::{Decision, EffectFrame},
@@ -417,6 +417,12 @@ pub(crate) enum ProposedEvent {
         to: ZoneType,
         entry: ZoneEntry,
     },
+    /// One card drawn (CR 121.2): drawing several cards is that many events.
+    /// `draw_step` marks the active player's turn-based draw (CR 504.1).
+    Draw {
+        player: PlayerId,
+        draw_step: bool,
+    },
 }
 
 // V16 records the former bare row and optional exact identity. Project both
@@ -517,6 +523,13 @@ impl serde::Serialize for ProposedEvent {
                 variant.serialize_field("from", from)?;
                 variant.serialize_field("to", to)?;
                 variant.serialize_field("entry", entry)?;
+                variant.end()
+            }
+            Self::Draw { player, draw_step } => {
+                let mut variant =
+                    serializer.serialize_struct_variant("ProposedEvent", 8, "Draw", 2)?;
+                variant.serialize_field("player", player)?;
+                variant.serialize_field("draw_step", draw_step)?;
                 variant.end()
             }
         }
@@ -727,6 +740,25 @@ pub(crate) struct PendingEvent {
     /// counters it removes and its "this way" trigger, committed with the batch.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) counter_removal: Option<PreventedCounterRemoval>,
+    /// The instructions a draw replacement runs in place of this draw
+    /// (CR 614.1a), as the replacement's source controller. Draws among them
+    /// carry this event's applied replacements (CR 614.5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) instead: Option<Box<super::decision::EffectFrame>>,
+    /// "When you do": the reflexive trigger an applied replacement creates
+    /// once this event commits as replaced (CR 603.12).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) reflexive: Option<Box<ReflexiveTrigger>>,
+}
+
+/// A reflexive trigger of a replacement's `source`, controlled by the
+/// player who controlled it as the replacement applied.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct ReflexiveTrigger {
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub source: ObjectId,
+    pub controller: PlayerId,
+    pub effects: Vec<crate::state::ability::Effect>,
 }
 
 /// What a damage prevention removes instead (CR 615.1a). `source` owns the
@@ -933,6 +965,9 @@ pub(crate) enum EventBinding {
     Created {
         attacking: bool,
     },
+    /// An amass instruction's Army token (CR 701.47a); the instruction
+    /// resumes to choose an Army only if one exists.
+    Amass,
     /// A linked exile (Hama, Azula): `actor` exiles, so orders a melded pair
     /// (CR 713.8); `grantee` may cast each exiled arrival as `grant` allows
     /// while controlling `source`. Without a source the cards are only exiled.
@@ -946,6 +981,13 @@ pub(crate) enum EventBinding {
     },
     /// Milled cards can be followed only into a public zone (CR 701.17c).
     Milled,
+    /// One draw of a draw instruction, followed by the draws it still owes
+    /// in order; `start` is each seat's cards drawn this turn when the
+    /// instruction began ("the number of cards drawn this way").
+    Draw {
+        owed: VecDeque<PlayerId>,
+        start: [u32; 2],
+    },
 }
 
 impl EventBinding {
@@ -1171,6 +1213,8 @@ impl Game {
             entry_payment: None,
             prevented: false,
             counter_removal: None,
+            instead: None,
+            reflexive: None,
         })
     }
 
@@ -1218,6 +1262,10 @@ impl Game {
         effect_controller: Option<PlayerId>,
     ) -> Option<MemberQuestion> {
         loop {
+            // A replaced draw has only its replacement instructions left (CR 614.6).
+            if pending.instead.is_some() {
+                return None;
+            }
             // Rebuilt each round: an applied replacement changes the entry.
             let entering = ProspectiveEntry::of(self, &pending.event);
             let mut candidates = self.collect_replacements(&pending.event, entering.as_ref());
@@ -1452,6 +1500,7 @@ impl Game {
         // Each trigger's controller is the prevented permanent's controller
         // as its counters come off, read before this batch's deaths.
         let mut removed_this_way: Vec<(&PreventedCounterRemoval, PlayerId, i32)> = Vec::new();
+        let mut reflexive: Vec<&ReflexiveTrigger> = Vec::new();
         let mut discards: [Vec<ObjectId>; 2] = Default::default();
         // Sacrifice is committed with this batch, after all replacement
         // choices. Match its subjects while every pre-batch permanent still
@@ -1638,6 +1687,14 @@ impl Game {
                 self.order_meld_arrivals(&mut result, second_first, &batch.binding);
             }
             if result.committed {
+                // "When you do" fires only if the replaced move happened.
+                if let Some(trigger) = pending.reflexive.as_deref().filter(|_| {
+                    result
+                        .arrivals()
+                        .any(|object| self.state.zones.zone_of(object) == Some(ZoneType::Exile))
+                }) {
+                    reflexive.push(trigger);
+                }
                 if let Some(player) = discarding {
                     discards[player.0].extend(result.arrivals());
                 }
@@ -1786,6 +1843,14 @@ impl Game {
                 None,
             )
             .x = removed;
+        }
+        for trigger in reflexive {
+            self.enqueue_inline_trigger(
+                AbilitySource::exact(trigger.source),
+                trigger.controller,
+                trigger.effects.clone(),
+                None,
+            );
         }
         if !died.is_empty() {
             self.emit_observation_event(GameEvent::PermanentsDied { objects: died });
@@ -2220,7 +2285,8 @@ impl Game {
                 .expect("current target"),
             ProposedEvent::CreateTokens { controller, .. } => *controller,
             ProposedEvent::LifeChange { player, .. }
-            | ProposedEvent::PlayerCounterChange { player, .. } => *player,
+            | ProposedEvent::PlayerCounterChange { player, .. }
+            | ProposedEvent::Draw { player, .. } => *player,
             ProposedEvent::Destroy { target }
             | ProposedEvent::Sacrifice { target }
             | ProposedEvent::CounterChange { target, .. } => {
@@ -2337,6 +2403,7 @@ impl Game {
                     && (*to != ZoneType::Battlefield
                         || self.battlefield_entry_face(*object_id, entry).is_some())
             }
+            ProposedEvent::Draw { player, .. } => self.state.players.get(player.0).is_some(),
         }
     }
 
@@ -2590,6 +2657,21 @@ impl Game {
                 )
                 .collect()
             }
+            ProposedEvent::Draw { player, .. } => {
+                // "Except the first one you draw in each of your draw steps."
+                let first_in_draw_step = *player == self.active_player()
+                    && self.state.turn.current_step_kind() == super::turn::StepKind::Draw
+                    && !self.state.turn.active_drew_this_step;
+                self.matching_replacements(None, |_, controller, effect| {
+                    matches!(effect, ReplacementEffect::DrawInstead {
+                        who,
+                        except_first_in_draw_step,
+                        ..
+                    } if who.includes(controller, *player)
+                        && !(*except_first_in_draw_step && first_in_draw_step))
+                })
+                .collect()
+            }
             _ => Vec::new(),
         }
     }
@@ -2612,7 +2694,7 @@ impl Game {
                     return Vec::new();
                 };
                 self.matching_replacements(None, |source, controller, effect| {
-                    matches!(effect, ReplacementEffect::ExileIfWouldDie { controlled_by, predicate }
+                    matches!(effect, ReplacementEffect::ExileIfWouldDie { controlled_by, predicate, .. }
                         if controlled_by.includes(controller, permanent.controller)
                             && self.permanent_matches_predicate(id, predicate, Asker::Source(source)))
                 })
@@ -2712,6 +2794,29 @@ impl Game {
                 _ => false,
             })
             .collect();
+        // A resolved "prevent all damage that would be dealt by it" record
+        // on the damage source is likewise an effect record, not one of its
+        // abilities (CR 615.1a).
+        if let Some(dealer) = damage_source {
+            out.extend(
+                self.state
+                    .effects
+                    .on(dealer)
+                    .filter(|effect| effect.modification == Modification::PreventDamageDealtBy)
+                    .map(|effect| {
+                        ReplacementCandidate::effect_replacement(
+                            dealer,
+                            effect,
+                            ReplacementEffect::ModifyDamage {
+                                source: DamageSource::any(Actor::AnyPlayer),
+                                recipient: DamageRecipient::any(Actor::AnyPlayer),
+                                combat: None,
+                                transform: DamageTransform::PreventAll,
+                            },
+                        )
+                    }),
+            );
+        }
         // Protection is a prevention effect. The affected player may
         // order it with other replacements before the damage commits.
         let ProposedDamageTarget::Object(object) = target else {
@@ -3031,10 +3136,19 @@ impl Game {
             }
             (
                 ProposedEvent::ZoneMove { to, entry, .. },
-                ReplacementEffect::ExileIfWouldDie { .. },
+                ReplacementEffect::ExileIfWouldDie { then, .. },
             ) => {
                 *to = ZoneType::Exile;
                 *entry = entry.for_zone(*to);
+                let source = candidate.identity.source;
+                if let (false, Some(controller)) = (then.is_empty(), self.source_controller(source))
+                {
+                    pending.reflexive = Some(Box::new(ReflexiveTrigger {
+                        source,
+                        controller,
+                        effects: then.clone(),
+                    }));
+                }
             }
             (
                 ProposedEvent::LifeChange { delta, .. },
@@ -3167,6 +3281,15 @@ impl Game {
                 let amount = self.effect_value_in(count, &frame, None, asker);
                 entry.counters.change(*kind, amount.max(0));
             }
+            (ProposedEvent::Draw { .. }, ReplacementEffect::DrawInstead { effects, .. }) => {
+                let source = candidate.source();
+                let controller = self.source_controller(source).unwrap_or(PlayerId(0));
+                let mut frame = super::decision::EffectFrame::new(controller, effects.clone());
+                frame.bind_source(Some(source), Some(source));
+                frame.draw_applied = Some(Box::new(pending.applied.clone()));
+                pending.prevented = true;
+                pending.instead = Some(Box::new(frame));
+            }
             _ => {}
         }
     }
@@ -3228,6 +3351,10 @@ impl Game {
                     lki,
                     followups,
                 );
+            }
+            ProposedEvent::Draw { player, draw_step } => {
+                result.moved[0] = self.commit_draw(player, draw_step);
+                result.moved[0].is_some()
             }
         };
         result
@@ -3668,6 +3795,7 @@ mod tests {
             ReplacementEffect::ExileIfWouldDie {
                 controlled_by: Actor::You,
                 predicate: CardPredicate::creature(),
+                then: Vec::new(),
             };
             2
         ];
@@ -4029,6 +4157,7 @@ mod tests {
         game.state[watcher_object].replacement_effects = vec![ReplacementEffect::ExileIfWouldDie {
             controlled_by: Actor::Opponent,
             predicate: CardPredicate::creature(),
+            then: Vec::new(),
         }];
         let mut batch = game.event_batch(
             EventBinding::Deaths,

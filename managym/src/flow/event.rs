@@ -289,8 +289,12 @@ pub enum GameEvent {
     CombatDamageToPlayers {
         hits: Vec<CombatPlayerHit>,
     },
+    /// Cards `owner` owns left their graveyard in one batch; `cards` are
+    /// their graveyard appearances (CR 603.10a). Built for trigger matching.
     CardsLeftGraveyard {
         owner: PlayerId,
+        #[serde(skip)]
+        cards: Vec<ObjectId>,
     },
     /// Trigger occurrence for one source across all recipients in a damage batch.
     SourceDealtDamage {

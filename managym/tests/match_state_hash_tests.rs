@@ -426,6 +426,7 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
         ability_index: 0,
         targets: Vec::new(),
         target_req_indices: Vec::new(),
+        target_divisions: Vec::new(),
         context: None,
         player: None,
         kicked: false,

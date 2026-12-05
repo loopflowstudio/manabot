@@ -2109,6 +2109,29 @@ impl Game {
         self.lookup_current_permanent(attached).ok()
     }
 
+    /// The phased-in permanents attached to `host` (CR 301.5, 303.4).
+    pub(crate) fn attachments(&self, host: PermanentId) -> impl Iterator<Item = PermanentId> + '_ {
+        let host = self.permanent_object(host);
+        self.state
+            .permanents
+            .iter()
+            .enumerate()
+            .filter(move |(_, permanent)| {
+                host.is_some()
+                    && permanent
+                        .as_ref()
+                        .is_some_and(|permanent| permanent.attached_object() == host)
+            })
+            .map(|(slot, _)| PermanentId(slot))
+            .filter(|&id| !self.is_phased_out(id))
+    }
+
+    /// "Equipped" (CR 301.5c): an Equipment is attached to the permanent.
+    pub(crate) fn permanent_equipped(&self, host: PermanentId) -> bool {
+        self.attachments(host)
+            .any(|id| self.with_layer_view(id, |view| view.has_subtype("Equipment")))
+    }
+
     /// The attached permanent, if it is still a creature.
     pub(crate) fn attached_creature(&self, source: PermanentId) -> Option<PermanentId> {
         self.attached_permanent(source)
@@ -2910,6 +2933,23 @@ mod cache_tests {
         assert_eq!(fork.colors_among_permanents(second, &any, Asker::Rules), 0);
         assert_eq!(game.colors_among_permanents(first, &any, Asker::Rules), red);
         assert_eq!(game.colors_among_permanents(second, &any, Asker::Rules), 0);
+    }
+
+    #[test]
+    fn drawing_adds_only_a_history_revision_to_the_zone_move() {
+        let players =
+            ["a", "b"].map(|name| PlayerConfig::new(name, [("Mountain".into(), 40)].into()));
+        let mut game = Game::new(Vec::from(players), 244, true);
+        game.keep_opening_hands();
+        let player = game.active_player();
+        let top = game.state.zones.top(ZoneType::Library, player).unwrap();
+        let mut moved = game.clone();
+        let in_hand = moved.put_library_top_in_hand(top);
+        let mut expected = moved.state.revisions();
+        expected.history += 1;
+
+        assert_eq!(game.commit_draw(player, true), Some(in_hand));
+        assert_eq!(game.state.revisions(), expected);
     }
 
     #[test]

@@ -1,59 +1,62 @@
-at: 1fce560f96e9cd5de8012d3447cabd69ec3d2f17
+at: 3dbcafa3aa10ca7bd3fd084f17f2630c9afd2c4c
 first:
-  - path: docs/engine.md
-    why: How card authors express permissions and hand-size changes
-  - path: managym/state/src/permission.rs
-    why: Shared terms, static scopes and grant durations
+  - path: managym/cards/src/hob.rs
+    why: Bard, Goblin Plate Mail and Gandalf use the rules
+  - path: managym/state/src/ability.rs
+    why: Amass, Army selection, attachment and delayed counts
   - path: managym/state/src/card.rs
-    why: Printed flashback and disturb expand into static permissions
-  - path: managym/src/flow/functioning_abilities.rs
-    why: Where each ability functions
-  - path: managym/src/flow/cast_permission.rs
-    why: Exact grants, source lifetimes and permission lookup
-  - path: managym/src/flow/play.rs
-    why: Priority routes, overlapping permissions and resolution-time casts
-  - path: managym/src/flow/mana/preview.rs
-    why: Preview uses the cast selected for payment
-  - path: managym/src/flow/payment.rs
-    why: Announced obligations survive loss of the permission source
+    why: Draw and graveyard replacements
   - path: managym/state/src/effect.rs
-    why: Shared maximum hand size modifier
-  - path: managym/src/flow/effects.rs
-    why: Hand-size changes apply in timestamp order
-  - path: docs/observation-and-model.md
-    why: Published play route codes
-  - path: managym/src/agent/observation.rs
-    why: Route, cost and quota for each observed action
-  - path: managym/src/agent/play_grant.rs
-    why: Exact grants projected for policy inputs
+    why: Source-bound duration and damage prevention
+  - path: managym/state/src/predicate.rs
+    why: Equipped and Army predicates
+  - path: managym/src/flow/proposed_event.rs
+    why: One proposal per draw and its replacement
+  - path: managym/src/flow/zones.rs
+    why: Proposes the next owed draw and commits completed draws
+  - path: managym/src/flow/decision.rs
+    why: Transfers remaining draws and binds Army results
+  - path: managym/src/flow/resolution.rs
+    why: Resolves amass, attachments and delayed counts
+  - path: managym/src/flow/game.rs
+    why: Completed draws advance turn history
+  - path: managym/src/flow/triggers.rs
+    why: Graveyard departures and triggered target division
+  - path: managym/src/flow/layers.rs
+    why: Equipment predicates during layer evaluation
   - path: managym/src/cards/token_renames.rs
-    why: Vocabulary migration for saved policies
-  - path: managym/src/state/hash.rs
-    why: Canonical state hash version
-  - path: managym/cards/tests/cards/fra.rs
-    why: Overlapping permissions and sacrificing a permission source
-  - path: managym/cards/tests/cards/tla.rs
-    why: Printed and granted flashback at different costs
-  - path: managym/cards/tests/cards/vow.rs
-    why: Cleave with an exile replacement
-  - path: managym/cards/tests/cards/fdn.rs
-    why: Alternative costs and per-type quotas
-  - path: managym/cards/tests/cards/mh3.rs
-    why: Cleanup after earlier and later hand-size changes
-  - path: tests/model/test_scene_linked_exile.py
-    why: Link duration, costs and spending permissions in Scene
-  - path: .lf/scratch/plan.md
-    why: Acceptance results, paired games and performance measurements
+    why: Maps historical attachment and graveyard trigger names
+  - path: managym/src/agent/effect_execution.rs
+    why: Exposes pending draws and the chosen Army
+  - path: managym/src/agent/record_vocabulary.rs
+  - path: managym/src/agent/observation_layout.rs
+    why: Extends effect duration category for source-bound prevention
+  - path: academy/ui/src/lib/board/badges.ts
+    why: Renders source-bound damage prevention and duration in Academy
+  - path: academy/ui/src/lib/board/inspect.ts
+  - path: manabot/semantic/text_observation.py
+    why: Renders source-bound damage prevention in LLM text
+  - path: managym/cards/src/tokens.rs
+    why: Army, Axe, Bird Soldier, Dwarf, Dragon and Boulder
+  - path: managym/cards/tests/cards/hob.rs
+    why: Card choices and outcomes
+  - path: managym/src/flow/resolution_tests.rs
+    why: Nested draws preserve player order and total
+  - path: managym/src/flow/statics.rs
+    why: Draw history and layer cache regression
+  - path: managym/cards/tests/cards/observability.rs
+  - path: academy/ui/src/lib/board/badges.test.ts
+  - path: managym/examples/bench_states/hob.rs
+    why: Six HOB measurement scenarios
   - path: managym/examples/bench_states.rs
-    why: Benchmark position with overlapping routes across zones
-  - path: .lf/scratch/mtg-726-parity/README.md
-    why: Reproduce the paired game traces
-  - path: conformance/README.md
-    why: Active replay receipts
 hide:
-  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-play-permissions.json
-    why: Generated authority for the existing Command tape
-  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-play-permissions.json
-    why: Generated comparison of three replay surfaces
-  - path: conformance/semantic-kernel-w17-v6/evidence-play-permissions.json
-    why: Generated state digests for existing cases
+  - path: managym/academy/fixtures/
+    why: Regenerated openings after definition IDs shifted
+  - path: conformance/authored-match-w17-v2/
+    why: Regenerated receipt for the same 174 Commands
+  - path: conformance/authored-match-parity-w17-v2/
+    why: Regenerated parity receipt
+  - path: conformance/semantic-kernel-w17-v6/
+    why: Regenerated trace hashes for the catalog
+  - path: managym/tests/fixtures/scryfall_cards.json
+    why: Oracle rows checked by conformance tests

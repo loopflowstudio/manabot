@@ -511,6 +511,7 @@ impl<'a> ReferenceCensus<'a> {
             step_initialized: _,
             turn_based_actions_complete: _,
             cleanup_priority: _,
+            active_drew_this_step: _,
         } = turn;
 
         // Last turn's rules read counts only, so its casts don't pin objects.
@@ -726,6 +727,7 @@ impl<'a> ReferenceCensus<'a> {
             ability_index: _,
             targets,
             target_req_indices: _,
+            target_divisions: _,
             context,
             player: _,
             kicked: _,
@@ -793,6 +795,7 @@ impl<'a> ReferenceCensus<'a> {
             source_identity,
             targets,
             target_req_indices: _,
+            target_divisions: _,
             requirement_index: _,
             source_lki,
             ability_index: _,
@@ -836,6 +839,7 @@ impl<'a> ReferenceCensus<'a> {
             effects: _,
             frequency: _,
             expiry: _,
+            x: _,
         } = delayed;
         for binding in remembered {
             self.walk_object_binding(binding);
@@ -1141,6 +1145,11 @@ impl<'a> ReferenceCensus<'a> {
             } => match parent.as_ref() {
                 DivisionParent::Spell(targeting) => self.walk_spell_targeting(targeting),
                 DivisionParent::Activation(targeting) => self.walk_activated_targeting(targeting),
+                DivisionParent::Trigger { chosen, .. } => {
+                    for &target in chosen {
+                        self.mark_target(target);
+                    }
+                }
             },
         }
     }
@@ -1295,6 +1304,7 @@ impl<'a> ReferenceCensus<'a> {
             accepting: _,
             life_lost: _,
             cards_drawn: _,
+            draw_applied,
             this_way,
             damaged,
             selected,
@@ -1306,6 +1316,7 @@ impl<'a> ReferenceCensus<'a> {
             selected_library_top: _,
             chosen,
             created,
+            amassed,
             targets,
             active_requirement: _,
             context,
@@ -1321,6 +1332,9 @@ impl<'a> ReferenceCensus<'a> {
 
         if let Some(batch) = batch {
             self.walk_event_batch(batch);
+        }
+        for ReplacementId { source, .. } in draw_applied.iter().flat_map(|applied| applied.iter()) {
+            self.mark_object(*source);
         }
         if let Some(TargetIteration {
             remaining,
@@ -1364,6 +1378,7 @@ impl<'a> ReferenceCensus<'a> {
         for &object in created {
             self.mark_object(object);
         }
+        self.mark_opt_object(*amassed);
         for ResolutionTarget {
             target,
             requirement: _,
@@ -1435,8 +1450,12 @@ impl<'a> ReferenceCensus<'a> {
                 event,
                 sacrifice,
                 applied,
+                instead,
                 ..
             } = pending;
+            if let Some(instead) = instead {
+                self.walk_effect_frame(instead);
+            }
             match event {
                 ProposedEvent::Damage {
                     source,
@@ -1470,6 +1489,7 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(*object_id);
                     self.walk_zone_entry(entry);
                 }
+                ProposedEvent::Draw { .. } => {}
             }
             if let Some((object, _)) = sacrifice {
                 self.mark_object(*object);
@@ -1491,7 +1511,9 @@ impl<'a> ReferenceCensus<'a> {
             | EventBinding::Combat
             | EventBinding::Shuffle { .. }
             | EventBinding::Bending { .. }
-            | EventBinding::Created { .. } => {}
+            | EventBinding::Created { .. }
+            | EventBinding::Amass
+            | EventBinding::Draw { .. } => {}
             EventBinding::Countered { by } => self.mark_opt_object(*by),
             EventBinding::Exploit { exploiter } => self.mark_object(*exploiter),
             EventBinding::Moved {

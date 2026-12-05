@@ -3751,9 +3751,7 @@ fn celestial_armor() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 effects: vec![
-                    Effect::AttachSourceTo {
-                        what: ObjectSelector::Target(TargetSpec::creature_you_control()),
-                    },
+                    Effect::attach(ObjectSelector::Target(TargetSpec::creature_you_control())),
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(TargetSpec::creature_you_control()),
                         Modification::AddKeywords(Keywords::of(&[

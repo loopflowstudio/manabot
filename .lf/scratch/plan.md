@@ -1,643 +1,569 @@
-# MTG-726: Unify play-from-another-zone permissions into one permission value
+# HOB 2: Scoped results, amass, and replacement events (MTG-706)
 
-## User-visible outcome
+- **Base revision:** `d6d668c2f7aa3ae68fef49d2ee8aa8e48ce479fe`
+- **Cohort:** 41 HOB cards.
+- **Status summary:**
+  - **Compose directly from today's native rules types:** 22 HOB cards.
+  - **Waiting on 7 small shared primitives (`M1`–`M7`):** 19 HOB cards.
+  - **Waiting on another Task's authority:** 0 cards (no ledger rows deferred).
 
-Card definitions, rules evaluation, and effect grants express every
-play-from-another-zone permission through one `PlayPermission` value instead of
-nine one-off `StaticAbility` variants, `LinkedGrant`, `PlayWindow`,
-`CounterExilePlay`, seven `PlayerPlayRules` lists, twelve `PlayRoute` variants,
-and twenty ad-hoc `PlayGrant` fields. HOB 4 (Adventures, resolution-time and
-persistent free casting, life-as-mana-value alternative costs) and FIN 6
-(top-of-library land+spell and conditional plays, graveyard artifact plays with
-additional life costs, free/any-mana grants) plug directly into `PlayPermission`
-without adding new static or grant variants.
+---
 
-External behavior stays identical: legal offers, offer ordering, human-readable
-offer labels, Academy UI and fixtures, Python bindings (`tests/public_api.json`),
-wire schemas (`protocol/*.schema.json`), `actions.play_route` codes (`1..12`),
-v11 `PlayGrantTerms` / Scene runtime facts, and curated benchmark digests do not
-change. Catalog/runtime learning-token renames and retirements are classified in
-`managym/src/cards/token_renames.rs` and folded into one declared pinned-pilot
-break.
+## 1. Cohort sort against current `managym/state/` and `managym/cards/`
 
-Included small unifications in the same Task:
+Much of the November 2026 audit already landed before `d6d668c2f`: `Effect::ForEachTarget` is resumable (`frame.iteration`), `Effect::{SelectCards, OptionalPayment, Discard, Remember, WhenYouDo}`, `Condition::{CardsThisWayMatch, TargetControlledByYou}`, `ObjectSelector::{CardsThisWay, Moved, CreatedThisWay, DamagedThisWay}`, `EffectValue::ExcessDamage`, `PlayerSelector::TargetController`, `StaticAbility::FlashIf`, `TargetRequirement.up_to_if_kicked`, `ReplacementEffect::{MultiplyTokens, ExileIfWouldDie}`, and `ObjectSelector::Moved` LKI (`moved_from`) are all live. Zero HOB 2 subtypes are missing from `managym/state/src/subtype.rs`.
 
-- **Max hand size:** unify `StaticAbility::SetMaxHandSize(u8)` and
-  `Modification::ModifyMaxHandSize(i32)` into one `Modification::MaxHandSize`
-  value evaluated in timestamp order across statics (`ControllerHas`) and player
-  effects.
-- **Exiled-with-source card types:** read both
-  `SourceRelation::SharesCardTypeWithExiledWithSource` and
-  `EffectValue::SharedCardTypesWithExiledWithSource` from one shared linked-exile
-  card-type query in `managym/src/flow/statics.rs`.
+**Recruit** needs no new `Effect` variant: no card in HOB triggers on or replaces "recruit" as a keyword action. It composes in `managym/cards/src/hob.rs` as a shared helper `recruit()`:
+`[Effect::draw_cards(1), Effect::discard_self(1), Effect::If { condition: Condition::CardsThisWayMatch(CardPredicate::nonland()), then: [Effect::create_tokens("token.human_soldier", 1)], otherwise: [] }]`.
+`Decision::Discard` already runs through `discard_batch(EventBinding::ThisWay, ...)`, so `frame.this_way` survives replacement effects on the discard (e.g. exile instead of graveyard) and `Condition::CardsThisWayMatch` checks the discarded card's LKI/characteristics.
 
-## Done when
+### A. Compose from today's native rules types (22 cards)
 
-- Every existing play-from-another-zone static ability, effect grant, linked-exile
-  grant, and card-self graveyard cast is evaluated through one `PlayTerms`
-  evaluator: non-keyword statics as `StaticAbility::PlayPermission(StaticPlay)`,
-  grants as `PlayTerms` + `PlayDuration`, and the `Flashback` / `Disturb`
-  keywords through their `play_permission()` expansion. Every replaced variant
-  and helper is deleted.
-- `StaticAbility::SetMaxHandSize`, `StaticAbility::NoMaximumHandSize`,
-  `Modification::ModifyMaxHandSize` and `Modification::NoMaximumHandSize` are
-  replaced by `Modification::MaxHandSize(Set | Adjust | Unlimited)`, with
-  timestamp-ordered evaluation preserving Necrodominance + Inspired Idea +
-  Proft's Eidetic Memory interactions.
-- `SharesCardTypeWithExiledWithSource` and `SharedCardTypesWithExiledWithSource`
-  share one query helper over linked-exiled cards.
-- Curated release benchmarks (`bench_steps`, `bench_search`) keep exact baseline
-  digests and stay within the 10% CI performance budget.
-- Paired release games (curated matchup + permission-heavy decks covering every
-  migrated route) match the synced base `cae2b0cf2` on every action count, offer
-  label, choice, and winner, and the original base `b394e5e27` on everything but
-  the `SelectCard` → `Select <card name>` labels that `cae2b0cf2` brought from
-  `main` (concept review 3, evidence call 1). Met in Passes 4 and 5.
-- `uv run python scripts/public_api.py check` passes with zero public API breaks;
-  Academy fixtures refresh with matching offer labels; `token_renames.rs` passes
-  all vocabulary checks; and the pinned pilot is updated once with a declared
-  reason.
+| # | Card | Collector / Scryfall ID | Composition |
+|---|---|---|---|
+| 1 | **Long-Bodied Grey Dog** | HOB 1 (`d1a1e520-1fe2-4529-8afb-c187bb80da3c`) | Flash, Reach; ETB create tapped `token.treasure`. |
+| 2 | **Celebrate the Mountain-king** | HOB 7 (`42fbd61d-e1a6-465d-b1a3-f5ee0869d3af`) | ETB exile up to 1 target nonland permanent an opponent controls `UntilSourceLeaves`; ETB `recruit()`. |
+| 3 | **Dwarven Shortsword** | HOB 10 (`f2341cf3-4d2c-4a4f-9aea-8834104a8910`) | ETB create `token.dwarf_2_2_r`, `SelectCards` from `CreatedThisWay` (min 1, max 1) -> `Attach` source to `Selected` (complete choice if Bard doubles tokens; auto-skips under `skip_trivial` for 1 token); equipped +1/+2; Equip `{2}`. |
+| 4 | **Esgaroth Garrison** | HOB 13 (`573f67b0-6ce8-4857-a703-4a5728640736`) | CDA `SetBasePt { power: Some(each_you_control(creature).count()), toughness: None }` with printed toughness `5`; ETB `recruit()`. |
+| 5 | **Iron Hills Blacksmith** | HOB 16 (`370e09c2-36c5-4662-8350-1db798afad3e`) | Double strike; ETB create `token.axe`. |
+| 6 | **Lake-town Lookout** | HOB 18 (`178c4cf6-6b11-40e4-9673-c560d6818a6b`) | Dies trigger: `recruit()`. |
+| 7 | **The Mountain-king's Return** | HOB 22 (`68f4893d-e9a5-4f89-ade3-9ab78a834ad5`) | Saga I: `recruit()`; II: return target creature card with MV <= 3 from your graveyard to battlefield; III: put a +1/+1 counter on up to 1 target creature. |
+| 8 | **Great Gilded Boat** | HOB 42 (`b2fb3995-5b43-4776-88b2-346d353edee0`) | Vehicle 4/4, Crew 2; `Attacks(you_control(creature), Per::Batch)` -> `recruit()`. |
+| 9 | **Long Lake Nuisance** | HOB 45 (`cd5af94d-6321-4834-8e5f-e5d0261b3ef3`) | 3/1 Flying; ETB `recruit()`. |
+| 10 | **Roll-Roll-Roll-Roll** | HOB 54 (`a2e4099e-86bd-461f-87fa-7f7850ae7eec`) | Saga I–IV: exile up to 1 target creature or land you control; if you do, create delayed next-end-step trigger returning `Remembered` under `Owner`. |
+| 11 | **Sound the Trumpets** | HOB 55 (`dd32a1dd-3541-4572-a717-1deabc14b827`) | Counter target spell; `If(Target.ManaValue <= 2)` -> `recruit()` (`target_property` reads retained `spell_info` even if countered or uncounterable). |
+| 12 | **Gnashing of Teeth** | HOB 69 (`5d485d70-c7b9-40a4-9089-5e7f1c2b9213`) | Modal (choose 1): target creature -5/-5 + `ExileIfWouldDie` EOT; or creatures target player controls -1/-1 EOT. |
+| 13 | **The Sackville-Bagginses** | HOB 83 (`ed87b471-79f9-45ec-9188-69e970f6121e`) | ETB `OptionalPayment(Sacrifice(another creature or artifact))` -> draw 1 & create `token.treasure`; `Sacrificed(you_control(token))` -> target opponent loses 1 life. |
+| 14 | **The Misty Mountains Cold** | HOB 104 (`3d5f35ff-4146-4844-9da5-031461cc8c05`) | Saga I–IV: create `token.treasure`; `If(you_control(Treasure) >= 4)` -> sacrifice this, `WhenYouDo` create `token.dragon_6_6_r_flying`. |
+| 15 | **Pinecone Strike** | HOB 107 (`ea174cea-40e5-424e-9734-e39aae6c6b17`) | Modal (`min: 1, up_to: Some(2)`): 3 damage + `ExileIfWouldDie` EOT to target creature; destroy target artifact token. |
+| 16 | **Ragged Short Spear** | HOB 108 (`7bf81a8b-52ad-49f5-a3d4-22613cad3a3d`) | ETB `OptionalPayment(Discard(1))` -> draw 2; equipped +2/+0; Equip `{3}`. |
+| 17 | **Stone-Giant of High Pass** | HOB 113 (`5f4f4683-ffd2-447a-932b-276f7fa17cca`) | Enters or attacks: create `token.stone_boulder`; `{2}{R}`, sacrifice an artifact: 4 damage to any target. |
+| 18 | **Bard's Company** | HOB 146 (`d14aa2ff-7bbd-47a6-8e36-481e56302a62`) | `FlashIf(you_control(Human))`; static other creatures you control +1/+1; enters or attacks: `recruit()`. |
+| 19 | **Mirkwood Nurturer** | HOB 160 (`704b45e4-566e-40f6-a33a-9151018b44e5`) | ETB return up to 1 other target permanent you control to hand; if you do, put a +1/+1 counter on this. |
+| 20 | **Patient Instructor** | HOB 162 (`e4800508-8bb9-41bb-8712-b55fba7a80a5`) | Vigilance; ETB `recruit()`. |
+| 21 | **Silvan Reveler** | HOB 163 (`c71b74fb-fb0c-4953-b536-7a3f283c6918`) | ETB draw 1, discard 1, if `Objects { of: CardsThisWay.matching(Land), in_zone: Some(Graveyard) } >= 1` -> move `CardsThisWay.matching(Land)` to battlefield tapped (honors "from your graveyard" if exile-replaced); `InGraveyard(EntersTheBattlefield(you_control(Land)))` -> `OptionalPayment({1}{G}{U})` -> return `ExactSource` to hand. |
+| 22 | **The Black Arrow** | HOB 171 (`ab181190-d53d-4972-8cd5-8e54b45f2276`) | Flash; ETB 1 damage to any target, `Destroy(DamagedThisWay.matching(Dragon))`; equipped +1/+1 and reach; Equip `{1}`. |
 
-## Acceptance check (the demo)
+### B. Waiting on small shared primitives (19 cards)
 
-Run from the repository root after building the release extension:
+| Mechanism | Cards unlocked (19) |
+|---|---|
+| **M1 — Resumable draw replacements** | `Bard, King of Dale` (HOB 144, `c05c2aa6-29c7-40f8-872e-91099b9225c4`) |
+| **M2 — Amass [subtype] N & `ObjectSelector::Amassed`** (built `d31d08609`) | `Azog, Moria's Ruin` (HOB 61, `135da718-affc-46ba-be57-c12c23b54dad`), `Down, Down to Goblin-town` (HOB 65, `b72e193c-e030-4936-9b79-c636eff750e1`), `Gathering of Darkness` (HOB 68, `2ce066be-e5ad-4b93-8245-1b5018990d03`), `Rage into the Valley` (HOB 79, `8651958c-3b94-47a9-a751-faf8f6236a42`), `Rhovanion Rampager` (HOB 82, `5ee45a5e-3650-47b3-8d31-6b1de9e27a14`), `Bothersome Noisemaker` (HOB 89, `cb25b11a-6bf5-4a9a-b60f-d4dcac3816d6`), `Goblin-town Flunkies` (HOB 100, `ccff3782-8609-494c-aeee-cd1436456dd0`), `Misty Mountains Raider` (HOB 105, `6dff14cd-b60b-48f4-9d9f-c9019b55df4c`), `Bolg of the North` (HOB 148, `7b2d2a7f-88e0-45a9-8579-a6736bcd66eb`), `Fearsome Goblin Pair` (HOB 156, `2efe2dc7-3eaa-47f6-b1ae-f974c4a8ae79`), `Goblin Plate Mail` (HOB 157, `cb982607-da37-4894-91a5-cf6307d4d703`), plus `Along the Crooked Way` (with M7) |
+| **M7 — Unified graveyard-departure trigger** | `Along the Crooked Way` (HOB 60, `3696d65c-fffd-4685-bb2d-e8769bf476e3`) (also unifies `fin.rs::fang()`) |
+| **M3 — Replacement-triggered reflexive occurrences** | `Head of the Hunt` (HOB 75, `3ffe34d4-72f4-4562-a948-8909b9321e59`) |
+| **M4 — `WhileSourceOnBattlefield` + `PreventDamageDealtBy`** | `Old Fat Spider Can't See Me` (HOB 50, `4a865cea-f947-4736-8ace-ba478fceeb22`) |
+| **M5 — Arbitrary-attachment `Effect::Attach` + `CardPredicate::equipped`** | `Dáin Ironfoot` (HOB 91, `7112e460-9160-4535-ad94-93f1f4ac04cf`) (also unifies `AttachSourceTo`) |
+| **M6 — Delayed `x` capture, `PlayerSelector::SourceOwner`, triggered target division** | `The Eagles Are Coming!` (HOB 12, `0bda1b62-47fc-42c2-a841-ccad8ea0db48`), `Gandalf, Wandering Wizard` (HOB 41, `1f8403a2-849c-4a59-b0ed-c8803995028d`), `Gandalf, Spark Starter` (HOB 97, `7c5c6f1c-35cf-4172-b5a1-b73222b0723b`) |
 
-```bash
-# 1. Debug Rust rules, card, observability, definition-audit and vocabulary suites
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci \
-  --ignore-default-filter --test-threads 2 \
-  -p managym -p managym-engine -p managym-cards \
-  -E 'test(/play_route|cast_permission|flashback|disturb|foretell|adventure|prepared|exile_linked|maximum_hand_size|shared_card_types|token_renames/)'
+### C. Token catalog (`managym/cards/src/tokens.rs`)
 
-# 2. Curated release bench digests match managym/perf/baseline.json (0% shift)
-cargo run --release --example bench_steps --manifest-path managym/Cargo.toml
-cargo run --release --example bench_search --manifest-path managym/Cargo.toml
+- **Already present (3):** `token.treasure`, `token.human_soldier` (1/1 W), `token.wolf` (2/2 G).
+- **New tokens (6):**
+  1. `token.goblin_army` — 0/0 black Goblin Army (`THOB` `2e2028b1-34c0-40b6-8f65-79f79a279996`, Slice 2).
+  2. `token.axe` — colorless Artifact — Equipment (`named_face("Axe", ...)`), equipped +1/+0, Equip `{2}` (`THOB` `6f7a3999-e341-43bb-9b8f-6c1a05b98906`, Slice 4).
+  3. `token.bird_soldier_4_4_w_flying` — 4/4 **white** Bird Soldier with flying (`THOB` `9ed2d2f3-e1b0-41e0-a29d-31624e5e9004`, Slice 4; note Scryfall's THOB token JSON omits `colors: ["W"]`, so explicitly set `Colors::from_iter([Color::White])` per Oracle text).
+  4. `token.dwarf_2_2_r` — 2/2 red Dwarf (`THOB` `9fcb3a3f-c0d4-43d4-8549-826a38bfa27d`, Slice 5).
+  5. `token.dragon_6_6_r_flying` — 6/6 red Dragon with flying (`TRTR` `84310f84-3e5f-4db8-bff1-16bef64de1a0` — earliest printing; also in THOB, Slice 5).
+  6. `token.stone_boulder` — 3/1 colorless Artifact Creature — Wall with Defender (`named_face("Stone Boulder", ...)`, `THOB` `3440e247-a733-4609-9d80-d4a5fc58ae46`, Slice 5).
 
-# 3. Public API, Academy offer-label replay, pinned pilot and semantic/Scene tests
-uv run python scripts/public_api.py check
-uv run --extra dev python scripts/refresh_academy_fixtures.py
-uv run python -m pytest \
-  tests/test_public_api_contract.py \
-  tests/model/test_pinned_pilot.py \
-  tests/semantic/test_casting_profiles.py \
-  tests/semantic/test_text_observation.py \
-  tests/env/test_game_snapshot.py \
-  tests/model/test_scene_prepared.py \
-  tests/model/test_scene_board.py \
-  tests/model/test_scene_resolution_casts.py -q
-```
+---
 
-Expected result: all debug Rust tests pass (zero `debug_assert!` failures), both
-curated release benchmarks reproduce `managym/perf/baseline.json` digests bit
-for bit, `public_api.py check` reports no breaking change, Academy fixture
-replay matches every recorded offer label, and all Python tests pass. The
-paired seeded-game parity script compares `cae2b0cf2` with HEAD across 500
-curated seeds and 100 permission-heavy games and reports 0 diffs.
+## Shared mechanisms
 
-## Source of truth
+### M1 — Resumable draw replacements (`Bard, King of Dale`)
 
-### 1. One description of terms, two bindings (`managym/state/src/permission.rs`)
+- **Comprehensive Rules:** CR 121.2 (drawing multiple cards is one draw at a time), CR 614.5 (each replacement effect applies at most once per event), CR 616.1 (affected player chooses order among competing draw replacements).
+- **Single engine owner:** `managym/src/flow/proposed_event.rs` (unifies all draw replacement evaluation and deletes `Game::draw_replacement` in `managym/src/flow/zones.rs`).
+- **Representation, wire & observation shapes:**
+  - Extend `ReplacementEffect::DrawInstead` in `managym/state/src/ability.rs` with `#[serde(default, skip_serializing_if = "std::ops::Not::not")] except_first_in_draw_step: bool`. Existing `Eruth, Tormented Prophet` keeps identical serialized tokens.
+  - Add `ProposedEvent::Draw { player: PlayerId, draw_step: bool }` to `managym/src/flow/proposed_event.rs`.
+  - Add `TurnState::cards_drawn_this_draw_step: [u16; 2]` (4 bytes inline in `TurnState`), zeroed on entering `StepKind::Draw` in `tick.rs` and incremented only on a committed draw while `step == StepKind::Draw`.
+  - Add `has_draw_replacement: bool` to `StaticKinds` (1 byte, zero-cost fast path when no draw replacement is active on board).
+  - Add `draw_applied: Option<Box<Vec<ReplacementId>>>` (8 bytes inline) to `EffectFrame` so child frames spawned by a draw replacement (e.g. Bard's `[DrawCards(2)]`) inherit the parent draw's applied replacement set (CR 614.5), and have `Effect::DrawCards` return/accumulate `cards_drawn` across replaced draws without losing the enclosing `EffectFrame` (e.g. `Recruit` still discards after Bard doubles its draw).
+  - Reuses existing `Decision::ChooseReplacement`; no new `Decision` variant, no v11 schema break, no new Scene fact column. `ReplacementEffect::DrawInstead`'s new `except_first_in_draw_step` field is appended to `observability.rs` and `ability_description.rs` / `record_vocabulary.rs`.
+- **External engine precedents:**
+  - **Phase:** `crates/engine/src/game/effects/draw.rs` (`start_draw_sequence_with_replacement_applied`, `draw_through_replacement_with_applied`, regression `teferi_ageless_insight_preserves_sub_ability_discard` at L1622) and `crates/engine/src/game/replacement.rs` (`ReplacementEvent::Draw`) propagate applied replacement IDs through nested draws and preserve the parent frame's remaining sub-effects.
+  - **Forge:** `forge-game/src/main/java/forge/game/replacement/ReplaceDraw.java` (L60–64: `NotFirstCardInDrawStep` checks `p.numDrawnThisDrawStep() == 0 && ownDraw`), `ReplacementHandler.java`, `forge-gui/res/cardsfolder/b/bard_king_of_dale.txt`, `t/teferis_ageless_insight.txt`.
+  - **XMage:** `Mage/src/main/java/mage/abilities/effects/common/replacement/DrawExceptFirstDrawTwoReplacementEffect.java` forwards `event` into `controller.drawCards(2, source, game, event)` for CR 614.5 dedup alongside `CardsDrawnDuringDrawStepWatcher.java` and `Mage.Sets/src/mage/cards/t/TeferisAgelessInsight.java`.
+- **Why this fits managym:** Unifying draw replacements into `proposed_event.rs` eliminates `zones.rs::draw_replacement`'s non-resumable single-choice shortcut, gives complete CR 616.1 choice offers between Bard and Eruth (skipping trivially when only one applies), keeps `Game` inline overhead to 4 bytes + 1 flag bit, and keeps fast-path draws on boards without draw replacements allocation-free for self-play and search forks.
+- **Affected workload:** Draw steps and card-draw loops (`bench_steps`, self-play) and multi-replacement draw chains; see `bard-draw-chain` under `## Stress shapes`.
+- **As built (`c0b67a694`):** see Slice 1 below; the tests are `hob::bard_draws_two_except_the_first_card_of_each_draw_step`, `hob::bard_doubles_the_cards_drawn_this_way`, `hob::bard_and_eruth_draw_replacements_are_ordered_per_draw`.
+- **Directed Rust test (planned):** `hob::bard_king_of_dale_draw_replacements_and_eruth_order` — Scenario: Bard on battlefield during controller's draw step (first draw draws 1, second draw in same draw step draws 2); Bard + Eruth during main phase casting a draw spell (player chooses order: Bard-then-Eruth exiles 4 cards; Eruth-then-Bard exiles 2 cards); two Bards draw 4 cards per non-first draw without infinite recursion; Bard + `Recruit` draws 2 then discards 1.
 
-Revised after concept review (2026-12-04, `.lf/scratch/concept-review.html`):
-the shared part is the terms; a static and an effect grant each own their own
-binding, so neither carries a "not applicable" sentinel.
+---
 
-```rust
-/// What may be played and how (CR 601.2a, 305.1). Read by the one evaluator.
-pub struct PlayTerms {
-    pub predicate: CardPredicate,             // default: any spell
-    pub max_mana_value: Option<EffectValue>,  // Omnipresence
-    pub play_lands: bool,                     // "play" vs "cast"
-    pub face: PlayFace,                       // Any | FrontOnly | TransformedBack
-    pub own_turn_only: bool,
-    pub flash: bool,
-    pub condition: Option<Condition>,
-    pub cost: PlayCost,                       // Normal | OwnManaCost | WithoutPayingManaCost | Mana(_) | WaterbendManaValue | Foretell
-    pub additional_costs: Vec<PaymentCost>,
-    pub spending: Option<ManaSpending>,
-    pub leave_stack: LeaveStack,              // Normal | Exile | ExileInsteadOfGraveyard | AdventureExile
-}
+### M2 — Amass [subtype] N & `ObjectSelector::Amassed` (`12 Amass cards`)
 
-/// A static ability's permission: where the cards are, who benefits, how often.
-pub struct StaticPlay {
-    pub from: PlayScope,  // required; no `Exact`
-    pub who: Actor,       // default You
-    pub limit: PlayLimit, // Unlimited | OnceEachTurn | OncePerPermanentTypeEachTurn
-    pub terms: PlayTerms,
-}
+- **Comprehensive Rules:** CR 701.47a–e (create 0/0 [subtype] Army token if controller controls no Army creature; choose an Army creature you control; put N +1/+1 counters on it; if it isn't a [subtype], it becomes a [subtype] in addition to its other types; "the Army you amassed" refers to the chosen Army even if N = 0 or counters were replaced, and refers to nothing if no Army exists).
+- **Single engine owner:** `managym/src/flow/resolution.rs` (resumable Amass step) + `managym/src/flow/proposed_event.rs` (`EventBinding::Amass` token-creation & counter-placement batches).
+- **Representation, wire & observation shapes:**
+  - Add `Effect::Amass { subtype: String, #[serde(rename = "token_name")] token: String, count: EffectValue }` and `ObjectSelector::Amassed` in `managym/state/src/ability.rs`.
+  - Add `amassed: Option<ObjectId>` on `EffectFrame` (parallel to `this_way` / `damaged_this_way`).
+  - Execution runs resumably in 4 stages with zero new `Decision` variants:
+    1. Lock `n = evaluate_value(count)` (CR 608.2h).
+    2. If controller controls no Army creature, propose `CreateTokens { token, count: 1 }` through `EventBatch` (`EventBinding::Amass`). On resume, if >= 1 controlled Army now exists (including 2 under `Bard, King of Dale`), continue with locked `n`; if 0 exist (e.g. token creation prevented/replaced by a non-Army), set `frame.amassed = None` and finish.
+    3. Choose a controlled Army creature via existing `Decision::ChooseObject` (auto-skipped under `skip_trivial` when exactly 1 Army exists; complete sequential offer when >= 2 exist, e.g. Bard doubling or Changelings).
+    4. Bind `frame.amassed = Some(army)`, propose `CounterChange(+1/+1, n)` via `EventBatch` when `n > 0` (so counter doublers / prevention apply cleanly), then add `Modification::AddSubtypes(vec![subtype])` (`EffectDuration::Indefinite`, Layer 4) if the chosen Army lacks that subtype in layered characteristics (order matches CR 701.47a: counters before subtype).
+  - Append-only v11 observation tokens: `Effect::Amass`, `ObjectSelector::Amassed`, `EventBinding::Amass` added to `observability.rs`, `record_vocabulary.rs`, `ability_description.rs`, and `heuristic/knowledge.rs`. No Scene column changes.
+- **External engine precedents:**
+  - **Phase:** `crates/engine/src/game/effects/amass.rs` (`resolve`, `continue_amass_after_token_creation`, `continue_amass_on_army`, `finalize_amass`) splits token creation and counter placement across continuations, but auto-picks the lowest `ObjectId` in `find_army` (L68–82) and mutates `base_card_types` directly (L156–157). Managym improves on both: complete `ChooseObject` offer + Layer-4 `AddSubtypes` effect.
+  - **Forge:** `forge-game/src/main/java/forge/game/ability/effects/AmassEffect.java` (L68–123: checks controlled Army, creates token, `chooseSingleEntityForEffect`, `RememberAmass`, `GameEntityCounterTable`, continuous `AddType`), `forge-gui/res/cardsfolder/g/goblin_plate_mail.txt`, `b/bolg_of_the_north.txt`.
+  - **XMage:** `Mage/src/main/java/mage/abilities/effects/keyword/AmassEffect.java` (`doAmass` L108–146: creates token if none, prompts when `possibleTargets.size() > 1`, applies `AddCardSubTypeTargetEffect` — note XMage adds subtype before counters whereas CR 701.47a places counters first).
+- **Why this fits managym:** Reusing `Decision::ChooseObject` + `EventBatch` keeps branching minimal (1 Army skips trivially under `skip_trivial`) while preserving complete offers for Bard-doubled tokens and Changelings, respects Layer 4 continuously for `layers.rs` / search forks, and cleanly supports follow-up selectors like `Goblin Plate Mail`'s `Attach(This, Amassed)` and `Bolg of the North`'s `Damage(Amassed, Target)` + `ExcessDamage`.
+- **Affected workload:** Multi-Army boards (Changelings / Bard token doubling) + spell-trigger chains; see `amass-army-choice` under `## Stress shapes`.
+- **Directed Rust test:** `hob::amass_goblins_bard_doubling_and_goblin_plate_mail_choice` — Scenario: `Bard, King of Dale` on battlefield, cast `Goblin Plate Mail` (ETB amass Goblins 2, attach to Army you amassed). Two 0/0 Goblin Army tokens enter; player chooses which receives two +1/+1 counters (the other dies to SBAs as 0/0 after resolution) and `Goblin Plate Mail` attaches to the chosen `Amassed` Army; amassing on a non-Goblin Changeling/Army adds `Goblin` in Layer 4.
 
-pub enum PlayScope {           // no Default
-    ThisCard(ZoneType),        // Quilled Greatwurm; keyword expansions
-    Zone { zone: ZoneType, owner: Actor },
-    LibraryTop { owner: Actor },
-    ExiledWithSource,          // CR 607.2a: Hauken's Insight
-    ExiledWithCounter { counter: CounterKind, owner: Actor },
-}
+---
 
-pub enum PlayDuration {        // grants only; no `WhileActive`
-    ThisTurn, ThroughYourNextTurn, WhileInZone,
-    WhileControllingSource, WhileSourceOnBattlefield, WhileSourceFunctions,
-}
+### M3 — Replacement-triggered reflexive occurrences (`Head of the Hunt`)
 
-/// The named keyword behind a keyword static or an engine-made grant. Keyword
-/// statics feed codes 4/9/10 and the printed labels; engine-made grants feed
-/// `CastPermissionData.{foretold, on_adventure, prepared}`.
-pub enum PlayKeyword { Flashback, Disturb, Foretold, Adventure, Prepared }
-```
+- **Comprehensive Rules:** CR 614.6 (a replacement effect's modified event happens instead of the original), CR 603.12 (reflexive triggered ability created only when the action in the replacement actually occurs; uses the stack and can be responded to).
+- **Single engine owner:** `managym/src/flow/proposed_event.rs`.
+- **Representation, wire & observation shapes:**
+  - Extend `ReplacementEffect::ExileIfWouldDie` in `managym/state/src/ability.rs` with `#[serde(default, skip_serializing_if = "Vec::is_empty")] then: Vec<Effect>`. Existing `ExileIfWouldDie` callers (`Gnashing of Teeth`, `Pinecone Strike`, FRA cards) serialize identically with zero token drift.
+  - On `PendingEvent`, add `reflexive_triggers: Option<Box<Vec<ReflexiveTriggerPayload>>>` (8 bytes inline, `None` on every ordinary move) recording `{ source, controller, effects, x }` only when `ExileIfWouldDie` with non-empty `then` is actually applied during `apply_proposed_event`.
+  - After the event commits in `commit_event_batch` (mirroring `removed_this_way` / `enqueue_inline_trigger` at `proposed_event.rs:1764`), enqueue each recorded reflexive trigger onto `pending_triggers` so it goes on the stack normally (unlike Kalitas's inline token creation).
+  - If a competing replacement (e.g. `Gnashing of Teeth`) exiles the creature first, `Head of the Hunt`'s replacement does not apply and queues no Wolf trigger. If `Head of the Hunt` dies simultaneously with opposing creatures (Wrath), its replacement was active as the batch was proposed, so opposing creatures are exiled and each exiled creature queues a reflexive Wolf trigger.
+  - Append-only observation tokens: `then` field on `ReplacementEffect::ExileIfWouldDie` wired in `observability.rs` and `ability_description.rs`.
+- **External engine precedents:**
+  - **Phase:** `crates/engine/src/game/replacement.rs` (`stash_post_replacement_continuation` at L1083 handles post-replacement continuations; no direct `ExileIfWouldDie` reflexive trigger found).
+  - **Forge:** `forge-gui/res/cardsfolder/h/head_of_the_hunt.txt` models this explicitly as `R:Event$ Moved` -> `DB$ ChangeZone` + `SubAbility$ DBImmediateTrigger` (`DB$ ImmediateTrigger` -> `DB$ Token`), contrasting with `k/kalitas_traitor_of_ghet.txt` which creates the token inline inside the replacement.
+  - **XMage:** `Mage.Sets/src/mage/cards/k/KalitasTraitorOfGhet.java` implements inline replacement tokens and `ReflexiveTriggeredAbility` implements CR 603.12 reflexive triggers; no HOB `HeadOfTheHunt` card implementation exists yet in XMage.
+- **Why this fits managym:** Keeps `PendingEvent` compact (`Option<Box<...>>` = 1 pointer, zero heap allocation on non-reflexive moves), preserves exact CR 603.12 stack interaction (opponents can respond to the Wolf trigger), and respects CR 616.1 when competing exile replacements exist.
+- **Affected workload:** Mass creature destruction with `Head of the Hunt` on board; see `head-of-hunt-wrath` under `## Stress shapes`.
+- **Directed Rust test:** `hob::head_of_the_hunt_simultaneous_wrath_and_competing_exile` — Scenario: (1) `Head of the Hunt` + two opposing creatures die simultaneously to a board wipe -> both opposing creatures are exiled and two reflexive 2/2 Wolf triggers go on the stack; (2) an opposing creature hit by `Gnashing of Teeth` dies and its controller chooses `Gnashing of Teeth`'s exile replacement first -> creature is exiled, zero Wolf triggers fire.
 
-**"Flashback" outside a keyword static means its consequence** (concept review 2,
-finding 2): `CastPermissionData.flashback`, v11 `PlayGrantTerms.flashback` and
-`StackObjectData.flashback` all read `terms.leave_stack == LeaveStack::Exile`.
-`PlayTerms::flashback(cost: PlayCost)` returns `FrontOnly` + `LeaveStack::Exile`
-+ the cost; the keyword expansion, Recoup, Sphinx of Forgotten Lore, Stingcaster
-Mage and Iroh's two statics all use it, so nobody spells the two fields by hand.
-Authored grants carry no keyword.
+---
 
-`PlayFace`, `PlayLimit`, `PlayCost` and `LeaveStack` keep the variants and
-doc comments of the kickoff plan (commit `0ea7f24d8`). Serde skips default
-fields as before.
+### M4 — `EffectDuration::WhileSourceOnBattlefield` & `Modification::PreventDamageDealtBy` (`Old Fat Spider Can't See Me`)
 
-Card-level containers:
+- **Comprehensive Rules:** CR 611.2b (duration "for as long as [source] remains on the battlefield" starts only if source is currently on the battlefield and persists through control changes until source leaves the battlefield), CR 615.1a / 615.12 (prevention effect created by a resolving spell/ability is an engine prevention effect on damage dealt by the affected object — not a granted ability — so ability removal does not strip it, and "damage can't be prevented" overrides it).
+- **Single engine owner:** `managym/src/flow/effects.rs` (duration lifecycle) + `managym/src/flow/proposed_event.rs` (`damage_replacement_candidates`).
+- **Representation, wire & observation shapes:**
+  - Add `EffectDuration::WhileSourceOnBattlefield` in `managym/state/src/effect.rs`. In `effects.rs`, applying an effect with `WhileSourceOnBattlefield` is a no-op if `source_object` is no longer on the battlefield (CR 611.2b); `end_effects_on` removes it when `source_object` leaves the battlefield; `end_effects_for_control_change` does **not** end it (unlike `WhileSourceControlled`).
+  - Add `Modification::PreventDamageDealtBy` in `managym/state/src/effect.rs`, appended to `EFFECT_RECORD_NAMES` in `managym/src/agent/record_vocabulary.rs` (append-only v11).
+  - In `proposed_event.rs::damage_replacement_candidates`, inspect active continuous effects targeting `damage_source` for `Modification::PreventDamageDealtBy` and emit a `ModifyDamage { PreventAll }` replacement candidate (so CR 615.12 "damage can't be prevented" and CR 616.1 replacement ordering work automatically without extra branching).
+  - Add descriptions/tokens in `ability_description.rs`, `observability.rs`, and `heuristic/knowledge.rs`. No Scene column changes.
+- **External engine precedents:**
+  - **Phase:** `crates/engine/src/game/replacement.rs` models damage-prevention shields in the damage replacement pipeline; no direct `WhileSourceOnBattlefield` + `PreventDamageDealtBy` card precedent found.
+  - **Forge:** `forge-gui/res/cardsfolder/o/old_fat_spider_cant_see_me.txt` uses `Duration$ AsLongAsInPlay` paired with `forge-game/src/main/java/forge/game/replacement/ReplaceDamage.java`, but grants the keyword text `"Prevent all damage that would be dealt by CARDNAME."` (which ability-removal effects would erroneously strip).
+  - **XMage:** `Mage/src/main/java/mage/abilities/effects/common/PreventDamageByTargetEffect.java` subclasses `PreventionEffectImpl` with `Duration.WhileOnBattlefield`, keeping prevention off the target's ability list so ability removal cannot clear it.
+- **Why this fits managym:** Modeling prevention as a continuous `Modification` consulted by `damage_replacement_candidates` avoids granting a fake ability (preserving CR 615.1a under `LoseAllAbilities`), reuses the existing damage-replacement pipeline for CR 615.12/616.1, adds zero per-object memory, and reuses `end_effects_on` cleanup on zone exit.
+- **Affected workload:** Damage events on boards with active continuous effects (O(active continuous effects targeting `damage_source`), negligible on ordinary boards; covered alongside `head-of-hunt-wrath` / Saga IV cleanup).
+- **Directed Rust test:** `hob::old_fat_spider_duration_control_change_ability_loss_and_unpreventable` — Scenario: Saga chapters I–III prevent all damage dealt by a target creature; (1) opponent gains control of the Saga -> prevention remains active; (2) affected creature loses all abilities -> damage is still prevented; (3) "damage can't be prevented" effect lets damage through; (4) chapter IV resolves and Saga is sacrificed -> prevention ends immediately.
 
-- `StaticAbility::PlayPermission(Arc<StaticPlay>)` — Omniscience, Omnipresence,
-  Vizier, Cemetery Illuminator, Hauken's Insight, Tinybones/Grolnok, Muldrotha,
-  Iroh (two), Quilled Greatwurm (`ThisCard(Graveyard)`).
-- **Keywords stay authored by name** (finding 2, question 1 → 1a):
-  `StaticAbility::Flashback { mana, extra }`, `StaticAbility::Disturb(cost)` and
-  `StaticAbility::Foretell(cost)` stay in definitions. One accessor,
-  `StaticAbility::play_permission() -> Option<(Cow<StaticPlay>, Option<PlayKeyword>)>`,
-  returns the expansion (flashback = `ThisCard(Graveyard)`, `FrontOnly`,
-  `Mana(mana)`, `extra`, `LeaveStack::Exile`; disturb = `ThisCard(Graveyard)`,
-  `TransformedBack`, `Mana(cost)`), and it is the only thing the evaluator
-  reads. `card.flashback()`, `card.disturb()`, `card.graveyard_counter_cast()`
-  and their `play.rs` call sites still go.
-- `Effect::GrantPlay { what, until: PlayDuration, terms: Box<PlayTerms> }`
-- `Effect::ExileLinked { chooser, zone, predicate, up_to, until: PlayDuration, terms: Box<PlayTerms>, target }`
-- `CastWindow.leave_stack: LeaveStack` (replacing `exile_instead_of_graveyard: bool`);
-  `CastWindow.free: bool` stays (question 2 → 2b).
-- `PaymentCost::RemoveCounters.kind: Option<CounterKind>` (`None` = any kind,
-  skipped when `None`; zero token churn on existing `Some(kind)` cards).
+---
 
-### 2. One runtime representation (`managym/src/flow/cast_permission.rs`, `statics.rs`, `play.rs`)
+### M5 — Arbitrary-attachment `Effect::Attach` & `CardPredicate::equipped` (`Dáin Ironfoot`)
 
-- **`PlayGrant`** (exact-object runtime entry in `CastPermissions.grants`):
-  `key`, `origin: Option<CardDefId>`, `object`, `player`, `until: PlayDuration`,
-  `terms: PlayTerms`, `source: Option<ObjectId>`, `granted_turn: Option<u32>`,
-  `fixed_cost: Option<ManaCost>` (Hama, CR 608.2h), `keyword: Option<PlayKeyword>`
-  (`Foretold | Adventure | Prepared`; replaces `GrantKind`).
-- **`PlayerPlayRules.play_permissions`** replaces the seven ad-hoc lists on
-  `LayerBoard`. Each entry names its source object, the ability's slot on that
-  source, and the shared `Arc<StaticPlay>`. It is a plain list in board order
-  with no dedupe at collection.
-- **One offer per distinct cast** (concept review 2, finding 1). For one face,
-  `permitted_priority_casts` computes each admitted route's resolved
-  `RouteCast` using the mana and additional costs, spending rules, stack
-  departure, waterbend, timing, available alternatives and flash surcharge.
-  A route with `PlayLimit::Unlimited` (or a `SelfCard` route) is dropped when
-  an earlier admitted unlimited/SelfCard route has the same `RouteCast`.
-  Limited routes and grants keep their offers. The surviving route names the first admitting
-  source. This replaces the base's free-from-hand union, library-top union and
-  the granted-vs-printed flashback skip (`play.rs:372`) with one rule; no fifth
-  route variant. Iroh's second static is authored "non-Lesson instant or
-  sorcery", as printed ("other").
-- **A cast's terms are fixed at announcement** (CR 601.2f; note 4). The pending
-  cast must still find its terms when the payment removes the route's own source
-  (Omniscience sacrificed as an additional cost of the spell it makes free).
-  Copy on the pending cast or last-known read: the build's call.
-- **`PlayRoute`** has 4 variants:
-  - `Hand`
-  - `Grant(usize)`
-  - `Static { source: ObjectId, permanent_id: PublicId, slot: u8, kind: Option<CardType> }`
-    — exact source object plus the ability's position on it, both stable while
-    the source stays (finding 3). `permanent_id` (serde-skipped) keeps the
-    existing join for a source removed while paying. Never an index into the
-    derived `play_permissions` list. `interchangeable.rs` canonicalises source
-    objects as it already does for `GraveyardType`.
-  - `SelfCard(u8)` — slot of the card's own static (keyword or `ThisCard`).
-- **One evaluator over `&PlayTerms`**: `Game::resolve_play_permission` resolves
-  any non-`Hand` route to `&PlayTerms` plus scope, keyword, source, fixed cost
-  and per-type kind. Face admission, base cost, additional costs, spending,
-  flash timing, waterbend help, stack departure, `play_route_code` and offer
-  labels read it. `play_routes` reads only `StaticAbility::play_scope()` for
-  candidate discovery, then `permitted_priority_casts` resolves each route once.
-- **`play_route_code` is a stated total function** (finding 5), tested over the
-  whole catalog so a new card cannot land on a code by accident:
+- **Comprehensive Rules:** CR 701.3a–b (attach an object other than the source to a target permanent), CR 301.5c (Equipment attached to a creature makes it "equipped"), CR 603.12 (single reflexive trigger attaches all Axe tokens created by the trigger — including 2 under Bard — to the chosen creature).
+- **Single engine owner:** `managym/src/flow/resolution.rs` (attachment execution) + `managym/src/flow/{statics,layers}.rs` (`CardPredicate::equipped` matching & read-set tracking).
+- **Representation, wire & observation shapes:**
+  - Unify `Effect::AttachSourceTo { what }` into:
+    ```rust
+    Effect::Attach {
+        #[serde(default = "ObjectSelector::this", skip_serializing_if = "ObjectSelector::is_this")]
+        attachment: ObjectSelector,
+        what: ObjectSelector,
+    }
+    ```
+    in `managym/state/src/ability.rs`, deleting `Effect::AttachSourceTo` and registering `(Variant, "Effect::AttachSourceTo", Some("Effect::Attach"))` + `(Structure, "/Effect::AttachSourceTo", Some("/Effect::Attach"))` in `managym/src/cards/token_renames.rs` so existing TLA+FDN checkpoints inherit the learned vector and existing callers serialize identically (`attachment: This` skipped).
+  - Generalize `resolution.rs::attach_source_to` -> `attach_permanent_to(attachment_id, host_id)` (preserving Aura spell `FrameCompletion::Spell` handling when `attachment` is `This`). For `Dáin Ironfoot`: `[CreateToken("token.axe", 1), If(CreatedThisWay.count() >= 1, [Remember(CreatedThisWay), WhenYouDo([Attach(Remembered, Target(creature_you_control))])])]`.
+  - Add `#[serde(default, skip_serializing_if = "std::ops::Not::not")] equipped: bool` to `CardPredicate` in `managym/state/src/predicate.rs`. Matches battlefield permanents that have at least one non-phased-out permanent attached to them with subtype `"Equipment"` in layered characteristics (distinct from Auras).
+  - Update `CardPredicate::only_card_types`, `layers.rs` static read-set classification (an `equipped` predicate depends on attachments + Layer 4 subtypes), `mana/profile.rs`, `ability_description.rs`, `observability.rs`, and `heuristic/knowledge.rs`.
+- **External engine precedents:**
+  - **Phase:** `crates/engine/src/game/effects/attach.rs` (`Effect::Attach { attachment, .. }`, `resolve_attachment_ids`, `resolve_reflexive_attach`) already uses one unified `Attach` effect for source and non-source attachments.
+  - **Forge:** `forge-game/src/main/java/forge/game/ability/effects/AttachEffect.java` supports an optional `Object$` parameter for non-source attachments, and `forge-gui/res/cardsfolder/d/dain_ironfoot.txt` uses `Creature.equipped+attacking` (note: Forge's `RememberEach$ True` erroneously queues two separate triggers under token doubling; our `Remember(CreatedThisWay)` + single `WhenYouDo` faithfully follows CR 603.12).
+  - **XMage:** `Mage/src/main/java/mage/abilities/effects/common/AttachEffect.java` and `Mage/src/main/java/mage/filter/predicate/permanent/EquippedPredicate.java` (`anyMatch(attachment -> attachment.hasSubtype(SubType.EQUIPMENT, game))`).
+- **Why this fits managym:** Eliminates a split vocabulary (`AttachSourceTo` vs a hypothetical `AttachRememberedTo`), preserves checkpoint compatibility via `token_renames.rs`, keeps `CardPredicate::equipped` O(attachments on host) with proper layer read-set invalidation, and lets `Dwarven Shortsword` + `Dáin Ironfoot` share one attachment path.
+- **Affected workload:** Combat-phase anthem evaluation (`layers.rs` cache invalidation on attach/unattach) and Bard + Dáin token creation; bounded by attachment count on attacking creatures.
+- **Directed Rust test:** `hob::dain_ironfoot_bard_double_axe_and_equipped_vs_aura` — Scenario: (1) `Dáin Ironfoot` + `Bard, King of Dale` -> ETB creates two Axe tokens and puts **one** reflexive trigger on the stack attaching both Axes to one target creature you control; (2) when Dáin attacks, an attacking creature with an Equipment gains double strike, while an attacker with only an Aura (and Dáin itself) does not.
 
-  | Route | Scope / keyword | Code |
-  |---|---|---|
-  | `Hand` | — | 1 |
-  | `Static` | `Zone{Hand}` | 2 |
-  | `Static` | `LibraryTop`, `Unlimited` / `OnceEachTurn` | 3 / 11 |
-  | `SelfCard` | `Flashback` / `Disturb` / other (`ThisCard`) | 4 / 10 / 9 |
-  | `Static` | `Zone{Graveyard}`, `leave_stack == Exile` (Iroh) | 5 |
-  | `Static` | `Zone{Graveyard}`, any other (Muldrotha; FIN 6 fallback) | 7 |
-  | `Grant` | any | 6 |
-  | `Static` | `ExiledWithCounter` / `ExiledWithSource` | 8 / 12 |
-  | `Static` | `Zone{Exile}` (fallback, no current card) | 12 |
+---
 
-  *Choice for review:* fallbacks put a new graveyard static at 7 and a new
-  exile static at 12. Alternative: append codes 13+ per new shape; passed over
-  because the column is observed and new codes would need a policy-input change.
-- **`StackSpell` and `CastChoices`**: `leave_stack: LeaveStack` replaces
-  `flashback` + `exile_instead_of_graveyard`. Adventure resolution keeps its
-  own replacement slot (`first_rule`) in `proposed_event.rs`; `Exile` and
-  `ExileInsteadOfGraveyard` use `first_rule + 1`, so an Adventure cast through a
-  `CastWindow` with `ExileInsteadOfGraveyard` keeps both replacements (CR 616.1).
-- **Offer ordering parity**: `play_routes` emits routes in the existing order
-  (Hand → Static hand; Exile grants → ExiledWithSource → ExiledWithCounter;
-  Graveyard grants → SelfCard → Static flashback [dropped by the one-offer
-  rule when its cast equals the SelfCard's] → Static per-type; LibraryTop unlimited → LibraryTop once). `exile_playable_objects`
-  keeps grants → counter-marked → linked.
+### M6 — Delayed-trigger captured count (`DelayedTrigger.x`), `PlayerSelector::SourceOwner`, and triggered-ability target division (`The Eagles Are Coming!`, `Gandalf, Wandering Wizard`, `Gandalf, Spark Starter`)
 
-### 3. Max hand size (`managym/state/src/effect.rs`, `managym/src/flow/effects.rs`)
+- **Comprehensive Rules:** CR 603.7 / 608.2h (delayed trigger captures a value determined when the creating effect resolves, e.g. the count of creatures actually returned to hand by `The Eagles Are Coming!`), CR 108.3 (`SourceOwner` — `Gandalf, Wandering Wizard` puts itself into its **owner's** library even if stolen by an opponent), CR 603.3d / 601.2d (triggered ability dividing damage among targets locks integer >= 1 shares when placed on the stack; if a target becomes illegal, its share is lost).
+- **Single engine owners:**
+  - `managym/src/flow/{resolution,triggers}.rs` & `managym/state/src/trigger.rs` (delayed `x` capture and `PlayerSelector::SourceOwner`).
+  - `managym/src/flow/{game,play,triggers}.rs` (`DivisionParent::Trigger` sharing `begin_division` / `advance_division`).
+- **Representation, wire & observation shapes:**
+  - `Effect::CreateDelayedTrigger`: add `#[serde(default, skip_serializing_if = "Option::is_none")] x: Option<Box<EffectValue>>` (mirrors `Effect::WhenYouDo`, zero serialization drift on existing delayed triggers). `DelayedTrigger` gets `#[serde(default, skip_serializing_if = "crate::state::is_zero")] pub x: i32` (4 bytes), evaluated when `CreateDelayedTrigger` resolves and copied to `PendingTrigger.x` when the delayed trigger fires.
+  - `PlayerSelector::SourceOwner` in `managym/state/src/ability.rs`: resolves owner of `frame.source()` via live object, LKI snapshot, or `objects.provenance` (so even if Gandalf left the battlefield before its trigger resolves, its owner is still known; note `Gandalf, Wandering Wizard`'s library placement checks that `ExactSource` is still on the battlefield).
+  - Triggered target division: add `#[serde(default, skip_serializing_if = "Vec::is_empty")] pub target_divisions: Vec<i32>` to `PendingTrigger` and `TriggeredAbilityOnStack`, and add `DivisionParent::Trigger(Box<TriggerPlacement>)` to the existing division state machine in `play.rs` / `game.rs`. When placing a triggered ability whose `TargetRequirement` has `divide: Some(total)` and `targets.len() >= 2`, invoke the existing `begin_division` -> `Decision::DivideAmount` -> `advance_division` flow (auto-assigning `[total]` when 1 target is chosen), then push onto the stack where `stacked.target_divisions()` already drives `Effect::DealDividedDamage`.
+  - No new `Decision` variant; no Scene column changes. Append `PlayerSelector::SourceOwner` and `CreateDelayedTrigger.x` to `observability.rs`, `record_vocabulary.rs`, `ability_description.rs`, and `heuristic/knowledge.rs`.
+- **External engine precedents:**
+  - **Phase:** `crates/engine/src/game/effects/delayed_trigger.rs` (L471–507 snapshots the returned-object count into `QuantityExpr::Fixed` on the delayed trigger) and `crates/engine/src/game/triggers.rs` (L15335, L15959, L16305, L41358 implement CR 603.3d target division during trigger placement).
+  - **Forge:** `forge-gui/res/cardsfolder/t/the_eagles_are_coming.txt` (`RememberObjects$ Remembered` + `TokenX:Remembered$Amount`) and `b/bogardan_hellkite.txt` (`TargetMin$ 1 | TargetMax$ 5 | DividedAsYouChoose$ 5` on an ETB trigger).
+  - **XMage:** `Mage.Sets/src/mage/cards/b/BogardanHellkite.java` (`TargetAnyTargetAmount(5)` on `EntersBattlefieldTriggeredAbility`); no HOB Eagles/Gandalf cards yet in XMage.
+- **Why this fits managym:** Reusing `Decision::DivideAmount` and `Effect::WhenYouDo`'s `x: Option<Box<EffectValue>>` pattern avoids parallel mechanisms, bounds `Gandalf, Spark Starter` to at most 3 targets (3 damage with >= 1 per target), preserves exact fork/replay state, and keeps `DelayedTrigger` inline (+4 bytes).
+- **Affected workload:** Multi-target bounce & upkeep token bursts, plus ETB divided damage on wide boards; see `gandalf-spark-division` and `eagles-kicked-bounce` under `## Stress shapes`.
+- **Directed Rust tests:**
+  1. `hob::the_eagles_are_coming_kicked_captures_actual_returned_count` — Scenario (corrected in 4b per rulings): kicked Eagles targets 3 owned creatures + 1 token, one creature leaves in response; the 2 remaining creatures and the token reach hand and are counted (tokens count); the next upkeep creates exactly 3 Bird Soldiers, even after a returned card left the hand, and no later upkeep creates more.
+  2. `hob::gandalf_wandering_wizard_owner_library_when_stolen` — Scenario (corrected in 4b per Oracle: "{6}: Gandalf's owner shuffles him into their library and draws three cards"): opponent steals Gandalf and activates it -> Gandalf goes into its **owner's** library and the owner draws 3; if Gandalf leaves in response, it stays where it went and the owner still draws 3.
+  3. `hob::gandalf_spark_starter_divided_damage_and_illegal_target` — Scenario: Gandalf ETB divides 3 damage as 2 + 1 across two creatures; first target is removed in response -> second target still takes exactly 1 damage (not 3).
 
-```rust
-pub enum MaxHandSize { Set(u8), Adjust(i32), Unlimited }
-```
+---
 
-One spelling (finding 4): `Modification::MaxHandSize(MaxHandSize)`, authored on
-permanents through `StaticAbility::ControllerHas`. Deleted:
-`StaticAbility::SetMaxHandSize`, `StaticAbility::NoMaximumHandSize`,
-`Modification::ModifyMaxHandSize`, `Modification::NoMaximumHandSize`.
+### M7 — Unified graveyard-departure trigger (`TriggerCondition::LeavesGraveyard` — `Along the Crooked Way` & `Fang, Fearless l'Cie`)
 
-- Cards: `mh3.necrodominance` → `ControllerHas(MaxHandSize(Set(5)))`;
-  `vow.inspired_idea` → `MaxHandSize(Adjust(-3))`; the four no-maximum cards
-  (`mkm`, `fdn`, `war`, `tla`) → `MaxHandSize(Unlimited)`.
-- `Game::maximum_hand_size` collects timestamped `MaxHandSize` entries from
-  functioning statics and player effects, stable-sorts by timestamp, and folds
-  from `Some(7)` (`Set(n) => Some(n)`, `Adjust(d) => m.map(|m| m + d)`,
-  `Unlimited => None`). Clamp the final finite limit to preserve additive
-  adjustments across zero.
-- The pinned `player::NO_MAXIMUM_HAND_SIZE` column reads
-  `player.no_maximum_hand_size` (`observation_encoder.rs:731`), a game query, so
-  it stays; `observability.rs` witnesses move from the deleted variants to
-  `MaxHandSize(Unlimited)`.
-- `ContinuousEffectData::of_modification` records `"MaxHandSize"`, `data.amount`
-  (size or delta) and `data.program` so policies tell `Set(5)` from `Adjust(5)`.
+- **Comprehensive Rules:** CR 603.10a (zone-change triggers that watch cards leaving a graveyard look back in time to just before the move, firing once per matching card for "Whenever a [predicate] card leaves your graveyard" and once per event batch for "Whenever one or more cards leave your graveyard").
+- **Single engine owner:** `managym/src/flow/triggers.rs` (unifies and deletes `TriggerCondition::CardsLeaveYourGraveyard`, migrating its sole user `fin.rs::fang()`).
+- **Representation, wire & observation shapes:**
+  - Replace `TriggerCondition::CardsLeaveYourGraveyard` in `managym/state/src/ability.rs` with:
+    ```rust
+    TriggerCondition::LeavesGraveyard {
+        whose: Actor,
+        #[serde(default, skip_serializing_if = "CardPredicate::is_any")]
+        predicate: CardPredicate,
+        per: Per,
+    }
+    ```
+    - `Along the Crooked Way`: `LeavesGraveyard { whose: Actor::You, predicate: CardPredicate::creature(), per: Per::Object }`.
+    - `Fang, Fearless l'Cie` (`fin.rs`): `LeavesGraveyard { whose: Actor::You, predicate: CardPredicate::any(), per: Per::Batch }`.
+  - In `triggers.rs::drain_pending_events`, for each `Event::CardMoved { from: Some(ZoneType::Graveyard), to, kind: ObjectKind::Card, .. }` where `to != ZoneType::Graveyard`: check pre-batch `graveyard_sources` (`TriggerIndex` bucket), match `whose` against the moved card's owner and `recorded_object_matches_predicate` against its pre-move characteristics. Queue one trigger per matching card when `per == Per::Object`, or deduplicate per `(source, ability_index)` per event batch when `per == Per::Batch`.
+  - `CardsLeaveYourGraveyard` is FIN-only (not in TLA+FDN champion checkpoint); verify with `test_checkpoint_binding.py` and add a `token_renames.rs` retirement entry only if any historical fixture references it. Update `observability.rs`, `record_vocabulary.rs`, `ability_description.rs`, and `heuristic/knowledge.rs`.
+- **External engine precedents:**
+  - **Phase:** `crates/engine/src/game/triggers.rs` (L27855 `TriggerMode::ChangesZone` with `origin: Some(Zone::Graveyard)` and predicate filter).
+  - **Forge:** `forge-gui/res/cardsfolder/a/along_the_crooked_way.txt` and `s/syr_konrad_the_grim.txt` (`T:Mode$ ChangesZone | Origin$ Graveyard | Destination$ Any | ValidCard$ Creature.YouOwn`).
+  - **XMage:** `Mage/src/main/java/mage/abilities/common/CardsLeaveGraveyardTriggeredAbility.java` (batch + `FilterCard`) and `Mage.Sets/src/mage/cards/s/SyrKonradTheGrim.java` (per-card `ZONE_CHANGE` from `Zone.GRAVEYARD`).
+- **Why this fits managym:** Follows the exact `whose + predicate + per: Per` pattern already used by `Attacks` and `EntersTheBattlefield`, removes a single-card special case (`CardsLeaveYourGraveyard`), and reuses `TriggerIndex`'s existing `graveyard_sources` bucket with zero extra scan on boards without graveyard-departure triggers.
+- **Affected workload:** Mass graveyard exile with `Along the Crooked Way` on board; see `along-crooked-way-mass-exile` under `## Stress shapes`.
+- **Directed Rust test:** `hob::along_the_crooked_way_per_creature_and_batch_exile` — Scenario: three creature cards and two noncreature cards are exiled from controller's graveyard in one simultaneous batch -> triggers exactly 3 times (amassing Goblins 1 three times), while noncreature departures and opponent graveyard departures do not trigger; `fin::fang_*` regression still fires once per batch.
 
-### 4. Shared linked-exile card-type query (`managym/src/flow/statics.rs`, `predicate.rs`)
+---
 
-- Done in `8d193b85d`. The predicate and cost evaluator both read
-  `Game::linked_exiled_card_types`; they check for a matching type and count
-  distinct matching types, respectively.
-- Static `PlayPermission` evaluation passes `Asker::Linked(self.linked_to_printed(source))`
-  (verified in `statics.rs:1584` to behave identically to `Asker::Source` when
-  `!predicate.reads_source()` and to supply linked exile when needed, such as
-  Cemetery Illuminator).
+## Stress shapes
 
-### Choices made for review
+For `card-perf` (`managym/examples/bench_states/hob.rs`, registered in Slice 6):
 
-- **Keywords stay authored by name and expand to a permission** (concept-review
-  finding 2, question 1 → 1a, taken headless). `Flashback`, `Disturb` and
-  `Foretell` stay in definitions; `play_permission()` is the only thing the
-  evaluator reads, and `PlayKeyword` feeds codes, labels and wire booleans
-  instead of re-deriving names from field shapes. Twenty definitions and their
-  tokens stay unchanged. *Passed over:* deleting the keyword variants so authors
-  write the permission (the kickoff plan); and a keyword field on the terms,
-  which would let an author write a flashback that does not exile. Reads the
-  Task's "runs through PlayPermission" as about evaluation.
-- **`StaticPlay` / `PlayTerms` split** (finding 1). *Passed over:* one struct
-  with a debug guard rejecting `Exact` on statics and `WhileActive` on grants —
-  a precondition where a type removes it.
-- **`PlayRoute::Static` names source object + slot** (finding 3), not an index
-  into the derived list. *Passed over:* keeping `index` and stripping it when
-  comparing spent records, which leaves the pending-cast case open.
-- **`MaxHandSize::Unlimited` absorbs both no-maximum variants** (finding 4); the
-  kickoff plan's reason for keeping them (the pinned column) reads a game query.
-- **`CastWindow.free: bool` stays** (question 2 → 2b): no existing or in-scope
-  resolution-time cast needs a cost other than free or normal; HOB 4 cards are
-  excluded here. Fold to `cost: PlayCost` when the first such card lands.
-- **`Foretell` stays a hand special action** (`Action::Foretell`); hidden-slot
-  determinization asks `card.foretell()` (`selection_sampling.rs:237`,
-  `possible_worlds.rs:447`, `known_decklist.rs:347`). The foretold exile grant is
-  `PlayCost::Foretell` with `PlayKeyword::Foretold`.
-- **`Effect::MayCast(CastWindow)` stays the resolution-time cast verb**, sharing
-  `LeaveStack`; it carries resolution-only mechanics (cascade, budgets,
-  `if_none_cast`).
-- **`Effect::ExileLinked` keeps its exile-choice verb** (`Decision::ExileLinked`,
-  `obligation::EXILE_LINKED`), swapping `LinkedGrant` for `until` + `PlayTerms`.
-- **Iroh is two static permissions** (Lesson `{1}`; other instants/sorceries at
-  normal cost; both `own_turn_only`, `FrontOnly`, `LeaveStack::Exile`), matching
-  the base's `granted_flashback_cost`.
-- **Wire and public surfaces unchanged** (`CastPermissionData`,
-  `protocol/*.schema.json`, `managym.CastPermission`, Academy UI,
-  `play_route` codes `1..12`), projected from terms + route + keyword.
-- **Bench digests** fold action counts, choices and results, not serialized
-  state, so exact `bench_steps`/`bench_search` digests are reachable; snapshot
-  and conformance state digests move and get fresh receipts.
+- **`bard-draw-chain`** (linked: `M1`): `Bard, King of Dale` + `Eruth, Tormented Prophet` + N consecutive draws (`Rage into the Valley` / `Recruit` chain, N = 4, 8, 16); decision reached: `ChooseReplacement` on draw; grows: chained replacement decisions and per-draw `EventBatch` evaluations (plus zero-overhead control without Bard/Eruth via `StaticKinds`).
+- **`amass-army-choice`** (linked: `M2`): N distinct controlled Army creatures (Goblin Army + Bard-doubled tokens / Changelings) + `Bothersome Noisemaker` / `Goblin Plate Mail` resolving amass; decision reached: `ChooseObject` for Army selection; grows: distinct Army offers and Layer-4 `AddSubtypes` active effects.
+- **`along-crooked-way-mass-exile`** (linked: `M7`, `M2`): `Along the Crooked Way` + N creature cards in graveyard exiled simultaneously; step reached: trigger collection & placement (`ChooseTriggerOrder`); grows: N per-card triggers queued simultaneously from a single batch.
+- **`head-of-hunt-wrath`** (linked: `M3`, `M4`): `Head of the Hunt` + N opposing creatures dying simultaneously (with optional competing `ExileIfWouldDie`); decision reached: `ChooseReplacement` + N reflexive Wolf triggers; grows: batch `PendingEvent` count and reflexive trigger queue size.
+- **`gandalf-spark-division`** (linked: `M6`): `Gandalf, Spark Starter` entering onto a battlefield with N legal creature targets; decision reached: target selection & `DivideAmount` among 1–3 targets; grows: distinct legal targets while verifying division branching stays capped at 3 targets.
+- **`eagles-kicked-bounce`** (linked: `M6`): Kicked `The Eagles Are Coming!` with N owned creatures on battlefield; decision reached: sequential "any number" target selection + upkeep token creation (doubled with Bard); grows: sequential target picks and simultaneous token creation batch size.
 
-## Affected surfaces and consumers
+---
 
-- **`managym-state` (`managym/state/src/`):** new `permission.rs`; updated
-  `lib.rs`, `card.rs`, `ability.rs`, `effect.rs`, `stack_object.rs`, `predicate.rs`.
-- **`managym-engine` (`managym/src/`):**
-  - Core flow: `flow/cast_permission.rs`, `flow/play.rs`, `flow/statics.rs`,
-    `flow/action.rs`, `flow/payment.rs`, `flow/zones.rs`, `flow/proposed_event.rs`,
-    `flow/resolution.rs`, `flow/decision.rs`, `flow/game.rs`, `flow/retarget.rs`,
-    `flow/effects.rs`, `flow/functioning_abilities.rs`, `flow/interchangeable.rs`,
-    `flow/mana/profile.rs`, `flow/state_edit.rs`, `flow/triggers.rs`.
-  - Agent / projection / tokens: `agent/play_grant.rs`, `agent/observation.rs`,
-    `agent/observation_encoder.rs`, `agent/ability_description.rs`,
-    `agent/effect_execution.rs`, `agent/record_vocabulary.rs`,
-    `agent/continuation.rs`, `cards/token_renames.rs`, `scene/mod.rs`,
-    `scene/choices.rs`.
-  - Unchanged wire/public surfaces verified to keep identical output:
-    `agent/observation_json.rs`, `agent/observation_layout.rs`,
-    `python/bindings.rs`, `experience.rs`, `protocol/*.schema.json`,
-    `academy/ui/`, `manabot/`.
-- **`managym-cards` (`managym/cards/src/`):** every card using old permission
-  variants (`akh.rs`, `dgm.rs`, `dom.rs`, `fdn.rs`, `fin.rs`, `fra.rs`, `hob.rs`,
-  `lci.rs`, `m12.rs`, `m13.rs`, `mh3.rs`, `mid.rs`, `ody.rs`, `tla.rs`, `tsp.rs`,
-  `vow.rs`) plus `managym/cards/tests/cards/observability.rs`, `definitions.rs`,
-  and card tests matching `PlayRoute` variants directly (`fdn.rs`, `tla.rs`,
-  `vow.rs`, `mh3.rs`, `cr_712_modal_faces.rs`).
-- **Fixtures & receipts:** Academy fixtures (`scripts/refresh_academy_fixtures.py`),
-  new conformance receipts under `conformance/`, and one declared pinned-pilot
-  break (`tests/fixtures/pinned_pilot/v11/game.json` via
-  `scripts/pinned_pilot.py record --reason`).
+## Card performance check
 
-## Absent and error states
+**Route to `optimize`.** The default `bench_search` used 2.24% more retired
+instructions on this branch with identical action scores. Scope
+`engine-measure` to that regression and the search replies at four HOB
+checkpoints: `amass-army-choice/army`, `gandalf-spark-division/targets`,
+`head-of-hunt-wrath/wolves` and `along-crooked-way-mass-exile/triggers`.
+Pre-existing shared engine costs belong in `engine-performance` Tasks.
 
-- **No active permissions (`play_permissions.is_empty()` and `grants.is_empty()`):**
-  zero extra scans on Hand/Exile/LibraryTop; ordinary hand play still emits
-  `PlayRoute::Hand` (omitted from single-route `Action`s).
-- **Expired or invalid source (`WhileControllingSource`, `WhileSourceOnBattlefield`, `WhileSourceFunctions`):**
-  returns `None` from `grant_player`, hiding the grant from both legality and
-  viewer projections (`play_grants_on`).
-- **Disallowed faces or conflicting alternative costs:** `PlayFace::FrontOnly`
-  rejects Adventure/Omen/BackFace/Cleaved; `PlayFace::TransformedBack` accepts
-  only transforming `BackFace`; any alternative `PlayCost` (`!= Normal`) rejects
-  `SpellProfile::Cleaved` per CR 118.9a; a card with no mana cost under
-  `PlayCost::Normal` returns `None` from `casting_mana_cost` and is uncastable.
-- **Hand-only restriction (`casts_only_from_hand`):** overrides every non-Hand
-  spell permission (including Graveyard, Exile, LibraryTop, and `CastWindow`
-  outside Hand), while never blocking land plays (CR 305.1).
-- **Stale/forged route on `Action`:** `selected_priority_cast` rejects any route
-  not currently offered in `permitted_priority_casts` with `AgentError` and zero
-  state mutation.
-- **No linked-exiled cards:** `linked_exiled_card_types` returns an empty
-  `CardTypes`; `SharesCardTypeWithExiledWithSource` is false and
-  `SharedCardTypesWithExiledWithSource` is `0`.
-- **Max hand size clamped at zero:** negative net adjustments clamp to `Some(0)`;
-  an adjustment after `Unlimited` leaves `None`.
+### Curated matchup
 
-## Operational boundary
+Built the same locked release examples at the synchronized Task base and
+candidate, using the workspace default members without the `benchmark`
+feature. Each binary ran once with its default arguments on the same host.
+`/usr/bin/time -l` measured the process directly.
 
-- **Compile-time `size_of` ceilings (`managym/src/flow/game.rs:1361`):**
-  `Object <= 40`, `Permanent <= 168`, `GameState <= 4096`, `TrackedState <= 4136`,
-  `Game <= 5248`, `DerivedCache <= 112`. Boxing `PlayPermission` on
-  `StaticAbility` and `Effect`, keeping `CastPermissions` boxed, and keeping
-  `PlayRoute` `Copy` and compact preserves every ceiling.
-- **Release engine budget (`managym/perf/baseline.json`):** `bench_steps` and
-  `bench_search` must stay within CI's 10% threshold (target: neutral or faster,
-  since empty `play_permissions` short-circuits in one branch) with 4/4 exact
-  digests. Local release benchmark peak RSS stays under 1 GiB (well below the
-  host safety margin on this 128 GiB machine).
+| Workload | Base `8936514ea0` instructions | Candidate `b3b7644e24` instructions | Change |
+|---|---:|---:|---:|
+| `bench_steps` | 36,870,708,673 | 37,356,792,548 | +1.32% |
+| `bench_search` | 653,034,819,459 | 667,654,619,757 | +2.24% |
 
-## Security and privacy
+Both builds completed all 512 games in 117,146 steps with digest
+`14376018159429316568`. Search matched at every decision on legal action
+count and matched each seed's full score digest, with 40 decisions per
+seed and zero simulation caps.
 
-- Face-down exile privacy stays strictly on `FaceDownExile` (`hides_face_down_exile`);
-  `PlayPermission` never controls visibility.
-- Hidden foretold-slot determinization (`possible_worlds.rs`,
-  `selection_sampling.rs`, `known_decklist.rs`) continues to read
-  `PlayKeyword::Foretold` and `card.foretell()` without exposing hidden identities.
-- No auth, credentials, telemetry, or deployment paths change; `lf security-review`
-  is not required.
+| Search seed | Simulations | BLAKE3 score digest on both builds |
+|---|---:|---|
+| 1 | 8,640 | `e4955bc8b7e09297bcc86f3a6f9f391cfd81fe7333f1e1d431b4110d4c88fe8a` |
+| 2 | 7,360 | `ae1e20eb60e423777d2105a57cc675bf4449fb3c791e428a69d4a62b38c8e087` |
+| 3 | 6,784 | `70c447c18e3c0622f63a2b85a784b155b01e49eab6472a7e98e6d3478300cc64` |
 
-## Exclusions
+### HOB boards
 
-- Adding new HOB 4 or FIN 6 cards or mechanics (e.g. `PlayCost::LifeEqualManaValue`,
-  Noctis finality-on-cast riders, Bilbo's Gambit) — those land in HOB 4 / FIN 6
-  directly on top of this refactor.
-- Merging `Effect::MayCast(CastWindow)` or `StaticAbility::Foretell` into
-  `PlayPermission`.
-- Changing `CastWindow.free` to a `PlayCost`.
-- Wire/schema changes to `CastPermissionData`, `protocol/*.schema.json`,
-  `managym` public Python API, or Academy UI.
+Measured candidate `b3b7644e24` on an Apple M4 Max with macOS 26.7.4 and
+Rust 1.98.1. The release `bench_states` harness ran all six HOB recipes at
+N = 4, 8 and 16, through every default layer. Payment calls and expanded
+payment states were zero in all 315 rows. To measure the work in each cell,
+a temporary copy of the example read macOS `ri_instructions` immediately
+around the layer operation. Values below are medians of three, excluding
+fixture setup and the harness's outer fork. The copy reproduced every stock
+work counter and digest.
 
-## What goes
+| Recipe | Search checkpoint | Instructions per search reply, millions (4 / 8 / 16) | Simulations per reply | Instructions to resolve the spell or ability, thousands (4 / 8 / 16) |
+|---|---|---:|---:|---:|
+| `bard-draw-chain` | replacement | 5.61 / 5.54 / 5.71 | 8 / 8 / 8 | 203 / 217 / 243 |
+| `amass-army-choice` | army | 4.67 / 10.44 / 28.67 | 16 / 32 / 64 | 174 / 210 / 293 |
+| `along-crooked-way-mass-exile` | triggers | 4.14 / 2.51 / 5.56 | 16 / 32 / 64 | 161 / 237 / 393 |
+| `head-of-hunt-wrath` | wolves | 4.97 / 3.04 / 8.07 | 16 / 32 / 64 | 190 / 313 / 568 |
+| `gandalf-spark-division` | targets | 8.49 / 16.46 / 40.07 | 28 / 44 / 76 | 107 / 129 / 174 |
+| `eagles-kicked-bounce` | upkeep | 6.82 / 10.64 / 20.71 | 8 / 8 / 8 | 199 / 321 / 641 |
 
-Deleted types, variants, fields, and helpers (every caller migrated before
-deletion):
+The resolution column measures one `step:resolve` through the next decision.
+For Bard that step reaches the first replacement choice. Gandalf's subsequent
+`divide` checkpoint used 4.02 / 4.89 / 6.97 million instructions at eight
+simulations each. Selecting one Army cost 101 / 125 / 170 thousand instructions
+and selecting one Gandalf target cost 67 / 84 / 120 thousand. Search from those
+choices grew to 6.14× and 4.72× the size-4 instruction count, respectively.
 
-- `StaticAbility::CastFromLibraryTop`
-- `StaticAbility::PlayExiledWithSource`
-- `StaticAbility::PlayExiledWithCounter` and `struct CounterExilePlay`
-- `StaticAbility::PlayGraveyardByPermanentType`
-- `StaticAbility::GraveyardSpellsHaveFlashback` and `Game::granted_flashback_cost`
-- `StaticAbility::CastFromHandWithoutManaCost`
-- `StaticAbility::CastFromGraveyardRemovingCounters`, `PrintedCharacteristics::graveyard_counter_cast`, and `payment::creature_counters_cost`
-- `PrintedCharacteristics::flashback` / `disturb` accessors and their `play.rs` call sites (the keyword variants stay)
-- `StaticAbility::SetMaxHandSize`, `StaticAbility::NoMaximumHandSize`, `Modification::ModifyMaxHandSize`, `Modification::NoMaximumHandSize`
-- `enum PlayWindow` (replaced by `PlayDuration`), `enum GrantKind` (replaced by `PlayKeyword`)
-- `enum LinkedGrant` (replaced by `until` + `PlayTerms` on `Effect::ExileLinked`)
-- `PlayRoute::{FreeFromHand, LibraryTop, PrintedFlashback, GrantedFlashback, GraveyardType, ExileCounter, PrintedGraveyard, Disturb, LibraryTopOnce, ExiledWithSource}`
-- `PlayerPlayRules::{free_from_hand, graveyard_flashback, library_spells, library_once, exiled_plays, graveyard_type_sources, exile_counter_plays}`
-- Ad-hoc `PlayGrant` rule fields (`play_lands`, `cost`, `this_turn`, `through_next_turn`, `own_turn_only`, `waterbend`, `flash`, `spending`, `spells`, `after_turn`, `foretold`, `on_adventure`, `follows_source_controller`, `flashback`, `prepared`, `condition`)
-- `StackSpell` / `CastChoices` / `CastOffer` / `CastWindow` `flashback` and `exile_instead_of_graveyard` booleans (replaced by `leave_stack: LeaveStack`)
-- Duplicate exiled-type scan between `Game::any_linked_exile` and `Game::card_types_shared_with_exiled`
+Four steps can finish ordering four simultaneous triggers. Sizes 8, 12 and
+16 keep the rollout in the larger queue and use 32, 48 and 64 simulations.
+Across those sizes, Head's `wolves` search took 3.04 / 5.24 / 8.07 million
+instructions. Along's `triggers` search showed a smaller increase at
+2.51 / 3.99 / 5.56 million. Doubling the larger queue from 8 to 16 cost
+2.65× for Head and 2.22× for Along. The Eagles upkeep search took
+10.64 / 15.56 / 20.71 million at a fixed eight simulations across the same
+three sizes.
 
-Must survive intact:
+Stock all-layer digests, with the six recipes in harness order, were
+`924688d1e805726190d2c5fe9b5d27bf147a088092f1331bd93ed59ccff67641`
+for `--sizes 4` (105 rows) and
+`b922d65b52fe45f7c506e6f8457325ab334b5a12651bcf37d3940bb75f989ea2`
+for `--sizes 8,16` (210 rows). Peak RSS was 42 MiB at size 4. A 4× projection
+for size 16 was 167 MiB on the 128 GiB host. The larger run peaked at 42 MiB.
 
-- `CastPermissionData`, `PlayGrantTerms`, `actions.play_route` codes `1..12`,
-  `FaceDownExile`, `StaticAbility::{Foretell, Flashback, Disturb}`, `Effect::MayCast(CastWindow)`,
-  `Decision::ExileLinked`, `StackSpell.from_prepared`, and every existing
-  conformance receipt (frozen evidence).
+## Engine measurements
+
+**Record a draw without invalidating the entire board.**
+The candidate spent 4.34% of curated search samples in the turn-based draw,
+up from 2.67% on base. Steps that recorded a draw accounted for 87% of the
+extra instructions inside `Env::step` on the separate random-play workload.
+
+### Curated comparison
+
+The native sources at `6333548590` are identical to the card-performance
+candidate `b3b7644e24`. A second run against `8936514ea0` used the CI
+workspace release build, default arguments and no benchmark counters.
+The preceding table supplies the original instruction baseline and digests.
+These wall times and instruction counts come from independent, unsampled
+processes measured with `/usr/bin/time -l` on the same M4 Max.
+
+| Workload | Base wall | Candidate wall | Base retired instructions | Candidate retired instructions |
+|---|---:|---:|---:|---:|
+| `bench_steps` | 3.40 s | 3.37 s | 36,885,428,824 | 37,378,899,093 (+1.34%) |
+| `bench_search` | 42.14 s | 48.69 s | 653,010,120,580 | 667,598,853,323 (+2.23%) |
+
+Host contention limits wall-time comparisons. Steps again matched on all
+117,146 decisions' aggregate digest. All three search score digests, action
+counts, simulation counts and cap hits matched between builds.
+
+Separate 1 ms macOS `sample` profiles covered the three default search seeds
+on both builds. The denominator is stacks inside `flat_mc_scores`. The
+turn-based draw is the direct `turn_tick → draw` (base) or
+`turn_tick → run_draws` (candidate) call. It accounted for 2,076/77,869 and
+2,223/51,209 samples respectively. Excluding its nested
+`move_object_with_entry` left 170 and 1,019 samples. On the candidate,
+685 of those 1,019 passed through `drain_pending_events`, 525 through
+`trigger_index` and 414 through `evaluate_board`. Those counts overlap.
+The base also matches draw triggers later in the step, so time under a
+different caller alone cannot establish extra work.
+
+A temporary copy of `bench_steps` read macOS `ri_instructions` immediately
+around each `Env::step`. It grouped nonterminal steps by whether the
+per-seat draw counts, summed at the end of the step, increased (counting
+from zero across a turn boundary). Both builds produced the stock digest.
+
+| Step group | Steps on each build | Base instructions | Candidate instructions | Difference |
+|---|---:|---:|---:|---:|
+| Recorded a draw | 14,867 | 7,309,320,645 | 7,715,660,444 | +406,339,799 |
+| Other nonterminal steps | 101,767 | 28,754,294,116 | 28,812,266,379 | +57,972,263 |
+| Terminal steps | 512 | 225,572,619 | 226,904,559 | +1,331,940 |
+
+With the benchmark counters enabled, those same draw steps rebuilt 79,872
+layer boards and 73,498 trigger indexes on base, versus 95,406 and 89,032
+on the candidate. Draw steps account for 15,534 of the 15,727 additional
+rebuilds of each kind across all steps. The stock counter-enabled
+`bench_steps` reproduced the rise from 238,566 to 254,293 boards and from
+191,146 to 206,873 trigger indexes.
+
+### HOB search profiles
+
+The stock release `bench_states` run repeated all six recipes at sizes 4,
+8 and 16. Its 105-row and 210-row digests matched the card-performance
+receipts above. For CPU sampling only, a temporary copy selected one
+size-16 checkpoint per process and used 16 worlds × 4 rollouts. It kept the
+four-step horizon, seed 23 and the harness's three replies. Only stacks
+inside search count below. Instructions per simulation use the ordinary
+4-world replies from the preceding measurements.
+
+| Checkpoint | Thousands of instructions per simulation, size 8 → 16 | Size-16 CPU samples |
+|---|---:|---|
+| Army choice | 326 → 448 | 66/76 in `Game::step`, including 18 in `layer_board` and 15 in `advance_target_selection` |
+| Gandalf targets | 374 → 527 | 119/134 in `random_playout`, 31/134 in `layer_board`, 4/134 in `trigger_requirements` |
+| Head's Wolves | 95 → 126 | 6/20 in `Game::clone`, 6/20 in `flush_triggers` |
+| Along's triggers | 78 → 87 | 6/17 in `Game::clone`, 4/17 in `layer_board` |
+
+At sizes 8 and 16, both trigger-order searches made 32 and 64 simulations
+and rebuilt 168 and 328 boards respectively. Army choice also doubled its
+simulations. Gandalf went from 44 to 76. Each search scores every legal
+action on a growing board. The short trigger profiles support only coarse
+attribution. They leave no separate HOB-specific optimization to schedule.
+Shared board evaluation, game cloning and ordering large trigger queues
+remain follow-ups for `engine-performance` if those workloads warrant them.
+
+### Performance slice 1 — Completed draws advance the history revision
+
+Implemented in `1c85601c51` from pass start `1f265358f6`. After the
+library-to-hand move, `TrackedState::record_draw` updates the active
+player's step flag and returns the drawing seat's ordinal for `CardDrawn`.
+The regression test compares a committed active-player draw with the same
+zone move in a fork. Only the draw advances the history revision once more.
+
+| Default workload | Before, retired instructions | After, retired instructions | Change | After vs. Task base | After wall |
+|---|---:|---:|---:|---:|---:|
+| `bench_steps` | 37,378,899,093 | 37,014,632,685 | −0.97% | +0.35% | 2.98 s |
+| `bench_search` | 667,598,853,323 | 655,718,650,284 | −1.78% | +0.41% | 46.94 s |
+
+The prior profile supplies the before and Task-base measurements above.
+The sync at pass start changed no native sources. The candidate used the
+same locked workspace release examples and default arguments on the M4 Max.
+All 512 games completed in 117,146 steps with the recorded digest. All three
+search score digests and simulation counts matched, with zero cap hits.
+
+The counter-enabled step run (3.01 s) returned to the Task base's 238,566
+layer boards and 191,146 trigger indexes, eliminating 15,727 rebuilds of
+each. The six HOB recipes kept both aggregate digests above and every row's
+output and payment witness. Total layer boards in the 105 size-4 rows fell
+from 1,800 to 1,738 (0.70 s), and in the 210 size-8/16 rows from 5,734 to
+5,595 (0.07 s). No row rebuilt more boards. Peak RSS was 43 MiB or less.
+
+The debug layer and payment checks and HOB benchmark self-test passed
+(18 tests, 58.30 s including build and the first regression-test attempt).
+The first fixture had played out its library. The corrected regression
+uses a fresh game and passed in 41.97 s including compilation.
+
+The pass-scoped verifier (`--base 1f265358f6`) passed in 517.41 s with
+2,672 Rust tests and 231 Python tests. The card checks include Bard's
+first draw, Bard and Eruth's replacement order, Eruth on an empty library,
+second-draw trigger ordinals and history-dependent power. The full suites
+and the Engine Budget comparison on the CI runner remain for CI.
+
+### Performance review — advance
+
+The draw-history change removed all 15,727 excess layer-board rebuilds and
+all 15,727 excess trigger-index rebuilds in curated play. The search
+instruction saving reproduced. The smaller step saving varied across runs.
+
+The review rebuilt the locked release examples without benchmark counters
+on the same M4 Max at `7dceb44439`. Its native sources match `1c85601c51`.
+The synchronized base `4c92fda1b4` and measured base `8936514ea0` have
+identical Rust sources and lockfile. The base numbers below come from the
+earlier run, and the candidate numbers are fresh unsampled processes.
+
+| Default workload | Review retired instructions | vs. base | vs. before the fix | Review wall |
+|---|---:|---:|---:|---:|
+| `bench_steps` | 37,390,758,270 | +1.37% | +0.03% | 17.19 s |
+| `bench_search` | 657,068,868,575 | +0.62% | −1.58% | 153.84 s |
+
+Host contention precludes a wall-time gain claim. Both the unsampled
+and separately sampled runs reproduced the 117,146-step digest across
+512 completed games and all three full search score digests, with the
+same simulation counts and zero cap hits. The draw-revision regression
+and eight Bard debug tests also passed in review.
+
+In a 75 s, 1 ms search profile, 2,108 of 61,172 samples inside
+`flat_mc_scores` were in the turn-based draw. Of the 630 outside
+`move_object_with_entry`, nine reached `trigger_index` and zero reached
+`evaluate_board` (previously 525 and 414 out of 1,019). Pending event
+dispatch accounted for 232 of the 630 and replacement questions for 121.
+Only four landed in frame construction. A separate step profile found 26
+turn-based draw samples outside the zone move among 5,426 in `Env::step`.
+Neither profile identified a second redundant rebuild or a substantial
+draw-specific allocation hotspot.
+
+The HOB measurements flagged superlinear search growth at the Army,
+Gandalf and two trigger-order checkpoints as legal choices and board size
+increased. Their profiles identified shared rollout, layer, clone and
+trigger work. All 315 HOB rows retained their witnesses after the fix.
+Those shared costs remain with `engine-performance`. The full suites and
+the CI Engine Budget remain pending.
+
+## Build slices
+
+Finished slices (details in their commits and the commit messages):
+
+- Slice 1 — `c0b67a694`: `M1`, Bard. Draws are `ProposedEvent::Draw` in one `EventBatch` per draw bound `EventBinding::Draw { owed, start }`; `DrawInstead` sets `PendingEvent.instead`; `Game::draw`/`draw_replacement` deleted; "first draw in the draw step" reads `TurnState.active_drew_this_step`. No `StaticKinds` fast path was built.
+- Slice 2 — `d31d08609` + `32e9e314f`: `M2` + `M7`, 12 Amass cards. `Effect::Amass` runs in place; `EventBinding::Amass` drops the requeued locked instruction when the token was replaced away; the Army is an ordinary `ChooseObject`; `EffectFrame.amassed` backs `ObjectSelector::Amassed`. Token rename `CardsLeaveYourGraveyard -> LeavesGraveyard`.
+- Slice 3 — `b045c6b0e`: `M3` + `M4`, Head of the Hunt, Old Fat Spider. `ExileIfWouldDie.then` -> `PendingEvent.reflexive`; `PreventDamageDealtBy` is a `ModifyDamage { PreventAll }` candidate; v11 duration category 6 -> 7 (sized reading).
+- Slice 4a — `d1aa39aea`: `M5`, Dáin, `token.axe`. `Effect::Attach { attachment, what }` replaces `AttachSourceTo` (token rename); one `attach_permanent_to`. Dáin grants double strike (Oracle; the sketch's menace was wrong).
+- Slice 4b — `d84cf5232`: `M6`, Eagles, both Gandalfs, Bird Soldier token. `DelayedTrigger.x`, `PlayerSelector::SourceOwner`, triggered division through `DivisionParent::Trigger`. Tests follow Oracle where sketches were wrong.
+- Slice 5 — `8ffb97526`: 22 composing cards, `recruit()`, Dwarf / 6/6 Dragon / Stone Boulder tokens; catalog-only.
+- Slice 6 — `d95755c45` + `e50839b79` + `bcce0e30f`: six stress states in `managym/examples/bench_states/hob.rs`, 41 Scryfall rows, Academy fixtures, receipts `hob-2-scoped-results`; registered the `draw` execution field and `EventBinding::{Draw, Amass}` tokens that Slices 1/2 missed. Debug bench growth (amass-army-choice 16/58/319 ms, gandalf-spark-division 41/214/617 ms at N = 4/8/16) is in the rollout search layer; `card-perf` judges it in release.
+
+### Pass 7 — concept-review fixes — done `3d7f07f47`
+
+`BattlefieldFacts.equipped` and its snapshot scan deleted (`DerivedStatus::Departed` answers `false`). **In-layer `equipped` path kept:** the MTG-671 catalog guard checks explicit graveyard/exile zone references for payment, not layer read sets, and the layer dependency oracle compares probe boards, so a static reading `equipped` through the live `permanent_equipped` path would not be caught. `effect_execution.rs` lists `amassed` (test `hob::amass_shows_the_chosen_army_while_a_counter_replacement_is_pending`, Doubling Season + Caradora). `trigger_requirements` calls `Game::effective_clause_max`. Checks: `--test hob` 90 / `observability` 101 / `catalog` 22 ok (94 s with build); engine lib `record_vocabulary equipped division effect_execution` 21 ok; `cargo check -p managym --features python` ok. Deferred to CI: `test_pinned_pilot.py` / record coverage for the new `amassed` execution text (needs a release extension rebuild).
 
 ## Review targets
 
-All three Pass 5 targets (alternative cost as a cost fact, one resolution per
-offer, `RouteCast` extension comment) were met on the built code (concept
-review 4, `.lf/scratch/concept-review.page.html`, at `62d59acebf`), with
-nothing left for this Task to build. Remaining gate outside this checkout: the
-same-runner Engine Budget in CI once the PR exists (local: +3.38% steps,
-+3.62% search instructions vs `7b6a7834c`, inside the 10% gate).
+All met at concept-review pass 8 (`cb46c17b5`, page `.lf/scratch/concept-review.html`): no `BattlefieldFacts.equipped` and the in-layer path's reason recorded; `amassed` in the effect-execution view with its directed test; `trigger_requirements` caps through `Game::effective_clause_max`. Pass 8 rebuilt the release extension at `cb46c17b5`: `test_pinned_pilot.py`, `test_record_coverage.py`, `test_effect_vocabulary.py` 39 ok; `--test hob` 90 ok (this settles pass 7's CI deferral). No new findings for this Task; next step is `ship-review`.
 
 ## Deferred findings
 
-- **`keyword: Option<PlayKeyword>` on `Effect::GrantPlay` (Option B)** — Drop
-  for now: adds a field an author can contradict for one label. File a Task
-  when a card asks "does this card have flashback" or jump-start lands.
-- **Codes and labels classify shapes twice** (`PlayPermission::code`,
-  `action.rs:155-205`) — Drop: both outputs frozen and total; share an enum
-  when a third reader appears (review 3 note 2).
-- **Longer authoring for plain cases** (Hakoda 6→9 lines, Iroh 1→26) — Drop:
-  no constructor helpers until HOB 4 / FIN 6 show which shapes repeat
-  (review 3 note 4).
-- **Stale `CastPermissions` names** (`spent_types` records every limited
-  route; `grants` serialized as `exile_grants`) — Drop: renaming moves state
-  digests and forces a third receipt recording (review 4 note 2).
-- **Chosen cast re-resolves its route** (review 4 finding 1). Pricing,
-  additional costs, mana spending and timing can still resolve a selected
-  route again. Preview and target selection now reuse the selected
-  `CastChoices`. Threading a borrowed permission through payment, preview,
-  Scene and observation would change how those consumers hold the cast.
-  Revisit with the first non-mana `PlayCost` (HOB 4 life equal to mana value).
-- **Curated +0.37%/+0.60% instructions Pass 4→5** — Drop: unattributed, few
-  permissions in curated decks, inside the gate; CI Engine Budget decides.
+- **File Task — unify spell division (review finding 4).** Spells divide through two vocabularies: `PrintedCharacteristics.division` -> `PendingChoice::DivideAmongTargets` -> `SpellOnStack.target_shares` -> `EffectValue::TargetShare` (only Biogenic Upgrade, `managym/cards/src/rna.rs` 166), and `TargetRequirement.division` -> `DivideAmount` -> `target_divisions` -> `EffectValue::TargetDivision`, which this branch extended to triggers. Work: move Biogenic Upgrade to `TargetRequirement.division`, rename `TargetShare -> TargetDivision` in `token_renames.rs`, delete `DivideAmongTargets`, `target_shares` and their observation/Scene/continuation/payment arms; needs a pinned-pilot check and fresh Academy fixtures. Reason: pre-existing, unchanged by this diff, and it changes one card's action space. Recommended: file now (`ship-review` decides).
+- The draw-path measurement and the scoped fix are recorded under **Engine measurements**.
+- **Drop (note) — Dáin under Bard** attaches both Axes with one reflexive trigger (CR 603.12); Forge queues two. No Oracle ruling checked.
+- **Drop (note) — two total computations.** `trigger_division_total` and `effective_clause_max` both compute `announcement_division_total`; thin wrappers, not a finding.
+- **Drop (note) — `draw_step` naming.** `ProposedEvent::Draw.draw_step` means the turn-based draw (presentation); Bard reads the step kind. Correct, easy to misread.
+- **Not verified:** the `WhileSourceOnBattlefield` badge on a rendered Academy board.
 
-## Docs written
+## Handoff check log
 
-- `docs/engine.md` (`### Play permissions` under `## Cards as programs`)
-- `docs/observation-and-model.md` (`play_route` / `play_route_code` `1..12` table)
-- `managym/cards/AGENTS.md` (play-permission and max-hand-size authoring contract)
+Tested commit `bcce0e30f` (native sources unchanged since `d95755c45`, from
+which the release extension was built and installed). All checks pass:
 
-Docs fix (realign 2): `docs/engine.md` "Static scopes and limits" now
-states the one-offer-per-distinct-cast rule instead of equal-static collapse.
+| Check | Result | Time |
+|---|---|---|
+| `cargo test --test conformance_tests` | 3 ok | 37 s with build |
+| `cargo test -p managym-cards --test catalog scryfall::` | 11 ok | 38 s with build |
+| `cargo test -p managym-engine --lib state_edit` | 23 ok | <1 s |
+| `cargo test -p managym-cards --test hob --test fin --test vow --test catalog --test observability` | 89 / 20 / 314 / 22 / 101 ok | 9 s |
+| `cargo nextest … --test semantic_conformance_tests` (new receipts) | 20 ok | 5 s |
+| `cargo test --example bench_states --features benchmark` | 7 ok | 2 s |
+| `cargo test -p managym-engine --lib record_vocabulary` | 4 ok | <1 s |
+| `scripts/card_tests.py` | ok | 17 s |
+| release extension rebuild + atomic install | ok | 124 s |
+| `scripts/refresh_academy_fixtures.py` | 5 openings refreshed | 12 s |
+| `generate_authored_match_receipt --check`, `authored_match_parity write` | ok | 10 s |
+| `pytest tests/semantic/test_text_observation.py -k "label or every_observed_field"` | 14 ok | 2 s |
+| `pytest tests/model/test_input_scales.py test_effect_vocabulary.py test_admission.py test_checkpoint_binding.py test_record_coverage.py test_pinned_pilot.py` | 78 ok | 35 s |
+| `pytest tests/semantic/test_current_content.py` | 19 ok | <1 s |
+| `scripts/verify_plan.py run --base 467df788b` (slice 6 pass; 285 pytest) | ok | 258 s |
 
-## Passes
+Deferred to CI: Engine Budget (release `bench_search`/`bench_steps`; draws
+go through the batch path since Slice 1), the full Rust and Python suites,
+and `scripts/verify_plan.py` over the whole branch.
 
-### Done
+### Compress handoff
 
-- Shared linked-exile card-type query — `8d193b85d`.
-- Combined free-cast offer pinned (`omnipresence_and_omniscience_share_one_free_cast_offer`) — `864c17b7c`.
-- Concept review 2 answered the combined-offer and granted-flashback questions — `bb63d74b9`; folded into §1/§2 and targets 2, 3, 6.
+Tested source `9e6b670709`. Completed draw batches transfer their remaining
+draws and replacement instructions to the resolving frame. Amass checks the
+same Army predicate before and after token creation. A two-seat regression
+checks that a doubled draw finishes for the active player before the other
+player draws, and that the next instruction counts all six cards.
 
-- Pass 1 unified terms, grants, routes and card definitions in `38e7f5b3a`, including distinct-cast offers, retained payment terms and catalog route-code witnesses.
+| Check | Passed |
+|---|---:|
+| Card catalog type check | yes |
+| HOB card tests | 90 |
+| Eruth and Fang regressions in VOW and FIN | 5 |
+| Card catalog, including all 11 Scryfall checks | 22 |
+| Conformance | 3 |
+| Engine state edits | 23 |
+| Record vocabulary and draw-history revision | 5 |
+| Card observability | 101 |
+| Benchmark example self-tests | 7 |
+| Two-seat draw order and count | 1 |
+| Text labels, observed fields and policy input scales | 28 |
 
-Pass 1 started at `64ca72ff1`. The card compilation check passed in 3.43 s,
-and the focused CI-profile run passed 57 tests (53.95 s build, 0.597 s test
-execution). Four additional checks covered Recoup, the free Omen grant, stack
-identity and interchangeability (39.47 s and 38.47 s builds, 0.049 s and 0.024 s
-test execution). Formatting and diff whitespace checks passed. The diff
-verifier stopped because the checkout's `.venv` lacks Maturin and pytest. Pass 3 owns token classification, Python and Academy
-checks. Pass 4 owns release benchmarks and the seeded-game comparison.
+The focused nextest run used two build jobs and two test threads. The
+two-seat regression ran separately. The Python checks used the atomically
+installed CPython 3.13 dev extension built from the tested source.
 
-- Pass 2 unified maximum hand size across six cards, rules and projections in `278623aee`.
+### Draft publication check
 
-Pass 2 started at `6d39ce2d1`. Card compilation passed in 3.74 s, the 14 focused
-card and observation tests in 76.96 s, and three rules and interchangeability
-tests in 42.37 s. After installing the locked test dependencies, the scoped diff
-verifier passed in 110.433 s with 2,730 Rust tests, the dev CPython 3.13 build and
-287 Python tests. Format and whitespace checks passed. The Python static-token
-witnesses cover the new statics for Necrodominance, Proft and Iroh. The native
-observability test checks the resolved adjustment program.
-
-- Pass 3 classified removed vocabulary and versioned canonical state in `12707d355`, then refreshed Academy, three conformance receipts and the pinned pilot in `e94485b21`.
-
-Pass 3 started at `3bd51c778`. The vocabulary comparison against `cae2b0cf2`
-accounted for all 30 removed program tokens and two record names. All five
-native rename tests passed (0.22 s). The release CPython 3.13 wheel built in
-98.67 s, the public API check passed, and the 241 focused Python tests passed
-in 43.01 s. The pilot replayed before and after the declared vocabulary
-update. Its recording changed only the reason and revision.
-
-Academy kept 402 recorded Command labels and every ordered offer label at the
-five retained navigation positions (10.98 s to refresh). The authored match
-kept 174 Commands, selected offers, offer counts and the winner. Live, headless
-and replay parity passed 1,050 viewer checks (17.64 s), and all 31 Academy and
-pilot tests passed (42.02 s). Hash version 42 moved the state digests. The 14
-semantic cases kept their outcomes and 2,810 Commands. The scoped verifier
-passed 2,724 Rust tests, including 20 semantic conformance tests, and 307
-Python tests in 337.798 s including builds. Format and whitespace checks
-passed. Pass 4 owns release benchmarks and paired-game parity against
-`b394e5e27`.
-
-### Pass 4 — Seeded-game parity and release engine budget evidence
-
-The pass started and measured the candidate at `9f412cd1d`. The
-[paired driver and reproduction commands](mtg-726-parity/README.md) compare
-500 curated games and 100 games with a permission-heavy deck. All 600 pairs
-finished without reaching the step cap. Across 128,479 decisions, the original
-base `b394e5e27` matched every chooser, action count, selected index and
-winner. Offer labels differed in 393 curated games and 31 permission games.
-Every differing label replaced `SelectCard` with `Select <card name>`
-(5,121 curated labels and 225 permission labels). Seed 0, decision 73,
-illustrates the change with `Select It'll Quench Ya!`.
-
-The two traces against the synced base `cae2b0cf2` are byte-identical.
-That commit migrated the private library-prefix choice from `LookAndSelect`
-to `SelectCards`, which names the cards in its offers. The plan's exact
-original-base label criterion therefore fails on an incoming change. The
-synced control isolates the permission change without masking labels. The
-permission games offered all 12 observed route codes on all three builds.
-The exact-grant code aggregates individual grant sources. The directed card
-and observability tests from Pass 3 supply source-specific witnesses.
-
-The uninstrumented release builds matched all four committed digests and
-each full BLAKE3 search score digest. They completed 117,146 steps across
-512 games with zero caps. The candidate and budget reference `7b6a7834c`
-built in 92.59 s and 76.38 s. The original and synced parity controls built in
-121.12 s and 104.05 s. The two-order local budget sample took 207.51 s
-on the Apple M4 Max. The dedicated Engine Budget runner owns the gate.
-
-| Local wall-clock check | Reference | Candidate | Change |
-|---|---:|---:|---:|
-| Step throughput | 50,845.4/s | 43,340.7/s | −14.8% |
-| Worst search reply | 1.032 s | 1.241 s | +20.3% |
-| Total search time | 47.224 s | 50.341 s | +6.6% |
-
-The wall-clock comparison exceeded the 10% tolerance on throughput and
-worst reply. One-minute host load ranged from 115 to 182, and the step sample
-at 38,812/s had 985 involuntary context switches versus 79 at 49,066/s.
-One subsequent uninstrumented invocation per workload and build under
-`/usr/bin/time -l` reproduced the full digests, action counts, simulations
-and zero caps. Peak RSS was under 36 MiB.
-
-| Retired instructions | Budget reference | Synced base | Candidate | Candidate vs. synced |
-|---|---:|---:|---:|---:|
-| Steps | 35,983,653,272 | 36,864,871,369 | 37,062,752,638 | +0.54% |
-| Search | 647,525,801,141 | 652,951,880,266 | 666,973,469,401 | +2.15% |
-
-Both workloads retired 3.00% more instructions against the budget reference.
-The parity traces and benchmark outputs are in `.cache/mtg-726/`. Review
-owns the original-base label criterion and the Engine Budget result from CI.
-
-The Pass 3 verifier covers the measured engine and Python code with 2,724
-Rust and 307 Python tests. The Pass 4 verifier selected no local checks
-in 0.20 s for the scratch-only diff. Driver formatting and diff whitespace
-checks passed.
-
-### Pass 5 — Alternative cost as a cost, one resolution per offer
-
-`45bf611d40` and `18e11c05b3` implement the concept review choices and
-replay the active catalog receipts. The pass started at `ca586aa4d`.
-`OwnManaCost` supplies the alternative cost for all four flashback sources.
-The new tests cast cleaved Inspired Idea and pay {B} for Blasphemous Edict
-under ordinary-cost permissions that exile each spell on departure. Iroh
-still refuses cleave and offers one route at equal cost and two at unequal
-cost. The offer scan resolves each route once and the board shares static
-allocations with the definitions.
-
-The [paired driver](mtg-726-parity/README.md) matched `cae2b0cf2` byte for
-byte on 128,479 decisions across 600 games, with all 12 route codes offered
-and zero caps. `b394e5e27` reproduced exactly the Pass 4 label differences
-from adopting `SelectCards`. All three full search score digests and the
-512-game steps digest match. The curated workloads retired 37,200,222,976
-and 670,960,828,848 instructions, respectively, up 3.38% and 3.62% against
-the same budget reference, and 0.37% and 0.60% from Pass 4. Aggregate
-instructions for these workloads rose after the permission lookup change.
-CI's same-runner Engine Budget remains the performance gate.
-
-The `play-permissions` board retained 10, 15 and 24 priority actions at
-graveyard sizes 4, 8 and 16 against `38e7f5b3a` with the same recipe.
-The process retired 209,610,293 instructions versus 222,815,773 (−5.93%).
-One action scan on the 16-card board made 75 allocations (12,392 bytes)
-versus 322 (31,320 bytes). The process instruction count includes setup.
-Raw board, parity and curated benchmark outputs are in `.cache/mtg-726/pass5/`.
-
-Card compilation passed in 1.82 s. Ten directed card tests passed after
-the 82 s build, and eight vocabulary and permission unit tests passed in
-0.68 s. The scoped verifier passed 2,653 Rust tests, the dev CPython 3.13
-extension build and 236 Python tests in 362.481 s. The public API check
-passed in 0.84 s. Academy replay preserved the 402 labels and all ordered
-navigation offers. The authored comparison preserved 174 Commands and
-passed 1,050 viewer checks in 19.97 s. The 14 semantic cases kept their
-2,810 Commands, outcomes and Phase rows, and passed checked replay in
-1.67 s. The 48 targeted Academy and pinned-pilot tests passed in 149.43 s.
-The release CPython 3.13 extension rebuilt and installed atomically in
-110.61 s, and the pinned pilot passed on that build in 4.49 s.
-
-### Compression
-
-At `1fce560f96`, payment preview and compound target selection reuse the
-selected priority cast. Resolution-time consumers read their `CastOffer`
-directly. Exact grants and static permissions evaluate the turn restriction
-and controller condition in the same face-admission step.
-
-The CI-profile nextest run passed all 77 selected tests. The filter combined
-the acceptance slice with payment preview, functioning abilities, resolution
-casts, Flameshape, transferred preparation, Azula, Hama, graveyard route
-observations and compound target selection. The build took 87 seconds and
-the tests took 1.20 seconds. The 600-game replay and release measurements
-above apply to the Pass 5 candidate.
+Synced onto `main` at `712cb51d8b` without conflicts. All 214 focused Rust
+tests passed, covering HOB, observability, printed-card conformance and seeded
+semantic conformance. Old Fat Spider's Academy badge now includes its
+source-bound duration. The badge regression reproduced the missing duration
+before the fix, and all 13 badge tests and the Svelte type check passed after it.

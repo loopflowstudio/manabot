@@ -771,6 +771,10 @@ impl ReadSet {
         if p.supertype.is_some() {
             fields |= SUPERTYPES;
         }
+        // "Equipped" reads the Equipment subtype of each attachment.
+        if p.equipped {
+            fields |= SUBTYPES;
+        }
         if !p.colors_any.is_empty() {
             fields |= COLORS;
         }
@@ -3183,6 +3187,15 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             if reads_abilities {
                 view.statics_present = Some(!self.statics(id).is_empty());
             }
+            if predicate.reads_equipped() {
+                let game = self.input.game();
+                view.equipped = Some(game.attachments(id).any(|attachment| {
+                    self.view(attachment)
+                        .subtypes
+                        .iter()
+                        .any(|s| s == "Equipment")
+                }));
+            }
             view.matches(predicate, source)
         })
     }
@@ -3993,6 +4006,7 @@ fn permanent_predicate_view<'a>(
         name: &view.name,
         keywords: view.keywords,
         statics_present: None,
+        equipped: None,
         power: view.power,
         toughness: view.toughness,
         is_legendary: view.is_legendary,
@@ -4015,6 +4029,8 @@ struct CharacteristicView<'a> {
     keywords: Keywords,
     /// At intermediate layers, statics live beside the view.
     statics_present: Option<bool>,
+    /// At intermediate layers, attachments' subtypes live beside the view.
+    equipped: Option<bool>,
     power: i32,
     toughness: i32,
     is_legendary: bool,
@@ -4070,6 +4086,14 @@ impl DerivedStatus<'_> {
         }
     }
 
+    fn equipped(&self) -> bool {
+        match self {
+            Self::Live { game, id, .. } => game.permanent_equipped(*id),
+            // No departed reader needs attachments; LKI omits them.
+            Self::Entering { .. } | Self::Departed { .. } => false,
+        }
+    }
+
     fn in_combat(&self) -> bool {
         match self {
             Self::Live { game, id, .. } => game.permanent_in_combat(*id),
@@ -4106,6 +4130,7 @@ pub(super) fn matches_departure(
         name: &facts.name,
         keywords: lki.keywords,
         statics_present: None,
+        equipped: None,
         power: lki.power,
         toughness: lki.toughness,
         is_legendary: facts.is_legendary,
@@ -4134,6 +4159,7 @@ impl CharacteristicView<'_> {
                 && (!p.no_abilities || !self.derived.has_abilities(self.statics_present))
                 && (!p.no_counters || self.counters.is_empty())
                 && (!p.in_combat || self.derived.in_combat())
+                && (!p.equipped || self.equipped.unwrap_or_else(|| self.derived.equipped()))
                 && p.with_counter
                     .is_none_or(|kind| self.counters.get(kind) > 0)
                 && (!p.attacking || self.attacking)

@@ -540,6 +540,11 @@ pub struct TurnState {
     pub step_initialized: bool,
     pub turn_based_actions_complete: bool,
     pub cleanup_priority: bool,
+    /// The active player has drawn a card during the current step, so a
+    /// later draw in their draw step is not their first one there (Bard,
+    /// King of Dale).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub active_drew_this_step: bool,
 }
 
 impl TurnState {
@@ -662,6 +667,7 @@ impl TurnState {
             step_initialized: false,
             turn_based_actions_complete: false,
             cleanup_priority: false,
+            active_drew_this_step: false,
         }
     }
 
@@ -786,6 +792,7 @@ impl TurnState {
 
     fn reset_step(&mut self) {
         self.cleanup_priority = false;
+        self.active_drew_this_step = false;
         self.step_initialized = false;
         self.turn_based_actions_complete = false;
     }

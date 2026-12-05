@@ -359,6 +359,12 @@ impl Projection<'_> {
                     frame.source(),
                 )
             }
+            ProposedEvent::Draw { player, draw_step } => (
+                EventWord::Draw,
+                program(draw_step)?,
+                Some(self.target(Target::Player(*player))),
+                frame.source(),
+            ),
             ProposedEvent::Destroy { .. } | ProposedEvent::Sacrifice { .. } => {
                 return Err(SceneReadError::projection("unnormalized replacement event"));
             }

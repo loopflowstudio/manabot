@@ -535,6 +535,7 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
         })]),
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::ThisTurn,
+        x: 0,
     });
     s.advance_to_active_step(0, StepKind::End);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
@@ -721,6 +722,7 @@ fn batch_attack_trigger_binds_remembered_and_delayed_whenever_uses_shared_matche
         )]),
         frequency: DelayedFrequency::EachMatch,
         expiry: DelayedExpiry::ThisTurn,
+        x: 0,
     });
 
     s.advance_to_active_step(0, StepKind::DeclareAttackers);

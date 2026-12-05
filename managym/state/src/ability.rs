@@ -541,8 +541,16 @@ pub enum TriggerCondition {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         except_from: Option<ZoneType>,
     },
-    /// One or more physical cards leave the controller’s graveyard in one event.
-    CardsLeaveYourGraveyard,
+    /// "Whenever a [predicate] card leaves [whose] graveyard" (`Per::Object`)
+    /// or "whenever one or more [predicate] cards leave [whose] graveyard"
+    /// (`Per::Batch`), looking back to the cards as they were there (CR
+    /// 603.10a). Tokens are not cards.
+    LeavesGraveyard {
+        whose: Actor,
+        #[serde(default, skip_serializing_if = "CardPredicate::is_default")]
+        predicate: CardPredicate,
+        per: Per,
+    },
     /// Whenever this source deals damage to any recipient.
     SourceDealsDamage,
     /// "When this creature deals combat damage" (CR 510.2) to any recipient,
@@ -1352,6 +1360,9 @@ pub enum PlayerSelector {
     /// The player the source Aura enchants, as it is or last existed
     /// ("enchanted player", CR 303.4, 702.5d).
     EnchantedPlayer,
+    /// The owner of the resolving ability's source, as it is or last existed
+    /// ("Gandalf's owner", CR 108.3).
+    SourceOwner,
 }
 
 impl PlayerSelector {
@@ -1373,7 +1384,8 @@ impl PlayerSelector {
             | Self::TargetOwner
             | Self::Accepting
             | Self::Owner
-            | Self::EnchantedPlayer => None,
+            | Self::EnchantedPlayer
+            | Self::SourceOwner => None,
         }
     }
 }
@@ -2064,6 +2076,9 @@ pub enum ObjectSelector {
     Attached,
     /// The token this resolution created last ("that token").
     CreatedThisWay,
+    /// The Army the scope's latest `Effect::Amass` chose ("the amassed
+    /// Army", CR 701.47c), as it still exists; nothing if none was chosen.
+    Amassed,
     /// The exact permanent that granted the resolving ability ("return
     /// Trusty Boomerang"); nothing once it has left the battlefield.
     Grantor,
@@ -2203,7 +2218,11 @@ pub enum Except {
 }
 
 impl ObjectSelector {
-    fn is_this(&self) -> bool {
+    pub fn this() -> Self {
+        ObjectSelector::This
+    }
+
+    pub fn is_this(&self) -> bool {
         matches!(self, Self::This)
     }
 
@@ -2316,6 +2335,7 @@ impl ObjectSelector {
             | Self::Triggering
             | Self::Attached
             | Self::CreatedThisWay
+            | Self::Amassed
             | Self::Remembered
             | Self::LibraryExceptBottom
             | Self::ExiledWithSource
@@ -3038,9 +3058,27 @@ pub enum Effect {
         #[serde(skip_serializing_if = "Option::is_none", default)]
         base_pt: Option<Box<(EffectValue, EffectValue)>>,
     },
-    /// Attach the source Equipment to the target creature (CR 701.3). A
-    /// resolving Aura spell instead enters attached to it (CR 303.4f).
-    AttachSourceTo {
+    /// "Amass [subtype] N" (CR 701.47): if the resolving player controls no
+    /// Army creature, they create the `token` Army first; they then choose an
+    /// Army creature they control, put N +1/+1 counters on it, and it becomes
+    /// a [subtype] in addition to its other types. N is read once, as the
+    /// instruction begins. The chosen Army is the scope's
+    /// `ObjectSelector::Amassed`, nothing if no Army exists.
+    Amass {
+        subtype: String,
+        #[serde(rename = "token_name")]
+        token: String,
+        count: EffectValue,
+    },
+    /// Attach `attachment` (the source unless stated) to the object `what`
+    /// names (CR 701.3). A resolving Aura spell attaching itself instead
+    /// enters attached to it (CR 303.4f).
+    Attach {
+        #[serde(
+            default = "ObjectSelector::this",
+            skip_serializing_if = "ObjectSelector::is_this"
+        )]
+        attachment: ObjectSelector,
         what: ObjectSelector,
     },
     /// "Distribute `count` [kind] counters among any number of tapped
@@ -3070,6 +3108,10 @@ pub enum Effect {
         /// Its exact objects become `ObjectSelector::Remembered` there.
         #[serde(skip_serializing_if = "Option::is_none")]
         remember: Option<ObjectSelector>,
+        /// A value read now that the delayed ability uses as its X ("for
+        /// each creature returned to your hand this way", CR 603.7c).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        x: Option<Box<EffectValue>>,
         effects: Vec<Effect>,
     },
     /// Resolving player gains `amount` life, read as the instruction
@@ -3768,6 +3810,7 @@ impl ObjectSelector {
             | Self::Remembered
             | Self::LibraryExceptBottom
             | Self::CreatedThisWay
+            | Self::Amassed
             | Self::Grantor
             | Self::Moved
             | Self::CardsThisWay
@@ -4099,6 +4142,7 @@ impl Effect {
                 second: on,
             } => f(from).or_else(|| f(on)),
             Effect::BecomeCopy { what, of, .. } => f(what).or_else(|| f(of)),
+            Effect::Attach { attachment, what } => f(attachment).or_else(|| f(what)),
             Effect::DealDamage { what, by, .. } => f(what).or_else(|| by.as_ref().and_then(f)),
             Effect::CopySpell { what, targets, .. } => f(what).or_else(|| match targets {
                 CopyTargets::Each(selector) | CopyTargets::Set(selector) => f(selector),
@@ -4133,7 +4177,6 @@ impl Effect {
             | Effect::GainControl { what: selector, .. }
             | Effect::ControlPlayer { what: selector, .. }
             | Effect::Counter { what: selector, .. }
-            | Effect::AttachSourceTo { what: selector }
             | Effect::Earthbend { what: selector, .. }
             | Effect::Discard { what: selector, .. }
             | Effect::Reveal { what: selector }
@@ -4345,6 +4388,7 @@ impl Effect {
             | Effect::ShuffleGraveyardIntoLibrary
             | Effect::CreateEmblem { .. }
             | Effect::CreateToken { .. }
+            | Effect::Amass { .. }
             | Effect::ExileMeldPair { .. }
             | Effect::MeldExiled { .. }
             | Effect::TransformSource
@@ -4384,7 +4428,7 @@ impl Effect {
             | Effect::ForEachTarget { .. }
             | Effect::Simultaneously { .. }
             | Effect::TargetCreaturesDealPowerDamageToLastTarget
-            | Effect::AttachSourceTo { .. } => None,
+            | Effect::Attach { .. } => None,
         }
     }
 
@@ -4546,6 +4590,7 @@ impl Effect {
     pub fn copy_next_spell_this_turn(predicate: CardPredicate) -> Self {
         Self::CreateDelayedTrigger {
             remember: None,
+            x: None,
             event: DelayedEvent::YouCastSpell(Box::new(predicate)),
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::ThisTurn,
@@ -4951,6 +4996,7 @@ impl Effect {
         Self::CreateDelayedTrigger {
             event,
             remember: Some(remember),
+            x: None,
             effects,
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::Never,
@@ -5018,8 +5064,14 @@ impl Effect {
     /// one target matching `spec`. `Object::enchant` reads the spec back, so
     /// the cast target and the CR 704.5m recheck come from this one clause.
     pub fn enchant(spec: TargetSpec) -> Self {
-        Effect::AttachSourceTo {
-            what: ObjectSelector::Target(spec),
+        Effect::attach(ObjectSelector::Target(spec))
+    }
+
+    /// "Attach this to [what]" (CR 701.3).
+    pub fn attach(what: ObjectSelector) -> Self {
+        Effect::Attach {
+            attachment: ObjectSelector::This,
+            what,
         }
     }
 
@@ -5132,7 +5184,8 @@ impl EffectValue {
                 | PlayerSelector::TargetOwner
                 | PlayerSelector::Accepting
                 | PlayerSelector::Owner
-                | PlayerSelector::EnchantedPlayer => Needs::FRAME,
+                | PlayerSelector::EnchantedPlayer
+                | PlayerSelector::SourceOwner => Needs::FRAME,
             },
             Self::Property { of, .. } | Self::Objects { of, .. } => of.needs(),
             Self::SpellsCastBeforeTriggering(predicate) => Needs::FRAME
@@ -5363,7 +5416,7 @@ impl TriggerCondition {
             | Self::ActivatesAbility { .. }
             | Self::PutIntoGraveyard { .. }
             | Self::DealsCombatDamage { .. }
-            | Self::CardsLeaveYourGraveyard
+            | Self::LeavesGraveyard { .. }
             | Self::SourceDealsDamage
             | Self::SourceDealsCombatDamage
             | Self::DealsDamage { .. }

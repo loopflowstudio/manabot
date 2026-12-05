@@ -440,9 +440,7 @@ fn infinite_coursework() -> CardDefinition {
             subtypes: vec!["Aura".into()],
             text_box: text.into(),
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
-            spell_effects: vec![Effect::AttachSourceTo {
-                what: ObjectSelector::Target(TargetSpec::creature()),
-            }],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
@@ -1822,6 +1820,7 @@ fn way_of_the_cryomancer() -> CardDefinition {
             ActivatedAbilityDefinition::loyalty(
                 -3,
                 vec![Effect::CreateDelayedTrigger {
+                    x: None,
                     remember: None,
                     event: DelayedEvent::YouCastSpell(Box::new(CardPredicate::instant_or_sorcery())),
                     frequency: DelayedFrequency::Once,
@@ -2290,6 +2289,7 @@ fn garruk_curse_breaker() -> CardDefinition {
                 loyalty(
                     -4,
                     vec![Effect::CreateDelayedTrigger {
+                        x: None,
                         event: DelayedEvent::Whenever(Box::new(TriggerCondition::Attacks {
                             subject: TriggerSubject::any(CardPredicate::creature()),
                             per: Per::Batch,
@@ -2333,6 +2333,7 @@ fn garruk_veiled_butcher() -> CardDefinition {
             replacement_effects: vec![ReplacementEffect::ExileIfWouldDie {
                 controlled_by: Actor::Opponent,
                 predicate: CardPredicate::creature(),
+                then: Vec::new(),
             }],
             activated_abilities: vec![
                 loyalty(
@@ -2411,6 +2412,7 @@ fn jace_reality_sculptor() -> CardDefinition {
                 loyalty(
                     -3,
                     vec![Effect::CreateDelayedTrigger {
+                        x: None,
                         event: DelayedEvent::Whenever(Box::new(TriggerCondition::Attacks {
                             subject: TriggerSubject::any(CardPredicate::creature()),
                             per: Per::Object,
@@ -4026,6 +4028,7 @@ fn pyre_rhymer() -> CardDefinition {
                 mana_cost: Some(ManaCost::parse("{R}")),
                 types: CardTypes::new([CardType::Instant]),
                 spell_effects: vec![Effect::CreateDelayedTrigger {
+                    x: None,
                     event: DelayedEvent::TappedForMana(Box::new(CardPredicate {
                         card_type: Some(CardType::Land),
                         subtype: Some("Mountain".into()),
@@ -6978,6 +6981,7 @@ fn lyra_tolarian_archangel() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{U}{U}"),
                 effects: vec![Effect::CreateDelayedTrigger {
+                    x: None,
                     event: DelayedEvent::Whenever(Box::new(TriggerCondition::DealsCombatDamage {
                         subject: TriggerSubject::This,
                         to: Some(Actor::AnyPlayer),
@@ -8241,9 +8245,7 @@ fn ferocity_of_the_hunt() -> CardDefinition {
             subtypes: vec!["Aura".into()],
             keywords: Keywords::of(&[Keyword::Flash]),
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
-            spell_effects: vec![Effect::AttachSourceTo {
-                what: ObjectSelector::Target(TargetSpec::creature()),
-            }],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             statics: vec![StaticAbility::continuous(
                 StaticScope::Attached,
                 None,
