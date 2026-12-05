@@ -468,23 +468,11 @@ within its own cap, probes 0.27 + 0.14 + 0.09).
   mini-heart busy, shared launcher's frozen quote failed on `train_paired`
   importability).
 
-### Review 10 (`scratch/concept-review.html` at `d2007a05b`, reviewing `1de0c0169d`)
+### Review 10 → Pass 2l
 
-Targets 1–3 met. Target 4 unmet: the recovery script's `FAMILIES` allowlist
-(`experiments/recover_scene_scale_deals.py:25–33`) omits `native-v4-u100` and
-`native-v4-u200`, and its 2,432-pairing size assertion passes only because of
-the omission, so the report's 1,868 + 157 remaining count misses 153 pairings.
-True outstanding at this read: **2,178 of 3,200** (encoder H2H u100 54, u200
-103; native-v4 u100 94, u200 59; archive 1,868). Three `Fix here` findings,
-all in Pass 2l:
-
-1. Recovery and remaining-work counts derive from the frozen scorer's
-   declared `grid.matchups`, not a family list.
-2. Before any write run, compare `process_fingerprints()` against the
-   recorded runtime (extension `5470f623411d…`, source `e1ba4a9169f0…`);
-   `admitted_score` alone accepts a receipt with the extension digest zeroed.
-3. The Iroh fixture (`managym/src/scene/tests.rs:124–137`) checks each
-   offer's encoded price: {8}{R} printed, {4}{R} granted.
+Review 10 (`d2007a05b`) found the recovery allowlist omitted both early
+`native-v4` panels (153 pairings), writes were not gated on engine digests,
+and the Iroh fixture did not check encoded prices. Pass 2l fixed all three.
 
 ### Pass 2l complete
 
@@ -517,19 +505,33 @@ step.
 
 ## Review targets
 
-The next concept review passes when:
+All met. Review 11 (`scratch/concept-review.html` at `ed5d57e5f9`, reviewing
+`9f18cda122` against `762d196508`) confirmed:
 
-1. The recovery listing and the report's remaining counts come from the
-   frozen scorer's declared schedule: a missing early `native-v4` key appears,
-   a complete u300 key does not, and the total matches per-key admission
-   (2,178 at Review 10's read, less any recovered).
-2. A recovery write run refuses a runtime whose `process_fingerprints()`
-   differ from extension `5470f623411d…` / source `e1ba4a9169f0…`; read-only
-   inspection still works.
-3. The Iroh fixture asserts the encoded {8}{R} and {4}{R} prices per offer.
-4. The archive and progress panels are complete on the original scorer, or
-   the report names the missing CPU host and the exact per-panel remaining
-   counts, with those panels marked incomplete.
+1. Recovery resolves the frozen scorer's `grid.matchups`; 2,175 pending keys
+   (down from 2,178), `310ad715fc8d…` (native-v4 vs GRU 40901, u100, deal 0)
+   present, both u300 panels at zero.
+2. `--run` refuses a changed extension or source digest before opening the
+   store; reads still reach it.
+3. The Iroh test finds {8}{R} and {4}{R} on their own offers
+   (`managym/src/scene/tests.rs:110–148`).
+4. All 11 panel totals agree with the key listing (1,025 of 3,200 admitted);
+   the report names the CPU host gap (~15 worker-hours on a verified-runtime
+   CPU host; mini-r2 occupied, laptop three-worker sweep breached the memory
+   reserve, shared launcher could not quote the frozen entry point).
+
+The review raised no new `Fix here` findings: keep packed GRU (52.25%,
+50.00–54.49%, misses the ≥55% / >50% switch rule) and report the wide
+comparison as unrun (frozen 11 GiB guard failed; raising it now would change
+the study).
+
+**Open for `ship-review`:** Done-when 3 (Scene vs archived v11) is
+incomplete: nine panels lack outstanding deals; only GRU 40901 vs
+screen-ep1 40901 is complete (42.58%). Recommended: publish the completed
+endpoint with the nine panels identified as unfinished, claiming nothing
+across the archive. Alternative: rent a CPU host for the ~15 worker-hours
+first (needs the frozen entry point quotable by a launcher). Done-when 4 is
+answered "not run" (see the Review 9 Q2 decision).
 
 ## Docs written
 
@@ -563,13 +565,9 @@ The next concept review passes when:
 - **`SceneBlock` feedforward width decoupling (Drop for now):** Scene MLP is
   800 vs v11 1,280 at w160l8 and 2,304 vs 1,536 at w384l8; stated as a
   confound rather than changed, to avoid checkpoint churn.
-- **Card-identity transfer split (File Task, Review 10):** claiming an
+- **Card-identity transfer split (File Task, Reviews 10–11):** claiming an
   advantage on unseen cards needs a held-out split by card identity; this
   study's deals hold out pools, not cards.
+- **CUDA on-policy parity on main (existing Task MTG-744):** a claim for a
+  changed CUDA implementation needs measurements at that revision.
 
-## Loop note
-
-Review 10 is the third consecutive review to settle earlier targets and add
-recovery-path findings. Pass 2l is scoped to those three fixes plus an honest
-count; if Review 11 still finds target 1–4 unmet, block for a person rather
-than iterate again.

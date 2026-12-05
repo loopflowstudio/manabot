@@ -325,3 +325,10 @@ original trace and retain both seed labels.
   11 GiB guard; `w384l8` and the contrast arm stay unrun; GRU stays default
   (review Q2). This answers Done-when 4 with a guard failure, not a run.
   Passed over: raising the memory limit after the result.
+
+## Realign after Review 11 (2026-12-05)
+
+- Publish with Done-when 3 incomplete? Nine Scene-vs-archived-v11 panels lack
+  deals (~15 CPU worker-hours on the verified runtime). Recommended: publish
+  the completed u300 endpoint and name the nine panels unfinished. Alternative:
+  rent a CPU host first. Decided at `ship-review`.
