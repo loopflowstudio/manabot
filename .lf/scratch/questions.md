@@ -101,6 +101,13 @@ CPU, MPS and Metal checks for review. The integration workflow uses CPU
 Torch, so the CUDA training and compiled-versus-eager rerun still need a
 GPU run.
 
+## MTG-733 Academy CI
+
+Use the History browser proof to cover reopening the remembered game at
+`/`. Wait for the server to release the Play socket after leaving the board.
+The policy recovery proof still verifies restoration from History after a
+server restart and replays the recovered game.
+
 ## MTG-733 ship-review (headless)
 
 - Advanced PR #760 to delivery as built (`54c63805a8`, 12,417 net lines removed
