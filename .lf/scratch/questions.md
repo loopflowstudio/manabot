@@ -21,6 +21,10 @@
   creatures to reach sacrifice through ordinary offers with native
   forced-decision skipping enabled.
 
+- Compression uses the same variant identifier for the exhaustive match and the
+  serialized constructor. The earlier pattern/value spelling and runtime
+  assertion can go because mismatched variants cannot be expressed.
+
 ## MTG-736 sync
 
 Keep the MTG-736 plan, concept review and tour in the shared scratch paths

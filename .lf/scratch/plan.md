@@ -20,7 +20,7 @@ silent drift between `managym` rules types and `managym.runtime_tokens()`.
   `(1, "/EntryChoice::Number", 0x6317e6a4)`, `(6, "cycling", 0x7e695746)`, and every
   resolving `CostComponent` variant and field emitted by `Decision::Payment`.
 - Every audited runtime-serialized engine-crate enum and struct is registered
-  from one witness per variant (pattern => value) in
+  from one constructor per witnessed variant in
   `managym/src/agent/record_vocabulary.rs`: the macro expands to an exhaustive
   match with no wildcard arms, and `register_runtime_tokens` serializes the
   witness values instead of reading typed name lists. Struct witnesses are
@@ -149,22 +149,12 @@ Every production runtime token emitter in `managym/src/` was audited (excluding
 ## Design choices (for review)
 
 - **Registration is derived from witnesses (concept review Q1 → 1a, taken
-  headless, for ship-review).** A ~15-line `macro_rules!` takes
-  `Pattern => value` pairs per type, expands to an exhaustive no-wildcard match
-  plus a `Vec` of values, and asserts each value matches its own pattern.
-  `register_runtime_tokens` writes each witness through a name-reporting path
-  of the token writer (the four name sites, e.g. `TokenWriter::variant` at
-  `managym/src/cards/tokens.rs:428`) used once inside the `LazyLock`; the hot
-  push path is untouched. Variants never written at runtime say so in their
-  arm (`ExileFromHand => never written`). A short explicit list remains for
-  names with no live type (`EventBinding::SacrificedBy`, older
-  `EXECUTION_TEXT` strings, single-variant supplements like
-  `LoyaltyCost::MinusX`, `DayNight::Day`). `Effect` keeps its hand list (its
-  witnesses live in the cards crate). Passed over: 1b (typed lists + macro
-  test witnesses; correct but two things to keep in step) and schemars
-  derivation (no rules type derives `JsonSchema`; would duplicate the writer's
-  serializer conventions). Fallback if the reporting writer is not clean
-  without touching the hot path: 1b.
+  headless, for ship-review).** Each listed constructor names an arm of a
+  type-qualified exhaustive match and supplies the value passed to the token
+  writer. A variant outside this serializer appears by name under `omit`.
+  The writer collects names during vocabulary initialization. The ordinary
+  projection writer uses a zero-sized sink. Explicit names cover historical
+  keys and the runtime-only `Effect` cases guarded by the cards crate.
 - **Runtime vocabulary grows by incidental names inside witnesses** (a
   predicate field, a subtype). Python skips keys the catalog already has; fresh
   models gain a few rows; stored checkpoints and the pinned pilot bind as
@@ -300,3 +290,13 @@ None open. Ship-review owns the headless design choices above (1a witnesses,
   Python tests in 750.958 seconds. The public API check passed in 18.3 seconds.
   The edited file passed rustfmt. The workspace format check reported a
   pre-existing difference in `snapshot.rs`.
+
+## Compress verification
+
+Commit `61bf2c1d3c` derives each match arm from the constructor used for
+registration. Rust compiler probes rejected an uncovered variant, a stale
+omission, a duplicate and an incomplete struct variant. The combined debug
+run passed 29 repository tests and a temporary comparison of all 3,195
+ordered runtime token triples against the pre-pass extension. The two card
+regressions share the frame admission check. The card crate check and
+rustfmt on the four changed Rust files also passed.

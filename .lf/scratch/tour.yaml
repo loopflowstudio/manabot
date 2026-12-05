@@ -1,17 +1,19 @@
-at: 840219e10f436e1d2be024b35b187219144dc5dd
+at: 61bf2c1d3cf12935a86f5f47b2a3a0100f4a1bfe
 first:
   - path: managym/cards/tests/cards/README.md
-    why: How contributors extend the runtime vocabulary
+    why: How to register a runtime variant
   - path: managym/src/agent/record_vocabulary.rs
-    why: Exhaustive witnesses, live rule tokens and retained checkpoint keys
+    why: Each constructor supplies its tokens and coverage check
   - path: managym/src/cards/tokens.rs
-    why: Record names through the production token serializer
+    why: How the serializer collects names during registration
   - path: managym/src/agent/effect_execution.rs
-    why: Project cycling and payment selections into policy input
+    why: How cycling and payment selections reach policy input
   - path: managym/cards/tests/cards/vow.rs
-    why: Observe By Invitation Only during its sacrifice choice
+    why: Check the number before and after the choice
   - path: managym/cards/tests/cards/mh3.rs
-    why: Observe Necrodominance through a suspended draw replacement
+    why: Retain paid life through a draw replacement
+  - path: managym/tests/support/inspect.rs
+    why: Encode and check the suspended frame
   - path: tests/model/test_effect_vocabulary.py
-    why: Prepare the live sacrifice observation with a v11 policy
+    why: Prepare the live sacrifice with a v11 policy
 hide: []
