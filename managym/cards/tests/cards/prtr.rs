@@ -190,3 +190,26 @@ fn militant_destroyed_by_a_spell_does_not_exile_it() {
     assert_eq!(zone_of(&s, militant_card), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, rebuke), Some(ZoneType::Graveyard));
 }
+
+/// Forge `restInPeace_exilesInsteadOfGraveyard_andStopsWhenGone`: a static
+/// graveyard replacement exiles a resolved spell while its source is on the
+/// battlefield and stops once it leaves. Dryad Militant stands in for Rest
+/// in Peace.
+#[test]
+fn militant_replacement_stops_when_it_leaves() {
+    use crate::support::game::move_card;
+    let mut s = five_color_setup(&["Dryad Militant", "Lightning Bolt"]);
+    let militant = s.force_permanent_on_battlefield(0, "Dryad Militant");
+    let first = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Exile));
+
+    let object = card_of(&s, militant);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    let second = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Graveyard));
+    s.assert_life(1, 14);
+}
