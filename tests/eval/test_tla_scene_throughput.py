@@ -1,9 +1,11 @@
 """Verify the frozen roster split and the admitted equal-time comparisons."""
 
 from collections.abc import Sequence
+from contextlib import nullcontext
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import Mock
 
 from etude.checkpoints import CheckpointRecord
 from etude.controller.declarations import read_training_jobs
@@ -19,11 +21,14 @@ import pytest
 
 from experiments import tla_scene_throughput as study, tla_scene_timing as timing
 from experiments.tla_frontier import corpus
+from manabot.backends.torch.compile import compilation_allowed
+from manabot.backends.torch.policy import ActorCritic
 from manabot.eval.tla_control import read_endpoint_deals
 from manabot.eval.tla_trophy_deals import held_out_deal, held_out_pairing
 from manabot.infra.identity import canonical_sha256
 from manabot.recipes.tla_trophy_pools import POOLS, corpus_input, corpus_path
 from manabot.sim.card_evidence import GameTrace, retain_evidence
+from manabot.training.loops import self_play as execution
 from tests.eval.test_card_evaluation import card_fixture
 from tests.fixtures.training_records import recording
 
@@ -77,6 +82,39 @@ def test_timing_is_one_job_with_alternating_matched_arms(tmp_path: Path) -> None
     assert [arm.execution_rows for arm in probes] == [64, 64, 128, 128, 256, 256, 64]
     assert probes[-1].size == "w160l8" and probes[-1].updates == 5
     assert all(arm.minibatch_rows == 256 for arm in probes)
+
+
+def test_v11_timing_worker_runs_eager_when_cuda_compile_is_enabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = timing.reading(timing.TimingConfig(), timing.Arm("v11", 1, 16))
+    agent = Mock(spec=ActorCritic, _compile_forward=True, debug=False)
+    prepared = Mock()
+    prepared.legal.device.type = "cuda"
+    compiled = Mock()
+    run = Mock()
+
+    def self_play(
+        settings: execution.SelfPlay, active: object, *, updates: int
+    ) -> None:
+        assert settings is config.settings
+        assert active is run and updates == config.updates
+        assert ActorCritic.forward_distribution(agent, prepared) is (
+            agent._forward_distribution_body.return_value
+        )
+
+    monkeypatch.setenv("MANABOT_TORCH_COMPILE", "1")
+    monkeypatch.setattr("manabot.backends.torch.policy.run_compiled_forward", compiled)
+    monkeypatch.setattr(timing, "track", Mock(return_value=nullcontext(run)))
+    monkeypatch.setattr(execution, "self_play", self_play)
+
+    assert compilation_allowed()
+    timing.run_reading(config)
+    agent._forward_distribution_body.assert_called_once_with(
+        prepared, agent._prepared_programs.return_value
+    )
+    compiled.assert_not_called()
+    assert compilation_allowed()
 
 
 def test_timing_uses_collected_rows_and_only_top_level_active_time() -> None:

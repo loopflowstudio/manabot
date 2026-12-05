@@ -282,3 +282,22 @@ the stated numeric contract and needs an explicit decision.
   revise the 0.002 bound / narrow to w64l2. See `scratch/plan.md`.
 - `.lf/scratch/plan.md` in this checkout is MTG-597's plan, arrived through
   main at `8936514ea0`; this Task's plan is `scratch/plan.md`.
+
+## Publication pass
+
+- Jack Heart approved option (b). MTG-744 (`bb3617`) carries the w160l8
+  eager CUDA BF16 critic parity work. The previously measured preparation
+  gain and sealed strength comparison go to review together.
+- Started from `c8a7e23845d8f6a1504116433d2be60d2c288aea`. Eleven timing,
+  sealed-delivery, and per-control endpoint tests passed in 47.73 s. The
+  package boundaries, CPU train-mode parity, resume and native replay
+  run passed 55 checks in 162.42 s with three skips. The public API check
+  passed and both Etude declarations validated.
+- The two-stream Etude CPU smoke completed in 518.43 s across five child
+  runs. All three timing receipts recorded `eager`. Each arm collected
+  374 rows. Both Scene arms ran 81 Adam steps and v11 ran 74. The diagnostic
+  runs wrote first-chunk traces for the three scorers.
+- Stopped the scoped verifier during the cold engine build after 240.32 s.
+  Its receipt is deferred to CI. Directed checks and the smoke used the
+  dev extension from `44f967571d`, whose `managym/` and `content/` trees
+  match this checkout.

@@ -517,9 +517,9 @@ repeat heavily in a batch; under CUDA autograd `lookup` uses embedding
 backward, which groups repeated rows, where advanced indexing accumulates each
 row separately and made PPO updates 2.17× slower on an L4
 (`experiments/reports/ppo_cuda.md`). CPU results are identical either way.
-Scene indexes its program, node and edge tables directly; its matched L4 timing
-(`experiments/reports/tla_scene_throughput.md`) met its target without this
-change.
+Scene indexes its program, node and edge tables directly. In the matched L4
+timing, eager w64l2 Scene used 0.837× the active time per collected row of eager
+w64l2 v11. [Scene throughput report](../../experiments/reports/tla_scene_throughput.md#timing)
 
 The reusable pieces in `rl.py`, `learner.py` and `arrays.py` depend only on
 their own backend, the shared host returns and the profiler at runtime;

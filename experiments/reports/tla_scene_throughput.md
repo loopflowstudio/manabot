@@ -34,6 +34,12 @@ completed game counts and row counts. Active time is the sum of the top-level
 collection and learning timers. The denominator is `rows`, the collected
 learning batch size before advantage filtering. [Experiment declaration](../tla_scene_throughput.py)
 
+December 4, 2026 timing worker update. Each arm, including v11, enters an
+explicit eager forward scope in its child process. New `timing.json` entries
+record `execution_mode: "eager"`. The frozen comparison used eager forwards
+and predates the Inductor default for v11 CUDA training. The reported ratio
+compares the two eager implementations.
+
 The current timing job traces the first learner execution chunk from a separate
 diagnostic update for each family. Both Scene scorers use the same decisions
 and weights. The historical traces below probed up to 16 rows from the
@@ -435,7 +441,11 @@ manifest. The GPU UUID was `d20638f0-59a6-b84b-d14c-0b5e6e56ee04`.
 Chunk-wide numeric readings now serve collection, learning and checkpoint
 evaluation. The w160l8 64-row workload uses the same path because collection
 preparation and learner preparation and transfer both improved. Its
-end-to-end active-time effect remains uncertain.
+end-to-end active-time effect remains uncertain. The original w64l2 RunPod L4
+parity gate passed. The later eager probes show that CUDA BF16 on-policy
+critic parity is still open at w160l8. MTG-744 (`bb3617`) owns that follow-up.
+This study ends with the measured preparation change and the sealed
+equal-time comparison.
 
 December 4, 2026 follow-up. The fixed-row eager gate in
 `tla_scene_throughput/bf16-parity@60909` uses a single L4 slot to check both

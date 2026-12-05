@@ -1401,10 +1401,13 @@ seat, and batch results record the device each deal used. Scene training starts
 with fresh weights and resumes from its rolling save. Scene
 checkpoints store `policy_input: "scene"`, their decision settings, their
 architecture receipt, and their writer's learned word keys and node-column
-layout (with the printed-content digest on training saves); collection and
-learner forwards reproduce the same legal log-probabilities and values at
-fixed weights and precision. Collection and learning pack each execution
-chunk and apply numeric readings once per live node kind on the host. The
+layout (with the printed-content digest on training saves). The original
+w64l2 L4 run passed the collection-to-learner parity gate. CUDA BF16
+on-policy critic parity remains open at w160l8 (MTG-744).
+[Scene throughput report](../experiments/reports/tla_scene_throughput.md#december-4-l4-optimization)
+
+Collection and learning pack each execution chunk and apply numeric readings
+once per live node kind on the host. The
 model runs one set of node projections and policy and value readouts for
 the chunk. Each game keeps its own attention sequence and legal action slots.
 All-Scene game receipts store the shared decision

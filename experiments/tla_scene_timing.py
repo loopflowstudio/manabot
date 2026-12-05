@@ -377,6 +377,7 @@ def trace_learner(config: Reading) -> Iterator[None]:
 
 
 def run_reading(config: Reading) -> None:
+    from manabot.backends.torch.compile import eager_forward
     from manabot.training.loops import self_play as execution
 
     original_step = execution.step
@@ -403,7 +404,7 @@ def run_reading(config: Reading) -> None:
         row["learner_forwards"] = (node.count if node else 0) - before
         return row
 
-    with ExitStack() as stack:
+    with eager_forward(), ExitStack() as stack:
         if config.use_historical:
             assert config.historical is not None
             stack.enter_context(use_historical_scorer(config.historical))
@@ -524,6 +525,7 @@ def train_timing(config: TimingConfig) -> None:
                     "scorer": arm.scorer,
                     "arm": arm.label,
                     "block": arm.block,
+                    "execution_mode": "eager",
                     "settings": result["recipe_settings"],
                     "seed": run.seed,
                     "rows": result["rows"],
