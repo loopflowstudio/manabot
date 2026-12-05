@@ -1,142 +1,150 @@
-<h1>MTG-649 concept review 2 (built, at <code data-no-check>cf40a375d4</code>): three rules, three types; one guard, one short spelling</h1>
+<h1>MTG-758 concept review: the built census, at <code>c8bd886379</code></h1>
 
-<p><strong>Area taken.</strong> How <code>managym</code> says a creature can't block (CR 509.1b), from the card
-author's keyboard through <code>LayerBoard::restrictions</code>, <code>Game::can_block</code>, the pairwise
-<code>blocker_can_block_attacker</code>, and Academy's <code>permanent_details</code> badge. The use is ordinary
-training, search and Academy games on one laptop plus rented collectors, with card batches authored by headless
-runs. This pass read the built diff against <code data-no-check>0f43790005</code> (still
-<code>origin/main</code>) and compared it with what review 1 asked for.</p>
+<p><strong>Area taken.</strong> The external-engine scenario ledger
+(<code>managym/tests/fixtures/external_scenarios.jsonl</code>, 92 rows grown to 529), its offline guard,
+<code>scripts/external_census.py</code>, the ported witnesses in 37 card test files and five
+<code>tests/rules</code> modules, and the README section that teaches all of it. The use: one maintainer or a
+headless run on one checkout, offline at test time, who ports a scenario, later fixes a filed divergence, or
+lands a card batch and asks which upstream tests that batch brought into scope.</p>
 
-<p><strong>Verdict: advance.</strong> The built code is the plan. No finding blocks the outcome; two small ones
-wait for <code>ship-review</code>.</p>
+<p><strong>Verdict.</strong> Domain and code concepts line up. The branch touches no engine, state, card
+definition, observation, Command or decision shape (47 files, all tests, ledger, one script and two READMEs),
+so there is no rules mechanism to compare against Phase, Forge and XMage. The plan has no
+<code>## Review targets</code>; none is added. Three small findings wait for ship-review.</p>
 
-<h2>Domain vs code concepts</h2>
+<h2>What this pass checked, and what it saw</h2>
 
 <table>
-<thead><tr><th>Rules text</th><th>Code concept</th><th>Read by</th><th>Aligned?</th></tr></thead>
+<thead><tr><th>Check</th><th>Result</th></tr></thead>
 <tbody>
-<tr><td>"This creature can't block" / "[scope] can't block"</td>
-<td><code>Restriction::CantBlock</code> in a <code>StaticRestriction</code>, authored as
-<code>StaticAbility::restriction(scope, kind)</code></td>
-<td><code>block_prohibition_sources</code> → <code>can_block</code>, <code>eligible_blockers</code>, badge</td>
-<td>Yes, for all seven own-scope definitions (Vampire Interloper, Vampire Soulcaller, Rat token, Gollum the
-Abandoned, Volt-Charged Berserker, Falkenrath Forebear, Blood Hypnotist). Void Winnower keeps the long literal
-because it carries a scope predicate.</td></tr>
-<tr><td>"Can't block this turn"</td>
-<td><code>Modification::CantBlock</code> on an effect record</td>
-<td><code>Game::cant_block</code> → same iterator</td>
-<td>Yes. Unchanged.</td></tr>
-<tr><td>"Can't block [these] creatures", "can block only fliers"</td>
-<td><code>BlockRestriction::CantBlock(predicate)</code></td>
-<td><code>blocker_can_block_attacker</code> only</td>
-<td>Yes for <code>token.spirit</code>, Cipherbound Spirit, Wanderlight Spirit. No empty predicate remains, and
-the catalog test rejects the next one.</td></tr>
+<tr><td><code>uv run --no-project python scripts/external_census.py</code></td>
+<td>Exit 0. 92 files, 391 tests (XMage 301, Forge 90), 0 missing rows; 281 tested, 59 needs, 51 out of
+scope.</td></tr>
+<tr><td>Every XMage and Forge row (508) names a file and an <code>@Test</code> method that exist at the
+pins</td>
+<td>0 bad rows, checked with the script's own parser. This includes the 114 curated topic rows in 59 files
+that the census does not enumerate.</td></tr>
+<tr><td>No <code>needs</code> slug names a card the catalog already has</td>
+<td>0 hits across 63 distinct slugs.</td></tr>
+<tr><td>Out-of-scope reasons</td>
+<td>Exactly two values: <code>multiplayer</code> (16) and <code>upstream engine internals</code> (37).</td></tr>
+<tr><td>A witness shared by five upstream methods is a faithful port, not a loose reuse</td>
+<td><code>hob::bolg_counts_damage_actually_dealt_over_lethal</code> is a five-case table matching XMage's
+<code>BolgOfTheNorthTest</code> case for case (excess 3, boosted 6, indestructible 4, prevented 0, exact
+lethal 0), with the sixth method in its own test.</td></tr>
+<tr><td>Forge rules scenarios about unauthored cards (Humility, Blood Moon)</td>
+<td>Use the rules suite's existing <code>witness</code>/<code>layer_fixture</code> pattern and assert the
+layer result before, during and after. That is a rules witness, not a weakened card test.</td></tr>
 </tbody>
 </table>
 
-<h2>Review targets</h2>
-
-<p><code>plan.md</code> carried no <code>## Review targets</code> section. The three "Fix here" decisions from
-review 1 stand in for it:</p>
+<h2>Domain concepts against the code</h2>
 
 <table>
-<thead><tr><th>Asked for</th><th>Built</th><th>Evidence</th></tr></thead>
+<thead><tr><th>Domain concept</th><th>Where it lives</th><th>Fit</th></tr></thead>
 <tbody>
-<tr><td>One guard at the catalog, none in the engine</td><td>Met</td>
-<td><code>every_block_restriction_has_a_nonempty_predicate</code> walks the serialized form of every face,
-token, emblem and meld result, so granted abilities are covered too. <code>blocker_can_block_attacker</code> is
-untouched.</td></tr>
-<tr><td>Short spelling at every own-scope site</td><td>Met</td>
-<td>Seven sites, one more than planned: Gollum the Abandoned landed on main in between and was moved too.
-<code>grep "kind: Restriction::CantBlock" managym/cards/src</code> finds only Void Winnower.</td></tr>
-<tr><td>First-seen deduplication, non-adjacent repeats included</td><td>Met</td>
-<td><code>void_winnower_beside_a_creature_that_cant_block_reports_each_source_once</code>; pass 1 records that
-it fails with the deduplication removed.</td></tr>
+<tr><td>An upstream test</td><td>One JSONL row, unique on engine, file and method</td><td>Matches.</td></tr>
+<tr><td>The managym test that proves it</td>
+<td><code>cards::&lt;set&gt;::&lt;fn&gt;</code> or <code>rules::&lt;module&gt;::&lt;fn&gt;</code>, resolved by
+<code>ledger_guard.rs</code></td><td>Matches. Several rows may share a table-driven test.</td></tr>
+<tr><td>A known divergence</td>
+<td>Faithful failing test with <code>#[ignore = "MTG-&lt;n&gt;: …"]</code>; five of them, one Task per root
+cause (MTG-763, 764, 766, 767, 768)</td><td>Matches.</td></tr>
+<tr><td>Not a two-player rules scenario</td>
+<td><code>out-of-scope</code> with the CR ledger's reason vocabulary; the panic arm is gone</td>
+<td>Matches. This was the plan review's first mismatch.</td></tr>
+<tr><td>"Every" test of a catalog card</td>
+<td><code>scripts/external_census.py</code>, which exits nonzero on any unrecorded method</td>
+<td>Matches for the direction it checks. See the finding below for the other direction.</td></tr>
+<tr><td>Blocked until someone authors a mechanic or card</td>
+<td><code>needs</code> slugs</td>
+<td>Matches today. Nothing notices when the blocker lands.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch and recommendation</h2>
+<h2>Biggest remaining mismatch: the census looks one way</h2>
 
-<p>None left in this area. What was the mismatch, and what closed it:</p>
+<p>The census answers "which upstream tests have no row". A ledger kept across card batches also goes stale
+the other way, and the script already holds everything needed to say so: the catalog's card names, the pinned
+sources and the rows.</p>
+
+<lf-file path="scripts/external_census.py" lines="232-247"></lf-file>
 
 <lf-component name="before-after">
-<slot name="before">
-<p><strong><code>origin/main</code>.</strong> The attacker-specific type spells the unconditional rule, in one
-line. Legality stays right pairwise; the badge and <code>eligible_blockers</code> are wrong.</p>
-<pre>statics: vec![StaticAbility::BlockRestriction(
-    BlockRestriction::CantBlock(CardPredicate::default()),
-)],</pre>
-</slot>
-<slot name="after">
-<p><strong>This branch.</strong> The right type is now the short spelling, and the wrong one fails a catalog
-test with the card's name and JSON pointer.</p>
-<pre>statics: vec![StaticAbility::restriction(
-    StaticScope::This,
-    Restriction::CantBlock,
-)],</pre>
-</slot>
-</lf-component>
-
-<lf-file path="managym/state/src/card.rs" lines="2012-2020"></lf-file>
-
-<p>The guard, which is the part that keeps this from happening a fourth time:</p>
-
-<lf-file path="managym/cards/tests/cards/definitions.rs" lines="722-753"></lf-file>
-
-<p>Deduplication stays off the hot path: <code>block_prohibition_sources</code> is still the allocation-free
-iterator <code>can_block</code> reads, and only the Academy detail view collects.</p>
-
-<lf-file path="managym/src/flow/combat_actions.rs" lines="144-171"></lf-file>
-
-<h2>Findings and open questions</h2>
-
-<lf-component name="decision" id="b1" title="1. The guard's coverage floor counts typed statics, not what the JSON walk visited" recommendation="Defer">
-<p><em>Deferred to ship-review; a few lines in the test.</em> <code>scanned</code> counts
-<code>StaticAbility::BlockRestriction</code> values by type, while the check itself matches the JSON key
-<code>"BlockRestriction"</code>. If the enum's serialized spelling ever changed, the count would stay at 3 and
-the walk would find nothing. Counting the keys the walk visits would tie the floor to the check. The enum is
-externally tagged with no rename today, and <code>rejects_an_empty_block_restriction_predicate</code> pins the
-walker against that shape, so nothing is wrong now.</p>
-</lf-component>
-
-<lf-component name="decision" id="b2" title="2. Fixed in this pass: a doc comment separated from its test" recommendation="Fix here">
-<p><em>This work, done.</em> The guard was inserted between
-<code>every_authored_subtype_has_a_category</code> and its CR 205.3 doc comment, leaving that comment on
-<code>empty_block_restrictions</code>. Moved back; comment-only edit in the test file.</p>
-</lf-component>
-
-<lf-component name="decision" id="b3" title="3. Note: Volt-Charged Berserker's exclusion is asserted, not walked" recommendation="Drop">
-<p><em>Note.</em> Its test asserts the static and the badge; the blocker walk runs on Forebear, Soulcaller and
-Hypnotist through the same <code>block_prohibition_sources</code> path. A transformed-face walk would test
-transformation, which has its own tests.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="4. Note: the guard is syntactic" recommendation="Drop">
-<p><em>Note, speculative.</em> The catalog test rejects <code>CardPredicate::default()</code>. A predicate that is
-total for other reasons (say, bare <code>CardPredicate::creature()</code>, since every attacker is a creature)
-would pass the guard and reproduce the same gap. No authored card does this and no printed card reads that way.
-Nothing to build.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. Note: a static Modification::CantBlock would be invisible" recommendation="Drop">
-<p><em>Note, speculative.</em> <code>Game::cant_block</code> reads effect records only, so a
-<code>StaticAbility::Continuous</code> carrying <code>Modification::CantBlock</code> ("enchanted creature can't
-block") would do nothing. No card authors one: all six uses are <code>Effect::until_end_of_turn</code>, and
-<code>Restriction::CantBlock</code> with <code>StaticScope</code> is the static spelling. The first Aura that
-needs it is the place to decide whether a guard is worth having.</p>
-</lf-component>
-
-<h3>What held up under checking</h3>
+<div slot="before">
+<p><strong>At HEAD</strong></p>
 <ul>
-<li><strong>Base.</strong> <code>origin/main</code> is still <code data-no-check>0f43790005</code>, the merge
-base. It carries the three empty-predicate definitions and no fourth.</li>
-<li><strong>Receipts and fixtures.</strong> The <code>cant-block-static</code> trio keeps 2,810 semantic
-commands and the 174-decision authored match; only trace, state and content digests moved. Earlier receipts are
-untouched. Five Academy openings changed digests only.</li>
-<li><strong>Learning tokens.</strong> Both <code>BlockRestriction::CantBlock</code> and
-<code>Restriction::CantBlock</code> stay live in the catalog, so no token rename and no pinned-pilot churn; pass
-2 ran the pilot and checkpoint-binding tests green.</li>
-<li><strong>Other engines.</strong> No new rules mechanism: <code>Restriction::CantBlock</code> predates this
-branch (MTG-588) and the constructor builds the same value. No Phase, Forge or XMage comparison is owed.</li>
-<li><strong>No legacy clash.</strong> No published API, wire format, token name or checkpoint field moves.</li>
+<li>A batch authors Phantasmal Image. Its row still says
+<code>"needs":["phantasmal-image"]</code>; the census prints <code>missing ledger rows: 0</code> and exits
+0. The scenario stays unported until someone greps for it.</li>
+<li>A row's <code>source_test</code> is mistyped, or the pin moves and a method is renamed. The census
+reports the real method as missing and leaves the dead row in place. For a curated topic row it reports
+nothing.</li>
+</ul>
+</div>
+<div slot="after">
+<p><strong>Recommended</strong></p>
+<ul>
+<li>Print each <code>needs</code> row whose slug is now a catalog card name, under the same nonzero exit.
+One set lookup through the existing <code>name_key</code>.</li>
+<li>Print each XMage or Forge row whose file or method is absent at the pin. One call to the existing
+<code>java_tests</code> per file.</li>
+<li>Both lists are empty today, so nothing else changes.</li>
+</ul>
+</div>
+</lf-component>
+
+<p>Roughly twenty lines of Python and two test cases. It does not block the outcome (the ledger is correct at
+HEAD), so it is a deferred finding with a "fix here" recommendation.</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="b1" title="Census also reports rows that have gone stale" recommendation="Fix here">
+<p><em>This work, deferred to ship-review.</em> About twenty lines in <code>scripts/external_census.py</code>
+plus tests in <code>tests/infra/test_external_census.py</code>. Closes the loop the README promises ("after
+adding a card batch, run the census"): today that run finds new upstream files but not rows the batch
+unblocked.</p>
+</lf-component>
+
+<lf-component name="decision" id="b2" title="Report and README show the numbers the script prints" recommendation="Fix here">
+<p><em>This work, deferred to ship-review.</em> Three small gaps between prose and output.</p>
+<ul>
+<li>The headline "135 / 1,838 (7.3%)" is the kickoff's hand count including topic methods. The script
+prints 71 dedicated-file cards (3.9%) and cannot derive 135. The PR should lead with the checked number and
+label the other as an estimate.</li>
+<li>The script prints "dedicated XMage subjects with only out-of-scope rows: 4". The final report omits it,
+though the plan asked for that line.</li>
+<li>The report never says how many divergences were fixed here. The answer is zero: no file under
+<code>managym/src</code> or <code>managym/cards/src</code> changed.</li>
+<li>The README's sample output shows three of the script's six lines.</li>
+</ul>
+</lf-component>
+
+<lf-component name="decision" id="b3" title="Three needs slugs overlap a neighbour" recommendation="Note">
+<p><em>Note.</em> <code>optional-draw-replacement</code> sits beside the CR ledger's
+<code>draw-replacement</code>; <code>player-must-attack</code> beside <code>goad</code>;
+<code>poison-counters</code> beside the CR ledger's <code>toxic</code> and <code>infect</code>. Each pair
+names a different rule, so merging would lose information. Worth one look when the first of them is
+authored.</p>
+</lf-component>
+
+<h2>Open question, carried from the plan review</h2>
+
+<div data-choice="q1" data-label="1. How MTG-758 lands">
+<p>1. The diff outside scratch is 47 files, +6,078 / −132, past the 5k line where a PR is called bad. It is
+all test code and ledger rows, with no production change, and every pass left the ledger valid. Ship-review
+decides.</p>
+<button data-value="a">1a. One PR (recommended: nothing in it can break a caller, and a split would publish a census that fails until the last part lands)</button>
+<button data-value="b">1b. Split by upstream source (XMage, then Forge)</button>
+</div>
+
+<h2>Notes</h2>
+
+<ul>
+<li>Topic card-subject rows remain a judged selection, as the README says. The census proves "every" for 92
+whole files and for nothing else; the report should keep that sentence.</li>
+<li>Two expected outcomes follow the Comprehensive Rules over XMage (Altered Ego under CR 107.3m, Muldrotha's
+choice at casting). Both are recorded in the plan and belong in the PR body.</li>
+<li>Not re-run in this pass: the Rust suites. The final acceptance at <code>8fa5f00669</code> ran them and
+only scratch changed after it.</li>
 </ul>

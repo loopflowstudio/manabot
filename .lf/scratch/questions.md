@@ -1601,6 +1601,115 @@ The final focused Python run passed all 13 checks.
   and advanced to delivery; questions 1–4 remain open on the page for
   confirmation or reversal before merge.
 
+## MTG-758 kickoff choices (headless, 2026-12-04)
+
+- **Keep #771's `external_scenarios.jsonl` schema unchanged** (no new `card` field or `fail` status). Passed over: adding an optional `card` key to the JSONL rows. Single-card witnesses live in `managym/cards/tests/cards/<set>.rs` (`cards::<set>::<fn>`), which `ledger_guard.rs` already validates, and failures stay on `#[ignore = "MTG-<n>: <reason>"]` with filed `coverage` Tasks.
+- **Scope upstream tests to substantive rules tests of catalog cards (462 scenarios / 436 new across 135 unique non-basic catalog cards, 7.3% of 1,838).** Passed over: porting Forge `forge/ai/` heuristic tests (103 files), Forge card-DB/deck/UI tests (21 files), Forge `.pzl` puzzles (0/383 self-contained in catalog; closest has 3 unauthored cards and puzzles encode no rule assertions), or ~900 XMage files that test unauthored cards using catalog filler creatures/removal.
+- **Allow pure vanilla/removal dummy substitution (`Grizzly Bears` → `Runeclaw Bear`, `Terminate` → `Murder`) inside dedicated catalog-card tests, while recording substantive unauthored interactions (`fuse`, `splice`, `mutate`, `commander`, `multiplayer`, `miracle`) as `needs`.** Passed over: marking every dedicated test that uses `Grizzly Bears` as `needs` (which would have blocked 17 of 71 dedicated files needlessly).
+- **Start Pass 1 with recent sets (`hob`, `fra`, `vow`, `tla`, `sos`, `fin`, `tdm`) and their mechanic suites (`Prepare`, `Disturb`, `Waterbend`, `Empower`, `Omen`, `Earthbend`)** rather than alphabetical order, because managym's newest mechanics carry the highest divergence risk and validate the porting workflow first.
+- **Pin local upstream reads to gitignored `.cache/external/{xmage,forge}` sparse checkouts at #771's exact commits** (`2fa03deedc0950efa2a41563ea01c86823962524` and `068513f95dba4820cd02d9c7c96581559f364fda`). Passed over: fetching 137+ files over `gh api` or committing any external test files.
+
+
+## MTG-758 plan concept review (headless, 2026-12-04)
+
+Applied to `plan.md`; each is reversible by editing rows or deleting one script.
+
+- **The external ledger accepts `out-of-scope`.** This reverses the kickoff's "no status variants" line and #771's guard, which panics on it. Reason: the plan had `multiplayer` under `needs` while `cr_examples.jsonl` files 36 multiplayer rows under `out-of-scope`, and its other exclusions (XMage rollback, Forge cache assertions) lived only in scratch, which is deleted before landing. Passed over: leaving excluded methods unrecorded.
+- **`scripts/external_census.py` makes "every" checkable.** Passed over: the #771 precedent of an uncommitted provenance check reported in the PR body. The catalog grows by a card batch at a time, so a hand count of 462 is stale at the next merge.
+- **One `coverage` Task per root cause**, not per failing scenario.
+- **Open for a person at `ship-review`:** whether MTG-758 lands as one PR or one per pass. 436 ported scenarios will exceed the 5k-line ceiling; the plan keeps every pass independently publishable.
+
+## MTG-758 first implementation slice
+
+- Use normalized catalog keys and explicit back-face names for dedicated XMage
+  files. The 1,838 non-basic card names and back-face aliases matched the
+  kickoff catalog dump. No combined inset title matched a dedicated file at
+  these pins. Forge uses the 15 selected files and general XMage topic methods
+  are curated in the ledger.
+- Include both mixed-scope XMage files in the first slice to exercise every
+  status. Use the pinned sources as the coverage inventory. The complete
+  hit-rate calculation still needs the subject selection for topic and suite
+  tests.
+- The Agni Kai substitutions preserve the tested quantities and lifelink.
+  Crystal Barricade supplies complete noncombat prevention, Daunting Defender
+  supplies one point against the defending Cleric, and Twinflame Tyrant
+  doubles the outgoing damage. For the waterbend reduction, two Archmages
+  of Runes supply the two generic reductions. Count their two separate cast
+  trigger draws alongside the seven from Spirit Water Revival.
+- Retain a priority window with an untapped land when testing turn-limited
+  effects with native trivial skipping. With the last payer tapped, the
+  fixture can advance beyond expiry before inspection.
+
+## MTG-758 Prepare and Disturb choices
+
+- Keep the November 6 rules pin. Preparation is CR 723, and CR 707.10g
+  makes the copied disturbed spell and its resolved token double-faced.
+  Use Drogskol Armaments to witness the transformed copy when Baithook Angler
+  and Double Major are absent. The two stack-stat methods still need the
+  specific blue double-faced creatures, and the Maskwood Nexus interactions
+  keep their dependencies.
+- Use the printed cost predicates as local statics when their source cards
+  are absent. Use the existing flicker helper for Cloudshift and the existing
+  Volcanic Torrent witness for the free cascade offer. The cast-from-exile
+  witness checks the spell's origin and the turn's cast record directly.
+  XMage's voluntary manual-payment cancellation is outside the two-player
+  rules ledger scope.
+- The SOS regressions use native skipping with response windows kept open
+  through mana floats. MTG-763 and MTG-764 have Linear issue URLs. Loopflow
+  reported the ordering writeback queued because it could not read the
+  Linear credential.
+
+## MTG-758 sync onto main
+
+Keep the MTG-758 plan and concept review at their active Graph paths. The
+MTG-734 versions remain in main at `60c5947856`, and both Tasks' decision
+notes are retained here. The combined ledger keeps main's grouped-declaration
+witness for Forge's `testMustAttackRequirement` and all 71 new MTG-758 rows.
+
+## MTG-758 Empower, Omen and FRA choices
+
+- Use the printed entry replacement from Oath of Gideon and the printed
+  once-per-turn play permission from Kess in local scenarios. Use The
+  Theorist and Ajani Resolute for the nontoken Jace and non-Jace loyalty
+  comparisons. Preserve the counters, ability offers, and zone outcomes
+  while using their own printed loyalty abilities.
+- Crafty Cutpurse needs token-creation redirection to another controller.
+  Keep the four-player fixtures for Garruk, Jiang and Master of Barbs out
+  of scope under the planned multiplayer boundary. The generated Master
+  of Barbs text check is an upstream engine assertion.
+
+## MTG-758 HOB choices
+
+- Use catalog cards for equivalent companions. Where the source's printed
+  interaction matters but its card is absent, install that effect in the
+  scenario. This covers Pyromancer's repeatable tap ability, Blood Pet's
+  sacrifice mana, the Staff wearer's first-target and dies triggers, and
+  the simultaneous destruction of artifacts and creatures. Use Giant
+  Koi's Islandcycling for the creature-card-in-hand control.
+- Keep native skipping enabled. Explicitly complete the mana output choice
+  when the native fixture presents it. Retain the standard response window
+  for the Azog, Flameshape and Wizard's Staff sequences.
+- MTG-766 uses a pre-batch trigger-doubling regression and a passing
+  sacrifice control. The issue has an assigned Linear ID. Loopflow reported
+  the ordering writeback queued because it could not read the credential.
+
+## MTG-758 VOW and recent-set choices
+
+- Use Glasspool Mimic for the creature-front modal card, Great Ugly-Looking
+  Goblin for the sorcery Adventure, and Hero's Downfall for generic creature
+  destruction. Preserve the independent Arsonist target choices with Ajani
+  as the planeswalker and use a local animated Equipment for the Lizard
+  Blades type-layer case. The Scavenger Regent scenario starts after the
+  Hideaway choice and models the free cast during the land's activation.
+- Brine Comber's bestow case and Cemetery Illuminator's morph case need
+  their named mechanics. The ordinary Aura and Adventure cases have active
+  witnesses.
+- Keep the Mechanist Thopter failure under MTG-767. Its printed animation
+  adds Construct where CR 205.1b calls for replacing the creature subtype.
+  Changing the card program moves the content digest used by Academy demo
+  manifests. Linear assigned the issue and Loopflow queued its ordering
+  writeback when the local credential read failed.
+
 ## MTG-652 kickoff assumptions (made for review)
 
 - **Engine rules producers vs. card-language `Effect` variants**: Expose the
@@ -1688,35 +1797,50 @@ decision notes.
 - Refreshed `.lf/scratch/tour.yaml` at `076ce28c45`, compiled
   `.lf/scratch/ship-review.html`, and advanced to delivery.
 
+## MTG-758 sync with MTG-652
 
-## MTG-649 kickoff (headless)
+Keep the catalog census plan and concept review at their active scratch paths.
+Keep both sets of decision notes. The MTG-652 plan and concept review remain
+in main at `0f43790005`.
 
-- Probing `0f43790005` showed that `4433cd3240` (MTG-588, PR #684) already migrated `isd.vampire_interloper`, `fdn.vampire_soulcaller`, and `token.rat` to `StaticAbility::Restriction(Restriction::CantBlock, StaticScope::This)` and removed `Game::cant_block_unconditionally`. However, three Crimson Vow definitions landed afterwards using `BlockRestriction::CantBlock(CardPredicate::default())` (`vow.voltaic_visionary` back face `Volt-Charged Berserker`, `vow.falkenrath_forebear`, and `vow.blood_hypnotist`), which currently miss `PermanentRestriction::CantBlock` in `permanent_details` and stay in `eligible_blockers`.
-- **Reversible choice 1 — Enforce nonempty predicates on both `BlockRestriction` variants in `definitions.rs` and `debug_assert_ne!` in `blocker_can_block_attacker`:** Every existing `BlockRestriction::CantBeBlockedBy` is already nonempty (8 of 8), and unconditional unblockability uses `Restriction::CantBeBlocked` / `Modification::CantBeBlocked`. Keeping `BlockRestriction` strictly for nonempty predicates prevents the regression from recurring on either side.
-- **Reversible choice 2 — Deduplicate `PermanentId` sources in `Game::unconditional_block_prohibitions`:** Keeps `block_prohibition_sources` zero-allocation on the `can_block` hot path while preventing duplicate `RestrictionView { kind: CantBlock, source: None }` entries when a creature with printed `Restriction::CantBlock` (like Blood Hypnotist) is also affected by `Modification::CantBlock`.
-- **Reversible choice 3 — New named conformance receipt trio (`cant-block-static`), zero `token_renames.rs` or `pinned_pilot` churn:** Learning token vocabulary is set-invariant (both `BlockRestriction::CantBlock` and `Restriction::CantBlock` remain live), so shipped checkpoints and the pinned pilot need no shim or re-recording; only `content_digest`-bound Academy opening fixtures and a fresh named conformance receipt trio update while prior frozen receipts stay intact.
+- Pass 8–9: the Valakut coverage Task c4e93d is MTG-768 (identifier assigned; Linear push still queued on a credential error). Witness and ledger row cite it.
+- Pass 8 stand-ins: Splendid Reclamation for Scapeshift, since the scenario depends on simultaneous entry and not on sacrifice. Ravenous Giant stands in for Bloodgift Demon and Crude Bent Blade for Diabolic Edict. Mirkwood Pathmaker, a land-count CDA, stands in for Nightmare's Swamp count, and Luminous Rebuke for Terminate.
 
-## MTG-649 concept review 1 (plan, headless)
+- Pass 11: XMage `AlteredEgoTest.copyXCreature` expects a 3/3 (X of the copied Endless One is 0). CR 107.3m (2026-11-06) says an entering object's replacement that refers to X reads the X chosen for the spell that became it, so Altered Ego cast with X=3 copying an X creature gets 3 + 3 counters. The witness asserts the CR result (6/6) and the row's summary records that the CR supersedes XMage. Revisit only if an Oracle ruling says otherwise.
 
-- **Reversible — no `debug_assert_ne!` in `blocker_can_block_attacker`.** An empty predicate still refuses every attacker pairwise; "nonempty" is an authoring convention, so the catalog test `every_block_restriction_has_a_nonempty_predicate` is its only guard. Overrides kickoff choice 1's engine half; the catalog half stands for both `BlockRestriction` variants.
-- **Reversible — add `StaticAbility::restriction(scope, kind)` (`unless: None`) and use it for all six own-scope cant-block definitions.** The wrong spelling regressed three times because it was one line against five. Serialized definitions are unchanged by the constructor; the other 14 `unless: None` literals stay.
-- Deduplication in `unconditional_block_prohibitions` keeps first-seen order and removes non-adjacent repeats (`[self, Void Winnower, self]`).
-- Notes only, nothing built: the guard is syntactic (a total non-default predicate would pass); a static `Modification::CantBlock` is unread by `Game::cant_block`, and no card authors one.
+## Pass 12 topic selection (MTG-758)
 
-## MTG-649 implement pass 1
+Older topic methods were selected by probing every non-`single/` XMage test
+method whose name contains a catalog face name (`.cache/mtg-758-probe/topic.py`).
+Rows were added where the named catalog card is the scenario's subject. Excluded
+as filler: substring hits on generic words (`redirect`, `unsummon`, `retrieve`,
+`disenchant`, `unravel`, `splinter`, `copyartifact`, `boltbend`) and methods whose
+subject is an unauthored card that only borrows a catalog card (Borg Queen
+assimilate, Falkenrath Gorger madness, Soulfire Grand Master with Searing Blood,
+Tamanoa/Spirit Link damage batches with Ajani's Pridemate and Arc Trail, expend
+mentor with Gnarlid Colony, Unsettled Mariner with Felidar Cub). XMage AI
+variants of Etali share the manual scenario's witness. Reversible: add rows
+later if review wants the filler methods recorded as needs.
 
-- Local `cargo clippy --all-targets --all-features -- -D warnings` (clippy 0.1.98) fails on pre-existing `large_enum_variant`, `should_implement_trait` and other lints in untouched files; no finding lands on a line this Task changed. Left as is; CI runs no clippy job.
-- Volt-Charged Berserker's blocker exclusion is not walked through a combat (it transforms on its controller's turn); it shares the static and `block_prohibition_sources` path the other three walks cover.
+## MTG-758 ship-review (headless)
 
-## MTG-649 concept review 2 (built, headless)
-
-- Advance. Moved the CR 205.3 doc comment back onto `every_authored_subtype_has_a_category` in `definitions.rs` (the guard had been inserted between them); comment-only, not rebuilt.
-- Deferred to ship-review: tie the guard's `scanned` floor to the JSON walk.
-
-## MTG-649 ship-review (headless)
-
-- Built `.lf/scratch/ship-review.page.html` / `.lf/scratch/ship-review.html` and updated `.lf/scratch/tour.yaml` at `76ca1be44a01d231ecd84318ea06cb81eada0ffe`.
-- No code fixes or backlog Tasks needed: concept review 2's only deferred item (tying the catalog guard's `scanned >= 3` floor to JSON-visited keys) already landed in `76d827a8af`, and all five remaining outside items (non-`CantBlock` `unless: None` literals, syntactic guard scope, unread static `Modification::CantBlock`, minor QA notes, and unrelated CI flake) drop cleanly.
-- Verified paired `Engine Budget` CI (`run 47505969428`, job `145630271744`, candidate `76ca1be44a` vs reference `142f2748d`): PASS, all 4 digests identical, `-2.32%` steps (`30,156.6` -> `29,458.3/s`), `+3.25%` search total (`71.867` -> `74.204 s`), `+2.56%` worst reply (`1.707` -> `1.750 s`). Matches cumulative `main` drift already present at base `0f43790005`; zero hot-path or allocation changes in this diff.
-- Noted unrelated `Academy UI` CI failure (`e2e/search.spec.ts` dark-mode Watch `card-policy` timeout; light mode passed, zero `academy/ui/` or search files changed) for delivery CI re-run.
-- Kept headless defaults (`1a` catalog-only guard, `2a` leave non-`CantBlock` `unless: None` literals untouched) and left questions 1–2 open for Jack Heart on `.lf/scratch/ship-review.page.html`; advancing to delivery.
+- Fixed one small doc drift inline in `b3c244ba77`: updated `.lf/qa/external-scenarios.md`
+  from "six lines" to "seven lines" (and added the stale-row check under `Break it`)
+  to match `scripts/external_census.py` and `managym/README.md` after `9ceaa00641`.
+- Updated PR #778's body with the full hit-rate and divergence breakdown requested by
+  concept-review finding `b2` and the Task brief: 71 / 1,838 (3.9%) dedicated XMage
+  files (4 subjects with only `out-of-scope` rows), 135 / 1,838 (7.3%) kickoff
+  estimate including topic methods, why the per-card rate is low, 0 divergences fixed
+  here, all 5 filed `coverage` Tasks (`MTG-763`, `MTG-764`, `MTG-766`, `MTG-767`,
+  `MTG-768`), and the 2 CR-over-XMage rulings (*Altered Ego*, *Muldrotha*).
+- Verified zero edits under `managym/src/`, `managym/state/`, or `managym/cards/src/`.
+  CI `Detect Changes` skipped `Engine Budget` (run `47509720902`, job `145642055178`),
+  confirming zero hot-path, allocation, or digest impact. Remaining PR #778 CI checks
+  were still running at ship-review; merge remains gated on green CI.
+- Filed zero new Tasks: all 5 divergences already have `coverage` Tasks with
+  reproducing ignored witnesses, stale-row detection shipped in `9ceaa00641`, and
+  the neighbouring `needs` slug pairs / manual topic selection stay dropped.
+- Built `.lf/scratch/ship-review.html`, refreshed `.lf/scratch/tour.yaml` at
+  `b3c244ba77`, and advanced to delivery; questions 1–2 remain open on
+  `.lf/scratch/ship-review.page.html` (1: landing as one 48-file PR vs splitting
+  XMage/Forge; 2: keeping the 2 CR-over-XMage rulings and generic dummy substitutions).
