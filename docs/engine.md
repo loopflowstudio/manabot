@@ -1672,6 +1672,45 @@ let clause = Effect::TargetClause {
 };
 ```
 
+An ability's target clause admits its own source whenever the source matches
+`TargetSpec` and `TargetRequirement.another` is `false` (the default; CR 115,
+602.2b). Use `TargetRequirement::another(spec)` or `Effect::another_target`
+(setting `another: true`) when the rules text says "another target" or "other
+target". The flag excludes the source permanent or card—and its immediate
+graveyard successor when a source leaves the battlefield—from priority
+availability, target offers, retargeting (CR 115.7), and resolution
+re-validation (CR 608.2b).
+
+```rust
+// Diaochan, Artful Beauty: each clause defaults to `another: false`.
+// Even as the sole creature on the battlefield, her ability is offered and
+// both players may choose Diaochan, destroying her on resolution.
+let destroy = |opponent_chooses: bool| Effect::TargetClause {
+    requirement: TargetRequirement {
+        opponent_chooses,
+        ..TargetRequirement::one(TargetSpec::creature())
+    },
+    effects: vec![Effect::destroy(ObjectSelector::Target(
+        TargetSpec::creature(),
+    ))],
+};
+
+// Deserter's Disciple: "Another target creature you control with power 2 or less..."
+// With no other matching creature, priority omits the activation; with another
+// eligible creature on board, offers and retargeting exclude the Disciple itself.
+let target = TargetSpec::permanent_you_control(CardPredicate {
+    card_type: Some(CardType::Creature),
+    max_power: Some(2),
+    ..Default::default()
+});
+let clause = Effect::another_target(target, |spec| {
+    vec![Effect::until_end_of_turn(
+        ObjectSelector::Target(spec),
+        Modification::CantBeBlocked,
+    )]
+});
+```
+
 ### Play permissions
 
 A static ability selects cards by scope. A resolving effect grants permission

@@ -43,13 +43,14 @@ Both suites pass in debug:
 - **Absent/error states:**
   - When `another: true` and no non-source candidate exists, `activation_targets_available` returns `false` and priority omits the activation; `begin_activation_targets` returns `Err(AgentError("no legal ability targets"))`; `announcement_target_action` rejects choosing the source with `Err(AgentError("illegal target choice"))`.
   - When `another: false` and only the source matches, `activation_targets_available` returns `true` and choosing the source succeeds.
-- **Files modified in this change (test-only):**
+- **Files modified in this change (docs & tests):**
+  - `docs/engine.md` — document `TargetRequirement.another` default (`false`) and source exclusion (`TargetRequirement::another` / `Effect::another_target`) under `### Targets`.
   - `managym/cards/tests/cards/ptk.rs` — add directed Diaochan self-target tests (opponent chooses Diaochan; sole-creature Diaochan activation).
   - `managym/src/flow/target_authority_tests.rs` — add engine rules regression tests for activated-ability source targeting (`another: false` vs `another: true` across availability, offers, resolution, graveyard activations, and retargeting).
 
 ## Boundaries & security
 
-- **Performance, digests, and compatibility:** Test-only change; zero runtime code, catalog definition, observation layout, serialized state, conformance receipt, Python replay fixture, or `managym/perf/baseline.json` changes.
+- **Performance, digests, and compatibility:** Docs and test-only change; zero runtime code, catalog definition, observation layout, serialized state, conformance receipt, Python replay fixture, or `managym/perf/baseline.json` changes.
 - **Replay fixtures noted in the original brief:** `test_retained_drill_prefix_admits_shared_effects` (now `test_controlled_drill_prefix_admits_shared_effects` in `tests/verify/test_shared_effect_transport.py`) and `test_native_and_python_encoders_agree_on_t3_games` already absorbed the behavior change when `a2931b6b2f` landed; no fixture regeneration is needed.
 - **Security:** No auth, secrets, outbound data, or untrusted input boundaries touched; `lf security-review` is not needed.
 
