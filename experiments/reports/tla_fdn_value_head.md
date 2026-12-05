@@ -27,11 +27,11 @@ Each seat independently draws Foundations (FDN) or Avatar (TLA) with equal proba
 
 ## Results
 
-**Inconclusive — retain scalar.** Only one of the two planned training seeds (`66901`) reached the update-200 and update-400 checkpoints; seed `66902` stopped for budget at updates 152 (scalar) and 166 (WDL), leaving 2,560 of 5,120 scheduled strength games (50.0%) and 1,026 of 2,048 scheduled calibration games (50.1%) missing from the experiment denominator. On seed `66901` at the primary update-400 endpoint, WDL nudged ahead by **+2.0 percentage points** head-to-head (`52.0%`, 133/256 wins, whole-deal 95% CI `47.3–56.6%`) at essentially identical training cost and speed (**2.07 vs. 2.08 ms/decision**, **11,162 vs. 10,905 games/hour**, **~$1.42 vs. ~$1.45** on shared Colab L4). WDL lowered equal-set Brier by **−0.0102** (95% CI `−0.0278` to `+0.0068`) while raising expected calibration error by **+1.08 percentage points** (95% CI `−3.25` to `+4.71` pp). Every endpoint difference interval crosses parity or zero, and with a single completed seed, between-seed training variance is unmeasured.
+**Inconclusive — retain scalar.** Only one of the two planned training seeds (`66901`) reached the update-200 and update-400 checkpoints; seed `66902` stopped for budget at updates 152 (scalar) and 166 (WDL), leaving 2,560 of 5,120 scheduled strength games (50.0%) and 1,026 of 2,048 scheduled calibration games (50.1%) missing from the experiment denominator. On seed `66901` at the primary update-400 endpoint, WDL nudged ahead by **+2.0 percentage points** head-to-head (`52.0%`, 133/256 wins, whole-deal 95% CI `47.3–56.6%`) at essentially identical training cost and speed (**2.07 vs. 2.08 ms/decision**, **11,162 vs. 10,905 games/hour**, **~$1.42 vs. ~$1.45** on shared Colab L4). WDL lowered equal-set Brier by **−0.0102** (95% CI `−0.0278` to `+0.0068`) while raising expected calibration error by **+1.08 percentage points** (95% CI `−3.25` to `+4.71` pp). The equal-set update-400 intervals include head-to-head parity or a zero difference, and with a single completed seed, between-seed training variance is unmeasured.
 
 ### Playing strength and training cost
 
-On seed `66901` at update 400 (policy-only play, 32 four-leg deals per set, no search), WDL won 133 of 256 direct head-to-head games (**52.0%**, `+2.0` pp over parity, 95% CI `47.3–56.6%`), matching the 52% pre-scoring expectation on this seed (`51.6%` on Foundations, `52.3%` on Avatar). Against common anchors at update 400, WDL scored **+2.0 percentage points** higher against the `native-v4` heuristic (paired 95% CI `−3.9` to `+7.4` pp) and **+5.5 percentage points** higher against the joint update-800 teacher (paired 95% CI `−0.4` to `+11.3` pp). WDL's anchor edge appeared mainly on Foundations (`+6.2` pp vs. heuristic, `+6.2` pp vs. teacher) and narrowed or disappeared on Avatar (`−2.3` pp vs. heuristic, `+4.7` pp vs. teacher). At the update-200 end-of-kickstarting diagnostic, WDL similarly led by **+2.3 percentage points** head-to-head (`52.3%`, 134/256, 95% CI `46.9–57.4%`), `+3.1` pp vs. the heuristic (`−2.7` to `+9.0` pp), and `+4.7` pp vs. the teacher (`−0.4` to `+10.2` pp). This small directional nudge came at zero speed penalty (`2.074` vs. `2.082` ms/decision and `11,162` vs. `10,905` games/hour at update 400; `~$1.42` vs. `~$1.45` in Colab rentals; `$0` rental for owned `mini-r2` scoring).
+On seed `66901` at update 400 (policy-only play, 32 four-leg deals per set, no search), WDL won 133 of 256 direct head-to-head games (**52.0%**, `+2.0` pp over parity, 95% CI `47.3–56.6%`), matching the 52% pre-scoring expectation on this seed (`51.6%` on Foundations, `52.3%` on Avatar). Against common anchors at update 400, WDL scored **+2.0 percentage points** higher against the `native-v4` heuristic (paired 95% CI `−3.9` to `+7.4` pp) and **+5.5 percentage points** higher against the joint update-800 teacher (paired 95% CI `−0.4` to `+11.3` pp). WDL's anchor edge appeared mainly on Foundations (`+6.2` pp vs. heuristic, `+6.2` pp vs. teacher) and narrowed or disappeared on Avatar (`−2.3` pp vs. heuristic, `+4.7` pp vs. teacher). At the update-200 end-of-kickstarting diagnostic, WDL similarly led by **+2.3 percentage points** head-to-head (`52.3%`, 134/256, 95% CI `46.9–57.4%`), `+3.1` pp vs. the heuristic (`−2.7` to `+9.0` pp), and `+4.7` pp vs. the teacher (`−0.4` to `+10.2` pp). The two arms had similar measured training throughput (`2.074` vs. `2.082` ms/decision and `11,162` vs. `10,905` games/hour at update 400; `~$1.42` vs. `~$1.45` in Colab rentals; `$0` rental for owned `mini-r2` scoring).
 
 All 2,560 scheduled strength games on seed `66901` scored and passed replay with zero missing games and zero draws. Seed `66902` produced `0 / 2,560` scored games (`2,560` missing), leaving `2,560 / 5,120` scheduled strength games complete across the two-seed design.
 
@@ -51,7 +51,7 @@ Individual equal-set 95% whole-deal intervals at update 400 were `42.6–54.3%` 
 
 At update 400 on seed `66901` (all 512 of 512 calibration games completed), WDL lowered equal-set Brier by **−0.0102** (95% CI `−0.0278` to `+0.0068`) while raising 20-bin equal-width ECE by **+1.08 percentage points** (`7.63%` vs. `6.55%`, 95% CI `−3.25` to `+4.71` pp). The Brier advantage appeared entirely on Foundations (`−0.0206`, 95% CI `−0.0404` to `−0.0019`, with higher resolution `0.1211` vs. `0.1061` and AUC `0.9049` vs. `0.8740`) and vanished on Avatar (`+0.0002`, 95% CI `−0.0295` to `+0.0282`, where WDL ECE rose to `8.56%` vs. `6.43%`).
 
-At the update-200 end-of-kickstarting diagnostic (`510 / 512` games completed, `2` missing), the direction was reversed: WDL calibrated **worse** than scalar by **+0.0221** Brier overall (95% CI `−0.0002` to `+0.0445`) and **+0.88 percentage points** ECE (`−2.60` to `+4.83` pp). That regression was concentrated on Avatar (`+0.0416` Brier, 95% CI `+0.0102` to `+0.0715`, resolution `0.0646` vs. `0.1087`, AUC `0.7833` vs. `0.8758`), refuting an early-kickstart calibration gain for WDL on this seed. Structurally, WDL eliminated scalar's small out-of-range forecasts (`0.00%` overshoot outside `[0, 1]` on every panel vs. `0.02%–0.92%` for scalar). Across both planned seeds, `1,022 / 2,048` calibration games completed and `1,026 / 2,048` are missing (`2` permanent-cap failures on seed `66901` update 200 Foundations plus `1,024` unrun games from seed `66902`).
+At the update-200 end-of-kickstarting diagnostic (`510 / 512` games completed, `2` missing), the direction was reversed: WDL calibrated **worse** than scalar by **+0.0221** Brier overall (95% CI `−0.0002` to `+0.0445`) and **+0.88 percentage points** ECE (`−2.60` to `+4.83` pp). The Avatar panel accounted for most of the equal-set Brier increase (`+0.0416` Brier, 95% CI `+0.0102` to `+0.0715`, resolution `0.0646` vs. `0.1087`, AUC `0.7833` vs. `0.8758`). Structurally, WDL eliminated scalar's small out-of-range forecasts (`0.00%` overshoot outside `[0, 1]` on every panel vs. `0.02%–0.92%` for scalar). Across both planned seeds, `1,022 / 2,048` calibration games completed and `1,026 / 2,048` are missing (`2` permanent-cap failures on seed `66901` update 200 Foundations plus `1,024` unrun games from seed `66902`).
 
 | Milestone & set (vs. heuristic, policy-only) | Scored / scheduled games (paired deals) | Scalar / WDL Brier | WDL − scalar Brier (95% CI) | Scalar / WDL ECE | WDL − scalar ECE (95% CI, pp) |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -67,7 +67,7 @@ Both missing seed `66901` games occurred on leg 1 of Foundations deal `54008` at
 
 ### Training exposure and throughput
 
-WDL imposed no throughput penalty and kept learner exposure within 2.5% of scalar across both milestones on seed `66901`. At update 400, WDL trained on **1.6% fewer learner decisions** (`16,955,871` vs. `17,234,725`; `155.5` vs. `158.5` decisions per game) and processed **0.4% more decisions per active second** (`2.074` vs. `2.082` ms/decision; `11,162` vs. `10,905` games/hour) at nearly identical launcher cost (`~$1.42` vs. `~$1.45`). At update 200, WDL processed **2.5% more learner decisions** (`8,505,277` vs. `8,299,982`; `156.1` vs. `152.0` decisions per game) and **0.2% more decisions per active second** (`2.470` vs. `2.475` ms/decision; `9,339` vs. `9,570` games/hour). On seed `66902`, both arms combined shared Blackwell and Colab G4 time before stopping over budget at updates 152 and 166; because their endpoints span different update counts and hardware mixes, those rates are diagnostic only.
+Measured decision throughput differed by less than 0.5% and learner exposure by about 2.5% or less across both milestones on seed `66901`. At update 400, WDL trained on **1.6% fewer learner decisions** (`16,955,871` vs. `17,234,725`; `155.5` vs. `158.5` decisions per game) and processed **0.4% more decisions per active second** (`2.074` vs. `2.082` ms/decision; `11,162` vs. `10,905` games/hour) at nearly identical launcher cost (`~$1.42` vs. `~$1.45`). At update 200, WDL processed **2.5% more learner decisions** (`8,505,277` vs. `8,299,982`; `156.1` vs. `152.0` decisions per game) and **0.2% more decisions per active second** (`2.470` vs. `2.475` ms/decision; `9,339` vs. `9,570` games/hour). On seed `66902`, both arms combined shared Blackwell and Colab G4 time before stopping over budget at updates 152 and 166; because their endpoints span different update counts and hardware mixes, those rates are diagnostic only.
 
 | Seed | Arm | Update | Learner decisions | Completed games | Active hours | ms / decision | Games / hour | Launcher cost |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -84,9 +84,9 @@ A third run briefly shared the seed `66901` L4 during kickstarting, and scalar f
 
 **What the numbers establish:**
 
-- **WDL adds no training-speed or stability cost on `w384l8` bf16.** The three-class head (+770 trainable parameters, +0.003%) matched scalar decision throughput on shared Colab L4 (`2.074` vs. `2.082` ms/decision at update 400) and recorded zero nonfinite values, zero rejected steps, and zero skipped steps across all 400 updates on seed `66901` and 166 updates on seed `66902`.
-- **WDL did not improve early-kickstart calibration (refuted at update 200 on seed `66901`).** At the end of policy-only kickstarting, WDL calibrated significantly worse than scalar on Avatar (`+0.0416` Brier, 95% CI `+0.0102` to `+0.0715`), losing value resolution (`0.0646` vs. `0.1087`) before recovering during pure self-play between updates 200 and 400.
-- **Exposure was well matched on seed `66901`.** Total learner decisions stayed within `−1.6%` at update 400 (`+2.5%` at update 200), ruling out a large training-exposure confound on the completed seed.
+- **WDL matched scalar's measured decision throughput on the completed seed** at `2.074` vs. `2.082` ms/decision on shared Colab L4 at update 400. The WDL arms recorded zero nonfinite values, rejected steps, and skipped steps in the 400 reported updates on seed `66901` and 166 on seed `66902`.
+- **Avatar Brier was higher for WDL at update 200 on seed `66901`** by `0.0416` (95% CI `+0.0102` to `+0.0715`), with lower resolution (`0.0646` vs. `0.1087`). The Avatar Brier difference was near zero at update 400.
+- **Learner-decision counts were similar on seed `66901`.** WDL used 1.6% fewer decisions than scalar at update 400 and 2.5% more at update 200.
 
 **What the numbers cannot settle:**
 
@@ -98,7 +98,7 @@ A third run briefly shared the seed `66901` L4 during kickstarting, and scalar f
 
 **Retain the scalar value head as the default in `tla-v3`, and keep `categorical_wdl` as an opt-in switch.**
 
-Against the scalar incumbent, WDL is nearly free at runtime (`+770` parameters, `2.074` vs. `2.082` ms/decision), but changing the default critic head carries real integration cost: it breaks checkpoint compatibility with existing scalar controls and prevents value kickstarting from scalar teachers (`value_weight > 0` requires a matching WDL teacher). On the evidence in hand—one completed seed with a `+2.0` pp head-to-head edge inside the `±4.7` pp deal noise floor, mixed update-400 calibration (`−0.0102` Brier, `+1.08` pp worse ECE), an update-200 Avatar Brier regression, and no second seed—WDL does not justify replacing the default.
+WDL adds `770` parameters and had similar measured training throughput on seed `66901` (`2.074` vs. `2.082` ms/decision). Changing the default critic head would break checkpoint compatibility with existing scalar controls. Value kickstarting with `value_weight > 0` would require a matching WDL teacher. On the evidence in hand—one completed seed with a `+2.0` pp head-to-head edge inside the `±4.7` pp deal noise floor, mixed update-400 calibration (`−0.0102` Brier, `+1.08` pp worse ECE), an update-200 Avatar Brier regression, and no second seed—WDL does not justify replacing the default.
 
 **What would change this recommendation:**
 
@@ -200,7 +200,7 @@ The run directories contain the delivered raw milestone policies, training clock
 
 ### Reproducing the evaluation
 
-Inspect the four run addresses, the experiment limit, and the published checkpoint inventory before selecting an evaluation. The following commands read the launcher state and run eligible paired checkpoints on the owned Mini.
+Use the frozen experiment checkout at `0c2590dd62201186b45606f6e008ee0dbcfb3ed3` and its engine build on the owned Mini. Inspect the four run addresses, the experiment limit, and the published checkpoint inventory before selecting an evaluation.
 
 ```sh
 uv run --with 'etude-sdk==0.5.3' etude status --experiment tla_fdn_value_head scalar@66901 wdl@66901 scalar@66902 wdl@66902
@@ -209,14 +209,14 @@ uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/po
 uv run --extra artifacts --extra mlx --extra evaluation --with 'etude-sdk==0.5.3' etude eval experiments/tla_fdn_value_head.py --source r2://manabot/jobs
 ```
 
-On `mini-r2`, fetch the same two corpora and run the calibration diagnostic for each raw u200 and u400 checkpoint and set (`CHECKPOINT`, `SET` in `fdn` or `tla`, and a distinct `OUTPUT` directory):
+Fetch the experiment artifacts from the report checkout using the command above. In the frozen checkout on `mini-r2`, set `COLLECTOR_PATCH` to the absolute path of the fetched `calibration-collector.patch`. For each raw u200 and u400 checkpoint, set `CHECKPOINT` to its local path, `SET` to `fdn` or `tla`, and `OUTPUT` to a distinct directory.
 
 ```sh
 diagnostic_dir=$(mktemp -d)
 diagnostic_commit=1a9d996c4eec333ce17bed6cb7974303554e804c
 git fetch origin "$diagnostic_commit"
 git show "$diagnostic_commit:experiments/value_calibration.py" > "$diagnostic_dir/value_calibration.py"
-patch -s "$diagnostic_dir/value_calibration.py" < experiments/data/tla_fdn_value_head/calibration-collector.patch
+patch -s "$diagnostic_dir/value_calibration.py" < "$COLLECTOR_PATCH"
 CALIBRATION_OUTPUT="$OUTPUT" PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$diagnostic_dir" uv run --extra mlx python -m experiments.tla_fdn_value_head "$CHECKPOINT" "$SET" "$OUTPUT"
 rm "$diagnostic_dir/value_calibration.py"
 rmdir "$diagnostic_dir"
