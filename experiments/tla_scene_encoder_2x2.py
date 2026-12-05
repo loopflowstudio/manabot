@@ -62,7 +62,10 @@ SEEDS = (73701, 73702)
 ENDPOINT = 300
 SMOKE_UPDATES = 10
 # Raw checkpoints in frames-on arm order, filled after the new timing and parity gate.
-GRID_SMOKE_CHECKPOINTS: tuple[str, str] | None = None
+GRID_SMOKE_CHECKPOINTS: tuple[str, str] | None = (
+    "d258a741d7d91cbb18a17b8bdb7d4103d951ed7c836d300c9ee9d145624a8a28",
+    "0f3a91dc4f02d52c07c0105c3166c22da29ab1a6fa72c1e17ab4e931f5164b6d",
+)
 ARMS: tuple[tuple[str, Encoder, bool], ...] = (
     ("gru-base", "gru", False),
     ("gru-frames", "gru", True),

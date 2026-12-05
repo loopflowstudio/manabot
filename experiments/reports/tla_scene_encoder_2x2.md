@@ -369,3 +369,38 @@ USD 2.69 total. The depth-8 gate runs in each timing smoke's setup and measures
 legal log-probabilities and critic values across cold, partial and warm caches,
 with the same 16 rows and a regrouped five-row learner batch before and after
 fused Adam.
+
+Launch `96bae50f6d8d` ran both smokes from `b04e36250e`. Both workers passed the
+four Blackwell cases and reported identical maxima across the 12 comparisons
+per arm. The largest critic difference came from the frames-off Transformer
+after fused Adam with the five-row learner group.
+
+| Arm | Max legal log-probability difference | Max critic difference |
+| --- | ---: | ---: |
+| GRU, frames off | 0.00003564 | 0.00065398 |
+| GRU, frames on | 0.00004041 | 0.00069094 |
+| Transformer, frames off | 0.00007391 | 0.00185013 |
+| Transformer, frames on | 0.00004601 | 0.00023365 |
+
+| Frames-on encoder | Active training (s) | Learner rows | Warm s/update | Warm ms/row | Warm collection / learner (s) | Peak RSS / VRAM (GiB) | Completed / unreadable | Max selected log-ratio |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| GRU | 123.50 | 68,517 | 11.37 | 1.77 | 9.39 / 2.00 | 2.82 / 0.67 | 323 / 0 | 0.003090 |
+| Transformer | 121.46 | 65,287 | 10.98 | 1.70 | 9.07 / 1.88 | 2.83 / 0.76 | 320 / 0 | 0.000613 |
+
+Both smokes completed ten updates with zero rejected steps and nonfinite
+values. Warm medians use updates 3–10 while two workers share the GPU. The
+original eight-slot runs reached up to 19.36 warm seconds per update. That
+rate calls for 5,808 seconds of active training at 300 updates, which fits
+the five-hour worker allocation with room for setup and delivery.
+
+The downloaded raw update-10 checkpoints matched their Etude SHA-256 records.
+
+| Job | SHA-256 |
+| --- | --- |
+| `gru-frames-cast-pricing-smoke` | `d258a741d7d91cbb18a17b8bdb7d4103d951ed7c836d300c9ee9d145624a8a28` |
+| `tf-frames-cast-pricing-smoke` | `0f3a91dc4f02d52c07c0105c3166c22da29ab1a6fa72c1e17ab4e931f5164b6d` |
+
+Etude confirmed deletion of `rp-pro6000-s8-11a1035a1b89` at 07:02 UTC on
+December 5 and estimated USD 0.21 for the rental. The longest quoted corrected
+grid costs USD 14.1225 at USD 2.69/h. This plus the entire USD 2.69 smoke
+quote and USD 2.45 settled prior spend fits the USD 20 study ceiling.
