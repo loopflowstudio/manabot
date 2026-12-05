@@ -614,19 +614,10 @@ impl Game {
     /// Returns whether it began blocking this attacker.
     /// A creature can block at most one attacker that is still in combat.
     pub fn make_creature_block(&mut self, blocker: PermanentId, attacker: PermanentId) -> bool {
-        if !self.can_add_blocker(blocker, attacker) {
+        if !self.can_add_blocker(blocker, attacker) || self.attacker_blocked_by(blocker).is_some() {
             return false;
         }
         let combat = self.state.combat.as_ref().expect("attacking");
-        if combat.attackers().any(|current_attacker| {
-            combat
-                .attacker_to_blockers
-                .get(&current_attacker)
-                .is_some_and(|blockers| blockers.contains(&blocker))
-                && self.still_in_combat(current_attacker)
-        }) {
-            return false;
-        }
         let mut assignment = BlockAssignment::default();
         if !combat.is_blocking(blocker) {
             assignment.newly_blocking.push(blocker);
@@ -743,6 +734,18 @@ impl Game {
     /// attacker it blocked stays blocked (CR 506.4).
     pub(crate) fn still_in_combat(&self, permanent_id: PermanentId) -> bool {
         self.state.permanents[permanent_id].is_some() && !self.is_phased_out(permanent_id)
+    }
+
+    /// The attacker this creature blocks, if the attacker is still in combat.
+    pub(crate) fn attacker_blocked_by(&self, blocker: PermanentId) -> Option<PermanentId> {
+        self.state
+            .combat
+            .as_ref()?
+            .attacker_to_blockers
+            .iter()
+            .find_map(|(&attacker, blockers)| {
+                (blockers.contains(&blocker) && self.still_in_combat(attacker)).then_some(attacker)
+            })
     }
 
     fn is_valid_permanent_defender(&self, object: crate::state::game_object::ObjectId) -> bool {
