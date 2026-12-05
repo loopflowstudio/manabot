@@ -1,30 +1,21 @@
-# MTG-732 decisions and assumptions
+# MTG-227 decisions and assumptions
 
-Headless kickoff choices (reversible, recorded for ship-review):
+Headless kickoff choices (reversible, recorded for review):
 
-1. **Keep `plan_comparisons` pure (no filesystem/git/DuckDB I/O).**
-   - `trophy_environment(corpus_input().sha256)` takes ~60 ms and hashes tracked source files. The scheduler resolves it only for a nonempty comparison plan. Endpoint results carry the environment even when every row is missing.
-   - Alternative passed over: embedding `Environment` inside `ComparisonPlan`.
+1. **Clear `deathtouch_damage` in `Game::perform_state_based_batch` immediately after candidate discovery drops `board`, before running `events` or `finish_state_based_batch`.**
+   - Preserves `deathtouch_damage` across `Decision::LegendRule` suspension (which occurs before `perform_state_based_batch`), so non-indestructible creatures in the same simultaneous batch still die once legend choices complete.
+   - Clears before `EventBinding::Deaths` runs, so if batch 1 kills an indestructible grantor or a replacement effect saves a creature, batch 2 in `stabilize_before_priority` does not destroy the surviving creature—and any hypothetical deathtouch damage dealt during replacement execution would not be wiped by `finish_state_based_batch`.
+   - Alternatives passed over: clearing at the start of `perform_state_based_actions` (would break simultaneous legend-rule batches); clearing in `finish_state_based_batch` (leaves `deathtouch_damage` set during suspended replacement choices and could clobber damage dealt during batch resolution).
 
-2. **A `Comparison` records its whole deal set. The scheduler cuts it into tournaments.**
-   - An `equal-time` endpoint is one `(candidate, pin, range(ENDPOINT_DEALS))` comparison, used directly by `endpoint_results`. Etude's projection cuts it at `DEALS` into the running base tournament and the `-endpoint` top-up so finished runs extend running tournaments without redefining them (`test_terminal_time_pairs_extend_the_running_tournaments`). The heuristic last save follows the same rule: one comparison on `range(ENDPOINT_DEALS)`, cut by the projection.
-   - The preset's final save joins the base heuristic tournament only when it is on the progress grid. On an off-grid final save the plan records just the top-up range, preserving the old schedule without assuming every preset is on-grid. Verified exact job equality for an off-grid fixture.
-   - Alternative passed over: recording tournament slices (two entries per endpoint) and merging them back in `endpoint_results`.
+2. **Add `TrackedState::clear_deathtouch_damage(&mut self)` scanning all live `self.state.permanents`, calling `note_write()` only when a flag cleared and advancing zero `Revisions` counters.**
+   - Mirrors `mark_damage` / `clear_damage` / `set_damage`: no cached layer board, trigger index, mana pool, or turn-history derivation reads `deathtouch_damage`, while `note_write()` still exercises debug recomputation validation whenever a write happens.
+   - Covers noncreature and phased-out permanents that would be skipped by a creature-only or `board.iter()` loop.
+   - Alternatives passed over: mutating `self.state.permanents` via `DerefMut` (would invalidate all revision caches on every SBA check, regressing search/step budgets); clearing only creatures seen in `board.iter()` (would leave stale history on temporarily un-animated or phased-out permanents).
 
-3. **Build `EndpointResult` `Match` objects directly via `Match(players=(checkpoint_player(candidate.ref), opponent), config=as_config(held_out_deal(index)), index=0)` in natural deal order (`0..ENDPOINT_DEALS - 1`).**
-   - Probed against `etude.eval.records.Seating.matches` and `assemble([job.recorded()]).resolve(state.lines, experiment=state.experiment)[0].schedule()`: every `Match` is field-for-field identical with the exact same `Match.key`, without `assemble()`'s lexicographic seating-name shuffle (`deal-1, deal-10, deal-100, ...`) or checkpoint-key reverse join.
-   - `EndpointResult.deals` therefore changes order from seating-name order to deal order. Position 0 is deal 1 in both orders; position 1 becomes deal 2 (was deal 10). `test_endpoint_readout_counts_complete_deals_after_same_target_continuation` reads `deals[1]` and must still pass unedited or have its index justified. No experiment reads positions.
-   - Alternative passed over: retaining `assemble().resolve()` inside `endpoint_results`.
+3. **Do not mark `performed = true` when clearing `deathtouch_damage`.**
+   - Matches CR 704.3 and `Player::drew_when_empty` in `commit_state_based_losses` (CR 704.5b): checking and expiring the flag when no permanent is destroyed is not a performed state-based action, so `perform_state_based_actions()` returns `SbaProgress::Stable` and does not grant spurious cleanup-step priority.
+   - Alternative passed over: setting `performed = true` on clear (would cause an unnecessary extra SBA iteration and grant cleanup priority whenever an indestructible creature survived deathtouch damage during cleanup).
 
-4. **`endpoint_results` stays latest-only; no `run` parameter.** (Concept review reversed the kickoff choice.)
-   - One endpoint's deals come from several tournament runs: the base tournament, its `-endpoint` top-up, a shared `equal-updates` tournament holding the first claim, or a local replay (`test_endpoint_readout_uses_deliveries_from_each_target_and_tournament`). A single run name would report most of an endpoint as undelivered.
-   - Sealed reproduction stays where it works: assemble the stored `TournamentRun` and call `read_endpoint_deals(..., run=<name>)`, as `experiments/tla_scene_throughput.py` does.
-
-5. **Scheduled comparisons and endpoint rows are two types in two orders.** (Concept review.)
-   - `Comparison` is always playable; `Endpoint` is the per-(seed, control) row that names one or gives `missing`. Comparisons follow `state.lines` (the held-checkpoint order `EvalJob` equality includes); endpoints follow `training.seeds`.
-   - Alternative passed over: one `PlannedComparison` with nullable `candidate`/`opponent`, an `endpoint` flag meaning three different things across families, and a `deals=range(0)` placeholder for missing rows.
-
-6. **Resolve the heuristic's recorded provenance only when projecting Etude jobs.**
-   - The plan originally called for a `Code` opponent, but `trophy_heuristic` calls Etude's source versioning, which hashes files and reads git. Use the literal `"heuristic"` for that single opponent in the pure plan. The scheduler materializes the existing `Code`; endpoints only point to comparisons with frozen checkpoint players.
-
-7. **Use the scheduler's declaration arguments to name tournaments.** Cohorts are registered under their version. Both scheduler and report can use the declared version, preset and training name directly.
+4. **Keep `has_lethal_damage`'s `permanent.deathtouch_damage && permanent.damage > 0` check and tighten `TrackedState::mark_damage` to `if deathtouch && amount > 0`.**
+   - Preserves consistency with `GameStateEdit::SetDamage(0)` (`docs/engine-python.md`) and `audit_sba_toughness_damage_indestructible_boundary_matrix` (`cr_704_sba.rs:467-468`), while preventing direct callers with nonpositive `amount` from setting a dangling flag.
+   - Alternative passed over: removing `&& permanent.damage > 0` from `has_lethal_damage` (not needed by any card or rule in scope, and diverges from `set_damage(0)`'s documented contract).
