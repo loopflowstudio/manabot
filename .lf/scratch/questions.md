@@ -1770,3 +1770,17 @@ in main at `0f43790005`.
 - Pass 8 stand-ins: Splendid Reclamation for Scapeshift, since the scenario depends on simultaneous entry and not on sacrifice. Ravenous Giant stands in for Bloodgift Demon and Crude Bent Blade for Diabolic Edict. Mirkwood Pathmaker, a land-count CDA, stands in for Nightmare's Swamp count, and Luminous Rebuke for Terminate.
 
 - Pass 11: XMage `AlteredEgoTest.copyXCreature` expects a 3/3 (X of the copied Endless One is 0). CR 107.3m (2026-11-06) says an entering object's replacement that refers to X reads the X chosen for the spell that became it, so Altered Ego cast with X=3 copying an X creature gets 3 + 3 counters. The witness asserts the CR result (6/6) and the row's summary records that the CR supersedes XMage. Revisit only if an Oracle ruling says otherwise.
+
+## Pass 12 topic selection (MTG-758)
+
+Older topic methods were selected by probing every non-`single/` XMage test
+method whose name contains a catalog face name (`.cache/mtg-758-probe/topic.py`).
+Rows were added where the named catalog card is the scenario's subject. Excluded
+as filler: substring hits on generic words (`redirect`, `unsummon`, `retrieve`,
+`disenchant`, `unravel`, `splinter`, `copyartifact`, `boltbend`) and methods whose
+subject is an unauthored card that only borrows a catalog card (Borg Queen
+assimilate, Falkenrath Gorger madness, Soulfire Grand Master with Searing Blood,
+Tamanoa/Spirit Link damage batches with Ajani's Pridemate and Arc Trail, expend
+mentor with Gnarlid Colony, Unsettled Mariner with Felidar Cub). XMage AI
+variants of Etali share the manual scenario's witness. Reversible: add rows
+later if review wants the filler methods recorded as needs.

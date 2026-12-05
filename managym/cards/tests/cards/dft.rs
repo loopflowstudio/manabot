@@ -294,3 +294,37 @@ fn elvish_refueler_reopens_one_exhaust_each_of_its_controllers_turns() {
     assert!(!offers_ability(&mut s, first, 0));
     assert!(!offers_ability(&mut s, second, 0));
 }
+
+/// Activating Loot's exhaust mana ability counts as this turn's exhaust
+/// activation, so Elvish Refueler's own used exhaust ability, reopened at
+/// the start of the turn, closes again (CR 702.177b, 605.1a).
+#[test]
+fn loots_exhaust_mana_ability_closes_refuelers_reopened_exhaust() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{activate, choose_mode, offers_ability},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_unfunded_setup(&["Elvish Refueler", "Loot, the Pathfinder"]);
+    let refueler = s.force_permanent_on_battlefield(0, "Elvish Refueler");
+    let loot = s.force_permanent_on_battlefield(0, "Loot, the Pathfinder");
+    s.allow_priority_floats();
+    s.set_player_mana_pool(0, "1G");
+    activate(&mut s, refueler, 0);
+    settle(&mut s);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "1G");
+    assert!(offers_ability(&mut s, refueler, 0), "reopened");
+    s.set_player_mana_pool(0, "G");
+    activate(&mut s, loot, 0);
+    if crate::support::inspect::has_action(&s, |a| {
+        matches!(a, managym::agent::action::Action::ChooseMode { .. })
+    }) {
+        choose_mode(&mut s, 4);
+    }
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
+    assert!(!offers_ability(&mut s, refueler, 0), "closed by Loot");
+}

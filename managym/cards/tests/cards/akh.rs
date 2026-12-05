@@ -268,3 +268,29 @@ fn vizier_spends_any_mana_only_on_creature_spells_from_the_battlefield() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Raging Goblin").len(), 1);
 }
+
+/// Vizier of the Menagerie lets its controller cast the top creature card,
+/// but Dryad Arbor is a land and can't be cast (CR 305.9, 601.2), nor does
+/// the permission let it be played.
+#[test]
+fn vizier_cannot_cast_or_play_a_land_creature_from_the_top() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::{can_cast, has_action},
+    };
+    use managym::agent::action::Action;
+
+    for top in ["Dryad Arbor", "Gray Ogre"] {
+        let mut s =
+            five_color_unfunded_setup(&["Vizier of the Menagerie", "Dryad Arbor", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Vizier of the Menagerie");
+        let [card] = pin_top(&mut s, &[top]).try_into().unwrap();
+        s.set_player_mana_pool(0, "GGGGGG");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, card), top == "Gray Ogre", "{top}");
+        assert!(!has_action(
+            &s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == card)
+        ));
+    }
+}
