@@ -21,6 +21,21 @@ Pass start `4d97e1ad09`. Formatting, both ledger guards, ten new rules tests
 and all three referenced card tests passed. The diff verifier passed in
 97.837 seconds, including 336 active rules tests.
 
+## MTG-754 pass 4
+
+Use the pinned CR 716.3a for Adventures. The My Precious test exercises both
+cast faces at upkeep and main phase, with and without a payable sacrifice.
+Use Omniscience for Forge's hand-cost scenario and a fixture spell for its
+graveyard exile and cast permission. The other stand-ins isolate the upstream
+single-target X spell, optional modal instruction, and targeted discard.
+Reuse the convoke, Powerstone, library Adventure and kicker tests.
+
+Pass start `a23afe1507`. Formatting, both ledger guards and all four
+referenced card tests passed. The diff verifier passed in 28.569 seconds
+with 343 active rules tests, 3 conformance tests and 40 vector tests.
+Two pre-existing rules ignores remain. Pass 5 covers replacements and final
+checks against the complete ledger.
+
 ---
 
 # MTG-731 decisions and assumptions

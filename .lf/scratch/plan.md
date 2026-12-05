@@ -119,12 +119,7 @@ target module for existing coverage, write tests or rows, triage divergences
 1. **Shared guard and combat complete** in `9415321ffc`. 18 tested rows (XMage 12, Forge 5, Phase 1), five needs, seven new tests and no engine divergences among the tested scenarios.
 2. **Triggers, LKI, SBAs and priority complete** in `4b564176e1`. 18 tested rows (Forge 7, XMage 6, Phase 5), two needs for casting during a library search in untap, ten new tests and five reused card tests. The tested scenarios exposed no engine divergences.
 3. **Layers, copying and attachments complete** in `9e1b410cd2`. 16 tested rows (XMage 9, Phase 6, Forge 1), ten new rules tests and three reused card tests. The ledger now has 52 tested rows. All selected scenarios matched the Comprehensive Rules.
-4. **Casting, costs, targeting (12–16).** Forge `game/spellability/{CastFromOwnZoneTest,GrantedCastTest}.java`,
-   `game/mana/ManaCostBeingPaidTest.java`; XMage `cards/rules/{AdditionalCostRuleTest,AlternativeCostRuleTest,CantBeTargetTest,CantCastTest}.java`,
-   `cards/targets/{TargetsSelectionBaseTest,TargetsSelectionOnResolveTest,HexproofPlayerTest,TargetRestrictionsTest}.java`,
-   `cards/cost/{kicker,adventure,modification}/`, `cards/modal/`; Phase
-   `src/game/{casting_tests,retarget_completion_tests}.rs`,
-   `tests/integration/{adventure_offer_castable_faces,adventure_graveyard_death_grant,atarkas_command_sequential_mode_after_decline,atomic_mana_payment,cant_be_countered_this_turn}.rs`.
+4. **Casting, costs and targeting complete** in `2ae3fafadc`. 16 tested rows (XMage 7, Phase 6, Forge 3), seven new rules tests and four reused card tests. The ledger now has 68 tested rows. All selected scenarios matched the Comprehensive Rules.
 5. **Replacements + docs + final checks (12–16).** Forge
    `game/replacement/SimultaneousEntryReplacementTest.java`,
    `gamesimulationtests/ReplacementHandlerTest.java`; XMage

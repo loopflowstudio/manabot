@@ -1,4 +1,4 @@
-at: 9e1b410cd28bcf0e163ae26a228314195a10c282
+at: 2ae3fafadc49199624e7d06ad8427761e576d712
 first:
   - path: managym/README.md
     why: Pinned upstream suites and ledger contributor instructions
@@ -17,7 +17,7 @@ first:
   - path: managym/tests/rules/cr_603_trigger_examples.rs
     why: Simultaneous entry, delayed returns, and sacrifice triggers
   - path: managym/tests/rules/cr_608_resolution.rs
-    why: Live and last known toughness across exile
+    why: Last known toughness and resolution after declining a mode
   - path: managym/tests/rules/cr_704_sba.rs
     why: Trigger ordering after the legend-rule choice
   - path: managym/tests/rules/cr_725_end_turn.rs
@@ -32,4 +32,8 @@ first:
     why: Copiable values and linked permissions after resolution
   - path: managym/tests/rules/cr_303_enchantments.rs
     why: Aura entry with and without a valid attachment
+  - path: managym/tests/rules/cr_601_casting.rs
+    why: Cost taxes, announced X and casting permissions
+  - path: managym/tests/rules/cr_716_adventures.rs
+    why: Legal Adventure faces by timing and sacrifice availability
 hide: []
