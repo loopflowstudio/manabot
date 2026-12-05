@@ -113,11 +113,9 @@ Reshape the existing `conformance/bounded.rs` and `conformance/coverage.rs` path
 
 `5e27f4a392` (base `463c321b7d`): tape replay, wanted-action selection, and the richer first start. See [the Pass 1 sweep and checks](ability-sweep-report.md#mtg-780-pass-1).
 
-### Pass 2: `Start.post_counters` + follow-up starts by origin
-- Add `PermanentCounters` / `post_counters` to `Start` in `bounded.rs` with validation and unit test.
-- Derive the Battlefield, Graveyard and active-opponent Hand starts from the wanted set in `coverage.rs` with `max_commands / 2` commands, stopping a follow-up when its wanted set empties and skipping all of them when nothing is wanted.
-- Add targeted unit tests for planeswalker ultimate reachability, Disturb/graveyard activation reachability, and `--max-commands 1` watchdog preservation. Check that Felidar Sovereign reaches its 40-life upkeep trigger, rather than using a fixed 35-life start.
-- Run full debug `--sets all` sweep; measure Pass-2 resolved rate, wall time, RSS, and capture any newly surfaced failures.
+### Pass 2 — built
+
+`f548586564` (base `3a5e6f7d79`): counter batches and three wanted-ability origins. Back-face starts must use the front face's legal route, including Flashback for Esper Origins. See [the Pass 2 sweep and checks](ability-sweep-report.md#mtg-780-pass-2).
 
 ### Pass 3: Residual gap audit & bug triage
 - Compare marginal fixture effects on the relevant missed families where the Pass 1 bundle gain does not establish which fixture helped.

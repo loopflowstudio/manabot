@@ -134,3 +134,53 @@ condition or supply graveyard, alternate-face or high-counter starts.
   stopped before checking after 0.17 s because this checkout's uv environment
   lacks `maturin` and `pytest`. No verifier receipt. The broad route, including
   the native Python build and all card roots, remains for CI.
+
+## MTG-780 Pass 2
+
+Origin-based follow-ups at `f548586564` (pass base `3a5e6f7d79`). The full
+debug CLI sweep at seed 24301, cap 128 and timeout 30,000 ms completed 1,843
+cases and 249,511 commands in **79.24 s** wall and **51.7 MiB** peak RSS, with
+**zero failures** and no `stopped_at` or `not_run` cards. Raw reports and timing
+are under `managym/target/semantic-conformance/mtg-780-pass2/`. All 16 rows of
+the `jou`, four-card canary and origin witness reports match their full-sweep
+rows exactly. The scoped CLI test also repeats the same report without timing.
+
+| scope | Pass 1 resolved/rated | Pass 2 resolved/rated | stacked only | never reached | applied |
+|---|---:|---:|---:|---:|---:|
+| all | 1,827/2,330 (78.4%) | 2,045/2,330 (87.8%) | 11 | 274 | 154/218 |
+| vow | 276/382 (72.3%) | 321/382 (84.0%) | 3 | 58 | 16/31 |
+| fra | 312/386 (80.8%) | 342/386 (88.6%) | 0 | 44 | 34/42 |
+| hob | 202/265 (76.2%) | 232/265 (87.5%) | 1 | 32 | 8/11 |
+| tla | 345/431 (80.0%) | 390/431 (90.5%) | 2 | 39 | 13/21 |
+| fdn | 455/551 (82.6%) | 493/551 (89.5%) | 2 | 56 | 50/65 |
+| vow,fra,hob,tla,fdn | 1,562/1,986 (78.7%) | 1,749/1,986 (88.1%) | 8 | 229 | 121/170 |
+
+The follow-ups add 218 resolved rows overall and 187 in the five-set Standard
+scope without losing any resolved Pass 1 rows. Vivien Reid's ultimate, Felidar
+Sovereign's upkeep win, Sinner's Judgment's upkeep trigger, and Chittering
+Host's meld result now resolve. The initial full probe's two receipts exposed
+fixture errors. Esper Origins must flash back to enter transformed, and
+Radiant Grace must be cast to choose an Aura host. Both scoped cases and the
+full sweep pass with the legal origins.
+
+Next, audit the 184 never-reached triggers, 42 activations and 35 statics
+(no gain for the static family in this pass), plus the 11 stacks that did not
+resolve. The scoped witnesses already distinguish two different residuals:
+Esper Maduin reaches chapters I and II but misses III under the current cap,
+while Radiant Restraints applies its static and still lists an unreached spell
+even though it enters by transformation. Inspect exact programs before
+changing fixtures, and keep the published rating rules fixed.
+
+### Pass 2 checks
+
+- Debug engine `conformance::` unit filter, 16 passed in 1.25 s after a
+  38.71 s build. Covers post-counter serialization and placement, planeswalker,
+  life-threshold, Disturb, Flashback and counterspell witnesses, and the
+  one-command watchdog and tape replay.
+- Debug `semantic_conformance_tests` coverage CLI filter, 3 passed in 1.30 s
+  after a 34.85 s build. Both PR coverage canaries, the four-card origin
+  witness and two-case paired fuzz smoke passed.
+- Workspace Rust formatting and `git diff --check` passed.
+- `uv run --no-sync python scripts/verify_plan.py run --base 3a5e6f7d796214e65af34d3bf56eda43affca0d3`
+  stopped in 0.16 s at the missing `maturin` and `pytest` prerequisites. No
+  verifier receipt. The broader route is deferred to CI.
