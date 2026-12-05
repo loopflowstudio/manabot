@@ -1,4 +1,4 @@
-at: 660b2f07d36a2353ac697deae7f217d9b3c4dc3f
+at: 36b2b13692cb2037a8f3792aacd1bf9836a8e575
 first:
   - path: docs/engine.md
     why: Explain what copies retain and what casting adds
@@ -29,3 +29,5 @@ hide:
     why: Compiled duplicate of the concept review
   - path: .lf/scratch/qa.html
     why: Compiled duplicate of the QA page
+  - path: .lf/scratch/ship-review.html
+    why: Compiled duplicate of the ship review
