@@ -1,62 +1,13 @@
-at: 3dbcafa3aa10ca7bd3fd084f17f2630c9afd2c4c
+at: 3f101bcb65d9d4502f6c2a55a3b5d1624b7f75f2
 first:
-  - path: managym/cards/src/hob.rs
-    why: Bard, Goblin Plate Mail and Gandalf use the rules
-  - path: managym/state/src/ability.rs
-    why: Amass, Army selection, attachment and delayed counts
-  - path: managym/state/src/card.rs
-    why: Draw and graveyard replacements
-  - path: managym/state/src/effect.rs
-    why: Source-bound duration and damage prevention
-  - path: managym/state/src/predicate.rs
-    why: Equipped and Army predicates
-  - path: managym/src/flow/proposed_event.rs
-    why: One proposal per draw and its replacement
-  - path: managym/src/flow/zones.rs
-    why: Proposes the next owed draw and commits completed draws
-  - path: managym/src/flow/decision.rs
-    why: Transfers remaining draws and binds Army results
-  - path: managym/src/flow/resolution.rs
-    why: Resolves amass, attachments and delayed counts
-  - path: managym/src/flow/game.rs
-    why: Completed draws advance turn history
-  - path: managym/src/flow/triggers.rs
-    why: Graveyard departures and triggered target division
-  - path: managym/src/flow/layers.rs
-    why: Equipment predicates during layer evaluation
-  - path: managym/src/cards/token_renames.rs
-    why: Maps historical attachment and graveyard trigger names
+  - path: .lf/scratch/plan.md
+    why: Failure, runtime reference audit and verification
+  - path: managym/src/cards/content_pack.rs
+    why: Runtime rows omit back faces covered by a copy
   - path: managym/src/agent/effect_execution.rs
-    why: Exposes pending draws and the chosen Army
-  - path: managym/src/agent/record_vocabulary.rs
-  - path: managym/src/agent/observation_layout.rs
-    why: Extends effect duration category for source-bound prevention
-  - path: academy/ui/src/lib/board/badges.ts
-    why: Renders source-bound damage prevention and duration in Academy
-  - path: academy/ui/src/lib/board/inspect.ts
-  - path: manabot/semantic/text_observation.py
-    why: Renders source-bound damage prevention in LLM text
-  - path: managym/cards/src/tokens.rs
-    why: Army, Axe, Bird Soldier, Dwarf, Dragon and Boulder
-  - path: managym/cards/tests/cards/hob.rs
-    why: Card choices and outcomes
-  - path: managym/src/flow/resolution_tests.rs
-    why: Nested draws preserve player order and total
-  - path: managym/src/flow/statics.rs
-    why: Draw history and layer cache regression
-  - path: managym/cards/tests/cards/observability.rs
-  - path: academy/ui/src/lib/board/badges.test.ts
-  - path: managym/examples/bench_states/hob.rs
-    why: Six HOB measurement scenarios
-  - path: managym/examples/bench_states.rs
-hide:
-  - path: managym/academy/fixtures/
-    why: Regenerated openings after definition IDs shifted
-  - path: conformance/authored-match-w17-v2/
-    why: Regenerated receipt for the same 174 Commands
-  - path: conformance/authored-match-parity-w17-v2/
-    why: Regenerated parity receipt
-  - path: conformance/semantic-kernel-w17-v6/
-    why: Regenerated trace hashes for the catalog
-  - path: managym/tests/fixtures/scryfall_cards.json
-    why: Oracle rows checked by conformance tests
+    why: Catalog matching and departed copy vocabulary regressions
+  - path: managym/src/scene/tests.rs
+    why: Temporary copies of tokens reach Scene
+  - path: tests/model/test_copy_override_vocabulary.py
+    why: The self-exploit reaches v11 preparation at Scry 1
+hide: []
