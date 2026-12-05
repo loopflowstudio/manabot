@@ -1,4 +1,4 @@
-at: b0c7e0d4a41f3b760851e57239bad7d97214d60f
+at: cada5b31732da770c94a50cf2e7f5ccf5128f3aa
 first:
   - path: docs/engine.md
     why: Empty combat behavior and the executable example
@@ -14,6 +14,8 @@ first:
     why: Public facts in both priority modes
   - path: conformance/README.md
     why: What changed across all fourteen seeded games
+  - path: managym/src/match_fixtures.rs
+    why: Event count for the current clone fixture
 hide:
   - path: conformance/semantic-kernel-w17-v6/evidence-skip-empty-combat.json
     why: Regenerated digests summarized in the conformance README
