@@ -727,6 +727,14 @@ frames-off Transformer scored 21.48% versus the GRU's 17.97%, a paired
 +3.52 points [−0.20, 7.43]. Its point estimate was higher in both seeds.
 These are different comparisons against different opponents.
 
+At equal update on TLA, the frames-off Transformer scored 51.76%
+[48.44, 54.88] against the frames-off GRU, ahead in both seed point
+estimates. The frames-on Transformer scored 48.05% [44.92, 51.17] against
+its matched GRU, behind in both. With the Transformer held fixed, frames
+scored 46.48% [42.97, 49.80] against frames off. Against `native-v4`, the
+frames interaction was −7.81 points [−14.84, −1.56] in seed 73701. The
+pooled interaction remains unavailable because of deal 40939.
+
 On FDN at equal update, the frames-off Transformer scored 52.54%
 [49.02, 56.05] against the frames-off GRU and gained +2.34 points
 [−1.56, 6.05] against `native-v4`. Both seed point estimates favor the
