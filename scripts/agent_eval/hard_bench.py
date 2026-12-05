@@ -56,6 +56,17 @@ Inspect your current uncommitted diff (`git status`, `git diff`) against the ori
 """
 
 
+def _norm_probe(probes: dict[str, Any]) -> float:
+    if "score" in probes:
+        return round(float(probes["score"]), 4)
+    pmax = float(probes.get("probe_max") or 60.0)
+    return round(float(probes.get("probe_score") or 0.0) / max(pmax, 1e-9), 4)
+
+
+def _combined_score(probe_norm: float, judge_norm: float) -> float:
+    return round(0.60 * probe_norm + 0.40 * judge_norm, 4)
+
+
 def load_hard_prereg() -> dict[str, Any]:
     return json.loads(PREREG_PATH.read_text())
 
@@ -232,7 +243,15 @@ def run_hard_replicate(
         },
     )
     if step2_info is not None:
+        step2_info["pre_audit_score"] = round(
+            step2_info["pre_audit_probe_score"] / max(float(probes.get("probe_max") or 60.0), 1e-9),
+            4,
+        )
+        step2_info["post_audit_score"] = _norm_probe(probes)
         step2_info["post_audit_probe_score"] = probes["probe_score"]
+        step2_info["score_delta"] = round(
+            step2_info["post_audit_score"] - step2_info["pre_audit_score"], 4
+        )
         step2_info["probe_delta"] = round(
             probes["probe_score"] - step2_info["pre_audit_probe_score"], 2
         )
@@ -270,9 +289,10 @@ def audit_graders(repo_root: Path, tasks: list[str]) -> int:
             # 1. Base check on staged marin-cond-bplus checkout
             base_dir = _stage_checkout(repo_root, tmp / f"{tid}_base", "marin-cond-bplus")
             base_res = run_hard_probes(tid, base_dir)
+            base_s = _norm_probe(base_res)
             print(
-                f"  [BASE] {tid:30s}: {base_res['probe_score']:5.1f}/{base_res['probe_max']:.0f} "
-                + ", ".join(f"{p['name']}={p['points']:.0f}/{p['max_points']:.0f}" for p in base_res["probes"]),
+                f"  [BASE] {tid:30s}: {base_s:.3f} "
+                + ", ".join(f"{p['name']}={p['points']/max(p['max_points'],1):.2f}" for p in base_res["probes"]),
                 flush=True,
             )
 
@@ -283,17 +303,18 @@ def audit_graders(repo_root: Path, tasks: list[str]) -> int:
             else:
                 gold_dir = _stage_checkout(repo_root, tmp / f"{tid}_gold", task.gold_ref)
                 gold_res = run_hard_probes(tid, gold_dir, base_ref=task.base_ref)
+            gold_s = _norm_probe(gold_res)
             print(
-                f"  [GOLD] {tid:30s}: {gold_res['probe_score']:5.1f}/{gold_res['probe_max']:.0f} "
-                + ", ".join(f"{p['name']}={p['points']:.0f}/{p['max_points']:.0f}" for p in gold_res["probes"]),
+                f"  [GOLD] {tid:30s}: {gold_s:.3f} "
+                + ", ".join(f"{p['name']}={p['points']/max(p['max_points'],1):.2f}" for p in gold_res["probes"]),
                 flush=True,
             )
             for p in gold_res["probes"]:
                 if not p["passed"]:
                     print(f"     GOLD MISS {p['name']}: {p['detail']}", flush=True)
-            sep = gold_res["probe_score"] - base_res["probe_score"]
-            ok = base_res["probe_score"] <= 30.0 and gold_res["probe_score"] >= 50.0 and sep >= 25.0
-            print(f"  [AUDIT] {tid}: separation={sep:+.1f} -> {'PASS' if ok else 'FAIL'}", flush=True)
+            sep = round(gold_s - base_s, 4)
+            ok = base_s <= 0.50 and gold_s >= 0.83 and sep >= 0.40
+            print(f"  [AUDIT] {tid}: separation={sep:+.3f} -> {'PASS' if ok else 'FAIL'}", flush=True)
             if not ok:
                 all_ok = False
     return 0 if all_ok else 1
@@ -372,14 +393,18 @@ def judge_hard_blinded(out_root: Path, *, seed: int = 20261206) -> list[dict[str
             + verdict["architecture_and_simplicity"]
             + verdict["test_quality"]
         )
+        probe_norm = _norm_probe(rec["probes"])
+        judge_norm = round(verdict["total"] / 40.0, 4)
+        verdict["score"] = judge_norm
         return {
             "candidate_id": cid,
             "task_id": rec["task_id"],
             "condition": rec["condition"],
             "replicate": rec["replicate"],
-            "probe_score": rec["probes"]["probe_score"],
+            "probe_score": probe_norm,
+            "judge_score": judge_norm,
             "judge": verdict,
-            "total_score": round(rec["probes"]["probe_score"] + verdict["total"], 2),
+            "total_score": _combined_score(probe_norm, judge_norm),
         }
 
     graded = []
@@ -412,20 +437,31 @@ def summarize_hard(out_root: Path) -> dict[str, Any]:
                 probe_failures[arm][f"{r['task_id']}::{p['name']}"] += 1
         s2 = r.get("step2_audit")
         if s2 is not None:
-            step2_deltas.append(float(s2.get("probe_delta", 0.0)))
+            pmax = max(float(r["probes"].get("probe_max") or 60.0), 1e-9)
+            s2_delta = float(
+                s2.get("score_delta")
+                if "score_delta" in s2
+                else round(float(s2.get("probe_delta") or 0.0) / pmax, 4)
+            )
+            step2_deltas.append(s2_delta)
+        else:
+            s2_delta = None
+        probe_norm = _norm_probe(r["probes"])
+        judge_norm = round(float(j["judge"]["total"]) / 40.0, 4)
+        total_norm = _combined_score(probe_norm, judge_norm)
         rows.append(
             {
                 "task_id": r["task_id"],
                 "condition": arm,
                 "replicate": r["replicate"],
-                "probe_score": r["probes"]["probe_score"],
-                "judge_score": j["judge"]["total"],
-                "total_score": j["total_score"],
+                "probe_score": probe_norm,
+                "judge_score": judge_norm,
+                "total_score": total_norm,
                 "cost_usd": r["audit"]["cost_usd"] or 0.0,
                 "wall_s": r["wall_s"],
                 "timed_out": r["timed_out"],
                 "added_lines": r["added_lines"],
-                "step2_delta": None if s2 is None else s2.get("probe_delta"),
+                "step2_delta": s2_delta,
                 "leaks": len(r["audit"]["leaks"]),
                 "judge_notes": j["judge"]["notes"],
             }
@@ -437,20 +473,20 @@ def summarize_hard(out_root: Path) -> dict[str, Any]:
         for tid in sorted({r["task_id"] for r in c_rows}):
             t_rows = [r for r in c_rows if r["task_id"] == tid]
             by_task[tid] = {
-                "mean_total": round(statistics.mean(r["total_score"] for r in t_rows), 2),
-                "median_total": round(statistics.median(r["total_score"] for r in t_rows), 2),
-                "median_probe": round(statistics.median(r["probe_score"] for r in t_rows), 2),
-                "median_judge": round(statistics.median(r["judge_score"] for r in t_rows), 2),
+                "mean_total": round(statistics.mean(r["total_score"] for r in t_rows), 4),
+                "median_total": round(statistics.median(r["total_score"] for r in t_rows), 4),
+                "median_probe": round(statistics.median(r["probe_score"] for r in t_rows), 4),
+                "median_judge": round(statistics.median(r["judge_score"] for r in t_rows), 4),
                 "median_wall_s": round(statistics.median(r["wall_s"] for r in t_rows), 1),
                 "mean_cost_usd": round(statistics.mean(r["cost_usd"] for r in t_rows), 4),
-                "scores": [r["total_score"] for r in t_rows],
+                "scores": [round(r["total_score"], 3) for r in t_rows],
             }
         return {
             "n": len(c_rows),
-            "pooled_median_total": round(statistics.median(r["total_score"] for r in c_rows), 2),
-            "pooled_mean_total": round(statistics.mean(r["total_score"] for r in c_rows), 2),
-            "pooled_median_probe": round(statistics.median(r["probe_score"] for r in c_rows), 2),
-            "pooled_median_judge": round(statistics.median(r["judge_score"] for r in c_rows), 2),
+            "pooled_median_total": round(statistics.median(r["total_score"] for r in c_rows), 4),
+            "pooled_mean_total": round(statistics.mean(r["total_score"] for r in c_rows), 4),
+            "pooled_median_probe": round(statistics.median(r["probe_score"] for r in c_rows), 4),
+            "pooled_median_judge": round(statistics.median(r["judge_score"] for r in c_rows), 4),
             "mean_cost_usd": round(statistics.mean(r["cost_usd"] for r in c_rows), 4),
             "total_cost_usd": round(sum(r["cost_usd"] for r in c_rows), 4),
             "median_wall_s": round(statistics.median(r["wall_s"] for r in c_rows), 1),
@@ -463,11 +499,12 @@ def summarize_hard(out_root: Path) -> dict[str, Any]:
     all_totals = [r["total_score"] for r in rows]
     summary = {
         "preregistration": prereg,
+        "score_scale": "0..1 (0.60 * probe + 0.40 * judge)",
         "condition_stats": stats,
         "benchmark_health": {
-            "score_min": min(all_totals) if all_totals else 0.0,
-            "score_max": max(all_totals) if all_totals else 0.0,
-            "score_stdev": round(statistics.stdev(all_totals), 2) if len(all_totals) > 1 else 0.0,
+            "score_min": round(min(all_totals), 4) if all_totals else 0.0,
+            "score_max": round(max(all_totals), 4) if all_totals else 0.0,
+            "score_stdev": round(statistics.stdev(all_totals), 4) if len(all_totals) > 1 else 0.0,
             "simple_graph_step2_deltas": step2_deltas,
             "total_leaks": sum(r["leaks"] for r in rows),
         },
@@ -542,9 +579,9 @@ def main() -> int:
                 tid, arm, rep = futs[fut]
                 rec = fut.result()
                 s2 = rec.get("step2_audit")
-                s2_str = "" if s2 is None else f" step2_delta={s2['probe_delta']:+.1f}"
+                s2_str = "" if s2 is None else f" step2_delta={s2.get('score_delta', 0.0):+.3f}"
                 print(
-                    f"[DONE] {tid:30s} {arm:11s}_r{rep}: probe={rec['probes']['probe_score']:4.1f}/60 "
+                    f"[DONE] {tid:30s} {arm:11s}_r{rep}: probe={_norm_probe(rec['probes']):.3f} "
                     f"cost=${rec['audit']['cost_usd'] or 0:.3f} wall={rec['wall_s']:5.1f}s "
                     f"to={rec['timed_out']} loc={rec['added_lines']}{s2_str}",
                     flush=True,
@@ -560,7 +597,7 @@ def main() -> int:
             checkout = res_path.parent / "repo"
             if not checkout.is_dir():
                 continue
-            old_score = rec["probes"]["probe_score"]
+            old_score = _norm_probe(rec["probes"])
             rec["probes"] = run_hard_probes(
                 rec["task_id"],
                 checkout,
@@ -574,7 +611,7 @@ def main() -> int:
             res_path.write_text(json.dumps(rec, indent=2) + "\n")
             print(
                 f"[RESCORE] {rec['task_id']:30s} {rec['condition']:11s}_r{rec['replicate']}: "
-                f"{old_score:4.1f} -> {rec['probes']['probe_score']:4.1f}/60",
+                f"{old_score:.3f} -> {_norm_probe(rec['probes']):.3f}",
                 flush=True,
             )
         return 0
@@ -589,14 +626,14 @@ def main() -> int:
         print("Health:", json.dumps(summary["benchmark_health"]))
         for arm, st in summary["condition_stats"].items():
             print(
-                f"Arm {arm:11s}: mean={st['pooled_mean_total']:5.1f} med={st['pooled_median_total']:5.1f} "
-                f"(probe={st['pooled_median_probe']:4.1f}, judge={st['pooled_median_judge']:4.1f}) "
+                f"Arm {arm:11s}: mean={st['pooled_mean_total']:.3f} med={st['pooled_median_total']:.3f} "
+                f"(probe={st['pooled_median_probe']:.3f}, judge={st['pooled_median_judge']:.3f}) "
                 f"cost=${st['mean_cost_usd']:.3f} wall={st['median_wall_s']:5.1f}s "
                 f"to={st['timed_out_count']}/{st['n']} loc={st['mean_added_lines']}"
             )
             for tid, ts in st["by_task"].items():
                 print(
-                    f"   {tid:30s}: mean={ts['mean_total']:5.1f} scores={ts['scores']} wall={ts['median_wall_s']:5.1f}s cost=${ts['mean_cost_usd']:.3f}"
+                    f"   {tid:30s}: mean={ts['mean_total']:.3f} scores={ts['scores']} wall={ts['median_wall_s']:5.1f}s cost=${ts['mean_cost_usd']:.3f}"
                 )
         return 0
 

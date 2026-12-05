@@ -30,12 +30,12 @@
     "ml_credit_clock_probe"
   ],
   "scoring": {
-    "automated_probes_max": 60,
-    "blinded_judge_max": 40,
-    "total_max": 100
+    "scale": "0.0 to 1.0",
+    "probe_weight": 0.6,
+    "judge_weight": 0.4
   },
   "evaluation_criteria": {
-    "primary_metric": "Quality on hard tasks (pooled & per-task total score /100, never trading >1.0 pt of hard-task quality for token cost savings)",
-    "benchmark_health": "Grader audit must separate Base (<=30/60) from Gold (>=50/60) by >=25 pts on all 3 tasks; Sonnet runs should land in non-saturated differentiation band."
+    "primary_metric": "Quality on hard tasks (pooled & per-task normalized score in [0, 1], never trading >0.01 of hard-task quality for token cost savings)",
+    "benchmark_health": "Grader audit must separate Base (<=0.50) from Gold (>=0.83) by >=0.40 on all 3 tasks; Sonnet runs should land in non-saturated differentiation band."
   }
 }

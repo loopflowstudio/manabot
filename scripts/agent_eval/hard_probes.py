@@ -814,9 +814,12 @@ def run_hard_probes(
         items = probe_ml_credit_clock_probe(checkout, base_ref=base_ref)
     else:
         raise ValueError(f"Unknown hard task: {task_id}")
+    raw = round(sum(r.points for r in items), 2)
+    max_raw = round(sum(r.max_points for r in items), 2)
     return {
         "task_id": task_id,
-        "probe_score": round(sum(r.points for r in items), 2),
-        "probe_max": round(sum(r.max_points for r in items), 2),
+        "score": round(raw / max_raw, 4) if max_raw > 0 else 0.0,
+        "probe_score": raw,
+        "probe_max": max_raw,
         "probes": [asdict(r) for r in items],
     }
