@@ -195,3 +195,11 @@ whole-branch comparison against the archived `89052b7c38` release.
 Use the existing checkpoint driver on the review head for CPU sampling.
 The earlier small fixture and default workloads put expected peak RSS below
 64 MiB per benchmark on the M4 Max. Run one benchmark at a time.
+
+## MTG-711 scan direction
+
+Use a second Blitzball layout with the Towns and Ramens before the attackers
+to check the opposite source order. Compare each layout to its own forward
+scan because changing battlefield order changes object identities. The pass
+starts at `234362fd8a`, with the engine tree of `5f2e7f6d0d`. Expected peak
+RSS is under 64 MiB per release benchmark on the M4 Max.

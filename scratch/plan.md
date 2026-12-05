@@ -635,6 +635,51 @@ The paired slice runs are in `.cache/mtg711-perf/slice13/`. The review runs,
 comparisons, samples and debug logs are in
 `.cache/mtg711-perf/review-8f5a69c68c/`.
 
+### Slice 14 — scan the remaining mana supply from the end
+
+Slice commit `4ffa2b078d`. Pass start `234362fd8a` has the engine tree of `5f2e7f6d0d`. The witness
+search reserves early sources first. `PaymentModel::cost_coverable` now
+counts from the other end until the usable total and color bounds both
+cover the cost. The source index still addresses the same resource state
+and purpose-specific supply. A debug case where the last source alone can
+pay {1} checks that the witness activates the first source in its first mode.
+
+On the M4 Max, each pair ran the complete release Blitzball recipe once per
+build at a single size. The second pair reversed the launch order. Separate
+postcombat traces counted source visits and timed the scan for the seven
+root offers in four worlds.
+
+| Size | Instructions, forward → reverse (second pair) | Change, first / second pair | Bound calls | Source visits, forward → reverse | Scan time, forward → reverse |
+|---:|---:|---:|---:|---:|---:|
+| 4 | 575,952,378 → 565,246,471 | −2.02% / −1.86% | 3,877 | 27,790 → 14,226 | 0.496 → 0.344 ms |
+| 8 | 911,998,438 → 867,846,707 | −5.20% / −4.84% | 6,411 | 68,817 → 22,621 | 1.553 → 0.675 ms |
+| 16 | 2,287,124,855 → 2,065,685,506 | −9.64% / −9.68% | 15,507 | 303,255 → 61,768 | 4.655 → 1.250 ms |
+
+In a second layout, the Towns and Ramens entered before the attacking
+legends. Forward → reverse visits were 26,026 → 13,873 at size 4,
+67,081 → 24,365 at 8, and 299,293 → 53,292 at 16. Scan times were
+0.481 → 0.322 ms, 1.110 → 0.513 ms, and 4.215 → 1.246 ms, respectively. Times are medians of three postcombat traces
+per scan direction and layout. Wall-clock samples varied on the shared host. All 420 ordered transitions in each layout
+matched its own baseline byte for byte. On the standard board, source visits
+now grow 2.73× from 8 to 16, down from 4.41×. The witness search still makes
+7,021 and 16,557 calls at those sizes.
+
+All 279 work rows across the five FIN recipes matched, including the six
+Blitzball search witness digests. Across sizes 4, 8 and 16 together, full
+recipe instructions changed +0.01% for Vivi, −0.52% for Balthier and Fran,
++0.20% for Y'shtola and −0.38% for Cargo Ship and Freya. The locked default
+release builds of `bench_steps` and `bench_search` changed +0.26% and
+−0.06%, respectively. Both builds reproduced the 512-game step result, all 120 search
+decisions' action counts, the three score digests and simulation totals. Peak RSS stayed below 48 MiB for the full recipes and curated runs.
+
+Run `bench_states blitzball-legendary-combat-and-realm-reborn --sizes 16`
+from the locked default workspace release build with `--features benchmark`
+to reproduce the largest board. The paired results, checkpoint driver
+instrumentation and trace comparisons are in `.cache/mtg711-perf/slice14/`.
+
+All 121 debug mana tests, the layer binding check and the FIN fixture at
+every size passed.
+
 ## Review targets
 
 Concept review 2 (`b634fec473`) met all Slice 8 targets and aligned all five shared mechanisms; Slice 9 fixed the step-start cost (CI `Engine Budget` passed, digests identical). Ship-review 1 (`6808b78c77`) iterated only for three CI regressions, now repaired in Slice 10 (`4f39a9b073`):

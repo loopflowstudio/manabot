@@ -1,11 +1,11 @@
-at: 5f2e7f6d0dad85f0adc35bbb8fa1425f8cad5f78
+at: 4ffa2b078dea2080e63296f04be76ef5237075f2
 first:
   - path: scratch/plan.md
-    why: FIN outcomes, scan measurements and witness parity
+    why: FIN outcomes and scan costs in both battlefield orders
   - path: managym/src/flow/mana.rs
-    why: Stop the optimistic scan before constructing the witness
+    why: Count from the end when bounding remaining mana
   - path: managym/src/flow/mana/tests.rs
-    why: Usable totals, required colors and complete witnesses
+    why: Usable totals, required colors and first payment witness
   - path: managym/cards/src/fin.rs
     why: The FIN cohort, grouped by what the cards do
   - path: managym/cards/src/ogw.rs
