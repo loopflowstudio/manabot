@@ -101,20 +101,14 @@ the remaining front-face keys in `not_run`.
 
 ## Review targets
 
-For the Pass 7 review to pass:
-
-1. The coverage report has no top-level `never_reached` or
-   `stacked_never_resolved` key; the rankings are `*_by_kind`, the report
-   schema version is bumped, and the README names the new keys.
-2. A coverage run stopped by a step timeout prints the `coverage:` summary
-   line (definitions, resolved/rated, stacked_never_resolved, never_reached,
-   failures) before the failure message; a test asserts it.
-3. `coverage-baseline.md` and this plan state the Pass 6 union as 1,421 of
-   2,327 rated, 903 never_reached, 3 stacked_never_resolved (done here).
-4. Earlier targets still hold: CPU step budget and replay verdicts, row
-   check, rows identical across scopes, `Case`/`FailureReceipt` separate, one
-   rating function, shared key recovery, `totals` and CLI rate, size ceiling
-   and frozen digests unchanged, no tick cap, fault hook, minimizer or cohort.
+Pass 7 met every target (checked in realign against `3804400871`):
+the report has no top-level `never_reached`/`stacked_never_resolved`, schema
+version is 2 and the README names `*_by_kind`; a stopped run prints the
+`coverage:` line and `coverage_timeout` asserts it; the Pass 6 union reads
+1,421/2,327, 903, 3 here and in the baseline; `verify_plan.py run --base HEAD`
+passed, so earlier targets hold. No consumer in CI or docs reads the old keys.
+Remaining work is ship-review: settle choices 1–18 below and the deferred
+findings; MTG-765 (Krenko CPU timeout) stays open per choice 18.
 
 ## Choices made headless (for ship-review)
 
