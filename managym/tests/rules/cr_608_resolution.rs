@@ -579,3 +579,54 @@ fn cr_608_2j_a_white_black_creature_is_black_and_not_nonblack() {
         assert_eq!(zone_of(&branch, card), Some(expected_zone));
     }
 }
+
+#[test]
+fn cr_608_2h_entry_trigger_reads_current_or_last_known_toughness() {
+    use crate::support::{
+        inspect::{card_of, permanent_of},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::ability::{
+        Ability, Aggregate, ObjectProperty, TriggerCondition, TriggerSubject,
+    };
+
+    let mut s =
+        super::response_priority_setup(&["Sol Ring", "Gray Ogre", "Giant Growth", "Unsummon"]);
+    let source = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let source = card_of(&s, source);
+    inject_ability(
+        &mut s,
+        source,
+        Ability::Triggered {
+            condition: TriggerCondition::EntersTheBattlefield {
+                subject: TriggerSubject::another_you_control(CardPredicate::creature()),
+            },
+            intervening_if: None,
+            effects: vec![Effect::gain_life(
+                ObjectSelector::Triggering.property(ObjectProperty::Toughness, Aggregate::Sum),
+            )],
+        },
+    );
+    let card = cast(&mut s, "Gray Ogre");
+    resolve_top(&mut s);
+    let ogre = permanent_of(&s, card).expect("Gray Ogre entered");
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+
+    cast(&mut s, "Giant Growth");
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(ogre).toughness, 5);
+
+    let mut live = s.clone();
+    settle(&mut live);
+    live.assert_life(0, 25);
+
+    super::flicker_permanent(&mut s, ogre);
+    let returned = permanent_of(&s, card).expect("Gray Ogre returned");
+    assert_ne!(returned, ogre);
+    assert_eq!(s.game().characteristics(returned).toughness, 2);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    s.assert_life(0, 22);
+    resolve_top(&mut s);
+    s.assert_life(0, 27);
+}

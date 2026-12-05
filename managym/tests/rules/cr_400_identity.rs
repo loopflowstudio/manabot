@@ -769,3 +769,38 @@ fn cr_400_battlefield_traversal_preserves_empty_and_both_seat_order() {
             .iter()));
     }
 }
+
+#[test]
+fn cr_400_7_self_pump_does_not_reach_a_returned_source() {
+    use crate::support::{
+        inspect::{card_of, permanent_of},
+        play::{activate, resolve_top},
+    };
+    use managym::state::{
+        ability::{Effect, ObjectSelector},
+        card::ActivatedAbilityDefinition,
+        effect::Modification,
+    };
+
+    let mut s = super::response_priority_setup(&["Gray Ogre", "Unsummon"]);
+    let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, source);
+    s.game_mut().state[card].activated_abilities = vec![ActivatedAbilityDefinition {
+        effects: vec![Effect::until_end_of_turn(
+            ObjectSelector::This,
+            Modification::pump(1, 1),
+        )],
+        ..Default::default()
+    }];
+    activate(&mut s, source, 0);
+
+    let mut live = s.clone();
+    resolve_top(&mut live);
+    assert_eq!(live.game().characteristics(source).power, 3);
+
+    super::flicker_permanent(&mut s, source);
+    let returned = permanent_of(&s, card).expect("returned creature");
+    assert_ne!(returned, source);
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(returned).power, 2);
+}

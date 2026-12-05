@@ -398,3 +398,146 @@ fn cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness() {
     discard.assert_zone_size(0, ZoneType::Hand, 2);
     assert!(discard.game().state.stack_objects.is_empty());
 }
+
+#[test]
+fn cr_603_6b_land_uses_type_granted_by_simultaneous_entrant() {
+    use crate::support::game::plant_in_graveyard;
+
+    let mut s = super::response_priority_setup(&["Sol Ring", "Splendid Reclamation"]);
+    let watcher = s.force_permanent_on_battlefield(0, "Sol Ring");
+    watch(
+        &mut s,
+        watcher,
+        TriggerCondition::EntersTheBattlefield {
+            subject: TriggerSubject::any(CardPredicate::subtype("Forest")),
+        },
+    );
+    let island = plant_in_graveyard(&mut s, 0, "Island");
+    let forest = plant_in_graveyard(&mut s, 0, "Forest");
+    s.game_mut().state[forest]
+        .statics
+        .push(StaticAbility::continuous(
+            StaticScope::All(CardPredicate::card_type(CardType::Land)),
+            None,
+            vec![Modification::AddSubtypes(vec!["Forest".into()])],
+        ));
+
+    cast(&mut s, "Splendid Reclamation");
+    settle(&mut s);
+    let island = permanent_of(&s, island).expect("Island returned");
+    assert!(s.game().characteristics(island).has_subtype("Forest"));
+    s.assert_life(0, 22);
+}
+
+#[test]
+fn cr_603_7b_return_with_a_counter_happens_at_the_next_end_step_only() {
+    use crate::support::inspect::counters;
+
+    let mut s = super::response_priority_setup(&["Otherworldly Journey", "Gray Ogre", "Unsummon"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    cast(&mut s, "Otherworldly Journey");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    let returned = permanent_of(&s, card).expect("returned at the first end step");
+    assert_ne!(returned, ogre);
+    assert_eq!(counters(&s, returned), 1);
+
+    s.set_player_mana_pool(0, "U");
+    super::flicker_permanent(&mut s, returned);
+    let replayed = permanent_of(&s, card).expect("flickered creature");
+    assert_ne!(replayed, returned);
+    s.advance_to_active_step(1, StepKind::End);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(counters(&s, replayed), 0);
+}
+
+#[test]
+fn cr_603_10a_sacrifice_during_resolution_queues_the_departed_sources_trigger() {
+    use managym::state::{
+        ability::PaymentCost, card::SacrificeCost, game_object::PlayerId, stack_object::StackObject,
+    };
+
+    let mut s = super::response_priority_setup(&["Sol Ring", "Gray Ogre", "Unsummon"]);
+    let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let card = card_of(&s, artifact);
+    watch(
+        &mut s,
+        artifact,
+        TriggerCondition::LeavesTheBattlefield {
+            subject: TriggerSubject::This,
+        },
+    );
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let victim = card_of(&s, ogre);
+    let spell = move_to_hand(&mut s, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![Effect::OptionalPayment {
+        cost: PaymentCost::Sacrifice(SacrificeCost {
+            count: 1,
+            predicate: CardPredicate::card_type(CardType::Artifact),
+            another: false,
+        }),
+        if_paid: vec![Effect::destroy(ObjectSelector::Target(
+            TargetSpec::creature(),
+        ))],
+        if_declined: vec![],
+    }];
+
+    cast_card(&mut s, spell);
+    resolve_top(&mut s);
+    crate::support::play::select_card(&mut s, card);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::TriggeredAbility(trigger)] if trigger.controller == PlayerId(0)
+    ));
+    s.assert_life(0, 20);
+    settle(&mut s);
+    s.assert_life(0, 21);
+}
+
+#[test]
+fn cr_603_6a_entrant_sees_a_permanent_moved_earlier_in_the_same_event() {
+    use crate::support::game::plant_in_graveyard;
+    use managym::flow::event::GameEvent;
+
+    let mut s =
+        super::response_priority_setup(&["Rise of the Dark Realms", "Gray Ogre", "Hill Giant"]);
+    let earlier = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let watcher = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    inject_ability(
+        &mut s,
+        watcher,
+        Ability::when_enters(
+            TriggerSubject::another_you_control(CardPredicate::card_type(CardType::Creature)),
+            vec![Effect::gain_life(1)],
+        ),
+    );
+    cast(&mut s, "Rise of the Dark Realms");
+    resolve_top(&mut s);
+    let arrivals: Vec<_> = s
+        .game()
+        .state
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            GameEvent::CardMoved {
+                departed,
+                from: Some(ZoneType::Graveyard),
+                to: ZoneType::Battlefield,
+                ..
+            } => *departed,
+            _ => None,
+        })
+        .collect();
+    assert_eq!(arrivals, [earlier, watcher]);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    s.assert_life(0, 21);
+}

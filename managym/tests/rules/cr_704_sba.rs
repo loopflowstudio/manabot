@@ -589,3 +589,64 @@ fn cr_704_4_maro_survives_but_transient_empty_hand_triggers() {
     crate::support::play::resolve_top(&mut s);
     s.assert_life(0, 21);
 }
+
+#[test]
+fn cr_704_3_legend_choice_keeps_waiting_entry_and_death_triggers_together() {
+    use crate::support::{
+        inspect::card_of,
+        play::{select_card, settle},
+    };
+
+    let mut s = super::response_priority_setup(&[
+        "Rhys the Redeemed",
+        "Curious Farm Animals",
+        "Helpful Hunter",
+    ]);
+    let first = s.force_permanent_on_battlefield(0, "Rhys the Redeemed");
+    let second = s.force_permanent_on_battlefield(0, "Rhys the Redeemed");
+    // Keep both legend-rule choices visible to native trivial-decision skipping.
+    s.game_mut().state.permanents[second]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    let animals = s.force_permanent_on_battlefield(0, "Curious Farm Animals");
+    let doomed = card_of(&s, animals);
+    until_end_of_turn(
+        &mut s,
+        animals,
+        Modification::ModifyPt {
+            power: 0,
+            toughness: -1,
+        },
+    );
+    let hunter = plant_in_graveyard(&mut s, 0, "Helpful Hunter");
+    let hunter = move_card(&mut s, hunter, ZoneType::Battlefield);
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
+    assert!(s.game().state.stack_objects.is_empty());
+    let keep = card_of(&s, first);
+    select_card(&mut s, keep);
+
+    assert_eq!(permanent_of(&s, keep), Some(first));
+    assert_eq!(zone_of(&s, doomed), Some(ZoneType::Graveyard));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    let mut seen = Vec::new();
+    for index in 0..2 {
+        let mut branch = s.clone();
+        assert_eq!(branch.action_space().actions.len(), 2);
+        branch.step_action(index);
+        let [bottom, top] = branch.game().state.stack_objects.as_slice() else {
+            panic!("both triggers should be put on the stack together");
+        };
+        let order = [bottom.source_object(), top.source_object()];
+        assert!(order.contains(&doomed) && order.contains(&hunter));
+        seen.push(order);
+        settle(&mut branch);
+        branch.assert_life(0, 23);
+        branch.assert_zone_size(0, ZoneType::Hand, hand_before + 1);
+    }
+    assert_eq!(seen[0], [seen[1][1], seen[1][0]]);
+}
