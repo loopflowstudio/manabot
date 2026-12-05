@@ -649,7 +649,7 @@ invariants stay live:
 
 ```bash
 cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
-  coverage --sets all --seed 24301 --max-commands 128 \
+  coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000 \
   --report target/semantic-conformance/ability-coverage.json \
   --failure-dir target/semantic-conformance/coverage-failures
 ```
