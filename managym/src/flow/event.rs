@@ -65,17 +65,21 @@ pub struct Death {
     pub controller: PlayerId,
 }
 
-/// Combat changes that may trigger abilities under CR 509.3a–d.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+/// One block assignment in a simultaneous CR 509.3 event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct BlockAssignment {
-    /// Attackers that went from unblocked to blocked (CR 509.3c).
-    pub became_blocked: Vec<PermanentId>,
-    /// Newly formed `(attacker, blocker)` pairs (CR 509.3b, 509.3d).
-    pub blocked_by: Vec<(PermanentId, PermanentId)>,
-    /// Creatures that newly became blocking (CR 509.3a). Empty for entering blockers.
-    pub newly_blocking: Vec<PermanentId>,
-    /// Creatures entering blocking skip CR 509.3a–b.
-    pub entered_blocking: bool,
+    pub attacker: PermanentId,
+    /// True only for the assignment that changed this attacker from unblocked to blocked.
+    pub became_blocked: bool,
+    /// Absent when an effect makes an attacker blocked without a creature.
+    pub blocker: Option<(PermanentId, BlockerStatus)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum BlockerStatus {
+    NewlyBlocking,
+    AlreadyBlocking,
+    EnteredBlocking,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -245,7 +249,7 @@ pub enum GameEvent {
     },
     /// Block changes from a declaration, an effect, or a simultaneous entry batch.
     /// Trigger-only (CR 509.3).
-    BlocksAssigned(Box<BlockAssignment>),
+    BlocksAssigned(Vec<BlockAssignment>),
     /// Viewer-safe assignments after the complete blocker declaration loop.
     BlockersDeclared {
         assignments: Vec<(ObjectEventRef, Vec<ObjectEventRef>)>,

@@ -1,22 +1,19 @@
 // combat_actions.rs
 // Combat declaration and resolution methods on Game.
 
-use crate::flow::{
-    combat::AttackTarget,
-    event::{BlockAssignment, GameEvent},
-    turn::StepKind,
-};
-use crate::state::card::Keyword;
 use crate::{
     agent::action::AgentError,
     flow::{
+        combat::{AttackTarget, CombatState},
         decision::{Decision, EffectFrame, FrameCompletion, SuspendedResolution},
+        event::{BlockAssignment, BlockerStatus, GameEvent},
         game::{CombatDamagePass, Game},
         proposed_event::{EventBinding, ProposedDamageTarget, ProposedEvent},
         statics::{Asker, Characteristics, LayerBoard},
+        turn::StepKind,
     },
     state::{
-        card::{BlockRestriction, CombatRule, Restriction, StaticAbility},
+        card::{BlockRestriction, CombatRule, Keyword, Restriction, StaticAbility},
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::ManaCost,
     },
@@ -505,14 +502,7 @@ impl Game {
                 ));
             }
             if let Some(combat) = self.state.combat.as_mut() {
-                combat
-                    .attacker_to_blockers
-                    .entry(attacker_id)
-                    .or_default()
-                    .push(blocker);
-                if !combat.blocked.contains(&attacker_id) {
-                    combat.blocked.push(attacker_id);
-                }
+                combat.assign_blocker(blocker, attacker_id);
                 if let Some(exposure) = self.exposure_mut() {
                     exposure.combat.blocks.push((blocker, attacker_id));
                 }
@@ -523,23 +513,13 @@ impl Game {
         Ok(())
     }
 
-    pub(super) fn emit_block_assignment(&mut self, assignment: BlockAssignment) {
-        debug_assert!(!assignment.entered_blocking || assignment.newly_blocking.is_empty());
-        if !assignment.became_blocked.is_empty()
-            || !assignment.blocked_by.is_empty()
-            || !assignment.newly_blocking.is_empty()
-        {
-            self.emit_trigger_event(GameEvent::BlocksAssigned(Box::new(assignment)));
-        }
-    }
-
-    fn combat_after_block_declaration(&self) -> Option<&super::combat::CombatState> {
+    fn combat_after_block_declaration(&self) -> Option<&CombatState> {
         let turn = &self.state.turn;
         match turn.current_step_kind() {
-            StepKind::DeclareBlockers if turn.turn_based_actions_complete => {
+            StepKind::DeclareBlockers if !turn.turn_based_actions_complete => None,
+            StepKind::DeclareBlockers | StepKind::CombatDamage | StepKind::EndOfCombat => {
                 self.state.combat.as_deref()
             }
-            StepKind::CombatDamage | StepKind::EndOfCombat => self.state.combat.as_deref(),
             _ => None,
         }
     }
@@ -558,102 +538,91 @@ impl Game {
         }
     }
 
-    fn can_add_blocker(&self, blocker: PermanentId, attacker: PermanentId) -> bool {
-        let Some(defender) = self.defending_player_of(attacker) else {
-            return false;
-        };
-        self.state
-            .permanents
-            .get(blocker.0)
-            .and_then(Option::as_ref)
-            .is_some_and(|permanent| permanent.controller == defender)
-            && self.still_in_combat(blocker)
-            && self.with_layer_view(blocker, |view| {
+    fn assign_effect_blocker(
+        &mut self,
+        blocker: PermanentId,
+        attacker: PermanentId,
+        status: BlockerStatus,
+    ) -> Option<BlockAssignment> {
+        let defender = self.defending_player_of(attacker)?;
+        let permanent = self.state.permanents.get(blocker.0)?.as_ref()?;
+        if permanent.controller != defender
+            || self.is_phased_out(blocker)
+            || !self.with_layer_view(blocker, |view| {
                 view.is_creature() && !view.types.is_battle()
             })
-    }
-
-    fn mark_attacker_blocked(&mut self, attacker: PermanentId) -> bool {
-        if !self.combat_after_block_declaration().is_some_and(|combat| {
-            combat.attackers().any(|id| id == attacker)
-                && self.still_in_combat(attacker)
-                && !combat.is_blocked(attacker)
-        }) {
-            return false;
+        {
+            return None;
         }
-        self.state
-            .combat
-            .as_mut()
-            .expect("attacking")
-            .blocked
-            .push(attacker);
-        true
-    }
-
-    fn add_blocker(
-        &mut self,
-        assignment: &mut BlockAssignment,
-        attacker: PermanentId,
-        blocker: PermanentId,
-    ) {
-        if self.mark_attacker_blocked(attacker) {
-            assignment.became_blocked.push(attacker);
-        }
-        self.state
-            .combat
-            .as_mut()
-            .expect("attacking")
-            .attacker_to_blockers
-            .entry(attacker)
-            .or_default()
-            .push(blocker);
-        assignment.blocked_by.push((attacker, blocker));
+        let combat = self.state.combat.as_mut()?;
+        Some(BlockAssignment {
+            attacker,
+            became_blocked: combat.assign_blocker(blocker, attacker),
+            blocker: Some((blocker, status)),
+        })
     }
 
     /// Make a battlefield creature block after the blocker declaration (CR 509.3a–d).
     /// Returns whether it began blocking this attacker.
     /// A creature can block at most one attacker that is still in combat.
     pub fn make_creature_block(&mut self, blocker: PermanentId, attacker: PermanentId) -> bool {
-        if !self.can_add_blocker(blocker, attacker) || self.attacker_blocked_by(blocker).is_some() {
+        let Some(combat) = self.state.combat.as_ref() else {
+            return false;
+        };
+        if self.attacker_blocked_by(blocker).is_some() {
             return false;
         }
-        let combat = self.state.combat.as_ref().expect("attacking");
-        let mut assignment = BlockAssignment::default();
-        if !combat.is_blocking(blocker) {
-            assignment.newly_blocking.push(blocker);
-        }
-        self.add_blocker(&mut assignment, attacker, blocker);
-        self.emit_block_assignment(assignment);
+        let status = if combat.is_blocking(blocker) {
+            BlockerStatus::AlreadyBlocking
+        } else {
+            BlockerStatus::NewlyBlocking
+        };
+        let Some(assignment) = self.assign_effect_blocker(blocker, attacker, status) else {
+            return false;
+        };
+        self.emit_trigger_event(GameEvent::BlocksAssigned(vec![assignment]));
         self.process_game_events();
         true
     }
 
     /// Make an attacker become blocked without adding a blocker (CR 509.3c).
     pub fn make_attacker_blocked(&mut self, attacker: PermanentId) -> bool {
-        if !self.mark_attacker_blocked(attacker) {
+        let Some(combat) = self.combat_after_block_declaration() else {
+            return false;
+        };
+        if !combat.attackers().any(|id| id == attacker) || !self.still_in_combat(attacker) {
             return false;
         }
-        self.emit_block_assignment(BlockAssignment {
-            became_blocked: vec![attacker],
-            ..Default::default()
-        });
+        if !self
+            .state
+            .combat
+            .as_mut()
+            .expect("attacking")
+            .mark_blocked(attacker)
+        {
+            return false;
+        }
+        self.emit_trigger_event(GameEvent::BlocksAssigned(vec![BlockAssignment {
+            attacker,
+            became_blocked: true,
+            blocker: None,
+        }]));
         self.process_game_events();
         true
     }
 
-    pub(super) fn record_entering_blockers(&mut self, entries: Vec<(ObjectId, PermanentId)>) {
-        let mut assignment = BlockAssignment {
-            entered_blocking: true,
-            ..Default::default()
-        };
-        for (attacker, blocker) in entries {
-            if let Ok(attacker) = self.lookup_current_permanent(attacker) {
-                if self.can_add_blocker(blocker, attacker) {
-                    self.add_blocker(&mut assignment, attacker, blocker);
-                }
-            }
+    pub(super) fn record_entering_blockers(&mut self, entries: Vec<(ObjectId, ObjectId)>) {
+        let assignments: Vec<_> = entries
+            .into_iter()
+            .filter_map(|(attacker, entrant)| {
+                let attacker = self.state.permanent_of(attacker)?;
+                let blocker = self.state.permanent_of(entrant)?;
+                self.assign_effect_blocker(blocker, attacker, BlockerStatus::EnteredBlocking)
+            })
+            .collect();
+        if !assignments.is_empty() {
+            self.emit_trigger_event(GameEvent::BlocksAssigned(assignments));
         }
-        self.emit_block_assignment(assignment);
     }
 
     pub(super) fn first_strikers(&self) -> impl Iterator<Item = PermanentId> + '_ {

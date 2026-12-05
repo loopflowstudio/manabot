@@ -1805,15 +1805,9 @@ reports `EndOfCombat` during `DeclareAttackers` priority on an empty stack.
 The public fact log omits `BlockersDeclared` and passes in the skipped blockers
 and damage steps. [Empty combat steps (CR 508.8)](../docs/engine.md#empty-combat-steps)
 
-Once blocker declaration completes, `Game::make_creature_block`,
-`Game::create_token_blocking` (and batched or card entries into blocking), and
-`Game::make_attacker_blocked` emit the same block-trigger event as declared
-blockers while honoring CR 509.3a–d: generic becomes-blocked fires only on the
-unblocked-to-blocked transition (CR 509.1h), entering blocking fires
-becomes-blocked triggers without firing blocks triggers, and an already-blocking
-creature—including one whose attacker left combat (CR 509.1g)—does not re-fire
-generic blocks. Native observations, Scene, and Academy `experience` show
-effect-added blocks through `PermanentData.blocked` and `PermanentData.blocking`.
+After declaration, effects can make a creature block, put a creature onto the
+battlefield blocking, or make an attacker blocked without a blocker. Each
+route sets the combat state used by damage, observations and block triggers.
 [Block triggers and effect-added blockers (CR 509.3)](../docs/engine.md#block-triggers-and-effect-added-blockers)
 
 ### Reading creature types and counted bonuses

@@ -137,6 +137,23 @@ impl CombatState {
         self.blocked.contains(&attacker)
     }
 
+    /// CR 509.1h. Return whether this attacker changed from unblocked to blocked.
+    pub(super) fn mark_blocked(&mut self, attacker: PermanentId) -> bool {
+        if self.is_blocked(attacker) {
+            return false;
+        }
+        self.blocked.push(attacker);
+        true
+    }
+
+    pub(super) fn assign_blocker(&mut self, blocker: PermanentId, attacker: PermanentId) -> bool {
+        self.attacker_to_blockers
+            .entry(attacker)
+            .or_default()
+            .push(blocker);
+        self.mark_blocked(attacker)
+    }
+
     /// Whether a live permanent is recorded as a blocking creature.
     pub fn is_blocking(&self, blocker: PermanentId) -> bool {
         self.orphaned_blockers.contains(&blocker)

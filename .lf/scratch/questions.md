@@ -1309,3 +1309,7 @@ The MTG-660 plan and HOB 3 concept review remain in `467329fd19`.
 
 - Q1 make_creature_block on a creature already blocking a different live attacker: took 1a (return false). Alternatives 1b (fix 510.1d damage split + Observation here) and 1c (keep, note for first card) passed over. Ship-review decides.
 - Q2 orphaned_blockers in the match-state hash: took 2a (keep version 42, skip-if-empty) conditional on identical Engine Budget digests; otherwise bump (2b). Ship-review decides; irreversible once replays record against it.
+
+## MTG-652 compression
+
+The declaration gives each blocker one attacker. Keep the existing attacker order and each attacker’s blocker order. Its first blocker carries the blocked transition. The existing one-live-attacker limit and version 42 hash decision still apply.

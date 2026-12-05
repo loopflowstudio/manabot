@@ -11,7 +11,7 @@ use managym::{
     },
 };
 
-use crate::support::game::*;
+use crate::support::{game::*, inspect::observed};
 
 fn setup_combat_with_available_blocker() -> Scenario {
     let mut s = Scenario::new(
@@ -443,26 +443,9 @@ fn cr_509_orphaned_blocker_stays_blocking_and_changes_the_hash() {
         s.game().state.deterministic_hash(),
         without_orphan.game().state.deterministic_hash()
     );
-    let view = Observation::for_player(s.game(), PlayerId(0));
-    assert_eq!(
-        view.opponent_permanents
-            .iter()
-            .find(|p| p.id == public_id(&s, blocker))
-            .unwrap()
-            .blocking,
-        None
-    );
+    assert_eq!(observed(&s, blocker).blocking, None);
 
-    let first_assignment = s.game().state.pending_triggers.len();
-    assert!(!s.game_mut().make_attacker_blocked(departing));
-    assert!(!s.game_mut().make_creature_block(blocker, departing));
-    assert!(s.game_mut().make_creature_block(blocker, other));
-    let mut later: Vec<_> = s.game().state.pending_triggers[first_assignment..]
-        .iter()
-        .map(|trigger| trigger.ability_index)
-        .collect();
-    later.sort_unstable();
-    assert_eq!(later, [1, 2, 3]);
+    reassign_blocker(&mut s, blocker, departing, other);
 }
 
 #[test]
@@ -491,7 +474,19 @@ fn cr_509_effect_blocks_ignore_departed_attackers_in_retained_combat_rows() {
     assert!(s.game_mut().make_creature_block(blocker, departing));
     let object = s.game().permanent_object(departing).unwrap();
     s.game_mut().move_object(object, ZoneType::Graveyard);
+    reassign_blocker(&mut s, blocker, departing, other);
+    assert_eq!(observed(&s, blocker).blocking, Some(public_id(&s, other)));
+}
+
+fn reassign_blocker(
+    s: &mut Scenario,
+    blocker: PermanentId,
+    departing: PermanentId,
+    other: PermanentId,
+) {
     let first_assignment = s.game().state.pending_triggers.len();
+    assert!(!s.game_mut().make_attacker_blocked(departing));
+    assert!(!s.game_mut().make_creature_block(blocker, departing));
     assert!(s.game_mut().make_creature_block(blocker, other));
     let mut later: Vec<_> = s.game().state.pending_triggers[first_assignment..]
         .iter()
@@ -499,15 +494,6 @@ fn cr_509_effect_blocks_ignore_departed_attackers_in_retained_combat_rows() {
         .collect();
     later.sort_unstable();
     assert_eq!(later, [1, 2, 3]);
-    let view = Observation::for_player(s.game(), PlayerId(0));
-    assert_eq!(
-        view.opponent_permanents
-            .iter()
-            .find(|p| p.id == public_id(&s, blocker))
-            .unwrap()
-            .blocking,
-        Some(public_id(&s, other))
-    );
 }
 
 #[test]
@@ -696,7 +682,7 @@ fn cr_509_effect_and_entering_blockers_deal_and_receive_combat_damage() {
         .create_token_blocking("token.soldier_1_1_w", PlayerId(1), bear)
         .unwrap();
     s.advance_to_step(StepKind::EndOfCombat);
-    assert!(!s.game().state.permanents[soldier].is_some());
+    assert!(s.game().state.permanents[soldier].is_none());
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
     assert_eq!(s.game().state.permanents[bear].as_ref().unwrap().damage, 1);
     assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);

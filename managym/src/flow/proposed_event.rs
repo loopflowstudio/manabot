@@ -1044,8 +1044,6 @@ pub(crate) struct EventResult {
     pub excess_damage: Option<i32>,
     pub combat_damage: Option<(ObjectId, u32)>,
     pub combat_hit: Option<crate::flow::event::CombatPlayerHit>,
-    /// Requested `(exact attacker, entrant)` block, validated on the completed board.
-    pub entering_block: Option<(ObjectId, PermanentId)>,
 }
 
 impl EventResult {
@@ -1705,7 +1703,6 @@ impl Game {
                 _ => None,
             };
             let mut result = self.commit_proposed_event(event, departing_lki, &mut followups);
-            entering_blocks.extend(result.entering_block);
             if let Some((departed, controller)) = dying.filter(|_| result.committed) {
                 // CR 700.4: it died if it arrived in a graveyard.
                 if let Some(arrival) = result
@@ -1723,6 +1720,14 @@ impl Game {
                 self.order_meld_arrivals(&mut result, second_first, &batch.binding);
             }
             if result.committed {
+                if let ProposedEvent::ZoneMove {
+                    to: ZoneType::Battlefield,
+                    entry,
+                    ..
+                } = event
+                {
+                    entering_blocks.extend(entry.blocked_attacker.zip(result.moved[0]));
+                }
                 // "When you do" fires only if the replaced move happened.
                 if let Some(trigger) = pending.reflexive.as_deref().filter(|_| {
                     result

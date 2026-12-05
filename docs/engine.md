@@ -1888,75 +1888,44 @@ After entry, the token's attack link points to the chosen defender.
 
 ### Block triggers and effect-added blockers
 
-Once the blocker declaration turn-based action has completed (during
-`StepKind::DeclareBlockers` or a later combat step), effects can add blockers or
-mark an attacking creature blocked through three `Game` methods, and block
-triggers (`TriggerCondition::Blocks` and `TriggerCondition::BecomesBlocked`)
-respond according to CR 509.3a–d:
+After the blocker declaration completes, effects can change combat through
+three engine calls. This example starts with two unblocked attackers.
 
 ```rust
-// After blocker declaration completes in StepKind::DeclareBlockers:
-// 1. Make an existing creature block an unblocked attacker.
-let added = game.make_creature_block(blocker, attacker);
-assert!(added);
-// Triggers: Blocks (generic + attacker), BecomesBlocked (generic + by).
-// Repeating the same (blocker, attacker) pair returns false and emits nothing.
-
-// 2. Put a creature token onto the battlefield blocking the now-blocked attacker.
-let token = game
-    .create_token_blocking("token.soldier", defending_player, attacker)
-    .expect("token enters the battlefield");
-// Triggers: BecomesBlocked { by: Some(_) } for the token only.
-// Does not fire Blocks (CR 509.3a–b) or generic BecomesBlocked (already blocked, CR 509.1h).
-
-// 3. Make a second unblocked attacker become blocked without a blocker.
-let blocked_alone = game.make_attacker_blocked(other_attacker);
-assert!(blocked_alone);
-// Triggers: BecomesBlocked { by: None } once; no Blocks or BecomesBlocked { by: Some(_) }.
-// In Observation, other_attacker has PermanentData.blocked == true with no creature
-// having PermanentData.blocking pointing to it.
+assert!(game.make_creature_block(blocker, attacker));
+let soldier = game.create_token_blocking("token.soldier", defender, attacker).unwrap();
+assert!(game.make_attacker_blocked(other_attacker));
 ```
 
-The engine captures triggers when the effect or entry batch commits and puts
-them on the stack at pre-priority stabilization, matching declared blockers.
-Each route follows the four CR 509.3 trigger forms:
+Card entries use `ZoneEntry.blocked_attacker` like token entries. The engine
+matches triggers on the completed event board and puts them on the stack
+before the next player gets priority.
 
-| Trigger condition | CR | Declared blocker | `make_creature_block` | Enters blocking (`create_token_blocking`, batched/card entry) | `make_attacker_blocked` |
-|---|---|---|---|---|---|
-| `Blocks { subject, attacker: None }` | 509.3a | Once per newly blocking creature | Once if creature was not already blocking | Never | Never |
-| `Blocks { subject, attacker: Some(pred) }` | 509.3b | Once per newly blocked matching attacker | Once per new `(attacker, blocker)` pair | Never | Never |
-| `BecomesBlocked { subject, by: None }` | 509.3c | Once per unblocked attacker | Once if attacker was unblocked | Once per unblocked attacker (even for a simultaneous batch) | Once if attacker was unblocked |
-| `BecomesBlocked { subject, by: Some(pred) }` | 509.3d | Once per matching blocker | Once per new pair (even if already blocked) | Once per entering matching blocker (even if already blocked) | Never |
+| Trigger condition | Declared or made to block | Enters blocking | Blocked without a blocker |
+|---|---|---|---|
+| `Blocks { attacker: None }` (509.3a) | Once per newly blocking creature | Never | Never |
+| `Blocks { attacker: Some(pred) }` (509.3b) | Once per new pair with a matching attacker | Never | Never |
+| `BecomesBlocked { by: None }` (509.3c) | Once per previously unblocked attacker | Same, including simultaneous entries | Same |
+| `BecomesBlocked { by: Some(pred) }` (509.3d) | Once per new pair with a matching blocker | Same, even for an already-blocked attacker | Never |
 
-- **Bindings.** `ObjectSelector::Triggering` binds the counterpart combatant
-  (`attacker` for `Blocks { attacker: Some(_) }`, `blocker` for
-  `BecomesBlocked { by: Some(_) }`) or the subject itself for the two generic
-  forms; `PlayerSelector::TriggeringPlayer` binds that combatant's controller.
-  Chosen trigger targets (`TargetSpec`) resolve alongside the bound combatant.
-- **Already blocking (CR 509.1g).** `CombatState::is_blocking(id)` remains true
-  for a creature that blocked earlier in this combat even if its attacker left
-  combat (an orphaned blocker). Making that creature block another attacker
-  skips generic `Blocks` (CR 509.3a) while still firing `Blocks { attacker: Some(_) }`
-  and `BecomesBlocked` as applicable.
-- **Preconditions and no-ops.** All three routes require a live attacker and a
-  completed blocker declaration. Assigning a creature also requires a defending
-  player and a creature they control. An entry that fails those checks enters
-  without blocking (CR 506.3a, 506.3e), including when the attacked planeswalker
-  has departed. `make_creature_block` accepts tapped and untapped creatures and
-  allows each blocker to block at most one attacker still in combat. It returns
-  `false` and emits no triggers if the blocker is already assigned to an
-  attacker still in combat. `make_attacker_blocked` returns `false` for an
-  already-blocked attacker.
-- **Combat damage and observations.** Blockers added by an effect or by entering
-  blocking participate in combat damage assignment while they and their
-  attacker remain in combat. An attacker blocked without a blocker deals no
-  combat damage unless it has trample. Native `Observation` and Academy
-  `experience` expose effect-added blocks through `PermanentData.blocked` and
-  `PermanentData.blocking`. Scene shows the same combat links. For an orphaned
-  blocker, `PermanentData.blocking` is `None`, and Scene and decision memory
-  still flag the creature as blocking.
-  Effect-added blocks do not write `BlockersDeclared` or alter `DeclareBlockers`
-  offers.
+`ObjectSelector::Triggering` binds the creature matched by the predicate,
+or the subject itself for the two generic forms. `PlayerSelector::TriggeringPlayer`
+binds that creature's controller. Chosen targets resolve alongside these bindings.
+
+All three routes require a live attacker. A blocker must be a creature
+controlled by the attacker's defending player. An ineligible entrant enters
+without blocking, including when an attacked planeswalker has left combat.
+`make_creature_block` accepts tapped creatures and returns `false` if the
+blocker already blocks a live attacker. A creature whose attacker left combat
+can block another attacker but retains its blocking status (CR 509.1g).
+`make_attacker_blocked` returns `false` if the attacker is already blocked.
+
+Effect-added blockers participate in combat damage. An attacker blocked
+without a blocker needs trample to deal combat damage to its defender.
+Observation and Academy expose `PermanentData.blocked` and the live attacker
+in `PermanentData.blocking`. Scene shows the same links. When an attacker
+leaves, Scene and decision memory retain its blocker's blocking status.
+`BlockersDeclared` records only the declaration.
 
 ## Objects and zones
 

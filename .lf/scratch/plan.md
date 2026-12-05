@@ -17,39 +17,37 @@ Each route follows the Comprehensive Rules distinctions:
 
 ## Source of truth
 
-One trigger event payload, `BlockAssignment`, carried by `GameEvent::BlocksAssigned(Box<BlockAssignment>)` in `managym/src/flow/event.rs`, matched only in `managym/src/flow/triggers.rs` (permanent and delayed triggers):
-
-```rust
-pub struct BlockAssignment {
-    /// Attackers that went from unblocked to blocked (CR 509.3c).
-    pub became_blocked: Vec<PermanentId>,
-    /// `(attacker, blocker)` pairs newly formed (CR 509.3b, 509.3d).
-    pub blocked_by: Vec<(PermanentId, PermanentId)>,
-    /// Creatures that newly became blocking creatures by declaration or effect (CR 509.3a).
-    /// Always empty when `entered_blocking` (debug-asserted where built).
-    pub newly_blocking: Vec<PermanentId>,
-    /// `blocked_by` came from creatures put onto the battlefield blocking:
-    /// suppresses CR 509.3a–b.
-    pub entered_blocking: bool,
-}
-```
-
-The `BlocksAssigned` doc comment drops "nonempty list of blockers from one completed declaration". Boxing shrinks the variant (`size_of::<GameEvent>() <= 56`, `event.rs:344`). Emission is suppressed only when `became_blocked`, `blocked_by` and `newly_blocking` are all empty, so a blockerless block is never dropped.
+`GameEvent::BlocksAssigned(Vec<BlockAssignment>)` carries one ordered row per
+assignment. Each row names the attacker, whether it became blocked, and its
+optional blocker. The blocker status distinguishes newly blocking, already
+blocking and entering blocking. A blockerless effect has one row with no
+blocker. An empty declaration or entry batch emits no block event.
 
 **CR 509.1g lives in `CombatState`.** `attacker_to_blockers` records assignments, including retained rows after normal departures. `CombatState::remove_from_combat` records blockers whose last attacker row it deletes in `orphaned_blockers`. It clears a blocker from both stores when explicitly removing it from combat. `CombatState::is_blocking(id)` reads both stores for live creatures. `PermanentData.blocking` links to a surviving attacker when there is one. `CanonicalCombat` omits an empty orphan list from version 42 and includes it when populated.
 
 ### Producers
 
-1. **Completed declaration (`tick.rs` DeclareBlockers TBA):** the map is empty when the declaration starts, so completion still reads the whole map and only changes the payload: every declared attacker is in `became_blocked`, every pair in `blocked_by`, every distinct declared blocker in `newly_blocking`, `entered_blocking: false`. `on_step_start`, `can_block`, `eligible_blockers`, `declared_blocks`, `BlockersDeclared` and `record_public_blockers` are untouched.
-2. **`Game::make_creature_block(blocker, attacker) -> bool`** (`combat_actions.rs`): requires a completed declaration, a live attacker, and a battlefield creature controlled by its defender with no assignment to an attacker still in combat. It records the pair, the attacker's transition to blocked, and the blocker's transition to blocking.
-3. **Entering blocking:** `ZoneEntry.blocked_attacker: Option<ObjectId>` names an exact attacker (CR 400.7). After the batch installs entrants and refreshes control, it checks the entrants' types and controllers (CR 506.3a, 506.3e–f) and the attacker's current combat status. One `BlockAssignment` captures the simultaneous blocks (`entered_blocking: true`, `newly_blocking: []`). `Game::create_token_blocking` mirrors `create_token_attacking`. The batch and card-move tests use `ZoneEntry` directly.
-4. **`Game::make_attacker_blocked(attacker) -> bool`:** requires the declaration to be complete, the attacker attacking and not already blocked. It adds the attacker to `blocked` and emits `became_blocked: [attacker]` only.
+1. **Completed declaration.** At the end of the declaration, each pair contributes
+   a newly blocking creature. Only the first blocker of each attacker marks it
+   as becoming blocked. Public facts and `BlockersDeclared` use visible references.
+2. **`Game::make_creature_block(blocker, attacker)`.** After validation,
+   `CombatState::assign_blocker` adds the pair and reports whether it marked the
+   attacker blocked. A blocker whose previous attacker left remains already blocking.
+3. **Entering blocking.** The batch pairs `ZoneEntry.blocked_attacker` with the
+   exact arrival of each committed battlefield move, including token entries.
+   After control refresh it resolves both appearances, validates the pair and
+   assigns the blocker. The surviving assignments form one event.
+4. **`Game::make_attacker_blocked(attacker)`.** Marks a live unblocked attacker
+   as blocked and emits a single assignment without a blocker.
 
 **Settling.** Effect verbs match event predicates and bind counterparts on the event board. Stack placement and targeting occur at pre-priority stabilization. The simultaneous batch uses its ordinary event boundary.
 
 ## Shared mechanisms
 
-- **One block event, all routes.** `BlocksAssigned` is the only event block triggers hear. Declaration, both verbs and entering-blocking construct the same payload. Precedent: Forge `forge-game/.../ability/effects/BlockEffect.java` skips an existing pair, fires AttackerBlockedByCreature and Blocks per new pair, and fires AttackerBlocked only when `!wasBlocked`. It does not check whether the blocker was already blocking, so Forge re-fires 509.3a. `newly_blocking` is stricter and matches the rule text. `BecomesBlockedEffect.java` fires AttackerBlocked with an empty blocker list, guarded by "got blocked this combat". XMage (`BecomeBlockedTargetEffect` fetch returned nothing) and Phase were not read. Record no further precedent unless implement reads them.
+- **One block event, all routes.** Permanent and delayed triggers read the same
+  assignments. Forge's `BlockEffect` also fires per new pair and checks the
+  attacker's previous blocked status. Managym additionally tracks whether a
+  creature was already blocking for CR 509.3a.
 - **CR 509.1g = map ∪ `orphaned_blockers`**, read only through `CombatState::is_blocking`.
 
 ## Absent and error states
@@ -58,8 +56,8 @@ The `BlocksAssigned` doc comment drops "nonempty list of blockers from one compl
 - A creature assigned as a blocker must have the attacker's live defender as its controller. A noncreature entry, wrong controller, or departed planeswalker permits entry without a block (CR 506.3a, 506.3e).
 - Pair already formed: `make_creature_block` returns `false`.
 - Blocker already blocking a different attacker that is still in combat: `make_creature_block` returns `false` (review 2 choice 1a, headless, mark for ship-review). The engine's model is one attacker per blocker: the declaration, CR 510.1d damage and `PermanentData.blocking: Option<id>` all assume it. *Passed over:* 1b, fixing damage with a per-combatant budget and a defending-player split decision plus a wider Observation field (a new decision shape with no card behind it); 1c, keeping the silent illegal damage for the first card. Multi-block (702.19b or by effect) is one later outcome carrying all three.
-- Blocker whose attacker died (retained row) or left combat (orphan): the block is added with `newly_blocking: []`. 509.3b/d fire, and 509.3c fires if the attacker was unblocked. Printed effect blocks (False Orders, Balduvian Warlord) remove the creature from combat first, so they reach the ordinary newly-blocking path.
-- Attacker already blocked: `make_attacker_blocked` returns `false`. The other routes omit the attacker from `became_blocked` and still fire 509.3d (plus 509.3a–b except when entering blocking).
+- Blocker whose attacker died (retained row) or left combat (orphan): the new assignment records `AlreadyBlocking`. 509.3b/d fire, and 509.3c fires if the attacker was unblocked. Printed effect blocks (False Orders, Balduvian Warlord) remove the creature from combat first, so they reach the ordinary newly-blocking path.
+- Attacker already blocked: `make_attacker_blocked` returns `false`. The other routes leave `became_blocked` false and still fire 509.3d (plus 509.3a–b except when entering blocking).
 
 ## Exclusions
 
@@ -89,6 +87,11 @@ Release verification passed on `0085664a28fd0b41dac6fcc0b685601eb9f2ce7c`. Keep 
 `make_creature_block` and `Observation` share `Game::attacker_blocked_by`; the lookup uses `still_in_combat` to skip retained rows for departed attackers. This closes the remaining finding from review 3 (`b22245cdc0`); review 4 (`df9f68dbf0`) confirmed it.
 
 ## Verification
+
+The compression pass from `2ce6c9bfc1` passed all 33 focused nextest checks
+in 28.414 s after the build. These cover all CR 509 blocker cases, simultaneous
+entries, public blocker bindings, Scene, decision memory, the replay inventory
+and all 14 frozen traces.
 
 Pass 4 started at `e4a70ca6ea41a895f674dab77478353c6054020a`.
 
@@ -158,9 +161,7 @@ Open for ship-review (headless choices, all recommended "keep"): one live attack
 - Multi-block (a creature blocking several attackers): CR 510.1d split decision, wider `PermanentData.blocking`, declaration support. File Task when a card needs it.
 - `first_strikers` reads the map directly and skips a first-strike orphan; only whether a first-strike damage step occurs differs. Drop.
 - `interchangeable.rs` keeps a local `is_blocked` closure beside `CombatState::is_blocked`; it predates the branch and runs mid-declaration, where a row can precede the mark. Drop (review 4 note).
-- `BlockAssignment` allows `entered_blocking` with non-empty `newly_blocking`; debug assert guards it, a two-variant payload costs the flat matcher. Drop.
 - Shared-mechanism precedent is Forge only; XMage and Phase unread. Drop (review 3 finding 2): no card on these routes, and managym's stricter 509.3a and one-attacker readings follow the rule text.
-- `make_creature_block(blocker, attacker)` argument order is the reverse of `add_blocker` and the `(attacker, blocker)` pairs; a swapped call returns `false`. Drop (review 3 note).
 - The verbs call `process_game_events` themselves; whether that is the right capture point inside a multi-step card effect waits for that card. Drop (review 3 note).
 
 ## Docs

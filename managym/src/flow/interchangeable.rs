@@ -898,17 +898,12 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_permanent(*vehicle);
             }
             GameEvent::PermanentTransformed { permanent } => self.mark_permanent(*permanent),
-            GameEvent::BlocksAssigned(assignment) => {
-                for &id in assignment
-                    .became_blocked
-                    .iter()
-                    .chain(&assignment.newly_blocking)
-                {
-                    self.mark_permanent(id);
-                }
-                for &(attacker, blocker) in &assignment.blocked_by {
-                    self.mark_permanent(attacker);
-                    self.mark_permanent(blocker);
+            GameEvent::BlocksAssigned(assignments) => {
+                for assignment in assignments {
+                    self.mark_permanent(assignment.attacker);
+                    if let Some((blocker, _)) = assignment.blocker {
+                        self.mark_permanent(blocker);
+                    }
                 }
             }
             GameEvent::CardMoved {

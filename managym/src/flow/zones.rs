@@ -1381,7 +1381,6 @@ impl Game {
         }
 
         let discard = entry.discard;
-        let blocked_attacker = entry.blocked_attacker;
         let visible = !entry_face_down && !matches!(to_zone, ZoneType::Hand | ZoneType::Library)
             || entry.shuffle_library == Some(true);
         let entered_permanent = (to_zone == ZoneType::Battlefield).then(|| {
@@ -1489,7 +1488,6 @@ impl Game {
         EventResult {
             committed: true,
             moved: [Some(object_id), second],
-            entering_block: blocked_attacker.zip(entered_permanent),
             ..Default::default()
         }
     }
