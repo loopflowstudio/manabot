@@ -581,10 +581,10 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             )
             if not ckpts:
                 continue
-            tag = f"{population}-heur-{arm.name}"
+            tag = f"{population}-v2-heur-{arm.name}"
             base_jobs.append(
                 _eval_job(
-                    f"fvc-{population}-heur-32-{arm.name}",
+                    f"fvc2-{population}-heur-32-{arm.name}",
                     population,
                     ckpts,
                     _seatings(
@@ -600,7 +600,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                 if endpoint:
                     extra_jobs.append(
                         _eval_job(
-                            f"fvc-{population}-heur-extra-128-{arm.name}",
+                            f"fvc2-{population}-heur-extra-128-{arm.name}",
                             population,
                             endpoint,
                             _seatings(
@@ -617,7 +617,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             opponent = checkpoint_player(curr_final[-1].ref)
             extra_jobs.append(
                 _eval_job(
-                    f"fvc-{population}-h2h-32-u400",
+                    f"fvc2-{population}-h2h-32-u400",
                     population,
                     (fra_vow_u400[-1],),
                     _seatings(
@@ -625,7 +625,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                         BASE_DEALS,
                         f"{population.upper()} fra-vow vs curriculum",
                         opponent,
-                        tags=(f"{population}-h2h-u400",),
+                        tags=(f"{population}-v2-h2h-u400",),
                     ),
                 )
             )
@@ -641,7 +641,7 @@ def report() -> Report:
         Curve(
             title=f"{population.upper()} held-out: score against native-v4 heuristic",
             matches=tuple(
-                Matches(tag=f"{population}-heur-{arm.name}") for arm in ARMS
+                Matches(tag=f"{population}-v2-heur-{arm.name}") for arm in ARMS
             ),
         )
         for population in POPULATIONS
@@ -661,8 +661,8 @@ def report() -> Report:
             *h2h_curves,
             *behaviour_curves(
                 matches=(
-                    Matches(tag="fra-heur-fra-vow"),
-                    Matches(tag="vow-heur-fra-vow"),
+                    Matches(tag="fra-v2-heur-fra-vow"),
+                    Matches(tag="vow-v2-heur-fra-vow"),
                 )
             ),
         ),

@@ -1462,13 +1462,13 @@ def test_fra_vow_curriculum_chains_stages_and_evaluates_all_four_sets(
     evals = fra_vow_curriculum.eval_jobs(replace(empty, runs=all_runs))
     names = {job.name for job in evals}
     for pop in ("fra", "vow", "tla", "fdn"):
-        assert f"fvc-{pop}-heur-32-fra-vow" in names
-        assert f"fvc-{pop}-heur-extra-128-fra-vow" in names
-        assert f"fvc-{pop}-heur-32-curriculum-s1-fdn" in names
-        assert f"fvc-{pop}-heur-32-curriculum-s4-tla" in names
-        assert f"fvc-{pop}-heur-extra-128-curriculum-s4-tla" in names
-        assert f"fvc-{pop}-h2h-32-u400" in names
-    fra_vow_eval = next(job for job in evals if job.name == "fvc-fra-heur-32-fra-vow")
+        assert f"fvc2-{pop}-heur-32-fra-vow" in names
+        assert f"fvc2-{pop}-heur-extra-128-fra-vow" in names
+        assert f"fvc2-{pop}-heur-32-curriculum-s1-fdn" in names
+        assert f"fvc2-{pop}-heur-32-curriculum-s4-tla" in names
+        assert f"fvc2-{pop}-heur-extra-128-curriculum-s4-tla" in names
+        assert f"fvc2-{pop}-h2h-32-u400" in names
+    fra_vow_eval = next(job for job in evals if job.name == "fvc2-fra-heur-32-fra-vow")
     assert dead_u0.checkpoints[0] not in fra_vow_eval.checkpoints
     assert len(fra_vow_eval.checkpoints) == 5
     assert all(job.play_batch is fra_vow_curriculum.play_batch for job in evals)
