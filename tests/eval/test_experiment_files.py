@@ -63,6 +63,7 @@ from experiments import (
     tla_frontier,
     tla_frontier_snapshots,
     tla_learning_utilization,
+    tla_nested_curriculum,
     tla_scene_parity,
     tla_trial_template,
     tla_trophies,
@@ -180,6 +181,11 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         {"control": 2, "keep-50": 2, "keep-all": 2, "epochs-2": 2},
     ),
     (tla_trophies, (), {"trophy-w64-raw": 3}),
+    (
+        tla_nested_curriculum,
+        (),
+        {"flat-full": 2, "jace-nested-pool": 2, "color-pair-ramp": 2},
+    ),
     (tla_trophies_colab, (), {"w64": 1, "w160l8": 1}),
     (
         tla_trophies_floor,
@@ -278,6 +284,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "tla_frontier",
         "tla_frontier_snapshots",
         "tla_learning_utilization",
+        "tla_nested_curriculum",
         "tla_scene_l4_parity",
         "tla_scene_object_stats",
         "tla_scene_parity",
@@ -1623,17 +1630,13 @@ def _curriculum_state(
     tmp_path: Path,
     arms: Sequence[str],
     updates: int,
-    *,
-    save_updates: Sequence[int] | None = None,
 ) -> ExperimentState:
     runs: list[TrainingRunSummary] = []
     for arm in arms:
         for seed in (40901, 40902):
             run = _finished_run(
                 tmp_path,
-                save_updates
-                if save_updates is not None
-                else range(0, updates + 1, 100),
+                range(0, updates + 1, 100),
                 name=f"{arm}@{seed}",
                 job=arm,
                 seed=seed,
@@ -1654,20 +1657,49 @@ def _curriculum_state(
     return ExperimentState(experiment="fixture", runs=tuple(runs))
 
 
-@pytest.mark.parametrize("updates", [600, 400])
-def test_four_set_curriculum_resolves_endpoint_deals_and_cross_seed_seats(
-    tmp_path: Path, updates: int
+@pytest.mark.parametrize(
+    ("file", "arms", "populations", "ladder_updates"),
+    [
+        (
+            "four_set_curriculum",
+            four_set_curriculum.ARMS,
+            ("fdn", "vow", "fra", "tla"),
+            (100, 200, 300, 400, 500, 600),
+        ),
+        (
+            "four_set_curriculum",
+            four_set_curriculum.ARMS,
+            ("fdn", "vow", "fra", "tla"),
+            (100, 200, 300, 400),
+        ),
+        (
+            "tla_nested_curriculum",
+            tla_nested_curriculum.ARMS,
+            ("tla",),
+            (100, 200, 300, 400, 600),
+        ),
+    ],
+    ids=("four-set-u600", "four-set-u400", "tla-u600"),
+)
+def test_deck_curriculum_resolves_endpoint_deals_and_cross_seed_seats(
+    tmp_path: Path,
+    file: str,
+    arms: tuple[str, ...],
+    populations: tuple[str, ...],
+    ladder_updates: tuple[int, ...],
 ) -> None:
     from experiments import deck_schedule_eval
 
-    declared = read_experiment(EXPERIMENTS / "four_set_curriculum.py")
+    declared = read_experiment(EXPERIMENTS / f"{file}.py")
     assert declared.eval is not None
-    state = _curriculum_state(tmp_path, four_set_curriculum.ARMS, updates)
+    updates = ladder_updates[-1]
+    state = _curriculum_state(tmp_path, arms, updates)
     jobs = {job.name: job for job in asked(declared.eval, state)}
-    for population in ("fdn", "vow", "fra", "tla"):
-        ladder = jobs[f"{population}-native-v4-32-joint-4set"]
+    assert {name.split("-", 1)[0] for name in jobs} == set(populations)
+    for population in populations:
+        ladder = jobs[f"{population}-native-v4-32-{arms[0]}"]
         assert Counter(int(c.at["updates"]) for c in ladder.checkpoints) == {
-            update: 2 for update in range(100, updates + 1, 100)
+            update: 2 for update in ladder_updates
         }
         assert len(ladder.tournament.seatings) == 32
         assert all(
@@ -1676,7 +1708,7 @@ def test_four_set_curriculum_resolves_endpoint_deals_and_cross_seed_seats(
             for seat in ladder.tournament.seatings
         )
         assert len([n for n in jobs if n.startswith(f"{population}-h2h-")]) == 9
-        for arm in four_set_curriculum.ARMS:
+        for arm in arms:
             name = f"{population}-h2h-{arm}-40901-vs-{arm}-40902-u{updates}"
             job = jobs[name]
             (resolved,) = evaluation_group(
@@ -1707,7 +1739,7 @@ def test_four_set_curriculum_resolves_endpoint_deals_and_cross_seed_seats(
                 assert len(extra.tournament.seatings) == 128
                 assert len(extra.checkpoints) == 1
                 assert extra.checkpoints[0].at["updates"] == updates
-    name = f"tla-h2h-joint-4set-40902-vs-asymmetric-75-25-40902-u{updates}"
+    name = f"tla-h2h-{arms[0]}-40902-vs-{arms[-1]}-40902-u{updates}"
     (resolved,) = evaluation_group(
         jobs[name].lower(state, lines=state.lines)
     ).evaluations
@@ -1715,6 +1747,6 @@ def test_four_set_curriculum_resolves_endpoint_deals_and_cross_seed_seats(
     left, right = resolved.matches[0].players
     assert isinstance(left, CheckpointPlayer) and isinstance(right, CheckpointPlayer)
     assert (left.checkpoint.line, right.checkpoint.line) == (
-        "joint-4set@40902",
-        "asymmetric-75-25@40902",
+        f"{arms[0]}@40902",
+        f"{arms[-1]}@40902",
     )

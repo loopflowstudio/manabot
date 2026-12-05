@@ -163,6 +163,7 @@ def held_out_jobs(
     populations: Sequence[Population],
     arms: Sequence[str],
     default_updates: int,
+    ladder: Sequence[int],
 ) -> list[EvalJob]:
     """Score the held-out ladder and paired endpoints, including cross-seed controls."""
     runs = [run for run in state.runs if run.launch in arms and run.seed in SEEDS]
@@ -175,7 +176,7 @@ def held_out_jobs(
         limit = targets.get(run.line, default_updates)
         for checkpoint in run.checkpoints:
             update = checkpoint.at.get("updates", 0)
-            if update == limit or 0 < update < limit and update % CHECKPOINT_EVERY == 0:
+            if update == limit or (update < limit and update in ladder):
                 checkpoints.setdefault(run.job, []).append(checkpoint)
             if update == limit and run.seed is not None:
                 endpoints[limit, run.launch, run.seed] = (run.job, checkpoint)

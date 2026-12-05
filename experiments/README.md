@@ -55,6 +55,7 @@ has not been run, so typing the command again launches what is new.
 | [tla_trial_template](tla_trial_template.py) | TLA trophy trials against frozen controls ([standing recipe](../docs/experiments.md#the-standing-tla-recipe), [recipe promotion history](../manabot/recipes/tla_trophy.md)) | standing recipe with an `epochs=2` override on the `MEDIUM` preset | `COMPARISON = "tla-v2"` selects the retained controls and anchor | heuristic, equal-update, equal-time, and anchor curves |
 | [tla_trophies](tla_trophies.py) | monitoring combat decisions on the full TLA trophy population | packed w64 seeds on 7,859 training pools | fixed four-leg deals from 873 held-out pools against the capped heuristic | strength, play behaviour and combat probes |
 | [four_set_curriculum](four_set_curriculum.py) | continuous expansion across FDN, VOW, FRA and TLA | joint, uniform expansion and 75%-newest expansion, two seeds each | all four held-out formats against native-v4, with same-seed cross-arm and same-arm cross-seed endpoint matches | per-format held-out curves and training metrics |
+| [tla_nested_curriculum](tla_nested_curriculum.py) | restricting early deck diversity on TLA | flat human builds, nested card pools and a guild ramp, two seeds each | unchanged held-out human builds at u100, u200, u300, u400 and u600, plus endpoint head-to-heads | held-out curves, training metrics and projection audit |
 | [tla_frontier](tla_frontier.py) | comparing model sizes on a deck corpus | one wall-bounded job per size, named for the regime record whose settings it restates | each size against its earlier self, the heuristic and the other size | progress curves and head to head |
 | [batched_baseline](batched_baseline.py) | one GPU recipe ([size and batching study](reports/longer-learning-017.md)) | `batched_baseline` | — | self-play performance and learning curves |
 | [belief](belief.py) | a job that starts from another run | `policy`, then `sampler` from its final checkpoint once state shows it finished ([guide](../docs/training.md#a-recipe-that-starts-from-another-run)) | — | self-play curves and sampler metrics |
@@ -76,6 +77,18 @@ both return to the joint 25% mix after update 400. The separate
 still includes consolidation. Train on packed `colab-g4-s8` with one
 worker and one thread per run and evaluate on `mini-r2`. Size `--hours`
 to the remaining allocated lease.
+
+The TLA screen expands at u101 and u201, then spends 400 updates on the full
+population. The guild ramp ends with every original deck equally likely per
+seat, including mirrors. The card-pool arm keeps main-deck sizes, but replaces
+excluded cards in the 90- and 180-card stages. Its `out/deck-pool-audit.json`
+records replaced and unavailable main-deck copies, duplicates, sideboard loss,
+curve and printed land-source changes, and color and guild shares. Printed
+sources count potential access, including conditional fixing, not mana
+actually available during play. Pool size, card power, copies and deck
+coherence all change. The separate 90 → 900 → full deck-count control would
+use nested real human builds with zero replacements. It is not one of these
+six runs.
 
 ### Closed-decklist belief experiment
 

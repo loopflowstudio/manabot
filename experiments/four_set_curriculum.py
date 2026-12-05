@@ -131,6 +131,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         populations=POPULATIONS,
         arms=ARMS,
         default_updates=DEFAULT_UPDATES,
+        ladder=range(CHECKPOINT_EVERY, DEFAULT_UPDATES, CHECKPOINT_EVERY),
     )
 
 
