@@ -327,6 +327,7 @@ def play_deal(match: Match[ArchitectureDeal], out: Path) -> Result:
         deal.precision,
         device=device,
         layout=InferenceLayout.fastest(device, attention_on=True, rows=2),
+        compiled=False,
     )
     if (
         model.policy.value_semantic != "signed_outcome"
@@ -441,7 +442,12 @@ def play_deal(match: Match[ArchitectureDeal], out: Path) -> Result:
     return Result(
         tables={"decisions": decisions, "plays": plays},
         blobs=blobs,
-        execution={"device": device, "hardware": hardware, "precision": deal.precision},
+        execution={
+            "device": device,
+            "hardware": hardware,
+            "precision": deal.precision,
+            "compiled": model.execution.compiled,
+        },
     )
 
 
