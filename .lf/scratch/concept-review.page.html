@@ -1,193 +1,249 @@
-<h1>MTG-731 concept review (built, after cleanup): the concepts line up; two choices wait for a person</h1>
+<h1>MTG-605 concept review (plan, nothing built): one fuzzer and one receipt, two counts instead of seven outcomes</h1>
 
-<p><strong>Area taken.</strong> How the learner knows where each seat's trajectory finishes and what it finishes
-with: from a collected <code>RolloutBatch</code> through bootstrap prediction, GAE, loss/draw/win returns, credit
-clocks, terminal-distance diagnostics, snapshot sibling credit and the offline credit probe. Reviewed as built at
-<code>ecb1b3e6cc</code> against its base <code>879aee0a37</code>. The use it serves: one person adding a credit
-clock, return estimator or trajectory diagnostic to the Torch learner, and one person writing their own loop from
-<code>docs/training-loop.md</code>.</p>
+<p><strong>Area taken.</strong> Bounded rules fuzzing in <code>managym</code> as it would stand with this plan in it:
+the <code>semantic_conformance</code> binary (<code>check</code>, <code>record</code>, <code>fuzz</code>,
+<code>replay</code>), its failure receipt, the engine's optional sinks on <code>Game</code>, the position-building
+verbs (<code>scenario_*</code>, <code>GameStateEdit</code>) and the CI job. The branch holds only the plan
+(<code data-no-check>c3ddd0d337</code>), so this reviews what the plan builds and whether its first slice is the right one.
+The use it serves: one engine developer or the card-coverage operator on a laptop, and one CI job, asking two
+things: which printed abilities has the engine ever resolved, and does anything crash, hang or break an invariant
+on the way, with a command that reproduces it.</p>
 
-<p><strong>Verdict.</strong> All four review targets hold. Pass 4 (<code>084ed8652b</code>) removed the three
-leftovers the last review named and added no concept. A contributor meets one type,
-<code>TrajectoryBoundaries</code>, one reader, <code>trajectory_boundaries(batch)</code>, and estimators with one
-calling convention. Nothing new is asked of this Task. What remains is one mismatch that needs a person (sibling
-credit reads one trajectory from two records), one rounding choice, and one deferred Task.</p>
-
-<h2>Review targets</h2>
-
-<table>
-<thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
-<tbody>
-<tr><td>1. <code>bootstrap_predictions</code> has no empty-<code>next_done</code> branch and no
-<code>value_kind</code> width lookup; the learning rule owns the empty width</td><td><strong>Yes</strong></td>
-<td><code>bootstrap.py</code> is the chunk loop only. <code>compute_batch_targets</code> derives
-<code>width</code> from the learning rule, calls the function only when <code>boundaries.cuts.any()</code>, and
-otherwise builds <code>torch.empty((0, width))</code>. Its one production caller and the one test caller
-(<code>test_memory_execution_rows.py</code>) both pass cut batches.</td></tr>
-<tr><td>2. In <code>returns.py</code> and <code>credit_assignment_probe.py</code>, <code>boundaries</code> names only
-a <code>TrajectoryBoundaries</code></td><td><strong>Yes</strong></td>
-<td>Every <code>boundaries</code> in both files is the record. <code>counter_decay(lam, counter, last, dtype)</code>,
-the local <code>terminals</code> in <code>categorical_lambda_returns</code>, and
-<code>round_positions(readings, last)</code> name the mask they receive.</td></tr>
-<tr><td>3. <code>docs/training-loop.md</code> describes <code>rl.transition_gae</code> by <code>ends</code>
-only</td><td><strong>Yes</strong></td>
-<td>The row ends at "read only where a column's last row is not an end". No <code>of_columns</code> anywhere under
-<code>docs/</code>.</td></tr>
-<tr><td>4. Earlier targets: no admission/bootstrap boundaries, no unions, packed targets bit-identical, public API
-snapshot unchanged</td><td><strong>Yes</strong></td>
-<td>Both greps are empty. <code>tests/public_api.json</code> has no diff against the base and
-<code>scripts/public_api.py check</code> prints "public API matches". Bit-identity is the plan's recorded pass 3
-paired comparison; pass 4 renamed parameters and deleted an unreachable branch, so I did not rerun it.</td></tr>
-</tbody>
-</table>
+<p><strong>Verdict.</strong> The plan answers the Task, and its central engine choice (an opt-in sink outside
+<code>GameState</code>) is right. Around that it builds about twice what the Task asks: a second fuzzer beside the
+existing one, a second receipt, a seven-way outcome taxonomy the generator must then be taught to hit, a
+minimizer, two hang detectors, two position tiers, two policy modes and a hand-picked cohort. The Task's sentence
+is: "reports, per card in the catalog, which abilities ever resolve (and which never do), plus every engine panic,
+hang or invariant break it hits, each with a replayable seed." The recommendation is a smaller plan that says
+exactly that, and a first slice that runs the whole catalog on day one. No review targets exist in the plan yet.</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>What a person knows</th><th>Code at HEAD</th><th>Match</th></tr></thead>
+<thead><tr><th>What a person knows</th><th>What the plan's code has</th><th>Match</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr>
-  <td>A seat's trajectory finishes at a game end (outcome known) or at a cut (frozen viewer prediction)</td>
-  <td><code>TrajectoryBoundaries(terminals, bootstrap_indexes)</code>; invariants checked at construction</td>
-  <td><strong>Yes</strong></td>
-</tr>
-<tr>
-  <td>"These are this rollout's credit facts", worked out once</td>
-  <td><code>BatchTargets.boundaries</code>, beside the batch it was read from</td>
-  <td><strong>Yes</strong></td>
-</tr>
-<tr>
-  <td>Calling a return estimator</td>
-  <td>Host estimators take <code>boundaries</code>; the documented Torch wrappers take <code>ends</code></td>
-  <td><strong>Yes</strong></td>
-</tr>
-<tr>
-  <td>A cut row's loss/draw/win target is the frozen prediction</td>
-  <td><code>targets[boundaries.cuts] = …</code> for every layout</td>
-  <td><strong>Yes</strong> (question 2 is whether to keep the rounding change)</td>
-</tr>
-<tr>
-  <td>"No cuts, so no critic forward on frozen observations"</td>
-  <td>Decided once, in <code>compute_batch_targets</code>, which also owns the empty width</td>
-  <td><strong>Yes</strong> (was no)</td>
-</tr>
-<tr>
-  <td>"Terminal", "cut", "last row", and the record holding them</td>
-  <td><code>terminals</code>, <code>cuts</code>, <code>last</code>; <code>boundaries</code> is always the record</td>
-  <td><strong>Yes</strong> (was no)</td>
-</tr>
-<tr>
-  <td>Trajectory diagnostics in a hand-written loop</td>
-  <td><code>selection_diagnostics(…, boundaries, …)</code>; the doc gives both ways to get one:
-  <code>targets.boundaries</code> or <code>trajectory_boundaries(batch)</code></td>
-  <td><strong>Yes</strong> (note 1)</td>
-</tr>
-<tr>
-  <td>Snapshot siblings share a root; each sibling's path finishes somewhere</td>
-  <td><code>TrajectorySpan</code> for start, seat and snapshot ID; <code>boundaries</code> for the endpoint and cut
-  index of the same span</td>
-  <td><strong>No.</strong> One loop, two sources (finding 1, needs a person)</td>
-</tr>
-<tr>
-  <td>Reading a batch's cuts from outside the learner</td>
-  <td>Published <code>RolloutBatch.bootstrap_indexes()</code> / <code>segment_ends()</code> return <code>None</code>
-  without explicit spans</td>
-  <td><strong>No</strong>, and not this work (finding 2)</td>
-</tr>
+<tr><td>Fuzz the engine: random legal play from a start, bounded.</td>
+<td><code>fuzz()</code> (MTG-50) and a separate <code>ability_fuzz.rs</code> orchestrator with its own loop, policy and failure handling.</td>
+<td>no</td><td>One idea, two loops. They differ only in where the game starts and whether the reference executor runs beside it.</td></tr>
+<tr><td>A failure comes with a file; <code>replay &lt;file&gt;</code> reproduces it.</td>
+<td><code>FailureReceipt</code> and a new <code>AbilityFailureReceipt</code>, dispatched by an untagged enum.</td>
+<td>no</td><td>One idea, two records. Both are "start + seeds + action tape + error".</td></tr>
+<tr><td>Where a fuzz game starts.</td>
+<td><code>Orientation</code> (six deck pairings), <code>PositionSpec</code> Tier 1 (decks plus injected cards), Tier 2 (set-pool turn-1 games).</td>
+<td>no</td><td>Three start kinds. Tier 2 is what <code>Orientation</code> already is: a legal game from turn 1. A start is decks plus zero or more edits.</td></tr>
+<tr><td>Putting a card where the test needs it.</td>
+<td><code>scenario_force_*</code>, the journaled <code>GameStateEdit</code>, and a new "sparring kit" generator vocabulary.</td>
+<td>no</td><td>The engine already has a serializable edit verb. The plan adds a third way to say it.</td></tr>
+<tr><td>A printed ability on a card.</td>
+<td><code>AbilityKey</code>, <code>AbilitySlot</code> (<code>front</code>, <code>back</code>, <code>adventure</code>…), families (<code>trigger:etb</code>, <code>back_face:nightbound</code>).</td>
+<td>no</td><td>"Slot" names a face, not an ability, and families mix face with kind. The key is (definition, face, kind, printed index).</td></tr>
+<tr><td>"Did it ever resolve?"</td>
+<td><code>AbilityOutcome</code>: resolved, legally declined, countered, fizzled, intervening-if failed, never resolved, non-resolving, unreachable.</td>
+<td>no</td><td>One name for three ideas: what happened to one stack object, a choice made during a resolution, and a classification of a catalog row. See the biggest mismatch.</td></tr>
+<tr><td>A card resolved (training statistics).</td>
+<td><code>capture_resolution</code> → <code>Statistics::resolution</code>, per physical copy.</td>
+<td>yes</td><td>Stays separate on purpose: it counts copies, not printed programs. The new count belongs at the same call sites.</td></tr>
+<tr><td>The engine hung.</td>
+<td>A 50,000-iteration cap in <code>Game::tick()</code> and a per-case watchdog thread.</td>
+<td>no</td><td>Two detectors. The cap changes every consumer's engine for a hang class nobody has seen; the one cited hang (payment search) is outside <code>tick</code>.</td></tr>
+<tr><td>A quick run for CI.</td>
+<td><code>--cohort smoke</code>, about 64 chosen cards.</td>
+<td>no</td><td>Contradicts the plan's own "never a hand-maintained card list". <code>--sets &lt;one set&gt;</code> is the same thing with no list.</td></tr>
+<tr><td>A smaller repro.</td>
+<td><code>minimizer.rs</code>: signatures, delta minimization, 64 trials.</td>
+<td>—</td><td>A concept the person never asked for. A case is at most 128 actions and its tape already stops at the failing step.</td></tr>
+<tr><td>Coverage sink is off in training and search.</td>
+<td><code>Option&lt;Box&lt;AbilityCoverageSink&gt;&gt;</code>, <code>None</code> on clone, not hashed.</td>
+<td>yes</td><td>Mirrors <code>statistics</code> and <code>presentation</code>. Keep.</td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: sibling credit reads one trajectory from two records</h2>
+<h2>Biggest mismatch: "resolved" carries seven outcomes</h2>
 
-<p>Unchanged since the last review, and held open on purpose: the plan keeps the built split because the Task
-direction names sibling credit as a consumer of the single representation. <code>replace_root_targets</code> walks
-root spans. Each span already says where it stops and which frozen observation it cuts to, and
-<code>validate_rollout_metadata</code> guarantees that agrees with <code>dones</code>. The branch looks the same two
-facts up through the dense arrays, with a hard-coded column <code>0</code>.</p>
-
-<lf-diff path="manabot/training/updates/targets.py" lines="113-146"></lf-diff>
+<p>The question is binary per ability: did it ever resolve. When the answer is no, the next question is where
+to look: did the generator never get the ability onto the stack (a generator gap), or did the engine stack it and
+never finish it (worth a look). Two counts answer both. Countered, fizzled (CR 608.2b) and intervening-if
+(CR 603.4) are all "stacked, did not resolve"; nobody triaging the report needs them told apart, and the plan's
+acceptance check then requires the generator to produce each of them, which is why it grows a
+<code>SeekDeclineAndCounter</code> policy and counterspell choreography. "Legally declined" is not an outcome at
+all: an ability whose controller declines a "may" has resolved (CR 608.2d).</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Built</strong></p>
-<pre><code>def replace_root_targets(groups, boundaries, rewards, bootstrap, ...):
-    for span in roots:
-        end = boundaries.last_step[span.start, 0]
-        index = boundaries.bootstrap_indexes[end, 0]
-        if index &lt; 0: ...
-        path = rewards[span.start : end + 1, 0]</code></pre>
-<p>No branch was deleted; a parameter and two lookups were added. Roots, seat and snapshot ID still come from
-spans, and <code>grouped_roots</code> still requires explicit spans.</p>
+<p>Planned: seven states per ability, four engine files hooked for the non-resolved ones.</p>
+<pre><code>enum AbilityOutcome {
+    Resolved, LegallyDeclined, Countered, Fizzled,
+    InterveningIfFailed, NeverResolved,
+    NonResolving, UnreachableKnown,
+}
+// hooks: resolve_top_of_stack (fizzle), resolve_triggered_ability (603.4),
+// counter_ability, SpellCountered, Action::Decline, May decline,
+// run_frame completions, mana.rs x4, apply_replacement</code></pre>
 </slot>
 <slot name="after">
-<p><strong>Proposed</strong></p>
-<pre><code>def replace_root_targets(groups, rewards, bootstrap, ...):
-    for span in roots:
-        index = span.bootstrap_index
-        if index is None: ...
-        path = rewards[span.start : span.stop, 0]</code></pre>
-<p>The base's code. Sibling credit is a per-trajectory rule over the per-trajectory record. The dense record stays
-the one representation for per-row rules: both estimators, distances, diagnostics, the probe.</p>
+<p>Proposed: one key, two counts, status derived by the report.</p>
+<pre><code>struct AbilityKey { definition: CardDefId, face: Face, kind: AbilityKind, index: u16 }
+struct AbilityCounts { stacked: u32, resolved: u32 }
+// hooks: where an object is put on the stack (stacked),
+// beside capture_resolution (resolved), mana abilities (both at once).
+// report: resolved > 0            -> resolved
+//         stacked > 0             -> stacked, never resolved
+//         otherwise               -> never reached
+//         statics, keywords       -> listed, not counted</code></pre>
 </slot>
 </lf-component>
 
-<p><strong>Tested.</strong> Normal path: a snapshot batch with two sibling roots, one terminal and one cut. Both
-versions read the same end row and the same <code>next_obs</code> index, because span validation rejects a span
-whose last row disagrees with <code>dones</code> or whose index is out of range. Likely failure: someone mutates a
-span (the fixture in <code>test_snapshot_rollouts.py</code> mutates <code>seat</code>); validation catches it before
-either version runs. Counterexample that would favor the built version: a sibling rule over a batch with no spans.
-None exists; <code>grouped_roots</code> raises without them.</p>
+<p>The resolved hook has an owner already. Every completed resolution passes through the four
+<code>capture_resolution</code> calls; the new count sits beside them instead of finding its own boundaries.</p>
+<lf-file path="managym/src/flow/card_capture.rs" lines="361-372"></lf-file>
 
-<p><strong>Collision to flag.</strong> Restoring the span reads is smaller and reads from one source, and it steps
-back from a clause of the Task's stated direction. The two versions compute identical targets, so nothing is lost
-by shipping the built form and deciding afterwards. This is question 1.</p>
+<p>Tested on a likely case: a triggered ability with an intervening "if" that the random policy never satisfies
+shows <code>stacked 14, resolved 0</code>. That is the row a person wants at the top of the list, and it needs no
+603.4 hook. Counterexample kept: replacement effects never use the stack, so the two counts read 0/0 for them
+forever. They are a third verb ("applied") and need one count at <code>apply_replacement</code> or an honest
+"not measured" in the report; see question 2.</p>
+
+<h2>Second mismatch: two fuzzers, two receipts</h2>
+
+<p>The existing receipt is already "where the game started, the seeds, the tape, the error". Only the start is
+specific to MTG-50.</p>
+<lf-file path="managym/src/conformance.rs" lines="232-246"></lf-file>
+
+<lf-component name="before-after">
+<slot name="before">
+<pre><code>fuzz --root … --seed --cases --max-commands --failure-dir
+    -> fail fast, FailureReceipt { orientation, … }
+ability-fuzz --sets|--cohort|--cards --cases-per-card --case-timeout-ms
+             --check-reference --allow-failures --report --failure-dir
+    -> continue, dedupe, minimize, AbilityFailureReceipt { PositionSpec, … }</code></pre>
+</slot>
+<slot name="after">
+<pre><code>struct Start { decks: Decks, edits: Vec&lt;GameStateEdit&gt; }   // Orientation = named decks, no edits
+struct FailureReceipt { start: Start, game_seed, choice_seed, max_commands,
+                        failing_step, action_tape, error, content_digest, … }
+
+fuzz     --root … (unchanged flags)       // lockstep pair, curated decks
+coverage --sets all|&lt;csv&gt; | --cards &lt;csv&gt; --seed --max-commands
+         --report … --failure-dir …      // same case loop, sink on, invariants on
+replay   &lt;receipt.json&gt;                   // one receipt type</code></pre>
+</slot>
+</lf-component>
+
+<p>Both commands run one case function: build the start, play seeded legal actions, check after each step, catch
+panics, write a receipt. <code>fuzz</code> adds the reference executor; <code>coverage</code> turns the sink on
+and aggregates. Continue-on-failure with one receipt per distinct error string serves both; MTG-50's fail-fast
+was a default, not a principle. Receipts live under <code>target/</code> and in CI artifacts, so reshaping
+<code>FailureReceipt</code> touches no frozen evidence; the 14 frozen cases are <code>ReplayCase</code>, which is
+untouched.</p>
+
+<h2>First slice</h2>
+
+<p>Pass 1 as planned builds every module, then proves it on 64 cards, and the catalog-wide number arrives in
+Pass 2. Nothing about the full catalog is harder than a cohort: it is the same loop over more rows. Run it first
+with the dumbest start (the card in hand, its lands on the battlefield, random legal play) and the real number
+and the real failures say which generator work matters. The 75% floor, the 15 s and 90 s budgets and the outcome
+mix are all fixed in the plan before one measurement exists; record what the first sweep measures and set the CI
+gate on failures only.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Sibling credit: read the span, or keep the split" recommendation="Fix here">
-<p>Recommended: restore the span reads and drop the <code>boundaries</code> parameter; remove "snapshot sibling
-returns" from the list in <code>manabot/policy/README.md</code> and "sibling credit" from
-<code>manabot/model/training.md</code>. Passed over: keeping the split (what is built; harmless, about ten lines
-larger, two sources) and moving sibling credit wholly onto boundaries (needs a seat and snapshot check that does not
-come from spans, for no caller). It needs a person because it narrows the Task's direction; headless passes have
-kept the fence. Reversible after shipping: no published name or stored format is involved.</p>
+<lf-component name="decision" id="f1" title="1. Two counts per ability (stacked, resolved), not an outcome taxonomy" recommendation="Fix here">
+<p>This work. Drops the fizzle, 603.4, counter and decline hooks, the <code>SeekDeclineAndCounter</code> policy
+and the acceptance clause requiring each outcome. Passed over: keeping the taxonomy as optional detail. It is
+what drives the generator's size, and no reader of the report acts on the difference.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Published bootstrap_indexes() and segment_ends() still leak the layout" recommendation="File Task">
-<lf-file path="manabot/training/rollout/collection.py" lines="546-560"></lf-file>
-<p>Unchanged and already in the plan's deferred list. Both return <code>None</code> for a batch without explicit
-spans. After this branch <code>segment_ends()</code> has no caller in the repository and
-<code>bootstrap_indexes()</code> has one, <code>trajectory_boundaries</code>. Separate outcome for the
-<code>0.4.0</code> cut: publish one batch-level reader and deprecate the two methods. It waits because it adds a
-published name, which needs a public API recording a person has not approved for this Task.</p>
+<lf-component name="decision" id="f2" title="2. One case loop and one FailureReceipt with a general start" recommendation="Fix here">
+<p>This work: the plan as written duplicates a representation the existing caller can share. A start is decks
+plus <code>Vec&lt;GameStateEdit&gt;</code>; <code>Orientation</code> becomes a named start with no edits and
+Tier 2 disappears into it. <code>GameStateEdit</code> has battlefield moves only today; a hand and a graveyard
+destination are the additions the generator needs, and Academy gets them too. Passed over: a private
+<code>PositionSpec</code> vocabulary, which would be a third way to place a card.</p>
+<lf-file path="managym/src/flow/state_edit.rs" lines="67-72"></lf-file>
 </lf-component>
 
-<h2>Notes</h2>
-<ol>
-<li><code>selection_diagnostics</code> used to take <code>batch.dones</code>; a hand-written loop now passes a
-<code>TrajectoryBoundaries</code>. That is the one calling convention the work set out to reach, and it fixes a
-quiet error: <code>dones</code> alone measured distance across a cut as if the game continued. The doc row names
-both sources. <code>selection</code>, <code>targets</code> and <code>returns</code> are all unpublished, so no
-contract moved. When finding 2's Task publishes the batch reader, this row should point to it.</li>
-<li><code>compute_batch_targets</code> still checks <code>raw.shape[-1] != width</code> after building the empty
-tensor with that width. On the no-cut path the check is trivially true; on the cut path it is the real guard. One
-line, one place; leave it.</li>
-<li><code>BatchTargets.boundaries</code> is derived from <code>BatchTargets.batch</code> and stored. A hand-built
-<code>BatchTargets</code> could pair the wrong two; only <code>compute_batch_targets</code> constructs one.
-Speculative.</li>
-<li><code>reverse_waves</code> sorts on each of up to four estimator calls per update, about 50,000 integers on the
-host. The plan drops caching it; still right.</li>
-<li>Hot path: targets are computed on host arrays without the host → device → host round trip, and a complete-game
-update skips the critic forward on the reset observation. No new allocation scales with anything but
-<code>[T,E]</code>.</li>
-<li>The production Python diff under <code>manabot/</code> is 207 added, 216 removed.</li>
-</ol>
+<lf-component name="decision" id="f3" title="3. Name the command for its product: coverage" recommendation="Fix here">
+<p>This work, and hard to change once CI and docs cite it. <code>ability-fuzz</code> beside <code>fuzz</code>
+asks a person to learn which fuzzer finds which bugs. <code>coverage</code> says what comes out. Staying in the
+<code>semantic_conformance</code> binary is right for the shared <code>replay</code>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. No minimizer" recommendation="Drop">
+<p>The Task asks for a replayable seed. A tape of at most 128 actions that ends at the failing step is already
+short, and without rewritten tapes a receipt replays from its seeds exactly as MTG-50's does. Deduplicate by
+error string, keep the shortest tape per error. If receipts prove hard to read in triage, minimization is a
+separate outcome: tape-driven replay plus delta reduction.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. One hang detector: watchdog, fail fast, no tick cap" recommendation="Fix here">
+<p>This work. Write the chosen action before each step; a watchdog that sees no progress for the timeout writes
+the receipt and exits the process non-zero. Rust cannot stop the stuck thread, so "continue the sweep" would
+leave a core spinning on a shared machine. A hang is rare and severe enough to end the run. Drop
+<code>MAX_TICKS_WITHOUT_DECISION</code>: it puts a new error path in every training and search step for a loop
+nobody has observed, and misses the hang the plan cites. Speculative note: a tick-loop hang would still be
+caught by the watchdog.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="6. Selection is --sets and --cards; no cohort, no coverage floor" recommendation="Fix here">
+<p>This work. CI runs <code>coverage --sets &lt;one small set&gt;</code> and gates on failures. The resolution
+rate is reported and recorded, not asserted; a floor chosen before measuring fails for reasons unrelated to the
+change under test (a new card in the set).</p>
+</lf-component>
+
+<lf-component name="decision" id="f7" title="7. First slice sweeps the whole catalog with the simplest start" recommendation="Fix here">
+<p>This work. Pass 1: sink with two counts, catalog keys, general start, one case loop with panic capture and
+watchdog, <code>coverage --sets all</code>, and the measured rate and failure list written to scratch. Pass 2:
+generator work ranked by that list. Pass 3: triage, fixes, Tasks. Pass 4: CI.</p>
+</lf-component>
+
+<lf-component name="decision" id="f8" title="8. Invariant checker: state what debug_assert does not already cover" recommendation="Fix here">
+<p>This work, small. The run is a debug build, where the engine already recomputes cached views and asserts its
+invariants on read. <code>invariants.rs</code> should hold only checks the engine lacks (zone and stack
+bijections, <code>Observation::for_player</code> for both seats), and a check that proves generally useful
+belongs in the engine as a <code>debug_assert!</code>, not in the harness.</p>
+</lf-component>
+
+<h3>Notes (speculative, no fix asked)</h3>
+<ul>
+<li>Injected starts can be positions no game reaches, and a panic there is not necessarily an engine bug.
+Building starts only from the player's own deck through <code>GameStateEdit</code> keeps this small; triage
+should still say for each receipt whether its start had edits.</li>
+<li>Positive-control tests need a fault to inject. Wrap the step function in the harness; do not add a fault
+hook to the engine.</li>
+<li>The report lands in <code>target/</code>. If the coverage operator wants a tracked per-set list of
+never-resolved abilities, that is a separate outcome.</li>
+</ul>
 
 <h2>Questions</h2>
-<ol>
-<li>Sibling credit (finding 1): (a) read spans again, as recommended (b) keep the built split (c) move it whole onto
-boundaries.</li>
-<li>Exact <code>p</code> at every categorical cut moved rectangular WDL targets by at most <code>2.98e-8</code> in
-the paired run while packed targets matched exactly. (a) accept, as built (b) restore the interpolated form for
-rectangular batches.</li>
-</ol>
+
+<div data-choice="q1" data-label="1. Outcome detail">
+<p>1. Is the split of non-resolutions (countered / fizzled / intervening-if / declined) wanted in the report,
+or are <code>stacked</code> and <code>resolved</code> enough?</p>
+<button data-value="a">a. Two counts (recommended)</button>
+<button data-value="b">b. Keep the full taxonomy</button>
+</div>
+
+<div data-choice="q2" data-label="2. Replacement effects">
+<p>2. Replacement and prevention effects never use the stack. Count them?</p>
+<button data-value="a">a. One "applied" count at apply_replacement (recommended)</button>
+<button data-value="b">b. List them as not measured</button>
+</div>
+
+<div data-choice="q3" data-label="3. Granted abilities">
+<p>3. An Equipment grants "T: deal 1 damage" and the creature uses it. Which key gets the count?</p>
+<button data-value="a">a. The grantor's static ability that printed the grant (recommended)</button>
+<button data-value="b">b. Nothing: only printed-in-place abilities count</button>
+</div>
+
+<div data-choice="q4" data-label="4. Reshape FailureReceipt">
+<p>4. Reshaping MTG-50's <code>FailureReceipt</code> (general start, schema bump) makes older receipt files in
+CI artifacts unreadable. Acceptable?</p>
+<button data-value="a">a. Yes, one receipt (recommended)</button>
+<button data-value="b">b. No, keep it and add a second type</button>
+</div>
+
+<div data-choice="q5" data-label="5. Minimizer">
+<p>5. Drop the minimizer from this Task?</p>
+<button data-value="a">a. Drop (recommended)</button>
+<button data-value="b">b. Keep</button>
+</div>
