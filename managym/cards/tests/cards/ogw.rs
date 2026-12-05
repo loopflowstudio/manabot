@@ -269,7 +269,37 @@ fn wastes_is_a_typeless_basic_land() {
     select_card(&mut s, found);
     assert_eq!(zone_of(&s, found), Some(ZoneType::Hand));
 
+    // Wastes is basic (CR 205.4a) but has no basic land type, so it is not on
+    // the Limited basic land station (MTR 7.3); Constructed still lets a deck
+    // run any number of it when the format admits it (CR 100.2a).
+    use managym::format::{
+        basic_lands, basics, card_count,
+        constructed::Constructed,
+        limited::{CardPool, Limited},
+    };
     let catalog = managym::cards::content_pack::default_content_pack();
-    let id = catalog.definition_id("Wastes").expect("Wastes is defined");
-    assert!(managym::format::basics()[id.0 as usize]);
+    let id = |name: &str| catalog.definition_id(name).expect("defined").0 as usize;
+    let wastes = id("Wastes");
+    assert!(!basics()[wastes] && basics()[id("Forest")]);
+    assert!(!basic_lands().contains(&"Wastes".to_string()));
+
+    let with_wastes = Constructed::new(&["Wastes".into()], 60, 4, Some(15), &[], true).unwrap();
+    assert!(with_wastes.cards()[wastes] && with_wastes.unlimited()[wastes]);
+    let mut row = vec![0; card_count()];
+    row[wastes] = 60;
+    assert!(with_wastes.legal(&row).unwrap());
+    let without = Constructed::new(&["Gray Ogre".into()], 60, 4, Some(15), &[], true).unwrap();
+    assert!(!without.cards()[wastes] && !without.unlimited()[wastes]);
+
+    let pool = CardPool::new([("Wastes".to_string(), 2)].into()).unwrap();
+    let offer = Limited::default()
+        .available(&vec![0; card_count()], Some(60), Some(pool.counts()))
+        .unwrap();
+    assert_eq!(offer.copies[wastes], 2);
+    assert_eq!(offer.copies[id("Forest")], 60);
+    let empty = CardPool::new(Default::default()).unwrap();
+    let offer = Limited::default()
+        .available(&vec![0; card_count()], Some(60), Some(empty.counts()))
+        .unwrap();
+    assert_eq!(offer.copies[wastes], 0);
 }

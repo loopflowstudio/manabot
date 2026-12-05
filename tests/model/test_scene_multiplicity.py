@@ -1,6 +1,7 @@
 """Project and score Scene stacks through the packed native row contract."""
 
-from dataclasses import replace
+from dataclasses import fields, is_dataclass, replace
+from typing import Any
 
 import numpy as np
 import pytest
@@ -92,6 +93,31 @@ def test_telepathy_reduces_scene_pool_and_preserves_v11_unseen_counts() -> None:
     assert_counts({"Island": 5, "Telepathy": 2}, {"Island": 15, "Telepathy": 18})
 
 
+def _to_double(value: Any, memo: dict[int, Any]) -> Any:
+    """Cast prepared floating inputs to float64, keeping shared tables shared."""
+    if id(value) in memo:
+        return memo[id(value)]
+    if isinstance(value, torch.Tensor):
+        cast = value.double() if value.is_floating_point() else value
+    elif isinstance(value, tuple) and hasattr(value, "_fields"):
+        cast = type(value)(*(_to_double(part, memo) for part in value))
+    elif isinstance(value, tuple):
+        cast = tuple(_to_double(part, memo) for part in value)
+    elif is_dataclass(value) and not isinstance(value, type):
+        cast = replace(
+            value,
+            **{
+                field.name: _to_double(getattr(value, field.name), memo)
+                for field in fields(value)
+                if field.init
+            },
+        )
+    else:
+        cast = value
+    memo[id(value)] = cast
+    return cast
+
+
 @pytest.mark.parametrize("source", ["battlefield", "sideboard"])
 @pytest.mark.parametrize("card_frames", [False, True])
 def test_native_stacks_expand_to_same_logits_value_and_gradients(
@@ -161,10 +187,17 @@ def test_native_stacks_expand_to_same_logits_value_and_gradients(
     )
 
     torch.manual_seed(609)
-    policy = ScenePolicy(32, 4, depth=2, card_frames=card_frames).eval()
+    # float64: a ReLU input within float32 rounding of its kink would split the
+    # two gradients however the catalog's size shifts the initial weights.
+    policy = ScenePolicy(32, 4, depth=2, card_frames=card_frames).eval().double()
     enable_messages(policy)
-    stacked, separate = policy.prepare_many([packed.row(0), expanded.row(0)])
+    memo: dict[int, Any] = {}
+    stacked, separate = (
+        _to_double(prepared, memo)
+        for prepared in policy.prepare_many([packed.row(0), expanded.row(0)])
+    )
     scores = policy.forward_many([stacked, separate])
+    assert scores[0][0].dtype == torch.float64
     torch.testing.assert_close(*scores, atol=2e-6, rtol=1e-5)
     torch.testing.assert_close(policy(stacked), scores[0], atol=2e-6, rtol=1e-5)
     object_kind = list(dict(scene.columns(card_frames))).index(

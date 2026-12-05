@@ -1502,7 +1502,7 @@ impl PropertyValue {
     }
 
     pub fn basic_land_types(subtypes: &[String]) -> Self {
-        let bits = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+        let bits = crate::subtype::BASIC_LAND_TYPES
             .iter()
             .enumerate()
             .filter(|(_, name)| {
