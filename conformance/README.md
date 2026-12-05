@@ -4,7 +4,7 @@ Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
   traces must match the per-case `trace_sha256` in
-  `evidence-pending-ability-focus.json`.
+  `evidence-fin-2-structured-choices.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing and
   [ability coverage fuzzing](../managym/README.md#ability-coverage-fuzzing)).
@@ -30,7 +30,15 @@ recorded them, with no active verifier script):
 - `public-commitment-parity-w17-v1/` and `public-commitment-parity-w17-v2/` —
   historical Academy public-commitment parity receipts.
 
-The active `pending-ability-focus` semantic receipt keeps all 2,810 commands
+The active `fin-2-structured-choices` semantic receipt binds the second Final
+Fantasy cohort (48 cards and three tokens). All 14 cases retain their 2,810
+commands and outcomes; the catalog digest in the match-state hash moves every
+terminal state and trace digest. The authored Academy match retains its 174
+Commands, offers and winner; definition IDs move with the name-ordered
+catalog. Live, headless and persisted replay agree across 1,050 viewer
+comparisons.
+
+The `pending-ability-focus` semantic receipt keeps all 2,810 commands
 and terminal state hashes from `fin-1-core-prepared-phase-in`. In
 `elemental-163`, the checkpoint after command 76 now focuses Eyetwitch's
 resolving Learn trigger instead of the departed Eyetwitch. Only that
