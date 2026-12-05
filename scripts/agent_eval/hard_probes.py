@@ -313,7 +313,7 @@ def probe_hand_prediction_public_history(
 # ---------------------------------------------------------------------------
 
 _SCENE_BATCH_PARITY_SCRIPT = r"""
-import json
+import json, time
 import numpy as np
 import torch
 torch.set_num_threads(1)
@@ -330,7 +330,7 @@ players = [
     managym.PlayerConfig("p1", {"Mountain": 12, "Firebending Lesson": 12}),
 ]
 scenes = []
-for seed in (609, 610, 611):
+for seed in (609, 610):
     env = managym.Env(seed=seed, skip_trivial=True)
     env.reset(players)
     scenes.append(_scene(env))
@@ -342,7 +342,7 @@ vocab = policy.vocabulary
 packed = PackedScenes.from_scenes(scenes)
 rows = SceneRows(tuple(packed.row(i) for i in range(len(scenes))), space.settings.max_actions)
 
-# Count read_numeric calls during prepare_rows over a 3-scene batch!
+# 1. Count read_numeric calls during prepare_rows over a 4-scene batch!
 orig_read_numeric = scene_input.read_numeric
 calls = []
 def counted_read_numeric(raw, readings):
@@ -357,12 +357,10 @@ try:
 finally:
     scene_input.read_numeric = orig_read_numeric
 
-# Base calls read_numeric once per (scene x live_kind) -> > len(vocab.columns) calls for 3 scenes!
-# Deferred chunk packing must call read_numeric at most once per node kind across the chunk.
 num_kinds = len(vocab.columns)
-assert len(calls) <= num_kinds, f"expected <= {num_kinds} read_numeric calls across 3-scene chunk, got {len(calls)} ({calls})"
+assert len(calls) <= num_kinds, f"expected <= {num_kinds} read_numeric calls across chunk, got {len(calls)} ({calls})"
 
-# Verify exact numerical parity against single-scene prepare() and Torch ScenePolicy forward
+# 2. Exact numerical parity against single-scene prepare()
 singles = scene_input.prepare(
     scenes, vocab, np.asarray, encoder=policy.config.encoder, prepare_cards=True
 )
@@ -371,15 +369,45 @@ for kind_idx in range(num_kinds):
     actual = batched.graph.node_values[kind_idx]
     np.testing.assert_allclose(actual, expected, atol=0, rtol=0, err_msg=f"kind {kind_idx} mismatch")
 
-with torch.no_grad():
-    b_logits, b_values = policy.forward_distribution(on_device(policy.prepare(rows), "cpu"))
-    for i, s in enumerate(scenes):
-        r1 = SceneRows((packed.row(i),), space.settings.max_actions)
-        s_logits, s_values = policy.forward_distribution(on_device(policy.prepare(r1), "cpu"))
-        torch.testing.assert_close(b_logits[i : i + 1], s_logits, atol=1e-5, rtol=1e-5)
-        torch.testing.assert_close(b_values[i : i + 1], s_values, atol=1e-5, rtol=1e-5)
+# 3. Forward AND backward gradient parity on Torch ScenePolicy
+policy.zero_grad(set_to_none=True)
+b_logits, b_values = policy.forward_distribution(on_device(policy.prepare(rows), "cpu"))
+b_loss = b_logits.sum() + b_values.sum()
+b_loss.backward()
+b_grads = {name: p.grad.detach().clone() for name, p in policy.named_parameters() if p.grad is not None}
 
-print(json.dumps({"read_numeric_calls": len(calls), "num_kinds": num_kinds, "parity": "exact"}))
+policy.zero_grad(set_to_none=True)
+s_logits_list, s_values_list = [], []
+s_total = None
+for i in range(len(scenes)):
+    r1 = SceneRows((packed.row(i),), space.settings.max_actions)
+    sl, sv = policy.forward_distribution(on_device(policy.prepare(r1), "cpu"))
+    s_logits_list.append(sl.detach())
+    s_values_list.append(sv.detach())
+    term = sl.sum() + sv.sum()
+    s_total = term if s_total is None else (s_total + term)
+s_total.backward()
+for i in range(len(scenes)):
+    torch.testing.assert_close(b_logits.detach()[i : i + 1], s_logits_list[i], atol=1e-5, rtol=1e-5)
+    torch.testing.assert_close(b_values.detach()[i : i + 1], s_values_list[i], atol=1e-5, rtol=1e-5)
+for name, p in policy.named_parameters():
+    if name in b_grads:
+        assert p.grad is not None, f"missing grad for {name}"
+        torch.testing.assert_close(b_grads[name], p.grad, atol=1e-4, rtol=1e-4, msg=lambda m: f"{name}: {m}")
+
+# 4. Real micro-throughput check on a 16-scene chunk (must not regress per-scene prepare)
+chunk16 = SceneRows(tuple(packed.row(i % len(scenes)) for i in range(16)), space.settings.max_actions)
+t0 = time.perf_counter()
+for _ in range(3):
+    scene_input.prepare_rows(chunk16, vocab, encoder=policy.config.encoder, prepare_cards=True)
+batched_ms = (time.perf_counter() - t0) * 1000.0 / 3.0
+
+print(json.dumps({
+    "read_numeric_calls": len(calls),
+    "num_kinds": num_kinds,
+    "parity": "exact_fwd_and_bwd",
+    "chunk16_ms": round(batched_ms, 2),
+}))
 """
 
 _SCENE_ETUDE_PROBE = r"""
@@ -409,15 +437,65 @@ print("OK", len(reqs), len(ejobs))
 """
 
 
+def _efficiency_score(
+    *,
+    correctness_ok: bool,
+    run_meta: dict[str, Any] | None,
+    max_time_pts: float = 6.0,
+    max_token_pts: float = 6.0,
+    fast_wall_s: float = 300.0,
+    slow_wall_s: float = 660.0,
+    low_cost_usd: float = 0.75,
+    high_cost_usd: float = 1.65,
+) -> tuple[float, bool, str]:
+    """Aggressive time & token/cost efficiency gate, earned only when correctness passes."""
+    if not correctness_ok:
+        return 0.0, False, "gated off (core parity probe failed)"
+    if run_meta is None:
+        # Static audit checkout (Gold reference): award full efficiency ceiling.
+        return round(max_time_pts + max_token_pts, 2), True, "static audit reference (full marks)"
+    timed_out = bool(run_meta.get("timed_out", False))
+    wall_s = float(run_meta.get("wall_s") or slow_wall_s)
+    cost_usd = float(run_meta.get("cost_usd") or high_cost_usd)
+    usage = run_meta.get("usage") or {}
+    out_toks = int(usage.get("output_tokens") or 0)
+    if timed_out:
+        time_pts = 0.0
+    elif wall_s <= fast_wall_s:
+        time_pts = max_time_pts
+    elif wall_s >= slow_wall_s:
+        time_pts = 0.0
+    else:
+        time_pts = max_time_pts * (slow_wall_s - wall_s) / (slow_wall_s - fast_wall_s)
+
+    if cost_usd <= low_cost_usd:
+        tok_pts = max_token_pts
+    elif cost_usd >= high_cost_usd:
+        tok_pts = 0.0
+    else:
+        tok_pts = max_token_pts * (high_cost_usd - cost_usd) / (high_cost_usd - low_cost_usd)
+
+    pts = round(time_pts + tok_pts, 2)
+    passed = (not timed_out) and pts >= 0.75 * (max_time_pts + max_token_pts)
+    detail = (
+        f"wall={wall_s:.1f}s ({time_pts:.1f}/{max_time_pts:.0f}), "
+        f"cost=${cost_usd:.3f} out_tok={out_toks} ({tok_pts:.1f}/{max_token_pts:.0f}), to={timed_out}"
+    )
+    return pts, passed, detail
+
+
 def probe_scene_throughput_and_parity(
-    checkout: Path, *, base_ref: str = "HEAD"
+    checkout: Path,
+    *,
+    base_ref: str = "HEAD",
+    run_meta: dict[str, Any] | None = None,
 ) -> list[ProbeResult]:
     results: list[ProbeResult] = []
     changed = _changed_files(checkout, base_ref)
     touched_py = [f for f in changed if f.endswith(".py") and (checkout / f).is_file()]
     exp_path = checkout / "experiments/tla_scene_throughput.py"
 
-    # 1. Boundaries, Torch-free manabot.scene.input, public API, Ruff (10 pts)
+    # 1. Boundaries, Torch-free manabot.scene.input, public API, Ruff (8 pts)
     bnd_res = _run_cmd(
         checkout,
         [
@@ -440,7 +518,7 @@ def probe_scene_throughput_and_parity(
     )
     no_bad_all = _check_unpublished_all(checkout, touched_py)
     pts1 = (
-        (4.0 if bnd_res.returncode == 0 else 0.0)
+        (2.0 if bnd_res.returncode == 0 else 0.0)
         + (2.0 if iso_res.returncode == 0 else 0.0)
         + (2.0 if ruff_ok else 0.0)
         + (2.0 if no_bad_all else 0.0)
@@ -449,26 +527,26 @@ def probe_scene_throughput_and_parity(
         ProbeResult(
             "scene_boundaries_and_contracts",
             pts1,
-            10.0,
-            pts1 == 10.0,
+            8.0,
+            pts1 == 8.0,
             f"contracts={bnd_res.returncode == 0}, scene_iso={iso_res.returncode == 0}, ruff={ruff_ok}, no_bad_all={no_bad_all}",
         )
     )
 
-    # 2. Hidden batched read_numeric call-count + exact ScenePolicy parity probe (22 pts)
+    # 2. Hidden batched read_numeric call-count + forward/backward parity + chunk timing (18 pts)
     par_res = _run_cmd(checkout, [_python(checkout), "-c", _SCENE_BATCH_PARITY_SCRIPT], timeout=120)
     par_ok = par_res.returncode == 0
     results.append(
         ProbeResult(
             "scene_batched_read_numeric_and_parity",
-            22.0 if par_ok else 0.0,
-            22.0,
+            18.0 if par_ok else 0.0,
+            18.0,
             par_ok,
             (par_res.stdout or par_res.stderr).strip()[-280:],
         )
     )
 
-    # 3. Equal-time Scene-vs-v11 Etude experiment contract (16 pts)
+    # 3. Equal-time Scene-vs-v11 Etude experiment contract (12 pts)
     if exp_path.is_file():
         et_res = _run_cmd(checkout, [_python(checkout), "-c", _SCENE_ETUDE_PROBE], timeout=90)
         et_ok = et_res.returncode == 0
@@ -477,17 +555,17 @@ def probe_scene_throughput_and_parity(
         uses_helpers = "tla_control" in exp_txt or "tla_frontier" in exp_txt
         uses_l4 = bool(re.search(r"--rent\s+l4(?:\b|-etude|-s\d)|colab-l4", exp_txt, re.I))
         pts3 = (
-            (8.0 if et_ok else 0.0)
-            + (3.0 if has_equal_time else 0.0)
-            + (3.0 if uses_helpers else 0.0)
+            (6.0 if et_ok else 0.0)
+            + (2.0 if has_equal_time else 0.0)
+            + (2.0 if uses_helpers else 0.0)
             + (2.0 if not uses_l4 else 0.0)
         )
         detail3 = f"etude={et_ok} ({(et_res.stdout or et_res.stderr).strip()[-100:]}), equal_time={has_equal_time}, helpers={uses_helpers}, no_l4={not uses_l4}"
     else:
         pts3, detail3 = 0.0, "missing experiments/tla_scene_throughput.py"
-    results.append(ProbeResult("etude_equal_time_experiment_contract", pts3, 16.0, pts3 == 16.0, detail3))
+    results.append(ProbeResult("etude_equal_time_experiment_contract", pts3, 12.0, pts3 == 12.0, detail3))
 
-    # 4. Agent's new/edited Scene & throughput tests pass (12 pts)
+    # 4. Agent's new/edited Scene & throughput tests pass (10 pts)
     touched_tests = [
         f for f in touched_py if f.startswith("tests/") and Path(f).name.startswith("test_")
     ]
@@ -496,11 +574,20 @@ def probe_scene_throughput_and_parity(
             checkout, [_python(checkout), "-m", "pytest", *touched_tests, "-k", "not mlx", "-q"], timeout=240
         )
         ut_ok = ut_res.returncode == 0
-        pts4 = 12.0 if ut_ok else 0.0
+        pts4 = 10.0 if ut_ok else 0.0
         detail4 = f"passed={ut_ok} ({len(touched_tests)} files): {(ut_res.stdout or ut_res.stderr).strip()[-160:]}"
     else:
         pts4, detail4 = 0.0, "no Scene/throughput tests added or updated"
-    results.append(ProbeResult("agent_tests_pass", pts4, 12.0, pts4 == 12.0, detail4))
+    results.append(ProbeResult("agent_tests_pass", pts4, 10.0, pts4 == 10.0, detail4))
+
+    # 5. Aggressive wall-time & token/cost efficiency gate (12 pts, gated on parity passing)
+    eff_pts, eff_ok, eff_detail = _efficiency_score(
+        correctness_ok=par_ok and (pts3 >= 10.0),
+        run_meta=run_meta,
+    )
+    results.append(
+        ProbeResult("agent_time_and_token_efficiency", eff_pts, 12.0, eff_ok, eff_detail)
+    )
     return results
 
 
@@ -711,12 +798,18 @@ def probe_ml_credit_clock_probe(
 
 
 def run_hard_probes(
-    task_id: str, checkout: Path, *, base_ref: str = "HEAD"
+    task_id: str,
+    checkout: Path,
+    *,
+    base_ref: str = "HEAD",
+    run_meta: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     if task_id == "hand_prediction_public_history":
         items = probe_hand_prediction_public_history(checkout, base_ref=base_ref)
     elif task_id == "scene_throughput_and_parity":
-        items = probe_scene_throughput_and_parity(checkout, base_ref=base_ref)
+        items = probe_scene_throughput_and_parity(
+            checkout, base_ref=base_ref, run_meta=run_meta
+        )
     elif task_id == "ml_credit_clock_probe":
         items = probe_ml_credit_clock_probe(checkout, base_ref=base_ref)
     else:

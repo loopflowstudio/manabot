@@ -221,7 +221,16 @@ def run_hard_replicate(
         wall_s = round(wall_s + wall2, 2)
         timed_out = timed_out or to2
 
-    probes = run_hard_probes(task_id, checkout)
+    probes = run_hard_probes(
+        task_id,
+        checkout,
+        run_meta={
+            "wall_s": wall_s,
+            "timed_out": timed_out,
+            "cost_usd": audit1.get("cost_usd"),
+            "usage": audit1.get("usage"),
+        },
+    )
     if step2_info is not None:
         step2_info["post_audit_probe_score"] = probes["probe_score"]
         step2_info["probe_delta"] = round(
@@ -485,6 +494,10 @@ def main() -> int:
     p_run.add_argument("--replicates", type=int, default=2)
     p_run.add_argument("--timeout", type=int, default=900)
 
+    p_rescore = sub.add_parser("rescore")
+    p_rescore.add_argument("--out", type=Path, required=True)
+    p_rescore.add_argument("--tasks", nargs="+", default=None)
+
     p_judge = sub.add_parser("judge")
     p_judge.add_argument("--out", type=Path, required=True)
 
@@ -536,6 +549,34 @@ def main() -> int:
                     f"to={rec['timed_out']} loc={rec['added_lines']}{s2_str}",
                     flush=True,
                 )
+        return 0
+
+    if args.cmd == "rescore":
+        filter_tasks = set(args.tasks) if args.tasks else None
+        for res_path in sorted(args.out.glob("*/*/result.json")):
+            rec = json.loads(res_path.read_text())
+            if filter_tasks and rec["task_id"] not in filter_tasks:
+                continue
+            checkout = res_path.parent / "repo"
+            if not checkout.is_dir():
+                continue
+            old_score = rec["probes"]["probe_score"]
+            rec["probes"] = run_hard_probes(
+                rec["task_id"],
+                checkout,
+                run_meta={
+                    "wall_s": rec["wall_s"],
+                    "timed_out": rec["timed_out"],
+                    "cost_usd": rec["audit"].get("cost_usd"),
+                    "usage": rec["audit"].get("usage"),
+                },
+            )
+            res_path.write_text(json.dumps(rec, indent=2) + "\n")
+            print(
+                f"[RESCORE] {rec['task_id']:30s} {rec['condition']:11s}_r{rec['replicate']}: "
+                f"{old_score:4.1f} -> {rec['probes']['probe_score']:4.1f}/60",
+                flush=True,
+            )
         return 0
 
     if args.cmd == "judge":
