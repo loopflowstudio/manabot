@@ -24,7 +24,7 @@ from manabot.policy.cast_timing import (
     CastTimingBucket,
     sampled_pass_timing,
 )
-from manabot.policy.returns import magnitude_quantile, quantile, terminal_distances
+from manabot.policy.returns import TrajectoryBoundaries, magnitude_quantile, quantile
 from manabot.policy.spans import ObservationSelection
 from manabot.training.rollout.adaptive import AdaptiveDiagnostics
 from manabot.training.updates.health import NumericalHealth
@@ -133,13 +133,12 @@ def selection_diagnostics(
     advantages: ArrayLike,
     residuals: ArrayLike,
     selected: ArrayLike,
-    ends: ArrayLike,
+    boundaries: TrajectoryBoundaries,
     action_types: ArrayLike,
-    segment_ends: np.ndarray | None = None,
 ) -> list[SelectionGroup]:
     """Raw/retained signed quartiles and residual magnitudes per type/distance.
 
-    Every argument is [T,E] host rows. Fixed descriptive bins are not a
+    Every argument follows [T,E] host rows. Fixed descriptive bins are not a
     scientific short/long horizon definition. Cross-stratification permits
     comparisons within distance and action type; selection-correlated
     residuals alone cannot establish critic error causality.
@@ -148,7 +147,7 @@ def selection_diagnostics(
     residuals = np.asarray(residuals, np.float32)
     selected = np.asarray(selected, bool)
     action_types = np.asarray(action_types)
-    distances = terminal_distances(np.asarray(ends, bool), segment_ends)
+    distances = boundaries.terminal_distances()
     result: list[SelectionGroup] = []
     bins = {
         "terminal": distances == 0,

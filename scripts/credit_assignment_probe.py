@@ -39,7 +39,12 @@ from manabot.recipes.tla_trophy_pools import (
     read_playable_pools,
 )
 from manabot.training.decks import UniformDecks
-from manabot.training.rollout.collection import close_collector, collect, open_collector
+from manabot.training.rollout.collection import (
+    close_collector,
+    collect,
+    open_collector,
+    trajectory_boundaries,
+)
 from manabot.training.rollout.numerics import CollectionSession
 import managym
 
@@ -200,11 +205,10 @@ def replay_batch(
         CreditRows(
             batch.rewards,
             batch.values,
-            batch.dones,
+            trajectory_boundaries(batch),
             bootstrap,
             batch.clock_readings,
             action_types,
-            batch.bootstrap_indexes(),
         ),
         sampled_pass_timing(batch.observation_selection, action_types),
     )

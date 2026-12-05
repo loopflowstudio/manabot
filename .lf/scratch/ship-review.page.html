@@ -1,292 +1,191 @@
-<h1>MTG-746 ship review: omit hidden back faces from double-faced copy records</h1>
+<h1>MTG-731 ship review: one trajectory boundary representation for learner credit</h1>
 
-<p><strong>Headless review note.</strong> No one was available at <code>ship-review</code>, so this page is the
-post-hoc record and <a href="https://github.com/loopflowstudio/manabot/pull/764">PR #764</a> is advancing to delivery.
-Standing in for you, this pass verified the paired Engine Budget CI run
-<a href="https://github.com/loopflowstudio/manabot/actions/runs/47467305810/job/145507231618">47467305810</a>
-(<code>12e1790ebf</code>: zero digest changes, +1.10% step throughput, −0.30% search total, −0.14% worst reply; no
-baseline update needed), kept the settled defaults (fix the producer in <code>object_row</code> rather than widening
-the vocabulary, and keep the catalog-invariant test dropped), and filed two untracked follow-up Tasks locally in the
-<code>engine</code> wave: <code data-no-check>abfe44</code> (serialize runtime <code>back_face</code> from
-<code>faces.back.0</code> instead of by name) and <code data-no-check>6a28f7</code> (CR 707.8a vs 707.2 rules check
-for token copies of an overriding double-faced copy). Both Tasks await Linear sync
-(<code>lf task sync abfe44</code>, <code>lf task sync 6a28f7</code>). Questions 1–3 below remain yours to confirm or
-reverse.</p>
+<p><strong>Status.</strong> Built and published in PR #765 against <code>0bd39f924b</code>. Headless ship-review kept the built defaults, filed follow-up Task <code>cee9b5</code> (pending Linear sync via <code>lf task sync cee9b5</code>) for the 0.4.0 public batch-boundary reader, and advanced to delivery. Questions 1 and 2 remain yours to revisit if you want either reversible choice changed.</p>
 
 <h2>1. What was built</h2>
 
-<p>Self-play training runs (<code>fra-vow</code>, <code>curriculum-s2-vow</code>, and any matchup using double-faced
-clones), v11 <code>policy.prepare(batch)</code>, debug Rust builds (<code>TokenWriter::into_rules_tokens</code>),
-and <em>Scene</em> projections (the graph-based policy observation encoder in <code>managym/src/scene/</code>) no
-longer crash or panic when a transforming or modal double-faced card—such as <strong>Mirrorhall Mimic</strong>,
-<strong>Glasspool Mimic</strong>, or <strong>Delver of Secrets</strong>—copies a single-faced creature, another
-double-faced card, a token, a face-down manifest, or a renamed creature and then leaves the battlefield to
-<em>LKI</em> (last known information, CR 608.2h—the snapshot of an object's characteristics as it last existed),
-enters a pending token-copy batch, or carries a temporary <code>Modification::Copy</code>.</p>
+<p>Learner credit now resolves same-viewer trajectory endpoints once per rollout into a single internal <code>TrajectoryBoundaries</code> record on <code>BatchTargets</code>, in original <code>[T, E]</code> decision row order. Adding a credit clock, return estimator or trajectory diagnostic no longer requires branching on rectangular column layouts vs packed <code>TrajectorySpan</code> layouts or carrying a second calling convention.</p>
 
-<p>Previously, when a copy effect covered both physical faces of a double-faced permanent
-(<em><code>copy_overrides_faces</code></em>), <code>ContentPack::object_row</code> populated
-<code>ObjectDefinition.back_face</code> with the copied target's name (<code>card.name.clone()</code>). That broke
-the catalog fast path (<code>catalog_copiable_row</code>) and forced <code>TokenWriter::serialize_str</code> to
-resolve <code>back_face</code> as a <em><code>DefinitionRef</code></em> (a policy program token pointing to a catalog
-card, back face, token, or emblem row by <code>CardDefId</code>). Because the <em>v11 catalog vocabulary</em> only
-admits the 179 <code>DefinitionRef</code>s that appear in printed card programs, copying any of the ~1,756 other
-single-faced creatures emitted an unregistered token and stopped training; copying a token, manifest, or renamed
-creature failed the name lookup and panicked even in release builds.</p>
-
-<p><strong>What you will see differently:</strong></p>
 <ul>
-  <li><strong>Training and self-play:</strong> Existing v11 checkpoints (including <code>fra-vow@40903</code>,
-  <code>curriculum-s2-vow@40902</code>, and the pinned pilot) resume directly on the fixed engine with zero vocabulary
-  changes, zero embedding changes, and zero checkpoint rebinding.</li>
-  <li><strong>Policy encoding:</strong> When a double-faced clone copies a single-faced card, registered token, or
-  back face, v11 now hits <code>catalog_copiable_row</code> and emits one compact <code>copy definition</code>
-  reference plus <code>copy overrides faces: true</code> instead of dumping an inline full <code>CardDefinition</code>.
-  Scene admits temporary token copies on double-faced permanents without raising <code>SceneReadError</code>.</li>
+  <li><strong>One boundary record across every learner consumer:</strong> scalar GAE (<code>transition_gae</code>), categorical loss/draw/win returns (<code>categorical_lambda_returns</code>), terminal-distance diagnostics (<code>selection_diagnostics</code>), <code>bootstrapped_tail_fraction</code>, snapshot sibling scoring (<code>replace_root_targets</code>), and the offline credit probe (<code>CreditRows</code>) all read <code>TrajectoryBoundaries</code>.</li>
+  <li><strong>No critic forward on complete games:</strong> when <code>boundaries.cuts</code> has no cuts, <code>compute_batch_targets</code> skips <code>bootstrap_predictions</code> (even if <code>next_obs</code> retains an unread reset row) and supplies an empty tensor sized by the learning rule.</li>
+  <li><strong>Smaller production code, unchanged public surface:</strong> 9 Python files under <code>manabot/</code> changed with <code>+239 / -241</code> lines (−2 net). <code>tests/public_api.json</code> is unchanged, <code>RolloutBatch</code> / <code>AdmittedRollout</code> keep their <code>0.3.x</code> contracts, and standalone loops still call <code>rl.transition_gae(rewards, values, ends, next_value, gamma, lam)</code> and <code>rl.categorical_lambda_returns(...)</code> by <code>ends</code>.</li>
+  <li><strong>No engine or security surface touched:</strong> <code>managym/</code> has no diff (no Engine Budget impact), and no auth, credentials, telemetry, untrusted-input or deployment paths changed.</li>
 </ul>
 
-<p><strong>How to try it:</strong> <code>uv run python -m pytest tests/model/test_copy_override_vocabulary.py</code></p>
+<p><strong>How to try it:</strong> <code>uv run --no-sync python scripts/public_api.py check &amp;&amp; uv run --no-sync python -m pytest tests/training/test_returns.py tests/training/test_trajectory_boundaries.py tests/training/test_snapshot_rollouts.py tests/eval/test_credit_assignment_probe.py -q</code></p>
 
-<p><strong>Real QA output</strong> (debug builds of branch <code>dfc860fd68</code> vs. original base
-<code>31a2adc5c3</code>, where <code>TokenWriter::into_rules_tokens</code> panics natively on any token outside the
-v11 catalog vocabulary):</p>
+<h3>Real output</h3>
 
-<pre>== Forced reproducer: Mirrorhall Mimic copies Stitched Assistant and exploits itself
-base:   FAIL  'Stitched Assistant': PanicException: runtime program tokens outside the policy vocabulary: (7, 0x0000060e)
-branch: OK    'Stitched Assistant': steps=['PriorityCastSpell', 'ChooseTarget', 'SelectCard'] now=Scry
-              mimic_card=[('Mirrorhall Mimic', 'Graveyard')]
+<p>Worked example from <code>manabot/policy/README.md</code> (one packed column: a two-row win followed by a one-row cut):</p>
+<pre>advantages: [[0.625], [0.5], [0.25]]
+returns: [[0.75], [1.0], [0.5]]
+terminal_distances: [[1], [0], [-1]]
+bootstrapped_tail_fraction: 0.5
+public API matches tests/public_api.json</pre>
 
-== Seeded random games (copy-heavy decks: Mirrorhall Mimic, Glasspool Mimic, Skull Skaab, Stitched Assistant, Delver, Cecil, Gray Ogre)
-300 games (seeds 1000–1299), v11 prepare:          base 68 panics (64× 0x0000060e, 4× 0x0000018a)  -&gt;  branch 0 failures (67,689 decisions; 96 copy-override frames)
-150 games (seeds 2000–2149), v11 prepare + Scene:  base 33 panics                                  -&gt;  branch 0 failures (34,546 decisions; 43 copy-override frames)
+<p>Paired CPU <code>etude train</code> comparison from QA across all six collection layouts (this branch vs detached merge base <code>879aee0a37</code>, identical native engine, comparing every saved <code>out/policies/*.safetensors</code> tensor and every numeric metric except wall time, RSS and <code>host_load</code>):</p>
+<pre>complete-scalar: 12 policies, 12 identical, max |Δw|=0;       differing metrics: host_load only
+complete-wdl:    12 policies, 12 identical, max |Δw|=0;       differing metrics: host_load only
+quota-one-wdl:   12 policies,  3 identical, max |Δw|=1.19e-07; differing=159 (all float32 rounding)
+quota-both-ppo:   8 policies,  8 identical, max |Δw|=0;       differing metrics: host_load only
+snapshot-wdl:    12 policies, 12 identical, max |Δw|=0;       differing metrics: host_load only
+snapshot-ppo:     8 policies,  8 identical, max |Δw|=0;       differing metrics: host_load only</pre>
 
-== Local self-play via etude train (6 CPU updates, 4 streams, 64 transitions)
-base:   exit=1  PanicException: runtime program tokens outside the policy vocabulary: (7, 0x0000060e)
-branch: outcome {"state":"finished"}; policies 00000000/3/6 written; 24 games</pre>
+<p>Offline credit probe on the real <code>tla_fdn_champion/w384l8@65501</code> u400 parent (both <code>filter-replay</code> and <code>branch-probe</code> summaries matched the merge base identically), and the QA-repaired shape diagnostics on the documented Torch wrappers:</p>
+<pre>gae 1-D ends         -&gt; ValueError ends must be nonempty [T,E] rows; got (6,)
+gae T=0              -&gt; ValueError ends must be nonempty [T,E] rows; got (0, 3)
+gae wrong next_value -&gt; ValueError transition_gae requires one next value per column of ends [T,E]; got (6, 3) and (4,)
+wdl wrong bootstrap  -&gt; ValueError categorical_lambda_returns requires ends [T,E] and bootstrap [E,3]; got (6, 3) and (2, 3)</pre>
 
 <h2>2. How it works</h2>
 
-<p><strong>1. Omit <code>back_face</code> when a copy covers both faces, and resolve physical faces once.</strong>
-<code>ContentPack::object_row_with_faces</code> now sets <code>back_face</code> only when
-<code>!faces.back_up &amp;&amp; !object.copy_overrides_faces()</code>. <code>ContentPack::copiable_values</code>
-computes <code>transforming_faces(object)</code> once and reuses it for both <code>definition</code> and
-<code>faces</code>, and <code>catalog_faces</code> borrows <code>&amp;Arc&lt;PrintedCharacteristics&gt;</code> instead
-of cloning up front.</p>
+<h3>One boundary record and backward wave walk</h3>
 
-<lf-diff path="managym/src/cards/content_pack.rs">
-  <lf-note line="627">Borrows <code>copiable_face()</code> so single-faced cards avoid an <code>Arc</code> clone when <code>back_face_row</code> returns <code>None</code>.</lf-note>
-  <lf-note line="664">The core fix: a copy covering both physical faces hides the back face instead of emitting <code>card.name.clone()</code>.</lf-note>
-  <lf-note line="670">Resolves physical faces once per copy snapshot and shares them with <code>object_row_with_faces</code>.</lf-note>
+<p><code>TrajectoryBoundaries</code> validates invariants at construction, freezes its five arrays read-only, and drives both estimators and diagnostics without sorting rows by distance.</p>
+
+<lf-diff path="manabot/policy/returns.py" lines="21-96">
+  <lf-note line="45">Rejects any row that is both terminal and cut, and requires every column's last row to finish at a terminal or cut.</lf-note>
+  <lf-note line="48">Reverse running minimum gives every row's trajectory endpoint in one vectorized pass; reused by terminal_distances and snapshot sibling scoring.</lf-note>
+  <lf-note line="74">Compress pass replaced np.argsort with a direct backward step from np.nonzero(self.last), keeping only active trajectories in each wave.</lf-note>
 </lf-diff>
 
-<lf-component name="before-after">
-<slot name="before">
-<p><strong>Before (Mirrorhall Mimic copying Stitched Assistant, front face up):</strong></p>
-<pre>object_row.back_face  = Some("Stitched Assistant")
-catalog_copiable_row  = None                          // None != Some("Stitched Assistant")
-effect_execution      = inline CardDefinition dump
-                        + DefinitionRef(Stitched Assistant)  // unregistered -&gt; crash
-copy overrides faces  = true</pre>
-<p>With a token (<code>token.zombie</code>), face-down manifest (<code>""</code>), or renamed creature,
-<code>pack.definition_id(name)</code> returned <code>None</code> and panicked in release builds.</p>
-</slot>
-<slot name="after">
-<p><strong>After:</strong></p>
-<pre>object_row.back_face  = None
-catalog_copiable_row  = Some(Stitched Assistant)
-effect_execution      = "copy definition" -&gt; Stitched Assistant
-                        + "copy overrides faces": true
-                        + "copy exceptions": [...]</pre>
-<p>Registered tokens match by catalog id. Manifests and front-face-up DFC targets serialize inline with no
-<code>back_face</code> field and zero unregistered <code>DefinitionRef</code> tokens.</p>
-</slot>
-</lf-component>
+<h3>Single-path host return estimators</h3>
 
-<p><strong>2. Unchanged runtime consumers immediately take the clean path.</strong> Both
-<code>effect_execution::copiable_values</code> and <code>TokenWriter::serialize_str</code> remain untouched; with
-<code>values.definition.back_face == None</code> on overriding copies, <code>catalog_copiable_row</code> succeeds for
-single-faced cards, tokens, and back faces, and inline fallbacks never feed a copied target name through
-<code>CARD_NAME_FIELDS</code>.</p>
+<p>Both host estimators drop their <code>bootstrap_indexes is None</code> branches and <code>bootstrap_cuts</code> helper. Every cut row indexes frozen viewer predictions via <code>_cut_predictions</code>, and categorical cut rows receive the frozen distribution directly.</p>
 
-<lf-file path="managym/src/agent/effect_execution.rs" lines="1137-1173"></lf-file>
-
-<lf-file path="managym/src/cards/tokens.rs" lines="511-535"></lf-file>
-
-<p><strong>3. Regression coverage across all three consumers (v11 Rust, Scene Rust, v11 Python).</strong>
-The Rust table exercises 3 hosts (Mirrorhall Mimic, Glasspool Mimic, Delver of Secrets under an end-of-turn copy) ×
-5 targets (Stitched Assistant, <code>token.zombie</code>, face-down manifest, Cecil front, Cecil back) through both
-pending token-copy batches and departed LKI frames, alongside two positive controls (uncopied Cecil and a transforming
-token copy of Cecil keeping <code>Some("Cecil, Redeemed Paladin")</code>). Separate tests cover Scene projecting
-Delver under a temporary Zombie copy and Python <code>ActorCritic.prepare</code> at the Scry decision after
-Mirrorhall Mimic exploits itself.</p>
-
-<lf-diff path="managym/src/agent/effect_execution.rs" lines="2533-2626">
-  <lf-note line="2570">Positive controls: uncopied Cecil and a CR 707.8a transforming token copy still keep <code>Some("Cecil, Redeemed Paladin")</code>.</lf-note>
-  <lf-note line="2612">Asserts <code>back_face == None</code>, exact <code>catalog_copiable_row</code> hit/miss, and zero missing program tokens on both pending and departed frames.</lf-note>
+<lf-diff path="manabot/policy/returns.py" lines="111-219">
+  <lf-note line="138">Scalar GAE overwrites the following value at cut rows from next_value[bootstrap_indexes[cuts]], regardless of rectangular or packed layout.</lf-note>
+  <lf-note line="199">Unified cut rule (Question 2): rectangular open columns now receive exact p instead of (1 - trace_lambda) * p + trace_lambda * p.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/scene/tests.rs" lines="37-85"></lf-diff>
+<h3>Rollout boundary resolution</h3>
 
-<lf-diff path="tests/model/test_copy_override_vocabulary.py"></lf-diff>
+<p><code>trajectory_boundaries(batch)</code> maps both explicit-span packed batches and rectangular column batches into <code>TrajectoryBoundaries</code>. Existing published methods delegate to it with unchanged contracts.</p>
+
+<lf-diff path="manabot/training/rollout/collection.py" lines="560-590"></lf-diff>
+<lf-diff path="manabot/training/rollout/collection.py" lines="630-637">
+  <lf-note line="631">Module-level internal function outside __all__. Publishing a batch-level reader is tracked in follow-up Task cee9b5.</lf-note>
+</lf-diff>
+
+<p>Unchanged context: published <code>RolloutBatch.bootstrap_indexes()</code> still returns <code>None</code> for rectangular batches (the reason for <code>cee9b5</code>):</p>
+
+<lf-file path="manabot/training/rollout/collection.py" lines="550-559"></lf-file>
+
+<h3>Learner target computation and snapshot sibling scoring</h3>
+
+<p><code>compute_batch_targets</code> resolves <code>boundaries</code> once, skips <code>bootstrap_predictions</code> when no cuts exist, runs host estimators directly on NumPy rollout arrays (removing the previous host→device→host round-trip), and stores <code>boundaries</code> on <code>BatchTargets</code>. In the compress pass (<code>fcab572a5a</code>), <code>grouped_roots</code> was narrowed to validate <code>(snapshot_id, seat)</code> and return root row indexes, so <code>replace_root_targets</code> reads endpoints solely through <code>boundaries</code>.</p>
+
+<lf-diff path="manabot/training/updates/targets.py" lines="83-144">
+  <lf-note line="111">grouped_roots keeps span identity validation (snapshot_id, seat) and hands only root decision row indexes to scoring.</lf-note>
+  <lf-note line="127">WDL siblings read their already-frozen endpoint targets directly via boundaries.last_step, with no span or bootstrap argument.</lf-note>
+</lf-diff>
+
+<lf-diff path="manabot/training/updates/targets.py" lines="218-298">
+  <lf-note line="227">Complete-game batches with no cuts skip the bootstrap critic forward pass and allocate an empty tensor sized by the learning rule.</lf-note>
+  <lf-note line="238">Host estimators run directly on batch.rewards and batch.values; results move to device once after sibling replacement.</lf-note>
+</lf-diff>
+
+<h3>Standalone Torch wrappers</h3>
+
+<p><code>manabot.backends.torch.rl</code> keeps the documented <code>ends</code> calling convention for custom loops and <code>minimal.py</code>, drops the unused <code>bootstrap_indexes=</code> and <code>counter=</code> keywords, and validates <code>ends</code> and bootstrap widths before delegating.</p>
+
+<lf-diff path="manabot/backends/torch/rl.py" lines="243-327">
+  <lf-note line="243">Added during QA (a7038a8393) so malformed ends or mismatched bootstrap shapes report the caller's argument names and dimensions.</lf-note>
+</lf-diff>
 
 <h2>3. Key data structures and APIs</h2>
 
-<p>No published Python API, wire schema, observation buffer layout, <code>content_digest</code>,
-<code>record_token_keys</code>, or <code>token_embedding</code> shape changed. The internal Rust types governing
-runtime copy serialization are:</p>
-
-<lf-file path="managym/state/src/game_object.rs" lines="302-315"></lf-file>
-
-<lf-file path="managym/state/src/game_object.rs" lines="1065-1068"></lf-file>
-
 <table>
   <thead>
-    <tr><th>Type / Method</th><th>Location</th><th>Contract</th></tr>
+    <tr><th>Type / Entry point</th><th>Module &amp; visibility</th><th>Contract</th></tr>
   </thead>
   <tbody>
     <tr>
-      <td><code>ContentPack::object_row</code> / <code>object_row_with_faces</code></td>
-      <td><code>managym/src/cards/content_pack.rs:649-667</code></td>
-      <td>Produces a runtime <code>ObjectDefinition</code>. Emits <code>back_face: Some(faces.back.1.name)</code> only when <code>!faces.back_up &amp;&amp; !object.copy_overrides_faces()</code>; otherwise <code>None</code>.</td>
+      <td><code>TrajectoryBoundaries</code></td>
+      <td><code>manabot.policy.returns</code> (internal, pure NumPy)</td>
+      <td>Frozen dataclass holding read-only <code>[T, E]</code> arrays: <code>terminals</code> (bool), <code>bootstrap_indexes</code> (intp, <code>&gt;= 0</code> at cuts, <code>-1</code> elsewhere), and derived <code>cuts</code>, <code>last</code> (<code>terminals | cuts</code>), <code>last_step</code> (int64 row of each trajectory's endpoint). Provides <code>of_columns(terminals)</code>, <code>terminal_distances()</code>, <code>reverse_waves()</code>, and <code>bootstrapped_tail_fraction</code>.</td>
     </tr>
     <tr>
-      <td><code>ContentPack::copiable_values</code></td>
-      <td><code>managym/src/cards/content_pack.rs:669-678</code></td>
-      <td>Snapshots an object's <code>CopiableValues</code> using one <code>transforming_faces</code> lookup shared between <code>definition</code> and <code>faces</code>.</td>
+      <td><code>trajectory_boundaries(batch)</code></td>
+      <td><code>manabot.training.rollout.collection</code> (internal, outside <code>__all__</code>)</td>
+      <td>Resolves any <code>RolloutBatch</code> (rectangular or packed with explicit <code>TrajectorySpan</code>s) into a <code>TrajectoryBoundaries</code> indexed into the original <code>batch.next_obs</code>.</td>
     </tr>
     <tr>
-      <td><code>ContentPack::catalog_copiable_row</code></td>
-      <td><code>managym/src/cards/content_pack.rs:682-707</code></td>
-      <td>Matches <code>CopiableValues</code> to a catalog <code>CardDefId</code> when <code>back_face</code> and exception-applied printed characteristics match (compact fast path for v11).</td>
+      <td><code>BatchTargets.boundaries</code></td>
+      <td><code>manabot.training.updates.targets</code> (internal)</td>
+      <td>The single resolved <code>TrajectoryBoundaries</code> for <code>BatchTargets.batch</code>, consumed by <code>ppo.py</code> and <code>damped_policy.py</code> for <code>selection_diagnostics</code> and <code>bootstrapped_tail_fraction</code>.</td>
     </tr>
     <tr>
-      <td><code>TokenWriter::serialize_str</code></td>
-      <td><code>managym/src/cards/tokens.rs:511-535</code></td>
-      <td>Maps <code>CARD_NAME_FIELDS</code> (including <code>back_face</code>) to <code>TokenKind::DefinitionRef</code> via <code>pack.definition_id</code> and fails fast with <code>ContentError</code> if absent.</td>
+      <td><code>selection_diagnostics(..., boundaries, action_types)</code></td>
+      <td><code>manabot.training.updates.selection</code> (internal)</td>
+      <td>Replaces <code>(ends, segment_ends=None)</code> with one <code>TrajectoryBoundaries</code>, fixing a quiet footgun where passing <code>batch.dones</code> alone measured distances across cuts.</td>
+    </tr>
+    <tr>
+      <td><code>CreditRows.boundaries</code></td>
+      <td><code>manabot.eval.credit_assignment_probe</code> (internal)</td>
+      <td>Replaces <code>dones</code> + optional <code>bootstrap_indexes</code> on offline credit probe rows; <code>scripts/credit_assignment_probe.py</code> builds it with <code>trajectory_boundaries(batch)</code>.</td>
+    </tr>
+    <tr>
+      <td><code>rl.transition_gae</code>, <code>rl.categorical_lambda_returns</code></td>
+      <td><code>manabot.backends.torch.rl</code> (documented, unpublished)</td>
+      <td>Retain their documented <code>ends</code> signatures for standalone loops and <code>minimal.py</code> via <code>TrajectoryBoundaries.of_columns</code>; removed unused <code>bootstrap_indexes=</code> and <code>counter=</code> kwargs.</td>
+    </tr>
+    <tr>
+      <td><code>RolloutBatch</code>, <code>AdmittedRollout</code></td>
+      <td>Published API (<code>tests/public_api.json</code>)</td>
+      <td>Unchanged on <code>0.3.x</code>. <code>segment_ends()</code> and <code>bootstrapped_tail_fraction()</code> delegate to <code>trajectory_boundaries(self)</code> with identical return values.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>4. Trade-offs, engine performance, and invariants going forward</h2>
+<h2>4. Trade-offs and invariants going forward</h2>
 
-<h3>Engine Budget diagnosis</h3>
-
-<p>Paired CI run <a href="https://github.com/loopflowstudio/manabot/actions/runs/47467305810/job/145507231618">47467305810</a>
-compared candidate <code>12e1790ebf</code> against reference <code>a4cecfce85</code> rebuilt on the same runner
-(<code>GitHub-hosted ubuntu-24.04, AMD EPYC 9V74 80-Core Processor (4 vCPU), release</code>, 10% tolerance):</p>
-
-<table>
-  <thead>
-    <tr><th>Metric</th><th>Reference (<code>a4cecfce85</code>)</th><th>Candidate (<code>12e1790ebf</code>)</th><th>Delta</th><th>Result</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>Steps throughput (512 games, 117,147 steps)</td><td>23,284.1 /s</td><td>23,540.9 /s</td><td>+1.10% (faster)</td><td>ok</td></tr>
-    <tr><td>Search total (3 seeds)</td><td>90.557 s</td><td>90.288 s</td><td>−0.30% (faster)</td><td>ok</td></tr>
-    <tr><td>Search worst reply</td><td>2.197 s</td><td>2.194 s</td><td>−0.14% (faster)</td><td>ok</td></tr>
-    <tr><td><code>bench_steps</code> digest</td><td><code>1676816197134017414</code></td><td><code>1676816197134017414</code></td><td>unchanged</td><td>ok</td></tr>
-    <tr><td><code>bench_search</code> seeds 1 / 2 / 3 digests</td><td>567219… / 182230… / 948102…</td><td>567219… / 182230… / 948102…</td><td>0 of 3 changed</td><td>ok</td></tr>
-  </tbody>
-</table>
-
-<p><strong>Hot-path and allocation impact:</strong> Strictly less work on every path touched.
-<code>ContentPack::copiable_values</code> eliminates a duplicate <code>transforming_faces</code> lookup and
-<code>TransformingFaces</code> clone; <code>catalog_faces</code> borrows <code>&amp;Arc&lt;PrintedCharacteristics&gt;</code>
-instead of cloning before checking <code>back_face_row</code>; and overriding DFC copies skip both
-<code>card.name.clone()</code> and the fallback inline <code>CardDefinition</code> serialization for single-faced,
-token, and back-face targets. Because the curated benchmark decks (UR Lessons vs. GW Allies) contain no double-faced
-copy hosts, all benchmark digests are byte-identical and <code>managym/perf/baseline.json</code> stays unchanged.</p>
-
-<h3>Exhaustive runtime <code>DefinitionRef</code> audit</h3>
-
-<p>Probing <code>catalog_tokens(default_content_pack())</code> showed 1,935 catalog rows and 179 printed
-<code>DefinitionRef</code>s, with zero <code>BackFace</code>, <code>Token</code>, <code>Emblem</code>, or
-<code>MeldResult</code> rows absent from <code>catalog_tokens()</code> (the brief's note about 4 FRA land back faces
-was stale on base; <code>managym/cards/src/fra.rs</code> defines no <code>back_face</code> rows). All seven
-<code>DefinitionRef</code>-emitting fields in <code>TokenWriter::serialize_str</code> (<code>back_face</code>,
-<code>token_name</code>, <code>emblem_key</code>, <code>partner</code>, <code>fronts</code>, <code>result</code>,
-<code>named</code>) and every runtime token writer were audited; <code>object_row</code>'s <code>back_face</code>
-branch was the sole defect.</p>
-
-<h3>Settled defaults and alternatives passed over</h3>
-
+<h3>Settled defaults</h3>
 <ul>
-  <li><strong>Fix the producer rather than widening <code>record_vocabulary.rs</code>:</strong> Registering all 1,935
-  <code>CardDefId</code>s would add ~1,756 unused embedding rows, break existing checkpoints
-  (<code>fra-vow@40903</code>, <code>curriculum-s2-vow@40902</code>, pinned pilot), still panic on token/manifest/renamed
-  targets absent from <code>cards_by_name</code>, and collide with MTG-736 (PR #763).</li>
-  <li><strong>Emit <code>back_face: None</code> rather than <code>faces.back.1.name</code>:</strong> Under an overriding
-  copy the card's printed back face (e.g., <em>Ghastly Mimicry</em>) is covered, not exposed, and emitting it would
-  still defeat <code>catalog_copiable_row</code> on every single-faced target.</li>
-  <li><strong>Keep <code>TokenWriter::serialize_str</code> fail-fast:</strong> Coercing unknown card names to
-  <code>Text</code> or <code>Null</code> would hide real catalog errors instead of fixing broken producers.</li>
-  <li><strong>Keep the catalog-invariant test dropped:</strong> Concept review and headless realign dropped the
-  plan's extra <code>Token</code>/<code>Emblem</code>/<code>MeldResult</code>/<code>BackFace</code> subset test because
-  it would not have caught this runtime defect, fails whenever a token is registered before its creator card, and
-  MTG-736 (#763) already owns exhaustive runtime program vocabulary enforcement.</li>
+  <li><strong>Boundaries live on <code>BatchTargets</code>, not <code>AdmittedRollout</code>.</strong> <code>AdmittedRollout</code> is policy × batch (built 2–3 times per snapshot update) and is a published opaque handle; <code>BatchTargets</code> is already the once-per-rollout credit record checked against its batch.</li>
+  <li><strong>No live-column compaction of <code>next_obs</code>.</strong> Keeping one <code>next_obs</code> coordinate space preserves chunked <code>bootstrap_predictions</code> and <code>test_memory_execution_rows.py</code>; complete-game updates skip the critic forward entirely whenever <code>not boundaries.cuts.any()</code>.</li>
+  <li><strong>Torch is the sole training backend.</strong> Per MTG-733 (<code>8dff6fcdab</code>), MLX is inference-only and untouched.</li>
+  <li><strong>Passed over / dropped:</strong> removing the unread reset row from complete-game <code>next_obs</code> (transport layout change with no compute left to save), compacting dead fixed-horizon bootstrap columns (unused layout), and caching <code>reverse_waves</code> (the compress pass removed sorting altogether).</li>
 </ul>
 
-<h3>Behavior changed on purpose &amp; invariants going forward</h3>
-
+<h3>Invariants that must hold</h3>
 <ul>
-  <li><strong>Intentional change:</strong> The v11 token stream and non-card canonical state hash change only for a
-  double-faced permanent under an overriding copy effect. Uncopied transforming permanents and CR 707.8a transforming
-  token copies keep <code>back_face: Some(faces.back.1.name)</code> on their front face.</li>
-  <li><strong>Coordination boundary:</strong> <code>managym/src/agent/record_vocabulary.rs</code> and
-  <code>tests/model/test_effect_vocabulary.py</code> were deliberately left untouched so PR #764 merges cleanly beside
-  MTG-736 (#763).</li>
-  <li><strong>Security and privacy:</strong> No auth, credentials, telemetry, untrusted input, or viewer-privacy changes
-  (<code>transforming_faces</code> already returns <code>None</code> for face-down objects). <code>lf security-review</code>
-  is not needed.</li>
+  <li><strong>Boundary validity:</strong> every <code>TrajectoryBoundaries</code> is nonempty 2D, all five arrays are read-only, no row is both terminal and cut, and every column's last row is terminal or cut. Cut indexes are bounds-checked against frozen predictions in <code>_cut_predictions</code>.</li>
+  <li><strong>Bootstrap ownership:</strong> <code>bootstrap_predictions</code> is the chunk loop only and expects at least one cut; <code>compute_batch_targets</code> decides whether cuts exist and owns the empty tensor width from the learning rule.</li>
+  <li><strong>Package boundaries:</strong> <code>manabot/policy/returns.py</code> stays pure NumPy (framework-free); <code>tests/public_api.json</code> stays unchanged until a minor release.</li>
 </ul>
 
-<h2>5. Findings left outside this PR</h2>
+<h2>5. Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Serialize runtime back_face from faces.back.0 instead of by name (filed locally as abfe44)" recommendation="File Task">
-<p><code>CopiableValues.definition.back_face</code> is derived from <code>faces</code> and
-<code>copy_overrides_faces</code> already present in <code>CopiableValues</code>, and <code>TokenWriter</code> immediately
-looks that name string back up via <code>pack.definition_id(name)</code> to recover the <code>CardDefId</code> that
-<code>faces.back.0</code> already holds. Serializing from <code>faces.back.0</code> removes the name round-trip,
-eliminates the latent hazard if two back faces ever share a printed name, and lets <code>catalog_copiable_row</code>
-match a Mimic copying another front-face-up DFC (such as Cecil, Dark Knight) instead of dumping an inline definition.</p>
-<p><strong>Why outside PR #764:</strong> It moves the token stream and non-card state digests for transforming tokens,
-requiring an Engine Budget baseline adoption and pinned-pilot verification. Filed locally in the <code>engine</code>
-wave as <code data-no-check>abfe44</code> (pending <code>lf task sync abfe44</code>); fold into or coordinate with a
-change that already moves those digests if convenient.</p>
+<lf-component name="decision" id="f1" title="1. Published RolloutBatch.bootstrap_indexes() and segment_ends() still return None on rectangular batches" recommendation="File Task">
+<p><strong>Filed as Task <code>cee9b5</code></strong> (Wave <code>self-play</code>; saved locally, pending Linear sync via <code>lf task sync cee9b5</code>). After this branch, <code>segment_ends()</code> has zero in-repo callers and <code>bootstrap_indexes()</code> has only <code>trajectory_boundaries</code>, while external callers still have to branch on <code>None</code> for rectangular batches. Deferred to <code>0.4.0</code> so <code>TrajectoryBoundaries</code> settles internally first and <code>0.3.x</code> stays patch-clean without an unapproved public API recording. When <code>cee9b5</code> lands, update the <code>selection_diagnostics</code> row in <code>docs/training-loop.md</code> to point to the published reader.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Token copy of an overriding double-faced copy (CR 707.8a vs 707.2) (filed locally as 6a28f7)" recommendation="File Task">
-<p>In <code>managym/state/src/game_object.rs</code> (<code>Object::from_copiable_values</code>, lines 823–847),
-creating a token copy of Mirrorhall Mimic while it is copying Stitched Assistant retains the Mimic's physical
-<code>faces</code> and sets <code>backing = Some(faces.front)</code> alongside <code>copy_overrides_faces</code>.
-Whether CR 707.8a and CR 707.2 instead require a plain single-faced Stitched Assistant token (with no Mimic/Ghastly
-Mimicry faces behind it) is a separate rules outcome; PR #764 only asserts that the current shape encodes without
-crashing.</p>
-<p><strong>Why outside PR #764:</strong> Rules behavior change outside this serialization hotfix. Filed locally in the
-<code>engine</code> wave as <code data-no-check>6a28f7</code> (pending <code>lf task sync 6a28f7</code>).</p>
+<lf-component name="decision" id="f2" title="2. Snapshot sibling credit: keep post-compress boundary scoring or restore span reads" recommendation="Drop">
+<p><strong>Kept as built (open as Question 1).</strong> At <code>ecb1b3e6cc</code>, concept review flagged that <code>replace_root_targets</code> took both spans and boundaries. The subsequent compress pass (<code>fcab572a5a</code>) resolved the in-loop overlap: <code>grouped_roots</code> validates <code>(snapshot_id, seat)</code> on spans and returns <code>list[list[int]]</code> root rows, and <code>replace_root_targets</code> consumes only <code>roots</code> and <code>boundaries</code> (reading frozen WDL endpoint targets directly in four lines). Restoring pre-branch span reads (<code>span.stop</code>, <code>span.bootstrap_index</code>) would remove sibling credit from the boundary consumers and narrow the Task direction; both forms produce bit-identical targets and the choice is internal and reversible.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Catalog-invariant test (BackFace/Token/Emblem/MeldResult subset of printed DefinitionRefs)" recommendation="Drop">
-<p>Dropped during plan-stage concept review and headless realign. It was not in the brief, would not have caught
-MTG-746 (which emitted a front-face <code>DefinitionKind::Card</code> name), breaks when a token is registered before
-the card that creates it, and overlaps with MTG-736 (#763)'s exhaustive vocabulary checks. Kept dropped.</p>
+<lf-component name="decision" id="f3" title="3. Exact frozen distribution p at rectangular categorical cuts" recommendation="Drop">
+<p><strong>Kept as built (open as Question 2).</strong> Rectangular batches previously interpolated <code>(1 - trace_lambda) * p + trace_lambda * p</code> at open column ends, while packed batches took <code>p</code> directly. Writing <code>p</code> directly for every layout removes the last layout branch in <code>categorical_lambda_returns</code>. Paired CPU training confirmed bit-identity across all five other layouts and float32 rounding drift of at most <code>2.98e-8</code> on targets and <code>1.19e-7</code> on weights in rectangular one-seat exact-quota WDL (identical discrete counts).</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Transport layout changes and reverse_waves caching" recommendation="Drop">
+<p><strong>Dropped.</strong> Removing complete-game reset observations from <code>next_obs</code> alters rollout transport for zero remaining forward cost; compacting dead fixed-horizon columns adds a second <code>next_obs</code> coordinate space for an unused layout; caching <code>reverse_waves</code> is unnecessary now that <code>fcab572a5a</code> walks endpoints backward without sorting.</p>
 </lf-component>
 
 <h2>6. Questions</h2>
 
-<div data-choice="q1" data-label="1. Back face serialized by id (Task abfe44)">
-  <p><strong>1. Back face serialized by <code>faces.back.0</code> instead of name:</strong></p>
-  <button data-value="1a">1a — Keep Task abfe44 and sync to Linear (removes name lookup and lets DFC-copying-DFC hit catalog_copiable_row; costs one future digest/baseline update)</button>
-  <button data-value="1b">1b — Drop Task abfe44 (keep name-based lookup; zero future digest churn unless two back faces ever share a name)</button>
+<p><em>Headless ship-review kept the built defaults (<strong>1a</strong>, <strong>2a</strong>) and filed <code>cee9b5</code> so delivery can proceed. Both choices are internal and cheap to reverse if you prefer the alternative.</em></p>
+
+<div data-choice="q1" data-label="1. Snapshot sibling credit">
+  <p><strong>1. Snapshot sibling credit (<code>f2</code>):</strong> keep the built post-compress split (<code>grouped_roots</code> validates spans and emits root row indexes; <code>replace_root_targets</code> reads endpoints from <code>boundaries</code>) or restore pre-branch span reads?</p>
+  <button data-value="1a">1a. Keep the built split (default taken; honors Task direction, WDL reads frozen endpoints directly)</button>
+  <button data-value="1b">1b. Restore span.stop / span.bootstrap_index reads in replace_root_targets and drop sibling credit from the docs</button>
 </div>
 
-<div data-choice="q2" data-label="2. Token copy of an overriding double-faced copy (Task 6a28f7)">
-  <p><strong>2. Token copy of Mirrorhall Mimic-as-Stitched-Assistant (CR 707.8a vs 707.2):</strong></p>
-  <button data-value="2a">2a — Keep Task 6a28f7 and sync to Linear (audit CR 707.8a/707.2 so token copies of overriding DFC copies drop the Mimic's uncopied physical faces if rules require)</button>
-  <button data-value="2b">2b — Close Task 6a28f7 (accept retaining the Mimic's faces behind copy_overrides_faces on such tokens)</button>
-</div>
-
-<div data-choice="q3" data-label="3. Catalog-invariant test for BackFace/Token/Emblem/MeldResult">
-  <p><strong>3. Catalog-invariant test dropped in plan review:</strong></p>
-  <button data-value="3a">3a — Keep dropped (current default; relies on debug TokenWriter guards and MTG-736, avoids breaking token-first card authoring)</button>
-  <button data-value="3b">3b — Restore in a follow-up PR (adds an upfront test failure if a card batch registers an unreferenced token/emblem/back face)</button>
+<div data-choice="q2" data-label="2. Rectangular categorical cut rounding">
+  <p><strong>2. Categorical cuts (<code>f3</code>):</strong> keep exact frozen distribution <code>p</code> at every cut (up to <code>2.98e-8</code> target / <code>1.19e-7</code> weight float32 rounding drift on rectangular one-seat exact-quota WDL; all packed arms bit-identical) or restore the interpolated form for rectangular batches?</p>
+  <button data-value="2a">2a. Keep exact p at every cut (default taken; single estimator rule)</button>
+  <button data-value="2b">2b. Restore (1 - lam) * p + lam * p on rectangular cuts to preserve bit-identical pre-branch rounding</button>
 </div>
