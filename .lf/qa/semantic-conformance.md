@@ -22,7 +22,7 @@ Read when the change touches the `semantic_conformance` CLI (`coverage`, `fuzz`,
 - `check --root conformance/semantic-kernel-w17-v6` reports all 14 cases as
   drifted, on main as well: it compares against `evidence.json`, while
   `tests/semantic_conformance_tests.rs` pins the current
-  `evidence-hob-3-4-skip-empty-combat.json`. Use `cargo test --test
+  `evidence-cant-block-static.json`. Use `cargo test --test
   semantic_conformance_tests` (23 tests, about 10 s) for the frozen cases.
 - To find out whether a `never_reached` row is a counting bug or a start gap,
   add a throwaway unit test to `flow/ability_coverage.rs` tests: `Game::new`,
