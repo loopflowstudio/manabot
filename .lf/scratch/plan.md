@@ -186,7 +186,7 @@ no priority window); note, not a fix.
 | `managym/academy/server.py` | Update comment on `ACTIVE_COMBAT_STOP_STEPS` (line 286). Behavior unchanged. | Edit |
 | `tests/model/test_scene_board.py` | Add check that Scene `step_after_passes` at `DeclareAttackers` with 0 attackers equals `COMBAT_END` and passing lands in `COMBAT_END`. | Edit |
 | `managym/perf/baseline.json` | `bench_steps` and `bench_search` digests (and `bench_steps` step count) will move because empty combat instant windows are skipped. Measure locally before/after; CI `Engine Budget` paired run provides the reference for baseline adoption at ship review. | Measure; adopt from CI at ship-review |
-| `docs/engine.md` / `managym/README.md` | Document CR 508.8 empty-combat step skipping concisely. | Edit |
+| `docs/engine.md`, `managym/README.md`, `docs/academy.md` | Document CR 508.8 empty-combat step skipping, public-fact/Scene `step_after_passes` behavior, and Academy stops/Full Control windows. (Drafted in `write-docs`; verify the `docs/engine.md` Python example against the rebuilt extension in Pass 2.) | Done; verify example |
 | Published API (`tests/public_api.json`, `managym/__init__.pyi`, `protocol/*.schema.json`) | Unchanged. Verify with `scripts/public_api.py check`. | Verify only |
 
 ## Absent and error states
@@ -277,7 +277,9 @@ no priority window); note, not a fix.
   `scripts/refresh_academy_fixtures.py`, regenerate conformance receipts with
   their official writers, verify every parity check, and record the summary in
   `conformance/README.md`.
-- Update `docs/engine.md` / `managym/README.md` with a concise note on CR 508.8.
+- Verify the `docs/engine.md#empty-combat-steps` Python example against the rebuilt
+  extension and confirm `docs/engine.md`, `managym/README.md`, and
+  `docs/academy.md` match the shipped behavior.
 - Run local release `bench_steps` / `bench_search` comparison and verify
   `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`,
   and `scripts/public_api.py check`.

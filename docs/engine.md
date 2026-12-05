@@ -189,6 +189,55 @@ show mana value 0 with no cost clause. Drogskol Armaments shows mana value 2 on
 the stack and no mana cost on its definition. Exude Toxin shows `{X}{B}{B}` on
 the stack because the bound definition is Scavenger Regent.
 
+#### Empty combat steps
+
+When no creatures are declared as attackers and none are put onto the
+battlefield attacking, the engine skips `COMBAT_DECLARE_BLOCKERS` and
+`COMBAT_DAMAGE` completely and advances directly from `COMBAT_DECLARE_ATTACKERS`
+to `COMBAT_END` (CR 508.8). Neither skipped step starts, triggers abilities, or
+opens a priority window, even when a player holds a castable instant or
+activated ability:
+
+```python
+import json
+import managym
+
+game = managym.Env(seed=42)
+obs, _ = game.reset([
+    managym.PlayerConfig("Alice", {"Island": 20, "Opt": 20}),
+    managym.PlayerConfig("Bob", {"Mountain": 40}),
+])
+for _ in range(2):  # keep both opening hands
+    obs, _, _, _, _ = game.step(0)
+
+# Play an Island so Alice holds a castable instant across combat priority windows.
+play_land = next(
+    i for i, a in enumerate(obs.action_space.actions)
+    if a.action_type == managym.ActionEnum.PRIORITY_PLAY_LAND
+)
+obs, _, _, _, _ = game.step(play_land)
+
+steps = []
+while obs.turn.step != managym.StepEnum.POSTCOMBAT_MAIN_STEP:
+    steps.append(json.loads(obs.toJSON())["turn"]["step"])
+    pass_priority = next(
+        i for i, a in enumerate(obs.action_space.actions)
+        if a.action_type == managym.ActionEnum.PRIORITY_PASS_PRIORITY
+    )
+    obs, _, _, _, _ = game.step(pass_priority)
+
+print(steps)
+# ['PRECOMBAT_MAIN_STEP', 'COMBAT_BEGIN', 'COMBAT_DECLARE_ATTACKERS', 'COMBAT_END']
+```
+
+`COMBAT_DECLARE_ATTACKERS` still offers priority after an empty declaration
+(CR 508.2), and `COMBAT_END` always runs so end-of-combat triggers and
+expirations fire normally. If at least one creature was declared as an attacker
+or entered attacking (CR 508.4), both `COMBAT_DECLARE_BLOCKERS` and
+`COMBAT_DAMAGE` still run even if every attacker leaves combat before blockers
+are declared. Additional combat phases (CR 500.8) evaluate the rule
+independently.
+
 ### Executing an action
 
 Whatever chose the action, the engine checks it again before anything changes.

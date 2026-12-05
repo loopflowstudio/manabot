@@ -1795,6 +1795,17 @@ names while `Observation.from_json` continues to decode 0.2.x integer codes
 Each permanent's `first_strike_participant` remembers whether it had first strike or
 double strike when the first step began, including after its abilities change.
 
+When a combat phase has no declared attackers and no creatures put onto the
+battlefield attacking, the engine skips `StepKind::DeclareBlockers` and
+`StepKind::CombatDamage` and advances directly from `StepKind::DeclareAttackers`
+to `StepKind::EndOfCombat` (CR 508.8; [empty combat steps](../docs/engine.md#empty-combat-steps)).
+Neither skipped step starts, opens priority, or records public pass or
+`BlockersDeclared` facts, and during an empty `DeclareAttackers` priority window
+on an empty stack `step_after_passes` reports `EndOfCombat`. If any creature
+was declared as an attacker or entered attacking, both steps still run even if
+every attacker is removed from combat before blockers; additional combat phases
+evaluate the rule independently.
+
 ### Reading creature types and counted bonuses
 
 Taurean Mauler has every creature type in every zone. Master Piandao can
