@@ -1,75 +1,120 @@
-# Keep trigger doublers active for simultaneous battlefield departures (MTG-766)
+# Count Valakut's five other Mountains after the entering Mountain leaves (MTG-768)
 
-- **Base revision:** `5feea24c6922e0bf08f42810657687bc0fe1b7c0` (#778 / MTG-758)
-- **Wave:** `coverage` (Verification slot — witnessed divergence from #778)
-- **Rules authority:** CR 603.2d (additional trigger occurrences), CR 603.6c (leaves-the-battlefield triggers), CR 603.10a (look-back in time for leaves-the-battlefield and leaves-a-graveyard triggers)
+- **Base revision:** `24015d7cc967b1fe5d25d52d46b671a59e805af7`
+- **Wave:** `coverage` (Verification slot — witnessed divergence from #778 / MTG-758)
+- **Rules authority:** CR 603.4 (intervening-if checked on trigger and resolution), CR 603.6a (enters-the-battlefield triggers), CR 400.7 (zone-changed object is a new object)
 
 ## Outcome & demo
 
-When a permanent with `StaticAbility::TriggersAdditionalTime` (*Wizard's Staff*, *Katara, the Fearless*, *Bifur, Melodic Rider*, or any future trigger doubler) leaves the battlefield in the same simultaneous event batch as a permanent whose leaves-the-battlefield, death, sacrifice, or graveyard-departure trigger fires, the doubler still applies as it existed immediately before the event (CR 603.10a, 603.2d). Symmetrically, a doubler entering in the same batch does not double a departure trigger, and a doubler whose abilities were lost or whose condition failed immediately before the batch does not double it either.
+*Valakut, the Molten Pinnacle* counts Mountains you control **other than the triggering Mountain** at both trigger time and resolution (`>= 5`), rather than counting `>= 6` total Mountains. When a sixth Mountain enters and leaves the battlefield before Valakut's trigger resolves, the five remaining Mountains still satisfy "at least five other Mountains" and Valakut deals 3 damage; conversely, if one of the *other* five Mountains leaves while the entering Mountain remains, only four other Mountains remain and the trigger does nothing on resolution. Valakut also triggers on `"Whenever a Mountain you control enters"` (`TriggerSubject::you_control`), matching its Oracle text and allowing it to trigger for itself if a continuous effect gives it the Mountain subtype as it enters.
 
-**Acceptance check (headless demo):**
-
-```bash
-CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml --package managym-cards --test hob wizards_staff_doubles_dies_damage
+**Headless acceptance check:**
+```sh
+CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
+  --manifest-path managym/Cargo.toml -p managym-cards --test s_z -E 'test(zen::valakut_)'
 ```
-
-Both `hob::wizards_staff_doubles_dies_damage_after_a_sacrifice` (existing control) and `hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer` (currently `#[ignore = "MTG-766: ..."]`, failing with `[4]` vs `[4, 4]`) pass with `#[ignore]` removed.
-
-## Root cause (verified)
-
-1. `Game::commit_event_batch` (`managym/src/flow/proposed_event.rs:1490-1521`) captures pre-batch look-back trigger sources via `snapshot_trigger_sources()` (for battlefield departures) and `graveyard_departure_sources()` (for graveyard departures) before committing any move in the batch.
-2. After all moves commit, `process_event_batch(&sources, &graveyard_sources)` -> `drain_pending_events` (`managym/src/flow/triggers.rs:909-973`) matches `CardMoved { from: Some(ZoneType::Battlefield), .. }`, `PermanentSacrificed`, `DeathBatch`, and `CardsLeftGraveyard` against those pre-batch `TriggerSourceSnapshot` slices.
-3. Inside `firing_triggers` (`triggers.rs:1160-1161`), `self.additional_trigger_times(source)` (`triggers.rs:1808-1849`) iterates `self.for_each_functioning_static(None, ...)` against the **post-batch** `LayerBoard` and `self.state.permanents`. Any doubler that departed in the batch is already gone, any `AdditionalTriggers.condition` is evaluated post-batch, any pre-batch ability loss on a surviving doubler may have ended, and any doubler that entered in the same batch is already live.
-4. All gameplay battlefield departures (effects, SBAs including simultaneous lethal combat damage and legend rule, and payment sacrifices/exiles) commit through `commit_event_batch`.
+`zen::valakut_resolves_after_the_entering_mountain_leaves` is no longer `#[ignore]` and passes (player 1 life goes from 20 to 17), alongside the existing Valakut tests and new inverse/subtype/simultaneous-departure witnesses, while `rules_tests -E 'test(external_scenarios)'` keeps the `ValakutTheMoltenPinnacleTest::enteringMountainLeavesBeforeResolution` row green.
 
 ## Source of truth & affected surfaces
 
-**Canonical authority:** `Game::additional_trigger_times(&self, source: &TriggerSourceSnapshot) -> usize` in `managym/src/flow/triggers.rs`, backed by `StaticKinds::trigger_doubler` on `LayerBoard` (`managym/src/flow/statics.rs`) and a crate-private precomputed count `#[serde(skip)] additional_triggers: Option<usize>` on `TriggerSourceSnapshot`.
+**Key probe finding:** No new `managym-state` variant or engine change is required. `Except::Triggering` (`managym/state/src/ability.rs:2223`) already exists and is already wired end-to-end across trigger collection, intervening-if evaluation, resolution, interchangeability folding, ability descriptions, and catalog tokens—and is already used by `fra::roiling_canopy` (`managym/cards/src/fra.rs:6365-6400`), whose green Forest trigger has the exact same template.
 
-**Design:**
-- **`managym/src/flow/statics.rs` (`StaticKinds`):** Add `pub(super) trigger_doubler: bool` and set it in `StaticKinds::note` when matching `StaticAbility::TriggersAdditionalTime(_)`. `StaticKinds::note` already runs for both functioning battlefield statics and functioning command-zone statics during `LayerBoard` evaluation, matching `for_each_functioning_static` exactly.
-- **`managym/src/flow/triggers.rs` (`TriggerSourceSnapshot`, `snapshot_lookback_sources`, `additional_trigger_times`):**
-  - Add `#[serde(skip)] additional_triggers: Option<usize>` to `TriggerSourceSnapshot` (preserving exact v16 JSON bytes checked by `trigger_source_snapshot_keeps_v16_bytes_after_departure`).
-  - Extract `snapshot_lookback_sources(&self, kinds: EventKinds) -> Vec<TriggerSourceSnapshot>` used by both `snapshot_trigger_sources()` and `graveyard_departure_sources()`. Hold one `self.board_scan()`, read `has_doubler = self.layer_board().static_kinds.trigger_doubler`, and set `snapshot.additional_triggers = Some(if has_doubler { self.additional_trigger_times(&snapshot) } else { 0 })` while the pre-batch board (permanents, attachments, combat state, layered views, `Asker::Source`, and `condition_holds` inputs) is intact.
-  - Keep `indexed_sources`, `trigger_ability_sources`, and `From<ObjectLki>` initializing `additional_triggers: None`, so post-batch events (ETB, damage, counters, spells, `sync_enduring_story()` grants for ETB triggers, and live-source unit tests) continue evaluating against the live board. Fixtures that move a permanent with `move_object` outside a batch get no doubling for the departed source; a fixture that needs it takes its sources from `snapshot_trigger_sources()` first.
-  - In `additional_trigger_times`:
-    1. If `let Some(extra) = source.additional_triggers`, return `extra` directly.
-    2. If `!self.layer_board().static_kinds.trigger_doubler`, return `0` in O(1) without walking `static_sources`.
-    3. Otherwise run the existing `for_each_functioning_static` loop unchanged.
-- **Absent / error states:** `additional_triggers: None` means "this snapshot was taken from the current board, so the board answers"; say so in the field's doc comment, and rewrite the `additional_trigger_times` doc comment, which still describes the Equipment reconstruction. `additional_triggers: Some(0)` means "evaluated pre-batch; zero doublers applied" (never falls back to post-batch statics). Command-zone emblem sources have no `PermanentId` and evaluate to `0` under both paths. `OnceEachTurn` caps `copies` at `Some(1)` before `additional_trigger_times` is queried.
-- **Unaffected surfaces (verified):**
-  - No `GameState`, `ObjectLki`, `CardDefinition`, `ContentPack`, `Observation`, v11/Scene policy input, `protocol/*.schema.json`, or public Python API changes.
-  - No `bench_steps` or `bench_search` decks use *Wizard's Staff*, *Katara, the Fearless*, or *Bifur, Melodic Rider*, so Engine Budget digests are unchanged.
+Verified engine path for `ObjectSelector::Each { of: Scope::controlled_by(Actor::You), predicate: mountain, except: Some(Except::Triggering), max_mana_value: None, exact_mana_value: None }`:
+
+1. **Context binding (`managym/state/src/ability.rs`, `managym/src/flow/triggers.rs`):**
+   - `ObjectSelector::needs()` (`ability.rs:3823`) returns `ValueNeeds::TRIGGERING`, satisfying `check_intervening_if`'s `ValueNeeds::SOURCE | ValueNeeds::TRIGGERING` assertion (`managym/src/flow/statics.rs:2288`).
+   - `ObjectSelector::reads()` (`ability.rs:3910-3911`) returns `true` for `ContextRead::TriggeringObject`, propagating through `EffectValue::reads` (`ability.rs:5270`) -> `Condition::reads` (`ability.rs:991`) -> `TriggerRule::reads` (`ability.rs:261-262`).
+   - `Game::trigger_context()` (`triggers.rs:1726-1733`) binds `GameEvent::CardMoved { object_id, to: ZoneType::Battlefield, .. }` to `Some(Target::Permanent(perm_id))` when `reads_triggering` is true.
+2. **Trigger-time and resolution-time counting (`managym/src/flow/resolution.rs:415-456`):**
+   - At trigger time (`frame.is_none()`), `GameValueEnv::visit_selector` resolves `self.triggering` via `game.target_object(target)` (`game.permanent_object(perm_id)`) and skips that exact entering object while counting controlled Mountains.
+   - At resolution time (`frame.is_some()`), `game.excluded_objects(Some(&Except::Triggering), frame)` (`resolution.rs:4718`) resolves `frame.context` via `game.target_object(target)` -> `game.permanent_object(perm_id)`.
+   - **Absent / departed state:** Once the entering Mountain leaves the battlefield, `game.permanent_object(perm_id)` returns `None`, so no live battlefield permanent is excluded and all remaining controlled Mountains count. Because `PermanentId` is monotonically allocated (`zones.rs:1227`), a flickered Mountain gets a fresh `PermanentId` / `ObjectId` (CR 400.7) and is rightly not excluded by the old trigger's `context`.
+3. **Interchangeability (`managym/src/flow/interchangeable.rs:744,818`):**
+   - `walk_triggered_ability_on_stack` and `walk_pending_trigger` walk `trigger.context`, keeping the entering Mountain distinct from the other five Mountains in response choices (e.g., bouncing the entering Mountain vs. bouncing one of the other five).
+4. **Descriptions & learning tokens (`managym/src/agent/ability_description.rs:1635`, `managym/cards/tests/cards/observability.rs:680,3069`):**
+   - `Except::Triggering` already renders as `"other Mountains you control"` and is already in `catalog_tokens()` via `fra.roiling_canopy`. No vocabulary change, no `token_renames.rs` entry, and no checkpoint shim are needed.
+5. **Catalog audit:**
+   - Audited all `intervening_if: Some(` definitions and `"other <Subtypes>"` cards under `managym/cards/src/`. `fra.roiling_canopy` already uses `Except::Triggering` (`>= 5`) with `TriggerSubject::you_control`. Other `"another"` cards (`ori`, `vow`, `hob`) exclude `This` via `each_other_you_control` as their text requires. No other catalog card shares Valakut's bug.
+
+**Affected files:**
+- **Card definition:** `managym/cards/src/zen.rs` (`valakut_the_molten_pinnacle`) — replace `Condition::at_least(ObjectSelector::each_you_control(...).count(), 6)` with `Condition::at_least(other_mountains.count(), 5)` using `Except::Triggering`, and switch `TriggerSubject::another_you_control` to `TriggerSubject::you_control`.
+- **Card tests:** `managym/cards/tests/cards/zen.rs` — un-ignore `valakut_resolves_after_the_entering_mountain_leaves` and add directed tests for the inverse departure, Valakut-as-Mountain, and simultaneous-entry partial departure cases.
+- **External scenario ledger:** `managym/tests/fixtures/external_scenarios.jsonl` line 204 already maps `ValakutTheMoltenPinnacleTest::enteringMountainLeavesBeforeResolution` to `cards::zen::valakut_resolves_after_the_entering_mountain_leaves` with `"status":"tested"` — no ledger edit required; verify with `external_scenarios_ledger`.
+- **Downstream content-digest artifacts:** Editing `managym/cards/src/zen.rs` changes `default_content_pack().content_digest()`, which match-state hash v42 includes (and does not shift definition IDs or policy vocabulary):
+  - Native extension rebuilt and atomically installed into `managym/` (`_managym.cpython-313-darwin.so`).
+  - Five Academy opening fixtures refreshed via `uv run --extra dev python scripts/refresh_academy_fixtures.py` (offer labels verified unchanged, digests updated only):
+    - `managym/academy/fixtures/choice-navigation-opening-v1.json`
+    - `managym/academy/fixtures/convoke-demo-opening-v1.json`
+    - `managym/academy/fixtures/learn-demo-opening-v1.json`
+    - `managym/academy/fixtures/precision-demo-opening-v1.json`
+    - `managym/academy/fixtures/precision-mana-demo-opening-v1.json`
+  - New semantic conformance evidence recorded at `conformance/semantic-kernel-w17-v6/evidence-valakut-other-mountains.json` (prior receipts stay frozen) and wired into `managym/tests/semantic_conformance_tests.rs`.
+  - New authored-match authority and parity receipts recorded with the `valakut-other-mountains` suffix (`conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-valakut-other-mountains.json` and `conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-valakut-other-mountains.json`), wired into `conformance/authored_match_receipt.py`, `conformance/authored_match_parity.py`, and documented in `conformance/README.md`.
 
 ## Boundaries & security
 
-- **Performance / Engine Budget:** `StaticKinds` grows from 6 to 7 `bool`s (zero growth to `GameState`, `Permanent`, `Object`, `Game`, or `DerivedCache` `size_of` assertions). On boards with no trigger doubler (the common case in `bench_steps` and `bench_search`), `snapshot_lookback_sources` does zero doubler scans and `additional_trigger_times` returns `0` in O(1), avoiding the existing `for_each_functioning_static` scan on every trigger. On boards with a doubler, `snapshot_lookback_sources` holds one `BoardScan` so debug builds validate `LayerBoard` once per batch instead of once per source.
-- **Security:** Pure deterministic rules logic inside `managym/src/flow/`. No auth, secrets, network, or untrusted input boundary changes; `lf security-review` is not needed.
+- **Performance / footprint:** Zero changes to `managym/state/` or `managym/src/`. Valakut is not in any `bench_steps` / `bench_search` fixture deck, and card count/ordering are unchanged, so `managym/perf/baseline.json` digests and timings stay untouched.
+- **Public API & vocabulary:** No published `manabot` or `managym` API change, no protocol schema change, and no catalog token vocabulary change (`Except::Triggering` is already emitted by `fra.roiling_canopy`).
+- **Security:** No auth, secrets, network, or untrusted input paths touched. `lf security-review` is not needed.
 
 ## What goes
 
-- Remove `#[ignore = "MTG-766: Trigger doubling misses equipment destroyed with its wearer"]` from `managym/cards/tests/cards/hob.rs:8683`.
-- Delete `attached_permanent_or_departed` (`managym/src/flow/statics.rs`); `StaticScope::Attached` in `matches_static_scope` reads `attached_permanent`. It reconstructed the pre-event attachment from the post-event board for the one case where the Equipment survives its host; the frozen count answers that case and the simultaneous one, and no gameplay departure reaches the live path (root cause 4).
-- Delete the `.or_else(|| source.lki.as_ref().map(|lki| lki.permanent))` fallback in `additional_trigger_times`: a source with `additional_triggers: None` that is not a current permanent returns `0`. Re-source `retained_departure_predicate_uses_departing_copy_after_reentry` (`managym/src/flow/target_authority_tests.rs`) from `snapshot_trigger_sources()` taken before the move, asserting the frozen count survives the departure and the re-entry as another copy.
-- **Exclusions:** Do not introduce event-filtered trigger doublers (e.g., *Teysa Karlov* / *Gandalf the White*) or alter `AdditionalTriggers` schema, delayed-trigger doubling, or card definitions.
+- Delete the `#[ignore = "MTG-768: Valakut counts six Mountains, not five others"]` attribute on `valakut_resolves_after_the_entering_mountain_leaves` and the stale `// The entering Mountain and at least five others.` comment in `managym/cards/src/zen.rs`.
+- **Exclusions:** Do not add a new `Condition` variant or `ObjectSelector` helper in `managym/state/` (avoiding a workspace-wide rebuild for a 2-card selector shape); do not touch `managym/src/`; do not edit or delete frozen historical conformance receipts.
 
 ## Passes
 
-### Pass 1: built (`03804bf7f5`, `bfd7662683`, condition test in the following commit)
+### Pass 1: Fix Valakut's trigger and intervening-if, un-ignore repro, add edge-case tests
 
-Engine snapshot, witness un-ignored, `attached_permanent_or_departed` and the LKI fallback deleted. Directed tests use injected doublers rather than Katara/Bifur: departing doubler, two departing doublers + `OnceEachTurn`, suppressor leaving with a surviving doubler, doubler condition read pre-batch, doubler returning from the graveyard (doubles entries, not graveyard departures). Each new rules test fails on the pre-fix engine. The re-sourced re-entry test now expects 2: the departing copy is itself a doubler and counts (CR 603.10a). Verifier `--base 6db5d769ec` passed in 206.9 s. Not separately tested: simultaneous lethal combat damage (same `commit_event_batch` path as the wipe) and a graveyard departure sharing a batch with a battlefield-departing doubler (no single-event fixture at hand).
+1. Edit `managym/cards/src/zen.rs::valakut_the_molten_pinnacle`:
+   - Define `let mountain = CardPredicate::subtype("Mountain");` and:
+     ```rust
+     let other_mountains = ObjectSelector::Each {
+         of: Scope::controlled_by(Actor::You),
+         predicate: mountain.clone(),
+         except: Some(Except::Triggering),
+         max_mana_value: None,
+         exact_mana_value: None,
+     };
+     ```
+   - Use `intervening_if: Some(Condition::at_least(other_mountains.count(), 5))` and `condition: TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::you_control(mountain) }`.
+2. Edit `managym/cards/tests/cards/zen.rs`:
+   - Remove `#[ignore = "MTG-768: ..."]` on `valakut_resolves_after_the_entering_mountain_leaves`.
+   - Add directed tests in `zen.rs` covering:
+     - **Other Mountain leaves before resolution:** Valakut + 5 Mountains, 6th Mountain enters and triggers targeting player 1, one of the *original* 5 Mountains leaves to hand while the 6th stays -> intervening-if fails on resolution, player 1 stays at 20 life.
+     - **Simultaneous entry with one departure before resolution:** 6 Mountains enter together beside Valakut (6 triggers stack targeting player 1), then one of those 6 Mountains returns to hand before resolution -> only the departed Mountain's trigger still sees 5 other Mountains (deals 3); the other 5 triggers each exclude themselves and see only 4 others (deal 0); player 1 ends at 17 life.
+     - **Valakut itself is a Mountain** (via continuous `Modification::AddSubtypes(vec!["Mountain".into()])` on Valakut): (a) Valakut-as-Mountain + 4 Mountains + entering Mountain counts Valakut as one of the five other Mountains and deals 3; (b) Valakut entering as a Mountain beside 5 Mountains triggers for itself and deals 3.
+3. Verify in debug:
+   ```sh
+   cargo check --manifest-path managym/Cargo.toml -p managym-cards
+   CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
+     --manifest-path managym/Cargo.toml -p managym-cards --test s_z -E 'test(zen::)'
+   CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
+     --manifest-path managym/Cargo.toml -p managym-cards --test catalog --test observability
+   CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
+     --manifest-path managym/Cargo.toml -p managym --test rules_tests -E 'test(external_scenarios)'
+   ```
 
-## Review targets
+### Pass 2: Rebuild extension, refresh Academy fixtures & conformance receipts, run verifier
 
-None open. The built review at `d7c985e3c0` found both plan-stage targets met: `attached_permanent_or_departed` is gone with both `hob::wizards_staff_doubles_dies_damage_*` witnesses passing, and `additional_trigger_times` has no last-known-information fallback.
-
-## Shared mechanisms
-
-**Look-back trigger doubling (CR 603.2d with 603.10a).** The extra-occurrence count of a leaves-the-battlefield, dies, sacrifice or leaves-a-graveyard trigger is taken from the pre-batch board when its source is snapshotted, never from the board after the batch. Ruling (*Drivnod, Carnage Dominus*, 2023-02-04): a creature dying at the same time as the doubler, the doubler itself included, still triggers an additional time. XMage asserts it in `WizardsStaffTest.testSimultateousDeathTrigger` (ledger row 224, the witness). Forge's `StaticAbilityPanharmonicon.countPanharmonicon` scans `LastStateBattlefield` when the trigger `looksBackInTime()` (read on `master`, not the census pin); it keeps the pre-event board and evaluates late, where managym evaluates early and keeps the number. Phase latches the doublers with the look-back watchers (`doublers: Arc<Vec<LatchedTriggerDoubler>>` on the event payload in `crates/engine/src/types/events.rs`, "immediately before the instruction") and counts at firing, like Forge. Directed test: `hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer`.
-
-## Deferred findings
-
-- The frozen value is one count per source. Event-filtered doublers (*Teysa Karlov*, *Drivnod*, *Gandalf the White*) need the matching doublers kept with their event filters and counted at firing. No catalog card needs it.
-- On a board with a doubler, every departure batch counts each look-back source against every functioning static whether or not a trigger fires. Engine Budget decks hold no doubler. Check only if a recipe deck plays *Katara, the Fearless*.
-- Simultaneous lethal combat damage, and a graveyard departure sharing a batch with a battlefield-departing doubler, have no test of their own; both share the tested `commit_event_batch` path.
+1. Rebuild the native extension from `managym/` and install the `.so` atomically:
+   ```sh
+   (cd managym && uv run --project .. --extra play maturin build --release -i ../.venv/bin/python -m Cargo.toml -o target/wheels)
+   ```
+   Extract `_managym.cpython-313-darwin.so` to a temporary file in `managym/` and rename atomically into place.
+2. Refresh the 5 Academy opening fixtures (confirming offer labels are unchanged):
+   ```sh
+   uv run --extra dev python scripts/refresh_academy_fixtures.py
+   ```
+3. Record new semantic conformance evidence (leaving prior receipts frozen), update `managym/tests/semantic_conformance_tests.rs` to load `evidence-valakut-other-mountains.json`, verify all 14 cases preserve their 2,810 commands and outcomes, and run `semantic_conformance_tests`:
+   ```sh
+   CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
+     --manifest-path managym/Cargo.toml -p managym --test semantic_conformance_tests
+   ```
+4. Update `AUTHORITY_RECEIPT_PATH` in `conformance/authored_match_receipt.py` and `RECEIPT_PATH` in `conformance/authored_match_parity.py` to the `-valakut-other-mountains.json` filenames, generate the authority receipt (`uv run --extra dev python scripts/generate_authored_match_receipt.py`), bind its `AUTHORITY_SHA256` and `TERMINAL_STATE` in `conformance/authored_match_parity.py`, write and verify the parity receipt (`uv run --extra dev python -m conformance.authored_match_parity write` and `verify`), and document the receipt in `conformance/README.md`.
+5. Run formatting, catalog guard, and focused diff verification:
+   ```sh
+   cargo fmt --manifest-path managym/Cargo.toml --all --check
+   uv run --no-project python scripts/card_tests.py
+   uv run --no-sync python scripts/verify_plan.py run
+   ```

@@ -1889,3 +1889,25 @@ later if review wants the filler methods recorded as needs.
 - Dropped all four outside findings (`f1` event-filtered doublers, `f2` eager
   counting on doubler boards, `f3` standalone lethal-combat / mixed-batch tests,
   `f4` Python QA omissions) and advanced to delivery.
+
+## MTG-768 kickoff (headless)
+
+- Probed `managym/state/src/ability.rs`, `managym/src/flow/triggers.rs`,
+  `managym/src/flow/resolution.rs`, and `managym/cards/src/fra.rs`
+  (`roiling_canopy`): `Except::Triggering` already exists and is wired through
+  trigger-time (`frame.is_none()`) and resolution-time (`frame.is_some()`)
+  intervening-if evaluation, interchangeability walking, ability descriptions,
+  and catalog tokens. No new `managym-state` variant or engine change is
+  needed.
+- Chose to construct `ObjectSelector::Each { except: Some(Except::Triggering), .. }`
+  directly in `managym/cards/src/zen.rs` (matching `fra::roiling_canopy`)
+  rather than adding a new helper constructor to `managym/state/src/ability.rs`
+  for only two cards in the catalog, avoiding a workspace-wide recompile and
+  keeping the diff scoped to `managym/cards/` plus content-digest fixtures.
+  Reversible at any time if more cards adopt the pattern.
+- Chose to also align Valakut's `TriggerCondition::EntersTheBattlefield`
+  subject from `TriggerSubject::another_you_control` to
+  `TriggerSubject::you_control` (matching Oracle text "Whenever a Mountain you
+  control enters" and `fra::roiling_canopy`), so Valakut triggers on itself if
+  a continuous effect gives it the Mountain subtype as it enters while leaving
+  ordinary non-Mountain entry unchanged. Reversible in one line in `zen.rs`.
