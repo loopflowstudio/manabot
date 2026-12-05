@@ -3838,7 +3838,6 @@ fn the_black_arrow() -> CardDefinition {
 const STORIED: &str = "Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)";
 
 /// A legendary storied Dwarf (CR 702.195) with the rest of its printed text.
-#[allow(clippy::too_many_arguments)]
 fn storied_dwarf(
     key: &'static str,
     scryfall_id: &'static str,
@@ -3846,11 +3845,9 @@ fn storied_dwarf(
     cost: &str,
     subtypes: &[&str],
     power_toughness: (i32, i32),
-    text: &str,
-    printed: PrintedCharacteristics,
+    mut printed: PrintedCharacteristics,
 ) -> CardDefinition {
-    let mut keywords = printed.keywords;
-    keywords.insert(Keyword::Storied);
+    printed.keywords.insert(Keyword::Storied);
     hob_creature(
         key,
         scryfall_id,
@@ -3860,8 +3857,6 @@ fn storied_dwarf(
         power_toughness,
         PrintedCharacteristics {
             supertypes: vec!["Legendary".into()],
-            keywords,
-            text_box: text.into(),
             ..printed
         },
     )
@@ -3898,7 +3893,7 @@ fn dwarven_mauler() -> CardDefinition {
 }
 
 fn kili_the_resourceful() -> CardDefinition {
-    let text = format!(
+    let text_box = format!(
         "{STORIED}\nAs long as you have an enduring story, you may pay {{0}} rather than pay the equip cost of the first equip ability you activate each turn.\nWhenever another Dwarf or Equipment you control enters, draw a card. This ability triggers only once each turn."
     );
     storied_dwarf(
@@ -3908,8 +3903,8 @@ fn kili_the_resourceful() -> CardDefinition {
         "{1}{W}",
         &["Dwarf", "Scout"],
         (1, 2),
-        &text,
         PrintedCharacteristics {
+            text_box: text_box.into(),
             statics: vec![StaticAbility::FirstEquipZeroCost {
                 condition: Some(Condition::HasEnduringStory),
             }],
@@ -3933,17 +3928,15 @@ fn kili_the_resourceful() -> CardDefinition {
 fn elrond_moon_reader() -> CardDefinition {
     let text_box = "Whenever you activate an ability of a creature, draw a card. This ability triggers only once each turn.\n{5}{U}{U}: Exile up to two other target nonland permanents you control. Return those cards to the battlefield under their owner's control at the beginning of the next end step.";
     let yours = TargetSpec::permanent_you_control(CardPredicate::nonland());
-    CardDefinition {
-        key: "hob.elrond_moon_reader",
-        scryfall_id: "fbcb310c-be73-46f8-8e65-8632454ccc6e",
-        printed: PrintedCharacteristics {
-            name: "Elrond, Moon-Reader".into(),
-            mana_cost: Some(ManaCost::parse("{2}{U}")),
-            types: CardTypes::new([CardType::Creature]),
+    hob_creature(
+        "hob.elrond_moon_reader",
+        "fbcb310c-be73-46f8-8e65-8632454ccc6e",
+        "Elrond, Moon-Reader",
+        "{2}{U}",
+        &["Elf", "Noble"],
+        (3, 3),
+        PrintedCharacteristics {
             supertypes: vec!["Legendary".into()],
-            subtypes: vec!["Elf".into(), "Noble".into()],
-            power: Some(3),
-            toughness: Some(3),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::OnceEachTurn {
                     condition: Box::new(TriggerCondition::ActivatesAbility {
@@ -3978,22 +3971,19 @@ fn elrond_moon_reader() -> CardDefinition {
             text_box: text_box.into(),
             ..Default::default()
         },
-        ..Default::default()
-    }
+    )
 }
 
 fn great_fierce_bee() -> CardDefinition {
     let text_box = "Flying\nWhenever one or more other creatures die, scry 1. (Look at the top card of your library. You may put that card on the bottom.)";
-    CardDefinition {
-        key: "hob.great_fierce_bee",
-        scryfall_id: "9d9ef88f-d208-4788-9553-cd672b3be1fe",
-        printed: PrintedCharacteristics {
-            name: "Great Fierce Bee".into(),
-            mana_cost: Some(ManaCost::parse("{2}{B}")),
-            types: CardTypes::new([CardType::Creature]),
-            subtypes: vec!["Insect".into()],
-            power: Some(2),
-            toughness: Some(2),
+    hob_creature(
+        "hob.great_fierce_bee",
+        "9d9ef88f-d208-4788-9553-cd672b3be1fe",
+        "Great Fierce Bee",
+        "{2}{B}",
+        &["Insect"],
+        (2, 2),
+        PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Dies {
@@ -4006,23 +3996,20 @@ fn great_fierce_bee() -> CardDefinition {
             text_box: text_box.into(),
             ..Default::default()
         },
-        ..Default::default()
-    }
+    )
 }
 
 fn desert_were_worm() -> CardDefinition {
     let text_box = "This creature gets +2/+0 for each Mountain you control.\nWhenever you attack with creatures with total power 12 or greater for the first time each turn, untap all attacking creatures. After this phase, there is an additional combat phase.";
     let mountains = ObjectSelector::each_you_control(CardPredicate::subtype("Mountain")).count();
-    CardDefinition {
-        key: "hob.desert_were_worm",
-        scryfall_id: "fc12c22a-11ff-4fb0-bc42-dd8490b8efb7",
-        printed: PrintedCharacteristics {
-            name: "Desert Were-Worm".into(),
-            mana_cost: Some(ManaCost::parse("{4}{R}{R}")),
-            types: CardTypes::new([CardType::Creature]),
-            subtypes: vec!["Dragon".into(), "Wurm".into()],
-            power: Some(0),
-            toughness: Some(5),
+    hob_creature(
+        "hob.desert_were_worm",
+        "fc12c22a-11ff-4fb0-bc42-dd8490b8efb7",
+        "Desert Were-Worm",
+        "{4}{R}{R}",
+        &["Dragon", "Wurm"],
+        (0, 5),
+        PrintedCharacteristics {
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
                 None,
@@ -4059,8 +4046,7 @@ fn desert_were_worm() -> CardDefinition {
             text_box: text_box.into(),
             ..Default::default()
         },
-        ..Default::default()
-    }
+    )
 }
 
 /// "a Goblin, Orc, or Army".
@@ -4073,17 +4059,15 @@ fn goblin_orc_or_army() -> CardPredicate {
 
 fn the_great_goblin() -> CardDefinition {
     let text_box = "Whenever you put one or more counters on a Goblin, Orc, or Army you control, The Great Goblin deals 2 damage to target opponent.\nWhenever another Goblin, Orc, or Army you control dies, exile the top card of your library. You may play it until the end of your next turn.";
-    CardDefinition {
-        key: "hob.the_great_goblin",
-        scryfall_id: "78d8f53e-537d-4eaa-99e3-cac57fa53d22",
-        printed: PrintedCharacteristics {
-            name: "The Great Goblin".into(),
-            mana_cost: Some(ManaCost::parse("{1}{B/R}{B/R}")),
-            types: CardTypes::new([CardType::Creature]),
+    hob_creature(
+        "hob.the_great_goblin",
+        "78d8f53e-537d-4eaa-99e3-cac57fa53d22",
+        "The Great Goblin",
+        "{1}{B/R}{B/R}",
+        &["Goblin", "Noble"],
+        (3, 2),
+        PrintedCharacteristics {
             supertypes: vec!["Legendary".into()],
-            subtypes: vec!["Goblin".into(), "Noble".into()],
-            power: Some(3),
-            toughness: Some(2),
             abilities: vec![
                 Ability::Triggered {
                     condition: TriggerCondition::PutsCountersOn {
@@ -4108,12 +4092,11 @@ fn the_great_goblin() -> CardDefinition {
             text_box: text_box.into(),
             ..Default::default()
         },
-        ..Default::default()
-    }
+    )
 }
 
 fn ori_keeper_of_songs() -> CardDefinition {
-    let text = format!(
+    let text_box = format!(
         "{STORIED}\nAs long as you have an enduring story, Ori gets +1/+0 and has vigilance."
     );
     storied_dwarf(
@@ -4123,8 +4106,8 @@ fn ori_keeper_of_songs() -> CardDefinition {
         "{2}{W}",
         &["Dwarf", "Bard"],
         (3, 3),
-        &text,
         PrintedCharacteristics {
+            text_box: text_box.into(),
             statics: vec![with_enduring_story(
                 StaticScope::This,
                 vec![
@@ -4138,7 +4121,7 @@ fn ori_keeper_of_songs() -> CardDefinition {
 }
 
 fn bombur_gentle_dreamer() -> CardDefinition {
-    let text = format!(
+    let text_box = format!(
         "{STORIED}\nBombur doesn't untap during your untap step unless you have an enduring story."
     );
     storied_dwarf(
@@ -4148,8 +4131,8 @@ fn bombur_gentle_dreamer() -> CardDefinition {
         "{2}{R}",
         &["Dwarf", "Bard"],
         (5, 3),
-        &text,
         PrintedCharacteristics {
+            text_box: text_box.into(),
             statics: vec![StaticAbility::Restriction(StaticRestriction {
                 scope: StaticScope::This,
                 kind: Restriction::DoesntUntap,
@@ -4161,7 +4144,7 @@ fn bombur_gentle_dreamer() -> CardDefinition {
 }
 
 fn oin_the_brave() -> CardDefinition {
-    let text = format!("{STORIED}\nAs long as you have an enduring story, Óin gets +1/+0 and has haste.\n{{1}}, {{T}}, Discard a card: Draw a card.");
+    let text_box = format!("{STORIED}\nAs long as you have an enduring story, Óin gets +1/+0 and has haste.\n{{1}}, {{T}}, Discard a card: Draw a card.");
     storied_dwarf(
         "hob.oin_the_brave",
         "9984b9ef-e81c-48f4-aa33-0504171a2d3c",
@@ -4169,8 +4152,8 @@ fn oin_the_brave() -> CardDefinition {
         "{1}{R}",
         &["Dwarf", "Warrior"],
         (1, 3),
-        &text,
         PrintedCharacteristics {
+            text_box: text_box.into(),
             statics: vec![with_enduring_story(
                 StaticScope::This,
                 vec![
@@ -4190,7 +4173,7 @@ fn oin_the_brave() -> CardDefinition {
 }
 
 fn fili_the_pathfinder() -> CardDefinition {
-    let text = format!("{STORIED}\nAs long as you have an enduring story, creatures you control get +1/+1.\nWhenever Fíli or another nontoken Dwarf you control enters, create a 2/2 red Dwarf creature token.");
+    let text_box = format!("{STORIED}\nAs long as you have an enduring story, creatures you control get +1/+1.\nWhenever Fíli or another nontoken Dwarf you control enters, create a 2/2 red Dwarf creature token.");
     storied_dwarf(
         "hob.fili_the_pathfinder",
         "b02142f3-5e55-40dc-a02c-9113fb7d763c",
@@ -4198,8 +4181,8 @@ fn fili_the_pathfinder() -> CardDefinition {
         "{3}{W}",
         &["Dwarf", "Scout"],
         (2, 2),
-        &text,
         PrintedCharacteristics {
+            text_box: text_box.into(),
             statics: vec![with_enduring_story(
                 StaticScope::YouControl(CardPredicate::creature()),
                 vec![Modification::pump(1, 1)],
@@ -4217,7 +4200,7 @@ fn fili_the_pathfinder() -> CardDefinition {
 }
 
 fn thorin_oakenshield() -> CardDefinition {
-    let text = format!("Trample\n{STORIED}\nAs long as you have an enduring story, artifacts and creatures you control have ward {{1}}.");
+    let text_box = format!("Trample\n{STORIED}\nAs long as you have an enduring story, artifacts and creatures you control have ward {{1}}.");
     storied_dwarf(
         "hob.thorin_oakenshield",
         "c7e18609-d1ed-4829-be11-f2ce2cfcbc49",
@@ -4225,8 +4208,8 @@ fn thorin_oakenshield() -> CardDefinition {
         "{R}{W}",
         &["Dwarf", "Noble"],
         (3, 2),
-        &text,
         PrintedCharacteristics {
+            text_box: text_box.into(),
             keywords: Keywords::of(&[Keyword::Trample]),
             statics: vec![with_enduring_story(
                 StaticScope::YouControl(CardPredicate {
@@ -4243,7 +4226,7 @@ fn thorin_oakenshield() -> CardDefinition {
 }
 
 fn balin_loremaster() -> CardDefinition {
-    let text = format!("{STORIED}\nWhenever Balin or another Dwarf you control enters, you may discard your hand. Draw X cards, where X is the number of cards discarded this way. If you have an enduring story, Balin deals X damage to each opponent.");
+    let text_box = format!("{STORIED}\nWhenever Balin or another Dwarf you control enters, you may discard your hand. Draw X cards, where X is the number of cards discarded this way. If you have an enduring story, Balin deals X damage to each opponent.");
     let discarded = || EffectValue::Objects {
         of: Box::new(ObjectSelector::CardsThisWay),
         in_zone: None,
@@ -4255,8 +4238,8 @@ fn balin_loremaster() -> CardDefinition {
         "{3}{R}{R}",
         &["Dwarf", "Bard"],
         (4, 4),
-        &text,
         PrintedCharacteristics {
+            text_box: text_box.into(),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::you_control(dwarf()),
                 vec![Effect::choose_one(vec![
@@ -4406,7 +4389,7 @@ fn bolgs_company() -> CardDefinition {
 }
 
 fn dain_lord_of_the_iron_hills() -> CardDefinition {
-    let text = format!("Vigilance\n{STORIED}\nAs long as you have an enduring story, creatures can't attack you unless their controller pays {{1}} for each of those creatures.");
+    let text_box = format!("Vigilance\n{STORIED}\nAs long as you have an enduring story, creatures can't attack you unless their controller pays {{1}} for each of those creatures.");
     storied_dwarf(
         "hob.dain_lord_of_the_iron_hills",
         "99d27749-d16c-45e9-accc-6a01351c17f9",
@@ -4414,8 +4397,8 @@ fn dain_lord_of_the_iron_hills() -> CardDefinition {
         "{1}{W}",
         &["Dwarf", "Noble"],
         (2, 2),
-        &text,
         PrintedCharacteristics {
+            text_box: text_box.into(),
             keywords: Keywords::of(&[Keyword::Vigilance]),
             statics: vec![StaticAbility::AttackTax {
                 cost: ManaCost::parse("{1}"),
@@ -4427,7 +4410,7 @@ fn dain_lord_of_the_iron_hills() -> CardDefinition {
 }
 
 fn bifur_melodic_rider() -> CardDefinition {
-    let text = format!("{STORIED}\nWhenever Bifur enters or attacks, put a +1/+1 counter on target creature.\nAs long as you have an enduring story, if a triggered ability of a Dwarf you control triggers, that ability triggers an additional time.");
+    let text_box = format!("{STORIED}\nWhenever Bifur enters or attacks, put a +1/+1 counter on target creature.\nAs long as you have an enduring story, if a triggered ability of a Dwarf you control triggers, that ability triggers an additional time.");
     storied_dwarf(
         "hob.bifur_melodic_rider",
         "ee88cc80-8fbf-451c-b2b8-09158426c26a",
@@ -4435,8 +4418,8 @@ fn bifur_melodic_rider() -> CardDefinition {
         "{4}{R/W}{R/W}",
         &["Dwarf", "Bard"],
         (4, 5),
-        &text,
         PrintedCharacteristics {
+            text_box: text_box.into(),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::AnyOf(vec![
                     TriggerCondition::EntersTheBattlefield {
@@ -4567,18 +4550,11 @@ fn masters_councillors() -> CardDefinition {
                     toughness: EffectValue::Fixed(0),
                 }],
             )],
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Draws {
-                    who: Actor::You,
-                    nth: Some(2),
-                },
-                intervening_if: None,
-                effects: vec![Effect::MillCards {
-                    count: 3.into(),
-                    target: Some(TargetSpec::player()),
-                    player: None,
-                }],
-            }],
+            abilities: vec![second_draw(vec![Effect::MillCards {
+                count: 3.into(),
+                target: Some(TargetSpec::player()),
+                player: None,
+            }])],
             text_box: text_box.into(),
             ..Default::default()
         },

@@ -1435,17 +1435,20 @@ fn chosen_mana_sacrifice_rejects_reserved_and_stale_objects() {
         343,
         [("Gray Ogre", 3), ("Runeclaw Bear", 1), ("Forest", 36)],
     );
-    let [source, first, second] = std::array::from_fn(|_| {
+    let [source, leaving, tapped] = std::array::from_fn(|_| {
         game.scenario_force_battlefield(player, "Gray Ogre", true)
             .unwrap()
     });
     let source_object = game.permanent_object(source).unwrap();
-    let reserved = game.permanent_object(first).unwrap();
-    let stale = game.permanent_object(second).unwrap();
+    assert!(game.tap_permanent(tapped, false));
+    let reserved = game.permanent_object(tapped).unwrap();
+    let stale = game.permanent_object(leaving).unwrap();
     let exiled = game.move_object(stale, ZoneType::Exile);
     let returned = game.move_object(exiled, ZoneType::Battlefield);
-    game.scenario_force_battlefield(player, "Runeclaw Bear", true)
+    let bear = game
+        .scenario_force_battlefield(player, "Runeclaw Bear", true)
         .unwrap();
+    let other_name = game.permanent_object(bear).unwrap();
     game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
         costs: vec![PaymentCost::Sacrifice(SacrificeCost {
             predicate: CardPredicate::namesake(),
@@ -1458,21 +1461,24 @@ fn chosen_mana_sacrifice_rejects_reserved_and_stale_objects() {
     game.begin_mana_activation(player, source, 0);
     let select = |object| Action::SelectCard { player, object };
     assert_eq!(
-        game.mana_chosen_cost_actions(player),
+        game.mana_chosen_cost_actions(player, None),
         [select(reserved), select(returned)]
     );
     game.execute_decision_action(&select(reserved)).unwrap();
     // The last sacrifice settles the zero-mana fee on its fork.
     let source_models = game.payment_cache.borrow().coupled.source_models;
     assert!(source_models > 0, "choosing two sacrifices needs sources");
-    assert_eq!(game.mana_chosen_cost_actions(player), [select(returned)]);
+    assert_eq!(
+        game.mana_chosen_cost_actions(player, None),
+        [select(returned)]
+    );
     assert_eq!(
         game.payment_cache.borrow().coupled.source_models,
         source_models
     );
 
     let before = game.state.deterministic_hash();
-    for invalid in [source_object, reserved, stale] {
+    for invalid in [source_object, reserved, stale, other_name] {
         let error = game.execute_decision_action(&select(invalid)).unwrap_err();
         assert_eq!(error.0, "illegal mana cost selection");
         assert_eq!(game.state.deterministic_hash(), before);
@@ -1504,7 +1510,10 @@ fn chosen_mana_tap_must_leave_the_activation_fee_payable() {
         object: game.permanent_object(permanent).unwrap(),
     };
     let (unpayable, payable) = (select(forest), select(island));
-    assert_eq!(game.mana_chosen_cost_actions(player), [payable.clone()]);
+    assert_eq!(
+        game.mana_chosen_cost_actions(player, None),
+        [payable.clone()]
+    );
     assert!(game.execute_decision_action(&unpayable).is_err());
     game.execute_decision_action(&payable).unwrap();
 }

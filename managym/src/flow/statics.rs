@@ -907,7 +907,7 @@ impl Game {
                 {
                     day_night_bound.push(id);
                 }
-                if super::enduring_story::is_storied(&entry.view) && !self.is_phased_out(id) {
+                if entry.view.keywords.has(Keyword::Storied) && !self.is_phased_out(id) {
                     storied[entry.controller.0] = true;
                 }
                 objects.push(Some(entry.view));
@@ -1636,14 +1636,17 @@ impl Game {
         let source = self.object_predicate_source(asker, predicate, |id| {
             Some(view.insert(self.layer_view(id)))
         });
-        let controller = asker
-            .object()
-            .and_then(|object| self.state.permanent_of(object))
-            .map(|id| self.live_permanent(id).controller);
         let legendary_name = |name: &str| {
-            controller.is_some_and(|player| {
-                self.iter_battlefield_permanents(player).any(|id| {
-                    let view = self.layer_view(id);
+            let Some(id) = asker
+                .object()
+                .and_then(|object| self.state.permanent_of(object))
+            else {
+                return false;
+            };
+            let controller = self.live_permanent(id).controller;
+            self.with_layer_board(|board| {
+                self.iter_battlefield_permanents(controller).any(|id| {
+                    let view = board.view(id);
                     view.is_legendary && view.name == name
                 })
             })
@@ -1756,13 +1759,14 @@ impl Game {
         if !ability.equip || self.state.turn.history[player.0].equip_abilities_activated > 0 {
             return false;
         }
-        let sources =
-            self.with_layer_board(|board| board.play_rules[player.0].first_equip_zero.clone());
-        sources.iter().any(|(source, condition)| {
-            condition.as_ref().is_none_or(|condition| {
-                self.condition_holds(condition, player, None, Some(*source), None)
+        self.layer_board().play_rules[player.0]
+            .first_equip_zero
+            .iter()
+            .any(|(source, condition)| {
+                condition.as_ref().is_none_or(|condition| {
+                    self.condition_holds(condition, player, None, Some(*source), None)
+                })
             })
-        })
     }
 
     pub(super) fn exhaust_reuse_available(&self, player: PlayerId) -> bool {

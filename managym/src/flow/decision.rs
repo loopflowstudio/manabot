@@ -2384,7 +2384,7 @@ impl Game {
                 let (kind, actions) = if *tap_remaining > 0 || *sacrifice_remaining > 0 {
                     (
                         ActionSpaceKind::LookAndSelect,
-                        self.mana_chosen_cost_actions(*player),
+                        self.mana_chosen_cost_actions(*player, None),
                     )
                 } else {
                     (

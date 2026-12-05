@@ -251,22 +251,16 @@ impl<'a> TriggerRule<'a> {
     }
 
     pub fn reads(self, read: ContextRead) -> bool {
-        read.in_effects(self.effects)
-            || self
-                .intervening_if
-                .is_some_and(|condition| condition.reads(read))
+        self.reads_for_modes(read, None)
     }
 
     pub fn reads_for_modes(self, read: ContextRead, chosen: Option<&[usize]>) -> bool {
-        match self.modes().zip(chosen) {
-            Some((rule, chosen)) => {
-                read.in_effects(rule.selected(chosen))
-                    || self
-                        .intervening_if
-                        .is_some_and(|condition| condition.reads(read))
+        self.intervening_if
+            .is_some_and(|condition| condition.reads(read))
+            || match self.modes().zip(chosen) {
+                Some((rule, chosen)) => read.in_effects(rule.selected(chosen)),
+                None => read.in_effects(self.effects),
             }
-            None => self.reads(read),
-        }
     }
 }
 

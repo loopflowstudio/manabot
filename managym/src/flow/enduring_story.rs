@@ -11,7 +11,7 @@
 
 use crate::{
     flow::{game::Game, statics::Characteristics},
-    state::{card::Keyword, game_object::PlayerId},
+    state::game_object::PlayerId,
 };
 
 /// How many artifacts, legendaries and/or Sagas complete a story (CR 702.195a).
@@ -44,9 +44,4 @@ impl Game {
             }
         }
     }
-}
-
-/// Whether a phased-in permanent with these characteristics has storied.
-pub(super) fn is_storied(view: &Characteristics) -> bool {
-    view.keywords.has(Keyword::Storied)
 }

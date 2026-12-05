@@ -972,3 +972,7 @@ features for the candidate.
 For the pass 5 whole-branch comparison, reuse the same-host release receipts
 from `0bd39f924b`. The sync to `ab834416e6` changed no engine, benchmark or
 content files. Sample the candidate separately from the instruction runs.
+
+For the MTG-705 compress pass, use the active HOB plan and tour under
+`scratch/` as the review scope. The shared Loopflow tour still described
+MTG-731. Point it at the HOB diff for this handoff.

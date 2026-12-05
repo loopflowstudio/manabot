@@ -1702,8 +1702,7 @@ impl Game {
         predicate: &CardPredicate,
         asker: Asker<'_>,
     ) -> Vec<PermanentId> {
-        self.battlefield_permanents(player)
-            .into_iter()
+        self.iter_battlefield_permanents(player)
             .filter(|id| {
                 self.state.permanents[*id]
                     .as_ref()

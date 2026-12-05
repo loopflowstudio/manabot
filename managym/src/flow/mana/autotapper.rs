@@ -1550,7 +1550,7 @@ mod tests {
                 tap_source: false,
                 chosen: Some(ChosenObjects {
                     how: crate::state::payment::How::Tapped,
-                    count: 2,
+                    remaining: 2,
                     candidates: (6..12).map(PermanentId).collect::<Vec<_>>().into(),
                 }),
                 ..tapping_ability(vec![Mana::parse("RRR")])

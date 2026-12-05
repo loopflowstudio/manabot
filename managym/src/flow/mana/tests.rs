@@ -563,11 +563,11 @@ fn payment_cache_keeps_selected_taps_and_exact_mutations() {
         life: life_budget(3),
     };
     let obligations = vec![
-        Obligation::Choose {
+        Obligation::Choose(ChosenObjects {
             how: How::Tapped,
             candidates: vec![PermanentId(0), PermanentId(1)].into(),
             remaining: 1,
-        },
+        }),
         pay("U"),
     ];
     // These queries have identical unmodified obligations and models.
@@ -762,11 +762,11 @@ fn direct_payment_leaves_searched_sources_and_obligations_to_the_search() {
     assert!(model
         .direct(&waterbend(&cost, 1), SourcePolicy::FixedOnly)
         .is_none());
-    let counted = Obligation::Choose {
+    let counted = Obligation::Choose(ChosenObjects {
         how: How::Tapped,
         candidates: vec![PermanentId(0)].into(),
         remaining: 1,
-    };
+    });
     assert!(model
         .direct(&[counted, pay("U")], SourcePolicy::All)
         .is_none());
@@ -1002,7 +1002,7 @@ fn payment_search_bounds_counted_taps_competing_with_mana() {
         let state = search_state(
             &model,
             vec![
-                Obligation::Choose {
+                Obligation::Choose(ChosenObjects {
                     how: How::Tapped,
                     candidates: model
                         .sources
@@ -1011,7 +1011,7 @@ fn payment_search_bounds_counted_taps_competing_with_mana() {
                         .collect::<Vec<_>>()
                         .into(),
                     remaining: count / 2,
-                },
+                }),
                 pay(&(count / 2 + 1).to_string()),
             ],
         );
@@ -1054,11 +1054,11 @@ fn payment_search_preserves_witnesses_and_counted_tap_membership() {
     // spending it must not hide the successful branch spending land #1.
     let obligations = vec![
         pay("1"),
-        Obligation::Choose {
+        Obligation::Choose(ChosenObjects {
             how: How::Tapped,
             candidates: vec![PermanentId(0)].into(),
             remaining: 1,
-        },
+        }),
         pay("U"),
     ];
     let state = search_state(&model, obligations);
@@ -1093,7 +1093,7 @@ fn payment_search_keeps_future_tap_membership_and_limited_uses() {
     filter.cost = ManaCost::parse("1");
     filter.chosen = Some(ChosenObjects {
         how: How::Tapped,
-        count: 1,
+        remaining: 1,
         candidates: vec![PermanentId(0)].into(),
     });
     Arc::make_mut(&mut model.sources).push(source(4, None, vec![filter]));
@@ -1136,7 +1136,7 @@ fn payment_search_bounds_repeat_activations_sharing_counted_taps() {
         counted.tap_source = false;
         counted.chosen = Some(ChosenObjects {
             how: How::Tapped,
-            count: 2,
+            remaining: 2,
             candidates: model
                 .sources
                 .iter()
@@ -1518,11 +1518,11 @@ fn projected_output_bound_keeps_class_maxima_and_saturation() {
 fn forced_payment_transitions_keep_complete_witnesses() {
     let model = forests(1);
     let obligations = vec![
-        Obligation::Choose {
+        Obligation::Choose(ChosenObjects {
             how: How::Tapped,
             candidates: vec![PermanentId(0)].into(),
             remaining: 0,
-        },
+        }),
         pay(""),
         Obligation::Output {
             choices: vec![Mana::parse("U")].into(),

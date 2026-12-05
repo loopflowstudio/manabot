@@ -141,7 +141,7 @@ fn coupling(
                 || ability
                     .chosen
                     .as_ref()
-                    .is_some_and(|chosen| chosen.how == How::Tapped && chosen.count > 0))
+                    .is_some_and(|chosen| chosen.how == How::Tapped && chosen.remaining > 0))
         || profile.activation_mutates(ability.facts, help)
     {
         PaymentCoupling::Mutator
@@ -538,17 +538,17 @@ impl CoupledSearch<'_, '_> {
                         tap_remaining,
                         sacrifice_remaining,
                         ..
-                    }) if tap_remaining + sacrifice_remaining > 0
+                    }) if *tap_remaining > 0 || *sacrifice_remaining > 0
                 ) {
                     game.apply_mana_cost_choice(permanent);
                 } else {
                     // Only a native mana activation owes a chosen sacrifice,
                     // and its decision records it.
-                    let Some(Obligation::Choose {
+                    let Some(Obligation::Choose(ChosenObjects {
                         how: How::Tapped,
                         candidates,
                         remaining,
-                    }) = obligations.to_mut().first_mut()
+                    })) = obligations.to_mut().first_mut()
                     else {
                         return None;
                     };
@@ -718,41 +718,18 @@ impl CoupledSearch<'_, '_> {
                     sacrifice_remaining,
                     ..
                 } => {
-                    if *tap_remaining > 0 || *sacrifice_remaining > 0 {
-                        let (how, candidates) = if *tap_remaining > 0 {
-                            let tap = activation.tap_cost.as_ref().expect("counted tap cost");
-                            let asker = Asker::if_present(game.permanent_object(*permanent));
-                            (
-                                How::Tapped,
-                                game.tap_candidates(player, &tap.predicate, asker),
-                            )
-                        } else {
-                            let cost = activation.sacrifice.as_ref().expect("chosen sacrifice");
-                            (
-                                How::Sacrificed,
-                                game.upfront_sacrifice_candidates(
-                                    player, *permanent, activation, cost,
-                                ),
-                            )
-                        };
+                    let choice = game
+                        .upfront_object_costs(
+                            player,
+                            *permanent,
+                            activation,
+                            *tap_remaining,
+                            *sacrifice_remaining,
+                        )
+                        .next();
+                    if let Some(choice) = choice {
                         let model = self.source_model(&game);
-                        let mut classes = SourceClassCache::new(&model, obligations, &[]);
-                        let resources = model.resources();
-                        return candidates.into_iter().find_map(|candidate| {
-                            let index = model
-                                .chosen_candidates(&resources, how, &[candidate])
-                                .next()?;
-                            if !classes.first_transition(&game, index) {
-                                return None;
-                            }
-                            let source = &model.sources[index];
-                            self.after(
-                                game.clone(),
-                                obligations,
-                                PaymentCandidate::Chosen(candidate),
-                            )
-                            .map(|path| prepend(PaymentStep::Choose(source.object), path))
-                        });
+                        return self.choose_object(&game, obligations, &model, &choice);
                     }
                     if activation.mana_cost.mana_value == 0 || self.prefix_taps == Some(0) {
                         return self.fund_upfront(game, obligations);
@@ -878,28 +855,8 @@ impl CoupledSearch<'_, '_> {
                 .map(|path| prepend(PaymentStep::Spend, path))
             }
             Obligation::Pay { .. } => unreachable!("native search receives unsplit help"),
-            Obligation::Choose {
-                how,
-                candidates,
-                remaining,
-            } => {
-                if *remaining == 0 {
-                    return self.visit(game, tail);
-                }
-                let mut classes = SourceClassCache::new(&model, obligations, &[]);
-                model
-                    .chosen_candidates(&model.resources(), *how, candidates)
-                    .filter(|&index| classes.first_transition(&game, index))
-                    .find_map(|index| {
-                        let source = &model.sources[index];
-                        self.after(
-                            game.clone(),
-                            obligations,
-                            PaymentCandidate::Chosen(source.permanent),
-                        )
-                        .map(|path| prepend(PaymentStep::Choose(source.object), path))
-                    })
-            }
+            Obligation::Choose(choice) if choice.remaining == 0 => self.visit(game, tail),
+            Obligation::Choose(choice) => self.choose_object(&game, obligations, &model, choice),
             Obligation::PayLife(amount) => {
                 game.life_budget(player).pay(*amount)?;
                 game.change_life(player, -(*amount as i32));
@@ -1018,6 +975,28 @@ impl CoupledSearch<'_, '_> {
             }
         }
         None
+    }
+
+    fn choose_object(
+        &mut self,
+        game: &Game,
+        obligations: &[Obligation],
+        model: &PaymentModel<'_>,
+        choice: &ChosenObjects,
+    ) -> Option<Vec<PaymentStep>> {
+        let mut classes = SourceClassCache::new(model, obligations, &[]);
+        model
+            .chosen_candidates(&model.resources(), choice)
+            .filter(|&index| classes.first_transition(game, index))
+            .find_map(|index| {
+                let source = &model.sources[index];
+                self.after(
+                    game.clone(),
+                    obligations,
+                    PaymentCandidate::Chosen(source.permanent),
+                )
+                .map(|path| prepend(PaymentStep::Choose(source.object), path))
+            })
     }
 
     fn fund_upfront(
