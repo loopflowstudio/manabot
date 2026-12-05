@@ -87,6 +87,16 @@ Open for ship-review (no code change in this loop): decision 2 (sibling credit: 
 - The verifier used `2453948fd71684c29c3e2adc4e98823f0f7fd151` as its base. All 234 selected tests passed in 10.57 seconds, and the verifier took 12.938 seconds including the dev wheel build.
 - All 131 focused tests passed in 37.98 seconds across returns, trajectory boundaries, memory execution and prefix storage, RL objectives, the offline credit probe, and terminal-only scalar and WDL targets with and without reset rows. Ruff and the public API check passed. The API snapshot matches the Task base. The paired return and optimizer evidence from Pass 3 still applies to the estimator paths.
 
+### Publication verification
+
+- After syncing to `0bd39f924b`, the diff verifier rebuilt the native extension
+  and passed 371 tests. A separate run passed 116 public API, external consumer,
+  package boundary, learning helper and decision-memory tests. Ruff passed on
+  changed Python files, and the API snapshot matches the synced base.
+- The paired CPU training comparisons used the earlier base `879aee0a37` and
+  held the native engine constant. The rectangular one-seat WDL arm's weights
+  changed by at most `1.19e-7`. The other five arms' weights matched exactly.
+
 ## Docs
 
 Realign after the built review dropped the `of_columns` and maintained-updates sentences from the `transition_gae` row of `docs/training-loop.md` (finding 4): `manabot.policy.returns` is unpublished. Keep in sync:
