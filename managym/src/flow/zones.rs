@@ -914,7 +914,31 @@ impl Game {
             .stack_objects
             .iter()
             .rposition(|object| object.as_target() == target)?;
-        Some(self.state.stack_objects_mut().remove(index))
+        let ability = self.state.stack_objects_mut().remove(index);
+        let StackObject::TriggeredAbility(trigger) = &ability else {
+            return Some(ability);
+        };
+        let Some(Target::StackSpell(spell)) = trigger.context else {
+            return Some(ability);
+        };
+        if self
+            .state
+            .spell_lki
+            .get(&spell)
+            .is_some_and(|lki| lki.copiable.is_some())
+            && !self.trigger_names_spell(spell)
+        {
+            self.state.spell_lki_mut().get_mut(&spell).unwrap().copiable = None;
+        }
+        Some(ability)
+    }
+
+    fn trigger_names_spell(&self, spell: ObjectId) -> bool {
+        let context = Some(Target::StackSpell(spell));
+        self.unplaced_triggers().any(|trigger| trigger.context == context)
+            || self.state.stack_objects.iter().any(|item| {
+                matches!(item, StackObject::TriggeredAbility(trigger) if trigger.context == context)
+            })
     }
 
     pub(crate) fn stack_is_empty(&self) -> bool {
@@ -1270,15 +1294,7 @@ impl Game {
                 let mut lki = self.spell_lki(&spell);
                 // Only triggers still referring to this stack appearance can copy it.
                 // Capture after any retargets, before the zone change restores its face.
-                let context = Some(Target::StackSpell(spell.object));
-                if self
-                    .unplaced_triggers()
-                    .any(|trigger| trigger.context == context)
-                    || self.state.stack_objects.iter().any(|item| {
-                        matches!(item,
-                        StackObject::TriggeredAbility(trigger) if trigger.context == context)
-                    })
-                {
+                if self.trigger_names_spell(spell.object) {
                     let mut copy = spell.clone();
                     copy.spent = spell.spent.without_mana();
                     lki.copiable = Some(std::sync::Arc::new(

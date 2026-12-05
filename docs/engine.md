@@ -2583,6 +2583,11 @@ illegal (CR 608.2b), whose intervening "if" is false (CR 603.4), that is
 countered (CR 701.6b), or that is removed by ending the turn (CR 725.1b) leaves
 the stack before any remaining instructions run.
 
+If a spell leaves the stack while a waiting or stacked trigger refers to it,
+the engine retains the spell's face and choices so the trigger can still copy
+it. That copy data expires when the last such trigger leaves. The original
+amount of mana spent remains available as last known information.
+
 **Event boundaries.** `Game::settle_event_boundary` reconciles day and night
 and checks state triggers after a whole event batch commits, before each frame
 instruction, and before frame completion. A wipe that removes Emperor

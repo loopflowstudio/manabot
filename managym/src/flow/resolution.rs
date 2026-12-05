@@ -1095,12 +1095,15 @@ impl Game {
         self.run_frame(frame);
     }
 
-    /// CR 725.1b: abilities cease to exist. All spells, including copies
-    /// and the resolving spell, leave the stack in one zone-change batch.
+    /// CR 725.1: waiting triggers have been discarded and stacked abilities
+    /// cease to exist. All spells leave in one zone-change batch.
     fn exile_stack(&mut self) -> EventBatch {
         self.state
             .stack_objects_mut()
             .retain(|item| matches!(item, StackObject::Spell(_)));
+        for lki in self.state.spell_lki_mut().values_mut() {
+            lki.copiable = None;
+        }
         let moves: Vec<_> = self
             .state
             .stack_objects

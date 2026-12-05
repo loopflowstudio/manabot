@@ -818,10 +818,32 @@ fn foundations_stack_copy_retained_ward_target_can_counter_the_copy() {
 }
 
 #[test]
+fn ward_releases_copy_data_when_its_trigger_finishes() {
+    use crate::support::inspect::top_spell;
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&["Lightning Bolt", "Waterfall Aerialist"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let aerialist = s.force_permanent_on_battlefield(1, "Waterfall Aerialist");
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(aerialist)));
+    let spell = top_spell(&s).object;
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    let lki = &s.game().state.spell_lki[&spell];
+    assert_eq!(lki.spent, 1);
+    assert!(lki.copiable.is_none());
+}
+
+#[test]
 fn ward_counter_preserves_the_copy_and_groups_later_forest_payments() {
     use crate::support::{
         game::five_color_unfunded_setup,
-        play::{choose_mode, resolve_top},
+        inspect::top_spell,
+        play::{activate, choose_mode, resolve_top},
     };
     use managym::state::player::ManaPayment;
 
@@ -830,6 +852,7 @@ fn ward_counter_preserves_the_copy_and_groups_later_forest_payments() {
         "Giant Growth",
         "Emerald Charm",
         "Gray Ogre",
+        "Sundial of the Infinite",
         "Waterfall Aerialist",
     ]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
@@ -842,6 +865,7 @@ fn ward_counter_preserves_the_copy_and_groups_later_forest_payments() {
     let forests: [_; 3] = std::array::from_fn(|_| s.force_permanent_on_battlefield(0, "Forest"));
     let growth = cast(&mut s, "Giant Growth");
     assert!(s.choose_target(Target::Permanent(aerialist)));
+    let spell = top_spell(&s).object;
     let paid_forest = forests
         .into_iter()
         .find(|&forest| permanent(&s, forest).tapped)
@@ -849,6 +873,15 @@ fn ward_counter_preserves_the_copy_and_groups_later_forest_payments() {
     pass_until(&mut s, ActionSpaceKind::PayOrNot);
     assert!(s.take_action_by_type(ActionType::DeclineChoice));
     assert_eq!(zone_of(&s, growth), Some(ZoneType::Graveyard));
+    assert!(s.game().state.spell_lki[&spell].copiable.is_some());
+
+    let ward_resolved = s.snapshot();
+    let sundial = s.force_permanent_on_battlefield(0, "Sundial of the Infinite");
+    activate(&mut s, sundial, 0);
+    resolve_top(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(s.game().state.spell_lki[&spell].copiable.is_none());
+    s.restore(&ward_resolved);
 
     // Untap the original mana source while the first Growth's copy trigger waits.
     cast(&mut s, "Emerald Charm");
@@ -868,6 +901,7 @@ fn ward_counter_preserves_the_copy_and_groups_later_forest_payments() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).pt(), (8, 8));
+    assert!(s.game().state.spell_lki[&spell].copiable.is_none());
 }
 
 #[test]
