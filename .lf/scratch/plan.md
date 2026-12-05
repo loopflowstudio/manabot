@@ -30,7 +30,7 @@ pricing owner:
 cd managym && \
   CARGO_BUILD_JOBS=2 cargo test --locked --test rules_tests cr_601_2f && \
   CARGO_BUILD_JOBS=2 cargo test --locked --lib token_renames::tests && \
-  CARGO_BUILD_JOBS=2 cargo test --locked -p managym-cards --test definitions cost_modification && \
+  CARGO_BUILD_JOBS=2 cargo test --locked -p managym-cards --test catalog cost_modification && \
   CARGO_BUILD_JOBS=2 cargo test --locked -p managym-cards --test observability every_static_and_cost_variant && \
   CARGO_BUILD_JOBS=2 cargo run --release --locked --example bench_steps
 ```
@@ -259,31 +259,17 @@ The next concept review passes when:
 
 ## Passes
 
-Sync with `main` before Pass 1 (MTG-675 may touch `flow/payment.rs` equip
-alternative offers; `origin/main` is one unrelated commit ahead now).
+### Pass 1 complete
 
-### Pass 1: Shape, fold, migration, deletion
-
-- Add `cost_modification.rs` types, `TurnCount::EquipActivations`, the
-  `StaticAbility::CostModification` variant and
-  `ActivatedAbilityDefinition::cost_modifications`.
-- Write `flow/cost_modification.rs` with the fold and spell/activation/
-  loyalty/alternative pricing; replace the play-rule fields; wire every flow
-  file above.
-- Migrate the static cards and the rider cards; delete everything under
-  "What goes"; retire tokens; update `observability.rs` and add the
-  `definitions.rs` combination assertion with a negative fixture.
-- Verify in debug: `cargo test --locked --lib`, `rules_tests`,
-  `observability`, `definitions`, and affected card test roots.
-- Teaches: whether `EffectValue` expresses the per-permanent and by-power
-  riders without a new variant (expected yes: `Objects`, `Property`).
+`950d255231` unified pricing, migrated the catalog and retired the replaced tokens. The focused debug run passed 63 tests.
 
 ### Pass 2: Ordering tests, Python consumers, receipts, budget, docs
 
 - Add the `cr_601_2f` tests listed under the acceptance check in
   `tests/rules/cr_601_casting.rs` and `cr_602_activated_abilities.rs`;
   update `test_static_ability_tokens.py`.
-- Rebuild the extension (per `managym/AGENTS.md`); run the Python checks and
+- Prepare the locked Python environment, then rebuild the extension (per
+  `managym/AGENTS.md`). Run the Python checks and
   `scripts/public_api.py check`.
 - Release `bench_steps`/`bench_search`: digests identical, inside budget.
 - Re-record active conformance receipts (content digest only; command

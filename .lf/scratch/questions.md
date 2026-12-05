@@ -24,6 +24,24 @@ re-fold are dropped (no catalog card); `CostTiming` and `ActivationKind` are
 dropped (`Activated { source, equip }`). Kickoff choices 1, 3, 4 and 6 are
 reversed accordingly; 2 and 5 stand.
 
+## Pass 1 verification
+
+- Started on synced `4070440c405ee7e14996a4767f83867035b1fb7f`.
+- The catalog and runtime use `EffectValue::Objects` and `Property` for the
+  two dynamic ability riders. The existing cache supplies unrestricted counts
+  of matching permanents you control.
+- The catalog guard admits the current free equip alternative. A nonzero
+  equip alternative would also need to participate in affordability checks.
+- The focused debug nextest run passed 63 tests across card, rules, and engine
+  roots in 70.58 seconds including the build. The suite exercised target
+  legality and payment, loyalty costs, dynamic activation fees, definition
+  bindings and learning tokens. `cargo check --locked -p managym-cards -p
+  managym` passed in 16.12 seconds.
+- `uv run --no-sync python scripts/verify_plan.py run --base 4070440c40`
+  stopped at preflight because this checkout's environment needs Maturin and
+  pytest. Prepare the locked environment in Pass 2 and run the verifier
+  against the implementation base after updating the Python consumers.
+
 # MTG-731 decisions and assumptions
 
 Headless choices, marked for ship-review in `.lf/scratch/plan.md`:
