@@ -282,7 +282,7 @@ uv run python managym/cards/tests/cards/check_scryfall.py \
 
 ```text
 tla.suki_kyoshi_warrior: mana_cost is '{2}{G}{W}', Scryfall has '{2}{G/W}{G/W}'
-checked 275 definitions, 1 problems
+checked 278 definitions, 1 problems
 ```
 
 Drop `--set` and `--key` to check the full catalog (instant with `--bulk`,
@@ -293,6 +293,8 @@ about four minutes live).
   whose key starts with `<prefix>.` (for example `--set fdn` or `--set token`).
   `--key <key>` (repeatable) selects exact definition keys; combining `--set`
   and `--key` checks their union, and an unknown `--key` fails the run.
+  Unkeyed `meld_result` rows are included when neither `--set` nor `--key` is
+  given and are labeled by registry name (for example `Chittering Host`).
 - **Identity and layout:** `card` printings must match the key's set prefix and
   a game-card layout; `token` printings must have layout `token` or
   `double_faced_token`; `meld_result` printings must have layout `meld` with no
@@ -304,7 +306,8 @@ about four minutes live).
   unsupported multi-face layouts such as `split` report
   `layout '<layout>' has no engine face structure`.
 - **Printed face fields:** per face, compares name (appending `Token` for
-  unnamed tokens under CR 111.4 via `fixtures/explicit_token_names.json`),
+  unnamed tokens under CR 111.4 via
+  `managym/cards/tests/fixtures/explicit_token_names.json`),
   type line (token flag, supertypes, types, subtypes), mana cost (multiset of
   braced symbols, keeping `{0}` distinct from no cost), colors, power and
   toughness (including `*` and `N+*` CDAs), loyalty, and defense. Printing
