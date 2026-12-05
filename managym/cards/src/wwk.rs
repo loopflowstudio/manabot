@@ -6,8 +6,9 @@ use managym_state::ability::{
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-    PrintedCharacteristics, SpellCostReduction, StaticAbility, StaticScope,
+    PrintedCharacteristics, StaticAbility, StaticScope,
 };
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
 use managym_state::payment::How;
@@ -155,14 +156,14 @@ fn eye_of_ugin() -> CardDefinition {
             name: "Eye of Ugin".into(),
             supertypes: vec!["Legendary".into()],
             types: CardTypes::new([CardType::Land]),
-            statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                predicate: CardPredicate {
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate {
                     subtype: Some("Eldrazi".into()),
                     ..CardPredicate::colorless()
-                },
-                condition: Condition::Always,
-                generic: 2.into(),
-            })],
+                }),
+                2,
+            )
+            .into()],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{7}"),
                 costs: vec![PaymentCost::source(How::Tapped)],

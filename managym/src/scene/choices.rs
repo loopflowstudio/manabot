@@ -368,12 +368,11 @@ impl<'game> Projection<'game> {
                     Some(TextTerm::CastSpell.word())
                 };
                 let (mut operands, focus) = view.play_offer(*object, profile, role, None)?;
-                let face = cast.spell(&game.state[*object]);
                 // Only quote mana that is fixed before announcement. The
                 // payment prompt prices the choices made in the meantime.
                 let fixed = (!cast.free
                     && !game.cast_needs_x_announcement(*object, cast)
-                    && face.cost_reduction_if_targets().is_none()
+                    && !game.spell_priced_by_targets(*object, cast)
                     && game.spell_cost_branches(*object, cast).len() <= 1
                     && game.hybrid_options(*object, cast).is_none())
                 .then(|| game.fixed_cast_cost_choices(player, *object, cast))

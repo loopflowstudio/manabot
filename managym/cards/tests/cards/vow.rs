@@ -10615,7 +10615,10 @@ fn cartographers_survey_lands_let_the_next_slow_land_enter_untapped() {
 
 #[test]
 fn disturb_cost_is_modified_before_payment() {
-    use managym::state::{ability::Condition, card::SpellCostReduction, mana::ManaCost};
+    use managym::state::{
+        cost_modification::{CostModification, CostSubject},
+        mana::ManaCost,
+    };
     let mut s = five_color_unfunded_setup(&["Drogskol Infantry", "Gray Ogre"]);
     let host = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let card = move_from_library(&mut s, 0, "Drogskol Infantry", ZoneType::Graveyard);
@@ -10626,13 +10629,14 @@ fn disturb_cost_is_modified_before_payment() {
     taxed.game_mut().skip_trivial = true;
     let source = taxed.force_permanent_on_battlefield(1, "Forest");
     let source = card_of(&taxed, source);
-    taxed.game_mut().state[source]
-        .statics
-        .push(StaticAbility::SpellsCostMore {
-            who: Actor::Opponent,
-            predicate: CardPredicate::default(),
-            mana: ManaCost::parse("{1}"),
-        });
+    taxed.game_mut().state[source].statics.push(
+        CostModification::increase(
+            CostSubject::spells(CardPredicate::default()),
+            ManaCost::parse("{1}"),
+        )
+        .who(Actor::Opponent)
+        .into(),
+    );
     assert!(!castable(&mut taxed, card));
 
     s.set_player_mana_pool(0, "CCW");
@@ -10643,11 +10647,7 @@ fn disturb_cost_is_modified_before_payment() {
     let source = card_of(&s, host);
     s.game_mut().state[source]
         .statics
-        .push(StaticAbility::SpellsCostLess(SpellCostReduction {
-            predicate: CardPredicate::default(),
-            condition: Condition::Always,
-            generic: 1.into(),
-        }));
+        .push(CostModification::reduce(CostSubject::spells(CardPredicate::default()), 1).into());
     assert!(castable(&mut s, card));
     cast_card(&mut s, card);
     if s.action_space().kind == ActionSpaceKind::ChooseTarget {
@@ -10735,8 +10735,8 @@ fn twinblade_invocation_requires_a_target_and_its_host_hits_twice() {
 #[test]
 fn disturb_cost_predicates_read_the_back_face_and_front_mana_value() {
     use managym::state::{
-        ability::Condition,
-        card::{CardType, SpellCostReduction},
+        card::CardType,
+        cost_modification::{CostModification, CostSubject},
         mana::ManaCost,
     };
 
@@ -10748,17 +10748,18 @@ fn disturb_cost_predicates_read_the_back_face_and_front_mana_value() {
     let opponent = card_of(&s, opponent);
     s.game_mut().skip_trivial = true;
     s.allow_priority_floats();
-    s.game_mut().state[opponent]
-        .statics
-        .push(StaticAbility::SpellsCostMore {
-            who: Actor::Opponent,
-            predicate: CardPredicate {
+    s.game_mut().state[opponent].statics.push(
+        CostModification::increase(
+            CostSubject::spells(CardPredicate {
                 none_of: vec![CardPredicate::creature()],
                 min_mana_value: Some(4),
                 ..Default::default()
-            },
-            mana: ManaCost::parse("{2}"),
-        });
+            }),
+            ManaCost::parse("{2}"),
+        )
+        .who(Actor::Opponent)
+        .into(),
+    );
     s.set_player_mana_pool(0, "CCCWW");
     assert!(!castable(&mut s, card));
     for predicate in [
@@ -10773,11 +10774,7 @@ fn disturb_cost_predicates_read_the_back_face_and_front_mana_value() {
     ] {
         s.game_mut().state[local]
             .statics
-            .push(StaticAbility::SpellsCostLess(SpellCostReduction {
-                predicate,
-                condition: Condition::Always,
-                generic: 1.into(),
-            }));
+            .push(CostModification::reduce(CostSubject::spells(predicate), 1).into());
     }
     assert!(castable(&mut s, card));
     cast_card(&mut s, card);

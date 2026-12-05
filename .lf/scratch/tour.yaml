@@ -1,26 +1,67 @@
-at: b3c244ba77a088b400b78eaa5b3fadcfbe40671a
+at: 1d149cc4ed2b509aa50553be5bea73611c756b4f
 first:
   - path: managym/README.md
-    why: Ledger, census and how to run them
-  - path: scripts/external_census.py
-    why: Pinned whole-file census and stale-row check
-  - path: tests/infra/test_external_census.py
-  - path: managym/tests/rules/external_scenarios_ledger.rs
-    why: Offline ledger guard
-  - path: managym/tests/fixtures/external_scenarios.jsonl
-    why: 437 new triaged upstream scenarios
-  - path: managym/tests/rules/
-    why: New CR witnesses from Forge rules tests
-  - path: managym/cards/tests/cards/
-    why: Ported card scenarios, five ignored MTG witnesses
-  - path: .lf/qa/external-scenarios.md
-    why: How to QA ledger changes
-  - path: .lf/scratch/plan.md
-    why: Passes, final report and hit rate
+    why: CLI scope, report statuses, timeouts, and replay
+  - path: conformance/README.md
+    why: Conformance corpora links and timeout receipt replay
+  - path: docs/development.md
+    why: CI conformance job description and artifact paths
+  - path: .lf/scratch/coverage-baseline.md
+    why: Full-catalog measurements and confirmed Krenko CPU timeout
+  - path: .lf/qa/semantic-conformance.md
+    why: Operator CLI journeys, failure-dir behavior, and land-mana gap
+  - path: .github/workflows/ci.yml
+    why: Journey into Nyx coverage gate and artifact upload
+  - path: managym/src/bin/semantic_conformance.rs
+    why: CLI entry point, usage help, and coverage subcommand
+  - path: managym/src/conformance.rs
+    why: Public conformance module exports and shared pair execution
+  - path: managym/src/conformance/bounded.rs
+    why: Start, Case, FailureReceipt v3, CPU watchdog, and replay
+  - path: managym/src/conformance/coverage.rs
+    why: Scoped inventory, start_for, row validation, and report schema 2
+  - path: managym/src/conformance/invariants.rs
+    why: Zone/stack bijections and dual-seat Observation check
+  - path: managym/state/src/card.rs
+    why: AbilityRating and StaticAbility::coverage_rating
+  - path: managym/state/src/zone.rs
+    why: ZoneManager::placed_count for zone-slot bijection checks
+  - path: managym/src/flow/ability_coverage.rs
+    why: Opt-in sink and every printed-ability attribution rule
+  - path: managym/src/flow/game.rs
+    why: Opt-in sink field on Game, None on clone
+  - path: managym/src/flow/card_capture.rs
+    why: Rollback snapshot preservation and resolution capture hook
+  - path: managym/src/flow/zones.rs
+    why: Route spell casts through push_to_stack coverage hook
+  - path: managym/src/flow/play.rs
+    why: Record activated ability provenance before stacking
+  - path: managym/src/flow/retarget.rs
+    why: Copy activation provenance when copying stack abilities
+  - path: managym/src/flow/mana.rs
+    why: Attribute mana activations, auto-taps, and triggered mana bonuses
+  - path: managym/src/flow/decision.rs
+    why: Resolve mana coverage counts when mana enters the pool
+  - path: managym/src/flow/proposed_event.rs
+    why: Separate printed vs rule replacements and hook apply_replacement
+  - path: managym/src/flow/layers.rs
+    why: Recover printed static grantor from layer node provenance
+  - path: managym/src/flow/state_edit.rs
+    why: Native GameStateEdit::MoveCard for hand and graveyard starts
+  - path: managym/src/python/bindings.rs
+    why: JSON repr for native-only MoveCard edit
+  - path: managym/src/flow/tick.rs
+    why: Share one layer_views scan for precombat Saga lore
+  - path: managym/src/flow/combat_actions.rs
+    why: Hold board_scan across attacker eligibility
+  - path: managym/src/agent/observation.rs
+    why: Hold board_scan across viewer permanent rows
+  - path: managym/tests/semantic_conformance_tests.rs
+    why: Target-dependent resolution and scope-stable CLI report tests
+  - path: managym/src/flow/state_edit/tests.rs
+    why: Hand and graveyard MoveCard edit tests
 hide:
-  - path: .lf/scratch/qa.html
-    why: Compiled copy of the QA page
-  - path: .lf/scratch/concept-review.html
-    why: Compiled copy of the concept review page
-  - path: .lf/scratch/ship-review.html
-    why: Compiled copy of the ship review page
+  - path: managym/Cargo.lock
+    why: Declares the already locked libc dependency
+  - path: .lf/scratch/mtg-758/
+    why: Earlier task scratch carried over from main merge

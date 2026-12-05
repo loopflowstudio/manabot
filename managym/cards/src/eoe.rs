@@ -2,6 +2,7 @@
 //! another creature and whose effect reads that creature's power from the
 //! activation's receipt; a Spacecraft's "N+" lines are static abilities
 //! conditioned on its charge counters.
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectProperty,
@@ -145,7 +146,10 @@ Equip {1}"#;
                 StaticAbility::AttachedHas(ActivatedAbilityDefinition {
                     restrictions: ActivationRestrictions::sorcery(),
                     mana_cost: ManaCost::parse("{15}"),
-                    reduce_by_source_power: true,
+                    cost_modifications: vec![CostModification::reduce(
+                        CostSubject::This,
+                        ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                    )],
                     costs: vec![PaymentCost::grantor(How::Exiled)],
                     effects: vec![Effect::ControlPlayer {
                         what: ObjectSelector::Target(TargetSpec::opponent()),

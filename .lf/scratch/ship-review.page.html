@@ -1,227 +1,195 @@
-<h1>MTG-758 ship review: Run every XMage and Forge test for cards in our catalog</h1>
+<h1>MTG-605 ship review: Measure which printed card abilities resolve in bounded rules fuzzing</h1>
 
-<p><strong>Status.</strong> Exhaustively censused and reconciled across 15 implementation passes through <code>8fa5f00669</code>, concept-reviewed at <code>c8bd886379</code> (<code>16a414ced3</code>), compressed in <code>bf4668bb77</code>, QA-verified from a clean scratch checkout in <code>405531c3fe</code>, extended with stale-row detection in <code>9ceaa00641</code>, and published in <a href="https://github.com/loopflowstudio/manabot/pull/778">PR #778</a> (48 non-scratch files, +6,189 / &minus;132 against base <code>9e8e89dcc3</code>). Zero files changed under <code>managym/src/</code>, <code>managym/state/</code>, or <code>managym/cards/src/</code>; CI <code>Detect Changes</code> skipped <strong>Engine Budget</strong> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47509720902/job/145642055178">run 47509720902</a>), confirming zero hot-path, allocation, or digest impact. Headless ship-review updated <a href=".lf/qa/external-scenarios.md">external-scenarios.md</a> for the seven-line census output (<code>b3c244ba77</code>) and refreshed PR #778's body with the full hit-rate and divergence breakdown; filed zero new Tasks (all five engine/card divergences already have <code>coverage</code> Tasks); refreshed <a href=".lf/scratch/tour.yaml">tour.yaml</a>; and advanced to delivery (merge remains gated on PR #778 CI checks). Questions 1&ndash;2 remain open before merge.</p>
+<p><strong>Status (headless ship-review).</strong> Built across seven passes, concept-reviewed at Pass 6, compressed in <code>c4638dec0d</code>, QA-verified from a clean scratch directory in <code>d58be2975a</code>, synced with <code>main</code> at <code>5feea24c69</code> (<code>9de84162d8</code>), and published in <a href="https://github.com/loopflowstudio/manabot/pull/779">PR #779</a>. All 16 CI jobs in <a href="https://github.com/loopflowstudio/manabot/actions/runs/47512358585">run 47512358585</a> passed — including <strong>Semantic Kernel Conformance</strong> (new <code>jou</code> coverage gate + uploaded artifact) and <strong>Engine Budget</strong> (PASS, all 4 digests identical, zero net regression vs <code>main</code>). Headless ship-review fixed one stale receipt filename in <a href=".lf/qa/semantic-conformance.md">semantic-conformance.md</a> (<code>1d149cc4ed</code>), filed one follow-up Task in <code>engine</code> (local Task <code>2b74ce</code>: <em>Make land mana abilities reachable in ability coverage starts</em>; pending Linear sync via <code>lf task sync 2b74ce</code>), refreshed <a href=".lf/scratch/tour.yaml">tour.yaml</a>, and advanced to delivery. <strong>MTG-765</strong> (Krenko CPU timeout) and <strong>MTG-753</strong> (stale <code>evidence.json</code>) remain tracked in <code>engine</code>. Questions 1&ndash;4 below remain open for confirmation or reversal before merge.</p>
 
-<h2>1. What changes for card authors and reviewers</h2>
+<h2>1. What was built</h2>
 
-<p>Before this branch, <a href="managym/tests/fixtures/external_scenarios.jsonl">external_scenarios.jsonl</a> held a hand-picked 92-row sample from PR #771 (83 XMage/Forge/Phase scenarios plus 9 `needs` rows), so a card could look covered while its upstream test files went unread. Now the ledger covers every upstream test file in <strong>whole-file scope</strong> (every XMage file named for a catalog card's front or back face, six recent-set XMage mechanic suites, and all 15 Forge rules/simulation files naming a catalog card) plus curated XMage topic card-subject rows and Phase rows, growing the ledger from 92 to <strong>529 rows</strong>. A new stdlib-only checker, <a href="scripts/external_census.py">external_census.py</a>, verifies both missing and stale rows against the pinned upstream commits.</p>
+<p>Before this branch, <code>semantic_conformance</code> could replay 14 frozen traces and fuzz six authored matchups, but nothing told an engine or card-coverage developer which printed abilities of catalog cards had ever actually resolved in rules play, or gave replayable seeds for hangs, panics, or invariant breaks across the full catalog. Now <code>semantic_conformance coverage</code> runs one seeded, bounded debug game per selected front-face card (with engine <code>debug_assert!</code>s live), counts which printed abilities stacked, resolved, or applied as replacements/prevention, and writes a deterministic JSON report (schema 2) plus deduplicated <code>FailureReceipt</code> files (schema 3) replayable with <code>semantic_conformance replay &lt;receipt.json&gt;</code>.</p>
 
-<p><strong>One-line command to try it</strong> (fetches ~38 MiB sparse checkouts under gitignored <code>.cache/external/</code> in ~5 s on first run, then runs offline in ~0.2 s):</p>
-<pre><code data-no-check>uv run --no-project python scripts/external_census.py</code></pre>
+<p><strong>How to try it</strong> (one line; runs the four-card Journey into Nyx set in ~1 s after debug build):</p>
+<pre><code data-no-check>cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- coverage --sets jou --seed 24301 --max-commands 128 --report target/semantic-conformance/ability-coverage.json --failure-dir target/semantic-conformance/coverage-failures</code></pre>
 
-<p>Real output at <code>b3c244ba77</code>:</p>
-<pre><code data-no-check>catalog: 1838 non-basic cards
-whole-file scope: 92 files, 391 tests (xmage 301, forge 90)
-cards with dedicated XMage files: 71 (3.9%)
-dedicated XMage subjects with only out-of-scope rows: 4
-whole-file ledger rows: 59 needs, 51 out-of-scope, 281 tested
-missing ledger rows: 0
-stale ledger rows: 0</code></pre>
+<p><strong>Real output from CI</strong> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47512358585/job/145650334655">Semantic Kernel Conformance, run 47512358585</a>):</p>
+<pre><code data-no-check>fuzzed 32 cases / 7207 commands from seed 24301
+coverage: 4 definitions, 9 abilities (resolved 4/6 rated, 0 stacked_never_resolved, 2 never_reached; 2 applied, 0 never_applied), 0 failures
+report: target/semantic-conformance/ability-coverage.json
+played 4 cases / 300 commands
+Artifact semantic-conformance-ability-coverage has been successfully uploaded! Final size is 764 bytes.</code></pre>
 
-<p><strong>Hit rate and ledger breakdown:</strong></p>
+<p><strong>Full-catalog baseline (Pass 6 union, seed 24301, 128 commands, 30 s process-CPU budget).</strong> Measured in two debug runs (<a href=".lf/scratch/coverage-baseline.md">coverage-baseline.md</a>) because <code>m13.krenko_mob_boss</code> stops the sweep on a confirmed 30 s CPU timeout (<a href="loopflow://manabot/task/MTG-765">MTG-765</a> in <code>engine</code>) and the remaining 914 front faces resume via <code>--cards "$(jq -r '.not_run | join(",")' report.json)"</code> with zero failures: <strong>1,842 completed cases / 170,836 commands</strong>, <strong>1,421 of 2,327</strong> resolution-rated abilities resolved (<strong>61.07%</strong>), <strong>903</strong> <code>never_reached</code>, <strong>3</strong> <code>stacked_never_resolved</code> (<em>Fanatical Firebrand</em> activation; <em>Felidar Sovereign</em> and <em>Lantern of the Lost</em> triggers), <strong>134</strong> replacements/prevention <code>applied</code> vs <strong>84</strong> <code>never_applied</code>, and <strong>1,093</strong> <code>listed</code> (ordinary statics and keywords). Identical to Pass 5's counts (scope-stable by card-key FNV-1a seeding).</p>
+
 <table>
   <thead>
-    <tr><th>Scope / Engine</th><th>Tested</th><th>Needs</th><th>Out of scope</th><th>Total</th><th>Notes</th></tr>
+    <tr><th>Ability kind</th><th>Resolved</th><th>Stacked only</th><th>Never reached</th><th>Applied</th><th>Never applied</th><th>Listed</th></tr>
   </thead>
   <tbody>
-    <tr>
-      <td><strong>Whole-file checked scope</strong> (92 files)</td>
-      <td>281 (71.9% overall; 82.6% in-scope)</td>
-      <td>59</td>
-      <td>51</td>
-      <td><strong>391</strong></td>
-      <td>Exhaustively enforced by <a href="scripts/external_census.py">external_census.py</a> (XMage 301, Forge 90); 0 missing, 0 stale</td>
-    </tr>
-    <tr>
-      <td>All XMage rows (whole-file + curated topic)</td>
-      <td>332</td>
-      <td>55</td>
-      <td>19</td>
-      <td>406</td>
-      <td>12 <code>multiplayer</code>, 7 <code>upstream engine internals</code></td>
-    </tr>
-    <tr>
-      <td>All Forge rows (15 whole files + curated)</td>
-      <td>37</td>
-      <td>28</td>
-      <td>34</td>
-      <td>99</td>
-      <td>4 <code>multiplayer</code>, 30 <code>upstream engine internals</code></td>
-    </tr>
-    <tr>
-      <td>Phase rows (curated in #771, preserved intact)</td>
-      <td>21</td>
-      <td>3</td>
-      <td>0</td>
-      <td>24</td>
-      <td>Not enumerated by the XMage/Forge census</td>
-    </tr>
-    <tr>
-      <td><strong>Full ledger (<a href="managym/tests/fixtures/external_scenarios.jsonl">external_scenarios.jsonl</a>)</strong></td>
-      <td><strong>390</strong></td>
-      <td><strong>86</strong></td>
-      <td><strong>53</strong></td>
-      <td><strong>529</strong></td>
-      <td>Up from 92 in #771 (+437 new rows across 36 card test files and 5 rules modules)</td>
-    </tr>
+    <tr><td>Triggered</td><td>699</td><td>2</td><td>463</td><td>0</td><td>0</td><td>0</td></tr>
+    <tr><td>Activated</td><td>268</td><td>1</td><td>287</td><td>0</td><td>0</td><td>0</td></tr>
+    <tr><td>Spell</td><td>389</td><td>0</td><td>65</td><td>0</td><td>0</td><td>0</td></tr>
+    <tr><td>Mana</td><td>5</td><td>0</td><td>33</td><td>0</td><td>0</td><td>0</td></tr>
+    <tr><td>Triggered mana</td><td>0</td><td>0</td><td>2</td><td>0</td><td>0</td><td>0</td></tr>
+    <tr><td>Adventure / Omen / Prepared</td><td>55</td><td>0</td><td>25</td><td>0</td><td>0</td><td>0</td></tr>
+    <tr><td>Replacement</td><td>0</td><td>0</td><td>0</td><td>131</td><td>76</td><td>0</td></tr>
+    <tr><td>Static</td><td>5</td><td>0</td><td>28</td><td>3</td><td>8</td><td>448</td></tr>
+    <tr><td>Keyword</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>645</td></tr>
+    <tr><td><strong>Total</strong></td><td><strong>1,421</strong></td><td><strong>3</strong></td><td><strong>903</strong></td><td><strong>134</strong></td><td><strong>84</strong></td><td><strong>1,093</strong></td></tr>
+  </tbody>
+</table>
+
+<h3>Engine Budget &amp; hot-path performance diagnosis</h3>
+
+<p>Because the diff touches <code>managym/</code>, CI ran paired release <strong>Engine Budget</strong> benchmarks (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47512358585/job/145650334698">run 47512358585</a>, GitHub-hosted <code>ubuntu-24.04</code>, AMD EPYC 9V74, ABBA 2-sample median, candidate <code>9de84162d8</code> vs baseline reference <code>142f2748d</code>, tolerance 10%): <strong>PASS</strong>. All four deterministic digests match identically (<strong>zero trajectory shift</strong>). Comparing against <code>main</code>'s engine tip (<code>37f3a92bd8</code>, <a href="https://github.com/loopflowstudio/manabot/actions/runs/47510229005/job/145643599301">run 47510229005</a>, since <code>5feea24c69</code> touched no engine Rust) separates the intervening <code>main</code> merges from MTG-605's own cost:</p>
+
+<table>
+  <thead>
+    <tr><th>Metric</th><th>Ref <code>142f2748d</code> &rarr; <code>main</code> <code>37f3a92bd8</code></th><th>Ref <code>142f2748d</code> &rarr; PR #779 <code>9de84162d8</code></th><th>Implied MTG-605 vs <code>main</code></th><th>Digest</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td><td>24,206.9 &rarr; 23,377.9/s (&minus;3.42%)</td><td>24,226.5 &rarr; 23,503.9/s (&minus;2.98%)</td><td><strong>+0.44 pp</strong></td><td><code data-no-check>3012881727928954212</code> (match)</td></tr>
+    <tr><td><code>bench_search</code> total (seeds 1&ndash;3)</td><td>88.394 &rarr; 91.846 s (+3.91%)</td><td>89.161 &rarr; 92.998 s (+4.30%)</td><td>+0.39 pp (noise)</td><td>All 3 match</td></tr>
+    <tr><td><code>bench_search</code> worst reply</td><td>2.101 &rarr; 2.172 s (+3.38%)</td><td>2.118 &rarr; 2.195 s (+3.65%)</td><td>+0.26 pp (noise)</td><td>All 3 match</td></tr>
+    <tr><td>Per-seed breakdown (PR #779 artifact)</td><td colspan="3">Seed 1: 38.899 &rarr; 40.408 s (+3.88%, worst 2.118 &rarr; 2.195 s, +3.65%) &middot; Seed 2: 23.246 &rarr; 24.324 s (+4.64%, worst 1.264 &rarr; 1.315 s, +4.07%) &middot; Seed 3: 27.015 &rarr; 28.266 s (+4.63%, worst 1.478 &rarr; 1.535 s, +3.83%)</td><td><code data-no-check>16887867...</code>, <code data-no-check>47620827...</code>, <code data-no-check>50160264...</code></td></tr>
   </tbody>
 </table>
 
 <ul>
-  <li><strong>Checked per-card hit rate vs. kickoff estimate:</strong> <strong>71 / 1,838 non-basic catalog cards (3.9%)</strong> have a dedicated XMage test file (4 of those subjects have only <code>out-of-scope</code> rows: <em>Bloodchief Ascension</em>, <em>Garruk, Veiled Butcher</em>, <em>Jiang Yanggu, Alone</em>, and <em>Master of Barbs</em> — 12 multiplayer tests and 1 XMage generated-text assertion). Including curated XMage topic card-subject methods and Forge rules files gives the kickoff estimate of <strong>135 / 1,838 (7.3%)</strong> unique cards.</li>
-  <li><strong>Why the per-card rate is low:</strong> (1) Our seven largest sets (<code>tla</code>, <code>fra</code>, <code>vow</code>, <code>hob</code>, <code>fdn</code>, <code>tle</code>, <code>sos</code>) are 1,197 / 1,838 non-basic cards (65.1%), yet XMage only writes per-card regression files for a handful of tricky cards per recent set (<code>hob</code> 9, <code>fra</code> 7, <code>vow</code> 5, <code>tla</code> 4, <code>sos</code> 1, <code>fdn</code> 0, <code>tle</code> 0). (2) Forge has no per-card unit suite (35 rules/simulation files across all of Magic, and 0 / 383 <code>.pzl</code> puzzles are self-contained in our catalog). (3) Prepared inset-spell names (e.g. <em>Lightning Bolt</em>, <em>Brainstorm</em> on Strixhaven <code>sos</code> cards) are excluded from card-name matching so they do not produce false hits.</li>
-  <li><strong>Divergences:</strong> <strong>0</strong> fixed here (no production engine or card code changed); <strong>5</strong> real engine/card bugs filed as individual <code>coverage</code> Tasks with faithful, reproducing <code>#[ignore = "MTG-&lt;n&gt;: …"]</code> witnesses (table below).</li>
+  <li><strong>Attribution:</strong> Virtually all of the +3.6&ndash;4.3% delta against reference <code>142f2748d</code> was already present on <code>main</code> at <code>37f3a92bd8</code> from intervening engine merges (HOB 3, target progression, block triggers, VOW can't-block statics). Against <code>main</code>, MTG-605 is slightly faster on <code>bench_steps</code> (+0.44 pp) and within ABBA sample-to-sample noise on <code>bench_search</code> (+0.26&ndash;0.39 pp; the two reference samples themselves differed by 0.95%: 88.784 s vs 89.629 s).</li>
+  <li><strong>Hot-path and allocation impact:</strong> <code>Game</code> adds 8 inline bytes (<code>ability_coverage: Option&lt;Box&lt;AbilityCoverageSink&gt;&gt;</code>, staying under the 5,248-byte <code>size_of::&lt;Game&gt;()</code> ceiling), initialized to <code>None</code> on <code>Game::new</code>, <code>Game::clone</code>, and <code>GameSnapshot</code> restore. Zero heap allocations occur when coverage is off. Hot hooks (<code>push_to_stack</code>, <code>capture_resolution</code>, <code>prepare_activated_ability</code>, <code>copy_stack_object</code>, mana activation/resolution, <code>apply_replacement</code>) guard on a single predicted-false <code>Option::is_some()</code> check. <code>tick.rs</code> switches precombat Saga lore scans to <code>layer_views</code> (one shared continuous-effect evaluation without finalizing activation costs), and <code>combat_actions.rs</code> + <code>observation.rs</code> wrap battlefield scans in a <code>BoardScan</code> (an immutable borrow guard that validates the layer board once per scan instead of per permanent).</li>
 </ul>
-
-<p><strong>Verify the offline guard and query a card or reproduce an ignored witness:</strong></p>
-<pre><code data-no-check>CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  --test rules_tests -E 'test(external_scenarios)' --test-threads 2
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  -p managym-cards --test s_z --run-ignored only -E 'test(valakut_resolves)' --test-threads 2</code></pre>
 
 <h2>2. How it works</h2>
 
-<p><strong>Catalog face discovery without a native build.</strong> <a href="scripts/external_census.py">external_census.py</a> reads registered set files directly from <code>managym/cards/src/&lt;set&gt;.rs</code> (mapping each non-basic card's front and back face names to its front face while skipping basics and Prepared inset spells), so card authors can run it immediately after editing cards without recompiling Rust:</p>
+<p><strong>Shared bounded runner, process-CPU watchdog, and dual-mode replay.</strong> <code>run_case</code> in <a href="managym/src/conformance/bounded.rs">bounded.rs</a> owns the single step loop shared by <code>fuzz</code>, <code>coverage</code>, and <code>replay</code>. On Unix, <code>case_clock()</code> reads <code>CLOCK_PROCESS_CPUTIME_ID</code> via <code>libc</code> so host load cannot invent timeouts; wall time only wakes the watchdog thread to sample CPU time. A timeout records the in-flight action on the tape, invokes <code>on_timeout</code> (which writes the receipt and, for <code>coverage</code>, the partial report + summary line), and exits non-zero. <code>replay_failure_with</code> replays panic/invariant receipts from their seeds and compares step, tape, checkpoint, and error; timeout receipts replay their recorded tape and report <code>reproduced timeout</code> or <code>no longer times out</code> with the slowest step.</p>
 
-<lf-diff path="scripts/external_census.py" lines="100-136">
-  <lf-note line="104">Reuses <code>registered_sets</code> from <code>scripts/card_tests.py</code> so census scope stays aligned with the compiled card catalog.</lf-note>
-  <lf-note line="121">Tracks back faces and night faces so XMage tests named after a transformed face (e.g. <code>WerewolfRansackerTest</code>) map to the card's front face without matching Prepared inset spells.</lf-note>
+<lf-diff path="managym/src/conformance/bounded.rs" lines="214-286">
+  <lf-note line="215">Process CPU clock on Unix isolates engine slowdowns from shared-host scheduling; non-Unix falls back to monotonic wall time.</lf-note>
+  <lf-note line="279">Wall-clock <code>wait_timeout</code> only schedules the next sample of the budget clock; the stationary-clock unit test proves wall stalls never fire it.</lf-note>
 </lf-diff>
 
-<p><strong>Pinned whole-file enumeration plus bidirectional staleness check.</strong> <code>census</code> fetches sparse checkouts at exact commit pins (<code data-no-check>2fa03deedc0950efa2a41563ea01c86823962524</code> for XMage, <code data-no-check>068513f95dba4820cd02d9c7c96581559f364fda</code> for Forge), rejects modified or off-pin caches, and <code>check</code> fails nonzero on any missing whole-file <code>@Test</code>, any XMage/Forge row whose file or method no longer exists at the pin, or any <code>needs</code> slug that now matches a catalog card:</p>
-
-<lf-diff path="scripts/external_census.py" lines="195-296">
-  <lf-note line="205">Whole-file scope = 6 explicit XMage mechanic suites + 15 Forge rules/simulation files + every XMage <code>*Test.java</code> whose stem matches a catalog face.</lf-note>
-  <lf-note line="254">Added in <code>9ceaa00641</code> (concept-review finding <code>b1</code>): catches dead rows and newly authored catalog cards still sitting in <code>needs</code> across both whole-file and curated topic rows.</lf-note>
-  <lf-note line="274">Seven-line report contract documented in <a href="managym/README.md">managym/README.md</a> and <a href=".lf/qa/external-scenarios.md">external-scenarios.md</a>.</lf-note>
+<lf-diff path="managym/src/conformance/bounded.rs" lines="460-496">
+  <lf-note line="464">Timeout receipts feed the recorded <code>action_tape</code> straight into <code>run_case</code>, absorbing small CPU-step drift (e.g. Krenko step 125 &rarr; 123).</lf-note>
 </lf-diff>
 
-<p><strong>Shared offline ledger guard now accepts <code>out-of-scope</code>.</strong> <a href="managym/tests/rules/external_scenarios_ledger.rs">external_scenarios_ledger.rs</a> drops the <code>Status::OutOfScope =&gt; panic!</code> arm from #771 so whole-file coverage can explicitly classify multiplayer and upstream-internal methods using the same <code>Status</code> schema as <code>cr_examples.jsonl</code> while CI stays 100% offline:</p>
+<p><strong>Scoped starts, loud row validation, and partial reports.</strong> <a href="managym/src/conformance/coverage.rs">coverage.rs</a> seeds every front-face card with an FNV-1a hash of its catalog key so a card's game and row are identical under <code>--cards</code>, <code>--sets &lt;set&gt;</code>, and <code>--sets all</code>. <code>start_for</code> builds legal decks and uses quiet <code>GameStateEdit</code>s (including the new native-only <code>MoveCard</code>) to place the target card in hand, two basics of each color on the hero's battlefield, two creatures + a Forest on the opponent's battlefield, <em>Giant Growth</em> in the opponent's hand, and three cards in each graveyard. <code>card_row</code> maps every printed ability to its status and fails the entire run if any in-scope count lacks a rated printed row.</p>
 
-<lf-diff path="managym/tests/rules/external_scenarios_ledger.rs" lines="68-82">
-  <lf-note line="73">All validation (row sorting, source uniqueness, <code>rules::</code>/<code>cards::</code> witness resolution, and <code>#[ignore = "MTG-&lt;n&gt;: …"]</code> enforcement) continues to run through <code>ledger_guard::Status::validate</code>.</lf-note>
+<lf-diff path="managym/src/conformance/coverage.rs" lines="272-295">
+  <lf-note line="279">Row-validation guard added in Pass 6; immediately caught rules-supplied replacements (starting loyalty, finality, adventure exile) masquerading as printed abilities.</lf-note>
 </lf-diff>
 
-<p><strong>Ported witnesses: card tests and general CR rules tests.</strong> Single-card witnesses live in their set file under <code>managym/cards/tests/cards/&lt;set&gt;.rs</code> (36 files touched), while multi-card and general Forge rules scenarios live in <code>managym/tests/rules/cr_&lt;section&gt;_*.rs</code> (5 files touched). All ported tests run with native trivial-decision skipping (<code>skip_trivial</code>) enabled. Two representative additions — the ignored <code>MTG-768</code> Valakut witness in <a href="managym/cards/tests/cards/zen.rs">zen.rs</a> and Forge's <code>ComprehensiveRulesSection104</code> SBA witnesses in <a href="managym/tests/rules/cr_704_sba.rs">cr_704_sba.rs</a>:</p>
-
-<lf-diff path="managym/cards/tests/cards/zen.rs" lines="219-248">
-  <lf-note line="222">Faithful failing witness: Valakut's intervening "if" should count five <em>other</em> Mountains after the entering Mountain bounces, dealing 3 damage (life 20 vs expected 17).</lf-note>
+<lf-diff path="managym/src/conformance/coverage.rs" lines="476-505">
+  <lf-note line="488">Schema 2 names the per-kind rankings <code>never_reached_by_kind</code> and <code>stacked_never_resolved_by_kind</code> and prints <code>{summary}</code> before exiting on timeout so partial sweeps report counts cleanly.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/tests/rules/cr_704_sba.rs" lines="104-152">
-  <lf-note line="107">Matches Forge's <code>ComprehensiveRulesSection104</code> without adding unauthored cards by installing the damage-then-lifegain instructions on a local spell.</lf-note>
+<p><strong>Opt-in attribution beside the engine.</strong> <a href="managym/src/flow/ability_coverage.rs">ability_coverage.rs</a> keeps every counter and attribution rule out of <code>GameState</code> (never hashed, <code>None</code> on clone). <code>coverage_stack</code> attributes spells, adventures, omens, prepared spells, triggers (including ward/vanishing keyword triggers mapped back to their printed static slot), and activations; <code>resolve</code> walks <code>EffectFrame</code> completions beside <code>capture_resolution</code> so countered, fizzled, or failed intervening-&ldquo;if&rdquo; (CR 603.4) triggers stay <code>stacked_never_resolved</code> while declined &ldquo;may&rdquo; abilities count as <code>resolved</code> (CR 608.2d). Granted abilities attribute to the grantor's static slot via <code>GrantKey</code>.</p>
+
+<lf-diff path="managym/src/flow/ability_coverage.rs" lines="239-280">
+  <lf-note line="250">Permanent spells without a spell program skip <code>AbilityKind::Spell</code> so they cannot emit phantom counts.</lf-note>
+  <lf-note line="264">Granted triggers and activations roll up to the grantor's printed <code>Static</code> slot via <code>coverage_grant</code>.</lf-note>
 </lf-diff>
 
-<h3>Ledger schema &amp; filed divergences</h3>
+<p><strong>Printed vs rules-supplied replacements.</strong> <a href="managym/src/flow/proposed_event.rs">proposed_event.rs</a> separates <code>ReplacementCandidate::printed</code> and <code>::printed_static</code> (<code>printed: true</code>, asserted <code>AbilityRating::Application</code> in debug) from <code>::rule</code> (loyalty, lore, vanishing counters, adventure exile, finality) and <code>::effect_replacement</code> (<code>printed: false</code>). Only printed replacements increment <code>applied</code> in <code>apply_replacement</code>.</p>
 
-<table>
-  <thead>
-    <tr><th>Status</th><th>Required JSON field</th><th>Meaning &amp; guard check</th></tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><code>tested</code></td>
-      <td><code>"test": "cards::&lt;set&gt;::&lt;fn&gt;"</code> or <code>"rules::&lt;mod&gt;::&lt;fn&gt;"</code></td>
-      <td>Unconditional <code>#[test]</code> checked by <code>external_scenarios_ledger</code>. May carry <code>#[ignore = "MTG-&lt;n&gt;: &lt;reason&gt;"]</code> for a filed divergence; un-ignoring requires no ledger edit.</td>
-    </tr>
-    <tr>
-      <td><code>needs</code></td>
-      <td><code>"needs": ["&lt;kebab-slug&gt;", …]</code></td>
-      <td>Missing mechanic or substantive unauthored card someone could author (e.g. <code>cast-during-library-search</code>, <code>mutate</code>, <code>madness</code>, <code>morph</code>, <code>split-cards</code>). Flagged stale if a slug later joins the catalog.</td>
-    </tr>
-    <tr>
-      <td><code>out-of-scope</code></td>
-      <td><code>"reason": "multiplayer"</code> or <code>"upstream engine internals"</code></td>
-      <td>Not a two-player Magic rules scenario (4-player <code>CardTestMultiPlayerBase</code> tests, XMage rollback/UI/text checks, Forge cache/serialization unit tests).</td>
-    </tr>
-  </tbody>
-</table>
+<lf-diff path="managym/src/flow/proposed_event.rs" lines="615-645">
+  <lf-note line="639">Debug-asserts every static replacement candidate has <code>AbilityRating::Application</code> so new static replacements cannot silently land on <code>Listed</code> rows.</lf-note>
+</lf-diff>
 
-<p><strong>Five divergences discovered and filed in the <code>coverage</code> Wave</strong> (each verified under <code>--run-ignored only</code> to fail at its stated assertion):</p>
+<lf-diff path="managym/src/flow/proposed_event.rs" lines="3175-3186"></lf-diff>
 
-<table>
-  <thead>
-    <tr><th>Task</th><th>Witness (test root)</th><th>Card / rule</th><th>Reproduced failure</th></tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><strong>MTG-763</strong> (<code>task_4b085384</code>)</td>
-      <td><a href="managym/cards/tests/cards/sos.rs#L695-L730">sos.rs</a> <code>sos::prepared_designation_remakes_the_current_inset_when_phasing_in</code> (<code>--test sos</code>)</td>
-      <td><em>Goblin Glasswright</em> / Prepare + phasing (CR 723)</td>
-      <td>Phasing leaves the original prepared copy in exile: <code>(1, ["Craft with Pride"])</code> vs <code>(0, ["Twofold Intent"])</code></td>
-    </tr>
-    <tr>
-      <td><strong>MTG-764</strong> (<code>task_f6e2ebc9</code>)</td>
-      <td><a href="managym/cards/tests/cards/sos.rs#L733-L780">sos.rs</a> <code>sos::copying_a_prepare_spell_preserves_its_rules_identity</code> (<code>--test sos</code>)</td>
-      <td><em>Goblin Glasswright</em> / Prepare spell copies (CR 707.10)</td>
-      <td>Spell copy loses prepare-spell identity: <code>[true, false]</code> vs <code>[true, true]</code></td>
-    </tr>
-    <tr>
-      <td><strong>MTG-766</strong> (<code>task_987a669a</code>)</td>
-      <td><a href="managym/cards/tests/cards/hob.rs#L8683-L8686">hob.rs</a> <code>hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer</code> (<code>--test hob</code>)</td>
-      <td><em>Wizard's Staff</em> / simultaneous destruction trigger doubling (CR 603.10a)</td>
-      <td>Produces one 4-damage trigger instead of two: <code>[4]</code> vs <code>[4, 4]</code></td>
-    </tr>
-    <tr>
-      <td><strong>MTG-767</strong> (<code>task_0446cd59</code>)</td>
-      <td><a href="managym/cards/tests/cards/tla.rs#L6662-L6679">tla.rs</a> <code>tla::the_mechanist_replaces_the_creature_type_of_a_thopter</code> (<code>--test tla</code>)</td>
-      <td><em>The Mechanist, Aerial Artisan</em> / type-changing animation (CR 205.1b)</td>
-      <td>Animated Thopter token retains the <code>Thopter</code> subtype alongside <code>Construct</code></td>
-    </tr>
-    <tr>
-      <td><strong>MTG-768</strong> (<code>task_c4e93d53</code>)</td>
-      <td><a href="managym/cards/tests/cards/zen.rs#L222-L247">zen.rs</a> <code>zen::valakut_resolves_after_the_entering_mountain_leaves</code> (<code>--test s_z</code>)</td>
-      <td><em>Valakut, the Molten Pinnacle</em> / intervening "if" (CR 603.4)</td>
-      <td>Counts six Mountains instead of five others after bounce: life <code>20</code> vs <code>17</code></td>
-    </tr>
-  </tbody>
-</table>
+<p><strong>Shared layer scans &amp; CI gate.</strong> Three one-to-five-line edits share layer evaluation across immutable battlefield scans (<a href="managym/src/flow/tick.rs">tick.rs</a>, <a href="managym/src/flow/combat_actions.rs">combat_actions.rs</a>, <a href="managym/src/agent/observation.rs">observation.rs</a>), and <a href=".github/workflows/ci.yml">ci.yml</a> runs <code>coverage --sets jou</code> inside <em>Semantic Kernel Conformance</em> and always uploads the report and receipts:</p>
 
-<h2>3. Trade-offs, engine performance, and security</h2>
+<lf-diff path="managym/src/flow/tick.rs" lines="443-453"></lf-diff>
+<lf-diff path="managym/src/flow/combat_actions.rs" lines="907-912"></lf-diff>
+<lf-diff path="managym/src/agent/observation.rs" lines="1747-1754"></lf-diff>
+<lf-diff path=".github/workflows/ci.yml" lines="258-276"></lf-diff>
+
+<h2>3. Key data structures and APIs</h2>
 
 <ul>
-  <li><strong>Engine performance impact (<code>Engine Budget</code>):</strong> Zero files changed under <code>managym/src/</code>, <code>managym/state/</code>, or <code>managym/cards/src/</code> (all 48 non-scratch files are tests, the JSONL fixture, one Python census script, its pytest test, and documentation). CI <code>Detect Changes</code> skipped <code>Engine Budget</code> on PR #778 (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47509720902/job/145642055178">run 47509720902, job 145642055178</a>), confirming zero impact on <code>bench_steps</code> throughput, <code>bench_search</code> latency, allocations, or state digests. Other PR #778 CI jobs (<code>Rust Tests</code>, <code>Python Unit Tests</code>, <code>Integration</code>, <code>Release packages</code>) are still running at this step; merge remains gated on green CI.</li>
-  <li><strong>Keep #771's JSONL schema unchanged (settled):</strong> No <code>card</code> column or <code>fail</code> status was added. Card rows are queried by <code>source_file</code>, and failures stay on <code>#[ignore = "MTG-&lt;n&gt;: …"]</code> so fixing a bug un-ignores the test without editing the ledger.</li>
-  <li><strong>Accept <code>out-of-scope</code> in the external ledger (settled):</strong> Reversed #771's panic arm so whole-file coverage has an explicit home for multiplayer (16 rows) and upstream-internal (37 rows) tests rather than stuffing them into <code>needs</code> or leaving exclusions in ephemeral scratch notes.</li>
-  <li><strong>Census script is stdlib-only and outside CI (settled):</strong> Keeps CI 100% offline with zero GitHub/network flakiness, while giving card authors a fast local check (<code>uv run --no-project python scripts/external_census.py</code>) that fails on missing or stale rows. Trade-off: moving an upstream pin requires updating both <a href="scripts/external_census.py">external_census.py</a> and <a href="managym/README.md">managym/README.md</a>.</li>
-  <li><strong>Zero engine fixes in this PR (settled):</strong> All five divergences either touch core engine subsystems (phasing/exile copies, spell-copy prepare identity, simultaneous-departure trigger doubling, Valakut intervening-if counting) or shift the Academy content digest (<em>The Mechanist</em> card program in <code>MTG-767</code>), so each sits in its own <code>coverage</code> Task rather than mixing rules/digest changes into a 48-file test PR.</li>
-  <li><strong>Comprehensive Rules win over upstream tests (see Question 2):</strong> Two upstream expectations conflict with the 2026-11-06 Comprehensive Rules / Oracle rulings — <em>Altered Ego</em> (<code>copyXCreature</code>: CR 107.3m gives 6 counters vs. XMage's 3) and <em>Muldrotha, the Gravetide</em> (Wizards rulings choose artifact-or-creature at casting vs. XMage's deferred choice). Both witnesses assert the rules outcome and note the difference in their ledger <code>summary</code>.</li>
-  <li><strong>Dummy substitutions inside dedicated card tests (see Question 2):</strong> Unauthored vanilla/generic-removal dummies (e.g. <em>Grizzly Bears</em> &rarr; <em>Runeclaw Bear</em>, <em>Terminate</em> &rarr; <em>Murder</em>) were substituted when their card text was irrelevant to the tested card; substantive unauthored mechanics (<code>morph</code>, <code>mutate</code>, <code>madness</code>, <code>split-cards</code>, <code>storm</code>, <code>goad</code>, <code>panglacial-wurm</code>, etc.) were recorded as <code>needs</code> rather than weakened.</li>
-  <li><strong>Security:</strong> No authentication, secrets, runtime outbound data, or untrusted user input. <a href="scripts/external_census.py">external_census.py</a> is a developer-only CLI that fetches pinned public commit SHAs from GitHub via <code>git fetch --depth=1</code> and checks exact <code>HEAD</code> and clean working-tree status before reading text files. <code>lf security-review</code> is not needed.</li>
+  <li><strong>Coverage report JSON (<code>schema_version: 2</code>, <a href="managym/src/conformance/coverage.rs">coverage.rs</a>):</strong>
+    <ul>
+      <li>Top-level fields: <code>schema_version</code> (<code>2</code>), <code>content_digest</code>, <code>seed</code>, <code>max_commands</code>, <code>case_timeout_ms</code>, <code>cases</code>, <code>commands</code>, <code>elapsed_ms</code>, optional <code>stopped_at</code> (catalog key on timeout), <code>not_run</code> (remaining front-face catalog keys), <code>totals</code> (<code>Map&lt;AbilityKind, Map&lt;Status, usize&gt;&gt;</code>), <code>cards</code> (<code>Vec&lt;CardRow&gt;</code>), <code>never_reached_by_kind</code> and <code>stacked_never_resolved_by_kind</code> (<code>Vec&lt;(AbilityKind, { count, sample_cards })&gt;</code> — array length is number of <em>kinds</em>; row counts live in <code>totals</code>), and <code>failures</code> (<code>Vec&lt;{ error, receipt }&gt;</code>).</li>
+      <li>Per-card row: <code>{ definition, face: "front"|"back"|"meld", name, abilities: [{ kind, printed_index, counts?: { stacked, resolved, applied }, status }] }</code>. Status values: <code>resolved</code>, <code>stacked_never_resolved</code>, <code>never_reached</code>, <code>applied</code>, <code>never_applied</code>, <code>listed</code> (omits <code>counts</code>).</li>
+    </ul>
+  </li>
+  <li><strong><code>FailureReceipt</code> JSON (<code>schema_version: 3</code>, <a href="managym/src/conformance/bounded.rs">bounded.rs</a>):</strong>
+    <ul>
+      <li>Replaces <code>orientation</code> with flattened <code>Case { start: Start { decks: Vec&lt;PlayerConfig&gt;, edits: Vec&lt;GameStateEdit&gt; }, game_seed, choice_seed, max_commands, case_timeout_ms, reference: Option&lt;String&gt; }</code> alongside <code>contract_id</code>, <code>content_digest</code>, <code>optimized</code>, <code>failing_step</code>, <code>action_tape</code>, <code>last_matching_checkpoint</code>, and <code>error</code>. Empty <code>start.edits</code> marks an ordinary turn-1 start.</li>
+    </ul>
+  </li>
+  <li><strong><code>AbilityRating</code> &amp; <code>StaticAbility::coverage_rating()</code> (<a href="managym/state/src/card.rs">managym/state/src/card.rs</a>):</strong> classifies each printed static as <code>Application</code> (<code>EntersTapped</code>, <code>Protection</code>), <code>Resolution</code> (granting statics, <code>Ward</code>, <code>Vanishing</code>, <code>SetsLandType</code>, etc.), or <code>Listed</code>.</li>
+  <li><strong><code>AbilityCoverageSink</code> &amp; <code>AbilityKey(CardDefId, AbilityKind, usize)</code> (<a href="managym/src/flow/ability_coverage.rs">ability_coverage.rs</a>):</strong> crate-internal sink stored as <code>Option&lt;Box&lt;AbilityCoverageSink&gt;&gt;</code> on <code>Game</code>, holding <code>counts</code> plus side tables for in-flight stack abilities, spells, and mana production.</li>
+  <li><strong><code>GameStateEdit::MoveCard { player, name, zone, to: CardDestination }</code> (<a href="managym/src/flow/state_edit.rs">state_edit.rs</a>):</strong> additive native-only variant (<code>CardDestination::Hand | Graveyard</code>). Not added to <code>managym/__init__.pyi</code>; <code>PyGameStateEdit::__repr__</code> serializes it via JSON if inspected. <code>scripts/public_api.py check</code> passes unchanged.</li>
+  <li><strong>CLI (<a href="managym/src/bin/semantic_conformance.rs">semantic_conformance.rs</a>):</strong> adds <code>coverage (--sets all|&lt;csv&gt; | --cards &lt;set.slug,...&gt;) --seed &lt;n&gt; --max-commands &lt;n&gt; --report &lt;file&gt; --failure-dir &lt;dir&gt; [--case-timeout-ms &lt;n&gt;]</code> and <code>--help</code>/<code>-h</code>/<code>help</code> across all subcommands.</li>
 </ul>
 
-<h2>4. Outside findings</h2>
+<h2>4. Trade-offs and invariants going forward</h2>
 
-<lf-component name="decision" id="f1" title="Census reports stale ledger rows (absent upstream methods and authored catalog cards in needs)" recommendation="Fix here">
-  <p><strong>Done in <code>9ceaa00641</code>.</strong> Concept review flagged that the census only checked missing rows. <a href="scripts/external_census.py">external_census.py</a> now also lists any XMage/Forge row absent at the pin and any <code>needs</code> slug that now matches a catalog card under the same nonzero exit, with fixture tests in <a href="tests/infra/test_external_census.py">test_external_census.py</a>. Both counts are 0 at HEAD.</p>
+<p><strong>Choices made headless (plan choices 1&ndash;18, adopting concept-review recommendations):</strong></p>
+<ul>
+  <li><strong>Counting model (choices 1&ndash;3, 12):</strong> two counts (<code>stacked</code>, <code>resolved</code>) plus <code>applied</code> for replacements/prevention instead of a seven-outcome taxonomy; granted abilities and ward/vanishing triggers count on the grantor's printed static slot (lowering the headline rate slightly because unused grants read <code>never_reached</code>).</li>
+  <li><strong>Receipt &amp; timeout design (choices 4&ndash;5, 7, 13&ndash;14):</strong> one unified <code>FailureReceipt</code> v3 (older un-frozen v2 receipts in CI artifacts no longer parse; frozen <code>ReplayCase</code> traces are untouched); error-string deduplication keeping the shortest tape (no delta minimizer); process CPU time via <code>libc</code> on Unix with a 30 s default shared by <code>fuzz</code> and <code>coverage</code> (accepted gap: a thread blocked on a lock/I/O with zero CPU never fires the CPU watchdog, backstopped by CI's job timeout); a timeout ends the sweep after saving a partial report + <code>not_run</code> rather than spawning a child process per case.</li>
+  <li><strong>CLI, scope &amp; API boundaries (choices 6, 8&ndash;11, 17&ndash;18):</strong> subcommand named <code>coverage</code>; <code>--cards &lt;csv&gt;</code> takes catalog keys (<code>&lt;set&gt;.&lt;slug&gt;</code>) rather than printed names (avoids comma ambiguity); FNV-1a key seeding makes every card's row identical across scopes; CI gates on failures only on <code>--sets jou</code> (no resolution-rate floor yet); <code>GameStateEdit::MoveCard</code> stays native-only off <code>__init__.pyi</code>; top-level rankings are named <code>*_by_kind</code> (schema 2) and stopped runs print the <code>coverage:</code> summary; shipping with <code>MTG-765</code> open.</li>
+  <li><strong>Attribution implementation (choice 16):</strong> keeps key recovery in <code>ability_coverage.rs</code> + <code>layers.rs::coverage_static_source</code> instead of carrying printed slots on hot layer types, guarded by the loud row check.</li>
+</ul>
+
+<p><strong>Invariants that must continue to hold:</strong></p>
+<ul>
+  <li><code>Game.ability_coverage</code> stays <code>None</code> by default, on <code>Game::clone</code>, and on <code>GameSnapshot</code> restore, and never enters <code>MATCH_STATE_HASH</code> or observations; <code>size_of::&lt;Game&gt;() &lt;= 5248</code> holds.</li>
+  <li>Every in-scope count must map to a rated printed row (<code>card_row</code> fails loudly otherwise); rules-supplied replacements must construct via <code>ReplacementCandidate::rule</code> or <code>::effect_replacement</code> (<code>printed: false</code>), and every <code>printed_static</code> candidate must have <code>AbilityRating::Application</code>.</li>
+  <li>Each card's coverage case depends only on <code>(seed, card_seed_key(key), max_commands)</code>, never on catalog position or selected scope (note: the two keyless <code>MeldResult</code> definitions only appear in <code>--sets all</code>, not in <code>--cards &lt;not_run&gt;</code> resumes).</li>
+  <li><strong>Security surface:</strong> none — offline CLI and debug test harness with no auth, credentials, network, untrusted input, or deployment changes. <code>lf security-review</code> is not needed.</li>
+</ul>
+
+<h2>5. Findings (outside this PR)</h2>
+
+<lf-component name="decision" id="f1" title="Land mana abilities are structurally unreachable from start_for (33/38 mana rows)" recommendation="File Task">
+  <p><strong>Filed headless as local Task <code>2b74ce</code> in <code>engine</code></strong> (sync to Linear with <code>lf task sync 2b74ce</code>). QA found that every land's mana ability &mdash; basics, Guildgates, Temples, and TLA utility lands, including both <code>never_reached</code> rows in CI's <code>--sets jou</code> gate (<em>Temple of Epiphany</em>, <em>Temple of Malady</em>) &mdash; reads <code>never_reached</code>. A throwaway unit test pairing <em>Temple of Malady</em> with <em>Duress</em> proved counting works (<code>stacked: 1, resolved: 1</code>). The cause is <code>start_for</code>: the hero's deck is all basics and the graveyard cards are uncastable, so when the card under test is a land nothing in its own game ever spends mana (and counts from other games are dropped for scope stability). Fixing <code>start_for</code> changes every card's start state and shifts the Pass 6 headline (1,421/2,327), so it belongs in its own Task rather than an inline ship-review edit.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Report, QA guide, and PR body match the seven-line census output" recommendation="Fix here">
-  <p><strong>Done here (<code>b3c244ba77</code> and PR #778 body update).</strong> <a href="managym/README.md">managym/README.md</a> already showed all seven lines; headless ship-review fixed the stale "six lines" wording in <a href=".lf/qa/external-scenarios.md">external-scenarios.md</a> (adding the stale-row break check) and updated <a href="https://github.com/loopflowstudio/manabot/pull/778">PR #778</a>'s body to report the checked 3.9% dedicated-file hit rate, the 4 out-of-scope-only dedicated subjects, the 7.3% kickoff estimate and why the rate is low, 0 divergences fixed here, all 5 filed <code>MTG-</code> Tasks, and the 2 CR-over-XMage rulings.</p>
+<lf-component name="decision" id="f2" title="Krenko, Mob Boss exceeds the 30 s debug CPU budget on large Goblin boards" recommendation="File Task">
+  <p><strong>Already tracked as <a href="loopflow://manabot/task/MTG-765">MTG-765</a> in <code>engine</code></strong> (unstarted). Confirmed by the Unix process-CPU watchdog at step 125 and reproduced on replay at step 123 (<code>30031.39 ms CPU</code>) declining attacker 805. Earlier sampling pointed at repeated debug layer validation in <code>check_triggers_for_event</code>. Until MTG-765 lands, a full <code>--sets all</code> sweep takes two commands (stop at Krenko, then resume <code>not_run</code>); CI's <code>--sets jou</code> gate is unaffected.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="Five engine/card divergences stay ignored until their coverage Tasks land" recommendation="Drop">
-  <p><strong>Already tracked; no new Task needed.</strong> <code>MTG-763</code>, <code>MTG-764</code>, <code>MTG-766</code>, <code>MTG-767</code>, and <code>MTG-768</code> are filed in the <code>coverage</code> Wave with exact repro witnesses already committed on this branch.</p>
+<lf-component name="decision" id="f3" title="Pre-existing semantic_conformance check --root drift against stale evidence.json" recommendation="Drop">
+  <p><strong>Already tracked by <a href="loopflow://manabot/task/MTG-753">MTG-753</a> in <code>engine</code></strong> (<em>Retire broken public-commitment verifier and keep one current receipt per conformance corpus</em>). <code>check --root conformance/semantic-kernel-w17-v6</code> compares against historical <code>evidence.json</code> while <code>tests/semantic_conformance_tests.rs</code> pins <code>evidence-cant-block-static.json</code>. Fixed the stale filename in <a href=".lf/qa/semantic-conformance.md">semantic-conformance.md</a> inline (<code>1d149cc4ed</code>); no new Task needed.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="Three neighbouring needs slugs across the CR and external ledgers" recommendation="Drop">
-  <p><code>optional-draw-replacement</code> vs. <code>draw-replacement</code>, <code>player-must-attack</code> vs. <code>goad</code>, and <code>poison-counters</code> vs. <code>toxic</code>/<code>infect</code> each name distinct rules. Merging them would lose precision; revisit only when one of the mechanics is authored.</p>
+<lf-component name="decision" id="f4" title="Carry printed-slot provenance on effective activated abilities and statics" recommendation="Drop">
+  <p>Plan choice 16 / Pass 5 review Q3. Storing the printed slot directly on effective activated abilities and statics would delete the five side tables in <code>AbilityCoverageSink</code>, <code>layers.rs::coverage_static_source</code>, <code>printed_trigger_key</code>'s reverse-count heuristic for ward/vanishing, and three carried <code>printed_index</code> fields. Dropped for now because the loud row check in <code>card_row</code> already catches attribution drift immediately, whereas modifying hot layer types risks <em>Engine Budget</em> for a diagnostic-only benefit.</p>
+  <button data-lf='{"kind":"task.create","wave":"engine","title":"Carry printed-slot provenance on effective activated abilities and statics"}'>File Task in engine</button>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="Curated topic card-subject selection and upstream pin bumps remain manual" recommendation="Drop">
-  <p>The census proves "every" for the 92 whole-file targets and verifies every curated XMage/Forge row against the pins, while keeping topic-file selection (to exclude ~900 filler-mention files) and pin bumps explicit. Automating topic heuristics would reintroduce false positives.</p>
+<lf-component name="decision" id="f5" title="Operator ergonomics: in-tool --seeds union, tracked per-set never-resolved report, and delta minimization" recommendation="Drop">
+  <p>Three deferred operator conveniences from <code>plan.md</code>: (1) multi-seed union in-tool so <code>never_reached</code> is not one 128-command game's verdict, (2) a checked-in per-set never-resolved ledger for the card-coverage operator, and (3) receipt delta minimization. Dropped until real usage asks for them: key seeding already enables a shell loop + <code>jq</code> union, CI uploads the <code>jou</code> report artifact, and the full catalog surfaced only one failure (Krenko).</p>
+  <button data-lf='{"kind":"task.create","wave":"engine","title":"Add multi-seed union and receipt minimization to semantic_conformance coverage"}'>File Task in engine</button>
 </lf-component>
 
-<h2>5. Open questions for review</h2>
+<lf-component name="decision" id="f6" title="Minor deferred hygiene items" recommendation="Drop">
+  <p>Six small items intentionally left alone: (1) reusing <code>--failure-dir</code> keeps older receipt files alongside a clean report (documented in <a href=".lf/qa/semantic-conformance.md">semantic-conformance.md</a>; the report's <code>failures</code> list is authoritative and CI uses fresh runners); (2) <code>CoverageSummary</code> repeats six numbers already in <code>totals</code> (now used by both completed and stopped CLI summaries); (3) <code>coverage_rating</code> defaults unknown statics to <code>Listed</code> (guarded by <code>printed_static</code>'s <code>debug_assert_eq!</code>); (4) <code>--resume report.json</code> (obviated once MTG-765 lands); (5) tape-driven replay for non-timeout receipts (pre-action setup failures have no tape entry); (6) Tier 2 set-pool starts and <code>SeekDeclineAndCounter</code> (replaced by <code>Orientation</code> and the two-count model).</p>
+</lf-component>
 
-<div data-choice="q1" data-label="1. How MTG-758 lands (PR size)">
-  <p><strong>1. How should PR #778 land?</strong> The non-scratch diff is 48 files, +6,189 / &minus;132 lines — past the ~5k-line guideline — though every line is test code, ledger rows, one script, or docs with zero production engine/card changes.</p>
-  <button data-value="a">1a. Land as one PR (recommended; headless default — nothing can break a caller, and splitting XMage vs. Forge would publish a census script that exits nonzero until the last split merges)</button>
-  <button data-value="b">1b. Split by upstream source (XMage first, then Forge — keeps each PR under 5k lines at the cost of temporarily relaxing or holding <code>scripts/external_census.py</code>)</button>
+<h2>6. Questions</h2>
+
+<div data-choice="q1" data-label="1. Ship with Krenko (MTG-765) open">
+  <p><strong>1.</strong> Full-catalog <code>--sets all</code> stops at <code>m13.krenko_mob_boss</code> (confirmed 30 s debug CPU timeout, tracked in <a href="loopflow://manabot/task/MTG-765">MTG-765</a>) and finishes cleanly via <code>not_run</code> resume; CI's <code>--sets jou</code> gate passes. Ship PR #779 now with MTG-765 open?</p>
+  <button data-value="a">a. Ship now with MTG-765 open &mdash; Krenko is a real replayable engine bug this Task set out to surface, and CI passes (headless default)</button>
+  <button data-value="b">b. Hold PR #779 until MTG-765 lands so one single <code>--sets all</code> run completes end-to-end</button>
 </div>
 
-<div data-choice="q2" data-label="2. CR-over-XMage rulings and dummy substitutions">
-  <p><strong>2. Keep the two CR-over-XMage rulings and generic dummy substitutions?</strong> <em>Altered Ego</em> (<code>copyXCreature</code>: 6 counters per CR 107.3m vs. XMage's 3) and <em>Muldrotha</em> (cast-time choice per Wizards rulings vs. XMage's deferred choice) follow the 2026-11-06 Comprehensive Rules; dedicated card tests also substitute generic vanilla/removal stand-ins (e.g. <em>Runeclaw Bear</em> for <em>Grizzly Bears</em>) when their text is irrelevant.</p>
-  <button data-value="a">2a. Keep as built (recommended; headless default — matches the rules authority pinned in <code>managym/README.md</code> and avoids blocking 17 dedicated card files on vanilla dummies)</button>
-  <button data-value="b">2b. Revisit either contested ruling or reclassify substituted tests as <code>needs</code> (would move ~17+ dedicated files out of active test coverage)</button>
+<div data-choice="q2" data-label="2. Land mana start gap (2b74ce)">
+  <p><strong>2.</strong> Every land's mana ability reads <code>never_reached</code> because <code>start_for</code> gives the hero no castable spell in a land's own game (33/38 <code>mana</code> rows; filed as local Task <code>2b74ce</code> in <code>engine</code>). Keep that as a follow-up Task or pull it into PR #779?</p>
+  <button data-value="a">a. Keep as follow-up Task <code>2b74ce</code> (sync with <code>lf task sync 2b74ce</code>) and ship the verified Pass 6 baseline now (headless default)</button>
+  <button data-value="b">b. Fix <code>start_for</code> in this PR before merge (changes every card's start state and requires a ~30 min full-catalog re-baseline)</button>
+</div>
+
+<div data-choice="q3" data-label="3. CLI subcommand name and --cards format">
+  <p><strong>3.</strong> The CLI ships as <code>semantic_conformance coverage</code> with <code>--cards &lt;set.slug,...&gt;</code> (plan choices 6 &amp; 9). Lock these names now before external scripts and CI rely on them?</p>
+  <button data-value="a">a. Keep <code>coverage</code> and comma-separated catalog keys <code>--cards &lt;set.slug,...&gt;</code> (unambiguous for card names with commas; headless default)</button>
+  <button data-value="b">b. Rename the subcommand or switch to repeatable <code>--card &lt;name&gt;</code> accepting printed card names before merging</button>
+</div>
+
+<div data-choice="q4" data-label="4. Report rankings and GameStateEdit::MoveCard visibility">
+  <p><strong>4.</strong> Report schema 2 keeps top-level <code>never_reached_by_kind</code> and <code>stacked_never_resolved_by_kind</code>, and <code>GameStateEdit::MoveCard</code> stays native-only off <code>managym/__init__.pyi</code> (plan choices 11 &amp; 17). Keep both defaults?</p>
+  <button data-value="a">a. Keep both <code>*_by_kind</code> rankings (surfaces stacked-only engine suspects without <code>jq</code>) and keep <code>MoveCard</code> native-only (no public API surface change; headless default)</button>
+  <button data-value="b">b. Delete the two top-level ranking arrays (use <code>totals</code> + <code>cards</code>) or publish <code>GameStateEdit.move_card</code> in Python before merging</button>
 </div>
