@@ -35,6 +35,69 @@ fn ask_text(scene: &Scene) -> &[(u16, i32)] {
 }
 
 #[test]
+fn scene_keeps_the_prepared_designation_on_the_phased_out_source() {
+    use crate::state::player::PlayerConfig;
+    use std::collections::BTreeMap;
+
+    let owner = PlayerId(0);
+    let deck = BTreeMap::from([
+        ("Mountain".into(), 32),
+        ("Goblin Glasswright".into(), 4),
+        ("Gray Ogre".into(), 4),
+    ]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("owner", deck.clone()),
+            PlayerConfig::new("opponent", deck),
+        ],
+        652,
+        false,
+    );
+    game.keep_opening_hands();
+    let glasswright = game
+        .state
+        .latest_objects()
+        .find(|(_, object)| object.owner == owner && object.name == "Goblin Glasswright")
+        .unwrap()
+        .0;
+    let prepared = game.move_object(glasswright, ZoneType::Battlefield);
+    let ogre = game
+        .scenario_force_battlefield(owner, "Gray Ogre", true)
+        .unwrap();
+    let unprepared = game.permanent_object(ogre).unwrap();
+    game.apply_continuous(
+        None,
+        owner,
+        [prepared, unprepared].map(Affected::Object),
+        Modification::PhasedOut,
+        crate::state::effect::EffectDuration::Indefinite,
+    );
+    game.refresh_priority_actions(owner);
+
+    let scene = project(&game).unwrap().admit().unwrap();
+    let affected_by = |name| {
+        scene
+            .edges
+            .iter()
+            .filter(|edge| {
+                edge.kind == EdgeKind::Affects.word()
+                    && scene.nodes[edge.source]
+                        .programs
+                        .iter()
+                        .any(|text| text.contains(&variant(name)))
+            })
+            .map(|edge| scene.nodes[edge.target].definition.unwrap())
+            .collect::<Vec<_>>()
+    };
+    let glasswright = game.state[prepared].definition_id.0;
+    let ogre = game.state[unprepared].definition_id.0;
+    assert_eq!(affected_by("Modification::Prepared"), [glasswright]);
+    let phased = affected_by("Modification::PhasedOut");
+    assert_eq!(phased.len(), 2);
+    assert!(phased.contains(&glasswright) && phased.contains(&ogre));
+}
+
+#[test]
 fn scene_shows_blockerless_attacker_and_blocker_after_its_attacker_leaves() {
     use crate::{
         flow::{

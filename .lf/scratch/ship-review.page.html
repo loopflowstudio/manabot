@@ -1,138 +1,201 @@
-<h1>MTG-732 ship review: Plan TLA checkpoint comparisons once for scheduling and reporting</h1>
+<h1>MTG-227 ship review: Clear deathtouch damage history at the state-based check (CR 704.5h)</h1>
 
-<p><strong>Status (headless ship-review).</strong> Implemented in <code>96cc0c2463</code>, concept-reviewed at <code>2a5bb0d6a7</code> (all five review targets met, verdict <strong>advance</strong>), compressed in <code>4f53b93e53</code>, QA-verified against a real smoked trial copy and merge-base <code>89052b7c38</code> in <code>aa3d4871db</code>, and open in <a href="https://github.com/loopflowstudio/manabot/pull/789">PR #789</a>. Excluding <code>.lf/</code>, the diff touches three files: <code>manabot/eval/tla_control.py</code> (+209/&minus;245, 743 &rarr; 707 lines, net &minus;36) and two test modules (<code>tests/eval/test_tla_control.py</code> +13/&minus;4, <code>tests/eval/test_tla_endpoints.py</code> +124). <code>managym/</code> is untouched, so CI skipped <code>Engine Budget</code>; integration and packaging jobs on PR #789 remain in progress and are deferred to CI. No polish edits or follow-up Tasks are needed.</p>
+<p><strong>Status (headless ship-review).</strong> Implemented in <code>fc854266c9</code>, concept-reviewed at <code>41e615fa0a</code> (verdict <strong>advance</strong>), compressed in <code>eae4bdd7d9</code> (inlining lethal-damage evaluation into the batch), QA-verified on release wheels against merge base <code>64e7b6478a</code> in <code>ff762d4d56</code>, and open in <a href="https://github.com/loopflowstudio/manabot/pull/790">PR #790</a>. All CI checks and all four release-package builds/installs passed at <code>822ef18371</code>, including <code>Engine Budget</code> (zero digest shifts; relative timing matches <code>main</code> within &plusmn;0.1%). Excluding <code>.lf/</code>, the diff touches 7 files under <code>managym/</code> (+196/&minus;54). No polish edits or follow-up Tasks clear the bar.</p>
 
 <h2>What changes for the person</h2>
 
-<p>Standing TLA trial authors and report readers now trace every scheduled tournament and every cited endpoint score to the same pure selection function, <code>plan_comparisons</code>. The mode-specific roster (<code>candidate_roster</code>), duplicate endpoint picker (<code>seed_endpoint</code>), and Etude schedule reverse join (<code>assemble().resolve()</code>) are gone.</p>
+<p>A creature that survives a deathtouch hit (for example, while indestructible or while temporarily not a creature) keeps its marked damage until cleanup (CR 704.5g), while its deathtouch record now expires at the state-based action check (CR 704.5h — the automatic rules check that runs before any player receives priority). Losing indestructible later in the turn no longer destroys the creature from that earlier hit; a fresh deathtouch hit does, even when total marked damage remains below toughness.</p>
 
-<ul>
-  <li><strong>Three boundaries stay distinct in one plan.</strong> On a longer candidate horizon, the final candidate save (<code>heuristic</code> top-up and <code>anchors</code>), last shared control grid update (<code>equal-updates</code>), and comparable active-time boundary (<code>equal-time</code>) are selected once and projected without drifting apart.</li>
-  <li><strong>Zero changes to the trial workflow or stored evidence.</strong> <code>experiments/tla_trial_template.py</code>, <code>docs/experiments.md</code>, <code>control_report</code>, <code>read_endpoint_deals(..., run=...)</code>, tournament names, match keys, and public API surfaces are unchanged. In QA against an isolated smoke store, <code>control_evaluations</code> and <code>endpoint_results</code> matched merge-base <code>89052b7c38</code> byte-for-byte apart from the heuristic <code>Code</code> object's recorded git commit.</li>
-</ul>
+<lf-component name="before-after">
+  <slot name="before">
+    <p><strong>Base <code>64e7b6478a</code>:</strong> Fynn, the Fangbearer + Bite Down deal 1 damage to a Gray Ogre protected by The Walls of Ba Sing Se. When Disenchant destroys the Walls, the stale deathtouch flag kills the Ogre immediately.</p>
+    <pre><code>[after Bite Down #1] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 1, True)] p1 graveyard=[]
+[after Disenchant on Walls] p1 battlefield=[] p1 graveyard=['The Walls of Ba Sing Se', 'Gray Ogre']</code></pre>
+  </slot>
+  <slot name="after">
+    <p><strong>Branch <code>eae4bdd7d9</code>:</strong> the first check consumes the deathtouch record while keeping 1 marked damage. After Disenchant removes the Walls, the Ogre stays on the battlefield with 1 damage.</p>
+    <pre><code>[after Bite Down #1] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 1, True)] p1 graveyard=[]
+[after Disenchant on Walls] p1 battlefield=[('Gray Ogre', 2, 1, False)] p1 graveyard=['The Walls of Ba Sing Se']</code></pre>
+  </slot>
+</lf-component>
 
-<p>Inspect the planned boundaries directly on the synthetic three-boundary fixture (pure Python, no disk or network I/O):</p>
+<p>Run the five directed CR 704.5h tests (including Zetalpa, Primal Dawn 4/8 taking two 1-point deathtouch hits below its toughness, so only fresh deathtouch explains the second-hit death):</p>
 
-<pre><code>uv run --no-sync python -m pytest tests/eval/test_tla_endpoints.py -k "comparison_plan or distinguishes"</code></pre>
-
-<p>Real output of <code>plan_comparisons</code> on that fixture (candidate running to <code>u800</code> at 116.7 s/update against <code>tla-v2</code> <code>MEDIUM</code> controls ending at <code>u400</code>):</p>
-
-<pre><code>comparisons: 17 games/slot: 1
-heuristic     u800 vs heuristic (range(0, 160))
-anchors       u800 vs tla_trophies_colab_500k_v2/w160l8@40902-u2000 (range(160, 192))
-equal-time    seed=40901 control=screen-ep2@40901 -&gt; u300 vs tla_aligned_bf16/screen-ep2@40901-u400 (range(0, 160))
-equal-time    seed=40901 control=screen-ep2@40902 -&gt; u300 vs tla_aligned_bf16/screen-ep2@40902-u400 (range(0, 160))
-equal-updates seed=40901 control=screen-ep2@40901 -&gt; u400 vs tla_aligned_bf16/screen-ep2@40901-u400 (range(0, 160))
-equal-updates seed=40901 control=screen-ep2@40902 -&gt; u400 vs tla_aligned_bf16/screen-ep2@40902-u400 (range(0, 160))</code></pre>
+<pre><code>cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter -p managym -p managym-engine --lib --test rules_tests --test-threads 2 -E 'test(cr_704_5h)'</code></pre>
 
 <h2>How it works</h2>
 
-<lf-component name="before-after">
-<slot name="before">
-<p>Before this branch, scheduling and endpoint reading ran two separate selection paths and bridged them by rebuilding Etude jobs and joining back on checkpoint keys.</p>
-<pre><code>candidate_roster(..., endpoint=...)      # mode-specific roster
-comparison_jobs(roster, ...)             # picks endpoints while building jobs
-seed_endpoint(...)                       # picks endpoints again for readout
-assemble([job.recorded()]).resolve(...)  # reverse join by (learner, pin) key</code></pre>
-</slot>
-<slot name="after">
-<p>Now one pure planner produces both the playable pairs and the per-(seed, control) endpoint rows; each consumer projects only what it owns.</p>
-<pre><code>plan = plan_comparisons(state, training=..., preset=..., version=...)
-control_evaluations(...)  # plan.comparisons -&gt; Etude EvalJobs (splits base/top-up)
-endpoint_results(...)     # plan.endpoints -&gt; planned_matches -&gt; read_endpoint_deals</code></pre>
-</slot>
-</lf-component>
-
-<h3>Core types future work builds on</h3>
+<p>In <code>managym</code>, a single state-based action (SBA) check evaluates simultaneous deaths against the current <em>layer board</em> (the cached <code>Characteristics</code> view after continuous effects) and then commits them in one batch. Previously, <code>Permanent::deathtouch_damage</code> lived until end-of-turn cleanup alongside marked <code>damage</code>. Now the batch consumes the flag once it has chosen that batch's deaths and before resolving any death event can alter the board.</p>
 
 <table>
   <thead>
-    <tr><th>Type / Function</th><th>Role</th><th>Ordering &amp; key invariants</th></tr>
+    <tr><th>Type / Method</th><th>Role</th><th>Lifetime &amp; invariants</th></tr>
   </thead>
   <tbody>
     <tr>
-      <td><code>Comparison[Player]</code></td>
-      <td>One playable <code>(family, candidate, opponent, deals)</code> pair.</td>
-      <td>No nullable fields and no <code>endpoint</code> flag. <code>opponent</code> is <code>"heuristic"</code> or a frozen <code>CheckpointPlayer</code>. Ordered by family (<code>heuristic</code>, <code>equal-time</code>, <code>equal-updates</code>, <code>anchors</code>) and <code>state.lines</code> so <code>equal-time</code> keeps Etude's first claim on shared matches.</td>
+      <td><code>Permanent::damage</code></td>
+      <td>Marked damage (CR 704.5g).</td>
+      <td>Unchanged; cleared at cleanup (CR 514.2) or by <code>set_damage(0)</code>.</td>
     </tr>
     <tr>
-      <td><code>Endpoint</code></td>
-      <td>One declared <code>(family, seed, control)</code> row for reporting.</td>
-      <td>Ordered by <code>training.seeds</code> &times; <code>controls</code>. Points to the exact <code>Comparison[CheckpointPlayer]</code> object in <code>plan.comparisons</code>, or sets <code>missing</code> (and <code>competing_lines</code> on ambiguity).</td>
+      <td><code>Permanent::deathtouch_damage</code></td>
+      <td>Deathtouch hit since last SBA check (CR 704.5h).</td>
+      <td>Serialized on <code>Permanent</code> (part of the canonical state digest — the hash of serialized engine state). Set only on positive damage; cleared on every live permanent when a batch runs.</td>
     </tr>
     <tr>
-      <td><code>ComparisonPlan</code></td>
-      <td>Pure output of <code>plan_comparisons</code>: <code>games</code>, <code>comparisons</code>, <code>endpoints</code>.</td>
-      <td>Zero I/O (no <code>corpus_input</code>, <code>trophy_environment</code>, <code>trophy_heuristic</code>, or <code>statsdb</code>). Enforces single <code>(job, role)</code> scope across all entry points.</td>
+      <td><code>TrackedState::mark_damage</code></td>
+      <td>Single runtime writer for damage + deathtouch flag.</td>
+      <td>Sets <code>deathtouch_damage = true</code> only when <code>deathtouch &amp;&amp; amount &gt; 0</code>.</td>
     </tr>
     <tr>
-      <td><code>planned_matches</code></td>
-      <td>Projects a <code>Comparison[CheckpointPlayer]</code> to Etude <code>Match</code> keys.</td>
-      <td>Produces field-for-field identical <code>Match</code> objects and keys to <code>assemble([job.recorded()]).resolve(...)</code> in natural deal order <code>comparison.deals</code>.</td>
+      <td><code>TrackedState::clear_deathtouch_damage</code></td>
+      <td>Expires the check-scoped flag across live permanents.</td>
+      <td>Calls <code>note_write()</code> only if a flag was cleared; does not advance <code>Revisions</code> (neither layers nor trigger indexes read this field).</td>
+    </tr>
+    <tr>
+      <td><code>Game::perform_state_based_batch</code></td>
+      <td>Single owner of lethal-damage evaluation and expiry.</td>
+      <td>Runs after any <code>Decision::LegendRule</code> suspension; binds death events first, clears <code>deathtouch_damage</code> on all live permanents (including noncreatures and phased-out permanents), then resolves events. Returns <code>SbaProgress::Stable</code> if expiry was the only change.</td>
     </tr>
   </tbody>
 </table>
 
-<h3>Types and pure planner</h3>
+<h3>Batch evaluation and expiry</h3>
 
-<lf-diff path="manabot/eval/tla_control.py" lines="168-194">
-  <lf-note line="172"><code>Comparison</code> is generic over <code>Opponent = Literal["heuristic"] | CheckpointPlayer</code>, so <code>Endpoint.comparison</code> narrows directly to <code>Comparison[CheckpointPlayer]</code> without runtime casts.</lf-note>
+<lf-diff path="managym/src/flow/sba.rs" lines="192-270">
+  <lf-note line="216">Inlining the former <code>Game::has_lethal_damage</code> helper removes a redundant permanent lookup and <code>is_creature()</code> check per permanent while keeping the single caller in the batch.</lf-note>
+  <lf-note line="266">Cleared after simultaneous death events are bound and before resolving them — so if an indestructible grantor (such as The Walls of Ba Sing Se) dies in batch 1, batch 2 sees marked damage without the expired deathtouch flag.</lf-note>
 </lf-diff>
 
-<lf-diff path="manabot/eval/tla_control.py" lines="270-364">
-  <lf-note line="286">Off-grid final saves keep only <code>range(DEALS, ENDPOINT_DEALS)</code> so synthetic off-grid presets preserve their previous Etude schedule; all presets in use end on their grid.</lf-note>
-  <lf-note line="298"><code>equal-time</code> is appended before <code>equal-updates</code> so Etude assigns any shared pending match to <code>equal-time</code> first.</lf-note>
-  <lf-note line="319"><code>dict(held).items()</code> keeps each seed's last save at the shared update (covering same-target continuations) while progress points retain every save.</lf-note>
-  <lf-note line="346">Missing reasons are assigned once per declared seed in priority order: ambiguity, absent line, no checkpoints, then family-specific gap.</lf-note>
+<h3>Tracked damage write and zero-allocation clear</h3>
+
+<lf-diff path="managym/src/flow/game.rs" lines="1100-1123">
+  <lf-note line="1104">Guarding with <code>amount &gt; 0</code> prevents zero-damage events from setting the flag.</lf-note>
+  <lf-note line="1119">Only an actual clear calls <code>note_write()</code>, and no <code>Revisions</code> counter moves because neither layers nor trigger indexes depend on <code>deathtouch_damage</code> (verified by debug cache-revalidation assertions).</lf-note>
 </lf-diff>
 
-<h3>Job and readout projections</h3>
+<lf-diff path="managym/state/src/permanent.rs" lines="371-378"></lf-diff>
 
-<lf-diff path="manabot/eval/tla_control.py" lines="433-451">
-  <lf-note line="437"><code>trophy_heuristic</code> hashes tracked files via Etude source versioning, so it is materialized only here when building jobs.</lf-note>
-  <lf-note line="439">Only the Etude job projection cuts <code>heuristic</code> and <code>equal-time</code> at <code>DEALS</code> (32) into base + <code>-endpoint</code> top-up tournaments, keeping running tournaments stable when a run finishes.</lf-note>
+<lf-diff path="managym/cards/tests/cards/observability.rs" lines="205-212">
+  <lf-note line="209">The observability contract now states the true invariant: the SBA check consumes the record before priority, rather than assuming the creature always died.</lf-note>
 </lf-diff>
 
-<lf-diff path="manabot/eval/tla_control.py" lines="546-598">
-  <lf-note line="546"><code>planned_matches</code> builds the exact <code>Match</code> objects Etude resolves from <code>Seating</code>, eliminating <code>assemble()</code> and the checkpoint-key reverse join.</lf-note>
-  <lf-note line="593">One <code>read_endpoint_deals</code> query fetches all scheduled endpoint deals; <code>islice(deals, len(pair.deals))</code> slices them back onto each row in natural deal order.</lf-note>
-</lf-diff>
+<h3>Regression coverage (replacing the ignored CR 608 audit)</h3>
+
+<p>The ignored probe <code>audit_deathtouch_does_not_reapply_after_surviving_an_sba_check</code> in <code>managym/tests/rules/cr_608_resolution.rs</code> is retired in favor of five active tests:</p>
+
+<table>
+  <thead>
+    <tr><th>Test</th><th>Scenario pinned</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>cr_704_5h_deathtouch_record_expires_at_the_sba_check</code></td>
+      <td>Real casts of Fynn, the Fangbearer + Bite Down onto Zetalpa, Primal Dawn (4/8 indestructible). Zetalpa loses all abilities after hit 1 and survives with 1 damage; hit 2 destroys it at 2 total damage (&lt; 8 toughness).</td>
+    </tr>
+    <tr>
+      <td><code>cr_704_5h_indestructible_grantor_dies_in_the_same_batch</code></td>
+      <td>The Walls of Ba Sing Se and Gray Ogre both take deathtouch damage while Hill Giant takes 3 normal damage. Batch 1 kills Walls; batch 2 kills Hill Giant (lethal marked damage) while Gray Ogre survives with 1 damage.</td>
+    </tr>
+    <tr>
+      <td><code>cr_704_5h_deathtouch_waits_for_the_legend_choice</code></td>
+      <td>Two Zetalpas trigger a legend-rule choice while a damaged Gray Ogre waits for the same batch. The record survives suspension; resolving the legend choice destroys the Ogre and expires the surviving Zetalpa's record.</td>
+    </tr>
+    <tr>
+      <td><code>cr_704_5h_deathtouch_expires_if_the_permanent_is_not_a_creature_at_the_check</code></td>
+      <td>An animated Mountain takes deathtouch damage, stops being a creature before the check, then re-animates later in the turn and survives.</td>
+    </tr>
+    <tr>
+      <td><code>flow::sba::tests::cr_704_5h_expiring_the_record_is_not_a_state_based_action</code></td>
+      <td>Expiring Darksteel Colossus's record returns <code>SbaProgress::Stable</code>; zero-damage deathtouch sets no record.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Engine performance impact</h2>
+
+<p><code>Engine Budget</code> on <a href="https://github.com/loopflowstudio/manabot/actions/runs/47541616238/job/145740959139">CI run 47541616238</a> (candidate <code>822ef18371</code> paired against baseline reference <code>142f2748d</code> on the same GitHub-hosted AMD EPYC 9V74 runner, <code>candidate/reference/reference/candidate</code> median, 10% tolerance) <strong>passed</strong> with zero digest changes. All three timing metrics are slower than <code>142f2748d</code>, so we inspected the uploaded artifact's per-seed/per-sample breakdown and compared against <code>main</code>'s last <code>managym/</code> run (<code>89052b7c38</code>, <a href="https://github.com/loopflowstudio/manabot/actions/runs/47532223424/job/145711802874">run 47532223424</a>) to separate MTG-227 from accumulated drift on <code>main</code>.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Metric</th>
+      <th>Ref <code>142f2748d</code> (this runner)</th>
+      <th>Candidate <code>822ef18371</code></th>
+      <th>Branch vs <code>142f2748d</code></th>
+      <th><code>main</code> <code>89052b7c38</code> vs <code>142f2748d</code></th>
+      <th>Net delta vs <code>main</code></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td>
+      <td>24,077.6/s</td>
+      <td>23,382.6/s</td>
+      <td>&minus;2.89%</td>
+      <td>&minus;2.84%</td>
+      <td><strong>&minus;0.05 pp</strong></td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> total (seeds 1&ndash;3)</td>
+      <td>89.473 s</td>
+      <td>93.984 s</td>
+      <td>+5.04%</td>
+      <td>+4.96%</td>
+      <td><strong>+0.08 pp</strong></td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> worst reply (seed 1)</td>
+      <td>2.119 s</td>
+      <td>2.208 s</td>
+      <td>+4.16%</td>
+      <td>+4.77%</td>
+      <td><strong>&minus;0.61 pp</strong></td>
+    </tr>
+    <tr>
+      <td>Digests (search seeds 1&ndash;3 &amp; steps)</td>
+      <td colspan="4">All 4 digests identical (<code>16887867001761502607</code>, <code>4762082723140902459</code>, <code>5016026495055840944</code>, <code>3012881727928954212</code>)</td>
+      <td><strong>0 trajectory shift</strong></td>
+    </tr>
+  </tbody>
+</table>
+
+<ul>
+  <li><strong>Per-seed search breakdown (candidate vs <code>142f2748d</code>):</strong> seed 1 total <code>38.947 &rarr; 40.895 s</code> (+5.00%, worst <code>2.119 &rarr; 2.208 s</code> +4.16%), seed 2 total <code>23.290 &rarr; 24.459 s</code> (+5.02%, worst <code>1.267 &rarr; 1.317 s</code> +3.94%), seed 3 total <code>27.236 &rarr; 28.631 s</code> (+5.12%, worst <code>1.474 &rarr; 1.569 s</code> +6.46%). Raw sample spread across candidate #0/#3 was ~0.95% on search total (<code>93.541 s</code> vs <code>94.428 s</code>) and ~1.1% on steps (<code>23,515.3/s</code> vs <code>23,251.4/s</code>).</li>
+  <li><strong>Attribution:</strong> The entire ~+5% search / &minus;2.9% steps gap vs <code>142f2748d</code> already existed on <code>main</code> at <code>89052b7c38</code> (18 commits touching <code>managym/</code> landed between <code>142f2748d</code> and merge base <code>64e7b6478a</code>). MTG-227's net change relative to <code>main</code> is within &plusmn;0.1 pp on search total and steps — indistinguishable from noise.</li>
+  <li><strong>Hot-path &amp; allocation inspection:</strong> Zero heap allocations added; <code>Permanent</code> layout and size are unchanged. <code>clear_deathtouch_damage()</code> adds one linear boolean scan over <code>state.permanents</code> per SBA batch (next to <code>annihilate_opposing_counters()</code> and <code>board.iter()</code>, which already walk the board), with zero revision bumps and no <code>note_write()</code> when no permanent took deathtouch damage. Inlining <code>has_lethal_damage</code> removes one redundant permanent lookup and <code>is_creature()</code> check per permanent in the SBA loop.</li>
+</ul>
 
 <h2>Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Intentional behavior change: <code>EndpointResult.deals</code> order.</strong> Deals are now returned in natural deal order (<code>deal-1, deal-2, &hellip;, deal-160</code>) rather than <code>assemble()</code>'s lexicographic seating-name order (<code>deal-1, deal-10, deal-100, &hellip;</code>). Position <code>0</code> is unchanged (deal 1); position <code>1</code> is now deal 2 instead of deal 10. No experiment or doc indexes deal positions, and the one test checking <code>deals[1].run is None</code> passes unedited.</li>
-  <li><strong>Pure planner vs embedding provenance.</strong> Keeping <code>plan_comparisons</code> free of filesystem, git, and DuckDB I/O avoids ~60 ms of source-file hashing when no jobs are scheduled and lets planning tests run completely offline. The trade-off is representing the heuristic symbolically as <code>"heuristic"</code> until <code>control_evaluations</code> materializes <code>trophy_heuristic(HEURISTIC_VERSION)</code>.</li>
-  <li><strong>Whole deal ranges vs tournament slices.</strong> Storing <code>range(ENDPOINT_DEALS)</code> on terminal comparisons lets <code>endpoint_results</code> read the whole set directly while <code>control_evaluations</code> cuts at <code>DEALS</code> to preserve running tournament identity. Storing slices instead would have forced the readout to merge base and top-up pairs back together.</li>
-  <li><strong>Latest-only <code>endpoint_results</code> (no <code>run</code> parameter).</strong> Concept review reversed the kickoff plan's optional <code>run</code> argument because one endpoint's deals legitimately span multiple runs (base tournament, <code>-endpoint</code> top-up, a shared <code>equal-updates</code> run, or a local recovery replay). Reproducing a single sealed run stays on <code>read_endpoint_deals(..., run=...)</code>, as <code>experiments/tla_scene_throughput.py</code> already uses.</li>
-  <li><strong>Two types in two orders.</strong> Splitting playable <code>Comparison</code> (in <code>state.lines</code> order, which Etude <code>EvalJob</code> equality checks) from declared <code>Endpoint</code> (in <code>training.seeds</code> order) avoids nullable fields and a three-meaning <code>endpoint</code> flag on one combined record.</li>
-  <li><strong>Security.</strong> <code>manabot/eval/tla_control.py</code> is an internal offline/launcher planner with no new external input surfaces, credential handling, network calls, or shell invocations. The DuckDB query in <code>read_endpoint_deals</code> stays parameterized and untouched. <code>lf security-review</code> is not needed.</li>
+  <li><strong>Keep the serialized per-permanent flag vs a drained per-check list.</strong> Replacing <code>Permanent::deathtouch_damage</code> with a transient list on turn state would make the lifetime structural, but would change the serialized <code>Permanent</code> shape and move every canonical digest across the repo. Keeping the flag preserves all unrelated digests and matches reference-engine precedent (Phase, Forge, and XMage all store a per-object boolean; Phase shares this per-check lifetime).</li>
+  <li><strong>Clear on all live permanents after binding deaths, not before legend choices.</strong> Expiring in <code>perform_state_based_batch</code> after candidate discovery holds the record across <code>Decision::LegendRule</code> suspension while still clearing phased-out permanents and noncreatures (such as de-animated lands) in the same pass.</li>
+  <li><strong>No revision bump; expiry alone returns <code>SbaProgress::Stable</code>.</strong> Matching <code>Player::drew_when_empty</code> (CR 704.5b), clearing an already-checked record is not itself a performed state-based action and does not trigger another SBA loop or invalidate layer/trigger caches.</li>
+  <li><strong>Intentional digest change on indestructible + deathtouch boards.</strong> Because <code>Permanent</code> feeds <code>state_digest()</code>, positions where a stale flag previously survived an SBA check now hash differently. In QA across 1,400 paired games, both seats' <code>toJSON()</code> observations matched in all 1,400 games, while 79 of 1,000 deathtouch-vs-indestructible games differed in internal <code>state_digest()</code> (the three inspected seeds — 20068, 20119, 20207 — all diverged on an indestructible creature holding marked damage: Fateshaper Aspirant 2/5 and Bark-Knuckle Boxer twice). None of the frozen conformance manifests or Engine Budget seeds hit this board, so no baseline needed re-recording.</li>
+  <li><strong>Security.</strong> Pure rules-engine change inside <code>managym/src/flow/</code> and <code>managym/state/</code> with no new external inputs, wire/protocol schemas, credentials, or I/O paths. <code>lf security-review</code> is not needed.</li>
 </ul>
 
 <h2>Outside findings</h2>
 
-<p>All four deferred notes from concept review and both pre-existing QA rough edges sit below the bar for code edits or follow-up Tasks and are dropped.</p>
+<p>Four deferred notes from concept review plus one pre-existing <code>main</code> benchmark note all sit below the bar for code edits or follow-up Tasks and are dropped.</p>
 
-<lf-component name="decision" id="f1" title="1. Off-grid final saves record a tournament slice (range(32, 160))" recommendation="Drop">
-  <p>Every other <code>Comparison</code> holds a pair's whole deal range; an off-grid final save records <code>range(DEALS, ENDPOINT_DEALS)</code> because that is all the prior schedule played. Every preset in use ends on its checkpoint grid, so this branch is reachable only in synthetic fixtures. Switching it to <code>range(ENDPOINT_DEALS)</code> would add 32 base games and alter scheduling parity.</p>
+<lf-component name="decision" id="f1" title="1. Redundant damage &gt; 0 guard in perform_state_based_batch" recommendation="Drop">
+  <p><code>TrackedState::mark_damage</code> now sets <code>deathtouch_damage</code> only for <code>amount &gt; 0</code>, and every writer that zeroes damage clears the flag, yet <code>perform_state_based_batch</code> still checks <code>permanent.damage &gt; 0</code>. Keeping the single integer comparison is free and preserves the documented contract for direct/constructed states (such as <code>SetDamage(0)</code>).</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Endpoint pairs optional comparison and missing fields instead of a union" recommendation="Drop">
-  <p><code>plan_comparisons</code> guarantees exactly one of <code>Endpoint.comparison</code> or <code>Endpoint.missing</code> is set, while the type leaves both optional. <code>EndpointResult</code>, which experiments and <code>docs/experiments.md</code> read directly, uses the same optional-pair shape. Tightening <code>Endpoint</code> into a union belongs only with a wider reshape of <code>EndpointResult</code> (~20 lines plus every caller).</p>
+<lf-component name="decision" id="f2" title="2. Deathtouch origin stays hidden during rare pre-SBA decisions" recommendation="Drop">
+  <p><code>deathtouch_damage</code> remains <code>Seen::Transient</code>. During a legend-rule or mid-resolution choice before the SBA check runs, the viewer sees marked <code>damage</code> but not whether a deathtouch source dealt it. No offered choice in the catalog can change that creature's fate before the batch commits, so widening the observation schema is unwarranted.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. ComparisonPlan.games is an Etude-only scheduling quota" recommendation="Drop">
-  <p>Only <code>control_evaluations</code> reads <code>ComparisonPlan.games</code>. Keeping it on the plan avoids re-deriving admitted scopes or passing <code>state.lines</code> through the job projection a second time.</p>
+<lf-component name="decision" id="f3" title="3. Recorded digests through indestructible + deathtouch boards move" recommendation="Drop">
+  <p>Any future or external replay whose canonical digest passes through a creature surviving deathtouch will reflect the cleared flag. All 23 frozen semantic conformance digests and all 4 Engine Budget digests stayed intact, so no re-recording is needed here.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. TimeComparison keeps its internal endpoint flag" recommendation="Drop">
-  <p><code>time_comparisons</code> is unchanged by this branch and has direct unit tests; within that helper, <code>endpoint: bool</code> means only the save nearest the active-time overlap, which <code>plan_comparisons</code> converts to a deal range immediately.</p>
+<lf-component name="decision" id="f4" title="4. Three integration fixtures write permanent.deathtouch_damage directly" recommendation="Drop">
+  <p><code>mark_deathtouch_hit</code> in <code>managym/tests/rules/cr_704_sba.rs</code> mutates the raw permanent field because <code>TrackedState::mark_damage</code> is <code>pub(crate)</code>. The headline Zetalpa regression and the release-wheel QA demo both cast real spells (Fynn + Bite Down) through <code>mark_damage</code>, and the in-crate unit test exercises <code>mark_damage(..., 0, true)</code> directly.</p>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="5. Pre-existing QA rough edges (locked SDK schema check and unplayed report notes)" recommendation="Drop">
-  <p>QA noted two pre-existing environment behaviors unchanged by this branch: running the <code>docs/experiments.md</code> snippet against a shared <code>~/.etude</code> written by a newer CLI fails under locked <code>etude-sdk 0.5.1</code> (<code>launcher.sqlite needs etude &gt;= 0.5.3</code>; workaround documented in <code>.lf/qa/experiments.md</code> using an isolated <code>ETUDE_HOME</code>), and an unplayed trial's report renders ~320 "which nothing holds" notes above its curves (already documented in <code>docs/experiments.md</code>).</p>
+<lf-component name="decision" id="f5" title="5. Pre-existing main drift (~+5% search / &minus;2.8% steps) since Engine Budget baseline 142f2748d" recommendation="Drop">
+  <p>The 18 <code>managym/</code> commits between baseline <code>142f2748d</code> and merge base <code>64e7b6478a</code> accumulated +4.96% search total and &minus;2.84% steps throughput on <code>main</code> (measured in run 47532223424). Both <code>main</code> and this branch stay comfortably within the 10% budget, and MTG-227 adds no measurable cost (&plusmn;0.1 pp vs <code>main</code>).</p>
 </lf-component>
-
-<h2>Open questions</h2>
-
-<p>None. All contract checks, offline job-parity comparisons (36 fixture states / 385 jobs), and smoked-trial comparisons against merge-base <code>89052b7c38</code> match; remaining CI jobs run on PR #789.</p>

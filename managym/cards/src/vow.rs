@@ -3727,7 +3727,7 @@ fn sanguine_statuette() -> CardDefinition {
                     effects: vec![Effect::choose_one(vec![
                         vec![
                             becomes(Modification::BecomeCreature),
-                            becomes(Modification::AddSubtypes(vec!["Vampire".into()])),
+                            becomes(Modification::SetCreatureTypes(vec!["Vampire".into()])),
                             becomes(Modification::base_pt(Some(3), Some(3))),
                             becomes(Modification::AddKeywords(Keywords::of(&[Keyword::Haste]))),
                         ],

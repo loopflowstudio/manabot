@@ -9462,6 +9462,16 @@ fn the_lion_turtle() -> CardDefinition {
 fn the_mechanist_aerial_artisan() -> CardDefinition {
     let text_box = "Whenever you cast a noncreature spell, create a Clue token. (It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\n{T}: Until end of turn, target artifact token you control becomes a 3/1 Construct artifact creature with flying.";
 
+    let becomes = |modification| {
+        Effect::until_end_of_turn(
+            ObjectSelector::Target(TargetSpec::permanent_you_control(CardPredicate {
+                token: true,
+                card_type: Some(CardType::Artifact),
+                ..Default::default()
+            })),
+            modification,
+        )
+    };
     CardDefinition {
         key: "tla.the_mechanist_aerial_artisan",
         scryfall_id: "b910851e-9332-4c83-a790-d379667cabfc",
@@ -9481,41 +9491,10 @@ fn the_mechanist_aerial_artisan() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![
-                    Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::permanent_you_control(CardPredicate {
-                            token: true,
-                            card_type: Some(CardType::Artifact),
-                            ..Default::default()
-                        })),
-                        Modification::BecomeCreature,
-                    ),
-                    Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::permanent_you_control(CardPredicate {
-                            token: true,
-                            card_type: Some(CardType::Artifact),
-                            ..Default::default()
-                        })),
-                        Modification::SetBasePt {
-                            power: Some(EffectValue::Fixed(3)),
-                            toughness: Some(EffectValue::Fixed(1)),
-                        },
-                    ),
-                    Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::permanent_you_control(CardPredicate {
-                            token: true,
-                            card_type: Some(CardType::Artifact),
-                            ..Default::default()
-                        })),
-                        Modification::AddSubtypes(vec!["Construct".into()]),
-                    ),
-                    Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::permanent_you_control(CardPredicate {
-                            token: true,
-                            card_type: Some(CardType::Artifact),
-                            ..Default::default()
-                        })),
-                        Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
-                    ),
+                    becomes(Modification::BecomeCreature),
+                    becomes(Modification::base_pt(Some(3), Some(1))),
+                    becomes(Modification::SetCreatureTypes(vec!["Construct".into()])),
+                    becomes(Modification::AddKeywords(Keywords::of(&[Keyword::Flying]))),
                 ],
                 ..Default::default()
             }],

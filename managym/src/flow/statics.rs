@@ -2426,7 +2426,7 @@ impl Game {
                 self.recorded_object_matches_predicate(object, predicate, asker)
             }),
             Condition::SourceUnprepared => {
-                source_permanent().is_some_and(|p| self.prepared_copy(p.object).is_none())
+                source_permanent().is_some_and(|p| !self.is_prepared(p.object))
             }
             // A departed attacker's row stays in `attack_targets`; only
             // creatures still in combat count (CR 506.4).
@@ -2609,25 +2609,6 @@ impl Game {
                 permanent_id,
                 Characteristics::restricted_by_summoning_sickness,
             )
-    }
-
-    /// Lethal-damage check (CR 704.5g) against the permanent's
-    /// `characteristics`.
-    pub(crate) fn has_lethal_damage(
-        &self,
-        permanent_id: PermanentId,
-        characteristics: &Characteristics,
-    ) -> bool {
-        let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
-            return false;
-        };
-        if !characteristics.is_creature() {
-            return false;
-        }
-        if permanent.deathtouch_damage && permanent.damage > 0 {
-            return true;
-        }
-        permanent.damage >= characteristics.toughness
     }
 }
 

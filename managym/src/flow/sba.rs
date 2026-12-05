@@ -192,8 +192,8 @@ impl Game {
                 // CR 704.5f — A creature with toughness 0 or less is put into
                 // its owner's graveyard (an earthbent land losing its counters
                 // is a 0/0 and dies).
-                let zero_toughness =
-                    characteristics.is_creature() && characteristics.toughness <= 0;
+                let creature = characteristics.is_creature();
+                let zero_toughness = creature && characteristics.toughness <= 0;
                 // CR 704.5i/v. No supported battle has a defeat trigger; if one
                 // is introduced, its pending trigger must delay this battle SBA.
                 let zero_counters = (characteristics.types.is_planeswalker()
@@ -211,10 +211,13 @@ impl Game {
                 let illegal_aura = self.aura_attachment_illegal(permanent_id, characteristics);
                 let put_in_graveyard =
                     zero_toughness || zero_counters || legend_loser || illegal_aura;
-                // CR 704.5g — Lethal damage destroys. The other graveyard SBAs
-                // above do not destroy, even when lethal damage also applies.
+                // CR 704.5g/h — Lethal or fresh deathtouch damage destroys.
+                // The graveyard SBAs above do not destroy.
                 let destroy = !put_in_graveyard
-                    && self.has_lethal_damage(permanent_id, characteristics)
+                    && creature
+                    && permanent.damage > 0
+                    && (permanent.damage >= characteristics.toughness
+                        || permanent.deathtouch_damage)
                     && !characteristics.keywords.has(Keyword::Indestructible);
                 if !put_in_graveyard && !destroy {
                     continue;
@@ -258,6 +261,9 @@ impl Game {
             );
             (events, rules)
         };
+        // CR 704.5h: expire the record once this batch has chosen its deaths,
+        // before resolving any of them can change the board.
+        self.state.clear_deathtouch_damage();
         for (object, rule) in rules {
             self.presentation_rule(object, rule);
         }
@@ -517,6 +523,40 @@ mod tests {
             zone::ZoneType,
         },
     };
+
+    #[test]
+    fn cr_704_5h_expiring_the_record_is_not_a_state_based_action() {
+        let deck = BTreeMap::from([
+            ("Darksteel Colossus".to_string(), 4),
+            ("Swamp".to_string(), 32),
+        ]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("p0", deck.clone()),
+                PlayerConfig::new("p1", deck),
+            ],
+            704_505,
+            false,
+        );
+        game.keep_opening_hands();
+        let colossus = game
+            .scenario_force_battlefield(PlayerId(0), "Darksteel Colossus", false)
+            .unwrap();
+        game.state.mark_damage(colossus, 1, true);
+
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        let survivor = game.state.permanents[colossus].as_ref().unwrap();
+        assert_eq!(survivor.damage, 1);
+        assert!(!survivor.deathtouch_damage);
+
+        game.state.mark_damage(colossus, 0, true);
+        assert!(
+            !game.state.permanents[colossus]
+                .as_ref()
+                .unwrap()
+                .deathtouch_damage
+        );
+    }
 
     fn zero_loyalty_fixture() -> Game {
         let deck = BTreeMap::from([

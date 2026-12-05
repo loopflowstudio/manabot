@@ -1653,3 +1653,9 @@ left running.
   pre-registered rule as a historical comparator only (ml-research direction
   against frozen switch rules). The directed Transformer/frames-off default
   stands on its own evidence.
+
+## MTG-737 sync onto 7779223640
+
+The task-local plan, decisions, concept-review pair, and tour stay with MTG-737.
+The incoming MTG-227 scratch versions remain in `main` history. The ledger keeps
+both the incoming FRA/VOW curriculum row and the Scene encoder verdicts.
