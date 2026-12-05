@@ -936,9 +936,11 @@ stays outside hashes and observations; debug builds recompute every hit.
 
 A cached board profile identifies payments where one step can change a later
 cost or mana output. For those payments, `PaymentModel` tries activations,
-taps, Delve exiles and choices on game forks. Each fork uses its own mana pool
-and can finish with the pure solver once its remaining sources suffice. The
-search remembers failed payment states within the query. Its key includes the
+taps, Delve exiles and choices on game forks. Once the player has chosen
+the objects for an activation, the fork tries to pay its fee from its own
+mana pool before scanning sources. The fork can finish with the pure solver
+once its remaining sources suffice.
+The search remembers failed payment states within the query. Its key includes the
 remaining obligations, board resources and continuation. Each branch tests
 one representative of interchangeable sources or graveyard cards. The
 graveyard and exile reads determine which card characteristics matter. Each
@@ -1286,7 +1288,10 @@ Two objects in the same zone (or outside-game sideboard entries for
   state outside its own zone slot, its own record, or the current decision's
   candidate list (already-chosen targets or selections still distinguish them).
   Historical logs and a settled permanent's payment receipt do not distinguish
-  objects.
+  objects. After a spell leaves the stack, a trigger that checks where its
+  mana came from still distinguishes the lands that paid for it. A trigger
+  that only copies the spell keeps its targets and choices and allows
+  equivalent lands to share a payment offer.
 - **No layer-ordering timestamp or hidden identity.** Face-down objects never
   fold in any zone. Battlefield permanents with any layered static ability
   (printed or granted) or any keyword counter never fold; equal ordinary

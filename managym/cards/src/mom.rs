@@ -27,9 +27,7 @@ fn wary_thespian() -> CardDefinition {
             abilities: vec![
                 Ability::when_enters(TriggerSubject::This, vec![Effect::Surveil { count: 1 }]),
                 Ability::Triggered {
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::This),
                     intervening_if: None,
                     effects: vec![Effect::Surveil { count: 1 }],
                 },

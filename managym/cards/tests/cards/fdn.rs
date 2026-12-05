@@ -7821,9 +7821,7 @@ fn grant_coil_death_trigger(s: &mut Scenario, coil: managym::state::game_object:
         PlayerId(0),
         [Affected::Object(object)],
         Modification::GrantTriggered(Box::new(Ability::Triggered {
-            condition: TriggerCondition::Dies {
-                subject: TriggerSubject::This,
-            },
+            condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
             effects: vec![Effect::gain_life(3)],
         })),

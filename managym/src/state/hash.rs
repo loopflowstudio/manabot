@@ -194,6 +194,8 @@ struct CanonicalCombat {
     declined_blockers: Vec<PermanentId>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     detached_declarers: BTreeSet<PermanentId>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    attack_tax_charged: bool,
 }
 
 impl From<&CombatState> for CanonicalCombat {
@@ -221,6 +223,7 @@ impl From<&CombatState> for CanonicalCombat {
             declined_attackers: combat.declined_attackers.clone(),
             declined_blockers: combat.declined_blockers.clone(),
             detached_declarers: combat.detached_declarers.clone(),
+            attack_tax_charged: combat.attack_tax_charged,
         }
     }
 }

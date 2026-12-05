@@ -241,6 +241,10 @@ macro_rules! for_each_keyword {
             /// CR 702.145e — Transforms as it becomes day, and transforms no
             /// other way.
             Nightbound => nightbound,
+            /// CR 702.195a — If its controller controls three or more
+            /// artifacts, legendaries and/or Sagas, they have an enduring
+            /// story for the rest of the game.
+            Storied => storied,
         }
     };
 }
@@ -711,6 +715,8 @@ pub enum EntryChoiceKind {
     /// the chooser can pay, paid as it is chosen. Positive amounts need a
     /// life total that can change (CR 119.8).
     LifeToPay,
+    /// "Choose odd or even" (CR 107.1b).
+    Parity,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -833,6 +839,9 @@ pub enum ReplacementEffect {
 /// An instruction a mana ability may carry beyond its output without
 /// becoming a stack ability (CR 605.1a): untargeted life changes, and
 /// counters on the source itself (Foreboding Statue's omen counter).
+/// What a mana ability may do after adding its mana. None of these moves a
+/// card to or from a library, so an activation that would (draw, mill,
+/// search, put into a library) uses the stack (CR 605.1a).
 fn is_mana_suffix_effect(effect: &Effect) -> bool {
     matches!(
         effect,
@@ -853,6 +862,7 @@ pub fn materialize_one_color_mana(
     amount: i32,
     chosen_color: bool,
     creature_purposes: &[crate::mana::CreatureManaPurpose],
+    restriction: Option<&crate::mana::ManaRestriction>,
     chosen: Option<&crate::permanent::EntryChoice>,
 ) -> Effect {
     use crate::{
@@ -863,7 +873,7 @@ pub fn materialize_one_color_mana(
     if amount == 0 {
         return Effect::add_mana(Mana::default());
     }
-    let restriction = (!creature_purposes.is_empty()).then(|| {
+    let chosen_type = (!creature_purposes.is_empty()).then(|| {
         let mut purposes = BTreeSet::new();
         if let Some(EntryChoice::CreatureType(t)) = chosen {
             for p in creature_purposes {
@@ -879,6 +889,7 @@ pub fn materialize_one_color_mana(
         }
         ManaRestriction::only_predicates(purposes)
     });
+    let restriction = chosen_type.or_else(|| restriction.cloned());
     let output = |color: Color| {
         let mut amounts = [0; 6];
         amounts[color as usize] = amount.min(u8::MAX as usize) as u8;
@@ -999,6 +1010,7 @@ impl ActivatedAbilityDefinition {
     /// Equip attaches the Equipment to a creature its controller controls (CR 702.6).
     pub fn equip(mana_cost: ManaCost) -> Self {
         Self {
+            equip: true,
             restrictions: ActivationRestrictions::sorcery(),
             mana_cost,
             effects: vec![Effect::attach(ObjectSelector::Target(
@@ -1011,15 +1023,16 @@ impl ActivatedAbilityDefinition {
     /// Output and later instructions of a mana activation supported by the
     /// payment engine. Each activation consumes a resource even if it adds
     /// no usable mana. A counter-only activation cannot replenish counters.
-    /// The payment engine does not pay graveyard-exile costs, so an
-    /// activation with one goes on the stack.
+    /// The payment engine does not pay graveyard-exile costs, or a chosen
+    /// tap together with a chosen sacrifice, so such an activation goes on
+    /// the stack.
     pub fn mana_parts(&self) -> Option<(&Effect, &[Effect])> {
         let (output, suffix) = self.effects.split_first()?;
         if self.zone != ActivationZone::Battlefield
             || !is_mana_output(output)
             || self.waterbend
             || self.loyalty_cost().is_some()
-            || self.sacrifice().is_some()
+            || self.tap_cost().is_some() && self.sacrifice().is_some()
             || self.has_graveyard_exile_cost()
             || self.pays_with(&ObjectSelector::This, How::Exiled)
             || self.pays_with(&ObjectSelector::This, How::Returned)
@@ -1035,6 +1048,7 @@ impl ActivatedAbilityDefinition {
             || self.taps_source()
             || self.is_use_limited()
             || self.tap_cost().is_some_and(|cost| cost.count > 0)
+            || self.sacrifice().is_some_and(|cost| cost.count > 0)
             || self.remove_counters().is_some_and(|(_, count)| count > 0)
                 && self.add_counters().is_none();
         (finite && suffix.iter().all(is_mana_suffix_effect)).then_some((output, suffix))
@@ -1069,14 +1083,20 @@ impl ActivatedAbilityDefinition {
                 amount: EffectValue::Fixed(amount),
                 chosen_color,
                 creature_purposes,
+                restriction,
             },
             _,
         )) = self.mana_parts()
         else {
             return;
         };
-        self.effects[0] =
-            materialize_one_color_mana(*amount, *chosen_color, creature_purposes, chosen);
+        self.effects[0] = materialize_one_color_mana(
+            *amount,
+            *chosen_color,
+            creature_purposes,
+            restriction.as_ref(),
+            chosen,
+        );
     }
 
     /// The concrete outputs of a mana ability: a leading effect adding one of
@@ -1419,6 +1439,11 @@ pub struct ActivatedAbilityDefinition {
     /// This activation is cycling or a typecycling variant (CR 702.29).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub cycling: bool,
+    /// This activation is an equip ability (CR 702.6a), which effects such as
+    /// "equip abilities you activate cost less" read. Other abilities that
+    /// attach their source are not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub equip: bool,
     /// "Costs {1} less to activate for each [predicate] you control."
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cost_reduction_per: Option<CardPredicate>,
@@ -1672,6 +1697,40 @@ pub enum EntersUnder {
     EnchantedPlayer,
 }
 
+/// Which triggered abilities trigger an additional time (CR 603.2d), with
+/// an optional condition such as "as long as you have an enduring story".
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AdditionalTriggers {
+    pub scope: StaticScope,
+    pub condition: Option<crate::ability::Condition>,
+}
+
+impl AdditionalTriggers {
+    pub fn of(scope: StaticScope) -> Self {
+        Self {
+            scope,
+            condition: None,
+        }
+    }
+}
+
+/// Preserve the learned program for unconditional "you control" statics.
+impl serde::Serialize for AdditionalTriggers {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let Some(condition) = &self.condition else {
+            return match &self.scope {
+                StaticScope::YouControl(predicate) => predicate.serialize(serializer),
+                scope => scope.serialize(serializer),
+            };
+        };
+        let mut state = serializer.serialize_struct("AdditionalTriggers", 2)?;
+        state.serialize_field("scope", &self.scope)?;
+        state.serialize_field("condition", condition)?;
+        state.end()
+    }
+}
+
 /// Where a static ability finds the cards whose activated abilities it has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum InheritedAbilitySource {
@@ -1835,6 +1894,27 @@ pub enum StaticAbility {
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
     },
+    /// "Creatures can't attack you unless their controller pays [cost] for
+    /// each of those creatures" (CR 508.1d, 508.1h): a cost to attack this
+    /// ability's controller, never a planeswalker or battle they control
+    /// (CR 506.2). Paying it is optional, so it exempts the attack from
+    /// attack requirements.
+    AttackTax {
+        cost: ManaCost,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
+    },
+    /// "Equip abilities you activate that target this creature cost {N} less
+    /// to activate" (CR 601.2f, 602.2b): read once the equip target is
+    /// chosen; it reduces only generic mana.
+    EquipTargetingThisCostsLess(u8),
+    /// "[As long as condition,] you may pay {0} rather than pay the equip
+    /// cost of the first equip ability you activate each turn" (CR 118.9):
+    /// the alternative replaces the whole cost, mana and other parts alike.
+    FirstEquipZeroCost {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
+    },
     /// Matching objects entering the battlefield don't cause abilities to trigger (CR 603.6a).
     SuppressEntersTriggers(CardPredicate),
     /// "[predicate] permanents enter tapped" when they enter under the
@@ -1853,7 +1933,7 @@ pub enum StaticAbility {
     /// ability triggers an additional time" (CR 603.2d): "a [predicate] you
     /// control" (`YouControl`) or "equipped creature" (`Attached`). Each
     /// such ability adds one occurrence.
-    TriggersAdditionalTime(StaticScope),
+    TriggersAdditionalTime(AdditionalTriggers),
     /// A triggered ability this card grants while on the battlefield
     /// ("Other Allies you control have prowess").
     TriggeredGrant(StaticTriggeredGrant),

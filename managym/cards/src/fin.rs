@@ -219,9 +219,7 @@ pub fn ragnarok() -> MeldResultDefinition {
             Keyword::Haste,
         ]),
         abilities: vec![Ability::Triggered {
-            condition: TriggerCondition::Dies {
-                subject: TriggerSubject::This,
-            },
+            condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
             effects: vec![
                 Effect::TargetClause {

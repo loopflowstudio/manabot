@@ -241,6 +241,8 @@ export interface PlayerTurnHistory {
   searched_library?: boolean;
   noncombat_damage_taken?: number;
   combat_damage_taken?: number;
+  equip_abilities_activated?: number;
+  max_attack_batch_power?: number;
 }
 
 export type ManaExpiry = 'step' | 'end_of_combat' | 'end_of_turn';
@@ -256,6 +258,7 @@ export interface PlayerState {
   hand_only_until?: number;
   hexproof?: boolean;
   no_maximum_hand_size?: boolean;
+  enduring_story?: boolean;
   counters?: Record<string, number>;
   combat_mana?: number;
   inspected?: CardState[];

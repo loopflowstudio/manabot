@@ -1,79 +1,67 @@
-at: 2d6d974db8beec08116439fa0bd160117d10169e
+at: fbccf1956f68721dc54b02ebc16246734b265b56
 first:
-  - path: experiments/reports/tla-scene-object-stats.md
-    why: Held-out scores, training time and layout costs
-  - path: experiments/ledger.tsv
-    why: Card frames retained as a private opt-in
-  - path: manabot/README.md
-    why: Choose the layout for training and serving
-  - path: docs/engine.md
-    why: Card characteristics and disclosure at a decision
-  - path: docs/training.md
-    why: Layout retained in unreadable decision receipts
-  - path: managym/src/scene/nodes.rs
-    why: Native columns and compact evergreen flags
-  - path: managym/src/scene/objects.rs
-    why: Zone and ownership for occurrences and inventory
-  - path: manabot/scene/input.py
-    why: Native schema shared by preparation and checkpoints
-  - path: manabot/scene/checkpoint.py
-    why: Admit learned columns from current and historical writers
-  - path: experiments/tla_frontier.py
-    why: Recipe selection and checkpoint decision settings
-  - path: manabot/training/rollout/collection.py
-    why: Capture the layout at the failing decision
-  - path: manabot/training/state/game_errors.py
-    why: Replay the layout carried by each unreadable attempt
-  - path: managym/src/scene/mod.rs
-    why: Stack spells, pending copies and graph bindings
-  - path: managym/src/scene/choices.rs
-    why: Announced spells and individual Learn offers
-  - path: managym/src/flow/decision.rs
-    why: Remaining sideboard copies and retrieval candidates
-  - path: managym/src/flow/resolution.rs
-    why: Power and toughness of a disclosed printing
+  - path: scratch/plan.md
+    why: Scope, payment examples and handoff checks
+  - path: managym/README.md
+    why: When mana sources share a payment offer
+  - path: managym/cards/src/hob.rs
+    why: The 48 cards that use these rules
+  - path: managym/state/src/card.rs
+    why: Attack taxes, equip pricing and entry choices
+  - path: managym/state/src/ability.rs
+    why: Which trigger modes read the spell’s mana sources
+  - path: managym/state/src/stack_object.rs
+    why: The payment receipt a departed spell retains
+  - path: managym/state/src/predicate.rs
+    why: Namesake and chosen-parity predicates
+  - path: managym/src/flow/mana.rs
+    why: How taps and sacrifices reserve and consume permanents
+  - path: managym/src/flow/mana/coupled.rs
+    why: Try each distinct payment and fund the remaining fee
+  - path: managym/src/flow/interchangeable.rs
+    why: Which triggers can distinguish departed mana sources
+  - path: managym/src/flow/enduring_story.rs
+    why: When a controller earns an enduring story
+  - path: managym/src/flow/statics.rs
+    why: Read equip costs and namesakes from the layered board
+  - path: managym/src/flow/combat_actions.rs
+    why: Price attackers and keep remaining declarations payable
+  - path: managym/src/flow/tick.rs
+  - path: managym/src/flow/payment.rs
   - path: managym/src/flow/play.rs
-    why: Spell mana value during announcement and prohibitions
-  - path: managym/src/agent/observation.rs
-    why: Rules mana value on public stack spells
-  - path: managym/src/agent/observation_json.rs
-    why: Exceptional spell mana values and historical fallback
-  - path: manabot/semantic/text_observation.py
-    why: Printed costs and ambiguous zeros in decision text
-  - path: experiments/tla_scene_object_stats.py
-    why: Frozen TLA deals and ordinary FDN serving
-  - path: manabot/eval/vector.py
-    why: Failed decisions and checkpoints across concurrent matches
-  - path: tests/eval/test_pairing_play.py
-    why: Both Scene layouts register and enforce the cap
-  - path: tests/training/test_scene_self_play.py
-    why: Reproduce failure from memory and on disk
-  - path: tests/model/test_scene_board_facts.py
-    why: Characteristic-defining power through scry and casting
-  - path: tests/model/test_scene_learn.py
-    why: Retrieval, public reveals and controlled-player privacy
-  - path: tests/model/test_scene_faces.py
-    why: Disturb mana value in Scene, v11 and text
-  - path: managym/src/scene/tests.rs
-    why: Cleaved Dig Up retains its printed mana value
-  - path: tests/env/test_game_snapshot.py
-    why: Announced X across seats, cold replay and JSON
-  - path: tests/semantic/test_text_observation.py
-    why: Printed zero, differing costs and legacy X symbols
-  - path: tests/semantic/test_manifest_text.py
-    why: Manifest and face-up Clone costs for both seats
+    why: Which activation targets leave a payable cost
+  - path: managym/src/flow/event.rs
+  - path: managym/src/flow/triggers.rs
+    why: Match activations, simultaneous deaths and counter placements
+  - path: docs/observation-and-model.md
+    why: How policies see public choices and history
+  - path: managym/src/agent/observation_layout.rs
+  - path: managym/src/agent/observation_encoder.rs
+  - path: managym/src/python/observation_batch/archive.rs
+    why: Read archives from earlier observation layouts
+  - path: managym/src/flow/mana/tests/manual_payment.rs
+    why: Reject stale selections and reserved sacrifices
+  - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
+    why: Preserve green for the enclosing payment
+  - path: managym/cards/tests/cards/stx.rs
+    why: Ward counters the original and preserves the copy
+  - path: managym/cards/tests/cards/hob.rs
+    why: Card behavior and cross-card interactions
   - path: managym/cards/tests/cards/observability.rs
-    why: Source of the existing v11 spell-value column
-  - path: managym/cards/tests/cards/vow.rs
-    why: Disturb legality under Void Winnower
-  - path: tests/eval/test_tla_scene_object_stats.py
-    why: Report selection, checkpoint admission and deal isolation
-  - path: tests/eval/test_experiment_files.py
-    why: Frame selection, copied presets and Etude discovery
-  - path: tests/model/test_scene_checkpoint.py
-    why: Shared host programs and checkpoint reopening
-  - path: scratch/questions.md
-    why: Packed byte parity and native footprint measurements
+  - path: managym/examples/bench_states/hob_history.rs
+    why: Reproduce the six measured HOB positions
 hide:
-  - path: scratch/concept-review.html
-    why: Compiled from concept-review.page.html
+  - path: conformance/semantic-kernel-w17-v6/evidence-hob-3-4-skip-empty-combat.json
+    why: Regenerated trace digests
+  - path: conformance/authored-match-w17-v2/
+    why: Regenerated authored-match receipts
+  - path: conformance/authored-match-parity-w17-v2/
+    why: Regenerated parity receipts
+  - path: managym/academy/fixtures/
+    why: Regenerated opening digests and catalog IDs
+  - path: managym/tests/fixtures/scryfall_cards.json
+    why: Scryfall reference rows
+  - path: protocol/
+    why: Generated schema rows for turn history
+  - path: tests/public_api.json
+    why: Generated public API snapshot
