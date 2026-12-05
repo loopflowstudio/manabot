@@ -1,31 +1,31 @@
-at: 5dc776d01e42ff8d70c003a2fea452289106c5c0
+at: fdbea6062db7545f307e1aa12e2e81ac218eb7d3
 first:
   - path: experiments/reports/tla_scene_encoder_2x2.md
-    why: Settled spend, paired scores, and reproducible endpoint timeout
+    why: Training evidence, directed default, and reproduced 300-second timeout
   - path: experiments/ledger.tsv
-    why: Current standing of both architecture levers
-  - path: docs/engine.md
-    why: What the caster sees for a selected route
+    why: Standing architecture choices and remaining evidence gaps
+  - path: manabot/scene/config.py
+    why: One fresh default shared with ScenePolicy
+  - path: manabot/scene/checkpoint.py
+    why: Historical GRU and stock Transformer receipts stay distinct
   - path: managym/src/flow/play.rs
-    why: Price and stack exit from native cast choices
-  - path: managym/src/scene/choices.rs
-    why: Native cast terms on the existing card focus
+    why: Shared permission terms and the displayed cast price
   - path: managym/src/scene/tests.rs
     why: Iroh prices, native order, and Command parity
   - path: manabot/scene/input.py
-    why: Contiguous packed spans for program reductions
+    why: Contiguous spans for packed program reductions
   - path: manabot/backends/torch/scene_policy.py
     why: Rotary program encoder and regrouped forward arithmetic
   - path: tests/training/test_scene_self_play.py
-    why: Depth-eight cache and learner parity before and after Adam
+    why: Depth-eight cache and learner parity around Adam
   - path: experiments/tla_scene_encoder_2x2.py
-    why: Verified smoke pins and explicit corrected cohort selection
+    why: Explicit corrected cohort and frozen match schedules
   - path: .lf/scratch/mtg-737/score_endpoint.py
-    why: Arena-scoped resumption of frozen endpoint panels
+    why: Amended arena identities and four-leg resumption
   - path: .lf/scratch/mtg-737/read_comparison.py
-    why: Paired deal estimates and frozen promotion rule
+    why: Supplying environment, paired estimates, and frozen study verdict
   - path: .lf/scratch/mtg-737/test_read_comparison.py
-    why: Missing legs and paired promotion coverage
+    why: Interrupted legs, recovery, and shared match keys
   - path: tests/eval/test_tla_scene_encoder_2x2.py
-    why: Fresh matched declarations and shared scoring checkpoint budgets
+    why: One time budget across the crossed comparisons
 hide: []

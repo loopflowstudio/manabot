@@ -1607,3 +1607,37 @@ run to one panel. For the readout, keep the same environment and replace the
 script with `.lf/scratch/mtg-737/read_comparison.py --track "$study_dir/track"
 --output "$study_dir/readout-300s.json"`. Do not use the synced checkout's
 engine or overwrite `readout-endpoint-stop.json`.
+
+The matched prefix got shorter at the longer cap. Recorded per-decision
+policy latency over the same first 527 commands totaled 5.85 s in the
+120-second solo attempt and 14.31 s in the 300-second probe. That difference
+does not explain the full gameplay clock change. Command replay also took
+236.02 elapsed seconds in the probe versus 171.31 previously, despite
+executing four fewer decisions. The receipts establish unequal wall time on
+the same trajectory, not a policy regression or a terminal outcome.
+
+The resumed readout is `.runs/tla-scene-encoder-2x2/readout-300s.json`.
+It reports both TLA occurrences of 40939 as invalid leg 2, includes the
+recorded timeout reason, and finds no missing or failed replay for either.
+A subsequent scorer invocation recognized the sealed invalid result and
+returned one unscored deal without opening another Etude run. The same
+Etude match key appears in FDN but remains missing in its other arena.
+The 120-second readout and all original deliveries were left in place.
+
+Pass checks from `099a6e99be`: the native Scene price/Command test passed
+in 0.484 s after a 6m58s build. The TLA cast oracle passed in 0.327 s after a
+3m10s build. Public API matched. The first focused Python batch passed 82
+cases and exposed one outdated admission call after sync. Its directed
+rerun passed in 7.51 s after correcting the test to check the vector
+pairing contract. The isolated readout fixture passed five cases in
+12.41 s. The exact-base diff verifier was stopped after 37.575 s when the
+admission fixture needed editing, before any runtime test or receipt.
+The dev extension rebuilt and installed atomically in 4m36s. The broad
+diff verifier selection and Engine Budget comparison belong to CI.
+
+On the rebuilt synced engine, the checkpoint, full study declaration,
+arena-readout fixtures and Transformer save/resume passed 13 tests in
+13.09 s. The two Transformer CPU collection/learner parity cases (frames
+off/on) passed in 5.09 s. The `experiments.scene_mode_binding` baseline
+fixture ran in 9.26 s at 587 MiB peak RSS. No scoring or test process was
+left running.
