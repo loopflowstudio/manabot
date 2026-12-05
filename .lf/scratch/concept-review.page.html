@@ -1,79 +1,67 @@
-<h1>MTG-764 concept review: the plan, before code</h1>
+<h1>MTG-764 concept review: the built change</h1>
 
-<p>Area: what a stacked spell's <code>from_prepared</code> flag means, from the engine's <code>SpellOnStack</code> through Observation, v11, Scene, Experience, Academy and LLM text, for one engine whose stack row is published API on the <code>0.3.x</code> line. Reviewed at <code>4309f6d73f</code>; no production code has changed yet.</p>
+<p>Area: what a stacked spell's <code>from_prepared</code> flag means, from the engine's <code>SpellOnStack</code> through Observation, v11, Scene, Experience, Academy and LLM text, for one engine whose stack row is published API on the <code>0.3.x</code> line. Reviewed at <code>7f71d7d3aa</code> against the plan review at <code>0994ea683b</code>.</p>
 
-<p><strong>Result: the plan's engine change is right and one flag is enough. Its wording was not: it would have labelled a stack copy with Codie's cast-time term.</strong> <code>plan.md</code> now fixes the vocabulary, records the three-engine comparison and loosens one test filter. Nothing here needs a person's decision before implementation.</p>
+<p><strong>Result: advance. The code does what the plan review asked, on every surface, and adds no concept.</strong> One overwrite is gone from <code>prepare_copy</code>; the flag now means "is a prepare spell" everywhere it is read, and the cast facts (<code>spent</code>, <code>leave_stack</code>, the <code>SpellCast</code> event) still stay off copies. <code>plan.md</code> has no open review targets and gains none.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-<tr><th>Rules concept</th><th>Code concept</th><th>Match</th></tr>
-<tr><td><strong>Prepare spell</strong>: the inset spell of a preparation card, on the stack. A copy of one is one (CR 723.3d as the scenario ledger numbers it).</td><td><code>SpellOnStack.from_prepared</code></td><td><strong>Mismatch today.</strong> <code>prepare_copy</code> clears it. The plan deletes that line; the flag then matches.</td></tr>
-<tr><td><strong>Prepared spell</strong> (Codie): a spell you <em>cast</em> from a prepared creature's copy.</td><td><code>TriggerCondition::Prepared</code>, reading the same flag at <code>GameEvent::SpellCast</code></td><td>Matches, before and after. A prepare spell reaches the stack only by such a cast or by copying one, so at cast time the two terms coincide. No second flag is needed.</td></tr>
-<tr><td>The cast route: "this cast uses the preparation grant"</td><td><code>CastChoices.from_prepared</code></td><td>Matches. Stays a fact of the cast.</td></tr>
-<tr><td>A copy was never cast (CR 707.10)</td><td>No <code>SpellCast</code> event, no turn cast, <code>spent</code> cleared, <code>leave_stack</code> reset</td><td>Matches. Flashback's exile-on-exit is a cast fact and stays off copies.</td></tr>
-<tr><td>What a viewer is told</td><td>Field docs, LLM text "cast from a prepared copy", Academy badge <code>prepared</code> "(its copies are not)"</td><td><strong>Mismatch after the engine fix</strong> unless every surface changes wording together.</td></tr>
+<tr><th>Rules concept</th><th>Code concept</th><th>At <code>HEAD</code></th></tr>
+<tr><td><strong>Prepare spell</strong>: the inset spell of a preparation card on the stack. A copy of one is one (CR 723.3d).</td><td><code>SpellOnStack.from_prepared</code></td><td><strong>Matches.</strong> <code>prepare_copy</code> carries it like <code>profile</code> and <code>kicked</code>, for live, last-known and chained copies.</td></tr>
+<tr><td><strong>Prepared spell</strong> (Codie): a spell you <em>cast</em> from a prepared creature's copy.</td><td><code>TriggerCondition::Prepared</code>, reading the flag only inside <code>GameEvent::SpellCast</code> (<code>triggers.rs:2592</code>)</td><td>Matches. Copies emit no cast event, so Codie does not re-trigger; <code>fra::codie_copies_prepared_spells…</code> holds the stack at <code>[true, true]</code> with one trigger.</td></tr>
+<tr><td>The cast route</td><td><code>CastChoices.from_prepared</code>, also Scene's announce node (<code>scene/choices.rs:167</code>)</td><td>Matches. An announce node is a cast in progress, so the cast fact and the identity agree there.</td></tr>
+<tr><td>A copy was never cast (CR 707.10)</td><td><code>spent</code> cleared, <code>leave_stack</code> reset, no turn cast</td><td>Matches. The SOS witness asserts <code>[(true, 1), (true, 0)]</code> and one cast this turn; Twinned Vision's Fork copy has <code>flashback == false</code>.</td></tr>
+<tr><td>What a viewer is told</td><td>Field docs on six surfaces, LLM text, Academy badge</td><td>Matches. All say "prepare spell"; "prepared spell" survives only on the trigger and its description.</td></tr>
 </table>
 
-<lf-file path="managym/src/flow/retarget.rs" lines="416-428"></lf-file>
-
-<h2>Biggest mismatch and recommendation</h2>
-
-<p>The plan replaced "cast from a prepared copy" with "prepared spell". That is still Codie's cast-time term, and the engine's own comment says a copy is not one. The identity a copy keeps is <em>prepare spell</em>.</p>
+<h2>Biggest mismatch, now closed</h2>
 
 <lf-component name="before-after">
 <div slot="before">
-<p><strong>Plan as written:</strong> LLM text says <code>"prepared spell"</code> on both the cast spell and Codie's copy; Academy keeps the <code>prepared</code> badge.</p>
-<lf-file path="managym/state/src/ability.rs" lines="417-420"></lf-file>
-<p>A model reading the text sees a copy named with the exact phrase Codie triggers on.</p>
+<p><strong>Base:</strong> the copy path erased a rules identity as if it were a cast fact, and every surface documented the erasure.</p>
+<lf-diff path="managym/src/flow/retarget.rs" base="origin/main"></lf-diff>
 </div>
 <div slot="after">
-<p><strong>Plan now:</strong> a <code>## Vocabulary</code> section. The stack flag and every projection of it say <code>"prepare spell"</code>. "Prepared spell" stays only on Codie's trigger and its description, which read the flag at cast. <code>CastChoices.from_prepared</code> keeps its doc.</p>
-<lf-file path="manabot/semantic/text_observation.py" lines="1567-1568"></lf-file>
-<p>Two strings change (text, badge). Reversible; recorded as decision 3 in <code>questions.md</code>.</p>
+<p><strong><code>HEAD</code>:</strong> the three resets left in <code>prepare_copy</code> are exactly the facts of a cast. The identity rides along.</p>
+<lf-file path="managym/src/flow/retarget.rs" lines="416-428"></lf-file>
+<lf-file path="managym/state/src/stack_object.rs" lines="13-15"></lf-file>
 </div>
 </lf-component>
 
 <h2>Shared mechanism check</h2>
 
+<p>The <code>## Shared mechanisms</code> note in <code>plan.md</code> stands as written: XMage's <code>PrepareTest.copiedPrepareSpellRemainsPrepareSpell</code> is the only precedent with a regression; Forge and Phase have none. The directed test exercises that scenario and two the precedent does not: a copy of a copy (Fork on the first copy, third Treasure) and, in <code>tests/model/test_scene_prepared.py</code>, a copy made from last known information after the original is countered.</p>
+
+<lf-file path="managym/cards/tests/cards/sos.rs" lines="764-809"></lf-file>
+
+<p>Run here at <code>HEAD</code>: <code>sos::copying_a_prepare_spell_preserves_its_rules_identity</code>, <code>fra::codie_copies_prepared_spells…</code>, <code>fra::heartwood_mana_pays_its_prepared_spell…</code> and <code>fra::twinned_vision_draws_two…</code>, 4 passed.</p>
+
+<h2>Every reader of the flag</h2>
+
 <table>
-<tr><th>Engine</th><th>Representation</th><th>Copy-identity regression</th></tr>
-<tr><td>XMage</td><td><code>SpellAbilityType.PREPARE_SPELL</code> on the spell ability; Codie filters separately on <code>PreparedSpellCopy</code> in a cast trigger</td><td><code>PrepareTest.copiedPrepareSpellRemainsPrepareSpell</code>: Double Vision, both spells keep the type, two Treasures</td></tr>
-<tr><td>Forge</td><td><code>Mode$ SpellCast | ValidCard$ Card.prepared</code></td><td>None found</td></tr>
-<tr><td>Phase</td><td><code>effects/prepare.rs</code> casts a fresh exile copy through the normal pipeline</td><td>None found in that file</td></tr>
+<tr><th>Reader</th><th>Meaning it needs</th><th>Holds</th></tr>
+<tr><td><code>flow/triggers.rs</code> <code>Prepared</code></td><td>prepared spell, at cast</td><td>Yes: gated on <code>SpellCast</code></td></tr>
+<tr><td><code>flow/ability_coverage.rs</code></td><td>prepare spell</td><td>Yes: a copy counts as <code>AbilityKind::Prepared</code>, as copied Adventures and Omens count under their inset</td></tr>
+<tr><td>Observation, v11 <code>stack::FROM_PREPARED</code>, JSON, Python binding</td><td>prepare spell</td><td>Yes: forwarded, no layout change</td></tr>
+<tr><td>Scene stack node</td><td>prepare spell</td><td>Yes</td></tr>
+<tr><td>Experience <code>StackEntryView</code>, schema, Academy badge</td><td>prepare spell</td><td>Yes: badge reads <code>prepare spell</code>; schema description regenerated</td></tr>
+<tr><td>LLM text</td><td>prepare spell</td><td>Yes: <code>"; prepare spell"</code> on both rows, <code>mana to cast</code> on the original only</td></tr>
+<tr><td><code>flow/interchangeable.rs</code></td><td>ignored (<code>from_prepared: _</code>)</td><td>Unchanged</td></tr>
 </table>
-
-<p>XMage keeps two types because its Codie predicate inspects the card object. managym's trigger only fires on a cast, so one flag is sound. The directed test stands a cast-sorcery copy trigger in for Double Vision and asserts the same two facts.</p>
-
-<lf-file path="managym/cards/tests/cards/sos.rs" lines="762-781"></lf-file>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="Copies were going to be called 'prepared spells'" recommendation="Fix here">
-<p><em>This work.</em> Applied to <code>plan.md</code>: "prepare spell" in LLM text, the Academy badge and field docs; "prepared spell" only on the cast trigger.</p>
+<lf-component name="decision" id="f1" title="The field name reads as a cast fact it no longer is" recommendation="Drop">
+<p><em>Separate outcome, clash with a published name.</em> <code>from_prepared</code> on the stack row means "is a prepare spell"; on <code>CastChoices</code> it still means "this cast uses the preparation grant". A rename breaks the public API, the v11 column, the Scene node and the Experience wire key, so it waits for <code>0.4.0</code>. Already under <code>## Deferred findings</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Exact-name test filter could match nothing" recommendation="Fix here">
-<p><em>This work.</em> The acceptance command used <code>test(=sos::copying_…)</code> beside three substring filters. If the binary names the test differently, the run stays green without it. The plan now uses a substring filter and tells the implementer to confirm the test ran.</p>
+<lf-component name="decision" id="f2" title="A cast prepare spell and its copy can look identical to a viewer" recommendation="Drop">
+<p><em>Note.</em> Both rows are <code>is_copy</code> and both carry <code>from_prepared</code>; only <code>mana_spent</code> and stack order differ, and a prepare spell cast for no mana loses the first. No current card reads "was cast" off a stacked instant or sorcery. Already under <code>## Deferred findings</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="The field name now reads as a cast fact it no longer is" recommendation="Drop">
-<p><em>Separate outcome, clash with a published name.</em> <code>from_prepared</code> on the stack row will mean "is a prepare spell". Renaming it breaks the public API, the v11 column, the Scene node and the Experience wire key, so it waits for <code>0.4.0</code> if anyone wants it. Recorded under <code>## Deferred findings</code>.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="A cast prepare spell and its copy can look identical to a viewer" recommendation="Drop">
-<p><em>Note.</em> Walked from the opponent's seat: Codie's controller casts Soul Tether, the trigger resolves, I hold priority. Both stack rows are <code>is_copy</code> (the cast object is itself an exile copy) and both will carry <code>from_prepared</code>. Only <code>mana_spent</code> and stack order tell them apart, and a prepare spell cast for no mana loses the first. No current card reads "was cast" off a stacked instant or sorcery, so nothing is added now.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="CR section numbers disagree across sources" recommendation="Drop">
-<p><em>Note for ship-review.</em> The ledger files preparation under 723.3x (27 rows); <code>ability.rs</code> cites CR 723.1 for "end the turn"; XMage's test comments quote preparation as 722.3. I could not check the current Comprehensive Rules here. The plan cites 723.3d as the ledger does; one existing citation is stale.</p>
-</lf-component>
-
-<h2>Verified, no change</h2>
+<h2>Left to CI</h2>
 
 <ul>
-<li>Last-known-information copies read <code>saved.spell.clone()</code>, so the flag survives a countered original once the overwrite is gone.</li>
-<li>Ability coverage will count a copied prepare spell under <code>AbilityKind::Prepared</code>, the same way copied Adventures and Omens count under their inset kind.</li>
-<li>Scene's live stack node and its announce node both read the flag directly; no layout, width or vocabulary change.</li>
-<li>All test files and functions the plan names exist.</li>
+<li>The full <code>scripts/verify_plan.py</code> run across all 17 card targets, conformance, rules and engine checks.</li>
 </ul>
