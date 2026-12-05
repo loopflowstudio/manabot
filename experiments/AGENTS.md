@@ -49,6 +49,9 @@ Read [experiment practice](../docs/experiments.md) and the [Etude declarations g
   environment even if it only changes a comment. To extend a matched
   calibration, declare new stages from the exact source recovered with
   `etude source <held-run>` and check the environment before submission.
+  If reusing an environment installed editable from another checkout, run
+  `uv run --no-sync python -m etude` in the recovered checkout so its source
+  takes precedence over the editable install.
   Record the launcher's cost once; never reconstruct bills, reserves or
   settlements.
 - Experiments costing at most USD25 launch under `--max-usd`; higher caps need

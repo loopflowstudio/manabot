@@ -332,3 +332,31 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
     --with 'etude-sdk[eval,s3]==0.5.3' etude wait \
     search_ladder/evals-6ec07af45d4b search_ladder/evals-9d3be3b31347
   ```
+
+- **Read each complete member as it arrives (reversible).** A partial
+  `summarize` result shows progress, but only an exact 16-deal member can
+  feed `calibrate`. This lets w64 calibration progress while w384l8 waits
+  for capacity, without turning delivery observations into strength evidence.
+  For the next w64 flat proposal, use the held member rather than guessing
+  from the incomplete table:
+
+  ```sh
+  doppler run -p manabot -c prd -- uv run --no-sync python -m experiments.search_ladder calibrate \
+    --input r2://manabot/jobs/search_ladder --comparison flat_mirror --target 0.5 \
+    --run evals-dd2becd563ac --stage .lf/scratch/search-ladder/w64-calibration-1.json \
+    --run w64-screen-colab-calibration-2-flat-128-flat_mirror-vs-raw-3a6cadc806dd \
+    --stage .lf/scratch/search-ladder/w64-calibration-2.json
+  ```
+
+  The same flat member supplies the 2.0 s target. The w64 tree member is
+  `w64-screen-colab-calibration-2-tree-512-mirror_tree-vs-raw-fba3f4ba1ab7`.
+
+  For w384l8 use the initial group `evals-e13eba5198d3`, then the held member
+  for each target with `w384l8-calibration-2.json`:
+
+  | Target | Member |
+  | --- | --- |
+  | Flat 0.10 s | `w384l8-screen-colab-calibration-2-flat-20-flat_mirror-vs-raw-5b574682d2b3` |
+  | Flat 0.50 s | `w384l8-screen-colab-calibration-2-flat-122-flat_mirror-vs-raw-76b9551bb22f` |
+  | Flat 2.00 s | `w384l8-screen-colab-calibration-2-flat-128-flat_mirror-vs-raw-a410978c0065` |
+  | Tree 0.50 s | `w384l8-screen-colab-calibration-2-tree-500-mirror_tree-vs-raw-1133e52ac413` |

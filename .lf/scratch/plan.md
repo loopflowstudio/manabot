@@ -82,8 +82,10 @@ Targets 1–4 and 6 of the first review are met (concept review at `36c73904b9`)
 4. **Held readback, offer parity and CUDA replay.** `8f40c2038e`, `c26589bc77`, `bd32393fa3`: all 96 old failures recovered, 24/24 probe legs verified, and the first full screens sized and quoted.
 5. **First full calibration screens.** `7fc73ec36a`: `evals-dd2becd563ac` and `evals-e13eba5198d3` delivered 384/384 verified legs, w64 flat-32 froze by mean at 0.10 s with a p95 miss, and [screen evidence](../../experiments/reports/search_program.md#first-full-calibration-screens) repriced both high rungs and informed the next proposals.
 6. **Admit the second screens on the original scorer.** `b931cfd73b`: Etude accepted w64 `evals-6ec07af45d4b` (32 blocks) and w384l8 `evals-9d3be3b31347` (64 blocks) from frozen source `bd32393fa3`, after both declared environments matched the first screens exactly.
-7. **Finish calibration and confirm (next).** Wait for the two accepted runs and lease cleanup. With `calibrate`, read the initial grouped run and the relevant new member in order for each target. Measure any remaining integer proposals on the same screen until budgets freeze. At 2.0 s the 64-deal estimates are 13.20 h for w64 and 11.91 h for w384l8, before provisioning. Recheck MTG-739 exposure, quote all frozen confirmation arms together, then confirm on `208..271` vs `raw`, the 0.5 s duel, and raw-vs-heuristic anchors. Keep the frozen scorer and original L4 execution settings and record launcher spend under USD 20.
-8. **Report, publish, ledger.** `summarize` into `experiments/reports/search_program.md` with conclusions, publish `experiments/data/search_ladder/`, append `ledger.tsv`, run the demo checks.
+7. **Read w64 flat and prepare its next screen.** Flat-128 replayed 16/16 at 0.2125 s mean. The matched-source [w64 third stage](search-ladder/w64-calibration-3.json) declares flat-316 and flat-512, quoted but not submitted. w384l8 got an L4 placement after capacity refusals.
+8. **Finish calibration (next).** Resume the wait on both accepted IDs without resubmitting. Read the w64 tree and w384l8 members using [questions](questions.md). Include any further w64 tree proposal in the prepared third stage and reprice the group. Measure remaining proposals on the same frozen L4 scorer until budgets freeze.
+9. **Confirm (next after calibration).** At 2.0 s the 64-deal estimates are 13.20 h for w64 and 11.91 h for w384l8, before provisioning. Recheck MTG-739 exposure, quote all frozen confirmation arms together, then confirm on `208..271` vs `raw`, the 0.5 s duel, and raw-vs-heuristic anchors. Keep the frozen scorer and original L4 execution settings and record launcher spend under USD 20.
+10. **Report, publish, ledger.** `summarize` into `experiments/reports/search_program.md` with conclusions, publish `experiments/data/search_ladder/`, append `ledger.tsv`, run the demo checks.
 
 ## Pass 1 verification
 
@@ -207,3 +209,14 @@ Details settled while writing the docs:
   Task checkout. `scripts/verify_plan.py run --base 3a8907b20d` passed in
   211.391 s, with a dev extension build and 240 Python checks in 28.02 s.
   The public API snapshot matched in the isolated uv environment.
+
+## w64 flat readback verification
+
+- Base `07dccc5f8c`. The diff verifier passed in 27.788 s, including a
+  dev extension build and 240 Python checks in 20.94 s. The public API
+  snapshot matched.
+- The held member rejected partial calibration, then accepted its exact
+  16-deal delivery for both targets. Discovery from `bd32393fa3` gave the
+  new flat stages the same environment as the initial w64 screen and 16
+  scheduled deals each. Etude quoted 32 new blocks with a USD 1.50 cap.
+  No third screen or confirmation was submitted.

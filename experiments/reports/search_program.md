@@ -231,6 +231,26 @@ At 19:27 UTC, w64 was running on L4 lease
 queue after Colab refused allocation on capacity. Etude will retry the
 queued allocation. Neither launch has supplied a calibration result yet.
 
+At 19:50 UTC, w64 flat-128 had delivered all 16 screen deals (64 verified
+legs) in 23m 39s from first callback to last delivery. Mean / median / p95
+decision time was 0.2125 / 0.0108 / 0.4691 s, with 55.5% skips and no offer
+truncation. The held raw and flat histories match execution settings.
+`calibrate` proposes budget 316 for the 0.50 s rung and 512 for the 2.00 s
+rung. The latter is the fourfold step limit, not a prediction that budget
+512 will reach 2.00 s. Neither budget is frozen. Holding the observed
+5,615 candidate decisions and 226 s of other job time fixed gives 0.84 h
+for a 0.50 s screen and 1.31 h for a screen at the extrapolated 0.80 s mean
+of budget 512, before provisioning. These are sizing estimates, not quotes.
+Etude quoted both new flat screens from the held scorer as one 32-block
+L4 group with a 3 h window and a USD 1.50 cap. The rate is still unknown
+until assignment. Nothing was rented for the quote.
+
+After repeated provider capacity refusals, Etude attached the existing
+w384l8 launch to shared L4 `colab-l4-4x-s2-30219489a35d` at 19:50 UTC. It
+was not resubmitted. The remaining screen members still need replayed
+deliveries before their next budgets can be chosen. No confirmation has
+been quoted or scored.
+
 ## Research roadmap
 
 | Question | Task |
