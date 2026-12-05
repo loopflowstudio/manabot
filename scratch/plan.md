@@ -87,7 +87,8 @@ None. Every card in MTG-711 builds cleanly on today's engine plus Slices 1–5.
   - **Phase:** `crates/engine/src/types/mana.rs` (`ManaPip::CombinationOfColors` line 127, `ProductionOverride::Combination` line 273) and `crates/engine/src/game/mana_abilities.rs` (`ManaProduction::AnyCombination` lines 1305, 1716, 1983; regressions at lines 9913, 15864–15960) emit a single `ManaChoicePrompt::AnyCombination { count, options }` accepting a flat `ManaChoice::Combination(Vec<ManaType>)` vector.
   - **Forge:** `forge-gui/res/cardsfolder/v/vivi_ornitier.txt` (`A:AB$ Mana | PlayerTurn$ True | ActivationLimit$ 1 | Cost$ 0 | Produced$ Combo U R | Amount$ X` with `SVar:X:Count$CardPower`) models the output as a variable-quantity `Combo U R` mana ability evaluated from `Count$CardPower`.
   - **XMage:** `Mage.Sets/src/mage/cards/v/ViviOrnitier.java` (`ViviOrnitierManaAbility`, `AddManaInAnyCombinationEffect(SourcePermanentPowerValue.NOT_NEGATIVE, ..., U, R)` with `MyTurnCondition.instance` and `maxActivationsPerTurn = 1`) and `Mage.Tests/src/test/java/org/mage/test/cards/single/fin/ViviOrnitierTest.java` (`test_NoPower` verifies 0-power Vivi cannot make `Lightning Bolt` castable; `test_2Power` pumps Vivi to 2/5, casts `Incinerate` via Vivi choosing `U=0, R=2`, confirms postcombat `Lightning Bolt` is uncastable because the once-each-turn use is spent, and asserts Vivi ends at 3/6 with opponent at 16 life).
-- **Choice for managym:** Never materialize `X + 1` (or for 5 colors, $\binom{X+4}{4}$) flat `Mana` combinations into `ActionSpace` or `PaymentModel`:
+- **Built (Slice 1):** X finalizes to explicit `Mana` modes like `AddOneColorManaValue` (see Slice 1 line); the design below is the deferred alternative.
+- **Original choice for managym:** Never materialize `X + 1` (or for 5 colors, $\binom{X+4}{4}$) flat `Mana` combinations into `ActionSpace` or `PaymentModel`:
   1. Make `ManaChoices` in `flow/mana.rs` a two-arm enum (`Explicit(Arc<[Mana]>)` for existing fixed/modal abilities; `Combination { count: u8, colors: ManaTypeSet, class: ManaClass }` for `AddManaCombination`), giving O(1) memory, O(1) `optimistic_supply`, and O(1) `max_net`. In `PaymentModel::witness`, try the greedy pip-matching split first (covering unmet colored pips in `colors` before allocating remainder) so typical spell payments succeed on the first branch, falling back to canonical non-decreasing splits only if hybrid/multi-obligation costs need another split.
   2. For player choices, use `Decision::ManaCombination` with non-decreasing color cursor `cursor`: at each step, offer each color `c` in `colors[cursor..last]` as "Add 1 `{c}`" (decrementing `remaining`) and the final color `colors[last]` as "Add `remaining` `{last}`" (finishing immediately). Width is strictly `<= colors.len()` (at most 2 for Vivi, at most 5 for all colors), never exceeds 64 action slots even at huge power, eliminates duplicate permutations (`UR` vs `RU`), and under `skip_trivial` automatically skips forced splits during spell payment (e.g., 0 decisions to pay `{U}{R}` with a 2-power Vivi; 1 binary decision to pay `{1}{R}` with a 2-power Vivi).
   3. Clamp negative power to 0 (`amount.max(0).min(u8::MAX)`). At `X = 0`, `PaymentModel` sees `max_net() == 0` (matching `ViviOrnitierTest::test_NoPower`), while activating directly at priority (with `allow_priority_floats`) adds 0 mana immediately, consumes `once_each_turn`, and emits `GameEvent::AbilityActivated`.
@@ -166,21 +167,7 @@ Boards to measure in `card-perf` via `bench_states` at sizes `4, 8, 16`:
 
 ## Slices (in build order, riskiest primitive first)
 
-### Slice 1 — Variable multi-color combination mana (`Vivi Ornitier`)
-- **Scope:**
-  - `managym/state/src/ability.rs`: `Effect::AddManaCombination { amount, colors, restriction }`.
-  - `managym/state/src/card.rs`: `is_mana_output`, `has_dynamic_mana_output`.
-  - `managym/src/flow/layers.rs`: dependency reads for `AddManaCombination`.
-  - `managym/src/flow/mana.rs`, `decision.rs`, `action.rs`, `interchangeable.rs`: `ManaChoices::Combination`, `PaymentModel` greedy-first combination witness, `Decision::ManaCombination` bounded sequential choice (`<= colors.len()` actions), `complete_mana_output`, and `X = 0` handling.
-  - `managym/src/agent/{ability_description.rs, continuation.rs, record_vocabulary.rs}` + `managym/cards/tests/cards/observability.rs`.
-  - Card: **Vivi Ornitier** (`fin.vivi_ornitier`) in `managym/cards/src/fin.rs` + directed tests in `managym/cards/tests/cards/fin.rs` (including XMage's `ViviOrnitierTest` cases: 0-power uncastable, 2-power casts `{1}{R}` / `{U}{R}` once per turn, noncreature cast triggers +1/+1 counter and 1 damage to opponent, opponent's turn blocked, high-power bounded width `<= 2`, exact replay & fork identity mid-choice).
-- **Changed surfaces:** Native rules/payment/decision, catalog learning tokens, LLM ability description, continuation program. No v11 column changes, no protocol schema changes, no Python API changes.
-- **Obsolete symbols deleted:** None (pure addition; `ManaChoices` widens from type alias to 2-arm enum).
-- **Tests:**
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test fin --test observability --test catalog`
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib mana::`
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib record_vocabulary`
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib interchangeable::`
+### Slice 1 — done (Vivi Ornitier, `Effect::AddManaCombination`; commit below). Built as a finalized output: `materialize_mana_combination` turns X into one `Decision::ManaChoice` mode per non-decreasing color multiset, reusing `PaymentModel`, feasibility filtering, labels and replay unchanged. Width is X+1 for two colors (17 at power 16; payment offers only feasible splits, e.g. `{U}{R}`/`{R}{R}` for `{1}{R}`). The bounded sequential `Decision::ManaCombination` was not built; revisit in `card-perf` only if `vivi-high-power-payment` shows cost or a five-color combination card arrives. Tests: `fin::vivi_ornitier_*` (3), observability witness.
 
 ### Slice 2 — Turn-schedule phase/step ordinals and additional end steps (`Y'shtola Rhul`, `Genji Glove`)
 - **Scope:**

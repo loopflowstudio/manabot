@@ -1057,6 +1057,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::BecomeCopy { .. } => "Effect::BecomeCopy",
         Effect::ChangeTarget { .. } => "Effect::ChangeTarget",
         Effect::AddOneColorManaValue { .. } => "Effect::AddOneColorManaValue",
+        Effect::AddManaCombination { .. } => "Effect::AddManaCombination",
         Effect::AddManaPerColor { .. } => "Effect::AddManaPerColor",
         Effect::Fight { .. } => "Effect::Fight",
         Effect::RemoveCounters { .. } => "Effect::RemoveCounters",
@@ -1066,7 +1067,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 105;
+const EFFECT_VARIANTS: usize = 106;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1500,6 +1501,12 @@ fn effect_witnesses() -> Vec<Effect> {
                 ObjectProperty::Subtypes(SubtypeCategory::Creature),
                 Aggregate::MostCommon,
             ),
+        },
+        Effect::AddManaCombination {
+            amount: ObjectSelector::This
+                .property(ObjectProperty::Power, Aggregate::Sum)
+                .non_negative(),
+            colors: [Color::Blue, Color::Red].into(),
         },
         Effect::AddManaPerColor {
             predicate: creature(),

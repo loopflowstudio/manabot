@@ -1045,6 +1045,7 @@ pub(super) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> Option
             }
             Effect::AddMana { amount, .. }
             | Effect::AddOneColorManaValue { amount, .. }
+            | Effect::AddManaCombination { amount, .. }
             | Effect::GainLife { amount }
             | Effect::DrainLife { amount }
             | Effect::LoseLife { amount, .. }

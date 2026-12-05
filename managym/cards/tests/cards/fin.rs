@@ -1,29 +1,34 @@
 //! Final Fantasy card behavior through native casting, choices and zone moves.
 use crate::support::{
     game::{
-        clear_summoning_sickness, five_color_setup, move_card, move_to_hand, pin_top,
-        plant_in_graveyard, set_counters, Scenario,
+        clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, move_card,
+        move_to_hand, pin_top, plant_in_graveyard, set_counters, Scenario,
     },
     inspect::{
-        counters_of, library, library_top, now, offered_cards, permanent, permanent_of, top_spell,
-        zone_of,
+        can_cast, counters_of, library, library_top, mode_labels, now, offered_cards, permanent,
+        permanent_of, top_spell, zone_of,
     },
     play::{
-        attack_with, attack_with_group, cast, cast_card, choose_mode, command, resolve_everything,
-        resolve_top, settle, spend_colorless,
+        activate, attack_with, attack_with_group, cast, cast_card, choose_mode, command,
+        offers_ability, resolve_everything, resolve_top, settle, spend_colorless, target_opponent,
     },
 };
 use managym::flow::zones::TransformCause;
 use managym::{
     agent::{
-        action::Action, observation::Observation, observation_encoder::ObservationEncoderConfig,
-        observation_layout::stack, observation_rows::InputRows,
+        action::{Action, ActionSpaceKind},
+        observation::Observation,
+        observation_encoder::ObservationEncoderConfig,
+        observation_layout::stack,
+        observation_rows::InputRows,
     },
     flow::{event::GameEvent, turn::StepKind},
     state::{
         card::Keyword,
         game_object::{CardId, ObjectId, PermanentId, PlayerId},
+        mana::{Color, Mana},
         permanent::CounterKind,
+        player::ManaFloats,
         zone::ZoneType,
     },
 };
@@ -1098,4 +1103,72 @@ fn azula_ragnarok_exile_is_ordered_by_the_exiling_owner_and_grants_both_cards() 
         assert_eq!(witness(s.game()), before);
         assert_eq!(s.game().state.cast_permissions, grants);
     }
+}
+
+fn vivi_with_power(power: i32) -> (Scenario, PermanentId) {
+    let mut s = five_color_unfunded_setup(&["Vivi Ornitier", "Lightning Strike"]);
+    let vivi = s.force_permanent_on_battlefield(0, "Vivi Ornitier");
+    if power > 0 {
+        set_counters(&mut s, vivi, CounterKind::PlusOnePlusOne, power);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    (s, vivi)
+}
+
+#[test]
+fn vivi_ornitier_pays_a_noncreature_spell_once_and_grows_from_it() {
+    let (mut s, _) = vivi_with_power(0);
+    let strike = move_to_hand(&mut s, "Lightning Strike");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, strike), "a 0-power Vivi adds no mana");
+
+    let (mut s, vivi) = vivi_with_power(2);
+    s.game_mut().mana_floats[0] = ManaFloats::All;
+    let strike = move_to_hand(&mut s, "Lightning Strike");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, strike));
+    cast_card(&mut s, strike);
+    target_opponent(&mut s);
+    activate(&mut s, vivi, 0);
+    // {U}{U} cannot pay {1}{R}; both splits holding red are offered.
+    assert_eq!(mode_labels(&s), ["Add {U}{R}", "Add {R}{R}"]);
+    choose_mode(&mut s, 1);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, vivi, CounterKind::PlusOnePlusOne), 3);
+    assert_eq!(
+        s.life(1),
+        16,
+        "one from Vivi's trigger, three from the Strike"
+    );
+    assert!(
+        !offers_ability(&mut s, vivi, 0),
+        "the ability was used this turn"
+    );
+}
+
+#[test]
+fn vivi_ornitier_offers_each_blue_red_split_of_its_power_at_priority() {
+    let (mut s, vivi) = vivi_with_power(16);
+    s.game_mut().mana_floats[0] = ManaFloats::All;
+    activate(&mut s, vivi, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().actions.len(), 17);
+    choose_mode(&mut s, 8);
+    let mut eight_each = Mana::default();
+    eight_each.mana[Color::Blue as usize] = 8;
+    eight_each.mana[Color::Red as usize] = 8;
+    assert_eq!(s.game().state.players[0].mana_pool, eight_each);
+    assert!(!offers_ability(&mut s, vivi, 0));
+}
+
+#[test]
+fn vivi_ornitier_mana_ability_is_unavailable_on_the_opponents_turn() {
+    let (mut s, vivi) = vivi_with_power(2);
+    s.game_mut().mana_floats[0] = ManaFloats::All;
+    assert!(offers_ability(&mut s, vivi, 0));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert!(!offers_ability(&mut s, vivi, 0));
 }

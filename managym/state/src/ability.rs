@@ -3263,6 +3263,14 @@ pub enum Effect {
         restriction: Option<crate::mana::ManaRestriction>,
     },
 
+    /// "Add X mana in any combination of [colors]" (CR 106.1, 605.1a), X
+    /// read as the mana ability resolves. The controller chooses how many of
+    /// each listed color, totalling X.
+    AddManaCombination {
+        amount: EffectValue,
+        colors: crate::mana::Colors,
+    },
+
     /// `first` fights `second` (CR 701.14); records the excess damage dealt to
     /// `second`. Neither deals damage if either is absent or not a creature.
     Fight {
@@ -4114,7 +4122,8 @@ impl Effect {
             | Self::DrainLife { amount }
             | Self::AddMana { amount, .. }
             | Self::CreateToken { count: amount, .. }
-            | Self::AddOneColorManaValue { amount, .. } => Some(amount),
+            | Self::AddOneColorManaValue { amount, .. }
+            | Self::AddManaCombination { amount, .. } => Some(amount),
             _ => None,
         }
     }
@@ -4523,6 +4532,7 @@ impl Effect {
             | Effect::CounterUnlessPays { .. }
             | Effect::AddMana { .. }
             | Effect::AddOneColorManaValue { .. }
+            | Effect::AddManaCombination { .. }
             | Effect::AddManaPerColor { .. }
             | Effect::ForEachTarget { .. }
             | Effect::Simultaneously { .. }

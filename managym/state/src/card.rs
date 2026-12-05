@@ -911,6 +911,43 @@ pub fn materialize_one_color_mana(
     }
 }
 
+/// Materialize `Effect::AddManaCombination` once X is known: one mode per
+/// multiset of `colors` of size X (CR 106.1), in non-decreasing color order
+/// so `{U}{R}` and `{R}{U}` are one choice. Negative X adds nothing.
+pub fn materialize_mana_combination(amount: i32, colors: &crate::mana::Colors) -> Effect {
+    let amount = amount.clamp(0, u8::MAX as i32) as u8;
+    let colors: Vec<Color> = colors.iter().copied().collect();
+    if amount == 0 || colors.is_empty() {
+        return Effect::add_mana(Mana::default());
+    }
+    let mut outputs = Vec::new();
+    let mut amounts = [0u8; 6];
+    fn split(colors: &[Color], remaining: u8, amounts: &mut [u8; 6], outputs: &mut Vec<Mana>) {
+        let [color, rest @ ..] = colors else {
+            return;
+        };
+        if rest.is_empty() {
+            amounts[*color as usize] = remaining;
+            outputs.push(Mana {
+                mana: *amounts,
+                ..Default::default()
+            });
+            amounts[*color as usize] = 0;
+            return;
+        }
+        for count in (0..=remaining).rev() {
+            amounts[*color as usize] = count;
+            split(rest, remaining - count, amounts, outputs);
+        }
+        amounts[*color as usize] = 0;
+    }
+    split(&colors, amount, &mut amounts, &mut outputs);
+    match <[Mana; 1]>::try_from(outputs) {
+        Ok([only]) => Effect::add_mana(only),
+        Err(outputs) => Effect::mana_choice(outputs),
+    }
+}
+
 /// A single fixed immediate mana output (CR 605.1a).
 fn fixed_mana_output(effect: &Effect) -> Option<&Mana> {
     match effect {
@@ -960,7 +997,9 @@ fn is_mana_output(effect: &Effect) -> bool {
             until_end_of_combat,
             ..
         } => !until_end_of_combat,
-        Effect::AddOneColorManaValue { .. } | Effect::AddManaPerColor { .. } => true,
+        Effect::AddOneColorManaValue { .. }
+        | Effect::AddManaCombination { .. }
+        | Effect::AddManaPerColor { .. } => true,
         Effect::If {
             then, otherwise, ..
         } => [then, otherwise]

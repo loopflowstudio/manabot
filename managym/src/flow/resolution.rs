@@ -4240,7 +4240,9 @@ impl Game {
                 frame.batch = Some(self.event_batch(binding, events));
                 None
             }
-            Effect::AddOneColorManaValue { .. } | Effect::AddManaPerColor { .. } => {
+            Effect::AddOneColorManaValue { .. }
+            | Effect::AddManaCombination { .. }
+            | Effect::AddManaPerColor { .. } => {
                 frame.prepend_effects(
                     self.current_mana_output(
                         effect,

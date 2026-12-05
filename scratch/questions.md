@@ -509,3 +509,13 @@ live attempt and from disk. The public API snapshot matched.
   use it. The test now matches the renderer; dropping the parentheses and
   the "permanent" noun would move those cards' LLM text and is left for a
   text-polish pass.
+
+## MTG-711 Slice 1 (Vivi Ornitier)
+
+- Built `Effect::AddManaCombination { amount, colors }` as a finalized modal
+  output (X+1 explicit splits for two colors) instead of the planned
+  `ManaChoices::Combination` / sequential `Decision::ManaCombination`. It
+  reuses payment feasibility, labels, replay and observation unchanged and
+  adds no new decision kind. Reversible: card-perf can swap in the bounded
+  decision if `vivi-high-power-payment` shows cost. Dropped the planned
+  `restriction` field; no card needs it.

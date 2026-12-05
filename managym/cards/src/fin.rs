@@ -1,5 +1,5 @@
 //! Final Fantasy.
-use managym_state::ability::{CompareOp, PlayerQuantity};
+use managym_state::ability::{Aggregate, CompareOp, ObjectProperty, PlayerQuantity};
 use managym_state::payment::How;
 use managym_state::{
     ability::{
@@ -8,9 +8,9 @@ use managym_state::{
         TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        MeldResultDefinition, PrintedCharacteristics, SpellCostReduction, StaticAbility,
-        StaticKeywordGrant, StaticScope,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        Keyword, Keywords, MeldResultDefinition, PrintedCharacteristics, SpellCostReduction,
+        StaticAbility, StaticKeywordGrant, StaticScope,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost},
@@ -28,7 +28,54 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         fang(),
         vanille(),
         sazh_s_chocobo(),
+        vivi_ornitier(),
     ]
+}
+
+fn vivi_ornitier() -> CardDefinition {
+    let text_box = "{0}: Add X mana in any combination of {U} and/or {R}, where X is Vivi Ornitier's power. Activate only during your turn and only once each turn.\nWhenever you cast a noncreature spell, put a +1/+1 counter on Vivi Ornitier and it deals 1 damage to each opponent.";
+    CardDefinition {
+        key: "fin.vivi_ornitier",
+        scryfall_id: "ecc1027a-8c07-44a0-bdde-fa2844cff694",
+        printed: PrintedCharacteristics {
+            name: "Vivi Ornitier".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Wizard".into()],
+            power: Some(0),
+            toughness: Some(3),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                restrictions: ActivationRestrictions {
+                    own_turn_only: true,
+                    once_each_turn: true,
+                    ..Default::default()
+                },
+                effects: vec![Effect::AddManaCombination {
+                    amount: ObjectSelector::This
+                        .property(ObjectProperty::Power, Aggregate::Sum)
+                        .non_negative(),
+                    colors: [Color::Blue, Color::Red].into(),
+                }],
+                ..Default::default()
+            }],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                intervening_if: None,
+                effects: vec![
+                    Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
+                    Effect::DealDamageToPlayer {
+                        by: None,
+                        player: PlayerSelector::EachOpponent,
+                        amount: EffectValue::Fixed(1),
+                    },
+                ],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn cecil() -> CardDefinition {

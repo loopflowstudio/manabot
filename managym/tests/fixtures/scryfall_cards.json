@@ -15032,6 +15032,19 @@
     "toughness": null,
     "type_line": "Instant"
   },
+  "Vivi Ornitier": {
+    "colors": [
+      "R",
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}{R}",
+    "name": "Vivi Ornitier",
+    "oracle_text": "{0}: Add X mana in any combination of {U} and/or {R}, where X is Vivi Ornitier's power. Activate only during your turn and only once each turn.\nWhenever you cast a noncreature spell, put a +1/+1 counter on Vivi Ornitier and it deals 1 damage to each opponent.",
+    "power": "0",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Wizard"
+  },
   "Vivien Reid": {
     "colors": [
       "G"
