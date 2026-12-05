@@ -5,7 +5,7 @@ Task sentence: "reports, per card in the catalog, which abilities ever resolve
 each with a replayable seed." File non-trivial bugs the full-catalog sweep
 surfaces as Tasks in `engine`; fix cheap localized ones here.
 
-Nothing is built yet (branch holds plan commits `c3ddd0d337`, `1d6a2cf7bd`).
+The first catalog sweep is recorded in [the baseline](coverage-baseline.md).
 The concept review (`.lf/scratch/concept-review.page.html`) found the first
 plan built about twice what the Task asks: a second fuzzer and receipt, a
 seven-way outcome taxonomy, a minimizer, two hang detectors, two position
@@ -28,8 +28,8 @@ writes a deterministic JSON report (`elapsed_ms` aside):
   `--cards <csv>`), with each printed ability keyed
   `(definition, face, kind, printed_index)` and its counts. The report derives
   a status: `resolved` (resolved > 0), `stacked_never_resolved`
-  (stacked > 0), `never_reached`; replacement/prevention effects read
-  `applied`/`never_applied`; statics and keywords are listed, not counted.
+  (stacked > 0), `never_reached`. Replacement and prevention effects read
+  `applied` or `never_applied`. Ordinary statics and keywords are listed.
 - A ranking of `never_reached` and `stacked_never_resolved` by ability kind,
   with sample cards, so generator work and engine suspects are separated.
 - Every distinct failure (panic, hang, invariant break, `AgentError`), one
@@ -80,20 +80,9 @@ recorded, after writing the report and receipts.
 
 ## Passes
 
-### Pass 1 (next): whole catalog, dumbest start
-Sink with two counts plus `applied`; catalog keys from
-`default_content_pack()` (no hand-kept list); one shared case loop with panic
-capture, invariants and watchdog; generalized `FailureReceipt`/`replay`;
-`coverage` subcommand; dumbest start (target card in hand, its lands on the
-battlefield, random legal play). Run `coverage --sets all` once in debug and
-record in `.lf/scratch/coverage-baseline.md`: wall time, peak RSS, resolved
-rate, status counts by kind, failure list. Positive-control tests (panic,
-invariant break, hang → receipt → `replay` reproduces) in
-`managym/tests/semantic_conformance_tests.rs`. Teaches: the real resolution
-rate, the real failures, and what generator work matters. Local peak memory
-expected well under 1 GiB (single process; MTG-50 fuzz measured 50 MiB).
+**Pass 1 complete** in `f97a2a7309` and `bbf0302259`. The first sweep found 1,109 unreached rows and six stacked-only rows. Triggered, activated and spell programs account for 1,049 of the unreached rows. See [the baseline](coverage-baseline.md) for scope, limits and checks.
 
-### Pass 2: generator work ranked by Pass 1's list
+### Pass 2 (next): generator work ranked by the baseline
 Close the largest `never_reached` kinds with `GameStateEdit` starts
 (graveyard-loaded, more mana, opposing creatures/spells as targets). Record
 before/after in the baseline note.

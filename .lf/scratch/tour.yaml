@@ -1,37 +1,20 @@
-at: db2cebc3e9b380f6f295c1749ef35255aaeac271
+at: bbf0302259bfbd5a88a7b28807b3f7d15ae53350
 first:
-  - path: docs/engine.md
-    why: How a casting permission sets payment
-  - path: managym/cards/src/hob.rs
-    why: The 32 cards and the rules they compose
-  - path: managym/state/src/ability.rs
-    why: Target groups, entry modifications, and linked abilities
-  - path: managym/state/src/card.rs
-    why: Gift costs, inherited abilities, and trigger doubling
-  - path: managym/state/src/permission.rs
-    why: Life-for-mana-value alternative casting cost
-  - path: managym/src/flow/cast_permission.rs
-    why: Price the face chosen for casting
-  - path: managym/src/flow/resolution.rs
-    why: Resolve exchanges, attachments, and conditional counterspell exile
-  - path: managym/src/flow/layers.rs
-    why: Apply hone counters and inherit donor abilities
-  - path: managym/src/flow/stabilization.rs
-    why: Release links when an acquired set disappears
-  - path: managym/src/flow/identity.rs
-    why: Capture layered characteristics as a permanent leaves
-  - path: managym/src/flow/triggers.rs
-    why: Double triggers and share their captured source
-  - path: managym/cards/tests/cards/hob.rs
-    why: Exercise the cards through player decisions
-  - path: managym/src/flow/target_authority_tests.rs
-    why: Fork trigger placement after a source reenters
-  - path: managym/examples/bench_states/hob.rs
-    why: Construct the six measured positions
-  - path: .lf/scratch/plan.md
-    why: Check behavior, handoff results, and measured search costs
-hide:
-  - path: managym/academy/fixtures/
-    why: Regenerated opening positions use the expanded catalog
-  - path: managym/tests/fixtures/scryfall_cards.json
-    why: Appended Scryfall printing rows for the 32 cards
+  - path: managym/README.md
+    why: CLI invocation, report statuses, and failure replay
+  - path: .lf/scratch/coverage-baseline.md
+    why: Full-catalog evidence and generator gaps
+  - path: managym/src/conformance/coverage.rs
+    why: Catalog scope, edited starts, and deterministic reports
+  - path: managym/src/conformance/bounded.rs
+    why: Shared seeded loop, watchdog, and replayable failure receipts
+  - path: managym/src/flow/ability_coverage.rs
+    why: Printed ability attribution and completion counters
+  - path: managym/src/flow/mana.rs
+    why: Count mana production with its printing
+  - path: managym/src/flow/state_edit.rs
+    why: Quiet hand and graveyard moves
+  - path: managym/src/conformance/invariants.rs
+    why: Zone consistency and both player views
+  - path: managym/tests/semantic_conformance_tests.rs
+    why: Frozen traces and the deterministic CLI run

@@ -1006,3 +1006,9 @@ lists and edits so replay is independent of future generator changes.
 
 Exercise injected failures through unit tests beside the shared case runner.
 The integration tests exercise the unmodified CLI against catalog cards.
+
+The full catalog has two meld results with empty printing keys. The report
+uses their registered names, following the catalog's names for keyless rows.
+The 128-command baseline retains the first build's numbers. Verify repeatability
+on the final inventory with the one-command cap before comparing a longer
+generator sweep.
