@@ -9,6 +9,7 @@ from itertools import combinations
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import traceback
 from typing import Literal
 
 from etude.checkpoints import CheckpointRecord
@@ -82,6 +83,33 @@ class Config(tla_trophy.Config):
     combat_probe_every: int = Field(default=0, ge=0)
 
 
+class ParityProbeConfig(BaseModel):
+    device: Literal["cpu", "cuda"] = "cuda"
+
+
+def probe_parity(config: ParityProbeConfig) -> None:
+    from etude.train.tracking import track
+
+    from manabot.infra.provenance import engine_source_paths
+
+    with track(config=config) as run:
+        print(f"engine={source_bundle_sha256(engine_source_paths())}", flush=True)
+        print(f"world={managym.world_identity()['card_digest']}", flush=True)
+        failures = []
+        for arm in ARMS:
+            try:
+                verify_cuda_parity(arm, device=config.device)
+            except AssertionError:
+                failures.append(arm)
+                traceback.print_exc()
+        run.log(
+            {"passed": len(ARMS) - len(failures), "failed": len(failures)},
+            arms=len(ARMS),
+        )
+        if failures:
+            raise AssertionError(f"parity failed: {', '.join(failures)}")
+
+
 def scene_model(scene: SceneConfig) -> ModelConfig:
     return validate_training_model(
         tla_trophy.stabilized_w384l8().model_copy(
@@ -121,13 +149,30 @@ def train(config: Config) -> None:
 
 
 def training_jobs(
-    revision: str = "HEAD", training_hours: float = 12.5
-) -> list[TrainingJob[Config]]:
+    revision: str = "HEAD", training_hours: float = 12.5, parity_probe: bool = False
+) -> list[TrainingJob[Config] | TrainingJob[ParityProbeConfig]]:
     """Pass the lease-derived window from the preflight to quote and queue."""
     if not 0 < training_hours <= 15:
         raise ValueError("training-hours must be positive and at most 15")
     setup = machine_setup(" --extra artifacts")
-    jobs = []
+    if parity_probe:
+        return [
+            TrainingJob(
+                name="blackwell-parity",
+                train=probe_parity,
+                config=ParityProbeConfig(),
+                smoke=ParityProbeConfig(device="cpu"),
+                setup=setup,
+                repo=str(tla_trophy.ROOT),
+                revision=revision,
+                extras=("artifacts",),
+                seeds=(SEED,),
+                max_hours=0.25,
+                max_usd=Decimal("0.50"),
+                max_attempts=1,
+            )
+        ]
+    jobs: list[TrainingJob[Config] | TrainingJob[ParityProbeConfig]] = []
     for arm in ARMS:
         if arm in SCENES:
             scene_model(SCENES[arm])
@@ -180,6 +225,7 @@ def verify_cuda_parity(arm: str, *, device: Literal["cpu", "cuda"] = "cuda") -> 
     from manabot.infra.profiler import Profiler
     from manabot.policy.inference import InferenceLayout
     from manabot.policy.spans import ObservationSelection
+    from manabot.scene.checkpoint import training_input
     from manabot.scene.rows import SceneSpace
     from manabot.training.learning import Precision
     from manabot.training.scene_collection_check import assert_scene_parity
@@ -210,8 +256,13 @@ def verify_cuda_parity(arm: str, *, device: Literal["cpu", "cuda"] = "cuda") -> 
                 tla_trophy.trophy_observation(), card_frames=scene.card_frames
             )
             with TemporaryDirectory() as directory:
+                policy = create_scene_policy(space, scene)
+                print(
+                    f"{arm}: training_input={training_input(scene, policy.vocabulary)}",
+                    flush=True,
+                )
                 assert_scene_parity(
-                    create_scene_policy(space, scene),
+                    policy,
                     device,
                     precision,
                     atol,

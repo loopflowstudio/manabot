@@ -54,6 +54,13 @@ class EncodedScene(NamedTuple):
     bindings: Tensor
 
 
+class ValueProjection(nn.Linear):
+    def forward(self, values: Tensor) -> Tensor:
+        # A single output per decision needs no matrix multiply. Reduce across
+        # features so regrouping rows does not select a different GEMM.
+        return (values * self.weight).sum(dim=-1, keepdim=True) + self.bias
+
+
 def message_weights(
     destinations: Tensor, senders: Tensor, offered: Tensor, counts: Tensor
 ) -> Tensor:
@@ -287,7 +294,7 @@ class ScenePolicy(nn.Module):
         self.value = nn.Sequential(
             layer_init(nn.Linear(3 * width, width)),
             nn.ReLU(),
-            layer_init(nn.Linear(width, 1)),
+            layer_init(ValueProjection(width, 1)),
         )
 
     @property

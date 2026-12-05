@@ -14,8 +14,9 @@ from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.rl import policy_logs
 from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.infra.identity import file_sha256
 from manabot.infra.profiler import Profiler
-from manabot.scene.input import JaggedPrograms
+from manabot.scene.input import JaggedPrograms, PreparedScene
 from manabot.scene.rows import SceneRows
 from manabot.training.learning import Precision
 from manabot.verify.text_observation import priority_root
@@ -48,6 +49,74 @@ def parity_rows(*, card_frames: bool = False) -> tuple[SceneRows, SceneRows]:
         _scene(priority_root((), ("Island",)), card_frames=card_frames), 64
     )
     return warm, reordered_opt_rows(card_frames=card_frames)
+
+
+def describe_regrouping(
+    model: ScenePolicy,
+    learner: Learner,
+    full: PreparedScene[torch.Tensor],
+    subset: PreparedScene[torch.Tensor],
+    indices: tuple[int, ...],
+) -> None:
+    """Locate critic drift without changing which forwards pass the gate."""
+
+    def readouts(rows: PreparedScene[torch.Tensor]) -> tuple[torch.Tensor, ...]:
+        inputs = []
+
+        def capture(_module: torch.nn.Module, args: tuple[torch.Tensor, ...]) -> None:
+            inputs.append(args[0].detach())
+
+        handles = [
+            layer.register_forward_pre_hook(capture)
+            for layer in (model.value[0], model.value[2])
+        ]
+        try:
+            with learner.forward_precision():
+                _, values = model.forward_distribution(rows)
+        finally:
+            for handle in handles:
+                handle.remove()
+        return (*inputs, values.detach())
+
+    def compare(label: str) -> float:
+        left, right = readouts(full), readouts(subset)
+        errors = [
+            (a[list(indices)].float() - b.float()).abs().max().item()
+            for a, b in zip(left, right, strict=True)
+        ]
+        with torch.no_grad(), torch.autocast(full.legal.device.type, enabled=False):
+            activation = left[1]
+            final = model.value[2]
+            linear = torch.nn.functional.linear
+            gemm_error = (
+                (
+                    linear(activation, final.weight, final.bias)[list(indices)]
+                    - linear(activation[list(indices)], final.weight, final.bias)
+                )
+                .abs()
+                .max()
+                .item()
+            )
+        print(
+            f"{label}: critic input={errors[0]:.8g} projection input={errors[1]:.8g} "
+            f"value={errors[2]:.8g} fixed-input scalar GEMM={gemm_error:.8g}",
+            flush=True,
+        )
+        return errors[0]
+
+    if compare("grad-enabled full vs regrouped"):
+        table = full.programs
+        with torch.no_grad(), learner.forward_precision():
+            vectors = model.encode_printings(table.card_definitions, table.card_batch)
+        by_definition = dict(zip(table.card_definitions, vectors, strict=True))
+
+        def fixed_printings(definitions: tuple[int, ...], *_: object) -> torch.Tensor:
+            return torch.stack(
+                [by_definition[definition] for definition in definitions]
+            )
+
+        with patch.object(model, "encode_printings", side_effect=fixed_printings):
+            compare("grad-enabled full vs regrouped, fixed printings")
 
 
 def assert_scene_parity(
@@ -115,7 +184,7 @@ def assert_scene_parity(
         values = values.float()
         comparisons = [(list(range(len(rows))), admitted.legal, logs, values)]
         if regrouped is not None:
-            with torch.no_grad(), learner.forward_precision():
+            with learner.forward_precision():
                 regrouped_logits, regrouped_values = model.forward_distribution(
                     regrouped
                 )
@@ -143,9 +212,17 @@ def assert_scene_parity(
                 torch.testing.assert_close(
                     sampled_logs, learner_logs, atol=atol, rtol=0
                 )
-                torch.testing.assert_close(
-                    sampled_values, learner_values, atol=atol, rtol=0
-                )
+                try:
+                    torch.testing.assert_close(
+                        sampled_values, learner_values, atol=atol, rtol=0
+                    )
+                except AssertionError:
+                    if regrouped is not None and isinstance(admitted, PreparedScene):
+                        assert isinstance(regrouped, PreparedScene)
+                        describe_regrouping(
+                            model, learner, admitted, regrouped, regroup
+                        )
+                    raise
         if step == 0:
             actions = torch.from_numpy(sampled.actions).to(device)
             loss = (
@@ -174,3 +251,4 @@ def assert_scene_parity(
     torch.testing.assert_close(
         reopened_values.float(), values.detach(), atol=atol, rtol=0
     )
+    print(f"reopened {path.name} sha256={file_sha256(path)}", flush=True)
