@@ -56,27 +56,9 @@ Both `hob::wizards_staff_doubles_dies_damage_after_a_sacrifice` (existing contro
 
 ## Passes
 
-### Pass 1: Pre-batch trigger-doubler snapshot, witness activation, and rules coverage
+### Pass 1: built (`03804bf7f5`, `bfd7662683`, condition test in the following commit)
 
-1. **Engine changes:**
-   - Add `trigger_doubler: bool` to `StaticKinds` in `managym/src/flow/statics.rs` and note `StaticAbility::TriggersAdditionalTime(_)`.
-   - Add `#[serde(skip)] additional_triggers: Option<usize>` to `TriggerSourceSnapshot`, add `snapshot_lookback_sources` for `snapshot_trigger_sources` and `graveyard_departure_sources`, and short-circuit `additional_trigger_times` on `source.additional_triggers` and `!static_kinds.trigger_doubler` in `managym/src/flow/triggers.rs`.
-2. **Witness and directed rules tests:**
-   - Un-ignore `hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer` in `managym/cards/tests/cards/hob.rs` (already registered in `managym/tests/fixtures/external_scenarios.jsonl:224`).
-   - Add directed rules tests in `managym/tests/rules/cr_603_trigger_examples.rs`:
-     - *Katara, the Fearless* (`StaticScope::YouControl`) dying simultaneously with another Ally (board wipe and simultaneous lethal combat damage SBA) doubles the Ally's dies trigger.
-     - *Bifur, Melodic Rider* (`AdditionalTriggers.condition: Some(Condition::HasEnduringStory)`) dying simultaneously with another Dwarf doubles when enduring story held pre-batch and does not when absent.
-     - A surviving permanent with "Whenever another creature dies" still gets doubled when its doubler (*Katara* or *Wizard's Staff*) leaves alongside the dying creature.
-     - A doubler suppressed by ability loss before a simultaneous wipe (where the suppressor also leaves) does not double the departure trigger.
-     - A doubler entering in the same batch as a departure does not double the departure trigger, while still doubling an ETB trigger in that same batch.
-     - Two doublers leaving simultaneously triple a dies trigger (`1 + 2 = 3`), while a `OnceEachTurn` departure trigger remains capped at `1`.
-     - A graveyard-departure trigger (`CardsLeftGraveyard`) keeps its pre-batch doubler when the doubler leaves simultaneously and ignores a doubler entering from the graveyard in the same batch.
-3. **Verification (foreground, debug + formatting + bindings):**
-   - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`
-   - `cargo check --manifest-path managym/Cargo.toml -p managym --features python`
-   - Focused demo check: `CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml --package managym-cards --test hob wizards_staff_doubles_dies_damage`
-   - Focused rules and snapshot tests: `CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml --lib target_authority_tests` and `CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml --test rules cr_603_trigger_examples`
-   - Diff verifier: `uv run --no-sync python scripts/verify_plan.py run`
+Engine snapshot, witness un-ignored, `attached_permanent_or_departed` and the LKI fallback deleted. Directed tests use injected doublers rather than Katara/Bifur: departing doubler, two departing doublers + `OnceEachTurn`, suppressor leaving with a surviving doubler, doubler condition read pre-batch, doubler returning from the graveyard (doubles entries, not graveyard departures). Each new rules test fails on the pre-fix engine. The re-sourced re-entry test now expects 2: the departing copy is itself a doubler and counts (CR 603.10a). Verifier `--base 6db5d769ec` passed in 206.9 s. Not separately tested: simultaneous lethal combat damage (same `commit_event_batch` path as the wipe) and a graveyard departure sharing a batch with a battlefield-departing doubler (no single-event fixture at hand).
 
 ## Review targets
 

@@ -681,3 +681,32 @@ fn cr_603_10a_doubler_leaving_the_graveyard_doubles_entries_but_not_departures()
     settle(&mut s);
     s.assert_life(0, 20 + 2 + 2 * 2 * 10);
 }
+
+#[test]
+fn cr_603_10a_doubler_condition_is_read_before_the_batch() {
+    use managym::state::{ability::Condition, card::AdditionalTriggers};
+
+    let mut s = five_color_setup(&["Day of Judgment", "Sol Ring", "Gray Ogre", "Bear Cub"]);
+    let watcher = s.force_permanent_on_battlefield(0, "Forest");
+    watch(
+        &mut s,
+        watcher,
+        TriggerCondition::dies(TriggerSubject::any(CardPredicate::creature())),
+    );
+    let doubler = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let card = card_of(&s, doubler);
+    s.game_mut().state[card]
+        .statics
+        .push(StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
+            scope: StaticScope::YouControl(CardPredicate::default()),
+            condition: Some(Condition::ControlsDistinctNamesAtLeast {
+                count: 1,
+                predicate: CardPredicate::creature(),
+            }),
+        }));
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Bear Cub");
+    destroy_permanent_types(&mut s, vec![CardType::Creature]);
+    settle(&mut s);
+    s.assert_life(0, 24);
+}
