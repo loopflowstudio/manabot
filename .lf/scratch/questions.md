@@ -308,3 +308,9 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   `--comparison`. Reading the whole second group as one target's history
   would wrongly mix the w384l8 flat budgets. Check that the held and proposed
   scoring environments still match after sync.
+
+- **Sync onto `0ceae02f9d` (reversible).** Keep MTG-738's active plan,
+  decisions, concept review and tour at the shared scratch paths. MTG-228's
+  versions remain in the incoming parent. Take its Earthbend regressions and
+  QA notes unchanged. The only incoming runtime source edit is a rule
+  citation, which changes source identity even though gameplay is unchanged.

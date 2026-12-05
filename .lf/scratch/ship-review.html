@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-764 ship review: Preserve prepare-spell identity when copying a spell (CR 723.3d)</title>
+<title>MTG-228 ship review: Pin earthbend returns to the land they were watching (CR 400.7e, 603.6, 603.7c)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,201 +848,421 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-764 ship review: Preserve prepare-spell identity when copying a spell (CR 723.3d)</h1>
+<h1>MTG-228 ship review: Pin earthbend returns to the land they were watching (CR 400.7e, 603.6, 603.7c)</h1>
 
-<p><strong>Status (headless ship-review).</strong> Implemented in <code>2e52b8499a</code>, concept-reviewed at <code>7f71d7d3aa</code> (verdict <strong>advance</strong>), simplified in <code>7d0b77a9d8</code>, QA-verified in a real seeded game and Academy replay in <code>93bf6a4b62</code>, synced onto <code>main</code> at <code>36b2b13692</code>, and open in <a href="https://github.com/loopflowstudio/manabot/pull/795">PR #795</a>. The full <code>CI</code> workflow (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47547842216">run 47547842216</a>, including <code>Rust Tests</code>, <code>Python Unit Tests</code>, <code>Academy UI</code>, <code>Protocol v1 Conformance</code>, <code>Semantic Kernel Conformance</code>, <code>Engine Budget</code>, and all integration shards) passed at <code>36b2b13692</code>. Outside <code>.lf/</code>, the diff touches 16 files across engine, docs, Academy, LLM text, schema, and tests; the only runtime engine edit is removing one line (<code>spell.from_prepared = false;</code>) in <code>managym/src/flow/retarget.rs</code>. One pre-existing Academy History labeling bug surfaced in QA is filed in the <code>academy</code> wave as <code data-no-check>85dd81</code>.</p>
+<p><strong>Status (headless ship-review).</strong> Implemented across <code>20f3130580</code> and <code>2c3e94446e</code>, concept-reviewed at <code>80303ed195</code> (verdict <strong>advance</strong>), compressed in <code>bab379436c</code>, QA-verified through <code>managym.Env</code> in <code>f1d9af9e82</code>, synced with <code>main</code> (<code>617131ca72</code>), and published in <a href="https://github.com/loopflowstudio/manabot/pull/796">PR #796</a> at <code>43ae86a4a8</code>. Excluding <code>.lf/</code>, the diff touches five files under <code>managym/</code> (+250/&minus;39): six active rules tests, one shared helper, removal of one ignored audit probe, and a one-line CR citation correction in a doc comment. No engine runtime behavior changes. One deferred finding (borrowed-land controller under CR 701.66a) was filed as Task <code data-no-check>0e5eac</code> in wave <code>engine</code> (pending Linear sync).</p>
 
 <h2>What changes for the person</h2>
 
-<p>A <strong>prepare spell</strong> is the inset spell of a preparation card on the stack (such as Goblin Glasswright's <em>Craft with Pride</em> or Konstrari Improviser's <em>Soul Tether</em>). Under CR 723.3d, copying a prepare spell on the stack produces another prepare spell—including when copying a copy (chained Fork) or copying from <strong>last known information</strong> (LKI, the engine's saved snapshot of a spell's copiable values after it leaves the stack, e.g., when countered before a copy trigger resolves). A stack copy still was never cast (CR 707.10): it spends zero mana, fires no cast triggers (such as Codie, Ravenous Codex's <strong>prepared spell</strong> trigger), records no turn cast, and does not inherit flashback's exile-on-exit replacement (CR 702.34a).</p>
+<p>Earthbend's delayed return already followed CR 400.7e, 603.6, 603.7c, and 700.4 in <code>managym</code>, but its only second-move coverage was an <code>#[ignore]</code>d audit probe in <code>cr_608_resolution.rs</code>. This PR replaces that ignored probe with six active regressions using real catalog cards (Badgermole Cub, Scavenging Ooze, Banisher Priest, Imprisoned in the Moon, Meteor Sword, Unsummon, and Honest Work) and fixes the doc comment on <code>Game::animate_permanent</code> from <code>CR 702.182a</code> to <code>CR 701.66a</code>.</p>
 
-<p>Every shared projection—<code>Observation</code> (<code>StackObject.from_prepared</code>), <strong>v11</strong> (the published flat-buffer policy input, column <code>stack::FROM_PREPARED</code>), <strong>Scene</strong> (the experimental graph policy input), <strong>Experience</strong> (the viewer-safe JSON protocol shared with Academy), Academy's stack badge, and LLM text—now reports both the original and its copy as a <code>prepare spell</code> while showing paid mana only on the cast original.</p>
+<p>Live QA through <code>managym.Env</code> (Boiling Rock Rioter exiling the dead Forest in response to the pending earthbend trigger) confirms what a player or policy sees on the stack before the return fizzles:</p>
 
-<div class="lf-before-after">
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">Before</div>
-    
-    <p><strong>Base (<code>3e8d6020e2</code>):</strong> copying a prepare spell cleared <code>from_prepared</code>. LLM text said <code>cast from a prepared copy</code> on the original only, Academy badged only the original as <code>prepared</code>, and the XMage-derived test <code>sos::copying_a_prepare_spell_preserves_its_rules_identity</code> was ignored.</p>
-    <pre><code>S1 (Craft with Pride): spell [D2]; controller You; source S1 (Craft with Pride).
-S2 (Craft with Pride): spell [D2]; controller You; source S2 (Craft with Pride); spent 1 mana to cast; cast from a prepared copy.</code></pre>
-  
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    
-    <p><strong>Branch (<code>36b2b13692</code>):</strong> seeded real game (30 Mountain / 15 Fork / 15 Goblin Glasswright vs 40 Mountain, seed 3) captured via <code>capture_text_decision</code> and <code>decision_surface_view</code> after Fork copies Craft with Pride:</p>
-    <pre><code>S1 (Craft with Pride): spell [D2]; controller You; source S1 (Craft with Pride); prepare spell.
-S2 (Craft with Pride): spell [D2]; controller You; source S2 (Craft with Pride); spent 1 mana to cast; prepare spell.</code></pre>
-    <p>Academy stack entries report <code>from_prepared: [True, True]</code> and <code>mana_spent: [None, 1]</code>, and Forking the copy yields 3 Treasure Tokens.</p>
-  
-  </div>
-</div>
+<pre><code>Stack (top to bottom):
+S1: triggered ability [D6]; controller You; Forest — delayed ability:
+    Return this card to the battlefield tapped — event: Forest
+A0 — Target C7 (Badgermole Cub).
+A1 — Target C6 (Forest).        &larr; Rioter exiles the dead Forest from the graveyard</code></pre>
 
+<p>Run the six earthbend regressions in debug (with <code>debug_assert!</code> active):</p>
 
-<p>Academy replay at the same position (both stack rows carry the <strong>prepare spell</strong> badge; the old <code>prepared</code> badge is gone):</p>
-<img src="qa-academy-stack.png" alt="Academy replay showing two Craft with Pride stack entries, each with a 'prepare spell' badge" style="max-width:100%">
-
-<p><strong>Try it locally</strong> (focused Rust witnesses + schema parity + Python projections):</p>
-<pre><code>(cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter --test-threads 2 -p managym -p managym-cards --test sos --test fra --test experience_protocol_tests -E 'test(copying_a_prepare_spell_preserves_its_rules_identity) | test(fra::codie_copies_prepared_spells) | test(fra::heartwood_mana_pays_its_prepared_spell) | test(fra::twinned_vision_draws_two_only_when_cast_from_outside_hand) | binary(=experience_protocol_tests)') &amp;&amp; uv run --no-sync python -m pytest -q tests/semantic/test_text_observation.py::test_prepare_spell_identity_does_not_imply_mana_was_spent_to_cast tests/model/test_scene_prepared.py tests/academy/test_experience_protocol.py</code></pre>
+<pre><code>cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter -p managym --test rules_tests --test-threads 2 -E 'test(cr_400_7e_earthbend) | test(cr_603_7c_earthbend)'</code></pre>
 
 <h2>How it works</h2>
 
-<p><code>Game::prepare_copy</code> builds a pending stack copy from either the live <code>StackObject::Spell</code> or its <code>spell_lki</code> snapshot (when the original already left the stack). Deleting the single <code>spell.from_prepared = false;</code> reset lets prepare-spell identity ride along like <code>profile</code> and <code>kicked</code>, while the remaining resets strip cast-only state:</p>
+<p>In <code>managym</code>, an <code>ObjectId</code> identifies one appearance of a card in one zone (a slot plus a generation counter) and becomes stale on any zone change (CR 400.7). When earthbend animates a land, it registers a one-shot <code>DelayedTriggerEvent::Leaves { watched, or_exiled: true }</code> bound to that battlefield <code>ObjectId</code>. On any departure, <code>handle_leaves_battlefield</code> consumes the watcher and fires it if the land went to the graveyard or exile (checking the destination zone alone, per CR 700.4, regardless of whether the permanent is still a creature). When the trigger resolves, <code>departure_arrivals</code> calls <code>ZoneManager::successor</code>, which looks up exactly <code>generation + 1</code> while that appearance still occupies a graveyard or exile zone. Any second zone change bumps the generation again and breaks the link, even if the physical card later re-enters the same graveyard.</p>
 
-<div class="lf-codeblock" data-path="managym/src/flow/retarget.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/retarget.rs</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -420,9 +420,10 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="420" data-line="420"><td class="lf-ln lf-ln-old">420</td><td class="lf-ln lf-ln-new">420</td><td class="lf-sign"> </td><td>                        .expect(&quot;copiable spell has a face&quot;)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="421" data-line="421"><td class="lf-ln lf-ln-old">421</td><td class="lf-ln lf-ln-new">421</td><td class="lf-sign"> </td><td>                        .apply_copy_exceptions(exceptions);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="422" data-line="422"><td class="lf-ln lf-ln-old">422</td><td class="lf-ln lf-ln-new">422</td><td class="lf-sign"> </td><td>                }</td></tr>
-<tr class="lf-add lf-code-row" data-line="423"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">423</td><td class="lf-sign">+</td><td>                // A copy retains prepare-spell identity (CR 723.3d), but</td></tr>
-<tr class="lf-add lf-code-row" data-line="424"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">424</td><td class="lf-sign">+</td><td>                // it was never cast (CR 707.10) and does not inherit flashback&#39;s</td></tr>
-<tr class="lf-add lf-code-row" data-line="425"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">425</td><td class="lf-sign">+</td><td>                // exit replacement (CR 702.34a).</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="423" data-line="426"><td class="lf-ln lf-ln-old">423</td><td class="lf-ln lf-ln-new">426</td><td class="lf-sign"> </td><td>                spell.spent = spell.spent.without_mana();</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Cast facts still clear on copies: zero mana spent (CR 707.10), normal exit instead of flashback exile (CR 702.34a), and <code>publish_copy</code> never emits <code>GameEvent::SpellCast</code> or appends to <code>turn.casts</code>.</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="424"><td class="lf-ln lf-ln-old">424</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                // A stack copy was never cast using the original&#39;s permission.</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="425"><td class="lf-ln lf-ln-old">425</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                spell.from_prepared = false;</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Removing this overwrite preserves prepare-spell identity for live copies, LKI copies after counterspell, and chained copies of copies (CR 723.3d).</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="426" data-line="427"><td class="lf-ln lf-ln-old">426</td><td class="lf-ln lf-ln-new">427</td><td class="lf-sign"> </td><td>                spell.leave_stack = crate::state::permission::LeaveStack::Normal;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="427" data-line="428"><td class="lf-ln lf-ln-old">427</td><td class="lf-ln lf-ln-new">428</td><td class="lf-sign"> </td><td>                spell.controller = controller;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="428" data-line="429"><td class="lf-ln lf-ln-old">428</td><td class="lf-ln lf-ln-new">429</td><td class="lf-sign"> </td><td>            }</td></tr>
+<p>The engine code implementing these three invariants is unchanged by this PR:</p>
+
+<div class="lf-codeblock" data-path="managym/state/src/zone.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/zone.rs:350-356</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="350"><td class="lf-ln lf-ln-single">350</td><td>    /// The object `object` became by its one next zone change, while that</td></tr>
+<tr class="lf-code-row" data-line="351"><td class="lf-ln lf-ln-single">351</td><td>    /// successor is still in a zone (CR 400.7e, j).</td></tr>
+<tr class="lf-code-row" data-line="352"><td class="lf-ln lf-ln-single">352</td><td>    #[inline]</td></tr>
+<tr class="lf-code-row" data-line="353"><td class="lf-ln lf-ln-single">353</td><td>    pub fn successor(&amp;self, object: ObjectId) -&gt; Option&lt;ObjectId&gt; {</td></tr>
+<tr class="lf-code-row" data-line="354"><td class="lf-ln lf-ln-single">354</td><td>        let next = ObjectId::in_slot(object.slot(), object.generation().checked_add(1)?);</td></tr>
+<tr class="lf-code-row" data-line="355"><td class="lf-ln lf-ln-single">355</td><td>        self.zone_of(next).map(|_| next)</td></tr>
+<tr class="lf-code-row" data-line="356"><td class="lf-ln lf-ln-single">356</td><td>    }</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/flow/zones.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/zones.rs:1677-1701</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1677"><td class="lf-ln lf-ln-single">1677</td><td>        // Delayed triggers watching this object fire as it dies (or is</td></tr>
+<tr class="lf-code-row" data-line="1678"><td class="lf-ln lf-ln-single">1678</td><td>        // exiled, for earthbend) and are dropped otherwise: they watched this</td></tr>
+<tr class="lf-code-row" data-line="1679"><td class="lf-ln lf-ln-single">1679</td><td>        // battlefield stint only.</td></tr>
+<tr class="lf-code-row" data-line="1680"><td class="lf-ln lf-ln-single">1680</td><td>        let watches = |trigger: &amp;DelayedTrigger| match trigger.event {</td></tr>
+<tr class="lf-code-row" data-line="1681"><td class="lf-ln lf-ln-single">1681</td><td>            DelayedTriggerEvent::Leaves { watched, .. } =&gt; watched == departing_object,</td></tr>
+<tr class="lf-code-row" data-line="1682"><td class="lf-ln lf-ln-single">1682</td><td>            _ =&gt; false,</td></tr>
+<tr class="lf-code-row" data-line="1683"><td class="lf-ln lf-ln-single">1683</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="1684"><td class="lf-ln lf-ln-single">1684</td><td>        if self.state.delayed_triggers.iter().any(watches) {</td></tr>
+<tr class="lf-code-row" data-line="1685"><td class="lf-ln lf-ln-single">1685</td><td>            let (watching, kept): (Vec&lt;_&gt;, Vec&lt;_&gt;) =</td></tr>
+<tr class="lf-code-row" data-line="1686"><td class="lf-ln lf-ln-single">1686</td><td>                std::mem::take(&amp;mut self.state.delayed_triggers)</td></tr>
+<tr class="lf-code-row" data-line="1687"><td class="lf-ln lf-ln-single">1687</td><td>                    .into_iter()</td></tr>
+<tr class="lf-code-row" data-line="1688"><td class="lf-ln lf-ln-single">1688</td><td>                    .partition(watches);</td></tr>
+<tr class="lf-code-row" data-line="1689"><td class="lf-ln lf-ln-single">1689</td><td>            *self.state.delayed_triggers_mut() = kept;</td></tr>
+<tr class="lf-code-row" data-line="1690"><td class="lf-ln lf-ln-single">1690</td><td>            let lki = self.object_lki(departing_object);</td></tr>
+<tr class="lf-code-row" data-line="1691"><td class="lf-ln lf-ln-single">1691</td><td>            let departed = lki.map(|lki| Target::Permanent(lki.permanent));</td></tr>
+<tr class="lf-code-row" data-line="1692"><td class="lf-ln lf-ln-single">1692</td><td>            let player = lki.map(|lki| lki.controller);</td></tr>
+<tr class="lf-code-row" data-line="1693"><td class="lf-ln lf-ln-single">1693</td><td>            for trigger in watching {</td></tr>
+<tr class="lf-code-row" data-line="1694"><td class="lf-ln lf-ln-single">1694</td><td>                let DelayedTriggerEvent::Leaves { or_exiled, .. } = trigger.event else {</td></tr>
+<tr class="lf-code-row" data-line="1695"><td class="lf-ln lf-ln-single">1695</td><td>                    continue;</td></tr>
+<tr class="lf-code-row" data-line="1696"><td class="lf-ln lf-ln-single">1696</td><td>                };</td></tr>
+<tr class="lf-code-row" data-line="1697"><td class="lf-ln lf-ln-single">1697</td><td>                if to_zone == ZoneType::Graveyard || (or_exiled &amp;&amp; to_zone == ZoneType::Exile) {</td></tr>
+<tr class="lf-code-row" data-line="1698"><td class="lf-ln lf-ln-single">1698</td><td>                    self.fire_delayed_trigger(&amp;trigger, departed, player);</td></tr>
+<tr class="lf-code-row" data-line="1699"><td class="lf-ln lf-ln-single">1699</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="1700"><td class="lf-ln lf-ln-single">1700</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="1701"><td class="lf-ln lf-ln-single">1701</td><td>        }</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:4794-4806</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="4794"><td class="lf-ln lf-ln-single">4794</td><td>    /// CR 400.7, 713. A departed permanent can become two cards. Each</td></tr>
+<tr class="lf-code-row" data-line="4795"><td class="lf-ln lf-ln-single">4795</td><td>    /// arrival remains identifiable only until its own next zone change.</td></tr>
+<tr class="lf-code-row" data-line="4796"><td class="lf-ln lf-ln-single">4796</td><td>    fn departure_arrivals(&amp;self, departed: ObjectId) -&gt; impl Iterator&lt;Item = ObjectId&gt; + &#39;_ {</td></tr>
+<tr class="lf-code-row" data-line="4797"><td class="lf-ln lf-ln-single">4797</td><td>        std::iter::once(departed)</td></tr>
+<tr class="lf-code-row" data-line="4798"><td class="lf-ln lf-ln-single">4798</td><td>            .chain(self.object_lki(departed).and_then(|lki| lki.meld_partner))</td></tr>
+<tr class="lf-code-row" data-line="4799"><td class="lf-ln lf-ln-single">4799</td><td>            .filter_map(|previous| self.state.zones.successor(previous))</td></tr>
+<tr class="lf-code-row" data-line="4800"><td class="lf-ln lf-ln-single">4800</td><td>            .filter(|arrival| {</td></tr>
+<tr class="lf-code-row" data-line="4801"><td class="lf-ln lf-ln-single">4801</td><td>                matches!(</td></tr>
+<tr class="lf-code-row" data-line="4802"><td class="lf-ln lf-ln-single">4802</td><td>                    self.state.zones.zone_of(*arrival),</td></tr>
+<tr class="lf-code-row" data-line="4803"><td class="lf-ln lf-ln-single">4803</td><td>                    Some(ZoneType::Graveyard | ZoneType::Exile)</td></tr>
+<tr class="lf-code-row" data-line="4804"><td class="lf-ln lf-ln-single">4804</td><td>                )</td></tr>
+<tr class="lf-code-row" data-line="4805"><td class="lf-ln lf-ln-single">4805</td><td>            })</td></tr>
+<tr class="lf-code-row" data-line="4806"><td class="lf-ln lf-ln-single">4806</td><td>    }</td></tr>
 </tbody></table></div></div>
 
-<p>The canonical flag and cast-only trigger boundary stay separate without adding a new field:</p>
-
-<div class="lf-codeblock" data-path="managym/state/src/stack_object.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/stack_object.rs</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -10,7 +10,7 @@ pub struct SpellOnStack {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="10" data-line="10"><td class="lf-ln lf-ln-old">10</td><td class="lf-ln lf-ln-new">10</td><td class="lf-sign"> </td><td>    #[serde(skip_serializing_if = &quot;crate::is_zero&quot;)]</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="11" data-line="11"><td class="lf-ln lf-ln-old">11</td><td class="lf-ln lf-ln-new">11</td><td class="lf-sign"> </td><td>    pub leave_stack: crate::permission::LeaveStack,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="12" data-line="12"><td class="lf-ln lf-ln-old">12</td><td class="lf-ln lf-ln-new">12</td><td class="lf-sign"> </td><td>    pub cast_from: super::zone::ZoneType,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="13"><td class="lf-ln lf-ln-old">13</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// Cast from a prepared copy (a &quot;prepared spell&quot;). Copies of it are not.</td></tr>
-<tr class="lf-add lf-code-row" data-line="13"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">13</td><td class="lf-sign">+</td><td>    /// A prepare spell, including copies of a prepare spell (CR 723.3d).</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4"><code>SpellOnStack.from_prepared</code> now means prepare-spell identity across the engine and every projection.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="14" data-line="14"><td class="lf-ln lf-ln-old">14</td><td class="lf-ln lf-ln-new">14</td><td class="lf-sign"> </td><td>    #[serde(skip_serializing_if = &quot;std::ops::Not::not&quot;)]</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="15" data-line="15"><td class="lf-ln lf-ln-old">15</td><td class="lf-ln lf-ln-new">15</td><td class="lf-sign"> </td><td>    pub from_prepared: bool,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="16" data-line="16"><td class="lf-ln lf-ln-old">16</td><td class="lf-ln lf-ln-new">16</td><td class="lf-sign"> </td><td>    #[serde(rename = &quot;adventure&quot;, skip_serializing_if = &quot;SpellProfile::is_front&quot;)]</td></tr>
-</tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/ability.rs</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -415,8 +415,8 @@ pub enum TriggerCondition {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="415" data-line="415"><td class="lf-ln lf-ln-old">415</td><td class="lf-ln lf-ln-new">415</td><td class="lf-sign"> </td><td>        condition: Box&lt;TriggerCondition&gt;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="416" data-line="416"><td class="lf-ln lf-ln-old">416</td><td class="lf-ln lf-ln-new">416</td><td class="lf-sign"> </td><td>    },</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="417" data-line="417"><td class="lf-ln lf-ln-old">417</td><td class="lf-ln lf-ln-new">417</td><td class="lf-sign"> </td><td>    /// The inner cast trigger only for a prepared spell: one cast from a</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="418"><td class="lf-ln lf-ln-old">418</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// prepared copy (&quot;whenever you cast a prepared spell&quot;). Copies of that</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="419"><td class="lf-ln lf-ln-old">419</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// spell are not prepared spells.</td></tr>
-<tr class="lf-add lf-code-row" data-line="418"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">418</td><td class="lf-sign">+</td><td>    /// prepared copy (&quot;whenever you cast a prepared spell&quot;). Stack copies</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4"><code>TriggerCondition::Prepared</code> only runs inside <code>GameEvent::SpellCast</code> (<code>flow/triggers.rs:2595</code>), so Codie triggers once on the cast and never on its copy.</td></tr>
-<tr class="lf-add lf-code-row" data-line="419"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">419</td><td class="lf-sign">+</td><td>    /// retain prepare-spell identity but do not fire cast triggers.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="420" data-line="420"><td class="lf-ln lf-ln-old">420</td><td class="lf-ln lf-ln-new">420</td><td class="lf-sign"> </td><td>    Prepared {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="421" data-line="421"><td class="lf-ln lf-ln-old">421</td><td class="lf-ln lf-ln-new">421</td><td class="lf-sign"> </td><td>        condition: Box&lt;TriggerCondition&gt;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="422" data-line="422"><td class="lf-ln lf-ln-old">422</td><td class="lf-ln lf-ln-new">422</td><td class="lf-sign"> </td><td>    },</td></tr>
-</tbody></table></div></div>
-
-<p>User-facing labels and wire documentation align on <code>prepare spell</code> so no consumer claims a copy was cast:</p>
-
-<div class="lf-codeblock" data-path="manabot/semantic/text_observation.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/semantic/text_observation.py</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1566,7 +1566,7 @@ class _Renderer:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1566" data-line="1566"><td class="lf-ln lf-ln-old">1566</td><td class="lf-ln lf-ln-new">1566</td><td class="lf-sign"> </td><td>            if item.kicked:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1567" data-line="1567"><td class="lf-ln lf-ln-old">1567</td><td class="lf-ln lf-ln-new">1567</td><td class="lf-sign"> </td><td>                details.append(self.taken_cost(item.source_card_registry_key).taken)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1568" data-line="1568"><td class="lf-ln lf-ln-old">1568</td><td class="lf-ln lf-ln-new">1568</td><td class="lf-sign"> </td><td>            if item.from_prepared:</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1569"><td class="lf-ln lf-ln-old">1569</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                details.append(&quot;cast from a prepared copy&quot;)</td></tr>
-<tr class="lf-add lf-code-row" data-line="1569"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1569</td><td class="lf-sign">+</td><td>                details.append(&quot;prepare spell&quot;)</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Replaces <code>"cast from a prepared copy"</code>; paid mana is already rendered separately only when <code>mana_spent &gt; 0</code>.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1570" data-line="1570"><td class="lf-ln lf-ln-old">1570</td><td class="lf-ln lf-ln-new">1570</td><td class="lf-sign"> </td><td>            if item.flashback:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1571" data-line="1571"><td class="lf-ln lf-ln-old">1571</td><td class="lf-ln lf-ln-new">1571</td><td class="lf-sign"> </td><td>                details.append(&quot;cast with flashback (exiled as it leaves the stack)&quot;)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1572" data-line="1572"><td class="lf-ln lf-ln-old">1572</td><td class="lf-ln lf-ln-new">1572</td><td class="lf-sign"> </td><td>            if targets:</td></tr>
-</tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="academy/ui/src/lib/board/view.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/view.ts</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -457,9 +457,9 @@ export function possessive(name: string): string {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="457" data-line="457"><td class="lf-ln lf-ln-old">457</td><td class="lf-ln lf-ln-new">457</td><td class="lf-sign"> </td><td>  return /s$/i.test(name) ? `${name}&#39;` : `${name}&#39;s`;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="458" data-line="458"><td class="lf-ln lf-ln-old">458</td><td class="lf-ln lf-ln-new">458</td><td class="lf-sign"> </td><td>}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="459" data-line="459"><td class="lf-ln lf-ln-old">459</td><td class="lf-ln lf-ln-new">459</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-del lf-code-row" data-old-line="460"><td class="lf-ln lf-ln-old">460</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>/** How a spell was cast, when its exit differs: &quot;prepared&quot; (its copies are not), &quot;flashback&quot;. */</td></tr>
-<tr class="lf-add lf-code-row" data-line="460"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">460</td><td class="lf-sign">+</td><td>/** Stack badges for prepare-spell identity and the flashback exit replacement. */</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="461" data-line="461"><td class="lf-ln lf-ln-old">461</td><td class="lf-ln lf-ln-new">461</td><td class="lf-sign"> </td><td>export function stackProvenance(entry: StackEntryView): string[] {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="462"><td class="lf-ln lf-ln-old">462</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>  return [entry.from_prepared &amp;&amp; &#39;prepared&#39;, entry.flashback &amp;&amp; &#39;flashback&#39;].filter((tag): tag is string =&gt; Boolean(tag));</td></tr>
-<tr class="lf-add lf-code-row" data-line="462"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">462</td><td class="lf-sign">+</td><td>  return [entry.from_prepared &amp;&amp; &#39;prepare spell&#39;, entry.flashback &amp;&amp; &#39;flashback&#39;].filter((tag): tag is string =&gt; Boolean(tag));</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Badge reads <code>prepare spell</code> for both original and copy; <code>flashback</code> stays strictly on the cast original.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="463" data-line="463"><td class="lf-ln lf-ln-old">463</td><td class="lf-ln lf-ln-new">463</td><td class="lf-sign"> </td><td>}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="464" data-line="464"><td class="lf-ln lf-ln-old">464</td><td class="lf-ln lf-ln-new">464</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="465" data-line="465"><td class="lf-ln lf-ln-old">465</td><td class="lf-ln lf-ln-new">465</td><td class="lf-sign"> </td><td>/**</td></tr>
-</tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="protocol/experience-v1.schema.json"><div class="lf-codeblock-header"><span class="lf-codeblock-path">protocol/experience-v1.schema.json</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -3730,7 +3730,7 @@</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3730" data-line="3730"><td class="lf-ln lf-ln-old">3730</td><td class="lf-ln lf-ln-new">3730</td><td class="lf-sign"> </td><td>          &quot;type&quot;: &quot;boolean&quot;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3731" data-line="3731"><td class="lf-ln lf-ln-old">3731</td><td class="lf-ln lf-ln-new">3731</td><td class="lf-sign"> </td><td>        },</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3732" data-line="3732"><td class="lf-ln lf-ln-old">3732</td><td class="lf-ln lf-ln-new">3732</td><td class="lf-sign"> </td><td>        &quot;from_prepared&quot;: {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3733"><td class="lf-ln lf-ln-old">3733</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>          &quot;description&quot;: &quot;A spell cast from a prepared copy; its stack copies are not.&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="3733"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3733</td><td class="lf-sign">+</td><td>          &quot;description&quot;: &quot;A prepare spell, including copies of a prepare spell.&quot;,</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Wire key and boolean type are unchanged; description matches Rust <code>schemars</code> output byte-for-byte.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3734" data-line="3734"><td class="lf-ln lf-ln-old">3734</td><td class="lf-ln lf-ln-new">3734</td><td class="lf-sign"> </td><td>          &quot;type&quot;: &quot;boolean&quot;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3735" data-line="3735"><td class="lf-ln lf-ln-old">3735</td><td class="lf-ln lf-ln-new">3735</td><td class="lf-sign"> </td><td>        },</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3736" data-line="3736"><td class="lf-ln lf-ln-old">3736</td><td class="lf-ln lf-ln-new">3736</td><td class="lf-sign"> </td><td>        &quot;id&quot;: {</td></tr>
-</tbody></table></div></div>
-
-<h3>Shared surface contract</h3>
+<h3>Regression matrix added</h3>
 
 <table>
   <thead>
-    <tr><th>Surface</th><th>Field / symbol</th><th>Meaning after MTG-764</th><th>Layout / wire change</th></tr>
+    <tr><th>Test</th><th>File</th><th>Rule invariant pinned</th></tr>
   </thead>
   <tbody>
-    <tr><td>Engine state</td><td><code>SpellOnStack.from_prepared</code></td><td>Prepare-spell identity (live, LKI, chained copies)</td><td>None (omitted when false in JSON)</td></tr>
-    <tr><td>Cast route</td><td><code>CastChoices.from_prepared</code></td><td>Cast used the preparation grant (announce time only)</td><td>None</td></tr>
-    <tr><td>Triggers</td><td><code>TriggerCondition::Prepared</code></td><td>Prepared spell at <code>GameEvent::SpellCast</code> (Codie)</td><td>None (copies never fire)</td></tr>
-    <tr><td>Ability coverage</td><td><code>coverage_stack</code></td><td>Copied prepare spells count as <code>AbilityKind::Prepared</code></td><td>None</td></tr>
-    <tr><td>Python API (<code>0.3.x</code>)</td><td><code>StackObject.from_prepared</code></td><td>Prepare-spell identity</td><td>None (<code>public_api.py check</code> green)</td></tr>
-    <tr><td>v11 policy input</td><td><code>stack::FROM_PREPARED</code> (col 38)</td><td><code>1.0</code> for original and copy; <code>stack::MANA_SPENT</code> stays <code>0.0</code> on copy</td><td>None</td></tr>
-    <tr><td>Scene policy input</td><td><code>ObjectNode.from_prepared</code></td><td><code>1</code> on live, pending-retarget, and LKI copies</td><td>None</td></tr>
-    <tr><td>Experience / Academy</td><td><code>StackEntryView.from_prepared</code></td><td>Renders <code>prepare spell</code> badge; schema doc updated</td><td>None</td></tr>
-    <tr><td>LLM text</td><td><code>_Renderer</code> stack line</td><td>Renders <code>prepare spell</code>; <code>spent N mana to cast</code> only on cast</td><td>Wording only</td></tr>
+    <tr>
+      <td><code>cr_400_7e_earthbend_return_does_not_follow_graveyard_exile</code></td>
+      <td><code>cr_400_identity.rs</code></td>
+      <td>Scavenging Ooze exiles the dead Forest before earthbend's return resolves; the trigger loses the graveyard appearance and the land stays in exile.</td>
+    </tr>
+    <tr>
+      <td><code>cr_400_7e_earthbend_and_banisher_priest_each_return_only_the_exiled_object</code></td>
+      <td><code>cr_400_identity.rs</code></td>
+      <td>Forks with both returns pending on one exiled Forest: Priest-first returns it untapped and earthbend does nothing; earthbend-first returns a fresh tapped, unanimated permanent with 0 counters and stale prior <code>ObjectId</code>s, leaving Priest's return with nothing.</td>
+    </tr>
+    <tr>
+      <td><code>cr_400_7e_earthbend_return_ignores_later_appearance_in_same_graveyard</code></td>
+      <td><code>cr_400_identity.rs</code></td>
+      <td>Moving the Forest graveyard &rarr; battlefield &rarr; graveyard while the trigger waits creates a higher generation in the same graveyard; earthbend does not return it.</td>
+    </tr>
+    <tr>
+      <td><code>cr_603_7c_earthbend_returns_land_that_stopped_being_a_creature</code></td>
+      <td><code>cr_603_triggers.rs</code></td>
+      <td>Imprisoned in the Moon turns the earthbent Forest into a noncreature land before Meteor Sword destroys it; CR 700.4 still counts the move as dying and earthbend returns it tapped.</td>
+    </tr>
+    <tr>
+      <td><code>cr_603_7c_earthbend_watcher_expires_when_the_land_returns_to_hand</code></td>
+      <td><code>cr_603_triggers.rs</code></td>
+      <td>Unsummon bounces the Forest, consuming the watcher without firing; replaying the land and moving it to the graveyard leaves the stack empty.</td>
+    </tr>
+    <tr>
+      <td><code>cr_603_7c_earthbend_returns_land_that_lost_its_abilities</code></td>
+      <td><code>cr_603_triggers.rs</code></td>
+      <td>Honest Work strips abilities and counters (turning the Forest into a Humble Merchant); the delayed trigger lives independently of the permanent's abilities and returns the Forest tapped after Lightning Bolt kills it.</td>
+    </tr>
   </tbody>
 </table>
 
-<p><strong>Direct test witnesses.</strong> <code>sos::copying_a_prepare_spell_preserves_its_rules_identity</code> activates the previously ignored XMage <code>PrepareTest.copiedPrepareSpellRemainsPrepareSpell</code> ledger witness and adds a chained Fork continuation (3 Treasures); <code>fra::codie_copies_prepared_spells_and_prepares_each_creature</code> and <code>fra::heartwood_mana_pays_its_prepared_spell_but_no_hand_spell</code> check Codie's single trigger, v11 encoding, and mana spent; <code>fra::twinned_vision_draws_two_only_when_cast_from_outside_hand</code> checks that a Forked flashback copy drops <code>LeaveStack::Exile</code>; <code>tests/model/test_scene_prepared.py</code> verifies LKI preservation after counterspell.</p>
+<h3>Code changes</h3>
 
-<h2>Engine performance impact</h2>
+<div class="lf-codeblock" data-path="managym/src/flow/effects.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/effects.rs:129-135</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -129,7 +129,7 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="129" data-line="129"><td class="lf-ln lf-ln-old">129</td><td class="lf-ln lf-ln-new">129</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="130" data-line="130"><td class="lf-ln lf-ln-old">130</td><td class="lf-ln lf-ln-new">130</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="131" data-line="131"><td class="lf-ln lf-ln-old">131</td><td class="lf-ln lf-ln-new">131</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="132"><td class="lf-ln lf-ln-old">132</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// Earthbend&#39;s animation (CR 702.182a): the object becomes a 0/0 creature</td></tr>
+<tr class="lf-add lf-code-row" data-line="132"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">132</td><td class="lf-sign">+</td><td>    /// Earthbend&#39;s animation (CR 701.66a): the object becomes a 0/0 creature</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Only edit under <code>managym/src/</code>: corrects the doc comment from CR 702.182a to CR 701.66a (earthbend keyword action). Zero runtime impact.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="133" data-line="133"><td class="lf-ln lf-ln-old">133</td><td class="lf-ln lf-ln-new">133</td><td class="lf-sign"> </td><td>    /// with haste in addition to its other types, as three records of one</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="134" data-line="134"><td class="lf-ln lf-ln-old">134</td><td class="lf-ln lf-ln-new">134</td><td class="lf-sign"> </td><td>    /// timestamp (layers 4, 7b and 6) that last as long as the object does.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="135" data-line="135"><td class="lf-ln lf-ln-old">135</td><td class="lf-ln lf-ln-new">135</td><td class="lf-sign"> </td><td>    pub fn animate_permanent(</td></tr>
+</tbody></table></div></div>
 
-<p><strong>CI <code>Engine Budget</code> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47547842216/job/145760482052">run 47547842216</a>, paired on one GitHub runner against reference <code>142f2748d</code>, 10% tolerance): PASS.</strong></p>
+<div class="lf-codeblock" data-path="managym/tests/support/play.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/tests/support/play.rs:559-574</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -559,6 +559,18 @@ pub fn cast(s: &amp;mut Scenario, name: &amp;str) -&gt; ObjectId {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="559" data-line="559"><td class="lf-ln lf-ln-old">559</td><td class="lf-ln lf-ln-new">559</td><td class="lf-sign"> </td><td>    now(s, actual)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="560" data-line="560"><td class="lf-ln lf-ln-old">560</td><td class="lf-ln lf-ln-new">560</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="561" data-line="561"><td class="lf-ln lf-ln-old">561</td><td class="lf-ln lf-ln-new">561</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="562"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">562</td><td class="lf-sign">+</td><td>pub fn earthbend_forest(s: &amp;mut Scenario) -&gt; PermanentId {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Shared fixture used by all six regressions: casts Badgermole Cub, targets the Forest with its earthbend trigger, settles, and asserts animation plus one delayed trigger.</td></tr>
+<tr class="lf-add lf-code-row" data-line="563"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">563</td><td class="lf-sign">+</td><td>    let forest = s.force_permanent_on_battlefield(0, &quot;Forest&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="564"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">564</td><td class="lf-sign">+</td><td>    cast(s, &quot;Badgermole Cub&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="565"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">565</td><td class="lf-sign">+</td><td>    spend_colorless(s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="566"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">566</td><td class="lf-sign">+</td><td>    pass_until(s, ActionSpaceKind::ChooseTarget);</td></tr>
+<tr class="lf-add lf-code-row" data-line="567"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">567</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::Permanent(forest)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="568"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">568</td><td class="lf-sign">+</td><td>    settle(s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="569"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">569</td><td class="lf-sign">+</td><td>    assert!(s.game().characteristics(forest).is_animated);</td></tr>
+<tr class="lf-add lf-code-row" data-line="570"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">570</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.delayed_triggers.len(), 1);</td></tr>
+<tr class="lf-add lf-code-row" data-line="571"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">571</td><td class="lf-sign">+</td><td>    forest</td></tr>
+<tr class="lf-add lf-code-row" data-line="572"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">572</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="573"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">573</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="562" data-line="574"><td class="lf-ln lf-ln-old">562</td><td class="lf-ln lf-ln-new">574</td><td class="lf-sign"> </td><td>pub fn cast_clone_as(s: &amp;mut Scenario, creature: PermanentId) -&gt; ObjectId {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="563" data-line="575"><td class="lf-ln lf-ln-old">563</td><td class="lf-ln lf-ln-new">575</td><td class="lf-sign"> </td><td>    let clone = cast(s, &quot;Clone&quot;);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="564" data-line="576"><td class="lf-ln lf-ln-old">564</td><td class="lf-ln lf-ln-new">576</td><td class="lf-sign"> </td><td>    spend_colorless(s);</td></tr>
+</tbody></table></div></div>
 
-<table>
-  <thead>
-    <tr><th>Metric</th><th>Reference (<code>142f2748d</code>)</th><th>Candidate (<code>36b2b13692</code>)</th><th>Delta / digest</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>Steps throughput (512 games, 115,897 steps)</td><td>29,852.8/s</td><td>29,208.7/s</td><td>&minus;2.2% · digest unchanged (<code>3012881727928954212</code>)</td></tr>
-    <tr><td>Search total (seeds 1–3)</td><td>72.461 s</td><td>75.094 s</td><td>+3.6% · all 3 seed digests unchanged</td></tr>
-    <tr><td>Search worst reply</td><td>1.717 s</td><td>1.754 s</td><td>+2.2%</td></tr>
-  </tbody>
-</table>
+<div class="lf-codeblock" data-path="managym/tests/rules/cr_400_identity.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/tests/rules/cr_400_identity.rs:19-128</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1,11 +1,131 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="19"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">19</td><td class="lf-sign">+</td><td>/// CR 400.7e/603.6: the death trigger finds the graveyard appearance only.</td></tr>
+<tr class="lf-add lf-code-row" data-line="20"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">20</td><td class="lf-sign">+</td><td>#[test]</td></tr>
+<tr class="lf-add lf-code-row" data-line="21"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">21</td><td class="lf-sign">+</td><td>fn cr_400_7e_earthbend_return_does_not_follow_graveyard_exile() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="22"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">22</td><td class="lf-sign">+</td><td>    let mut s = five_color_setup(&amp;[&quot;Badgermole Cub&quot;, &quot;Lightning Bolt&quot;, &quot;Scavenging Ooze&quot;]);</td></tr>
+<tr class="lf-add lf-code-row" data-line="23"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">23</td><td class="lf-sign">+</td><td>    let ooze = s.force_permanent_on_battlefield(0, &quot;Scavenging Ooze&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="24"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">24</td><td class="lf-sign">+</td><td>    let forest = earthbend_forest(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="25"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">25</td><td class="lf-sign">+</td><td>    let battlefield = card_of(&amp;s, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="26"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">26</td><td class="lf-sign">+</td><td>    bolt(&amp;mut s, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="27"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">27</td><td class="lf-sign">+</td><td>    let graveyard = now(&amp;s, battlefield);</td></tr>
+<tr class="lf-add lf-code-row" data-line="28"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">28</td><td class="lf-sign">+</td><td>    assert_eq!(zone_of(&amp;s, graveyard), Some(ZoneType::Graveyard));</td></tr>
+<tr class="lf-add lf-code-row" data-line="29"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">29</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.stack_objects.len(), 1, &quot;earthbend return&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="30"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">30</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="31"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">31</td><td class="lf-sign">+</td><td>    activate(&amp;mut s, ooze, 0);</td></tr>
+<tr class="lf-add lf-code-row" data-line="32"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">32</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::GraveyardCard(graveyard)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="33"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">33</td><td class="lf-sign">+</td><td>    resolve_top(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="34"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">34</td><td class="lf-sign">+</td><td>    let exile = now(&amp;s, graveyard);</td></tr>
+<tr class="lf-add lf-code-row" data-line="35"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">35</td><td class="lf-sign">+</td><td>    assert_eq!(</td></tr>
+<tr class="lf-add lf-code-row" data-line="36"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">36</td><td class="lf-sign">+</td><td>        s.game().state.stack_objects.len(),</td></tr>
+<tr class="lf-add lf-code-row" data-line="37"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">37</td><td class="lf-sign">+</td><td>        1,</td></tr>
+<tr class="lf-add lf-code-row" data-line="38"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">38</td><td class="lf-sign">+</td><td>        &quot;earthbend still waiting&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="39"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">39</td><td class="lf-sign">+</td><td>    );</td></tr>
+<tr class="lf-add lf-code-row" data-line="40"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">40</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="41"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">41</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="42"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">42</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.zones.zone_of(exile), Some(ZoneType::Exile));</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Checks the exact exile <code>ObjectId</code> via <code>zones.zone_of(exile)</code> rather than the card-following test helper <code>zone_of</code>.</td></tr>
+<tr class="lf-add lf-code-row" data-line="43"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">43</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="44"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">44</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="45"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">45</td><td class="lf-sign">+</td><td>/// CR 400.7e/610.3: whichever return happens first makes the other lose</td></tr>
+<tr class="lf-add lf-code-row" data-line="46"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">46</td><td class="lf-sign">+</td><td>/// the exile appearance, even though both returns name the same card.</td></tr>
+<tr class="lf-add lf-code-row" data-line="47"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">47</td><td class="lf-sign">+</td><td>#[test]</td></tr>
+<tr class="lf-add lf-code-row" data-line="48"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">48</td><td class="lf-sign">+</td><td>fn cr_400_7e_earthbend_and_banisher_priest_each_return_only_the_exiled_object() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="49"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">49</td><td class="lf-sign">+</td><td>    let mut s = five_color_setup(&amp;[&quot;Badgermole Cub&quot;, &quot;Banisher Priest&quot;, &quot;Lightning Bolt&quot;]);</td></tr>
+<tr class="lf-add lf-code-row" data-line="50"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">50</td><td class="lf-sign">+</td><td>    let forest = earthbend_forest(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="51"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">51</td><td class="lf-sign">+</td><td>    let battlefield = card_of(&amp;s, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="52"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">52</td><td class="lf-sign">+</td><td>    let card = s.game().state.card_of(battlefield).unwrap();</td></tr>
+<tr class="lf-add lf-code-row" data-line="53"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">53</td><td class="lf-sign">+</td><td>    let old_public = permanent(&amp;s, forest).id;</td></tr>
+<tr class="lf-add lf-code-row" data-line="54"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">54</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="55"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">55</td><td class="lf-sign">+</td><td>    s.advance_to_active_step(1, StepKind::Main);</td></tr>
+<tr class="lf-add lf-code-row" data-line="56"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">56</td><td class="lf-sign">+</td><td>    s.set_player_mana_pool(1, &quot;1WW&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="57"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">57</td><td class="lf-sign">+</td><td>    let priest = move_from_library(&amp;mut s, 1, &quot;Banisher Priest&quot;, ZoneType::Hand);</td></tr>
+<tr class="lf-add lf-code-row" data-line="58"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">58</td><td class="lf-sign">+</td><td>    cast_card(&amp;mut s, priest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="59"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">59</td><td class="lf-sign">+</td><td>    spend_colorless(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="60"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">60</td><td class="lf-sign">+</td><td>    pass_until(&amp;mut s, ActionSpaceKind::ChooseTarget);</td></tr>
+<tr class="lf-add lf-code-row" data-line="61"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">61</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::Permanent(forest)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="62"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">62</td><td class="lf-sign">+</td><td>    resolve_top(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="63"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">63</td><td class="lf-sign">+</td><td>    let priest = permanent_of(&amp;s, priest).unwrap();</td></tr>
+<tr class="lf-add lf-code-row" data-line="64"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">64</td><td class="lf-sign">+</td><td>    let exile = now(&amp;s, battlefield);</td></tr>
+<tr class="lf-add lf-code-row" data-line="65"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">65</td><td class="lf-sign">+</td><td>    assert_eq!(zone_of(&amp;s, exile), Some(ZoneType::Exile));</td></tr>
+<tr class="lf-add lf-code-row" data-line="66"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">66</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.stack_objects.len(), 1, &quot;earthbend return&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="67"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">67</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="68"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">68</td><td class="lf-sign">+</td><td>    let mut priest_first = s.clone();</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Forks the scenario at the exact decision where both Banisher Priest's exile link and earthbend's pending return reference the same exiled appearance.</td></tr>
+<tr class="lf-add lf-code-row" data-line="69"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">69</td><td class="lf-sign">+</td><td>    priest_first.pass_priority();</td></tr>
+<tr class="lf-add lf-code-row" data-line="70"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">70</td><td class="lf-sign">+</td><td>    bolt(&amp;mut priest_first, priest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="71"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">71</td><td class="lf-sign">+</td><td>    let returned = permanent_of(&amp;priest_first, exile).unwrap();</td></tr>
+<tr class="lf-add lf-code-row" data-line="72"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">72</td><td class="lf-sign">+</td><td>    assert!(</td></tr>
+<tr class="lf-add lf-code-row" data-line="73"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">73</td><td class="lf-sign">+</td><td>        !tapped(&amp;priest_first, returned),</td></tr>
+<tr class="lf-add lf-code-row" data-line="74"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">74</td><td class="lf-sign">+</td><td>        &quot;Priest returns it untapped&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="75"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">75</td><td class="lf-sign">+</td><td>    );</td></tr>
+<tr class="lf-add lf-code-row" data-line="76"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">76</td><td class="lf-sign">+</td><td>    settle(&amp;mut priest_first);</td></tr>
+<tr class="lf-add lf-code-row" data-line="77"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">77</td><td class="lf-sign">+</td><td>    assert_eq!(permanent_of(&amp;priest_first, exile), Some(returned));</td></tr>
+<tr class="lf-add lf-code-row" data-line="78"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">78</td><td class="lf-sign">+</td><td>    assert!(!tapped(&amp;priest_first, returned));</td></tr>
+<tr class="lf-add lf-code-row" data-line="79"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">79</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="80"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">80</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="81"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">81</td><td class="lf-sign">+</td><td>    let returned = permanent_of(&amp;s, exile).expect(&quot;earthbend returns the Forest from exile&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="82"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">82</td><td class="lf-sign">+</td><td>    let fresh = permanent(&amp;s, returned);</td></tr>
+<tr class="lf-add lf-code-row" data-line="83"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">83</td><td class="lf-sign">+</td><td>    assert_ne!(returned, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="84"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">84</td><td class="lf-sign">+</td><td>    assert_ne!(fresh.id, old_public);</td></tr>
+<tr class="lf-add lf-code-row" data-line="85"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">85</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.card_of(fresh.object), Some(card));</td></tr>
+<tr class="lf-add lf-code-row" data-line="86"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">86</td><td class="lf-sign">+</td><td>    assert!(fresh.tapped, &quot;earthbend returns it tapped&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="87"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">87</td><td class="lf-sign">+</td><td>    assert!(!s.game().characteristics(returned).is_animated);</td></tr>
+<tr class="lf-add lf-code-row" data-line="88"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">88</td><td class="lf-sign">+</td><td>    assert_eq!(counters(&amp;s, returned), 0);</td></tr>
+<tr class="lf-add lf-code-row" data-line="89"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">89</td><td class="lf-sign">+</td><td>    for stale in [battlefield, exile] {</td></tr>
+<tr class="lf-add lf-code-row" data-line="90"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">90</td><td class="lf-sign">+</td><td>        assert_eq!(</td></tr>
+<tr class="lf-add lf-code-row" data-line="91"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">91</td><td class="lf-sign">+</td><td>            s.game().lookup_current_permanent(stale),</td></tr>
+<tr class="lf-add lf-code-row" data-line="92"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">92</td><td class="lf-sign">+</td><td>            Err(ObjectLookupError::Stale)</td></tr>
+<tr class="lf-add lf-code-row" data-line="93"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">93</td><td class="lf-sign">+</td><td>        );</td></tr>
+<tr class="lf-add lf-code-row" data-line="94"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">94</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="95"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">95</td><td class="lf-sign">+</td><td>    assert!(s.game().state.delayed_triggers.is_empty());</td></tr>
+<tr class="lf-add lf-code-row" data-line="96"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">96</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="97"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">97</td><td class="lf-sign">+</td><td>    s.pass_priority();</td></tr>
+<tr class="lf-add lf-code-row" data-line="98"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">98</td><td class="lf-sign">+</td><td>    bolt(&amp;mut s, priest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="99"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="100"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">100</td><td class="lf-sign">+</td><td>    assert_eq!(permanent_of(&amp;s, exile), Some(returned));</td></tr>
+<tr class="lf-add lf-code-row" data-line="101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign">+</td><td>    assert!(tapped(&amp;s, returned));</td></tr>
+<tr class="lf-add lf-code-row" data-line="102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign">+</td><td>    move_card(&amp;mut s, exile, ZoneType::Graveyard);</td></tr>
+<tr class="lf-add lf-code-row" data-line="104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign">+</td><td>    s.pass_priority();</td></tr>
+<tr class="lf-add lf-code-row" data-line="105"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign">+</td><td>    assert!(s.game().state.stack_objects.is_empty());</td></tr>
+<tr class="lf-add lf-code-row" data-line="106"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">106</td><td class="lf-sign">+</td><td>    assert_eq!(zone_of(&amp;s, exile), Some(ZoneType::Graveyard));</td></tr>
+<tr class="lf-add lf-code-row" data-line="107"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">107</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="108"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">108</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="109"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">109</td><td class="lf-sign">+</td><td>#[test]</td></tr>
+<tr class="lf-add lf-code-row" data-line="110"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">110</td><td class="lf-sign">+</td><td>fn cr_400_7e_earthbend_return_ignores_later_appearance_in_same_graveyard() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="111"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">111</td><td class="lf-sign">+</td><td>    let mut s = five_color_setup(&amp;[&quot;Badgermole Cub&quot;, &quot;Lightning Bolt&quot;]);</td></tr>
+<tr class="lf-add lf-code-row" data-line="112"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">112</td><td class="lf-sign">+</td><td>    let forest = earthbend_forest(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="113"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">113</td><td class="lf-sign">+</td><td>    let battlefield = card_of(&amp;s, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="114"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">114</td><td class="lf-sign">+</td><td>    bolt(&amp;mut s, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">115</td><td class="lf-sign">+</td><td>    let graveyard = now(&amp;s, battlefield);</td></tr>
+<tr class="lf-add lf-code-row" data-line="116"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">116</td><td class="lf-sign">+</td><td>    assert_eq!(zone_of(&amp;s, graveyard), Some(ZoneType::Graveyard));</td></tr>
+<tr class="lf-add lf-code-row" data-line="117"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">117</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.stack_objects.len(), 1, &quot;earthbend return&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="118"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">118</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="119"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">119</td><td class="lf-sign">+</td><td>    // The physical card is back in the expected zone, two moves later.</td></tr>
+<tr class="lf-add lf-code-row" data-line="120"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">120</td><td class="lf-sign">+</td><td>    let reentered = s.game_mut().move_object(graveyard, ZoneType::Battlefield);</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Isolates CR 400.7e in the same zone: two moves later the physical card is back in the graveyard, but <code>later_graveyard != graveyard</code>.</td></tr>
+<tr class="lf-add lf-code-row" data-line="121"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">121</td><td class="lf-sign">+</td><td>    let later_graveyard = s.game_mut().move_object(reentered, ZoneType::Graveyard);</td></tr>
+<tr class="lf-add lf-code-row" data-line="122"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">122</td><td class="lf-sign">+</td><td>    assert_ne!(later_graveyard, graveyard);</td></tr>
+<tr class="lf-add lf-code-row" data-line="123"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">123</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="124"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">124</td><td class="lf-sign">+</td><td>    assert_eq!(</td></tr>
+<tr class="lf-add lf-code-row" data-line="125"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">125</td><td class="lf-sign">+</td><td>        s.game().state.zones.zone_of(later_graveyard),</td></tr>
+<tr class="lf-add lf-code-row" data-line="126"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">126</td><td class="lf-sign">+</td><td>        Some(ZoneType::Graveyard)</td></tr>
+<tr class="lf-add lf-code-row" data-line="127"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">127</td><td class="lf-sign">+</td><td>    );</td></tr>
+<tr class="lf-add lf-code-row" data-line="128"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">128</td><td class="lf-sign">+</td><td>}</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/tests/rules/cr_603_triggers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/tests/rules/cr_603_triggers.rs:21-110</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1,18 +1,113 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="21"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">21</td><td class="lf-sign">+</td><td>/// CR 603.7c, 700.4: the watcher still fires if the same permanent becomes</td></tr>
+<tr class="lf-add lf-code-row" data-line="22"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">22</td><td class="lf-sign">+</td><td>/// a noncreature before it goes from the battlefield to the graveyard.</td></tr>
+<tr class="lf-add lf-code-row" data-line="23"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">23</td><td class="lf-sign">+</td><td>#[test]</td></tr>
+<tr class="lf-add lf-code-row" data-line="24"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">24</td><td class="lf-sign">+</td><td>fn cr_603_7c_earthbend_returns_land_that_stopped_being_a_creature() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="25"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">25</td><td class="lf-sign">+</td><td>    let mut s = five_color_setup(&amp;[&quot;Badgermole Cub&quot;, &quot;Imprisoned in the Moon&quot;, &quot;Meteor Sword&quot;]);</td></tr>
+<tr class="lf-add lf-code-row" data-line="26"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">26</td><td class="lf-sign">+</td><td>    let forest = earthbend_forest(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="27"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">27</td><td class="lf-sign">+</td><td>    let original = card_of(&amp;s, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="28"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">28</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="29"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">29</td><td class="lf-sign">+</td><td>    cast(&amp;mut s, &quot;Imprisoned in the Moon&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="30"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">30</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::Permanent(forest)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="31"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">31</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="32"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">32</td><td class="lf-sign">+</td><td>    assert!(!s.game().characteristics(forest).is_creature());</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Pins the CR 700.4 rule confirmed during Pass 2: losing the creature type does not prevent a permanent from dying when moved from battlefield to graveyard.</td></tr>
+<tr class="lf-add lf-code-row" data-line="33"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">33</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().permanent_object(forest), Some(original));</td></tr>
+<tr class="lf-add lf-code-row" data-line="34"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">34</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="35"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">35</td><td class="lf-sign">+</td><td>    s.set_player_mana_pool(0, &quot;7&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="36"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">36</td><td class="lf-sign">+</td><td>    cast(&amp;mut s, &quot;Meteor Sword&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="37"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">37</td><td class="lf-sign">+</td><td>    pass_until(&amp;mut s, ActionSpaceKind::ChooseTarget);</td></tr>
+<tr class="lf-add lf-code-row" data-line="38"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">38</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::Permanent(forest)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="39"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">39</td><td class="lf-sign">+</td><td>    resolve_top(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="40"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">40</td><td class="lf-sign">+</td><td>    assert_eq!(zone_of(&amp;s, original), Some(ZoneType::Graveyard));</td></tr>
+<tr class="lf-add lf-code-row" data-line="41"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">41</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.stack_objects.len(), 1, &quot;earthbend return&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="42"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">42</td><td class="lf-sign">+</td><td>    assert!(s.game().state.delayed_triggers.is_empty());</td></tr>
+<tr class="lf-add lf-code-row" data-line="43"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">43</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="44"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">44</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="45"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">45</td><td class="lf-sign">+</td><td>    let returned = permanent_of(&amp;s, original).expect(&quot;earthbend returns the Forest&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="46"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">46</td><td class="lf-sign">+</td><td>    assert_ne!(returned, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="47"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">47</td><td class="lf-sign">+</td><td>    assert!(tapped(&amp;s, returned));</td></tr>
+<tr class="lf-add lf-code-row" data-line="48"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">48</td><td class="lf-sign">+</td><td>    assert_eq!(counters(&amp;s, returned), 0);</td></tr>
+<tr class="lf-add lf-code-row" data-line="49"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">49</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="50"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">50</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="51"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">51</td><td class="lf-sign">+</td><td>#[test]</td></tr>
+<tr class="lf-add lf-code-row" data-line="52"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">52</td><td class="lf-sign">+</td><td>fn cr_603_7c_earthbend_watcher_expires_when_the_land_returns_to_hand() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="53"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">53</td><td class="lf-sign">+</td><td>    let mut s = five_color_setup(&amp;[&quot;Badgermole Cub&quot;, &quot;Unsummon&quot;]);</td></tr>
+<tr class="lf-add lf-code-row" data-line="54"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">54</td><td class="lf-sign">+</td><td>    let forest = earthbend_forest(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="55"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">55</td><td class="lf-sign">+</td><td>    let original = card_of(&amp;s, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="56"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">56</td><td class="lf-sign">+</td><td>    cast(&amp;mut s, &quot;Unsummon&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="57"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">57</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::Permanent(forest)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="58"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">58</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="59"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">59</td><td class="lf-sign">+</td><td>    let in_hand = now(&amp;s, original);</td></tr>
+<tr class="lf-add lf-code-row" data-line="60"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">60</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.zones.zone_of(in_hand), Some(ZoneType::Hand));</td></tr>
+<tr class="lf-add lf-code-row" data-line="61"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">61</td><td class="lf-sign">+</td><td>    assert!(s.game().state.delayed_triggers.is_empty());</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Confirms Unsummon consumes the delayed trigger on departure to hand; replaying the land creates a fresh unwatched permanent.</td></tr>
+<tr class="lf-add lf-code-row" data-line="62"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">62</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="63"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">63</td><td class="lf-sign">+</td><td>    choose(</td></tr>
+<tr class="lf-add lf-code-row" data-line="64"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">64</td><td class="lf-sign">+</td><td>        &amp;mut s,</td></tr>
+<tr class="lf-add lf-code-row" data-line="65"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">65</td><td class="lf-sign">+</td><td>        |action| matches!(action, Action::PlayLand { object, .. } if *object == in_hand),</td></tr>
+<tr class="lf-add lf-code-row" data-line="66"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">66</td><td class="lf-sign">+</td><td>    );</td></tr>
+<tr class="lf-add lf-code-row" data-line="67"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">67</td><td class="lf-sign">+</td><td>    assert!(permanent_of(&amp;s, in_hand).is_some());</td></tr>
+<tr class="lf-add lf-code-row" data-line="68"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">68</td><td class="lf-sign">+</td><td>    let graveyard = move_card(&amp;mut s, in_hand, ZoneType::Graveyard);</td></tr>
+<tr class="lf-add lf-code-row" data-line="69"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">69</td><td class="lf-sign">+</td><td>    s.pass_priority();</td></tr>
+<tr class="lf-add lf-code-row" data-line="70"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">70</td><td class="lf-sign">+</td><td>    assert!(s.game().state.stack_objects.is_empty());</td></tr>
+<tr class="lf-add lf-code-row" data-line="71"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">71</td><td class="lf-sign">+</td><td>    assert_eq!(</td></tr>
+<tr class="lf-add lf-code-row" data-line="72"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">72</td><td class="lf-sign">+</td><td>        s.game().state.zones.zone_of(graveyard),</td></tr>
+<tr class="lf-add lf-code-row" data-line="73"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">73</td><td class="lf-sign">+</td><td>        Some(ZoneType::Graveyard)</td></tr>
+<tr class="lf-add lf-code-row" data-line="74"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">74</td><td class="lf-sign">+</td><td>    );</td></tr>
+<tr class="lf-add lf-code-row" data-line="75"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">75</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="76"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">76</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="77"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">77</td><td class="lf-sign">+</td><td>#[test]</td></tr>
+<tr class="lf-add lf-code-row" data-line="78"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">78</td><td class="lf-sign">+</td><td>fn cr_603_7c_earthbend_returns_land_that_lost_its_abilities() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="79"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">79</td><td class="lf-sign">+</td><td>    let mut s = five_color_setup(&amp;[&quot;Badgermole Cub&quot;, &quot;Honest Work&quot;, &quot;Lightning Bolt&quot;]);</td></tr>
+<tr class="lf-add lf-code-row" data-line="80"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">80</td><td class="lf-sign">+</td><td>    let forest = earthbend_forest(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="81"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">81</td><td class="lf-sign">+</td><td>    let original = card_of(&amp;s, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="82"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">82</td><td class="lf-sign">+</td><td>    assert!(s</td></tr>
+<tr class="lf-add lf-code-row" data-line="83"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">83</td><td class="lf-sign">+</td><td>        .game()</td></tr>
+<tr class="lf-add lf-code-row" data-line="84"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">84</td><td class="lf-sign">+</td><td>        .characteristics(forest)</td></tr>
+<tr class="lf-add lf-code-row" data-line="85"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">85</td><td class="lf-sign">+</td><td>        .keywords</td></tr>
+<tr class="lf-add lf-code-row" data-line="86"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">86</td><td class="lf-sign">+</td><td>        .has(Keyword::Haste));</td></tr>
+<tr class="lf-add lf-code-row" data-line="87"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">87</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="88"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">88</td><td class="lf-sign">+</td><td>    s.advance_to_active_step(1, StepKind::Main);</td></tr>
+<tr class="lf-add lf-code-row" data-line="89"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">89</td><td class="lf-sign">+</td><td>    s.set_player_mana_pool(1, &quot;U&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="90"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">90</td><td class="lf-sign">+</td><td>    let aura = move_from_library(&amp;mut s, 1, &quot;Honest Work&quot;, ZoneType::Hand);</td></tr>
+<tr class="lf-add lf-code-row" data-line="91"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">91</td><td class="lf-sign">+</td><td>    cast_card(&amp;mut s, aura);</td></tr>
+<tr class="lf-add lf-code-row" data-line="92"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">92</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::Permanent(forest)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="93"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">93</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="94"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">94</td><td class="lf-sign">+</td><td>    let merchant = s.game().characteristics(forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="95"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">95</td><td class="lf-sign">+</td><td>    assert_eq!(merchant.name, &quot;Humble Merchant&quot;);</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Honest Work removes abilities and counters from the permanent, confirming the delayed watcher is independent of the land's abilities.</td></tr>
+<tr class="lf-add lf-code-row" data-line="96"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">96</td><td class="lf-sign">+</td><td>    assert!(!merchant.keywords.has(Keyword::Haste));</td></tr>
+<tr class="lf-add lf-code-row" data-line="97"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">97</td><td class="lf-sign">+</td><td>    assert_eq!(counters(&amp;s, forest), 0);</td></tr>
+<tr class="lf-add lf-code-row" data-line="98"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">98</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.delayed_triggers.len(), 1);</td></tr>
+<tr class="lf-add lf-code-row" data-line="99"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign">+</td><td>    s.pass_priority();</td></tr>
+<tr class="lf-add lf-code-row" data-line="100"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">100</td><td class="lf-sign">+</td><td>    bolt(&amp;mut s, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign">+</td><td>    assert_eq!(zone_of(&amp;s, original), Some(ZoneType::Graveyard));</td></tr>
+<tr class="lf-add lf-code-row" data-line="102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.stack_objects.len(), 1, &quot;earthbend return&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign">+</td><td>    let returned = permanent_of(&amp;s, original).expect(&quot;earthbend returns the Forest after death&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="105"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign">+</td><td>    assert_ne!(returned, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="106"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">106</td><td class="lf-sign">+</td><td>    assert!(tapped(&amp;s, returned));</td></tr>
+<tr class="lf-add lf-code-row" data-line="107"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">107</td><td class="lf-sign">+</td><td>    let characteristics = s.game().characteristics(returned);</td></tr>
+<tr class="lf-add lf-code-row" data-line="108"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">108</td><td class="lf-sign">+</td><td>    assert_eq!(characteristics.name, &quot;Forest&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="109"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">109</td><td class="lf-sign">+</td><td>    assert!(!characteristics.is_animated);</td></tr>
+<tr class="lf-add lf-code-row" data-line="110"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">110</td><td class="lf-sign">+</td><td>}</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/tests/rules/cr_608_resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/tests/rules/cr_608_resolution.rs:385-395</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -387,41 +386,6 @@ fn each_selector_earthbends_every_selected_land() {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="387" data-line="386"><td class="lf-ln lf-ln-old">387</td><td class="lf-ln lf-ln-new">386</td><td class="lf-sign"> </td><td>    assert!(s.game().state.stack_objects.is_empty());</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="388" data-line="387"><td class="lf-ln lf-ln-old">388</td><td class="lf-ln lf-ln-new">387</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="389" data-line="388"><td class="lf-ln lf-ln-old">389</td><td class="lf-ln lf-ln-new">388</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="390"><td class="lf-ln lf-ln-old">390</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>/// CR 603.6/603.7c, 400.7e: finding the first destination object is allowed;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="391"><td class="lf-ln lf-ln-old">391</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>/// following it through a second zone change is not. Direct zone movement</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="392"><td class="lf-ln lf-ln-old">392</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>/// isolates the obligation; it does not assert an admitted-deck sequence.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="393"><td class="lf-ln lf-ln-old">393</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>#[test]</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="394"><td class="lf-ln lf-ln-old">394</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>#[ignore = &quot;audit proposal: earthbend return must retain destination incarnation&quot;]</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Retires the last <code>#[ignore]</code>d audit probe under <code>managym/tests/rules/</code>, replaced by the six active tests above.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="395"><td class="lf-ln lf-ln-old">395</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>fn audit_earthbend_return_does_not_follow_a_second_zone_change() {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="425" data-line="389"><td class="lf-ln lf-ln-old">425</td><td class="lf-ln lf-ln-new">389</td><td class="lf-sign"> </td><td>/// CR 608.2b: target legality is checked as resolution starts, not again</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="426" data-line="390"><td class="lf-ln lf-ln-old">426</td><td class="lf-ln lf-ln-new">390</td><td class="lf-sign"> </td><td>/// after each instruction changes the target&#39;s characteristics.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="427" data-line="391"><td class="lf-ln lf-ln-old">427</td><td class="lf-ln lf-ln-new">391</td><td class="lf-sign"> </td><td>#[test]</td></tr>
+</tbody></table></div></div>
+
+<h2>Engine performance &amp; Engine Budget</h2>
 
 <ul>
-  <li><strong>Per-seed candidate search breakdown:</strong> seed 1 <code>32.684 s</code> (worst <code>1.754 s</code>, digest <code>16887867001761502607</code>), seed 2 <code>19.576 s</code> (worst <code>1.049 s</code>, digest <code>4762082723140902459</code>), seed 3 <code>22.834 s</code> (worst <code>1.259 s</code>, digest <code>5016026495055840944</code>). Zero trajectory or digest shifts.</li>
-  <li><strong>Hot-path &amp; attribution:</strong> The sole runtime change in <code>managym/</code> deletes one boolean store (<code>spell.from_prepared = false;</code>) in <code>Game::prepare_copy</code> (reached only when a spell is copied on the stack). Zero fields, heap allocations, tensor columns, or vocabulary tokens were added, and no benchmark deck casts a prepare spell. The +2–3.6% gap versus reference <code>142f2748d</code> is inherited from the ~20 engine commits merged to <code>main</code> between <code>142f2748d</code> and <code>7779223640</code> (<code>main</code>'s own <a href="https://github.com/loopflowstudio/manabot/actions/runs/47546616354/job/145756600606">run 47546616354</a> on <code>7779223640</code> already measured +2.0% search total and &minus;1.0% steps/s against <code>142f2748d</code>) plus runner variance, not from MTG-764. <code>managym/perf/baseline.json</code> stays unchanged.</li>
+  <li><strong>Hot-path and allocation impact:</strong> None. The only diff in <code>managym/src/</code> is a single doc comment line in <code>managym/src/flow/effects.rs</code>. Compiled release code, struct sizes, cache revisions, and serialized state layouts are identical to <code>main</code> (<code>617131ca72</code>).</li>
+  <li><strong>Replay digests:</strong> All 14 frozen semantic replay digests and the frozen-case inventory passed locally with no baseline changes.</li>
+  <li><strong>CI Engine Budget status:</strong> Deferred to CI/deliver. On <a href="https://github.com/loopflowstudio/manabot/pull/796">PR #796</a> (<code>43ae86a4a8</code>), <code>Engine Budget</code> and <code>Rust Tests</code> are still running in CI at the time of this review (<code>Semantic Kernel Conformance</code>, <code>Python Unit Tests</code>, <code>Clean-machine Play</code>, and <code>Academy Integration</code> have passed). Because release code is unchanged, zero throughput regression or digest shift is expected; the <code>deliver</code>/<code>land</code> gate will observe the completed CI numbers.</li>
 </ul>
 
 <h2>Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Kept <code>from_prepared</code> instead of renaming to <code>is_prepare_spell</code> (settled default).</strong> Renaming breaks the published <code>0.3.x</code> Python API (<code>managym/__init__.pyi</code>, <code>tests/public_api.json</code>), v11 column name, Scene node column, and <code>experience-v1</code> wire key. Keeping the name preserves full patch compatibility while correcting the emitted value.</li>
-  <li><strong>No new <code>was_cast</code> column on stack rows (settled default).</strong> Every existing rules guard for "was cast" / "cast from zone" already excludes stack copies via <code>GameEvent::SpellCast</code>, cleared <code>spent</code>, or <code>is_card()</code>/<code>card_of()</code>. Adding a column now would widen every projection for no current card.</li>
-  <li><strong>Wording split: <code>prepare spell</code> vs <code>prepared spell</code> (settled default).</strong> Stack badges, LLM text, and field docs say <code>prepare spell</code> (the CR 723.3d object identity); <code>prepared spell</code> stays only on Codie's cast trigger description. Reversible two-string change.</li>
-  <li><strong>State digest &amp; historical replays (intentional behavior change).</strong> <code>SpellOnStack.from_prepared</code> is part of <code>GameState::deterministic_hash</code>, so an older replay saved under pre-MTG-764 rules whose final state holds a copied prepare spell can diverge on restore. No checked-in conformance receipt, Academy opening fixture, pinned pilot fixture, or benchmark casts a prepare spell, so none were regenerated.</li>
-  <li><strong>Security:</strong> No auth, secrets, network boundaries, or untrusted input handling changed; <code>lf security-review</code> is not needed.</li>
+  <li><strong>Keep <code>to_zone == ZoneType::Graveyard</code> without a creature-type gate.</strong> Pass 1 of concept review initially suggested gating on <code>lki.was_creature()</code>, but Pass 2 verified CR 700.4 ("dies" means put into a graveyard from the battlefield regardless of types) against Imprisoned in the Moon + Meteor Sword and left <code>zones.rs</code> untouched.</li>
+  <li><strong>Test organization and direct zone moves.</strong> The six cases stay split across <code>cr_400_identity.rs</code> (appearance identity and competing returns) and <code>cr_603_triggers.rs</code> (watcher lifecycle across characteristic changes and bounce). Direct <code>move_object</code> is used only for the same-graveyard round trip and killing the replayed plain Forest after Unsummon; every other interaction uses real card casts and activations.</li>
+  <li><strong>Leave CR 701.66a borrowed-land controller out of this PR.</strong> Changing <code>under: Some(PlayerSelector::Owner)</code> to the earthbend controller modifies serialized <code>DelayedTrigger</code> bytes in every earthbend game and requires separate conformance and Engine Budget re-recording. Keeping this PR test-only avoids entangling a digest shift with the incarnation-tracking audit closure.</li>
+  <li><strong>Security:</strong> No security-relevant surface is touched (rules tests and one doc comment; no serialization, network, credential, or untrusted input paths). <code>lf security-review</code> is not needed.</li>
 </ul>
 
 <h2>Outside findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Academy History names a cast prepare spell by its creature card (and stack thumbnails are blank)</span>
+    <span class="lf-decision-title">1. Return earthbent lands under their earthbend controller (CR 701.66a)</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Filed as Task <code data-no-check>85dd81</code> in wave <code>academy</code></strong> (pending Linear sync on this host). During QA replay of Goblin Glasswright's <em>Craft with Pride</em>, Academy's stack rail correctly displayed <em>Craft with Pride</em>, while History logged <em>Cast Goblin Glasswright</em> and Fork's target as <em>targeting Goblin Glasswright</em>. Cause: <code>managym/src/flow/presentation_lines.rs</code> writes the exiled creature copy's name into <code>labels.objects</code> while writing the inset spell name into <code>labels.stacks</code>, and <code>academy/ui/src/lib/board/tell.ts</code> (<code>stackOrObj</code>) prefers <code>eventObjectName</code>; <code>target_lines</code> also names stack targets through object labels. Bundled with a minor visual check on whether inset prepare-spell stack rows should fall back to parent card art instead of blank thumbnails. Pre-existing and outside MTG-764's scope.</p>
+  <p><strong>Filed as Task <code data-no-check>0e5eac</code> in wave <code>engine</code></strong> (saved locally; Linear sync pending via <code>lf task sync 0e5eac</code>). <code>Effect::Earthbend</code> in <code>managym/src/flow/resolution.rs:4227</code> builds its delayed return with <code>under: Some(PlayerSelector::Owner)</code>, whereas CR 701.66a returns the land tapped "under your control". That diverges whenever a player earthbends a land they control but do not own. Left out of MTG-228 because changing the delayed trigger payload moves serialized state digests across all earthbend games and needs its own conformance and Engine Budget review.</p>
 </div>
-  <div data-choice="f1" data-label="Academy History names a cast prepare spell by its creature card (and stack thumbnails are blank)">
+  <div data-choice="f1" data-label="1. Return earthbent lands under their earthbend controller (CR 701.66a)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1052,13 +1272,13 @@ S2 (Craft with Pride): spell [D2]; controller You; source S2 (Craft with Pride);
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Stack field name from_prepared still reads like a cast fact</span>
+    <span class="lf-decision-title">2. Two ways to reference a watched object in delayed triggers</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><code>SpellOnStack.from_prepared</code> and its projections now mean "is a prepare spell", whereas <code>CastChoices.from_prepared</code> still means "cast via the preparation grant". Renaming the stack field is a breaking <code>0.4.0</code> change across the public API, v11 layout, Scene nodes, and Experience schema; not worth a standalone Task on <code>0.3.x</code>.</p>
+  <p><strong>Dropped.</strong> Earthbend sets the land as the delayed trigger's <code>source_identity</code> so <code>ObjectSelector::This</code> walks <code>departure_arrivals</code>, whereas <code>CreateDelayedTrigger</code> stores its subject in <code>remembered</code> (live objects only). No implemented card needs a death-return via <code>remembered</code>, and unifying the two changes serialized trigger bytes with no rules benefit.</p>
 </div>
-  <div data-choice="f2" data-label="Stack field name from_prepared still reads like a cast fact">
+  <div data-choice="f2" data-label="2. Two ways to reference a watched object in delayed triggers">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1068,36 +1288,20 @@ S2 (Craft with Pride): spell [D2]; controller You; source S2 (Craft with Pride);
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Zero-mana cast prepare spells and their stack copies share identical stack-row flags</span>
+    <span class="lf-decision-title">3. Creature-only dies check on DelayedTriggerEvent::Leaves</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p>Because casting from a prepared copy creates an exile-copy spell (<code>is_copy == true</code>) and stack copies now retain <code>from_prepared == true</code>, only <code>mana_spent</code> and stack order separate a cast prepare spell from a copy—and a 0-mana cast removes <code>mana_spent</code>. No current card checks "was cast" on a stacked non-card spell; defer a <code>was_cast</code> field until a card requires it.</p>
+  <p><strong>Dropped (withdrawn in concept review).</strong> CR 700.4 defines "dies" by moving from the battlefield to the graveyard without a creature-type requirement. Both earthbend and <code>DelayedEvent::Dies</code> ("when that creature dies this turn") watch a specific permanent and correctly stay type-agnostic.</p>
 </div>
-  <div data-choice="f3" data-label="Zero-mana cast prepare spells and their stack copies share identical stack-row flags">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f4">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Unrelated &#39;end the turn&#39; CR citation in managym/state/src/ability.rs</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>Noticed during rule-citation verification (CR 723.3d itself matches the Nov 6, 2026 Comprehensive Rules). Unrelated to prepare spells and left untouched.</p>
-</div>
-  <div data-choice="f4" data-label="Unrelated &#39;end the turn&#39; CR citation in managym/state/src/ability.rs">
+  <div data-choice="f3" data-label="3. Creature-only dies check on DelayedTriggerEvent::Leaves">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-764"},"directory":"/Users/jack/src/manabot.mtg-764-preserve-prepare-spell","base":"3e8d6020e2e9cf5a102dad332fb01582c8e3f634","head":"36b2b13692","path":".lf/scratch/ship-review.html","build_id":"4ecc32f25f4fc9d3","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-228"},"directory":"/Users/jack/src/manabot.mtg-228-track-a-land","base":"617131ca7221b64d4db57384cece405b9c4037f3","head":"43ae86a4a8","path":".lf/scratch/ship-review.html","build_id":"d262556965be49a0","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

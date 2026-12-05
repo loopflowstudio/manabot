@@ -1,131 +1,126 @@
-<h1>MTG-764 ship review: Preserve prepare-spell identity when copying a spell (CR 723.3d)</h1>
+<h1>MTG-228 ship review: Pin earthbend returns to the land they were watching (CR 400.7e, 603.6, 603.7c)</h1>
 
-<p><strong>Status (headless ship-review).</strong> Implemented in <code>2e52b8499a</code>, concept-reviewed at <code>7f71d7d3aa</code> (verdict <strong>advance</strong>), simplified in <code>7d0b77a9d8</code>, QA-verified in a real seeded game and Academy replay in <code>93bf6a4b62</code>, synced onto <code>main</code> at <code>36b2b13692</code>, and open in <a href="https://github.com/loopflowstudio/manabot/pull/795">PR #795</a>. The full <code>CI</code> workflow (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47547842216">run 47547842216</a>, including <code>Rust Tests</code>, <code>Python Unit Tests</code>, <code>Academy UI</code>, <code>Protocol v1 Conformance</code>, <code>Semantic Kernel Conformance</code>, <code>Engine Budget</code>, and all integration shards) passed at <code>36b2b13692</code>. Outside <code>.lf/</code>, the diff touches 16 files across engine, docs, Academy, LLM text, schema, and tests; the only runtime engine edit is removing one line (<code>spell.from_prepared = false;</code>) in <code>managym/src/flow/retarget.rs</code>. One pre-existing Academy History labeling bug surfaced in QA is filed in the <code>academy</code> wave as <code data-no-check>85dd81</code>.</p>
+<p><strong>Status (headless ship-review).</strong> Implemented across <code>20f3130580</code> and <code>2c3e94446e</code>, concept-reviewed at <code>80303ed195</code> (verdict <strong>advance</strong>), compressed in <code>bab379436c</code>, QA-verified through <code>managym.Env</code> in <code>f1d9af9e82</code>, synced with <code>main</code> (<code>617131ca72</code>), and published in <a href="https://github.com/loopflowstudio/manabot/pull/796">PR #796</a> at <code>43ae86a4a8</code>. Excluding <code>.lf/</code>, the diff touches five files under <code>managym/</code> (+250/&minus;39): six active rules tests, one shared helper, removal of one ignored audit probe, and a one-line CR citation correction in a doc comment. No engine runtime behavior changes. One deferred finding (borrowed-land controller under CR 701.66a) was filed as Task <code data-no-check>0e5eac</code> in wave <code>engine</code> (pending Linear sync).</p>
 
 <h2>What changes for the person</h2>
 
-<p>A <strong>prepare spell</strong> is the inset spell of a preparation card on the stack (such as Goblin Glasswright's <em>Craft with Pride</em> or Konstrari Improviser's <em>Soul Tether</em>). Under CR 723.3d, copying a prepare spell on the stack produces another prepare spell—including when copying a copy (chained Fork) or copying from <strong>last known information</strong> (LKI, the engine's saved snapshot of a spell's copiable values after it leaves the stack, e.g., when countered before a copy trigger resolves). A stack copy still was never cast (CR 707.10): it spends zero mana, fires no cast triggers (such as Codie, Ravenous Codex's <strong>prepared spell</strong> trigger), records no turn cast, and does not inherit flashback's exile-on-exit replacement (CR 702.34a).</p>
+<p>Earthbend's delayed return already followed CR 400.7e, 603.6, 603.7c, and 700.4 in <code>managym</code>, but its only second-move coverage was an <code>#[ignore]</code>d audit probe in <code>cr_608_resolution.rs</code>. This PR replaces that ignored probe with six active regressions using real catalog cards (Badgermole Cub, Scavenging Ooze, Banisher Priest, Imprisoned in the Moon, Meteor Sword, Unsummon, and Honest Work) and fixes the doc comment on <code>Game::animate_permanent</code> from <code>CR 702.182a</code> to <code>CR 701.66a</code>.</p>
 
-<p>Every shared projection—<code>Observation</code> (<code>StackObject.from_prepared</code>), <strong>v11</strong> (the published flat-buffer policy input, column <code>stack::FROM_PREPARED</code>), <strong>Scene</strong> (the experimental graph policy input), <strong>Experience</strong> (the viewer-safe JSON protocol shared with Academy), Academy's stack badge, and LLM text—now reports both the original and its copy as a <code>prepare spell</code> while showing paid mana only on the cast original.</p>
+<p>Live QA through <code>managym.Env</code> (Boiling Rock Rioter exiling the dead Forest in response to the pending earthbend trigger) confirms what a player or policy sees on the stack before the return fizzles:</p>
 
-<lf-component name="before-after">
-  <slot name="before">
-    <p><strong>Base (<code>3e8d6020e2</code>):</strong> copying a prepare spell cleared <code>from_prepared</code>. LLM text said <code>cast from a prepared copy</code> on the original only, Academy badged only the original as <code>prepared</code>, and the XMage-derived test <code>sos::copying_a_prepare_spell_preserves_its_rules_identity</code> was ignored.</p>
-    <pre><code>S1 (Craft with Pride): spell [D2]; controller You; source S1 (Craft with Pride).
-S2 (Craft with Pride): spell [D2]; controller You; source S2 (Craft with Pride); spent 1 mana to cast; cast from a prepared copy.</code></pre>
-  </slot>
-  <slot name="after">
-    <p><strong>Branch (<code>36b2b13692</code>):</strong> seeded real game (30 Mountain / 15 Fork / 15 Goblin Glasswright vs 40 Mountain, seed 3) captured via <code>capture_text_decision</code> and <code>decision_surface_view</code> after Fork copies Craft with Pride:</p>
-    <pre><code>S1 (Craft with Pride): spell [D2]; controller You; source S1 (Craft with Pride); prepare spell.
-S2 (Craft with Pride): spell [D2]; controller You; source S2 (Craft with Pride); spent 1 mana to cast; prepare spell.</code></pre>
-    <p>Academy stack entries report <code>from_prepared: [True, True]</code> and <code>mana_spent: [None, 1]</code>, and Forking the copy yields 3 Treasure Tokens.</p>
-  </slot>
-</lf-component>
+<pre><code>Stack (top to bottom):
+S1: triggered ability [D6]; controller You; Forest — delayed ability:
+    Return this card to the battlefield tapped — event: Forest
+A0 — Target C7 (Badgermole Cub).
+A1 — Target C6 (Forest).        &larr; Rioter exiles the dead Forest from the graveyard</code></pre>
 
-<p>Academy replay at the same position (both stack rows carry the <strong>prepare spell</strong> badge; the old <code>prepared</code> badge is gone):</p>
-<img src="qa-academy-stack.png" alt="Academy replay showing two Craft with Pride stack entries, each with a 'prepare spell' badge" style="max-width:100%">
+<p>Run the six earthbend regressions in debug (with <code>debug_assert!</code> active):</p>
 
-<p><strong>Try it locally</strong> (focused Rust witnesses + schema parity + Python projections):</p>
-<pre><code>(cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter --test-threads 2 -p managym -p managym-cards --test sos --test fra --test experience_protocol_tests -E 'test(copying_a_prepare_spell_preserves_its_rules_identity) | test(fra::codie_copies_prepared_spells) | test(fra::heartwood_mana_pays_its_prepared_spell) | test(fra::twinned_vision_draws_two_only_when_cast_from_outside_hand) | binary(=experience_protocol_tests)') &amp;&amp; uv run --no-sync python -m pytest -q tests/semantic/test_text_observation.py::test_prepare_spell_identity_does_not_imply_mana_was_spent_to_cast tests/model/test_scene_prepared.py tests/academy/test_experience_protocol.py</code></pre>
+<pre><code>cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter -p managym --test rules_tests --test-threads 2 -E 'test(cr_400_7e_earthbend) | test(cr_603_7c_earthbend)'</code></pre>
 
 <h2>How it works</h2>
 
-<p><code>Game::prepare_copy</code> builds a pending stack copy from either the live <code>StackObject::Spell</code> or its <code>spell_lki</code> snapshot (when the original already left the stack). Deleting the single <code>spell.from_prepared = false;</code> reset lets prepare-spell identity ride along like <code>profile</code> and <code>kicked</code>, while the remaining resets strip cast-only state:</p>
+<p>In <code>managym</code>, an <code>ObjectId</code> identifies one appearance of a card in one zone (a slot plus a generation counter) and becomes stale on any zone change (CR 400.7). When earthbend animates a land, it registers a one-shot <code>DelayedTriggerEvent::Leaves { watched, or_exiled: true }</code> bound to that battlefield <code>ObjectId</code>. On any departure, <code>handle_leaves_battlefield</code> consumes the watcher and fires it if the land went to the graveyard or exile (checking the destination zone alone, per CR 700.4, regardless of whether the permanent is still a creature). When the trigger resolves, <code>departure_arrivals</code> calls <code>ZoneManager::successor</code>, which looks up exactly <code>generation + 1</code> while that appearance still occupies a graveyard or exile zone. Any second zone change bumps the generation again and breaks the link, even if the physical card later re-enters the same graveyard.</p>
 
-<lf-diff path="managym/src/flow/retarget.rs">
-  <lf-note old-line="425">Removing this overwrite preserves prepare-spell identity for live copies, LKI copies after counterspell, and chained copies of copies (CR 723.3d).</lf-note>
-  <lf-note line="426">Cast facts still clear on copies: zero mana spent (CR 707.10), normal exit instead of flashback exile (CR 702.34a), and <code>publish_copy</code> never emits <code>GameEvent::SpellCast</code> or appends to <code>turn.casts</code>.</lf-note>
-</lf-diff>
+<p>The engine code implementing these three invariants is unchanged by this PR:</p>
 
-<p>The canonical flag and cast-only trigger boundary stay separate without adding a new field:</p>
+<lf-file path="managym/state/src/zone.rs" lines="350-356"></lf-file>
+<lf-file path="managym/src/flow/zones.rs" lines="1677-1701"></lf-file>
+<lf-file path="managym/src/flow/resolution.rs" lines="4794-4806"></lf-file>
 
-<lf-diff path="managym/state/src/stack_object.rs">
-  <lf-note line="13"><code>SpellOnStack.from_prepared</code> now means prepare-spell identity across the engine and every projection.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/state/src/ability.rs">
-  <lf-note line="418"><code>TriggerCondition::Prepared</code> only runs inside <code>GameEvent::SpellCast</code> (<code>flow/triggers.rs:2595</code>), so Codie triggers once on the cast and never on its copy.</lf-note>
-</lf-diff>
-
-<p>User-facing labels and wire documentation align on <code>prepare spell</code> so no consumer claims a copy was cast:</p>
-
-<lf-diff path="manabot/semantic/text_observation.py">
-  <lf-note line="1569">Replaces <code>"cast from a prepared copy"</code>; paid mana is already rendered separately only when <code>mana_spent &gt; 0</code>.</lf-note>
-</lf-diff>
-
-<lf-diff path="academy/ui/src/lib/board/view.ts">
-  <lf-note line="462">Badge reads <code>prepare spell</code> for both original and copy; <code>flashback</code> stays strictly on the cast original.</lf-note>
-</lf-diff>
-
-<lf-diff path="protocol/experience-v1.schema.json">
-  <lf-note line="3733">Wire key and boolean type are unchanged; description matches Rust <code>schemars</code> output byte-for-byte.</lf-note>
-</lf-diff>
-
-<h3>Shared surface contract</h3>
+<h3>Regression matrix added</h3>
 
 <table>
   <thead>
-    <tr><th>Surface</th><th>Field / symbol</th><th>Meaning after MTG-764</th><th>Layout / wire change</th></tr>
+    <tr><th>Test</th><th>File</th><th>Rule invariant pinned</th></tr>
   </thead>
   <tbody>
-    <tr><td>Engine state</td><td><code>SpellOnStack.from_prepared</code></td><td>Prepare-spell identity (live, LKI, chained copies)</td><td>None (omitted when false in JSON)</td></tr>
-    <tr><td>Cast route</td><td><code>CastChoices.from_prepared</code></td><td>Cast used the preparation grant (announce time only)</td><td>None</td></tr>
-    <tr><td>Triggers</td><td><code>TriggerCondition::Prepared</code></td><td>Prepared spell at <code>GameEvent::SpellCast</code> (Codie)</td><td>None (copies never fire)</td></tr>
-    <tr><td>Ability coverage</td><td><code>coverage_stack</code></td><td>Copied prepare spells count as <code>AbilityKind::Prepared</code></td><td>None</td></tr>
-    <tr><td>Python API (<code>0.3.x</code>)</td><td><code>StackObject.from_prepared</code></td><td>Prepare-spell identity</td><td>None (<code>public_api.py check</code> green)</td></tr>
-    <tr><td>v11 policy input</td><td><code>stack::FROM_PREPARED</code> (col 38)</td><td><code>1.0</code> for original and copy; <code>stack::MANA_SPENT</code> stays <code>0.0</code> on copy</td><td>None</td></tr>
-    <tr><td>Scene policy input</td><td><code>ObjectNode.from_prepared</code></td><td><code>1</code> on live, pending-retarget, and LKI copies</td><td>None</td></tr>
-    <tr><td>Experience / Academy</td><td><code>StackEntryView.from_prepared</code></td><td>Renders <code>prepare spell</code> badge; schema doc updated</td><td>None</td></tr>
-    <tr><td>LLM text</td><td><code>_Renderer</code> stack line</td><td>Renders <code>prepare spell</code>; <code>spent N mana to cast</code> only on cast</td><td>Wording only</td></tr>
+    <tr>
+      <td><code>cr_400_7e_earthbend_return_does_not_follow_graveyard_exile</code></td>
+      <td><code>cr_400_identity.rs</code></td>
+      <td>Scavenging Ooze exiles the dead Forest before earthbend's return resolves; the trigger loses the graveyard appearance and the land stays in exile.</td>
+    </tr>
+    <tr>
+      <td><code>cr_400_7e_earthbend_and_banisher_priest_each_return_only_the_exiled_object</code></td>
+      <td><code>cr_400_identity.rs</code></td>
+      <td>Forks with both returns pending on one exiled Forest: Priest-first returns it untapped and earthbend does nothing; earthbend-first returns a fresh tapped, unanimated permanent with 0 counters and stale prior <code>ObjectId</code>s, leaving Priest's return with nothing.</td>
+    </tr>
+    <tr>
+      <td><code>cr_400_7e_earthbend_return_ignores_later_appearance_in_same_graveyard</code></td>
+      <td><code>cr_400_identity.rs</code></td>
+      <td>Moving the Forest graveyard &rarr; battlefield &rarr; graveyard while the trigger waits creates a higher generation in the same graveyard; earthbend does not return it.</td>
+    </tr>
+    <tr>
+      <td><code>cr_603_7c_earthbend_returns_land_that_stopped_being_a_creature</code></td>
+      <td><code>cr_603_triggers.rs</code></td>
+      <td>Imprisoned in the Moon turns the earthbent Forest into a noncreature land before Meteor Sword destroys it; CR 700.4 still counts the move as dying and earthbend returns it tapped.</td>
+    </tr>
+    <tr>
+      <td><code>cr_603_7c_earthbend_watcher_expires_when_the_land_returns_to_hand</code></td>
+      <td><code>cr_603_triggers.rs</code></td>
+      <td>Unsummon bounces the Forest, consuming the watcher without firing; replaying the land and moving it to the graveyard leaves the stack empty.</td>
+    </tr>
+    <tr>
+      <td><code>cr_603_7c_earthbend_returns_land_that_lost_its_abilities</code></td>
+      <td><code>cr_603_triggers.rs</code></td>
+      <td>Honest Work strips abilities and counters (turning the Forest into a Humble Merchant); the delayed trigger lives independently of the permanent's abilities and returns the Forest tapped after Lightning Bolt kills it.</td>
+    </tr>
   </tbody>
 </table>
 
-<p><strong>Direct test witnesses.</strong> <code>sos::copying_a_prepare_spell_preserves_its_rules_identity</code> activates the previously ignored XMage <code>PrepareTest.copiedPrepareSpellRemainsPrepareSpell</code> ledger witness and adds a chained Fork continuation (3 Treasures); <code>fra::codie_copies_prepared_spells_and_prepares_each_creature</code> and <code>fra::heartwood_mana_pays_its_prepared_spell_but_no_hand_spell</code> check Codie's single trigger, v11 encoding, and mana spent; <code>fra::twinned_vision_draws_two_only_when_cast_from_outside_hand</code> checks that a Forked flashback copy drops <code>LeaveStack::Exile</code>; <code>tests/model/test_scene_prepared.py</code> verifies LKI preservation after counterspell.</p>
+<h3>Code changes</h3>
 
-<h2>Engine performance impact</h2>
+<lf-diff path="managym/src/flow/effects.rs" lines="129-135">
+  <lf-note line="132">Only edit under <code>managym/src/</code>: corrects the doc comment from CR 702.182a to CR 701.66a (earthbend keyword action). Zero runtime impact.</lf-note>
+</lf-diff>
 
-<p><strong>CI <code>Engine Budget</code> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47547842216/job/145760482052">run 47547842216</a>, paired on one GitHub runner against reference <code>142f2748d</code>, 10% tolerance): PASS.</strong></p>
+<lf-diff path="managym/tests/support/play.rs" lines="559-574">
+  <lf-note line="562">Shared fixture used by all six regressions: casts Badgermole Cub, targets the Forest with its earthbend trigger, settles, and asserts animation plus one delayed trigger.</lf-note>
+</lf-diff>
 
-<table>
-  <thead>
-    <tr><th>Metric</th><th>Reference (<code>142f2748d</code>)</th><th>Candidate (<code>36b2b13692</code>)</th><th>Delta / digest</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>Steps throughput (512 games, 115,897 steps)</td><td>29,852.8/s</td><td>29,208.7/s</td><td>&minus;2.2% · digest unchanged (<code>3012881727928954212</code>)</td></tr>
-    <tr><td>Search total (seeds 1–3)</td><td>72.461 s</td><td>75.094 s</td><td>+3.6% · all 3 seed digests unchanged</td></tr>
-    <tr><td>Search worst reply</td><td>1.717 s</td><td>1.754 s</td><td>+2.2%</td></tr>
-  </tbody>
-</table>
+<lf-diff path="managym/tests/rules/cr_400_identity.rs" lines="19-128">
+  <lf-note line="42">Checks the exact exile <code>ObjectId</code> via <code>zones.zone_of(exile)</code> rather than the card-following test helper <code>zone_of</code>.</lf-note>
+  <lf-note line="68">Forks the scenario at the exact decision where both Banisher Priest's exile link and earthbend's pending return reference the same exiled appearance.</lf-note>
+  <lf-note line="120">Isolates CR 400.7e in the same zone: two moves later the physical card is back in the graveyard, but <code>later_graveyard != graveyard</code>.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/tests/rules/cr_603_triggers.rs" lines="21-110">
+  <lf-note line="32">Pins the CR 700.4 rule confirmed during Pass 2: losing the creature type does not prevent a permanent from dying when moved from battlefield to graveyard.</lf-note>
+  <lf-note line="61">Confirms Unsummon consumes the delayed trigger on departure to hand; replaying the land creates a fresh unwatched permanent.</lf-note>
+  <lf-note line="95">Honest Work removes abilities and counters from the permanent, confirming the delayed watcher is independent of the land's abilities.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/tests/rules/cr_608_resolution.rs" lines="385-395">
+  <lf-note old-line="394">Retires the last <code>#[ignore]</code>d audit probe under <code>managym/tests/rules/</code>, replaced by the six active tests above.</lf-note>
+</lf-diff>
+
+<h2>Engine performance &amp; Engine Budget</h2>
 
 <ul>
-  <li><strong>Per-seed candidate search breakdown:</strong> seed 1 <code>32.684 s</code> (worst <code>1.754 s</code>, digest <code>16887867001761502607</code>), seed 2 <code>19.576 s</code> (worst <code>1.049 s</code>, digest <code>4762082723140902459</code>), seed 3 <code>22.834 s</code> (worst <code>1.259 s</code>, digest <code>5016026495055840944</code>). Zero trajectory or digest shifts.</li>
-  <li><strong>Hot-path &amp; attribution:</strong> The sole runtime change in <code>managym/</code> deletes one boolean store (<code>spell.from_prepared = false;</code>) in <code>Game::prepare_copy</code> (reached only when a spell is copied on the stack). Zero fields, heap allocations, tensor columns, or vocabulary tokens were added, and no benchmark deck casts a prepare spell. The +2–3.6% gap versus reference <code>142f2748d</code> is inherited from the ~20 engine commits merged to <code>main</code> between <code>142f2748d</code> and <code>7779223640</code> (<code>main</code>'s own <a href="https://github.com/loopflowstudio/manabot/actions/runs/47546616354/job/145756600606">run 47546616354</a> on <code>7779223640</code> already measured +2.0% search total and &minus;1.0% steps/s against <code>142f2748d</code>) plus runner variance, not from MTG-764. <code>managym/perf/baseline.json</code> stays unchanged.</li>
+  <li><strong>Hot-path and allocation impact:</strong> None. The only diff in <code>managym/src/</code> is a single doc comment line in <code>managym/src/flow/effects.rs</code>. Compiled release code, struct sizes, cache revisions, and serialized state layouts are identical to <code>main</code> (<code>617131ca72</code>).</li>
+  <li><strong>Replay digests:</strong> All 14 frozen semantic replay digests and the frozen-case inventory passed locally with no baseline changes.</li>
+  <li><strong>CI Engine Budget status:</strong> Deferred to CI/deliver. On <a href="https://github.com/loopflowstudio/manabot/pull/796">PR #796</a> (<code>43ae86a4a8</code>), <code>Engine Budget</code> and <code>Rust Tests</code> are still running in CI at the time of this review (<code>Semantic Kernel Conformance</code>, <code>Python Unit Tests</code>, <code>Clean-machine Play</code>, and <code>Academy Integration</code> have passed). Because release code is unchanged, zero throughput regression or digest shift is expected; the <code>deliver</code>/<code>land</code> gate will observe the completed CI numbers.</li>
 </ul>
 
 <h2>Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Kept <code>from_prepared</code> instead of renaming to <code>is_prepare_spell</code> (settled default).</strong> Renaming breaks the published <code>0.3.x</code> Python API (<code>managym/__init__.pyi</code>, <code>tests/public_api.json</code>), v11 column name, Scene node column, and <code>experience-v1</code> wire key. Keeping the name preserves full patch compatibility while correcting the emitted value.</li>
-  <li><strong>No new <code>was_cast</code> column on stack rows (settled default).</strong> Every existing rules guard for "was cast" / "cast from zone" already excludes stack copies via <code>GameEvent::SpellCast</code>, cleared <code>spent</code>, or <code>is_card()</code>/<code>card_of()</code>. Adding a column now would widen every projection for no current card.</li>
-  <li><strong>Wording split: <code>prepare spell</code> vs <code>prepared spell</code> (settled default).</strong> Stack badges, LLM text, and field docs say <code>prepare spell</code> (the CR 723.3d object identity); <code>prepared spell</code> stays only on Codie's cast trigger description. Reversible two-string change.</li>
-  <li><strong>State digest &amp; historical replays (intentional behavior change).</strong> <code>SpellOnStack.from_prepared</code> is part of <code>GameState::deterministic_hash</code>, so an older replay saved under pre-MTG-764 rules whose final state holds a copied prepare spell can diverge on restore. No checked-in conformance receipt, Academy opening fixture, pinned pilot fixture, or benchmark casts a prepare spell, so none were regenerated.</li>
-  <li><strong>Security:</strong> No auth, secrets, network boundaries, or untrusted input handling changed; <code>lf security-review</code> is not needed.</li>
+  <li><strong>Keep <code>to_zone == ZoneType::Graveyard</code> without a creature-type gate.</strong> Pass 1 of concept review initially suggested gating on <code>lki.was_creature()</code>, but Pass 2 verified CR 700.4 ("dies" means put into a graveyard from the battlefield regardless of types) against Imprisoned in the Moon + Meteor Sword and left <code>zones.rs</code> untouched.</li>
+  <li><strong>Test organization and direct zone moves.</strong> The six cases stay split across <code>cr_400_identity.rs</code> (appearance identity and competing returns) and <code>cr_603_triggers.rs</code> (watcher lifecycle across characteristic changes and bounce). Direct <code>move_object</code> is used only for the same-graveyard round trip and killing the replayed plain Forest after Unsummon; every other interaction uses real card casts and activations.</li>
+  <li><strong>Leave CR 701.66a borrowed-land controller out of this PR.</strong> Changing <code>under: Some(PlayerSelector::Owner)</code> to the earthbend controller modifies serialized <code>DelayedTrigger</code> bytes in every earthbend game and requires separate conformance and Engine Budget re-recording. Keeping this PR test-only avoids entangling a digest shift with the incarnation-tracking audit closure.</li>
+  <li><strong>Security:</strong> No security-relevant surface is touched (rules tests and one doc comment; no serialization, network, credential, or untrusted input paths). <code>lf security-review</code> is not needed.</li>
 </ul>
 
 <h2>Outside findings</h2>
 
-<lf-component name="decision" id="f1" title="Academy History names a cast prepare spell by its creature card (and stack thumbnails are blank)" recommendation="File Task">
-  <p><strong>Filed as Task <code data-no-check>85dd81</code> in wave <code>academy</code></strong> (pending Linear sync on this host). During QA replay of Goblin Glasswright's <em>Craft with Pride</em>, Academy's stack rail correctly displayed <em>Craft with Pride</em>, while History logged <em>Cast Goblin Glasswright</em> and Fork's target as <em>targeting Goblin Glasswright</em>. Cause: <code>managym/src/flow/presentation_lines.rs</code> writes the exiled creature copy's name into <code>labels.objects</code> while writing the inset spell name into <code>labels.stacks</code>, and <code>academy/ui/src/lib/board/tell.ts</code> (<code>stackOrObj</code>) prefers <code>eventObjectName</code>; <code>target_lines</code> also names stack targets through object labels. Bundled with a minor visual check on whether inset prepare-spell stack rows should fall back to parent card art instead of blank thumbnails. Pre-existing and outside MTG-764's scope.</p>
+<lf-component name="decision" id="f1" title="1. Return earthbent lands under their earthbend controller (CR 701.66a)" recommendation="File Task">
+  <p><strong>Filed as Task <code data-no-check>0e5eac</code> in wave <code>engine</code></strong> (saved locally; Linear sync pending via <code>lf task sync 0e5eac</code>). <code>Effect::Earthbend</code> in <code>managym/src/flow/resolution.rs:4227</code> builds its delayed return with <code>under: Some(PlayerSelector::Owner)</code>, whereas CR 701.66a returns the land tapped "under your control". That diverges whenever a player earthbends a land they control but do not own. Left out of MTG-228 because changing the delayed trigger payload moves serialized state digests across all earthbend games and needs its own conformance and Engine Budget review.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Stack field name from_prepared still reads like a cast fact" recommendation="Drop">
-  <p><code>SpellOnStack.from_prepared</code> and its projections now mean "is a prepare spell", whereas <code>CastChoices.from_prepared</code> still means "cast via the preparation grant". Renaming the stack field is a breaking <code>0.4.0</code> change across the public API, v11 layout, Scene nodes, and Experience schema; not worth a standalone Task on <code>0.3.x</code>.</p>
+<lf-component name="decision" id="f2" title="2. Two ways to reference a watched object in delayed triggers" recommendation="Drop">
+  <p><strong>Dropped.</strong> Earthbend sets the land as the delayed trigger's <code>source_identity</code> so <code>ObjectSelector::This</code> walks <code>departure_arrivals</code>, whereas <code>CreateDelayedTrigger</code> stores its subject in <code>remembered</code> (live objects only). No implemented card needs a death-return via <code>remembered</code>, and unifying the two changes serialized trigger bytes with no rules benefit.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="Zero-mana cast prepare spells and their stack copies share identical stack-row flags" recommendation="Drop">
-  <p>Because casting from a prepared copy creates an exile-copy spell (<code>is_copy == true</code>) and stack copies now retain <code>from_prepared == true</code>, only <code>mana_spent</code> and stack order separate a cast prepare spell from a copy—and a 0-mana cast removes <code>mana_spent</code>. No current card checks "was cast" on a stacked non-card spell; defer a <code>was_cast</code> field until a card requires it.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="Unrelated 'end the turn' CR citation in managym/state/src/ability.rs" recommendation="Drop">
-  <p>Noticed during rule-citation verification (CR 723.3d itself matches the Nov 6, 2026 Comprehensive Rules). Unrelated to prepare spells and left untouched.</p>
+<lf-component name="decision" id="f3" title="3. Creature-only dies check on DelayedTriggerEvent::Leaves" recommendation="Drop">
+  <p><strong>Dropped (withdrawn in concept review).</strong> CR 700.4 defines "dies" by moving from the battlefield to the graveyard without a creature-type requirement. Both earthbend and <code>DelayedEvent::Dies</code> ("when that creature dies this turn") watch a specific permanent and correctly stay type-agnostic.</p>
 </lf-component>
