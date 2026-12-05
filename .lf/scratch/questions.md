@@ -716,3 +716,13 @@ Choices made for review (details in `.lf/scratch/plan.md`):
   Academy's `ACTIVE_COMBAT_STOP_STEPS` behavior unchanged; skipping
   `DeclareBlockers` removes the empty `BlockersDeclared` public fact groups
   directly.
+
+## MTG-660 realign after concept review 1 (headless)
+
+- Took review recommendation 1a: store `attacker_removed`, set only in
+  `CombatState::remove_from_combat`, replacing the kickoff's `had_attackers`
+  field and its two write sites. Alternative: kickoff's design (three names).
+- Took 2a: the hash emits the same field whenever set; version stays 42.
+- `skipped_step` returns `Some(step)` for both skipped combat steps.
+- Removed-attacker test uses Teferi's Protection (phase-out) in declare
+  attackers priority.

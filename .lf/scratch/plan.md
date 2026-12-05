@@ -106,106 +106,79 @@ CombatDeclareAttackers -> CombatEnd -> PostcombatMainStep` with neither
 
 ## Source of truth
 
-Two coordinated points in `managym/src/flow/` own CR 508.8:
+Concept review 1 (`.lf/scratch/concept-review.page.html`, commit `0fc33880c5`)
+replaced the kickoff's `had_attackers` design; its recommendations 1a and 2a
+are taken (headless, marked for review below).
 
-1. **`CombatState::had_attackers`** (`managym/src/flow/combat.rs`):
-   - `pub had_attackers: bool` (`#[serde(skip_serializing_if = "std::ops::Not::not")]`).
-   - `pub fn had_attackers(&self) -> bool { self.had_attackers || !self.attack_targets.is_empty() }`.
-   - Set to `true` in exactly two rules sites:
-     - `managym/src/flow/tick.rs` (`perform_turn_based_actions`,
-       `StepKind::DeclareAttackers`) when attacker declaration completes with
-       `first < combat.attack_targets.len()` (at least one creature declared as
-       an attacker in CR 508.1).
-     - `managym/src/flow/zones.rs` (`install_permanent`) when a creature enters
-       the battlefield attacking (`entry.attack_target.is_some()` and
-       `self.state.combat.is_some() && self.characteristics(id).types.is_creature()`,
-       CR 508.4).
-   - Never cleared by `CombatState::remove_from_combat`. Reset naturally on each
-     new combat phase by `on_step_start(StepKind::BeginningOfCombat)` (`self.state.combat = Some(Box::default())`) and cleared on `on_step_end(StepKind::EndOfCombat)` (`self.state.combat = None`).
-2. **`Game::skipped_step`** (`managym/src/flow/tick.rs`):
-   - Single skip authority already shared by both `skip_steps_if_required` (actual
-     turn progression in `turn_tick`) and `step_after_passes` (Scene projection).
-   - When `PHASE_STEPS[phase][step]` is `StepKind::DeclareBlockers` and
-     `self.combat_has_no_attackers()` (`self.state.combat.as_deref().is_none_or(|c| !c.had_attackers())`),
-     returns `Some(step + 1)` (`CombatDamage` index, advancing directly to
-     `EndOfCombat` in one step).
-   - When `PHASE_STEPS[phase][step]` is `StepKind::CombatDamage` and
-     `self.combat_has_no_attackers()`, returns `Some(step)` (advancing to
-     `EndOfCombat` even if a fixture entered `DeclareBlockers` directly with an
-     empty combat).
+1. **`CombatState::attacker_removed`** (`managym/src/flow/combat.rs`):
+   - `#[serde(skip_serializing_if = "std::ops::Not::not")] pub attacker_removed: bool`
+     — "an attacker was removed from combat (CR 506.4); its row is gone but
+     this combat still had an attacker (CR 508.8)".
+   - Set in exactly one place: `CombatState::remove_from_combat`, inside the
+     branch that deletes an `attack_targets` row (blocker removals don't set it).
+   - `pub fn had_attackers(&self) -> bool { !self.attack_targets.is_empty() || self.attacker_removed }`.
+   - `attack_targets` already records every creature declared or put onto the
+     battlefield attacking (CR 508.4 pushes a row in `install_permanent`) and
+     keeps rows through death and bounce (`retire_permanent`). Only
+     `remove_from_combat` (phase-out `effects.rs:121`, control change
+     `zones.rs:1572`, state edit `state_edit.rs:651`) loses the fact, so no
+     write at the declaration commit or in `install_permanent`.
+   - Reset per combat by `on_step_start(BeginningOfCombat)` (`Box::default()`),
+     dropped at `on_step_end(EndOfCombat)`.
+   - Prior art: Phase checks `attackers.is_empty() && removed_attackers_this_combat.is_empty()`
+     (`crates/engine/src/game/turns.rs`); Forge and XMage check current
+     attackers only and wrongly skip after a removal.
+2. **`Game::skipped_step`** (`managym/src/flow/tick.rs:296`), the single skip
+   authority for `skip_steps_if_required` and `step_after_passes`:
+   - One predicate for both steps: `else if self.skips_step(active, kind) || self.skipped_without_attackers(kind) { Some(step) }`,
+     where `skipped_without_attackers(kind)` is `kind` ∈ {`DeclareBlockers`,
+     `CombatDamage`} and `self.state.combat.as_deref().is_none_or(|c| !c.had_attackers())`.
+     The callers already loop, so declare blockers lands on combat damage and
+     that is skipped too (one extra loop turn per empty combat).
+   - Doc comment names CR 508.8 beside CR 614.10.
+3. **Hash** (`managym/src/state/hash.rs`): `CanonicalCombat` carries the same
+   `attacker_removed` field with the same skip rule; `MATCH_STATE_HASH_VERSION`
+   stays 42 (byte-identical for every state that never removed an attacker).
 
 ## Design choices (made for review)
 
-Because kickoff ran headlessly, these choices were taken and marked for review:
+1. **Store `attacker_removed`, set in `remove_from_combat`** (review 1a).
+   *Passed over:* the kickoff's `had_attackers` field set at declaration and
+   entry with a same-named fallback method and a third hash name (three names,
+   three write sites); and `attack_targets.is_empty()` alone (Forge/XMage —
+   wrong after a removal).
+2. **Hash emits the field whenever set** (review 2a). A combat with one
+   attacker removed and one still attacking hashes apart from one where only
+   the second was declared; those states already differ in turn history
+   (`record_attack`), so no transposition is lost. *Passed over:* emitting only
+   when no attacker rows remain (a derived value under a different name).
+3. **`TrackedState::advance_step_from(step)`** (`managym/src/flow/game.rs`) for
+   `skip_steps_if_required`, instead of `DerefMut` cache invalidation on every
+   empty combat. `advance_step` already moves the step without bumping
+   revisions; `layers.rs`/`triggers.rs` don't read `current_step`; debug builds
+   assert cached views.
+4. **Keep `DeclareAttackers` priority (CR 508.2), `record_public_attackers`, and
+   Academy `ACTIVE_COMBAT_STOP_STEPS` unchanged.** Update only the
+   `ACTIVE_COMBAT_STOP_STEPS` comment (`managym/academy/server.py:285-287`),
+   whose "without altering engine step progression" becomes false.
 
-1. **Track `had_attackers: bool` on `CombatState` instead of checking only
-   `combat.attack_targets.is_empty()`.**
-   - *Why:* CR 508.8 says *"If no creatures are declared as attackers or put onto
-     the battlefield attacking, skip the declare blockers and combat damage
-     steps."* `retire_permanent` (`zones.rs:1593`) leaves destroyed attackers in
-     `attack_targets`, but `remove_permanent_from_combat` (`zones.rs:1581`,
-     called on control change, phase-out, regenerate, or explicit combat removal)
-     removes them from `attack_targets`. Tracking `had_attackers` preserves
-     CR 508.8 when all declared attackers are removed from combat during
-     `DeclareAttackers` priority. Falling back to `!self.attack_targets.is_empty()`
-     inside `had_attackers()` keeps test fixtures that construct
-     `CombatState { attack_targets: ..., ..Default::default() }` working without
-     modification.
-   - *Passed over:* Checking `attack_targets.is_empty()` alone (simpler by one
-     bool, but wrong when a declared attacker is removed from combat before
-     `DeclareBlockers`).
-2. **Keep `MATCH_STATE_HASH_VERSION = 42` with conditional `had_attackers_removed`
-   in `CanonicalCombat` (`managym/src/state/hash.rs`).**
-   - *Why:* `hash.rs:27-30` states adding state keeps the version when encoding
-     is byte-identical for states that do not use it. Serializing
-     `had_attackers_removed: combat.had_attackers && combat.attack_targets.is_empty()`
-     with `skip_serializing_if = "std::ops::Not::not"` distinguishes the rare
-     "attacker declared then all removed from combat" state from an empty combat
-     without altering any other state's canonical bytes.
-   - *Passed over:* Bumping `MATCH_STATE_HASH_VERSION` to 43.
-3. **Add `TrackedState::advance_step_from(step: usize)` (`managym/src/flow/game.rs`)
-   for `skip_steps_if_required`.**
-   - *Why:* Previously `skip_steps_if_required` wrote
-     `self.state.turn.current_step = step;` via `TrackedState::deref_mut()`,
-     invalidating every derived cache (`characteristics`, `mana_pools`,
-     `tapped`, `triggers`, `history`). That was cold before (only Necrodominance
-     / skip-combat effects); with CR 508.8 it runs on every empty combat (~50%
-     of turns). Verified via grep across `managym/src/flow/` that neither
-     `layers.rs` nor `triggers.rs` reads `current_step`, and
-     `TrackedState::advance_step` already leaves revisions untouched within the
-     same turn. Debug builds recompute and assert cached views on every read,
-     so any hidden dependency will fail debug tests immediately.
-   - *Passed over:* Leaving `self.state.turn.current_step = step;` in place.
-4. **Keep `DeclareAttackers` priority (CR 508.2) and `record_public_attackers`
-   unchanged.**
-   - *Why:* Under CR 508.2, players still receive priority in `DeclareAttackers`
-     even when no attackers are declared (for example, to cast an instant before
-     `EndOfCombat` or put a creature onto the battlefield attacking). Skipping
-     `DeclareBlockers` naturally removes empty `BlockersDeclared` public fact
-     groups and `DeclareBlockers`/`CombatDamage` pass facts without altering
-     `DeclareAttackers` semantics.
-   - *Passed over:* Skipping `DeclareAttackers` priority when no attackers exist,
-     or suppressing empty `AttackersDeclared` facts.
-5. **Keep Academy `ACTIVE_COMBAT_STOP_STEPS` unchanged and update only its
-   comment (`managym/academy/server.py:285-287`).**
-   - *Why:* Academy's Arena-style stop suppression on `declare_attackers` and
-     `declare_blockers` when `_has_attackers(obs)` is false still applies to
-     `declare_attackers` priority (CR 508.2) and to `declare_blockers` after all
-     attackers were removed from combat.
+Known and accepted: an Academy state edit that removes a partly declared
+attacker while declaration is still open sets the flag, so that combat runs
+blockers and damage with no attackers. Only an edit reaches it (declaration has
+no priority window); note, not a fix.
 
 ## Affected surfaces and consumers
 
 | Surface / Consumer | Impact | Action |
 | --- | --- | --- |
-| `managym/src/flow/combat.rs` | Add `had_attackers: bool` and `had_attackers(&self) -> bool` on `CombatState`. | Edit |
-| `managym/src/flow/tick.rs` | Set `combat.had_attackers = true` on nonempty attacker commit; add `combat_has_no_attackers()` and CR 508.8 branches in `skipped_step`; use `advance_step_from` in `skip_steps_if_required`. | Edit |
-| `managym/src/flow/zones.rs` | Set `combat.had_attackers = true` in `install_permanent` when a creature enters attacking. | Edit |
+| `managym/src/flow/combat.rs` | Add `attacker_removed: bool` (set in `remove_from_combat`) and `had_attackers()` on `CombatState`. | Edit |
+| `managym/src/flow/tick.rs` | One CR 508.8 predicate in `skipped_step` returning `Some(step)`; doc comment; `advance_step_from` in `skip_steps_if_required`. | Edit |
 | `managym/src/flow/game.rs` | Add `TrackedState::advance_step_from(step: usize)`. | Edit |
-| `managym/src/state/hash.rs` | Add `had_attackers_removed` (`skip_serializing_if = "Not::not"`) to `CanonicalCombat`; keep `MATCH_STATE_HASH_VERSION = 42`. | Edit |
-| `managym/src/flow/interchangeable.rs` | Add `had_attackers: _` in `walk_combat_state` exhaustive destructure. | Edit |
+| `managym/src/state/hash.rs` | Add `attacker_removed` (`skip_serializing_if = "Not::not"`) to `CanonicalCombat`; keep `MATCH_STATE_HASH_VERSION = 42`. | Edit |
+| `managym/src/flow/interchangeable.rs` | Add `attacker_removed: _` in `walk_combat_state` exhaustive destructure. | Edit |
 | `managym/src/flow/step_skip_tests.rs` | Add `step_after_passes` tests for empty combat, declared attacker, removed attacker, and entering attacking. | Edit |
 | `managym/src/agent/public_facts/tests.rs` | Add test asserting zero `BlockersDeclared` facts and zero `DeclareBlockers`/`CombatDamage` passes on empty combat (both `skip_trivial` modes). | Edit |
-| `managym/tests/rules/cr_508_attackers.rs` | Add directed CR 508.8 tests (Mountain-vs-Island explicit steps, instant-in-hand with `skip_trivial`, creature entering attacking, attacker removed from combat + state hash check, additional combat reset). | Edit |
+| `managym/tests/rules/cr_508_attackers.rs` | Add directed CR 508.8 tests: Mountain-vs-Island explicit steps; instant in hand with `skip_trivial`; attacker declared then phased out by Teferi's Protection (`cards/src/c17.rs`) cast in `DeclareAttackers` priority, blockers and damage still run, state hash differs from an empty combat; one creature entering attacking via a pushed `attack_targets` row; additional combat resets the flag. | Edit |
 | `managym/tests/rules/cr_510_combat_damage.rs` | `cr_510_negative_no_attacker_means_no_player_damage` currently calls `decline_attack()` then `advance_to_active_step(0, StepKind::CombatDamage)`. Update to advance to `StepKind::EndOfCombat` and assert blockers/damage were skipped. | Edit |
 | `managym/tests/semantic_conformance_tests.rs` & `conformance/semantic-kernel-w17-v6/` | 14 frozen cases run games with instants; empty-combat skips will change traces/command counts. Record new `evidence-skip-empty-combat.json` (retaining prior evidence files) and verify reference/optimized lockstep passes. | Re-record & verify |
 | `conformance/authored-match-w17-v2/`, `conformance/authored-match-parity-w17-v2/`, `conformance/authored_match_parity.py`, `conformance/public_commitment_parity.py`, `conformance/README.md` | If `ur-vs-gw` seed 0 hits any empty combat with instants, regenerate authority & parity receipts with `scripts/generate_authored_match_receipt.py` and `conformance.authored_match_parity write`, verify `public_commitment_parity`, and document in `conformance/README.md`. | Verify / re-record |
@@ -218,16 +191,13 @@ Because kickoff ran headlessly, these choices were taken and marked for review:
 
 ## Absent and error states
 
-- **`self.state.combat` is `None`:** `combat_has_no_attackers()` returns `true`
+- **`self.state.combat` is `None`:** `skipped_without_attackers` treats it as no attackers
   (no attackers exist). Normal combat always initializes `combat` in
   `on_step_start(BeginningOfCombat)` and clears it in `on_step_end(EndOfCombat)`.
-- **Directly constructed `CombatState` in unit tests:** `had_attackers()` checks
-  `self.had_attackers || !self.attack_targets.is_empty()`, so fixtures setting
-  only `attack_targets` behave identically.
-- **State edit mid-declaration:** Because `had_attackers` is set at the
-  `DeclareAttackers` batch commit (`first < combat.attack_targets.len()`), if a
-  `GameStateEdit` removes a partially declared attacker before declaration
-  finishes and all remaining creatures decline, `had_attackers` remains `false`.
+- **Directly constructed `CombatState` in unit tests:** `had_attackers()` reads
+  the rows first, so fixtures setting only `attack_targets` behave identically.
+- **State edit mid-declaration:** removing a partly declared attacker sets
+  `attacker_removed`; see the accepted note under Design choices.
 - **Triggers and expirations at `EndOfCombat`:** `EndOfCombat` is never skipped
   by CR 508.8, so `StepStarted { EndOfCombat }`, "at end of combat" delayed
   triggers, `ManaExpiry::EndOfCombat`, `PlayerControlDuration::NextCombat`,
@@ -241,7 +211,7 @@ Because kickoff ran headlessly, these choices were taken and marked for review:
 ## Operational boundary
 
 - **Inline memory:** `CombatState` lives inside `Option<Box<CombatState>>` on
-  `GameState`, so adding `had_attackers: bool` adds 0 bytes to `GameState`,
+  `GameState`, so adding `attacker_removed: bool` adds 0 bytes to `GameState`,
   `TrackedState`, `Game`, `Object`, `Permanent`, and `DerivedCache` (verify in
   both debug and release profiles per `.lf/qa/engine.md:548`).
 - **Throughput & Engine Budget:** Skipping `DeclareBlockers` and `CombatDamage`
@@ -277,9 +247,9 @@ Because kickoff ran headlessly, these choices were taken and marked for review:
 
 ### Pass 1: Core CR 508.8 engine change, unit/rules tests, and full Rust debug verification
 
-- Implement `CombatState::had_attackers` (`combat.rs`, `tick.rs`, `zones.rs`,
+- Implement `CombatState::attacker_removed` + `had_attackers()` (`combat.rs`,
   `interchangeable.rs`, `hash.rs`), `TrackedState::advance_step_from`
-  (`game.rs`), and the CR 508.8 skip branches in `Game::skipped_step`
+  (`game.rs`), and the single CR 508.8 predicate in `Game::skipped_step`
   (`tick.rs`).
 - Update `cr_510_negative_no_attacker_means_no_player_damage` and add directed
   tests in `cr_508_attackers.rs`, `step_skip_tests.rs`, and
@@ -311,3 +281,31 @@ Because kickoff ran headlessly, these choices were taken and marked for review:
 - Run local release `bench_steps` / `bench_search` comparison and verify
   `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`,
   and `scripts/public_api.py check`.
+
+## Review targets
+
+Concept review 2 checks these first:
+
+1. `CombatState` stores one CR 508.8 fact, `attacker_removed`, with exactly
+   one writer (`remove_from_combat`, attacker-row branch); no write at the
+   declaration commit or in `install_permanent`; `CanonicalCombat` carries the
+   same field name and skip rule; `MATCH_STATE_HASH_VERSION` is 42.
+2. `skipped_step` has one predicate returning `Some(step)` for both
+   `DeclareBlockers` and `CombatDamage`; its doc comment names CR 508.8.
+3. Directed tests pass and would fail if the feature broke: empty combat with
+   and without `skip_trivial` (instant in hand) never visits blockers/damage;
+   Teferi's Protection after declaring an attacker still visits both; an
+   entering-attacking row keeps both; an additional combat resets;
+   `step_after_passes` and Scene's column report `EndOfCombat` on an empty
+   combat; `PublicFactLog` has no empty `BlockersDeclared` or blockers/damage
+   pass facts.
+4. Full Rust debug suite, conformance/Academy re-records, public API check and
+   the targeted Python suites pass (Done when).
+
+## Deferred findings
+
+- **Keep the row on removal instead of a flag** (concept review 1, finding 4;
+  *Drop*). If `remove_from_combat` kept the `attack_targets` row as death does,
+  CR 508.8 would need no new state, but `still_in_combat` would change meaning
+  and ~13 readers of `attack_targets`/`attackers()` (damage, blocks, layers,
+  Scene, hash) would move. One bool does the job.
