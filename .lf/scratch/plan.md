@@ -182,18 +182,34 @@ Taken headless from the concept review's recommendations (2026-12-04,
 
 ## Review targets
 
-The next concept review passes when:
+The concept review of the built ledger (`55b15221a8`,
+`.lf/scratch/concept-review.page.html`) found every earlier target met: rule-filed
+tests, no `mechanic`/`fail`/`task`/`why`/`repaired`/`_REV`, one shared
+`ledger_guard.rs`, ignore removal needs no ledger edit, 28 of 71 witnesses
+pre-existing, 18 combat rows from three engines, and all 92 `source_test`
+names found at the pins. Pass 6 must make these true:
 
-- Scenario behavior tests are filed by rule. The ledger has no row fields `mechanic`,
-  `fail`, `task`, `why` or `repaired`, and no `_REV` constants.
-- `cr_examples_ledger.rs` and `external_scenarios_ledger.rs` share one
-  helper; neither repeats `rule_number`, `is_bug_reason` or
-  `registered_modules`.
-- Deleting an `MTG-` ignore from a fixed witness needs no ledger edit.
-- At least one row names a pre-existing test, or the PR body says none of the
-  chosen scenarios were already covered.
-- Combat (pass 1) has 14–18 tested rows across at least two engines and every
-  `source_test` matches a method at the pinned file.
+- **One slug per mechanic across both ledgers.** The Phase rows at 509.3a and
+  509.3b (`external_scenarios.jsonl` lines 21–22) use `multi-blocking`, so
+  `jq -c 'select(.needs|index("multi-blocking")?)|.rule'
+  managym/tests/fixtures/{cr_examples,external_scenarios}.jsonl` prints
+  702.19b, 509.3a and 509.3b. `optional-draw-replacement` (line 50) stays: the
+  engine already has mandatory draw replacement (`ReplacementEffect::DrawInstead`
+  in `managym/state/src/card.rs`, used by VOW and HOB cards), so the optional form
+  is the missing mechanic, as the review's own caveat allows.
+- **The README answers "what does this mechanic unlock".** The external ledger
+  section shows that jq query over both fixtures, and its contributor rules say
+  to reuse a slug from either ledger before coining one.
+- **Position setup has one home.** `combat_priority_setup` and
+  `response_priority_setup` live in `managym/tests/support/game.rs` beside
+  `five_color_setup`; `flicker_permanent` lives in `managym/tests/support/play.rs`
+  beside `cast_card` and `resolve_top`. `rules/mod.rs` holds only module
+  declarations, and the twelve callers import from `support`. No behavior change;
+  `rules_tests` still passes whole with both ledger guards.
+
+Design choice for review: moving the helpers in this PR (review option 2a).
+Passed over: leaving them in `rules/mod.rs` (2b), where card tests cannot reach
+them and nobody looking for setup code looks.
 
 ## Deferred findings
 
@@ -202,6 +218,15 @@ The next concept review passes when:
 - **Drop — optional per-row `rev`.** Only needed if a later pass re-pins.
 - **Drop — audited-file records with method counts.** Machinery for a
   completeness claim nobody uses.
+- **Drop — concept-review notes A–E.** CR 611/615 tests share neighbour
+  modules with true-rule names; `Status::OutOfScope` is representable but the
+  external guard rejects it with a clear message; seven older witnesses carry
+  section-only names; the `MTG-` ignore path is unexercised because no scenario
+  diverged; upstream re-pins need no machinery while pins are commits.
+- **File Task candidate — CR-ledger `draw-replacement` rows (118.11, 616.2).**
+  The engine has mandatory `DrawInstead`, so those rows may wait on their other
+  slugs or on a narrower draw-replacement form; re-triaging them is outside this
+  ledger.
 - **Outside this work — existing audits in `cr_608_resolution.rs`.** Under
   `--run-ignored only`, the deathtouch audit still fails and the earthbend
   audit now passes.

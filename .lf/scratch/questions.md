@@ -1203,3 +1203,11 @@ The diff verifier passed in 30.918 seconds with 324 rules tests including
 both guards (two pre-existing ignores), 3 conformance tests, and 40 vector
 tests. Formatting and all five reused card tests passed. The card checks
 built in 8.23 seconds and ran in 0.104 seconds.
+
+## MTG-754 realign after the built-ledger concept review (2026-12-04)
+
+- Kept `optional-draw-replacement`: managym already has mandatory draw
+  replacement (`ReplacementEffect::DrawInstead`), so only the optional form is
+  missing. Renamed only `blocking-additional-creatures` → `multi-blocking`.
+- Took review option 2a: move the three scenario helpers from `rules/mod.rs`
+  into `tests/support/` in this PR.
