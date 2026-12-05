@@ -1260,3 +1260,7 @@ the HOB 3 plan from the current MTG-660 plan. The HOB 4 handoff remains at
 its recording revision. Generate the combined receipts from the engine
 and regenerate the Academy openings from MTG-660's shorter Command
 sequences.
+
+## MTG-740 calibration placement
+
+Keep calibration in the registered owned mini-r2 pool when the worker is occupied. Etude 0.5.3 enforces the USD 15 ceiling with its stored experiment limit. The server requires an explicit records source. The first submission used an empty local records directory after both the server and the experiment’s R2 prefix showed zero runs.

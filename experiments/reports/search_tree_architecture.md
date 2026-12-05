@@ -41,53 +41,19 @@ Predefine tactical opportunities as nonforced blocker declarations, or priority 
 
 ## Results
 
-No calibration or confirmation games have run yet, so all four registered duels remain unmeasured. Zero of 4 calibration deals and zero of 128 confirmation blocks (0 of 512 games) have been played, with USD 0.00 of the USD 15.00 Etude ceiling committed. Calibration is blocked on three upstream prerequisites: MTG-720's interior-filter and flat-incumbent confirmation is still running on `mini-r2` (31 of 108 matches delivered, roughly 22 matches/hour and 3.5 hours remaining), and both compact batched-search PRs (MTG-677 and MTG-693) remain open.
+Etude queued the initial calibration on the owned `mini-r2` worker. It covers the four held-out deals 28–31 with the w64 raw checkpoint from seed 40902 at update 1,000. No calibration block has delivered and confirmation has played 0 of 128 blocks (0 of 512 games). The four playing-strength comparisons remain open.
 
-| Comparison | Completed blocks | Paired score (98.75% CI) | Mean seconds / decision | Status |
-| --- | --- | --- | --- | --- |
-| Hybrid tree + 8-step rollout vs. critic-only tree | 0 / 32 (0 / 128 games) | Not yet measured | Not yet timed | Blocked on upstream |
-| Hybrid tree + 8-step rollout vs. flat rollouts | 0 / 32 (0 / 128 games) | Not yet measured | Not yet timed | Blocked on upstream |
-| Belief-pooled hero nodes vs. per-world critic tree | 0 / 32 (0 / 128 games) | Not yet measured | Not yet timed | Blocked on upstream |
-| Adaptive entropy budget vs. fixed per-world critic tree | 0 / 32 (0 / 128 games) | Not yet measured | Not yet timed | Blocked on upstream |
-
-Calibration on held-out TLA deals 28–31 (`w64` update 1,000, seed 40902, float32) also stands at 0 of 4 deals; world counts for the four tree arms remain at their uncalibrated placeholder of 4 worlds until the flat incumbent is frozen.
-
-## What the results support
-
-These runs support no empirical claim yet about playing strength, decision latency, belief pooling, or entropy-adaptive world budgets. Because zero games have been played, no rows were added to the [experiment ledger](../ledger.tsv) (unrun protocols carry no verdicts).
-
-Two reusable software pieces are in place ahead of scoring:
-
-- **Batched mirror-tree search on `main` (`712cb51d8b`):** level-wise `mirror_tree` with reach-weighted belief-pooled hero backups and batched cutoff leaf evaluation landed in [PR #754](https://github.com/loopflowstudio/manabot/pull/754) and passes scalar-equivalence and pooling unit checks ([`tests/sim/test_mirror_tree.py`](../../tests/sim/test_mirror_tree.py)).
-- **Paired calibration and duel harness:** [`experiments/search_tree_architecture.py`](../search_tree_architecture.py) is registered for Etude discovery, keeps replay uploads outside timed decision windows (`788f94c9d8`), and honors the remaining cumulative dollar ceiling (`99cc157799`).
-
-## Recommendation
-
-**Hold launch and leave all search defaults unchanged.** No architecture lever has been measured yet, so no default or ledger change is warranted.
-
-What changes this recommendation: once MTG-720 finishes ([PR #745](https://github.com/loopflowstudio/manabot/pull/745)) and freezes the interior filter (`plain` or `top2`) and standing flat incumbent, and both compact inference PRs ([PR #723](https://github.com/loopflowstudio/manabot/pull/723), [PR #736](https://github.com/loopflowstudio/manabot/pull/736)) merge to `main`:
-
-1. Sync this branch with `main` (`lf sync main`) so the harness imports the merged rollout and evaluator APIs.
-2. Record the frozen MTG-720 filter, flat incumbent, and source revision as a dated line in the appendix and populate `MANABOT_TREE_SETTINGS`.
-3. Run free `mini-r2` calibration passes (`initial`, then up to `retime1` and `retime2`) on deals 28–31 to match each tree arm's mean seconds per live decision to the flat incumbent.
-4. Select one confirmation device within the USD 15.00 cap, recalibrate on that device if moving off `mini-r2`, and complete the 128-block confirmation on deals 32–63 before updating this report and the ledger.
-
-## Caveats
-
-- **Zero scored games:** all four duels are 0 / 32 blocks (0 / 128 games); missing blocks stay in the denominator and no comparison is resolved.
-- **Pending runtime APIs on `main`:** `experiments/search_tree_architecture.py` imports `experiments.search_sweep` checkpoint pins and `managym.search` batched rollout helpers (`rollout_values`, `Root.from_physical_worlds`) from PR #723, and calls `load_evaluator(..., bucketed_shapes=True, live_tokens=True)` from PR #736; live games cannot run until both PRs land.
-- **Position-distribution confound:** each search arm reaches a different mix of easy and expensive decisions, so common-root calibration alone does not guarantee matched game clocks; confirmation must verify mean seconds per decision, total decision seconds per game, and p95 latency on replay-verified games.
-- **Checkpoint and hardware scope:** when run, the study evaluates open-deck TLA on one frozen training seed per checkpoint (`w64` seed 40902 update 1,000, plus optional `w384` seed 65501 update 800 for qualifying finalists). Deal intervals quantify evaluation noise only, not training-seed variance; search-assisted compute remains separate from policy-only compute; and `mini-r2` timings cannot establish CUDA efficiency.
+The job times all five arms on the same raw-policy decisions. The resulting mean seconds per decision determine the whole-world allocations for the next pass. Confirmation has 32 fresh deals per duel, with four crossed games per deal. Its decision times and outcome intervals will determine whether any change qualifies.
 
 ## Appendix: Run record
 
-Registered before scoring. MTG-677 and MTG-693 supply the compact batched inference path, and MTG-720 supplies the confirmed filter. Sync main after both infrastructure changes land and record the upstream filter decision before calibration.
+Registration preceded scoring. The upstream choices and calibration allocation are recorded below.
 
 The Etude declaration takes the confirmed settings in `MANABOT_TREE_SETTINGS` as a JSON object. Set `tree_filter` to `plain` or `top2` and record the flat incumbent's `flat_filter`, `flat_gate`, `flat_floor`, `flat_rollouts` and `flat_depth`. The integer fields `critic`, `hybrid`, `pooled` and `adaptive` set world counts and default to four. For each retiming pass multiply each tree width by the flat mean divided by its own mean, round half up and apply the arm's minimum. The flat control keeps its allocation. Use `MANABOT_TREE_PHASE` values `initial`, `retime1`, `retime2` and `confirm` so repeated measurements have separate match identities. `MANABOT_TREE_MACHINE` labels the selected Etude placement and defaults to `mini-r2`. For champion replication set `MANABOT_TREE_CHECKPOINT=w384` and list the qualifying candidate names in `MANABOT_TREE_FINALISTS`, comma-separated. Submit against the remaining cumulative allowance on each launch. [Etude experiment](../search_tree_architecture.py)
 
 | Item | Commit / source | Run ID / PR | State | Cost |
 | --- | --- | --- | --- | --- |
-| Registration & harness (`search_tree_architecture`) | `35f1f5de68` (reg.), `712cb51d8b` (main), `6d4f809d51` (synced `main` `5660c4d58a`) | None launched | Ready for calibration; 0 / 4 calibration deals; 0 / 128 confirmation blocks | $0.00 / $15.00 cap |
+| Initial w64 calibration, deals 28–31 | `02f1672df630` | `search_tree_architecture/evals-9ae8d5fe431c` | Queued on owned `mini-r2`, 0 / 4 blocks delivered | USD 0.00 |
 | Upstream filter confirmation (MTG-720) | `ac57a0f622` | `search_filtering/evals-eff5bb33773f` · [PR #745](https://github.com/loopflowstudio/manabot/pull/745) | Completed (1,008 games); confirmed `tree_filter="plain"` (beat top-2 26/48, beat flat 28/48 = 58.3%) and standing flat incumbent (`plain`, `floor`, 0.01, 32 rollouts, depth 12, alpha 0.02, beta 1.0) | $0.00 |
 | Upstream batched rollouts (MTG-677) | Merged on `main` | [PR #723](https://github.com/loopflowstudio/manabot/pull/723) | Merged; supplies `rollout_values`, `Root.from_physical_worlds`, and `experiments.search_sweep` | — |
 | Upstream compact inference (MTG-693) | Merged on `main` | [PR #736](https://github.com/loopflowstudio/manabot/pull/736) | Merged; unified `load_evaluator` (`InferenceLayout.fastest`) and `PolicyEvaluator.prepare` | — |
