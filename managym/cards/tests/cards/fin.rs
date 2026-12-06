@@ -10220,3 +10220,32 @@ fn edgar_draws_a_card_for_each_artifact_you_control() {
     // Edgar left the hand; the two artifacts drew two cards.
     assert_eq!(zone_count(&s, 0, ZoneType::Hand), before + 2);
 }
+
+/// Protection from opponents does not stop the controller's own sources
+/// from damaging them.
+#[test]
+fn absolute_virtue_does_not_stop_self_damage() {
+    let mut s = five_color_setup(&["Absolute Virtue", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Absolute Virtue");
+    bolt_at(&mut s, Target::Player(PlayerId(0)));
+    s.assert_life(0, 17);
+}
+
+/// Zack Fair with no Equipment attached still moves his counter and grants
+/// indestructible (ZackFairTest `test_NoEquip`).
+#[test]
+fn zack_fair_without_equipment_only_moves_the_counter() {
+    let mut s = five_color_setup(&["Zack Fair", "Gray Ogre"]);
+    let zack = s.force_permanent_on_battlefield(0, "Zack Fair");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, zack, CounterKind::PlusOnePlusOne, 1);
+    clear_summoning_sickness(&mut s, zack);
+    activate(&mut s, zack, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[zack].is_none());
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+}
