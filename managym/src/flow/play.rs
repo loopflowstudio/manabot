@@ -1200,9 +1200,16 @@ impl Game {
             })
             .sum();
         let cost = self.unpriced_spell_cost_with(object, cast, extra)?;
+        // CR 702.194a: the creatures tapped for teamwork no longer make
+        // mana, so the mana is checked on the board they leave.
+        let teamwork = match cast.spell(&self.state[object]).teamwork().filter(|_| cast.kicked) {
+            Some(power) => Some(self.teamwork_taps_fork(player, power)?),
+            None => None,
+        };
+        let payer = teamwork.as_ref().unwrap_or(self);
         let payable = |announced| {
             let priced = self.price_spell_cost(player, object, cast, targets, announced);
-            self.can_pay_priced_spell(player, object, cast, &priced, life, extra)
+            payer.can_pay_priced_spell(player, object, cast, &priced, life, extra)
                 .then_some(priced)
         };
         let hybrid = cast.hybrid.unwrap_or_default();
@@ -1211,6 +1218,35 @@ impl Game {
         } else {
             find_payable_hybrid(&cost, hybrid, &mut HashSet::new(), &payable)
         }
+    }
+
+    /// The board after tapping the creatures that best leave mana to cast a
+    /// spell using teamwork for `power`: those without mana abilities first,
+    /// strongest first. `None` when the untapped creatures lack the power.
+    fn teamwork_taps_fork(&self, player: PlayerId, power: u8) -> Option<Game> {
+        let mut candidates: Vec<_> = self
+            .untapped_creature_powers(player, None)
+            .filter(|(_, power)| *power > 0)
+            .map(|(id, power)| {
+                let mana = self
+                    .characteristics(id)
+                    .activated_abilities
+                    .iter()
+                    .any(|ability| ability.is_mana_ability());
+                (mana, std::cmp::Reverse(power), id)
+            })
+            .collect();
+        candidates.sort_by_key(|(mana, power, _)| (*mana, *power));
+        let mut fork = self.clone();
+        let mut owed = i64::from(power);
+        for (_, std::cmp::Reverse(power), id) in candidates {
+            if owed <= 0 {
+                break;
+            }
+            fork.state.tap(id);
+            owed -= power;
+        }
+        (owed <= 0).then_some(fork)
     }
 
     fn can_pay_priced_spell(

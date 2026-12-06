@@ -696,6 +696,8 @@ impl Game {
                     unreachable!("paid as the payment completes, after its mana"),
                 CostComponent::TapPower { toward: Toward::Saddle, .. } =>
                     ("additional_cost", "Choose creatures to saddle. When their total power is enough, you can finish or choose more. They tap together when you finish."),
+                CostComponent::TapPower { toward: Toward::Teamwork, .. } =>
+                    ("additional_cost", "Choose creatures to tap for teamwork. When their total power is enough, you can finish or choose more. They tap together when you finish."),
                 CostComponent::TapPower { .. } =>
                     ("additional_cost", "Choose creatures to crew. When their total power is enough, you can finish or choose more. They tap together when you finish."),
             },

@@ -373,11 +373,14 @@ impl Game {
                     }
                 }
                 Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
-                    CostComponent::TapPower { toward, .. } => Some(if *toward == Toward::Saddle {
-                        "Finish saddling".into()
-                    } else {
-                        "Finish crewing".into()
-                    }),
+                    CostComponent::TapPower { toward, .. } => Some(
+                        match toward {
+                            Toward::Saddle => "Finish saddling",
+                            Toward::Teamwork => "Finish teamwork",
+                            _ => "Finish crewing",
+                        }
+                        .into(),
+                    ),
                     _ => None,
                 },
                 _ => None,
@@ -397,6 +400,10 @@ impl Game {
                         toward: Toward::Saddle,
                         ..
                     } => Some(format!("Tap {name} to saddle")),
+                    CostComponent::TapPower {
+                        toward: Toward::Teamwork,
+                        ..
+                    } => Some(format!("Tap {name} for teamwork")),
                     CostComponent::TapPower { .. } => Some(format!("Tap {name} to crew")),
                     CostComponent::Tap(_, Toward::Station) => {
                         Some(format!("Tap {name} to station"))

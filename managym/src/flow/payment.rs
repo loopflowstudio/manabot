@@ -2575,15 +2575,17 @@ impl Game {
         owed: i64,
         selected: &[ObjectId],
     ) -> Vec<(PermanentId, i64)> {
-        let Operation::Activation {
-            source: ActivationSource::Permanent(source),
-            ..
-        } = payment.operation
-        else {
-            unreachable!("a permanent's ability taps creatures for power")
+        // A permanent's ability cannot tap its own source; a spell's
+        // teamwork (CR 702.194a) has none.
+        let source = match payment.operation {
+            Operation::Activation {
+                source: ActivationSource::Permanent(source),
+                ..
+            } => Some(source),
+            _ => None,
         };
         let mut candidates: Vec<_> = self
-            .untapped_crew(player, source)
+            .untapped_creature_powers(player, source)
             .filter(|(id, _)| {
                 !selected.contains(&self.state.permanents[*id].as_ref().unwrap().object)
             })
@@ -2593,16 +2595,16 @@ impl Game {
         candidates
     }
 
-    fn untapped_crew(
+    pub(super) fn untapped_creature_powers(
         &self,
         player: PlayerId,
-        source: PermanentId,
+        source: Option<PermanentId>,
     ) -> impl Iterator<Item = (PermanentId, i64)> + '_ {
         self.battlefield_permanents(player)
             .into_iter()
             .filter_map(move |id| {
                 let permanent = self.state.permanents[id].as_ref()?;
-                if id == source || permanent.tapped {
+                if Some(id) == source || permanent.tapped {
                     return None;
                 }
                 let view = self.characteristics(id);
@@ -2611,7 +2613,7 @@ impl Game {
     }
 
     pub(crate) fn crew_power_available(&self, player: PlayerId, source: PermanentId) -> i64 {
-        self.untapped_crew(player, source)
+        self.untapped_creature_powers(player, Some(source))
             .map(|(_, power)| power.max(0))
             .sum()
     }

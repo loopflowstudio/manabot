@@ -1811,7 +1811,7 @@ impl<'game> Projection<'game> {
                     }
                 };
                 self.ask_term = match toward {
-                    Toward::Crew | Toward::Saddle => Some(AskTerm::TapPower),
+                    Toward::Crew | Toward::Saddle | Toward::Teamwork => Some(AskTerm::TapPower),
                     _ => return Err(SceneReadError::projection("unknown tap-for-power cost")),
                 };
                 self.ask_text = program(toward)?;
