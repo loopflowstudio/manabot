@@ -5879,6 +5879,70 @@ fn brynhildr_card_is_playable_during_turns_you_put_a_lore_counter() {
     );
 }
 
+#[test]
+fn brynhildr_exile_respects_spell_cost_and_land_timing() {
+    use crate::support::{inspect::has_action, play::play_land};
+
+    let names = [
+        "Summon: Brynhildr",
+        "Arbiter of Woe",
+        "Island",
+        "Lightning Bolt",
+    ];
+    let mut spells = five_color_setup(&names);
+    let (saga, arbiter) = brynhildr_exiles(&mut spells, "Arbiter of Woe");
+    spells.set_player_mana_pool(0, "3BB");
+    assert!(
+        !castable(&mut spells, arbiter),
+        "the grant doesn't pay the cost"
+    );
+    spells.set_player_mana_pool(0, "4BB");
+    cast_card(&mut spells, arbiter);
+    assert_eq!(spells.action_space().kind, ActionSpaceKind::LookAndSelect);
+    select_card(&mut spells, saga);
+    spend_colorless(&mut spells);
+    assert_eq!(top_spell(&spells).spent.total(), 6);
+    assert_eq!(
+        zone_of(&spells, saga),
+        Some(ZoneType::Graveyard),
+        "the additional cost was paid before the spell resolved"
+    );
+    settle(&mut spells);
+    assert!(permanent_of(&spells, arbiter).is_some());
+
+    let mut lands = five_color_setup(&names);
+    let (_, island) = brynhildr_exiles(&mut lands, "Island");
+    let land_action =
+        |a: &Action| matches!(a, Action::PlayLand { object, .. } if *object == island);
+    assert!(
+        has_action(&lands, land_action),
+        "empty stack in the main phase"
+    );
+
+    let mut used_land_play = lands.clone();
+    play_land(&mut used_land_play, "Mountain");
+    assert!(
+        !has_action(&used_land_play, land_action),
+        "one land already played"
+    );
+
+    let mut combat = lands.clone();
+    combat.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert_eq!(combat.action_space().player, Some(PlayerId(0)));
+    assert!(!has_action(&combat, land_action), "outside the main phase");
+
+    lands.set_player_mana_pool(0, "R");
+    cast(&mut lands, "Lightning Bolt");
+    target_opponent(&mut lands);
+    spend_colorless(&mut lands);
+    assert_eq!(lands.action_space().player, Some(PlayerId(0)));
+    assert!(!lands.game().state.stack_objects.is_empty());
+    assert!(!has_action(&lands, land_action), "stack is not empty");
+    resolve_top(&mut lands);
+    choose(&mut lands, land_action);
+    assert!(permanent_of(&lands, island).is_some());
+}
+
 /// An ordinary play grant carries no lore-counter gate: the flag the
 /// observation exposes is only for Saga grants that ask for it.
 #[test]
@@ -6474,6 +6538,45 @@ fn phoenix_burns_then_returns_creatures_within_a_total_mana_value_of_six() {
         let joshua = permanent_of(&s, card).expect("returned");
         assert_eq!(name_of(&s, joshua), "Joshua, Phoenix's Dominant");
     }
+}
+
+/// X contributes to the spell's mana value, but not to a reanimation limit
+/// after the card dies (CR 202.3e).
+#[test]
+fn phoenix_down_and_phoenix_treat_graveyard_x_as_zero() {
+    let mut s = five_color_setup(&[
+        "Wildwood Scourge",
+        "Wilt-Leaf Liege",
+        "Phoenix Down",
+        "Joshua, Phoenix's Dominant",
+        "Serra Angel",
+        "Lightning Bolt",
+    ]);
+    let scourge = cast_scourge_into_graveyard(&mut s);
+    s.force_permanent_on_battlefield(0, "Wilt-Leaf Liege");
+
+    let mut down = s.clone();
+    let source = down.force_permanent_on_battlefield(0, "Phoenix Down");
+    activate(&mut down, source, 0);
+    assert!(down.choose_target(Target::GraveyardCard(scourge)));
+    spend_colorless(&mut down);
+    settle(&mut down);
+    let revived = permanent_of(&down, scourge).unwrap();
+    assert!(permanent(&down, revived).tapped);
+    assert_eq!(mana_value_seen(&down, revived), 1);
+
+    let angel = plant_in_graveyard(&mut s, 0, "Serra Angel");
+    let phoenix = awaken(&mut s, "Joshua, Phoenix's Dominant", "RRWWW");
+    settle(&mut s);
+    add_last_lore(&mut s, phoenix);
+    assert!(s.choose_target(Target::GraveyardCard(angel)));
+    assert!(
+        s.choose_target(Target::GraveyardCard(scourge)),
+        "five plus one fits"
+    );
+    settle(&mut s);
+    assert!(permanent_of(&s, angel).is_some());
+    assert!(permanent_of(&s, scourge).is_some());
 }
 
 /// With every target gone the chapter does nothing (CR 608.2b), so the
@@ -8644,21 +8747,79 @@ fn ardyn_makes_no_token_when_the_target_leaves_in_response() {
     assert!(battlefield_tokens(&s, 0).is_empty());
 }
 
-/// Becoming a 5/5 Demon keeps the other types a copy has (CR 707.9d).
+/// Ardyn's exceptions are copied along with the original card's other
+/// characteristics (CR 205.1a and 707.9b).
 #[test]
-fn ardyn_keeps_noncreature_types_of_an_exiled_artifact_creature() {
-    let mut s = five_color_setup(&["Ardyn, the Usurper", "Iron Giant"]);
+fn ardyn_replaces_types_color_and_base_pt_in_copiable_values() {
+    use crate::support::play::cast_clone_as;
+    use managym::state::card::CardType;
+
+    let mut s = five_color_setup(&["Ardyn, the Usurper", "PuPu UFO", "Clone"]);
     s.force_permanent_on_battlefield(0, "Ardyn, the Usurper");
-    let card = plant_in_graveyard(&mut s, 0, "Iron Giant");
+    let card = plant_in_graveyard(&mut s, 0, "PuPu UFO");
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
     assert!(s.choose_target(Target::GraveyardCard(card)));
     resolve_everything(&mut s);
-    let copies = battlefield_tokens(&s, 0);
-    assert_eq!(copies.len(), 1);
-    let face = s.game().characteristics(copies[0]);
-    assert_eq!(face.pt(), (5, 5));
-    assert!(face.types.is_artifact());
-    assert_eq!(face.creature_types.listed(), vec!["Demon"]);
+    let [demon] = battlefield_tokens(&s, 0)[..] else {
+        panic!("one token copy");
+    };
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "3U");
+    let clone = cast_clone_as(&mut s, demon);
+    for copy in [demon, permanent_of(&s, clone).unwrap()] {
+        let face = s.game().characteristics(copy);
+        assert_eq!(face.name, "PuPu UFO");
+        assert_eq!(face.types.types, [CardType::Creature].into());
+        assert_eq!(face.subtypes, ["Demon"]);
+        assert_eq!(face.colors, Colors::from_iter([Color::Black]));
+        assert_eq!(face.pt(), (5, 5));
+        assert!(face.keywords.has(Keyword::Flying));
+        assert_eq!(mana_value_seen(&s, copy), 2);
+    }
+}
+
+fn cast_scourge_into_graveyard(s: &mut Scenario) -> ObjectId {
+    let card = cast(s, "Wildwood Scourge");
+    choose_mode(s, 4);
+    spend_colorless(s);
+    let spell = top_spell(s);
+    assert_eq!(spell.x, 4);
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 5);
+    settle(s);
+    let scourge = permanent_of(s, card).unwrap();
+    assert_eq!(counters_of(s, scourge, CounterKind::PlusOnePlusOne), 4);
+    move_and_settle(s, now(s, card), ZoneType::Graveyard)
+}
+
+#[test]
+fn ardyn_and_sin_copy_x_cards_without_their_prior_x_or_counters() {
+    const ARDYN: &str = "Ardyn, the Usurper";
+    const SIN: &str = "Sin, Spira's Punishment";
+    let mut s = five_color_setup(&[ARDYN, SIN, "Wildwood Scourge", "Wilt-Leaf Liege"]);
+    let scourge = cast_scourge_into_graveyard(&mut s);
+    // Keep Sin's 0/0 copy alive without changing the copied base P/T.
+    s.force_permanent_on_battlefield(0, "Wilt-Leaf Liege");
+    for (card, mut fork) in [(ARDYN, s.clone()), (SIN, s)] {
+        if card == ARDYN {
+            fork.force_permanent_on_battlefield(0, ARDYN);
+            fork.advance_to_active_step(0, StepKind::BeginningOfCombat);
+            assert!(fork.choose_target(Target::GraveyardCard(scourge)));
+            resolve_everything(&mut fork);
+        } else {
+            enter_and_settle(&mut fork, SIN);
+        }
+        assert_eq!(zone_of(&fork, scourge), Some(ZoneType::Exile));
+        let [copy] = battlefield_tokens(&fork, 0)[..] else {
+            panic!("one token copy for {card}");
+        };
+        assert_eq!(name_of(&fork, copy), "Wildwood Scourge");
+        assert_eq!(mana_value_seen(&fork, copy), 1);
+        assert_eq!(counters_of(&fork, copy, CounterKind::PlusOnePlusOne), 0);
+        assert_eq!(
+            fork.game().characteristics(copy).pt(),
+            if card == ARDYN { (5, 5) } else { (1, 1) }
+        );
+    }
 }
 
 // Release notes: fin/flashback #1, #4 (CR 702.34a), #3 (CR 601.2f)

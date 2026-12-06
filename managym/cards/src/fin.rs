@@ -5942,7 +5942,10 @@ fn ardyn_the_usurper() -> CardDefinition {
                                     toughness: Some(5.into()),
                                 },
                                 CopyException::SetColors(Colors::from_iter([Color::Black])),
-                                CopyException::SetCreatureTypes(subtypes(&["Demon"])),
+                                CopyException::SetTypes {
+                                    types: vec![CardType::Creature],
+                                    subtypes: subtypes(&["Demon"]),
+                                },
                             ],
                             tapped: false,
                             tapped_and_attacking: false,

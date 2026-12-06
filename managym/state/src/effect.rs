@@ -320,6 +320,10 @@ pub enum CopyException<N = i32> {
     AddSubtypes(Vec<String>),
     SetCreatureTypes(Vec<String>),
     AddTypes(Vec<CardType>),
+    SetTypes {
+        types: Vec<CardType>,
+        subtypes: Vec<String>,
+    },
     SetColors(Colors),
     BecomeCreature,
     GrantActivated(Box<ActivatedAbilityDefinition>),
@@ -350,6 +354,10 @@ impl<N> CopyException<N> {
             Self::AddSubtypes(types) => CopyException::AddSubtypes(types.clone()),
             Self::SetCreatureTypes(types) => CopyException::SetCreatureTypes(types.clone()),
             Self::AddTypes(types) => CopyException::AddTypes(types.clone()),
+            Self::SetTypes { types, subtypes } => CopyException::SetTypes {
+                types: types.clone(),
+                subtypes: subtypes.clone(),
+            },
             Self::SetColors(colors) => CopyException::SetColors(colors.clone()),
             Self::BecomeCreature => CopyException::BecomeCreature,
             Self::GrantActivated(ability) => CopyException::GrantActivated(ability.clone()),
@@ -375,6 +383,10 @@ impl<N: Clone> CopyException<N> {
             Self::AddSubtypes(types) => Modification::AddSubtypes(types.clone()),
             Self::SetCreatureTypes(types) => Modification::SetCreatureTypes(types.clone()),
             Self::AddTypes(types) => Modification::AddTypes(types.clone()),
+            Self::SetTypes { types, subtypes } => Modification::SetTypes {
+                types: types.clone(),
+                subtypes: subtypes.clone(),
+            },
             Self::SetColors(colors) => Modification::SetColors(colors.clone()),
             Self::BecomeCreature => Modification::BecomeCreature,
             Self::GrantActivated(ability) => Modification::GrantActivated(ability.clone()),
@@ -429,6 +441,48 @@ impl CopyException {
                 definition.types.types.insert(CardType::Creature);
             }
             Self::AddTypes(types) => definition.types.types.extend(types),
+            Self::SetTypes { types, subtypes } => {
+                use crate::subtype::{is_creature_type, subtype_category, subtype_corresponds_to};
+
+                // CR 205.1a and 205.3d: keep spell types and subtypes of
+                // surviving types whose subtype category wasn't set.
+                let mut new_types = std::mem::take(&mut definition.types);
+                new_types
+                    .types
+                    .retain(|kind| matches!(kind, CardType::Instant | CardType::Sorcery));
+                new_types.types.extend(types);
+                let keeps_subtype = |subtype: &str| {
+                    new_types
+                        .types
+                        .iter()
+                        .any(|&kind| subtype_corresponds_to(subtype, kind))
+                        && !subtypes
+                            .iter()
+                            .any(|set| subtype_category(set) == subtype_category(subtype))
+                };
+                definition.subtypes.retain(|subtype| keeps_subtype(subtype));
+                definition.subtypes.extend(subtypes.iter().cloned());
+                let keeps_creature_types = new_types.has_creature_subtypes()
+                    && !subtypes.iter().any(|subtype| is_creature_type(subtype));
+                if !keeps_creature_types {
+                    definition.keywords = definition
+                        .keywords
+                        .without(Keywords::of(&[crate::card::Keyword::Changeling]));
+                }
+                omit_copy_cda(definition, |modification| match modification {
+                    Modification::AddTypes(_)
+                    | Modification::SetTypes { .. }
+                    | Modification::BecomeCreature => true,
+                    Modification::AllCreatureTypes | Modification::SetCreatureTypes(_) => {
+                        !keeps_creature_types
+                    }
+                    Modification::AddSubtypes(types) => {
+                        types.iter().any(|subtype| !keeps_subtype(subtype))
+                    }
+                    _ => false,
+                });
+                definition.types = new_types;
+            }
             Self::SetColors(colors) => {
                 definition.color_override = Some(colors.clone());
                 omit_copy_cda(definition, |modification| {
@@ -514,6 +568,30 @@ mod tests {
         assert_eq!(printing.colors(), [Color::Green].into());
         assert_eq!(printing.keywords, Keywords::of(&[Keyword::Flying]));
         assert_eq!(printing.statics, [pt]);
+    }
+
+    #[test]
+    fn a_copy_type_replacement_drops_inapplicable_subtypes_and_type_cdas() {
+        use crate::card::CardTypes;
+
+        let mut printing = PrintedCharacteristics {
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Equipment".into(), "Dog".into()],
+            supertypes: vec!["Legendary".into()],
+            keywords: Keywords::of(&[Keyword::Changeling, Keyword::Flying]),
+            statics: vec![StaticAbility::cda(vec![Modification::AllCreatureTypes])],
+            ..Default::default()
+        };
+        CopyException::SetTypes {
+            types: vec![CardType::Creature],
+            subtypes: vec!["Demon".into()],
+        }
+        .apply(&mut printing);
+        assert_eq!(printing.types, CardTypes::new([CardType::Creature]));
+        assert_eq!(printing.subtypes, ["Demon"]);
+        assert_eq!(printing.supertypes, ["Legendary"]);
+        assert_eq!(printing.keywords, Keywords::of(&[Keyword::Flying]));
+        assert!(printing.statics.is_empty());
     }
 }
 

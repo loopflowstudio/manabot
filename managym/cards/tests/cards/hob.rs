@@ -4489,12 +4489,11 @@ fn grey_dog_treasure_lookout_death_recruit_and_spear_rummage() {
 
 mod storied {
     use crate::support::{
-        game::{five_color_setup, force_new_card_in_hand, move_card, Scenario},
-        inspect::{hand, keywords, library_card, permanent_named, tapped},
-        play::{cast, choose_mode, enter_and_settle, pass_until, settle},
+        game::{five_color_setup, move_card, Scenario},
+        inspect::{keywords, permanent_named, tapped},
+        play::{cast, enter_and_settle, settle},
     };
     use managym::{
-        agent::action::ActionSpaceKind,
         flow::turn::StepKind,
         state::{
             card::{Keyword, StaticAbility},
@@ -4670,36 +4669,47 @@ mod storied {
             assert_eq!(pt(&s, token), (2, 2));
         }
     }
+}
 
-    /// Balin discards the whole hand to draw that many; only with an enduring
-    /// story does it deal that much damage to each opponent. Declining keeps
-    /// the hand.
-    #[test]
-    fn balin_draws_and_burns_for_each_discarded_card() {
-        for (discard, story) in [(false, true), (true, false), (true, true)] {
-            let mut s = five_color_setup(&STORY_DWARVES);
-            s.game_mut().state.players[0].enduring_story = story;
-            for _ in 0..2 {
-                force_new_card_in_hand(&mut s, 0, "Mountain");
-            }
-            let before = hand(&s, 0);
-            let life = s.life(1);
-            let balin = library_card(&s, 0, "Balin, Loremaster");
-            move_card(&mut s, balin, ZoneType::Battlefield);
-            s.game_mut().scenario_refresh_priority().unwrap();
-            pass_until(&mut s, ActionSpaceKind::Modal);
-            choose_mode(&mut s, if discard { 0 } else { 1 });
-            settle(&mut s);
-            let after = hand(&s, 0);
-            assert_eq!(after.len(), 2);
-            assert_eq!(
-                after.iter().any(|card| before.contains(card)),
-                !discard,
-                "discarding replaces the hand"
-            );
-            let burned = if discard && story { 2 } else { 0 };
-            assert_eq!(s.life(1), life - burned);
+/// Balin may discard even an empty hand. The draw counts discarded cards,
+/// and only with an enduring story does it deal that much damage.
+#[test]
+fn balin_draws_and_burns_for_each_discarded_card() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card},
+        inspect::{hand, library_card},
+        play::choose_mode,
+    };
+    use managym::state::zone::ZoneType;
+
+    for (discard, story, cards) in [
+        (false, true, 2),
+        (true, false, 2),
+        (true, true, 2),
+        (true, true, 0),
+    ] {
+        let mut s = five_color_setup(&["Balin, Loremaster"]);
+        s.game_mut().state.players[0].enduring_story = story;
+        for _ in 0..cards {
+            force_new_card_in_hand(&mut s, 0, "Mountain");
         }
+        let before = hand(&s, 0);
+        let life = s.life(1);
+        let balin = library_card(&s, 0, "Balin, Loremaster");
+        move_card(&mut s, balin, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, if discard { 0 } else { 1 });
+        settle(&mut s);
+        let after = hand(&s, 0);
+        assert_eq!(after.len(), cards);
+        assert_eq!(
+            after.iter().filter(|card| before.contains(card)).count(),
+            if discard { 0 } else { cards },
+            "discarding replaces the hand"
+        );
+        let burned = if discard && story { cards as i32 } else { 0 };
+        assert_eq!(s.life(1), life - burned);
     }
 }
 
@@ -8275,6 +8285,45 @@ fn gundabad_opportunist_and_snowslope_hunter_exile_top_cards_to_play() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!can_cast(&s, bolt));
     assert!(!can_cast(&s, island));
+}
+
+#[test]
+fn hunter_and_goblin_land_grants_still_require_your_own_main_phase() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{has_action, now, permanent_of, zone_of},
+        play::{bolt, choose},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    for source in ["Snowslope Hunter", "The Great Goblin"] {
+        let mut s = five_color_setup(&[source, "Raging Goblin", "Lightning Bolt"]);
+        let permanent = s.force_permanent_on_battlefield(0, source);
+        let goblin = s.force_permanent_on_battlefield(0, "Raging Goblin");
+        let island = pin_top(&mut s, &["Island"])[0];
+        if source == "Snowslope Hunter" {
+            activate(&mut s, permanent, 0);
+        } else {
+            bolt(&mut s, goblin);
+        }
+        settle(&mut s);
+        let island = now(&s, island);
+        assert_eq!(zone_of(&s, island), Some(ZoneType::Exile));
+        let land_action =
+            |a: &Action| matches!(a, Action::PlayLand { object, .. } if *object == island);
+        assert!(has_action(&s, land_action));
+
+        s.advance_to_active_step(1, StepKind::Main);
+        if s.action_space().player != Some(PlayerId(0)) {
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        assert!(!has_action(&s, land_action));
+
+        s.advance_to_active_step(0, StepKind::Main);
+        choose(&mut s, land_action);
+        assert!(permanent_of(&s, island).is_some());
+    }
 }
 
 /// The nontoken Notary Hobbits make two nonlegendary token copies whose own
