@@ -611,6 +611,42 @@ impl CoupledSearch<'_, '_> {
             .is_none_or(|need| game.graveyard_holds(self.payment.player, need))
     }
 
+    /// Whether remaining mana activations can still put enough cards into
+    /// `player`'s graveyard to meet a pending graveyard-exile cost (CR 111.7).
+    fn graveyard_reachable(&self, game: &Game, model: &PaymentModel<'_>) -> bool {
+        let Some(need) = &self.payment.graveyard else {
+            return true;
+        };
+        let player = self.payment.player;
+        let shortfall = game.graveyard_shortfall_count(player, need);
+        if shortfall == 0 {
+            return true;
+        }
+        let mut potential = 0usize;
+        for source in model.sources.iter() {
+            let mut sacrifices_self = false;
+            for ability in &source.abilities {
+                if ability.facts.unverified_suffix
+                    || ability
+                        .chosen
+                        .as_ref()
+                        .is_some_and(|c| c.how == How::Sacrificed)
+                {
+                    return true;
+                }
+                sacrifices_self |= ability.facts.sacrifices;
+            }
+            if sacrifices_self {
+                let object = &game.state[source.object];
+                if object.is_card() && object.owner == player {
+                    // A melded permanent separates into two cards in the graveyard.
+                    potential += 2;
+                }
+            }
+        }
+        potential >= shortfall
+    }
+
     fn after(
         &mut self,
         mut game: Game,
@@ -856,6 +892,9 @@ impl CoupledSearch<'_, '_> {
             return self.graveyard_holds(&game).then(Vec::new);
         }
         let (model, profile) = self.reserved_model(&game, obligations);
+        if !funding && !self.graveyard_reachable(&game, &model) {
+            return None;
+        }
         let loses_rules = model
             .sources
             .iter()

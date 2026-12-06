@@ -740,6 +740,25 @@ fn coupled_payment_skips_sensitive_sources_without_mutators_on_graveyard_shortfa
     let cache = game.payment_cache.borrow();
     assert_eq!(cache.coupled.searches, 1);
     assert!(cache.coupled.states <= 4, "{} states", cache.coupled.states);
+    drop(cache);
+    // A Treasure token sacrifices itself as a mutator, but tokens cannot
+    // supply graveyard cards (CR 111.7) so the shortfall still rejects in O(1).
+    game.create_token("token.treasure", player).unwrap();
+    game.payment_cache.borrow_mut().coupled = Default::default();
+    assert!(!game.activation_payable(
+        player,
+        crate::flow::game::ActivationSource::Permanent(wolfrider),
+        0,
+        &ability,
+        0,
+    ));
+    let cache = game.payment_cache.borrow();
+    assert_eq!(cache.coupled.searches, 1);
+    assert!(
+        cache.coupled.states <= 4,
+        "{} states with Treasure token",
+        cache.coupled.states
+    );
 }
 
 #[test]
