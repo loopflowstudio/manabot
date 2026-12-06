@@ -2995,3 +2995,931 @@ fn increment_supporting_cards_professor_tabulator_lecturer_colony_graffalon() {
     settle(&mut keywords_s);
     assert_eq!(counters(&keywords_s, graf), 1);
 }
+
+fn pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
+    let ch = s.game().characteristics(id);
+    (ch.power, ch.toughness)
+}
+
+#[test]
+fn opus_exhibition_tidecaller_big_small_countered_and_cost_reduction() {
+    use crate::support::game::move_to_hand;
+
+    // XMage ExhibitionTidecallerTest: testSmall (<5 mana -> mill 3) vs testBig (>=5 mana -> mill 10),
+    // plus Opus resolving even if triggering spell is countered, creature spells not triggering,
+    // and cost reduction dropping spent mana below 5.
+    let mut s = response_priority_setup(&[
+        "Exhibition Tidecaller",
+        "Lightning Bolt",
+        "Claws Out",
+        "Counterspell",
+        "Archmage of Runes",
+        "Runeclaw Bear",
+        "Island",
+    ]);
+    s.force_permanent_on_battlefield(0, "Exhibition Tidecaller");
+
+    // 1) testSmall: 1-mana instant -> target opponent mills 3.
+    let opp_gy_0 = s.zone_size(1, ZoneType::Graveyard);
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1)))); // Bolt targets opponent
+    assert!(s.choose_target(Target::Player(PlayerId(1)))); // Opus trigger targets opponent
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), opp_gy_0 + 3);
+
+    // 2) testBig: 5-mana instant (Claws Out {3}{W}{W}) -> target opponent mills 10,
+    //    AND countering Claws Out does NOT stop the Opus trigger from resolving and milling 10.
+    let opp_gy_1 = s.zone_size(1, ZoneType::Graveyard);
+    let claws = move_to_hand(&mut s, "Claws Out");
+    let cs = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
+    cast_card(&mut s, claws);
+    assert!(s.choose_target(Target::Player(PlayerId(1)))); // Opus trigger targets opponent
+    // Player 0 passes priority with Claws Out + Opus trigger on stack; player 1 counters Claws Out
+    // (sole spell on stack -> auto-targeted under skip_trivial).
+    s.pass_priority();
+    cast_card(&mut s, cs);
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), opp_gy_1 + 10 + 1); // 10 milled + Counterspell
+
+    // 3) Creature spell does NOT trigger Opus.
+    let opp_gy_2 = s.zone_size(1, ZoneType::Graveyard);
+    let bear = move_to_hand(&mut s, "Runeclaw Bear");
+    cast_card(&mut s, bear);
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), opp_gy_2);
+
+    // 4) Cost reduction drops 5-MV Claws Out ({3}{W}{W}) to 4 mana spent ({2}{W}{W}) -> mills 3, not 10.
+    //    (Archmage of Runes also triggers on cast, so order triggers before targeting Tidecaller's.)
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    s.force_permanent_on_battlefield(0, "Archmage of Runes");
+    let opp_gy_3 = s.zone_size(1, ZoneType::Graveyard);
+    let claws2 = move_to_hand(&mut s, "Claws Out");
+    cast_card(&mut s, claws2);
+    while s.action_space().kind != managym::agent::action::ActionSpaceKind::ChooseTarget {
+        s.step_action(0);
+    }
+    assert!(s.choose_target(Target::Player(PlayerId(1)))); // Opus trigger targets opponent
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), opp_gy_3 + 3);
+}
+
+#[test]
+fn opus_colorstorm_stallion_copy_pump_and_become_copy() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::keywords,
+        play::{activate, resolve_top, spend_colorless},
+    };
+
+    // Rulings #1-#3: Ward {1} + Haste; <5 mana only pumps +1/+1; >=5 mana pumps +1/+1 AND
+    // creates a token copy that ignores the +1/+1 pump/counters/tapped state and keeps Opus.
+    let mut s = five_color_setup(&["Colorstorm Stallion", "Lightning Bolt", "Claws Out"]);
+    let stallion = s.force_permanent_on_battlefield(0, "Colorstorm Stallion");
+    assert!(keywords(&s, stallion).has(Keyword::Haste));
+
+    // <5 mana instant: gets +1/+1 (4/4), no token copy created.
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(pt(&s, stallion), (4, 4));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Colorstorm Stallion").len(),
+        1
+    );
+
+    // >=5 mana instant (Claws Out {3}{W}{W}): Stallion becomes 5/5 (plus +2/+2 from Claws Out = 7/7),
+    // token copy is created BEFORE Claws Out resolves at base 3/3 (ignoring Stallion's +2/+2 pump
+    // from Opus triggers!), then gets +2/+2 from Claws Out -> 5/5.
+    let claws = move_to_hand(&mut s, "Claws Out");
+    cast_card(&mut s, claws);
+    spend_colorless(&mut s);
+    // Resolve only the Opus trigger first to inspect the token before Claws Out pumps creatures.
+    resolve_top(&mut s);
+    let stallions = s.battlefield_permanents_named(0, "Colorstorm Stallion");
+    assert_eq!(stallions.len(), 2);
+    let token = stallions.into_iter().find(|&id| id != stallion).unwrap();
+    // Original Stallion has +2/+2 from two Opus triggers (5/5); token copy ignores non-copy pump (3/3).
+    assert_eq!(pt(&s, stallion), (5, 5));
+    assert_eq!(pt(&s, token), (3, 3));
+    assert!(keywords(&s, token).has(Keyword::Haste));
+    settle(&mut s);
+    assert_eq!(pt(&s, stallion), (7, 7));
+    assert_eq!(pt(&s, token), (5, 5));
+
+    // Token copy keeps Opus: casting another 5-mana spell triggers BOTH stallions -> 4 total!
+    let claws2 = move_to_hand(&mut s, "Claws Out");
+    cast_card(&mut s, claws2);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Colorstorm Stallion").len(),
+        4
+    );
+
+    // Ruling #4: If Stallion becomes a copy of another creature while its Opus trigger is on the
+    // stack, the token enters as a copy of what it is currently copying.
+    let mut copy_s = five_color_setup(&[
+        "The Ever-Changing 'Dane",
+        "Colorstorm Stallion",
+        "Serra Angel",
+        "Claws Out",
+    ]);
+    let dane = copy_s.force_permanent_on_battlefield(0, "The Ever-Changing 'Dane");
+    let orig = copy_s.force_permanent_on_battlefield(0, "Colorstorm Stallion");
+    let angel = copy_s.force_permanent_on_battlefield(0, "Serra Angel");
+    copy_s.game_mut().scenario_refresh_priority().unwrap();
+
+    // 'Dane sacrifices Colorstorm Stallion -> becomes a copy of Colorstorm Stallion (with 'Dane's ability).
+    let orig_obj = card_of(&copy_s, orig);
+    activate(&mut copy_s, dane, 0);
+    crate::support::play::select_card(&mut copy_s, orig_obj);
+    spend_colorless(&mut copy_s);
+    settle(&mut copy_s);
+    assert_eq!(
+        copy_s.battlefield_permanents_named(0, "Colorstorm Stallion").len(),
+        1
+    );
+
+    // Cast 5-mana Claws Out -> 'Dane's copied Opus triggers on stack.
+    let claws = move_to_hand(&mut copy_s, "Claws Out");
+    cast_card(&mut copy_s, claws);
+    spend_colorless(&mut copy_s);
+    // In response to Opus trigger, 'Dane sacrifices Serra Angel -> becomes a copy of Serra Angel!
+    let angel_obj = card_of(&copy_s, angel);
+    activate(&mut copy_s, dane, 0);
+    crate::support::play::select_card(&mut copy_s, angel_obj);
+    spend_colorless(&mut copy_s);
+    resolve_top(&mut copy_s); // 'Dane becomes Serra Angel
+    resolve_top(&mut copy_s); // Opus trigger creates token copy of Serra Angel!
+    let angels = copy_s.battlefield_permanents_named(0, "Serra Angel");
+    assert_eq!(angels.len(), 2);
+    let token_angel = angels.into_iter().find(|&id| id != dane).unwrap();
+    assert!(keywords(&copy_s, token_angel).has(Keyword::Flying));
+    assert!(keywords(&copy_s, token_angel).has(Keyword::Vigilance));
+    assert_eq!(pt(&copy_s, token_angel), (4, 4));
+}
+
+#[test]
+fn opus_molten_core_maestro_stack_mana_and_updated_power() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::keywords,
+        play::resolve_top,
+    };
+
+    // Rulings #1-#2: Menace; <5 mana adds +1/+1 counter and no mana; >=5 mana uses the stack
+    // (NOT a mana ability), puts the +1/+1 counter FIRST, then adds {R} equal to updated power.
+    let red = |s: &Scenario| {
+        s.game().state.players[0].mana_pool.mana().mana[managym::state::mana::Color::Red as usize]
+    };
+    let mut s = response_priority_setup(&[
+        "Molten-Core Maestro",
+        "Lightning Bolt",
+        "Claws Out",
+        "Hero's Downfall",
+    ]);
+    let maestro = s.force_permanent_on_battlefield(0, "Molten-Core Maestro");
+    assert!(keywords(&s, maestro).has(Keyword::Menace));
+
+    // <5 mana: +1/+1 counter (3/3), no red mana added (1 {R} spent on Lightning Bolt).
+    let red_initial = red(&s);
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(pt(&s, maestro), (3, 3));
+    assert_eq!(red(&s), red_initial - 1);
+
+    // >=5 mana: Opus trigger uses stack (stack has Claws Out + trigger); resolving trigger adds
+    // a +1/+1 counter (now 4/4) and then adds 4 {R}!
+    let claws = move_to_hand(&mut s, "Claws Out");
+    cast_card(&mut s, claws);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    let red_before = red(&s);
+    resolve_top(&mut s);
+    assert_eq!(pt(&s, maestro), (4, 4));
+    assert_eq!(red(&s), red_before + 4);
+    settle(&mut s);
+
+    // Opponent responds to Maestro's Opus trigger by destroying Maestro (4/4 + 2/2 from Claws Out = 6/6):
+    // trigger resolves using LKI power (6) and adds 6 {R}!
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    let claws2 = move_to_hand(&mut s, "Claws Out");
+    let downfall = move_from_library(&mut s, 1, "Hero's Downfall", ZoneType::Hand);
+    cast_card(&mut s, claws2);
+    s.pass_priority();
+    cast_card(&mut s, downfall); // Maestro is sole creature -> auto-targeted under skip_trivial
+    resolve_top(&mut s); // Hero's Downfall destroys Maestro (6/6 LKI)
+    let red_before_lki = red(&s);
+    resolve_top(&mut s); // Opus trigger resolves -> adds 6 {R} from LKI power
+    assert_eq!(red(&s), red_before_lki + 6);
+}
+
+#[test]
+fn opus_remaining_seven_cards() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{counters, counters_of, keywords},
+        play::{resolve_top, select_card},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = response_priority_setup(&[
+        "Elemental Mascot",
+        "Deluge Virtuoso",
+        "Expressive Firedancer",
+        "Muse Seeker",
+        "Spectacular Skywhale",
+        "Tackle Artist",
+        "Thunderdrum Soloist",
+        "Runeclaw Bear",
+        "Lightning Bolt",
+        "Claws Out",
+        "Mountain",
+    ]);
+    let opp_bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let mascot = s.force_permanent_on_battlefield(0, "Elemental Mascot");
+    let firedancer = s.force_permanent_on_battlefield(0, "Expressive Firedancer");
+    let seeker = s.force_permanent_on_battlefield(0, "Muse Seeker");
+    let skywhale = s.force_permanent_on_battlefield(0, "Spectacular Skywhale");
+    let artist = s.force_permanent_on_battlefield(0, "Tackle Artist");
+    let soloist = s.force_permanent_on_battlefield(0, "Thunderdrum Soloist");
+
+    // Deluge Virtuoso ETB: taps opponent's creature and puts a stun counter on it
+    // (sole opponent creature -> auto-targeted under skip_trivial).
+    let virtuoso_card = move_to_hand(&mut s, "Deluge Virtuoso");
+    cast_card(&mut s, virtuoso_card);
+    settle(&mut s);
+    let virtuoso = s.battlefield_permanents_named(0, "Deluge Virtuoso")[0];
+    assert!(permanent(&s, opp_bear).tapped);
+    assert_eq!(counters_of(&s, opp_bear, CounterKind::Stun), 1);
+
+    // Check keywords on all cards.
+    assert!(keywords(&s, mascot).has(Keyword::Flying));
+    assert!(keywords(&s, mascot).has(Keyword::Vigilance));
+    assert!(keywords(&s, skywhale).has(Keyword::Flying));
+    assert!(keywords(&s, artist).has(Keyword::Trample));
+    assert!(keywords(&s, soloist).has(Keyword::Reach));
+
+    // Cast <5 mana instant (Lightning Bolt targeting opponent):
+    // - Elemental Mascot: +1/+0 (2/4), no exile
+    // - Deluge Virtuoso: +1/+1 (3/3)
+    // - Expressive Firedancer: +1/+1 (3/3), no DoubleStrike
+    // - Muse Seeker: draw 1, then discard 1 (net 0)
+    // - Spectacular Skywhale: +3/+0 until EOT (4/4, 0 counters)
+    // - Tackle Artist: +1/+1 counter (5/4, 1 counter)
+    // - Thunderdrum Soloist: 1 damage to opponent (+3 from Bolt = 4 total)
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    // Resolve all 7 Opus triggers + Bolt; Muse Seeker forces a discard.
+    for _ in 0..80 {
+        if s.game().state.stack_objects.is_empty()
+            && s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority
+        {
+            break;
+        }
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. }))
+        {
+            let hand_obj = s.game().state.zones.zone_objects(ZoneType::Hand, PlayerId(0))[0];
+            select_card(&mut s, hand_obj);
+        } else if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+            s.step_action(0);
+        } else {
+            resolve_top(&mut s);
+        }
+    }
+    assert_eq!(pt(&s, mascot), (2, 4));
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 0);
+    assert_eq!(pt(&s, virtuoso), (3, 3));
+    assert_eq!(pt(&s, firedancer), (3, 3));
+    assert!(!keywords(&s, firedancer).has(Keyword::DoubleStrike));
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before); // +1 draw -1 discard
+    assert_eq!(pt(&s, skywhale), (4, 4));
+    assert_eq!(counters(&s, skywhale), 0);
+    assert_eq!(pt(&s, artist), (5, 4));
+    assert_eq!(counters(&s, artist), 1);
+    s.assert_life(1, 16); // 20 - 1 (Soloist) - 3 (Bolt)
+
+    // Cast >=5 mana instant (Claws Out {3}{W}{W}):
+    // Note Claws Out also gives creatures you control +2/+2 when it resolves!
+    let hand_before_big = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    let claws = move_to_hand(&mut s, "Claws Out");
+    cast_card(&mut s, claws);
+    for _ in 0..80 {
+        if s.game().state.stack_objects.is_empty()
+            && s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority
+        {
+            break;
+        }
+        if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+            s.step_action(0);
+        } else {
+            resolve_top(&mut s);
+        }
+    }
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+    assert_eq!(pt(&s, mascot), (5, 6)); // 2/4 + 1/0 + 2/2
+    assert_eq!(pt(&s, virtuoso), (7, 7)); // 3/3 + 2/2 + 2/2
+    assert_eq!(pt(&s, firedancer), (6, 6)); // 3/3 + 1/1 + 2/2
+    assert!(keywords(&s, firedancer).has(Keyword::DoubleStrike));
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before_big + 1); // drew 1, did not discard
+    assert_eq!(counters(&s, skywhale), 3);
+    assert_eq!(pt(&s, skywhale), (9, 9)); // base 1/4 + 3/0(prev) + 3/3(counters) + 2/2(Claws)
+    assert_eq!(counters(&s, artist), 3); // 1 + 2
+    assert_eq!(pt(&s, artist), (9, 8)); // 4/3 + 3/3 + 2/2
+    s.assert_life(1, 13);
+    let _ = seeker;
+
+    // Elemental Mascot ruling #2: exiled card can be played until end of your next turn, obeying
+    // land timing (not on opponent's turn, playable on your next main phase, expires after that).
+    let mut exile_s = response_priority_setup(&["Elemental Mascot", "Claws Out", "Mountain"]);
+    exile_s.force_permanent_on_battlefield(0, "Elemental Mascot");
+    let _top_mtn = crate::support::game::pin_top(&mut exile_s, &["Mountain"])[0];
+    let claws_ex = move_to_hand(&mut exile_s, "Claws Out");
+    cast_card(&mut exile_s, claws_ex);
+    settle(&mut exile_s);
+    let exiled_mtn = exile_s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))[0];
+    assert_eq!(exile_s.game().state[exiled_mtn].name, "Mountain");
+    // Playable during current main phase:
+    assert!(exile_s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == exiled_mtn)));
+    // NOT playable on opponent's turn:
+    exile_s.advance_to_active_step(1, StepKind::Main);
+    assert!(!exile_s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == exiled_mtn)));
+    // Still playable on your next turn:
+    exile_s.advance_to_active_step(0, StepKind::Main);
+    assert!(exile_s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == exiled_mtn)));
+    // Expires after the end of your next turn:
+    exile_s.advance_to_active_step(1, StepKind::Main);
+    exile_s.advance_to_active_step(0, StepKind::Main);
+    assert!(!exile_s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == exiled_mtn)));
+}
+
+#[test]
+fn infusion_lumaret_s_favor_cast_trigger_retarget_and_countered_lki() {
+    use crate::support::{
+        game::move_to_hand,
+        play::{activate, resolve_top},
+    };
+    use managym::state::{ability::Effect, card::ActivatedAbilityDefinition};
+
+    // Rulings #1-#2:
+    // - Non-intervening-if: triggers on cast even before gaining life; checks at resolution.
+    // - Gaining life in response copies Lumaret's Favor; may choose new target for copy.
+    // - Countering original spell before trigger resolves still copies via departed-spell LKI.
+    let mut s = response_priority_setup(&[
+        "Lumaret's Favor",
+        "Runeclaw Bear",
+        "Gray Ogre",
+        "Counterspell",
+    ]);
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bear_obj = card_of(&s, bear);
+    s.game_mut().state[bear_obj]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: vec![Effect::gain_life(1)],
+            ..Default::default()
+        });
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    // 1) Cast without gaining life: trigger STILL goes on stack, resolves doing nothing.
+    let favor1 = move_to_hand(&mut s, "Lumaret's Favor");
+    cast_card(&mut s, favor1);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    assert_eq!(s.game().state.stack_objects.len(), 2); // spell + cast trigger
+    settle(&mut s);
+    assert_eq!(pt(&s, bear), (4, 6)); // only original +2/+4
+    assert_eq!(pt(&s, ogre), (2, 2));
+
+    // 2) Cast without gaining life yet, respond to cast trigger by gaining life,
+    //    then retarget the copy to Gray Ogre!
+    let favor2 = move_to_hand(&mut s, "Lumaret's Favor");
+    cast_card(&mut s, favor2);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    // Respond to the Infusion cast trigger by gaining 1 life!
+    activate(&mut s, bear, 0);
+    resolve_top(&mut s); // gain 1 life
+    s.assert_life(0, 21);
+    resolve_top(&mut s); // cast trigger sees life gained -> copies Lumaret's Favor and prompts retarget!
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(pt(&s, bear), (6, 10)); // +2/+4 from favor1 + +2/+4 from favor2
+    assert_eq!(pt(&s, ogre), (4, 6)); // +2/+4 from copy!
+
+    // 3) Counter original spell while trigger is on stack: copy STILL resolves via LKI!
+    let favor3 = move_to_hand(&mut s, "Lumaret's Favor");
+    let cs = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
+    cast_card(&mut s, favor3);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    cast_card(&mut s, cs); // Counterspell auto-targets sole spell favor3 under skip_trivial
+    resolve_top(&mut s); // Counterspell counters original favor3
+    resolve_top(&mut s); // Cast trigger still copies favor3 from departed-spell LKI!
+    // Keep same target (ogre) by declining retarget.
+    crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(pt(&s, ogre), (6, 10)); // +2/+4 from copy despite original countered!
+
+    // 4) Ruling #1: if target becomes illegal and no other legal target exists, copy keeps
+    //    the illegal target and fizzles cleanly.
+    let mut illegal_s = response_priority_setup(&[
+        "Lumaret's Favor",
+        "Runeclaw Bear",
+        "Hero's Downfall",
+    ]);
+    let sole = illegal_s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let sole_obj = card_of(&illegal_s, sole);
+    illegal_s.game_mut().state[sole_obj]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: vec![Effect::gain_life(1)],
+            ..Default::default()
+        });
+    illegal_s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut illegal_s, sole, 0);
+    settle(&mut illegal_s);
+    let favor4 = move_to_hand(&mut illegal_s, "Lumaret's Favor");
+    let kill = move_from_library(&mut illegal_s, 1, "Hero's Downfall", ZoneType::Hand);
+    cast_card(&mut illegal_s, favor4); // sole creature auto-targeted
+    illegal_s.pass_priority();
+    cast_card(&mut illegal_s, kill); // sole creature auto-targeted
+    settle(&mut illegal_s); // kill destroys sole, then trigger creates copy with illegal target, both fizzle cleanly
+    assert!(illegal_s.game().state.stack_objects.is_empty());
+    assert!(illegal_s.battlefield_permanents_named(0, "Runeclaw Bear").is_empty());
+}
+
+#[test]
+fn infusion_moseo_vein_s_new_dean_scenarios() {
+    use crate::support::{
+        game::{move_card, move_to_hand},
+        inspect::keywords,
+        play::{activate, spend_colorless},
+    };
+    use managym::state::{ability::Effect, card::ActivatedAbilityDefinition};
+
+    // XMage MoseoVeinsNewDeanTest:
+    // 1) ETB creates 1/1 B/G Pest with attack-gain-1-life trigger.
+    // 2) test_NoTrigger (ruling #2): intervening-if does NOT trigger at end step if no life gained.
+    // 3) test_Gain5_NoValidTarget: triggers with up-to-1 target, resolves cleanly with 0 targets.
+    // 4) test_Gain5_ValidTarget + ruling #1 ({X} card has MV=0 in graveyard): returns eligible creature
+    //    (MV <= life gained) and excludes higher-MV creatures.
+    let mut s = five_color_setup(&[
+        "Moseo, Vein's New Dean",
+        "Runeclaw Bear",
+        "Serra Angel",
+        "Wildwood Scourge",
+    ]);
+
+    // ETB creates SOS Pest token.
+    let moseo_card = move_to_hand(&mut s, "Moseo, Vein's New Dean");
+    cast_card(&mut s, moseo_card);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let moseo = s.battlefield_permanents_named(0, "Moseo, Vein's New Dean")[0];
+    assert!(keywords(&s, moseo).has(Keyword::Flying));
+    let pests = s.battlefield_permanents_named(0, "Pest Token");
+    assert_eq!(pests.len(), 1);
+    assert_eq!(pt(&s, pests[0]), (1, 1));
+
+    // Put Runeclaw Bear (MV 2), Serra Angel (MV 5), and Wildwood Scourge ({X}{G}, MV 1) in graveyard.
+    let bear_card = move_from_library(&mut s, 0, "Runeclaw Bear", ZoneType::Graveyard);
+    let angel_card = move_from_library(&mut s, 0, "Serra Angel", ZoneType::Graveyard);
+    let hydra_card = move_from_library(&mut s, 0, "Wildwood Scourge", ZoneType::Graveyard);
+
+    // Give Moseo a {0}: Gain 1 life helper for deterministic life gain amounts.
+    let moseo_obj = card_of(&s, moseo);
+    s.game_mut().state[moseo_obj]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: vec![Effect::gain_life(1)],
+            ..Default::default()
+        });
+
+    // test_NoTrigger: advance to end step without gaining life -> nothing triggers, graveyard unchanged.
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 3);
+
+    // Next turn of player 0: gain 1 life -> only Wildwood Scourge (MV 1, since X=0) is legal!
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, moseo, 0);
+    settle(&mut s);
+    s.assert_life(0, 21);
+    s.advance_to_active_step(0, StepKind::End);
+    // Bear (MV 2) and Angel (MV 5) cannot be targeted; Wildwood Scourge (MV 1) IS a legal target!
+    assert!(!s.choose_target(Target::GraveyardCard(bear_card)));
+    assert!(!s.choose_target(Target::GraveyardCard(angel_card)));
+    assert!(s.choose_target(Target::GraveyardCard(hydra_card)));
+    settle(&mut s);
+    // Wildwood Scourge entered (and died to 0/0 SBA).
+    // Next turn: gain 2 life and return Runeclaw Bear (MV 2) to battlefield!
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, moseo, 0);
+    settle(&mut s);
+    activate(&mut s, moseo, 0);
+    settle(&mut s);
+    s.assert_life(0, 23);
+    s.advance_to_active_step(0, StepKind::End);
+    // With 2 life gained: Bear (MV 2) is legal, Angel (MV 5) is NOT legal.
+    assert!(!s.choose_target(Target::GraveyardCard(angel_card)));
+    assert!(s.choose_target(Target::GraveyardCard(bear_card)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Runeclaw Bear").len(), 1);
+
+    // test_Gain_NoValidTarget: remove Wildwood Scourge from graveyard so ONLY Serra Angel (MV 5) remains.
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let gy_hydra = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PlayerId(0))
+        .iter()
+        .copied()
+        .find(|&obj| s.game().state[obj].name == "Wildwood Scourge")
+        .unwrap();
+    move_card(&mut s, gy_hydra, ZoneType::Exile);
+    activate(&mut s, moseo, 0);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    // Trigger fires with 0 legal targets -> resolves cleanly (up to one) without returning Angel.
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Serra Angel").len(), 0);
+}
+
+#[test]
+fn infusion_statics_cache_invalidation_and_tenured_concocter_targeting() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::keywords,
+        play::{activate, resolve_top},
+    };
+    use managym::state::{ability::Effect, card::ActivatedAbilityDefinition};
+
+    let mut s = response_priority_setup(&[
+        "Tenured Concocter",
+        "Thornfist Striker",
+        "Ulna Alley Shopkeep",
+        "Runeclaw Bear",
+        "Lightning Bolt",
+        "Counterspell",
+    ]);
+    let concocter = s.force_permanent_on_battlefield(0, "Tenured Concocter");
+    let striker = s.force_permanent_on_battlefield(0, "Thornfist Striker");
+    let shopkeep = s.force_permanent_on_battlefield(0, "Ulna Alley Shopkeep");
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+
+    let concocter_obj = card_of(&s, concocter);
+    s.game_mut().state[concocter_obj]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: vec![Effect::gain_life(1)],
+            ..Default::default()
+        });
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    // Before gaining life: base stats and keywords only.
+    assert_eq!(pt(&s, concocter), (4, 5));
+    assert!(keywords(&s, concocter).has(Keyword::Vigilance));
+    assert!(!keywords(&s, concocter).has(Keyword::Trample));
+    assert_eq!(pt(&s, striker), (3, 3));
+    assert!(!keywords(&s, striker).has(Keyword::Trample));
+    assert_eq!(pt(&s, shopkeep), (2, 3));
+    assert!(keywords(&s, shopkeep).has(Keyword::Menace));
+    assert_eq!(pt(&s, bear), (2, 2));
+    assert!(!keywords(&s, bear).has(Keyword::Trample));
+
+    // Gain 1 life -> layer cache invalidates immediately via TurnCount::LifeGained!
+    activate(&mut s, concocter, 0);
+    settle(&mut s);
+    assert_eq!(pt(&s, concocter), (7, 5)); // 4/5 + 2/0 (own) + 1/0 (Thornfist)
+    assert!(keywords(&s, concocter).has(Keyword::Trample));
+    assert_eq!(pt(&s, striker), (4, 3)); // 3/3 + 1/0
+    assert!(keywords(&s, striker).has(Keyword::Trample));
+    assert_eq!(pt(&s, shopkeep), (5, 3)); // 2/3 + 2/0 (own) + 1/0 (Thornfist)
+    assert!(keywords(&s, shopkeep).has(Keyword::Trample));
+    assert_eq!(pt(&s, bear), (3, 2)); // 2/2 + 1/0
+    assert!(keywords(&s, bear).has(Keyword::Trample));
+
+    // Tenured Concocter ruling #1: opponent targets it -> draw trigger resolves BEFORE spell
+    // and even if the spell is countered!
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+    let bolt = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Hand);
+    let cs = move_to_hand(&mut s, "Counterspell");
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(concocter)));
+    // Player 0 counters Bolt while draw trigger is on stack (sole spell -> auto-targeted).
+    s.pass_priority();
+    cast_card(&mut s, cs);
+    resolve_top(&mut s); // Counterspell counters Bolt
+    resolve_top(&mut s); // Tenured Concocter trigger resolves -> choose to draw!
+    s.step_action(0); // Choose option 0: draw a card
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before + 1);
+
+    // Tenured Concocter ruling #2: a spell targeting it TWICE triggers only ONCE.
+    let double_target_spell = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Hand);
+    {
+        let card = &mut s.game_mut().state[double_target_spell];
+        card.targeting = vec![
+            managym::state::ability::TargetRequirement::one(
+                managym::state::ability::TargetSpec::creature(),
+            ),
+            managym::state::ability::TargetRequirement::one(
+                managym::state::ability::TargetSpec::creature(),
+            ),
+        ];
+    }
+    let hand_before_double = s.zone_size(0, ZoneType::Hand);
+    s.pass_priority();
+    cast_card(&mut s, double_target_spell);
+    assert!(s.choose_target(Target::Permanent(concocter)));
+    assert!(s.choose_target(Target::Permanent(concocter)));
+    // Stack has 1 spell + ONLY 1 Tenured Concocter trigger (not 2!).
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    s.step_action(0); // draw 1
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before_double + 1);
+
+    // Next turn: life gain resets, all Infusion statics turn off cleanly.
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(pt(&s, concocter), (4, 5));
+    assert!(!keywords(&s, concocter).has(Keyword::Trample));
+    assert_eq!(pt(&s, striker), (3, 3));
+    assert_eq!(pt(&s, shopkeep), (2, 3));
+    assert_eq!(pt(&s, bear), (2, 2));
+}
+
+#[test]
+fn infusion_non_intervening_if_triggers_and_ward_discard() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{counters, keywords},
+        play::{activate, choose, resolve_top},
+    };
+    use managym::state::{ability::Effect, card::ActivatedAbilityDefinition};
+
+    // Old-Growth Educator, Poisoner's Apprentice, and Tragedy Feaster all have non-intervening-if
+    // Infusion triggers: they always trigger and check life gain on resolution!
+    let mut s = response_priority_setup(&[
+        "Old-Growth Educator",
+        "Poisoner's Apprentice",
+        "Tragedy Feaster",
+        "Serra Angel",
+        "Runeclaw Bear",
+        "Hero's Downfall",
+    ]);
+    let _opp_angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    let helper = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let helper_obj = card_of(&s, helper);
+    s.game_mut().state[helper_obj]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: vec![Effect::gain_life(1)],
+            ..Default::default()
+        });
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    // 1) Old-Growth Educator enters with NO life gained -> trigger still fires;
+    //    if no life gained by resolution -> stays 4/4 (0 counters).
+    let edu1 = move_to_hand(&mut s, "Old-Growth Educator");
+    cast_card(&mut s, edu1);
+    resolve_top(&mut s); // Educator enters -> trigger goes on stack!
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    let edus = s.battlefield_permanents_named(0, "Old-Growth Educator");
+    assert_eq!(edus.len(), 1);
+    assert_eq!(counters(&s, edus[0]), 0);
+    assert_eq!(pt(&s, edus[0]), (4, 4));
+    assert!(keywords(&s, edus[0]).has(Keyword::Reach));
+    assert!(keywords(&s, edus[0]).has(Keyword::Vigilance));
+
+    // 2) Poisoner's Apprentice enters with NO life gained -> trigger still fires and targets opp_angel
+    //    (sole opponent creature -> auto-targeted under skip_trivial);
+    //    respond by gaining life -> opp_angel gets -4/-4 and dies!
+    let app = move_to_hand(&mut s, "Poisoner's Apprentice");
+    cast_card(&mut s, app);
+    resolve_top(&mut s); // Apprentice enters -> trigger targets opp_angel
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    // Gain life in response!
+    activate(&mut s, helper, 0);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Serra Angel").is_empty());
+
+    // 3) Old-Growth Educator enters AFTER life gained -> gets two +1/+1 counters (6/6).
+    let edu2 = move_to_hand(&mut s, "Old-Growth Educator");
+    cast_card(&mut s, edu2);
+    settle(&mut s);
+    let edus2 = s.battlefield_permanents_named(0, "Old-Growth Educator");
+    let new_edu = edus2.into_iter().find(|&id| id != edus[0]).unwrap();
+    assert_eq!(counters(&s, new_edu), 2);
+    assert_eq!(pt(&s, new_edu), (6, 6));
+
+    // 4) Tragedy Feaster: Trample + Ward—Discard a card + non-intervening-if end step sacrifice.
+    let feaster = s.force_permanent_on_battlefield(0, "Tragedy Feaster");
+    assert!(keywords(&s, feaster).has(Keyword::Trample));
+    // Ward—Discard a card: opponent targets Feaster with Hero's Downfall and declines to discard -> countered!
+    let downfall = move_from_library(&mut s, 1, "Hero's Downfall", ZoneType::Hand);
+    let _opp_card = move_from_library(&mut s, 1, "Runeclaw Bear", ZoneType::Hand);
+    s.pass_priority();
+    cast_card(&mut s, downfall);
+    assert!(s.choose_target(Target::Permanent(feaster)));
+    // Resolve Ward trigger -> opponent declines to discard.
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Tragedy Feaster").len(),
+        1
+    );
+
+    // End step (already gained life this turn): trigger fires, checks at resolution, no sacrifice!
+    let perms_before = s.zone_size(0, ZoneType::Battlefield);
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Battlefield), perms_before);
+
+    // Next turn of player 0 (NO life gained yet): end step trigger fires;
+    // respond by gaining life -> NO sacrifice!
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    activate(&mut s, helper, 0);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Battlefield), perms_before);
+
+    // Following turn of player 0 (NO life gained at all): end step trigger forces sacrificing a permanent!
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    let helper_id = card_of(&s, helper);
+    crate::support::play::select_card(&mut s, helper_id);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Battlefield), perms_before - 1);
+}
+
+#[test]
+fn infusion_spells_efflorescence_follow_foolish_fate_withering_curse() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::{counters, keywords},
+        play::{activate, resolve_top, select_card},
+    };
+    use managym::state::{ability::Effect, card::ActivatedAbilityDefinition};
+
+    // 1) Efflorescence: without life gain -> +2/+2 counters only; with life gain -> also trample & indestructible.
+    let mut s = response_priority_setup(&[
+        "Efflorescence",
+        "Follow the Lumarets",
+        "Foolish Fate",
+        "Withering Curse",
+        "Runeclaw Bear",
+        "Hill Giant",
+        "Hero's Downfall",
+        "Forest",
+        "Lightning Bolt",
+    ]);
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let bear_obj = card_of(&s, bear);
+    s.game_mut().state[bear_obj]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: vec![Effect::gain_life(1)],
+            ..Default::default()
+        });
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    let eff1 = move_to_hand(&mut s, "Efflorescence");
+    cast_card(&mut s, eff1); // sole creature bear auto-targeted under skip_trivial
+    settle(&mut s);
+    assert_eq!(counters(&s, bear), 2);
+    assert!(!keywords(&s, bear).has(Keyword::Trample));
+    assert!(!keywords(&s, bear).has(Keyword::Indestructible));
+
+    // 2) Foolish Fate without life gain: destroys opponent's creature, no life loss.
+    let opp_bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let fate1 = move_to_hand(&mut s, "Foolish Fate");
+    cast_card(&mut s, fate1);
+    assert!(s.choose_target(Target::Permanent(opp_bear)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Runeclaw Bear").is_empty());
+    s.assert_life(1, 20);
+
+    // 3) Follow the Lumarets without life gain: looks at top 4, takes at most 1 creature/land (revealed!).
+    let top4 = pin_top(&mut s, &["Forest", "Runeclaw Bear", "Hill Giant", "Lightning Bolt"]);
+    let lib_forest = top4[0];
+    let forest_def = s.game().state[lib_forest].definition_id;
+    let follow1 = move_to_hand(&mut s, "Follow the Lumarets");
+    cast_card(&mut s, follow1);
+    resolve_top(&mut s);
+    // Max 1 without life gain: selecting lib_forest finishes immediately!
+    select_card(&mut s, lib_forest);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, lib_forest), Some(ZoneType::Hand));
+    // Revealed card is recorded in player 0's known_hand (visible to opponent)!
+    assert!(s.game().state.players[0].known_hand.get(&forest_def).copied().unwrap_or(0) >= 1);
+
+    // 4) Withering Curse without life gain: -2/-2 kills 2/2, leaves 3/3 Hill Giant at 1/1.
+    let opp_giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let _opp_bear2 = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let curse1 = move_to_hand(&mut s, "Withering Curse");
+    cast_card(&mut s, curse1);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Runeclaw Bear").is_empty());
+    assert_eq!(pt(&s, opp_giant), (1, 1));
+
+    // --- Now gain life (activate Infusion!) ---
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    activate(&mut s, bear, 0);
+    settle(&mut s);
+
+    // 5) Efflorescence WITH life gain: +2/+2 counters AND trample + indestructible until EOT.
+    let eff2 = move_to_hand(&mut s, "Efflorescence");
+    cast_card(&mut s, eff2);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    settle(&mut s);
+    assert_eq!(counters(&s, bear), 4);
+    assert!(keywords(&s, bear).has(Keyword::Trample));
+    assert!(keywords(&s, bear).has(Keyword::Indestructible));
+
+    // 6) Foolish Fate WITH life gain: destroys target AND target's controller loses 3 life (LKI!).
+    let opp_bear3 = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let fate2 = move_to_hand(&mut s, "Foolish Fate");
+    cast_card(&mut s, fate2);
+    assert!(s.choose_target(Target::Permanent(opp_bear3)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Runeclaw Bear").is_empty());
+    s.assert_life(1, 17);
+
+    // 7) Foolish Fate ruling #1: illegal target at resolution -> fizzles, NO life loss!
+    let opp_bear4 = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let fate3 = move_to_hand(&mut s, "Foolish Fate");
+    let downfall = move_from_library(&mut s, 1, "Hero's Downfall", ZoneType::Hand);
+    cast_card(&mut s, fate3);
+    assert!(s.choose_target(Target::Permanent(opp_bear4)));
+    s.pass_priority();
+    cast_card(&mut s, downfall);
+    assert!(s.choose_target(Target::Permanent(opp_bear4)));
+    settle(&mut s);
+    s.assert_life(1, 17); // unchanged!
+
+    // 8) Follow the Lumarets WITH life gain: may reveal and take TWO creature/land cards!
+    let top4_b = pin_top(&mut s, &["Forest", "Runeclaw Bear", "Hill Giant", "Lightning Bolt"]);
+    let f2_forest = top4_b[0];
+    let f2_bear = top4_b[1];
+    let bear_def = s.game().state[f2_bear].definition_id;
+    let follow2 = move_to_hand(&mut s, "Follow the Lumarets");
+    cast_card(&mut s, follow2);
+    resolve_top(&mut s);
+    select_card(&mut s, f2_forest);
+    select_card(&mut s, f2_bear);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, f2_forest), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, f2_bear), Some(ZoneType::Hand));
+    assert!(s.game().state.players[0].known_hand.get(&bear_def).copied().unwrap_or(0) >= 1);
+
+    // 9) Withering Curse WITH life gain: destroys all creatures instead of -2/-2
+    //    (kills 3/3 opp_giant, leaves indestructible bear alive at full toughness!).
+    let curse2 = move_to_hand(&mut s, "Withering Curse");
+    cast_card(&mut s, curse2);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    // bear has indestructible from Efflorescence -> survives destroy without getting -2/-2!
+    assert_eq!(s.battlefield_permanents_named(0, "Runeclaw Bear").len(), 1);
+    assert_eq!(pt(&s, bear), (4, 4)); // 2/2 + 4 counters - 2/2 from earlier curse1!
+}
