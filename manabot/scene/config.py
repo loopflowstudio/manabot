@@ -27,3 +27,7 @@ class SceneConfig:
             raise ValueError(f"unknown Scene program encoder {self.encoder!r}")
         if self.encoder == "transformer" and (self.width // self.heads) % 2:
             raise ValueError("Scene program Transformer requires an even head width")
+
+    @property
+    def feedforward_dim(self) -> int:
+        return self.heads * self.width

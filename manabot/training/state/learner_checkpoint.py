@@ -104,7 +104,7 @@ def export_learner_milestone(
     policy_record = read_safetensor_metadata(raw_policy)
     header = learner_header(settings, setup, has_ema=ema is not None) | {
         "kind": LEARNER_KIND,
-        "model": canonical_json(settings.model.checkpoint_payload()).decode(),
+        "model": canonical_json(settings.v11_model.checkpoint_payload()).decode(),
         "learning": canonical_json(settings.learning.model_dump(mode="json")).decode(),
         "policy": canonical_json(policy_record).decode(),
         "source": policy_record["source"],
@@ -198,9 +198,10 @@ def read_pretrained_learner(
                 "with warmup_updates."
             )
         model = ModelConfig.from_checkpoint(mapping.validate_json(header["model"]))
-        if model != settings.model:
+        if model != settings.v11_model:
             differing = differing_keys(
-                model.model_dump(mode="json"), settings.model.model_dump(mode="json")
+                model.model_dump(mode="json"),
+                settings.v11_model.model_dump(mode="json"),
             )
             raise ValueError(
                 f"model settings differ from the requested fork ({', '.join(differing)})"
