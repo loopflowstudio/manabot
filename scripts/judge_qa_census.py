@@ -318,8 +318,11 @@ def check(
     stale = []
     anchors = {question.url for question in scanned if question.anchor}
     for number, line in enumerate(LEDGER.read_text(encoding="utf-8").splitlines(), 1):
-        row = json.loads(line)
-        url = row["url"]
+        try:
+            row = json.loads(line)
+            url = row["url"]
+        except (ValueError, KeyError, TypeError) as error:
+            raise ValueError(f"{LEDGER}:{number}: unreadable ledger row: {error!r}") from error
         if url in rows:
             raise ValueError(f"{LEDGER}:{number}: duplicate ledger URL {url}")
         rows[url] = row
