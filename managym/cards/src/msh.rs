@@ -1,18 +1,17 @@
 //! Marvel Super Heroes.
 use managym_state::{
     ability::{
-        Ability, AbilityTarget, Actor, Aggregate, AttackSize, CopyTargets, CompareOp, Condition, Effect, EffectValue, Except,
-        LibraryEnd, Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per,
-        PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-        WhenKicked, Whose,
+        Ability, AbilityTarget, Actor, Aggregate, AttackSize, CompareOp, Condition, CopyTargets,
+        Effect, EffectValue, Except, LibraryEnd, Modes, ObjectClause, ObjectProperty,
+        ObjectSelector, PaymentCost, Per, PlayerSelector, TargetRequirement, TargetSpec,
+        TriggerCondition, TriggerSubject, WhenKicked, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
         EntryChoiceKind, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
         ReplacementEffect, Restriction, SacrificeCost, StaticAbility, StaticContinuous,
-        StaticRestriction, StaticKeywordGrant,
-        StaticScope,
+        StaticKeywordGrant, StaticRestriction, StaticScope,
     },
     cost_modification::{CostModification, CostSubject},
     effect::{EffectDuration, Modification},
