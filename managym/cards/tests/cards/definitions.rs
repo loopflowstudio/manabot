@@ -81,6 +81,9 @@ fn walk_values(
                         | "restrictions"
                         | "triggered_mana_abilities",
                     ) => Needs::default(),
+                    // A delayed trigger checks its condition with the frame
+                    // that created it (`EffectFrame::for_delayed_check`).
+                    ("CreateDelayedTrigger", "intervening_if") => Needs::RESOLUTION,
                     (_, "intervening_if" | "State") => Needs::SOURCE.union(Needs::TRIGGERING),
                     ("Prohibit", "condition")
                         if fields.get("what").is_some_and(|what| what == "CastSource") =>
@@ -944,13 +947,13 @@ impl TargetAudit {
                 "Target"
                     | "Targets"
                     | "AllTargets"
+                    | "AllTargetsLegal"
                     | "TargetAndSameName"
                     | "TargetPlayersZone"
                     | "TargetPlayer"
                     | "TargetController"
                     | "TargetOwner"
                     | "TargetMatches"
-                    | "TargetDealtDamageThisTurn"
                     | "TargetCardExiled"
                     | "TargetControlledByYou"
                     | "TargetDivision"
@@ -1104,6 +1107,16 @@ fn rejects_invalid_target_provenance() {
             Placement::Spell,
             "target read without a targeting clause",
         ),
+        (
+            vec![Effect::If {
+                condition: Condition::AllTargetsLegal,
+                then: vec![Effect::gain_life(1)],
+                otherwise: vec![],
+            }],
+            vec![],
+            Placement::Spell,
+            "target read without a targeting clause",
+        ),
     ];
     for (effects, requirements, placement, message) in cases {
         let mut audit = TargetAudit::default();
@@ -1213,7 +1226,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
         name: "Witness".into(),
         abilities: vec![Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-            intervening_if: Some(Condition::TargetDealtDamageThisTurn),
+            intervening_if: Some(Condition::TargetControlledByYou),
             program: vec![Effect::discard()].into(),
         }],
         ..Default::default()

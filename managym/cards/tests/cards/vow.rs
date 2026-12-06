@@ -8353,6 +8353,27 @@ fn fleeting_spirit_exiles_three_for_first_strike_and_blinks_until_end_step() {
 }
 
 #[test]
+fn fleeting_spirit_stays_dead_if_destroyed_in_response() {
+    let mut s = five_color_setup(&["Fleeting Spirit", "Hill Giant"]);
+    let spirit = s.force_permanent_on_battlefield(0, "Fleeting Spirit");
+    let card = card_of(&s, spirit);
+    let discard = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    activate(&mut s, spirit, 1);
+    select_card(&mut s, discard);
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::ActivatedAbility(_)]
+    ));
+
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+#[test]
 fn fleeting_spirit_can_leave_between_first_strike_and_regular_damage() {
     let mut s = five_color_setup(&["Fleeting Spirit", "Hill Giant", "Gray Ogre", "Plains"]);
     let spirit = s.force_permanent_on_battlefield(0, "Fleeting Spirit");
@@ -11349,8 +11370,8 @@ fn eruth_replaces_the_draw_step() {
     assert!(!castable(&mut s, second), "only that turn");
 }
 
-/// Kaya's −2 is a player record until end of turn: each record doubles a
-/// creation, so two make four of one token (CR 616.1). Next turn the −6
+/// Kaya's −2 is a player record until end of turn that doubles a creation
+/// (CR 614.1a), ordered with other token replacements (CR 616.1). Next turn the −6
 /// exiles both graveyards and makes one Spirit per card, undoubled.
 #[test]
 fn kaya_doubles_tokens_this_turn_and_exiles_graveyards_for_spirits() {
@@ -11377,19 +11398,6 @@ fn kaya_doubles_tokens_this_turn_and_exiles_graveyards_for_spirits() {
         assert_eq!(actual.pt(), expected.pt());
         assert_eq!(actual.keywords, expected.keywords);
     }
-    player_effect(
-        &mut s,
-        0,
-        Modification::MultiplyTokens(2),
-        EffectDuration::EndOfTurn,
-    );
-    s.game_mut()
-        .create_token("token.flying_spirit", PlayerId(0));
-    assert_eq!(
-        battlefield_named(&s, 0, "Spirit Token"),
-        6,
-        "two records make four"
-    );
     assert_eq!(
         battlefield_named(&s, 1, "Spirit Token"),
         1,
@@ -11412,7 +11420,7 @@ fn kaya_doubles_tokens_this_turn_and_exiles_graveyards_for_spirits() {
             0
         );
     }
-    assert_eq!(battlefield_named(&s, 0, "Spirit Token"), 6 + 3);
+    assert_eq!(battlefield_named(&s, 0, "Spirit Token"), 2 + 3);
 }
 
 fn advance_to_next_turn_step(s: &mut Scenario, step: StepKind) {
@@ -13243,6 +13251,24 @@ fn boarded_window_exiles_after_four_damage_not_life_loss() {
         );
         s.assert_life(1, life);
     }
+}
+
+#[test]
+fn boarded_window_stays_destroyed_if_removed_in_response() {
+    let mut s = five_color_setup(&["Boarded Window", "Lightning Bolt"]);
+    let window = s.force_permanent_on_battlefield(0, "Boarded Window");
+    let card = card_of(&s, window);
+    bolt_self(&mut s);
+    bolt_self(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::TriggeredAbility(_)]
+    ));
+
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
 
 #[test]

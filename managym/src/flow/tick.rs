@@ -81,7 +81,7 @@ impl Game {
     /// cast-plus-target has the same SBA, priority, tracking, and consistency
     /// behavior as the legacy positional path.
     pub(crate) fn finish_action_step(&mut self) -> Result<bool, AgentError> {
-        self.state.priority_mut().sba_done = false;
+        self.state.require_sba_check();
 
         let game_over = self.tick()?;
         self.assert_stack_consistent();
@@ -165,7 +165,7 @@ impl Game {
                 if !self.skip_trivial || space.actions.len() > 1 {
                     if space.kind != ActionSpaceKind::Priority && space.actions.len() > 1 {
                         // A player chooses: the chain is no longer mandatory.
-                        self.state.priority_mut().clear_loop_watch();
+                        self.state.clear_loop_watch();
                     }
                     self.publish_folded_action_space(space, aliases);
                     return Ok(false);
@@ -250,9 +250,9 @@ impl Game {
         // Read before writing: a mutable borrow of `state` advances every
         // derived-cache revision, and most damage steps have no second pass.
         if self.visible_step() == StepKind::FirstStrikeCombatDamage {
-            self.state.combat.as_mut().unwrap().regular_damage_step = true;
-            self.state.turn.step_initialized = false;
-            self.state.turn.turn_based_actions_complete = false;
+            let state = &mut *self.state;
+            state.combat.as_mut().unwrap().regular_damage_step = true;
+            state.turn.reset_step();
             return None;
         }
         if self.state.turn.cleanup_priority {
@@ -283,6 +283,9 @@ impl Game {
             self.state.advance_step_from(step);
             let turn = &self.state.turn;
             let Some(skipped) = self.skipped_step((turn.current_phase, turn.current_step)) else {
+                if !turn.player_controls.is_empty() {
+                    self.state.turn.start_control_interval();
+                }
                 return;
             };
             self.remember_player_information(false);

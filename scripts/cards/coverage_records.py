@@ -1,4 +1,4 @@
-"""Read the ordered coverage records and refresh their membership from Scryfall."""
+"""Read the ordered coverage records and refresh them from collation and Scryfall."""
 
 from __future__ import annotations
 
@@ -244,10 +244,13 @@ class ReleaseInventory:
         printing_ids: set[str],
         *,
         sheets: tuple[LimitedSheet, ...] = (),
+        collations: Mapping[str, Mapping[str, str]] | None = None,
     ) -> ReleaseInventory:
         data = cls()
-        by_code = sheets_by_code(sheets)
-        fixtures_found: set[str] = set()
+        collations = collations or {}
+        by_code = sheets_by_code(
+            sheet for sheet in sheets if sheet.host not in collations
+        )
 
         for card in printings(bulk):
             oid = card.get("oracle_id")
@@ -274,7 +277,7 @@ class ReleaseInventory:
                 data.arena[oid] = min(data.arena.get(oid, entry), entry)
             if "paper" not in card["games"]:
                 continue
-            if main_booster(card):
+            if code not in collations and main_booster(card):
                 # A flagged basic still establishes that this set has booster data.
                 boosters = data.booster[code]
                 if not is_basic:
@@ -289,18 +292,18 @@ class ReleaseInventory:
             for sheet in by_code.get(code, ()):
                 if sheet.contains(card):
                     data.sheets[sheet.slug].add(oid)
-                    fixtures_found.add(card["id"])
 
         data.arena = {
             oid: entry for oid, entry in data.arena.items() if oid in data.first_paper
         }
-        for sheet in sheets:
-            if sheet.host in data.paper and (
-                missing := sheet.printing_ids() - fixtures_found
-            ):
+        for code, cards in collations.items():
+            if code not in data.paper:
+                continue
+            if missing := cards.keys() - data.names.keys():
                 raise ValueError(
-                    f"{bulk}: {sheet.slug} missing printing IDs {', '.join(sorted(missing))}"
+                    f"{bulk}: {code} collation missing Oracle IDs {', '.join(sorted(missing))}"
                 )
+            data.booster[code] = set(cards)
         return data
 
     def members(self, target: Target) -> set[str]:

@@ -79,6 +79,7 @@ dmu.micromancer	fdn
 dmu.pilfer	fdn
 dmu.prayer_of_binding	fdn
 dmu.resolute_reinforcements	fdn plst
+dmu.take_up_the_shield	j25 msh otj plst
 dmu.tolarian_terror	fdn plst
 dom.adamant_will	dbl fdn plst vow
 dom.ghitu_lavarunner	fdn plst
@@ -200,15 +201,23 @@ fdn.vanguard_seraph	fdc
 fdn.zimone_paradox_sculptor	pfdn
 fdn.zul_ashur_lich_lord	fdc pfdn
 fin.a_realm_reborn	pfin
+fin.absolute_virtue	pfin
+fin.aettir_and_priwen	pfin
+fin.ancient_adamantoise	pfin
 fin.ardyn_the_usurper	pfin
+fin.astrologians_planisphere	pfin
 fin.balamb_garden_seed_academy	pfin
 fin.balthier_and_fran	pfin
+fin.buster_sword	pfin
 fin.cecil_dark_knight	pfin
 fin.choco_seeker_of_paradise	pfin
 fin.clive_ifrits_dominant	pfin
+fin.cloud_planets_champion	pmei
 fin.dion_bahamuts_dominant	pfin
+fin.edgar_king_of_figaro	pfin
 fin.emet_selch_unsundered	pfin
 fin.esper_origins	pfin
+fin.excalibur_ii	pfin
 fin.firion_wild_rose_warrior	pfin
 fin.genji_glove	pfin
 fin.gilgamesh_master_at_arms	pfin
@@ -218,13 +227,17 @@ fin.jill_shivas_dominant	pfin
 fin.joshua_phoenixs_dominant	pfin
 fin.kefka_court_mage	pfin
 fin.kuja_genome_sorcerer	pfin
+fin.lightning_army_of_one	pfin
+fin.machinists_arsenal	pfin
 fin.memories_returning	pfin
 fin.moogles_valor	pfin
+fin.ninjas_blades	pfin
 fin.sazh_katzroy	pfin
 fin.sazh_s_chocobo	pmei
 fin.sephiroth_fabled_soldier	pfin
 fin.serah_farron	pfin
 fin.sin_spiras_punishment	pfin
+fin.starting_town	pfin
 fin.stiltzkin_moogle_merchant	pfin
 fin.summon_bahamut	pfin
 fin.summon_brynhildr	pfin
@@ -233,15 +246,25 @@ fin.summon_knights_of_round	pfin
 fin.summon_leviathan	pfin
 fin.summon_primal_odin	pfin
 fin.summon_titan	pfin
+fin.summoners_grimoire	pfin
 fin.terra_magical_adept	pfin
+fin.the_darkness_crystal	pfin
+fin.the_earth_crystal	pfin
 fin.the_fire_crystal	pfin
+fin.the_masamune	pfin
 fin.the_regalia	pfin
+fin.the_wandering_minstrel	pfin
+fin.the_water_crystal	pfin
+fin.the_wind_crystal	pfin
 fin.ultima	pfin pss5
+fin.ultima_origin_of_oblivion	pfin
 fin.venat_heart_of_hydaelyn	pfin
 fin.vincent_valentine	pfin
 fin.vivi_ornitier	pfin
 fin.yshtola_rhul	pfin
+fin.zack_fair	pmei
 fin.zenos_yae_galvus	pfin
+fin.zidane_tantalus_thief	pmei
 fin.zodiark_umbral_god	pfin
 fra.aerid_konstrari	pfra
 fra.ajani_resolute	pfra
@@ -580,8 +603,11 @@ mrd.gilded_lotus	40k blc brr cmm dom fdn m13 msc pdom pw26 sld v13
 mrd.leonin_skyhunter	9ed ddg fdn mbs psal
 mrd.solemn_simulacrum	afc blc brc c14 c15 c16 c19 c20 c21 clb cm2 cmd cmm ddu dmc drc dsc fdn fic j22 m12 m21 m3c mkc mps msc ncc nec onc pfdn pip plst pm21 prm pw26 scd sld soc tdc tsr who
 mrd.viridian_joiner	plst
+msh.dark_deed	pw26
+msh.hero_in_training	msc
 msh.hulk_gamma_goliath	pmei
 msh.quicksilver_brash_blur	ppro
+msh.villainous_hideout	pmei
 ncc.extravagant_replication	dsc fdn pfdn pncc prm
 nec.release_to_memory	prm tle
 neo.secluded_courtyard	cmm ecc fdn lcc ltc m3c msc spg

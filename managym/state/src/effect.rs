@@ -72,6 +72,9 @@ pub enum Modification<N = i32> {
     /// Layer 4: adds creature subtypes ("becomes an Ally in addition to its
     /// other types").
     AddSubtypes(Vec<String>),
+    /// Layer 4: loses every land type, basic or not (CR 305.7). It keeps its
+    /// card types and its other subtypes.
+    LoseLandTypes,
     /// Layer 4: becomes a creature in addition to its other types. A crewed
     /// Vehicle "becomes an artifact creature" (CR 702.122a) with its printed
     /// P/T, already an artifact; an earthbent land "becomes a 0/0 creature
@@ -166,6 +169,10 @@ pub enum Modification<N = i32> {
     /// Rules effect on a player: protection from everything (CR 702.16j).
     /// Nothing can target them, and all damage to them is prevented.
     ProtectionFromEverything,
+    /// Rules effect on a player: protection from each of their opponents
+    /// (CR 702.16k). Nothing controlled by an opponent can damage, enchant
+    /// or target them; their own sources and untargeted life loss still can.
+    ProtectionFromOpponents,
     /// The affected player has hexproof.
     Hexproof,
     /// Rules effect: the permanent is phased out (CR 702.26). It stays on
@@ -201,6 +208,10 @@ pub enum Modification<N = i32> {
     /// The permanent is prepared (CR 723.3), even while its associated
     /// spell copy does not exist during phasing.
     Prepared,
+    /// The permanent is harnessed (CR 701.64a): a designation read by its
+    /// infinity abilities (CR 702.186). It is not copiable (CR 701.64b) and
+    /// ends when the permanent leaves the battlefield.
+    Harnessed,
     /// Replacement on one permanent spell: the permanent it becomes enters
     /// with these additional counters (CR 614.1c).
     EntersWithCounters {
@@ -211,6 +222,10 @@ pub enum Modification<N = i32> {
     /// they control matching the predicate is prevented, read as the damage
     /// is dealt (CR 611.2c, 615.1a).
     PreventDamageTo(Box<crate::predicate::CardPredicate>),
+    /// Replacement on a player: damage that would be dealt to them or to a
+    /// permanent they control is doubled, read as the damage is dealt
+    /// (CR 614.1, 611.2c). Each record doubles once, so two stack.
+    DoubleDamageReceived,
 }
 
 impl<N> Modification<N> {
@@ -261,6 +276,7 @@ impl<N> Modification<N> {
             Self::GrantStatic(ability) => Modification::GrantStatic(ability.clone()),
             Self::SwitchPt => Modification::SwitchPt,
             Self::AddSubtypes(subtypes) => Modification::AddSubtypes(subtypes.clone()),
+            Self::LoseLandTypes => Modification::LoseLandTypes,
             Self::BecomeCreature => Modification::BecomeCreature,
             Self::Nonlegendary => Modification::Nonlegendary,
             Self::AddKeywords(keywords) => Modification::AddKeywords(*keywords),
@@ -280,6 +296,7 @@ impl<N> Modification<N> {
             Self::DoesntUntap => Modification::DoesntUntap,
             Self::Saddled => Modification::Saddled,
             Self::Prepared => Modification::Prepared,
+            Self::Harnessed => Modification::Harnessed,
             Self::CantActivateAbilities => Modification::CantActivateAbilities,
             Self::MustBeBlocked => Modification::MustBeBlocked,
             Self::MustBeBlockedByAllAble => Modification::MustBeBlockedByAllAble,
@@ -304,8 +321,10 @@ impl<N> Modification<N> {
             Self::CantActivatePowerUp => Modification::CantActivatePowerUp,
             Self::CantCast(spells) => Modification::CantCast(spells.clone()),
             Self::PreventDamageTo(permanents) => Modification::PreventDamageTo(permanents.clone()),
+            Self::DoubleDamageReceived => Modification::DoubleDamageReceived,
             Self::Hexproof => Modification::Hexproof,
             Self::ProtectionFromEverything => Modification::ProtectionFromEverything,
+            Self::ProtectionFromOpponents => Modification::ProtectionFromOpponents,
             Self::PhasedOut => Modification::PhasedOut,
             Self::Control => Modification::Control,
             Self::ModeChosen { mode } => Modification::ModeChosen { mode: *mode },
@@ -638,6 +657,10 @@ pub enum EffectDuration {
     /// exact source object leaves the battlefield, whoever controls it
     /// (CR 611.2b).
     WhileSourceOnBattlefield,
+    /// "For as long as [that permanent] has a [kind] counter on it": ends
+    /// for good once the affected object has none, even if it gets another
+    /// later (CR 611.2b).
+    WhileAffectedHasCounter(crate::permanent::CounterKind),
 }
 
 /// Whom a continuous effect record affects.

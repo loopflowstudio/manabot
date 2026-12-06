@@ -543,6 +543,8 @@ fn resolution_characteristics_changed_by_earlier_instruction_do_not_retarget() {
 
 #[test]
 fn resolution_zero_optional_targets_and_untargeted_effects_resolve() {
+    use crate::state::ability::Condition;
+
     for controller in [PlayerId(0), PlayerId(1)] {
         for entry in ENTRIES {
             for targeted in [false, true] {
@@ -550,7 +552,14 @@ fn resolution_zero_optional_targets_and_untargeted_effects_resolve() {
                 let effects = vec![if targeted {
                     Effect::TargetClause {
                         requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
-                        effects: vec![damage(), Effect::gain_life(7)],
+                        effects: vec![
+                            damage(),
+                            Effect::If {
+                                condition: Condition::AllTargetsLegal,
+                                then: vec![Effect::gain_life(1)],
+                                otherwise: vec![Effect::gain_life(7)],
+                            },
+                        ],
                     }
                 } else {
                     Effect::gain_life(7)
@@ -1067,6 +1076,7 @@ fn delayed_capture_survives_placement_and_choice_forks_without_following_reentry
                 Entry::Triggered,
                 controller,
                 vec![Effect::CreateDelayedTrigger {
+                    intervening_if: None,
                     x: None,
                     event: DelayedEvent::EndStep { your_turn: false },
                     frequency: DelayedFrequency::Once,
@@ -1174,6 +1184,7 @@ fn delayed_capture_keeps_event_context_and_original_controller_after_source_chan
             Entry::Triggered,
             controller,
             vec![Effect::CreateDelayedTrigger {
+                intervening_if: None,
                 x: None,
                 event: DelayedEvent::YouCastSpell(Box::default()),
                 frequency: DelayedFrequency::Once,
@@ -1257,6 +1268,7 @@ fn delayed_capture_projects_only_viewer_visible_incarnations() {
         vec![
             Effect::return_to_hand(ObjectSelector::Target(TargetSpec::creature())),
             Effect::CreateDelayedTrigger {
+                intervening_if: None,
                 x: None,
                 event: DelayedEvent::EndStep { your_turn: false },
                 frequency: DelayedFrequency::Once,
@@ -1296,6 +1308,7 @@ fn delayed_capture_projects_only_viewer_visible_incarnations() {
 fn completed_private_capture(player: PlayerId) -> Game {
     let (mut root, _, _) = fixture(player);
     let capture = Effect::CreateDelayedTrigger {
+        intervening_if: None,
         x: None,
         event: DelayedEvent::EndStep { your_turn: false },
         frequency: DelayedFrequency::Once,
@@ -1474,6 +1487,7 @@ fn hidden_selection_moved_capture_uses_its_new_zone() {
             effects: vec![
                 Effect::put_in_library(ObjectSelector::Selected, LibraryEnd::Bottom),
                 Effect::CreateDelayedTrigger {
+                    intervening_if: None,
                     x: None,
                     event: DelayedEvent::EndStep { your_turn: false },
                     frequency: DelayedFrequency::Once,
@@ -1685,6 +1699,7 @@ fn delay_life_gain(
         Entry::Triggered,
         PlayerId(0),
         vec![Effect::CreateDelayedTrigger {
+            intervening_if: None,
             x: None,
             event,
             frequency,
@@ -1905,6 +1920,7 @@ fn delayed_lifetime_death_watchers_retire_on_exact_object_departure() {
                 Entry::Triggered,
                 PlayerId(0),
                 vec![Effect::CreateDelayedTrigger {
+                    intervening_if: None,
                     x: None,
                     event: DelayedEvent::Dies,
                     frequency,
@@ -2087,6 +2103,116 @@ fn checked_command(game: &mut Game, action: Action) {
     let after = game.state.deterministic_hash();
     assert!(game.execute_semantic_command(&command).is_err());
     assert_eq!(game.state.deterministic_hash(), after);
+}
+
+#[test]
+fn simultaneous_connives_finish_one_at_a_time_in_apnap_order() {
+    use crate::flow::decision::Decision;
+
+    let (mut game, _, _) = fixture(PlayerId(0));
+    let active = game.active_player();
+    let opponent = game.non_active_player();
+    let first = game
+        .scenario_force_battlefield(active, "Gray Ogre", true)
+        .unwrap();
+    let second = game
+        .scenario_force_battlefield(active, "Gray Ogre", true)
+        .unwrap();
+    let third = game
+        .scenario_force_battlefield(opponent, "Gray Ogre", true)
+        .unwrap();
+    game.scenario_force_card_in_hand(active, "Gray Ogre")
+        .unwrap();
+    let target = TargetSpec::creature();
+    stack(
+        &mut game,
+        Entry::Spell,
+        opponent,
+        vec![
+            Effect::TargetClause {
+                requirement: TargetRequirement::up_to(3, target.clone()),
+                effects: vec![Effect::connive(ObjectSelector::Targets(target))],
+            },
+            Effect::gain_life(3),
+        ],
+        [third, first, second].map(Target::Permanent).to_vec(),
+        vec![0, 0, 0],
+    );
+    let cursor = game.state.events.len();
+    game.resolve_top_of_stack();
+    assert!(matches!(
+        &game.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::ChooseConniver { player, candidates, .. }
+            if *player == active && candidates == &[game.permanent_object(first).unwrap(),
+                                                    game.permanent_object(second).unwrap()]
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    crate::scene::project(&game).expect("the next conniver choice projects");
+    checked_command(
+        &mut game,
+        Action::ChooseMode {
+            player: active,
+            mode: 1,
+        },
+    );
+    let counters = |game: &Game, id: PermanentId| {
+        game.state.permanents[id]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::PlusOnePlusOne)
+    };
+    assert_eq!([first, second, third].map(|id| counters(&game, id)), [0; 3]);
+    assert_eq!(game.action_space().unwrap().player, Some(active));
+    assert!(!game
+        .state
+        .events
+        .iter()
+        .skip(cursor)
+        .any(|e| matches!(e, GameEvent::Connived { .. })));
+    let discard = game.action_space().unwrap().actions.iter()
+        .find(|action| matches!(action, Action::SelectCard { object, .. } if game.state[*object].name == "Gray Ogre"))
+        .unwrap().clone();
+    checked_command(&mut game, discard);
+    assert_eq!(
+        [first, second, third].map(|id| counters(&game, id)),
+        [0, 1, 0]
+    );
+
+    for player in [active, opponent] {
+        let space = game.action_space().unwrap();
+        assert_eq!(space.player, Some(player));
+        assert_eq!(space.kind, crate::agent::action::ActionSpaceKind::Discard);
+        let discard = space.actions[0].clone();
+        checked_command(&mut game, discard);
+    }
+    let events: Vec<_> = game
+        .state
+        .events
+        .iter()
+        .skip(cursor)
+        .filter_map(|e| match e {
+            GameEvent::CardMoved {
+                controller,
+                discarded: true,
+                ..
+            } => Some((*controller, "discard")),
+            GameEvent::Connived { player } => Some((*player, "connive")),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        events,
+        [
+            (active, "discard"),
+            (active, "connive"),
+            (active, "discard"),
+            (active, "connive"),
+            (opponent, "discard"),
+            (opponent, "connive"),
+        ]
+    );
+    assert_eq!(game.state.players[opponent.0].life, 23);
+    assert!(game.state.stack_objects.is_empty());
 }
 
 #[test]
@@ -5562,6 +5688,7 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                             }),
                             controller: player,
                             count: choice + 1,
+                            added: None,
                             entry: ZoneEntry::default(),
                         }],
                     ));
@@ -8987,6 +9114,7 @@ fn effect_value_delayed_counter_binds_only_departed_source_properties() {
             Entry::Triggered,
             controller,
             vec![Effect::CreateDelayedTrigger {
+                intervening_if: None,
                 x: None,
                 event: DelayedEvent::EndStep { your_turn: false },
                 frequency: DelayedFrequency::Once,

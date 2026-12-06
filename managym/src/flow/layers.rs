@@ -994,7 +994,7 @@ impl ReadSet {
             } => self.state.life = true,
             EffectValue::TurnHistory { .. }
             | EffectValue::Player {
-                quantity: PlayerQuantity::CreaturesAttackedThisTurn,
+                quantity: PlayerQuantity::CreaturesAttackedThisTurn | PlayerQuantity::TurnsTaken,
                 ..
             } => self.state.history = true,
             _ => {}
@@ -1528,6 +1528,7 @@ impl<N> Operation<N> {
                 Modification::SetName(_) => NAME,
                 Modification::SetCreatureTypes(_)
                 | Modification::AddSubtypes(_)
+                | Modification::LoseLandTypes
                 | Modification::AllCreatureTypes => SUBTYPES,
                 Modification::AddTypes(_) | Modification::BecomeCreature => CARD_TYPES,
                 Modification::SetTypes { .. } => CARD_TYPES | SUBTYPES,
@@ -1735,6 +1736,7 @@ fn layer<N>(modification: &Modification<N>) -> Option<Layer> {
         Modification::SetName(_) => Layer::Name,
         Modification::SetCreatureTypes(_)
         | Modification::AddSubtypes(_)
+        | Modification::LoseLandTypes
         | Modification::AllCreatureTypes
         | Modification::AddTypes(_)
         | Modification::SetTypes { .. }
@@ -3252,6 +3254,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             match condition {
                 Condition::SourceTapped => return entry.permanent.tapped,
                 Condition::SourceUnprepared => return !entry.prepared,
+                Condition::SourceHarnessed => {
+                    return self.input.game().is_harnessed(source.object);
+                }
                 Condition::CastFrom { .. }
                 | Condition::SourceSaddled
                 | Condition::SourceDealtCombatDamage => return false,
@@ -3711,6 +3716,17 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     details.subtypes.extend(types.iter().cloned());
                     details.added_subtypes.retain(|s| !is_creature_type(s));
                     self.object_mut(id).dirty |= DIRTY_TYPES;
+                }
+                Modification::LoseLandTypes => {
+                    let is_land_type = |s: &String| {
+                        subtype_category(s) == Some(crate::state::subtype::SubtypeCategory::Land)
+                    };
+                    if self.view(id).subtypes.iter().any(is_land_type) {
+                        let details = self.view_mut(id).details_mut();
+                        details.subtypes.retain(|s| !is_land_type(s));
+                        details.added_subtypes.retain(|s| !is_land_type(s));
+                        self.object_mut(id).dirty |= DIRTY_TYPES;
+                    }
                 }
                 Modification::AddSubtypes(types) => {
                     let view = self.view(id);
@@ -4348,6 +4364,13 @@ impl DerivedStatus<'_> {
         }
     }
 
+    fn attacking_alone(&self) -> bool {
+        match self {
+            Self::Live { game, id, .. } => game.is_attacking_alone(*id),
+            Self::Entering { .. } | Self::Departed { .. } => false,
+        }
+    }
+
     fn entered_this_turn(&self) -> bool {
         match self {
             Self::Live { game, id, .. } => game
@@ -4406,6 +4429,7 @@ impl CharacteristicView<'_> {
                 && (!p.no_abilities || !self.derived.has_abilities(self.statics_present))
                 && (!p.no_counters || self.counters.is_empty())
                 && (!p.in_combat || self.derived.in_combat())
+                && (!p.attacking_alone || self.derived.attacking_alone())
                 && (!p.equipped || self.equipped.unwrap_or_else(|| self.derived.equipped()))
                 && p.with_counter
                     .is_none_or(|kind| self.counters.get(kind) > 0)

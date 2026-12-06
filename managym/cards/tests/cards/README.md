@@ -96,9 +96,8 @@ Local verification and CI require that test to pass in their nextest JUnit repor
   Step through trigger placement before calling `settle`, which also returns
   when the stack and suspended decisions are already empty.
 
-Tests and coverage never qualify or gate a card. A card is supported when its
-set file defines it (see `managym/src/world.rs`); a missing test is a gap to
-fill, not a support decision.
+A card joins the playable world pool when its set file defines it, including
+cards with known rules bugs (see `managym/src/world.rs`).
 
 ## Coverage
 
@@ -111,22 +110,14 @@ are current, or pass `--catalog-json <path>` in an unbuilt checkout.
 List unbuilt cards for a set offline (no Scryfall download required):
 
 ```sh
-uv run python scripts/cards/coverage.py report --set hob --missing
+uv run python scripts/cards/coverage.py report --set fin --missing
 ```
 
-```text
-## Missing: hob
-
-| Card | Owner | Cohort | Tier | Dependencies | Obligation | Uncertainty | Defects | Oracle ID |
-|---|---|---|---|---|---|---|---|---|
-| Long-Bodied Grey Dog | hob | scoped-results | — | payment-provenance | Flash/reach body creates a tapped Treasure; creation terms must not tap pre-existing tokens. | — | — | 6f83da19-fd89-44ec-88f3-0c3fddfbd1b2 |
-…
-```
-
-When a set has a main-booster list, its `--missing` section adds cards
-such as Cori-Steel Cutter that are in boosters after a Standard ban. Cards
-shared by the set list and booster list appear once. Use
-`--set tdm-boosters --missing` to see all missing main-booster cards directly.
+When a set has a booster list (`<set>-boosters`), its `--missing` section adds
+cards such as Cori-Steel Cutter or bonus-sheet reprints that are in boosters
+outside the Standard list. Cards shared by the set list and booster list appear
+once. Use `--set tdm-boosters --missing` to see all missing booster cards
+directly.
 
 Omit `--missing` to inspect one set's offline counts and its problems list
 (including admitted cards that have no test in their set file):
@@ -135,65 +126,47 @@ Omit `--missing` to inspect one set's offline counts and its problems list
 uv run python scripts/cards/coverage.py report --set fdn
 ```
 
-Add `--members` to see each identity's Oracle ID, owner, definition key,
-test witness status and verification. For an authored set outside the target
-lists, such as `lea`, `report --set lea` gives admission and test gaps.
+Omit `--set` to audit the whole catalog. Use `--set lea` to see admission and
+test gaps for an authored set outside the target lists. For recorded targets,
+`--members` shows each identity's Oracle ID, owner, definition key, test
+witness status and verification. Both `--members` and `--missing` are
+informational views.
 
-For a full release audit — separating Standard from Limited main boosters,
-Special Guests (`spg`) and bonus sheets, checking for gaps in the Standard
-lists, and reporting Arena buckets — download [Scryfall Default Cards](https://scryfall.com/docs/api/bulk-data)
-into gitignored `.cache/scryfall/default-cards.jsonl.gz` with `curl` and pass
-`--bulk`:
+To include release dates, Standard legality gaps and Arena buckets, download
+[Scryfall Default Cards](https://scryfall.com/docs/api/bulk-data) and pass
+the JSONL archive to the report.
 
 ```sh
-uv run python scripts/cards/coverage.py report \
-  --bulk .cache/scryfall/default-cards.jsonl.gz \
-  --set fdn --set fra --set fin --set hob --set vow
+uv run python scripts/cards/coverage.py report --set fin \
+  --bulk .cache/scryfall/default-cards.jsonl.gz
 ```
 
 ```text
-## fdn — Foundations
-
-| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| Standard | fdn | 512 | 139 | 373 | 512 | 512 | 484 | 0 |
-| Limited (main) | fdn-boosters | 271 | 135 | 136 | 271 | 271 | 258 | 0 |
-| Limited (Special Guests) | fdn-spg | 10 | 0 | 10 | 10 | 10 | 10 | 0 |
-
-## fra — Reality Fracture
-
-| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| Standard | fra | 280 | 268 | 12 | 280 | 280 | 274 | 0 |
-| Limited (main) | fra-boosters | 280 | 268 | 12 | 280 | 280 | 274 | 0 |
-| Limited (Special Guests) | fra-spg | 10 | 0 | 10 | 10 | 10 | 10 | 0 |
-
 ## fin — Final Fantasy
 
 | Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| Standard | fin | 305 | 300 | 5 | 8 | 8 | 5 | 297 |
-| Limited (main) | fin-boosters | 294 | 289 | 5 | 8 | 8 | 5 | 286 |
-| Limited (bonus sheet) | fin-fca | 64 | 0 | 64 | 7 | 7 | 6 | 57 |
+| Standard | fin | 305 | 300 | 5 | 149 | 149 | 149 | 156 |
+| Limited (collation) | fin-boosters | 357 | 288 | 69 | 157 | 157 | 157 | 200 |
 
 ## Ownership
 …
 ## Arena buckets
 …
+## Collation status (informational)
+- collation_missing_cards: fin — 200 cards
+
 ## Problems
-- admitted_untested: fdn.kaito_cunning_infiltrator (Kaito, Cunning Infiltrator) — no literal in fdn.rs (also named in fra.rs)
-- admitted_untested: hob.large_bear (Large Bear) — no literal in hob.rs
+None
 ```
 
 - **Admitted** means an eligible definition in `managym.content_pool("world")`.
-- **Indexed** means present in `managym.set_cards([code])` (set rows) or
-  `managym/cards/src/boosters.tsv` (Limited). For a collated set (one with
-  `managym/cards/src/collation/<set>.json`), the collation is the Limited
-  target: a `Limited (collation)` row reports unique cards, admitted, and
-  missing, replacing the `booster_flags_unpopulated` placeholder. Uncollated
-  sets without a committed main-booster list still show
-  `booster_flags_unpopulated` beside their count, while their Special Guests
-  and bonus sheets report separately.
+- **Indexed** counts admitted cards found in the relevant index. Paper and
+  Standard rows use `managym.set_cards([code])`. A `Limited (collation)` row
+  joins the non-basic cards in `<set>-boosters.tsv` to definition keys through
+  `oracle_ids.tsv`. Uncollated main boosters and bonus sheets use
+  `boosters.tsv`. An uncollated host without a main-booster list shows
+  `booster_flags_unpopulated`.
 - **Collation gates (`CLOSED_LIMITED_SETS` and `--close <set>`):**
   `missing_collation`, `collation_missing_cards`, and
   `collation_target_mismatch` fail in `## Problems` (exit status 1) only for
@@ -207,14 +180,18 @@ uv run python scripts/cards/coverage.py report \
     produce unadmitted cards. Passing `--missing` also lists them under
     `Missing: <set> collation` (excluding cards already shown under the set's
     other missing tables).
-  - `collation_target_mismatch: <set> — ...` — the union of a set's Scryfall
-    `Limited (main)`, Special Guests, and bonus-sheet rows disagrees with its
-    collation card set.
+  - `collation_target_mismatch: <set> — ...` — `<set>-boosters.tsv` is missing
+    or disagrees with `managym/cards/src/collation/<set>.json` (run
+    `coverage.py refresh` to regenerate it).
 - **Tested** means the card's name appears as a string literal in
-  `managym/cards/tests/cards/<definition_set>.rs` with comments stripped, where
-  `definition_set` is the prefix of the definition key before `.`. A filler
-  mention counts as tested; mentions in other sets' test files appear only as a
-  hint and never count as tested.
+  `managym/cards/tests/cards/<definition_set>.rs`. The definition key supplies
+  the set prefix. Comments are ignored. A helper argument or an ignored bug
+  reproducer counts. Every admitted card, including basic lands, needs a
+  literal in its own set file. For each gap in the selected cards,
+  `report` prints an `admitted_untested` line under `## Problems` and to
+  stderr, names any other files containing the literal, and exits 1.
+  CI checks the whole catalog in `managym-cards --test catalog` and
+  `tests/infra/test_card_coverage_audit.py`.
 - **Verified** means `admitted`, `tested`, and no open defect in `review.jsonl`.
 - Both report modes count the committed set, main-booster, sheet and cube lists.
   Bulk data supplies printing dates, paper Arena membership and the total of
@@ -239,13 +216,16 @@ tests.
 
 - `targets.tsv` (`list`, `kind`, `label`) gives the delivery order for
   `vow`, the Standard sets, the cubes (`elemental`, `crucible`, `gaelaria`),
-  and `arena`. Each set's main-booster list follows the set, then its Special
-  Guests and bonus sheets in the order defined in `scripts/cards/limited_sheets.py`.
+  and `arena`. Each set's `<set>-boosters` list follows the set; for uncollated
+  sets, Special Guests and bonus sheets follow in the order defined in
+  `scripts/cards/limited_sheets.py` (collated sets fold bonus sheets into
+  `<set>-boosters.tsv`).
 - `targets/<list>.tsv` (`oracle_id`, `copies`, `name`, sorted by
-  `(name.casefold(), oracle_id)`): Oracle membership for each set, main-booster,
-  sheet and cube list. `refresh` generates `<set>-boosters.tsv` when Scryfall
-  has populated the set's booster flags or `WHOLE_SET_BOOSTERS` in
-  `scripts/cards/limited_sheets.py` lists the set. Standard-banned cards can
+  `(name.casefold(), oracle_id)`): Oracle membership for each set, booster,
+  sheet and cube list. `refresh` derives `<set>-boosters.tsv` from
+  `managym/cards/src/collation/<set>.json` for collated sets (preserving full
+  Scryfall display names such as `A // B` split and double-faced names), or
+  from Scryfall's booster flags for uncollated sets. Standard-banned cards can
   still belong to the set's Limited work. `arena` has no membership file and is
   computed from `--bulk`.
 - `review.jsonl` (one JSON object per `oracle_id`, sorted by `oracle_id`):
@@ -259,12 +239,15 @@ tests.
   a known bug Task stays open. Planning rows for admitted cards appear under
   `Problems`.
 
-For a new release, add its row to `targets.tsv` in delivery order. Add its
-Special Guests and bonus sheets to `SHEETS` in `scripts/cards/limited_sheets.py`.
-Run `refresh` to generate the membership files and commit them with the edits.
-Run the same refresh after a printing update.
-Pass `--cube <list>=<path>` to replace a cube's membership from a plain-text
-export.
+For a new release, add its row to `targets.tsv` in delivery order. Until the
+set has a checked-in collation, add any Special Guests or bonus sheets to
+`SHEETS` in `scripts/cards/limited_sheets.py`. Once
+`managym/cards/src/collation/<set>.json` is checked in, remove the set's
+entries from `SHEETS` and delete any split `<set>-*.tsv` sheet lists;
+`refresh` derives `<set>-boosters.tsv` directly from the collation. Run
+`refresh` after adding a release, checking in a collation, or updating
+printings, and commit the regenerated files. Pass `--cube <list>=<path>` to
+replace a cube's membership from a plain-text export.
 
 ```sh
 uv run python scripts/cards/coverage.py refresh \
@@ -276,44 +259,58 @@ uv run python scripts/cards/coverage.py refresh \
 
 ## Scryfall printing check
 
-Compare non-fixture cards, tokens and meld results in the world catalog with
-their exact Scryfall printing IDs. Rebuild the native extension after changing
-definitions. [Extension rebuild instructions](../../../AGENTS.md#rust-commands-and-bindings)
+`managym/tests/fixtures/scryfall_cards.json` stores each non-fixture card,
+meld result, and printed token under its Scryfall printing ID. Each printing
+keeps its own faces, including transform and modal backs, Adventure, Omen,
+and Prepare insets, and double-faced tokens.
 
-Check selected keys live, with 0.1 s between requests:
+After changing the catalog, rebuild the native extension and refresh the
+snapshot. The default fetches printings from Scryfall in batches. Pass
+`--bulk .cache/scryfall/default-cards.jsonl.gz` to use a local Default Cards
+archive. If any catalog printing cannot be fetched, the script names it on
+stderr, exits 1, and leaves the existing snapshot untouched.
+[Extension rebuild instructions](../../../AGENTS.md#rust-commands-and-bindings) ·
+[Scryfall bulk downloads](https://scryfall.com/docs/api/bulk-data)
+
+```sh
+uv run python scripts/refresh_card_fixture.py
+```
+
+CI runs three offline checks from the repository root.
+
+```sh
+# Catalog printing IDs, face structure, names, type lines, mana costs, colors, P/T, loyalty and defense
+uv run --extra dev python -m pytest tests/infra/test_check_scryfall.py -q
+
+# Oracle text, keyword flags and the naming catalog
+(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 --test conformance_tests)
+
+# ID format and uniqueness, definition keys, reprints, booster pools and admitted-card test coverage
+(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog scryfall:: -- --test-threads 2)
+```
+
+`managym/tests/fixtures/scryfall_exceptions.json` pins verified Scryfall
+errors (or creator-set token overrides) by printing ID and field name. Check
+mismatches against the printed card or token and creating card's Oracle text
+and fix the definition first; add an exception only when Scryfall is
+demonstrably wrong, citing that evidence in `reason`. Each entry pins both
+values, and the checker fails if either changes, they agree, `reason` is
+blank, or the printing leaves the catalog.
+
+To check printing structure and fields against live or bulk data without
+refreshing the snapshot, run the drift check. Repeated `--key` and `--set`
+options select their union. Sets match catalog key prefixes, so `--set token`
+selects tokens. With no filter the check includes unkeyed meld results.
 
 ```sh
 uv run python managym/cards/tests/cards/check_scryfall.py \
-  --key tdm.disruptive_stormbrood --key msh.monica_rambeau \
-  --key fin.esper_origins --key token.jace
-```
-
-Check a set offline using the same Default Cards archive as
-`refresh_printings.py`. [Scryfall bulk downloads](https://scryfall.com/docs/api/bulk-data)
-
-```sh
+  --key tdm.disruptive_stormbrood --key token.jace
 uv run python managym/cards/tests/cards/check_scryfall.py \
   --bulk .cache/scryfall/default-cards.jsonl.gz --set tla
 ```
 
-Repeat `--key` and `--set` to check their union. Sets match the prefix before
-the dot, so `--set token` selects token printings. Omit both filters to check
-the whole catalog, including unkeyed meld results (reported by registry name).
-
-The check verifies the set for cards and the layout for each kind of printing.
-It pairs transform and modal backs, selects the Adventure, Omen or Prepare
-inset, and for double-faced tokens compares faces with the same CR 111.4 name.
-Unsupported multi-face layouts are reported. Each face comparison covers name,
-type line, mana symbols (including repeated pips and `{0}`), colors, power and
-toughness (including `*` and `N+*`), loyalty and defense.
-
-Each mismatch names the definition, face when applicable, field and both values.
-Unknown keys and sets, missing printings and fetch failures also count toward the final
-`checked <N> definitions, <M> problems` summary. Any problem gives exit status 1.
-
-CI checks printing IDs and set tables in the Rust catalog tests and compares
-card faces against the name-keyed fixture in `conformance_tests.rs`. The exact
-printing check is a maintenance command and also covers tokens and inset faces.
+The command reports the definition, face, field and values for mismatches.
+Any problem, including an unknown filter or missing printing, gives exit status 1.
 
 ## Booster collation
 
@@ -325,36 +322,44 @@ rarity, colors, `is_basic`, `is_land`) and exactly two booster definitions,
 `paper` and `arena` (`arena: "paper"` when the two collapse identically). Card
 admission joins `oracle_id -> key` through `managym/cards/src/oracle_ids.tsv`,
 so incremental card-batch PRs never churn `<set>.json` when newly authored cards
-are admitted via `refresh_printings.py`.
+are admitted via `refresh_printings.py`. Collated set codes are omitted from
+`managym/cards/src/boosters.tsv`; the engine reads their booster membership
+directly from `<set>.json`.
 
-Generate or rebuild collation files from the pinned MTGJSON v5 snapshot (cached
-under gitignored `.cache/mtgjson/<version>/` via `curl`, with SHA-256 hashes
-recorded in each file's `source` block):
-
-```sh
-uv run python scripts/cards/refresh_collation.py --set fdn --set tla --set fin
-```
-
-```text
-fdn: 286/286 admitted (paper: play, arena: play-arena)
-tla: 347/347 admitted (paper: play, arena: play-arena)
-fin: 163/363 admitted, 200 missing (paper: play, arena: play-arena)
-```
-
-Validate Arena pack distributions against 17Lands unopened-pack data and print a
-Markdown comparison table (commons, uncommons, rares, mythics, mythic rate,
-multi-rare rate, basics, lands, bonus-sheet rate, and five-color-commons share):
+Rebuild a collation from the pinned MTGJSON v5 snapshot:
 
 ```sh
-uv run python scripts/cards/validate_collation.py --table
+uv run python scripts/cards/refresh_collation.py --set tla
 ```
 
-Pass `--refresh` to fetch or update `.cache/17lands/` and rebuild the frozen
-aggregate fixture `tests/fixtures/collation/17lands_p1p1_sample.json` (which
-stores per-metric histograms and per-card appearance counts, never raw packs).
-Whenever 17Lands disagrees with MTGJSON beyond tolerance (for example, five-color
-common balance on Arena Play Boosters), record the change as a named entry in
-`OVERRIDES` in `scripts/cards/refresh_collation.py` citing the measured metric.
+The generator checks each download's `meta.version` against `MTGJSON_VERSION`
+before caching it under `.cache/mtgjson/<version>/`. Each generated set records
+its source version, date, and file hashes. If the live snapshot has changed,
+supply the pinned files or bump the pin before regenerating.
+
+When Arena observations or publisher evidence disagree with MTGJSON, cite the
+evidence beside the `(set, "paper" | "arena", sheet)` entry in `OVERRIDES`.
+The generator rejects unknown set codes, unknown options, and unmatched sheets.
+
+- `balance_colors` enables or disables color balancing in the native sampler.
+- `rarity_weights` sets the relative totals for `common`, `uncommon`, and
+  `rare_or_mythic` before printings merge by Oracle ID. Printings within each
+  bucket retain their relative weights.
+
+Compare 100,000 opened Arena packs per set (adjust with `--packs`) against
+the frozen 10,000-pack 17Lands sample (`validate_collation.py` discovers sets
+from `managym/cards/src/collation/*.json`):
+
+```sh
+uv run python scripts/cards/validate_collation.py --table --set tla --set fra
+```
+
+The table reports rarity mix, mythic rate, basics, lands, bonus cards, and
+five-color common coverage. Offline tests also compare common card rates by
+color count. A column can reach `|z|` between 2 and 3 through sampling variance.
+Check a larger 17Lands sample before adjusting a weight. Use `--refresh` to
+cache the source under `.cache/17lands/` and rebuild the histograms and per-card
+counts in `tests/fixtures/collation/17lands_p1p1_sample.json`.
 
 Run the offline collation guards (no network required) from the repository root
 after rebuilding the native extension:

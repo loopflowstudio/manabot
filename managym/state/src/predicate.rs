@@ -142,6 +142,10 @@ pub struct CardPredicate {
     /// permanents are in combat, so card-only matching ignores it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub in_combat: bool,
+    /// "attacking alone" (CR 506.5): the only creature still attacking.
+    /// Battlefield-only, like `in_combat`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub attacking_alone: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub token: bool,
     /// "with a [kind] counter on it": a permanent, or one as it last
@@ -266,6 +270,7 @@ impl CardPredicate {
                 keyword: None,
                 no_counters: false,
                 in_combat: false,
+                attacking_alone: false,
                 token: false,
                 with_counter: None,
                 attacking: false,
@@ -569,6 +574,7 @@ impl CardPredicate {
         self.matches(source, |p| {
             p.with_counter.is_none()
                 && !p.attacking
+                && !p.attacking_alone
                 && !p.attacked_this_turn
                 && !p.dealt_damage_this_turn
                 && !p.equipped
