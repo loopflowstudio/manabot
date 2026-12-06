@@ -505,18 +505,36 @@ def score_shell_entry(variant: ShellVariant, player: OpenCheckpoint) -> Position
         return position_result(variant.entry, failed=error_message(error))
 
 
-def shell_score_worker(connection: Connection, backend_name: BackendName) -> None:
-    """Score `(checkpoint_path, ShellVariant)` jobs, reusing one inference scope per checkpoint."""
+def shell_score_worker(
+    connection: Connection, backend_name: BackendName, subset: str
+) -> None:
+    """Score `(checkpoint_path, position_key, seed, hero_deck, filler)` jobs."""
     from manabot.backends import resolve
 
+    suite = load_suite(SUITE_ROOT, subset)  # type: ignore[arg-type]
+    by_key = {entry.position.key: entry for entry in suite.positions}
     opened: tuple[Path, OpenCheckpoint | str] | None = None
     scope = ExitStack()
     try:
         while True:
             try:
-                solver, variant = connection.recv()
+                solver_str, key, seed, hero_deck, filler = connection.recv()
             except EOFError:
                 return
+            solver = Path(solver_str)
+            entry = by_key[key]
+            shell_pos = entry.position.model_copy(
+                update={
+                    "decks": entry.position.decks.model_copy(update={"hero": hero_deck})
+                }
+            )
+            variant = ShellVariant(
+                entry=entry,
+                position=shell_pos,
+                seed=seed,
+                filler=filler,
+                replaced_basics=sum(count for _, count in filler),
+            )
             if opened is None or opened[0] != solver:
                 scope.close()
                 try:
@@ -548,6 +566,16 @@ def score_shell_cohort(
     checkpoints = [cohort_path.parent / row.checkpoint for row in cohort]
     digests = [file_sha256(path) for path in checkpoints]
     jobs = [(path, variant) for path in checkpoints for variant in variants]
+    payloads = [
+        (
+            str(path),
+            variant.entry.position.key,
+            variant.seed,
+            variant.position.decks.hero,
+            variant.filler,
+        )
+        for path, variant in jobs
+    ]
 
     results: dict[int, PositionResult] = {}
     queue = deque(range(len(jobs)))
@@ -558,7 +586,7 @@ def score_shell_cohort(
             return
         index = queue.popleft()
         try:
-            connection.send(jobs[index])
+            connection.send(payloads[index])
         except OSError:
             queue.appendleft(index)
             return
@@ -567,7 +595,8 @@ def score_shell_cohort(
     with ExitStack() as stack:
         for _ in range(min(workers, len(jobs))):
             child = ChildProcess(
-                "experiments.tactics_recalibration:shell_score_worker", (backend,)
+                "experiments.tactics_recalibration:shell_score_worker",
+                (backend, suite.subset),
             )
             stack.callback(child.close)
             dispatch(child.connection)
