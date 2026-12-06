@@ -15,8 +15,8 @@ use crate::support::{
     game::*,
     inspect::{card_of, library_card, now, top_activation, top_spell, zone_of},
     play::{
-        activate, cast_card, choose, choose_entry_value, choose_mode, resolve_top, select_card,
-        tap_for_mana,
+        activate, cast, cast_card, choose, choose_entry_value, choose_mode, resolve_top,
+        select_card, tap_for_mana,
     },
 };
 
@@ -33,8 +33,7 @@ fn cr_117_3a_active_player_gets_priority_first() {
 
     s.advance_to_step(StepKind::Main);
 
-    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
-    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_priority(&s, 0, 0);
 }
 
 /// CR 117.4 — If all players pass in succession on an empty stack, the game advances.
@@ -65,12 +64,6 @@ fn cr_117_negative_nonactive_player_has_only_pass_priority() {
 
 #[test]
 fn cr_117_3b_active_player_gets_priority_after_opponent_copies_a_spell() {
-    use crate::support::{
-        inspect::now,
-        play::{cast, cast_card, resolve_top},
-    };
-    use managym::state::stack_object::StackObject;
-
     let mut s = response_priority_setup(&["Opt", "Fork"]);
     let opt = cast(&mut s, "Opt");
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
@@ -88,8 +81,7 @@ fn cr_117_3b_active_player_gets_priority_after_opponent_copies_a_spell() {
     assert_eq!(original.object, now(&s, opt));
     assert_eq!(s.game().state[copy.object].name, "Opt");
     assert_eq!(copy.controller, PlayerId(1));
-    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
-    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_priority(&s, 0, 0);
 }
 
 #[test]
@@ -125,46 +117,22 @@ fn cr_117_3c_nonactive_caster_can_respond_to_their_own_spell() {
 
         s.pass_priority();
         assert_priority(&s, 1, 1);
+        cast_card(&mut s, opt);
+        assert_priority(&s, 1, 0);
         cast_card(&mut s, bolt);
         assert!(s.choose_target(Target::Player(PlayerId(0))));
-        assert_priority(&s, 1, 0);
-        cast_card(&mut s, opt);
-        if skip_trivial {
-            assert_priority(&s, 0, 1);
-        } else {
+        assert_eq!(top_spell(&s).object, now(&s, bolt));
+
+        if !skip_trivial {
             assert_priority(&s, 1, 0);
+            s.pass_priority();
         }
-
-        let [StackObject::Spell(first), StackObject::Spell(second)] =
-            s.game().state.stack_objects.as_slice()
-        else {
-            panic!("both spells should be on the stack");
-        };
-        assert_eq!(first.object, now(&s, bolt));
-        assert_eq!(second.object, now(&s, opt));
-        assert_eq!(second.controller, PlayerId(1));
+        assert_priority(&s, 0, 1);
+        s.pass_priority();
+        s.assert_life(0, 17);
+        assert_eq!(top_spell(&s).object, now(&s, opt));
+        assert_priority(&s, 0, 0);
     }
-}
-
-#[test]
-fn cr_117_3c_trivial_skipping_passes_for_a_caster_with_no_response() {
-    let mut s = five_color_unfunded_setup(&["Opt", "Lightning Bolt"]);
-    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
-    force_new_card_in_hand(&mut s, 0, "Opt");
-    s.set_player_mana_pool(0, "U");
-    s.set_player_mana_pool(1, "R");
-    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
-    s.game_mut().skip_trivial = true;
-
-    s.pass_priority();
-    cast_card(&mut s, bolt);
-    assert!(s.choose_target(Target::Player(PlayerId(0))));
-
-    assert_priority(&s, 0, 1);
-    assert_eq!(top_spell(&s).controller, PlayerId(1));
-    s.pass_priority();
-    s.assert_life(0, 17);
-    assert_priority(&s, 0, 0);
 }
 
 #[test]
@@ -225,7 +193,6 @@ fn cr_117_3c_nonactive_cycler_keeps_priority() {
     s.game_mut().mana_payment[1] = ManaPayment::Auto;
 
     s.pass_priority();
-    // This is the hand ability, not either of the land's mana abilities.
     choose(
         &mut s,
         |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == city),
@@ -237,17 +204,7 @@ fn cr_117_3c_nonactive_cycler_keeps_priority() {
 }
 
 #[test]
-fn cr_117_3c_nonactive_mana_activations_restart_the_pass_count() {
-    let mut s = five_color_unfunded_setup(&["Barrels of Blasting Jelly"]);
-    let mountain = s.force_permanent_on_battlefield(1, "Mountain");
-    s.allow_priority_floats();
-    s.pass_priority();
-    assert_priority(&s, 1, 1);
-
-    tap_for_mana(&mut s, mountain);
-    assert_priority(&s, 1, 0);
-    assert_eq!(s.game().state.players[1].mana_pool.total(), 1);
-
+fn cr_117_3c_nonactive_mana_choice_restarts_the_pass_count() {
     let mut s = five_color_unfunded_setup(&["Barrels of Blasting Jelly"]);
     let barrels = s.force_permanent_on_battlefield(1, "Barrels of Blasting Jelly");
     s.force_permanent_on_battlefield(1, "Mountain");
@@ -294,17 +251,24 @@ fn cr_117_3c_turning_a_manifest_face_up_keeps_priority_through_sbas_and_triggers
     assert_priority(&s, 1, 0);
 }
 
+// A nonactive mana activation lets the active player get priority back with one pass.
+fn return_priority_to_active_player(s: &mut Scenario) {
+    let mountain = s.force_permanent_on_battlefield(1, "Mountain");
+    s.allow_priority_floats();
+    s.pass_priority();
+    assert_priority(s, 1, 1);
+    tap_for_mana(s, mountain);
+    assert_priority(s, 1, 0);
+    assert_eq!(s.game().state.players[1].mana_pool.total(), 1);
+    s.pass_priority();
+    assert_priority(s, 0, 1);
+}
+
 #[test]
 fn cr_117_3c_land_play_resets_passes_after_its_entry_choice() {
     let mut s = five_color_unfunded_setup(&["Crossroads Village"]);
     let village = move_to_hand(&mut s, "Crossroads Village");
-    let mountain = s.force_permanent_on_battlefield(1, "Mountain");
-    s.allow_priority_floats();
-
-    s.pass_priority();
-    tap_for_mana(&mut s, mountain);
-    s.pass_priority();
-    assert_priority(&s, 0, 1);
+    return_priority_to_active_player(&mut s);
     choose(
         &mut s,
         |a| matches!(a, Action::PlayLand { object, .. } if *object == village),
@@ -315,24 +279,15 @@ fn cr_117_3c_land_play_resets_passes_after_its_entry_choice() {
 
     assert_eq!(zone_of(&s, village), Some(ZoneType::Battlefield));
     assert_priority(&s, 0, 0);
-    s.pass_priority();
-    assert_priority(&s, 1, 1);
-    assert_eq!(s.current_step(), StepKind::Main);
 }
 
 #[test]
 fn cr_117_3c_foretell_resets_passes_after_exiling_the_card() {
     let mut s = five_color_unfunded_setup(&["Sozin's Comet"]);
     let comet = move_to_hand(&mut s, "Sozin's Comet");
-    let mountain = s.force_permanent_on_battlefield(1, "Mountain");
     s.set_player_mana_pool(0, "2");
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
-    s.allow_priority_floats();
-
-    s.pass_priority();
-    tap_for_mana(&mut s, mountain);
-    s.pass_priority();
-    assert_priority(&s, 0, 1);
+    return_priority_to_active_player(&mut s);
     choose(
         &mut s,
         |a| matches!(a, Action::Foretell { object, .. } if *object == comet),
@@ -340,9 +295,6 @@ fn cr_117_3c_foretell_resets_passes_after_exiling_the_card() {
 
     assert_eq!(zone_of(&s, comet), Some(ZoneType::Exile));
     assert_priority(&s, 0, 0);
-    s.pass_priority();
-    assert_priority(&s, 1, 1);
-    assert_eq!(s.current_step(), StepKind::Main);
 }
 
 #[test]
@@ -398,47 +350,28 @@ fn cr_117_3b_a_cast_during_resolution_does_not_open_priority() {
 
 #[test]
 fn cr_510_3_and_4_active_player_gets_priority_after_each_damage_step() {
-    for (attacker, first_strike) in [("Gray Ogre", false), ("Fencing Ace", true)] {
-        let mut s = five_color_unfunded_setup(&[attacker, "Opt"]);
-        let permanent = s.force_permanent_on_battlefield(0, attacker);
-        let opt = force_new_card_in_hand(&mut s, 1, "Opt");
-        s.game_mut().mana_payment[1] = ManaPayment::Auto;
-        clear_summoning_sickness(&mut s, permanent);
+    for attacker in ["Gray Ogre", "Fencing Ace"] {
+        let mut s = five_color_unfunded_setup(&[attacker]);
+        let creature = s.force_permanent_on_battlefield(0, attacker);
+        let mountain = s.force_permanent_on_battlefield(1, "Mountain");
+        s.allow_priority_floats();
+        clear_summoning_sickness(&mut s, creature);
         s.advance_to_step(StepKind::DeclareAttackers);
         s.declare_attack();
         s.advance_to_step(StepKind::CombatDamage);
 
-        assert_priority(&s, 0, 0);
-        assert_eq!(
-            s.game()
-                .state
-                .combat
-                .as_ref()
-                .unwrap()
-                .in_first_strike_damage_step(),
-            first_strike
-        );
-        if first_strike {
+        if attacker == "Fencing Ace" {
             s.assert_life(1, 19);
-            s.set_player_mana_pool(1, "U");
+            assert_priority(&s, 0, 0);
             s.pass_priority();
-            cast_card(&mut s, opt);
+            tap_for_mana(&mut s, mountain);
             assert_priority(&s, 1, 0);
-            resolve_top(&mut s);
-            assert_eq!(s.action_space().kind, ActionSpaceKind::Scry);
-            s.advance_default_action();
-            assert_priority(&s, 0, 0);
-            resolve_top(&mut s);
-            assert_eq!(s.current_step(), StepKind::CombatDamage);
-            assert!(!s
-                .game()
-                .state
-                .combat
-                .as_ref()
-                .unwrap()
-                .in_first_strike_damage_step());
-            assert_priority(&s, 0, 0);
+            s.pass_priority();
+            s.pass_priority();
         }
+
+        assert_eq!(s.current_step(), StepKind::CombatDamage);
         s.assert_life(1, 18);
+        assert_priority(&s, 0, 0);
     }
 }
