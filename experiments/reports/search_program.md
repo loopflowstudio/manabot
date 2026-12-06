@@ -3,339 +3,202 @@
 How much does flat mirror search gain as decision time increases, and does a
 mirror tree improve on it at the same time budget? The earlier
 [MTG-183 study](search-mirror.md) found diminishing returns from additional
-world draws. Measure the gain against raw and native-v4 and compare flat and
-tree head-to-head at matched time. Choose a default from the observed effect,
-uncertainty and cost. The cumulative Etude rental cap is **USD 20** for probes,
-calibration, confirmation, and retries.
+world draws. This program establishes one reusable matched-wall-time harness
+([`manabot/eval/search_benchmark.py`](../../manabot/eval/search_benchmark.py),
+[`experiments/search_ladder.py`](../search_ladder.py)) that seats every
+candidate against both the raw policy and the native-v4 heuristic on the same
+open-deck TLA deals, and seeds the living leaderboard on shared RunPod L40S
+eager CUDA (`rp-l40s-s6`). The cumulative Etude rental cap is **USD 20**.
 
-## Deployments
+**Summary and recommendation.** On the `w384l8` champion deployment (eager bf16
+CUDA, 16 open-deck screen deals, 384 replay-verified legs across six packed
+L40S shards, zero failures or offer cutoffs), `flat_mirror` (budget 96,
+`beta = 1.0`) scored **57.8%** `[51.6%, 64.1%]` vs raw (**+7.8 pp** `[+1.6, +14.1]`)
+and **57.8%** `[46.9%, 70.3%]` vs native-v4 at **0.3527 s/decision** mean
+(`0.0394 s` median, `0.8689 s` p95, 57.3% skips). At nearly identical latency
+(**0.3747 s/decision**, 1.06× ratio), `mirror_tree` (budget 256, `beta = 1.0`)
+scored **51.6%** `[45.3%, 57.8%]` vs raw (**−6.2 pp** `[−12.5, −1.6]` behind
+`flat-96`) and **54.7%** `[43.8%, 65.6%]` vs native-v4 (**−3.1 pp** `[−10.9, +3.1]`
+behind `flat-96`). In-match raw opponent seat means (`0.0364 s` in `flat-96`,
+`0.0365 s` in `tree-256`) matched the dedicated `raw vs raw` shard (`0.0365 s`)
+within **0.3%**, validating the in-match intercept so later screens can drop
+dedicated `raw vs raw` shards.
+
+- **Best-guess default:** Keep `flat_mirror` over `mirror_tree` as the standing
+  search architecture, and carry forward **`beta = 0.02`** from
+  [MTG-794](search_beta_and_heuristic.md) (which beat `beta = 1.0` across all
+  four fresh duels and lifted `w384l8` vs native-v4 by +12.5 pp over raw) for
+  all subsequent ladder curves rather than spending further confirmation budget
+  on `beta = 1.0`.
+
+## Deployments and method
 
 | Deployment | Frozen raw checkpoint | Inference |
 | --- | --- | --- |
-| w64 | `tla_trophies_floor/tau-x2@40902`, update 1,000 | float32, compact CUDA |
-| w384l8 | `tla_fdn_champion/w384l8@65501`, update 800 | bf16, compact CUDA |
+| w64 | `tla_trophies_floor/tau-x2@40902`, update 1,000 | float32, eager CUDA (`rp-l40s-s6`) |
+| w384l8 | `tla_fdn_champion/w384l8@65501`, update 800 | bf16, eager CUDA (`rp-l40s-s6`) |
 
-The curves describe two deployments. Checkpoint, training seed, update and
-precision vary together. Changing search also changes
-the positions a match reaches. Record the time distribution, skip rate,
-effective depth, and simulated Commands alongside scores to show where each arm
-spends its decision budget.
+These are two deployment curves, not a causal width ablation: checkpoint,
+training seed, update, and precision vary together.
 
-## Method
+- **Execution parity.** One evaluator worker, one native search thread, one
+  OpenMP/MKL thread, and eager PyTorch CUDA (`MANABOT_TORCH_COMPILE=0`) per
+  shard on `rp-l40s-s6`, packed 4–6 shards per machine. Per-decision timing
+  starts before root preparation and ends at legal action selection, including
+  skips, world draws, and synchronous leaf inference; independent Command replay
+  runs outside the clock.
+- **Panels and pairing.** Open-deck TLA trophy deals disjoint from the standing
+  control (`0..191`): **screen `192..207`** (16 deals, budget calibration),
+  **confirm `208..271`** (64 deals; 48-deal subset labeled preliminary), and
+  **reserve `272..435`** (fresh promotion deals). Every deal plays all four
+  crossed deck/seat legs; only complete four-leg blocks enter estimates.
+  Standard ladder candidates face both raw and native-v4 on the same deals,
+  reported on their shared complete deals with 2,000-resample paired whole-deal
+  bootstrap 95% CIs (seed 738).
+- **Calibration and duel matching.** Integer budgets calibrate on screen
+  `192..207` via the affine `t_raw`-subtracted update (step clamped `[0.25, 4.0]`),
+  reading `t_raw` from the raw opponent's seat in the candidate-vs-raw match.
+  An absolute rung target is met when mean latency is within `[0.90, 1.10]` of
+  target and p95 is `≤ 1.25×` target; missed rungs remain labeled at observed
+  latency. Direct duels lead with the in-match candidate/incumbent latency ratio
+  (matched within `0.90–1.10`) alongside both arms' observed seconds and
+  absolute rung compliance.
 
-Calibrate integer budgets on 16 open-deck TLA deals (indices 192–207), using
-the raw-vs-raw decision time as the intercept. Keep worker count, placement
-class, native search threads, backend, precision, and layout fixed from
-calibration through confirmation. Freeze the
-closest measured budget for each arm before confirming on fresh deals
-208–271. Each deal crosses both decks with both seats. Every standard ladder
-candidate, including raw, faces both raw and native-v4 on the same panel.
-Report the two win rates on their shared complete four-leg deals. Raw-opponent
-timings alone set the latency budget. Deals 272–435 are reserved for future
-challengers designed with access to this leaderboard.
+## Leaderboard — RunPod L40S eager CUDA
 
-MTG-739 also uses screen deals 200–203 for calibration and has declared a
-conditional confirmation on 240–271 or 240–263. On December 5 at 16:29 UTC,
-its delivery store had four completed calibration blocks and one failed
-calibration block. No confirmation blocks were delivered. Record exposure again
-before scoring and use the reserve panel for any later promotion based on both
-studies.
+Scorer revision `ec9e3f5738` (`l40s-eager-screen-2`), six packed shards on
+`rp-l40s-s6-b01375a3852c` (NVIDIA L40S, 12 vCPUs, 48 GB RAM), 16/16 complete
+deals (64 replay-verified legs) per shard, zero failed deals, zero retries, zero
+root or simulated offer truncations. All `beta = 1.0` default parameters.
 
-Time each decision from before root preparation through legal action selection,
-including skips, world draws, and synchronous leaf inference. Replay each of
-the four Command records independently of that clock. A deal enters an estimate
-when all four legs replay to their recorded outcome. Pair arms on common
-complete deals and use 2,000 whole-deal bootstrap resamples with seed 738 for
-95% intervals. Report missing deals and their reasons, and label any 48-deal
-confirmation preliminary.
+### Strength against both anchors (`w384l8`, screen `192..207`, preliminary)
 
-Report the observed decision mean, median, and p95 at each rung. A rung meets its
-target when the mean is within 90–110% of target and p95 is at most 125% of
-target. Keep missed rungs at their observed latency and show the
-candidate-to-incumbent mean ratio in the direct duel.
+| Candidate | Budget | Mean / Median / p95 vs raw (s) | Target (0.50 s) | Shared deals | vs raw (95% CI) | vs native-v4 (95% CI) |
+| --- | ---: | ---: | --- | ---: | --- | --- |
+| `raw` | — | 0.0365 / 0.0359 / 0.0435 | — | 16/16 | 50.0% `[50.0%, 50.0%]` | 57.8% `[45.3%, 70.3%]` |
+| `flat_mirror` (`flat-96`) | 96 | 0.3527 / 0.0394 / 0.8689 | missed | 16/16 | 57.8% `[51.6%, 64.1%]` | 57.8% `[46.9%, 70.3%]` |
+| `mirror_tree` (`tree-256`) | 256 | 0.3747 / 0.3700 / 0.4816 | missed | 16/16 | 51.6% `[45.3%, 57.8%]` | 54.7% `[43.8%, 65.6%]` |
 
-## Leaderboard
+Paired common-opponent differences on the same 16 screen deals (preliminary):
 
-### Shared Colab L4
+| Comparison (same opponent) | Difference (95% CI) |
+| --- | --- |
+| `flat-96` − `raw` (vs raw) | **+7.8 pp** `[+1.6, +14.1]` |
+| `tree-256` − `raw` (vs raw) | +1.6 pp `[−4.7, +7.8]` |
+| `tree-256` − `flat-96` (vs raw) | **−6.2 pp** `[−12.5, −1.6]` |
+| `flat-96` − `raw` (vs native-v4) | +0.0 pp `[−6.2, +6.2]` |
+| `tree-256` − `raw` (vs native-v4) | −3.1 pp `[−12.5, +4.7]` |
+| `tree-256` − `flat-96` (vs native-v4) | −3.1 pp `[−10.9, +3.1]` |
 
-| Comparison | Target mean decision time | w64 | w384l8 |
-| --- | ---: | --- | --- |
-| Raw vs trophy heuristic | — | Awaiting confirmation | Awaiting confirmation |
-| Flat mirror vs raw | 0.10 s | Flat-32 frozen by mean, 0.1048 s mean / 0.2268 s p95 (tail miss), `evals-dd2becd563ac`. Confirmation pending. | Unfrozen, flat-20 screen incomplete |
-| Flat mirror vs raw | 0.50 s | Awaiting calibration | Awaiting calibration |
-| Flat mirror vs raw | 2.00 s | Awaiting calibration | Awaiting calibration |
-| Mirror tree vs flat mirror | 0.50 s | Awaiting calibration | Awaiting calibration |
+### Work diagnostics and Etude provenance
 
-### Shared Colab G4
+| Shard | Etude launch | Mean / p95 (s) | Depth | Leaf ply | Root branches | Commands | Skip rate | Legs / job h | Peak RSS / CUDA (GiB) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `raw` vs raw | `search_ladder/evals-c126534013c7` | 0.0365 / 0.0435 | 0.00 | 0.00 | 0.00 | 0.00 | 0.0% | 530 | 2.09 / 1.42 |
+| `raw` vs native-v4 | `search_ladder/evals-3321a3c5680e` | 0.0375 / 0.0437 | 0.00 | 0.00 | 0.00 | 0.00 | 0.0% | 719 | 1.95 / 1.42 |
+| `flat-96` vs raw | `search_ladder/evals-9158db38e629` | 0.3527 / 0.8689 | 5.04 | 4.96 | 41.01 | 476.44 | 57.3% | 115 | 2.17 / 1.42 |
+| `flat-96` vs native-v4 | `search_ladder/evals-86f1ecabbca9` | 0.3886 / 0.8949 | 5.57 | 5.48 | 45.21 | 526.30 | 53.0% | 94 | 2.15 / 1.42 |
+| `tree-256` vs raw | `search_ladder/evals-6be22bce9279` | 0.3747 / 0.4816 | 4.85 | 4.43 | 5.75 | 253.44 | 0.0% | 107 | 2.14 / 1.71 |
+| `tree-256` vs native-v4 | `search_ladder/evals-0d2609f5c751` | 0.3761 / 0.4732 | 4.77 | 4.34 | 5.99 | 254.47 | 0.0% | 99 | 2.16 / 1.42 |
 
-Both one-deal probes completed on December 6 UTC, on scorer `f701db935c66`.
-Each readback verified all 24 legs across six matchups. The probes ran
-compiled with one evaluator worker and one native search thread. The w384l8
-flat-20 probe replayed all four legs against raw on seed 41104, where the L4
-member had failed. Torch hit its recompilation limit on a w384l8 input shape
-(MTG-759). These are new-placement replay checks, not a fix to the L4 run.
+All six shards verified as `torch cuda bf16 live_tokens/padded/bucketed, rp-l40s-s6 / 1 native thread(s)`.
 
-| Deployment / Etude launch | Elapsed | Raw vs raw mean / median / p95 (s) | Flat vs raw mean / median / p95 (s) | Tree-128 vs raw mean / median / p95 (s) | Peak RSS / CUDA reserved (GiB) |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| w64 `evals-fbb46d19b6af`, deal 41092 | 354 s | 0.0319 / 0.0074 / 0.0109 | Flat-32: 0.1420 / 0.0076 / 0.1647 | 0.0892 / 0.0890 / 0.1250 | 2.03 / 0.38 |
-| w384l8 `evals-a407fb4a0444`, deal 41104 | 504 s | 0.1826 / 0.0068 / 0.0110 | Flat-20: 0.1317 / 0.0110 / 0.2720 | 0.1123 / 0.1124 / 0.1506 | 2.76 / 1.29 |
+### Calibration audit and frozen budgets
 
-The raw means exceed their p95s on both probes. A few slow decisions dominate
-the average, so neither raw mean is a reliable calibration intercept.
-Search matchups delivered 122–444 verified legs per observed job hour,
-depending on the opponent and budget. At those rates, a 64-leg matchup would
-take about 9–32 minutes on G4, before changing hardware, compile mode or
-budget. Neither probe estimates playing strength from more than one deal.
-With both complete and no pending ladder runs, Etude reported USD 1.42 of
-USD 20 committed. Each G4 group's listed usage was approximately USD 0.29.
+- **In-match raw intercept validation.** Running `calibrate` on each
+  candidate-vs-raw shard alone (omitting `evals-c126534013c7`) measured
+  `raw_seconds = 0.03639 s` in `flat-96` (−0.3% vs dedicated `raw vs raw`
+  `0.0365 s`) and `0.03655 s` in `tree-256` (+0.1%). Both sit far inside the
+  10% validation threshold, so future L40S screens drop the dedicated
+  `raw vs raw` shard.
+- **Affine budget proposals (`w384l8`, eager L40S).** From `flat-96` (`0.3527 s`)
+  and `tree-256` (`0.3747 s`), `calibrate` proposes:
+  - `flat_mirror`: **24** (0.10 s, 0.25× clamp), **141** (0.50 s), **384** (2.00 s, 4× clamp).
+  - `mirror_tree`: **64** (0.10 s, 0.25× clamp), **351** (0.50 s), **1024** (2.00 s, 4× clamp).
+- **Frozen data (`FROZEN` in `experiments/search_ladder.py`).** Recorded the
+  closest measured L40S budgets for `("w384l8", 0.5, "flat_mirror") = 96`
+  (`search_ladder/evals-9158db38e629`) and
+  `("w384l8", 0.5, "mirror_tree") = 256` (`search_ladder/evals-6be22bce9279`).
+  `w64` entries remain L4 estimates pending a `beta = 0.02` screen.
 
-### RunPod L40S, eager CUDA
+## Cost, scope, and limits
 
-Fresh screens use only `rp-l40s-s6`. They keep one evaluator worker, one
-native search thread, and one OpenMP and MKL thread per shard. The eager run
-gets a fresh raw baseline. Neither compiled G4 nor L4 times can calibrate it.
-
-First ask whether flat and tree can reach the 0.50 s rung without a long
-tail on the w384l8 deployment. Start flat at 96 and tree at 256, using
-the L4 budgets and replay rates only to size the first pass. Screen both
-alongside raw over deals 192–207, each against both anchors. Expect mean
-decision times between 0.15 and 0.55 s for the two search arms. An observed
-mean outside that range calls for revising the budget or the sizing estimate,
-not a strength verdict. Quote six independent shards with two hours and
-USD 2.50 each. The first stage adds at most USD 15 to the USD 1.42 already
-committed. Reprice the w64 stage and confirmation once that commitment
-clears. Neither deployment has a frozen L40S budget.
-
-## L4 run history
-
-The offline implementation exercises the worker, calibration and replay paths
-with a small fixture. On December 5 the live w64 screen resolved all 48
-scheduled deal blocks, and Etude declined placement because the `mini-r2`
-pool had no free machine. The `search_ladder` delivery store held zero runs.
-No budget had been frozen and there was no ladder spend or deployment score.
-
-On December 5 at 16:18 UTC, placement changed to `colab-l4-4x-s2` for both
-deployments before any delivery. Both use one evaluator worker per job. The
-w64 checkpoint keeps fp32 and moves from MLX to CUDA. Neither existing lease
-had a usable slot by submission. The immediate w64 launch hit the scheduler
-lock, so both screens were submitted to Etude's queue at `2d3a0973f2`.
-
-| Screen | Etude run | Job window | Reservation |
-| --- | --- | ---: | ---: |
-| w64 | `search_ladder/evals-5e5d7c7ea8e3` | 6 h | USD 3.00 |
-| w384l8 | `search_ladder/evals-367e8a369d4a` | 9 h | USD 4.50 |
-
-At 16:32 UTC, w64 was requesting a machine after Colab refused its first
-assignment with HTTP 503. w384l8 was queued for a slot. Neither run had
-delivered a deal. Etude showed USD 7.50 committed against USD 20. These
-reservations do not establish final spend. Calibration and confirmation must
-use the same placement class and worker count.
-
-Both runs acquired the same Colab L4 at 16:44 UTC. All 48 deal blocks per
-deployment failed on their first leg. Torch 2.15 Dynamo could not guard
-`bucket_needs` under inference mode, even in raw-vs-raw. Neither screen
-produced a replay-verified deal, so there is no latency calibration or strength
-estimate. Etude deleted the shared rental and showed approximately USD 0.05
-committed of USD 20 after cleanup. The next screen needs a successful bounded
-CUDA replay probe at the repaired revision first. The repair in `7777f9dcf6`
-passes a scalar layout to the compiled forward and keeps `bucket_needs` on the
-host for collection telemetry. The CPU Dynamo regression now matches eager
-predictions. The held-run reader recovers all 96 original exceptions without
-reconstructing their scorer or catalog identity.
-
-### CUDA replay probes
-
-At `8f40c2038e`, both deployments completed deal 192 for raw vs raw, flat
-mirror (budget 32) vs raw, and mirror tree (budget 128) vs raw. Each comparison
-retained four replay-verified legs, for 24 legs total. Both workers used
-compiled Torch on an L4 with bucketed shapes, live-token attention, and padded
-facts. The observed precisions were float32 for w64 and bf16 for w384l8. No
-root or simulated offer truncations occurred on this deal.
-
-| Deployment and Etude launch | Comparison | Mean / median / p95 (s) | Verified legs / job h | Peak RSS / CUDA reserved (GiB) |
-| --- | --- | ---: | ---: | ---: |
-| w64 · `evals-b4c6c4cceb52` | Raw | 0.0588 / 0.0089 / 0.0104 | 73 | 1.61 / 0.24 |
-| | Flat mirror | 0.2193 / 0.0096 / 0.2275 | 87 | 1.81 / 0.25 |
-| | Mirror tree | 0.1205 / 0.1208 / 0.1674 | 152 | 1.89 / 0.25 |
-| w384l8 · `evals-cbc8abfa78cf` | Raw | 0.3102 / 0.0127 / 0.0147 | 49 | 1.94 / 1.26 |
-| | Flat mirror | 0.4574 / 0.0151 / 0.2816 | 79 | 2.15 / 1.27 |
-| | Mirror tree | 0.1233 / 0.1223 / 0.1603 | 244 | 2.25 / 1.27 |
-
-The two jobs occupied both slots on `colab-l4-4x-s2-2c34f3aaa07b`, one
-worker in each. Their measured windows overlapped for about 7m 34s. w64 verified
-94.4 legs per observed job hour across its three arms (7m 37s), and w384l8
-verified 81.2 (8m 52s). These windows include in-worker startup but exclude
-machine provisioning and teardown. Etude deleted the lease at 17:56 UTC on
-December 5 and reported approximately USD 0.07 for the machine, with USD 0.12
-committed across the study against the USD 20 cap.
-
-Multiplying the observed job windows by 16 gives planning estimates of
-2.03 job hours for w64 and 2.36 for w384l8 at these starting budgets.
-Quote a three-hour grouped window per width for the first full screens. The
-cold raw and flat means can exceed their own p95s, so use the complete screens
-to calibrate rather than treating the probe as steady-state evidence. At the
-2.0 s target, the observed search-seat decision counts imply roughly
-5.6–6.0 hours for a w64 16-deal pass and 3.3–3.4 hours for a w384l8 pass from
-candidate time alone. Reprice that rung after calibration. These are
-single-deal timing and deployment checks, with no strength conclusion.
-
-On December 5, Etude quoted the first full screens from `77fb122dfa`. Each
-width resolves 48 new deal blocks (16 each for raw vs raw, flat-32 vs raw,
-and tree-128 vs raw) in one three-hour group, with a USD 1.50 rental
-budget. Colab's actual rate is unknown until assignment. Neither group was
-submitted, and Etude still showed USD 0.12 committed against the study cap.
-
-### First full calibration screens
-
-Etude accepted both groups on December 5 from `bd32393fa3` on the shared
-`colab-l4-4x-s2` template, with one worker per group. Each group holds 16
-deals per comparison (48 blocks, up to 192 replay-verified legs).
-
-| Deployment | Etude launch | Job window | Rental cap |
-| --- | --- | ---: | ---: |
-| w64 | `search_ladder/evals-dd2becd563ac` | 3 h | USD 1.50 |
-| w384l8 | `search_ladder/evals-e13eba5198d3` | 3 h | USD 1.50 |
-
-Etude showed approximately USD 3.12 committed against USD 20 at admission.
-This includes both reservations and is not the settled spend. No budget was
-calibrated or frozen at submission.
-
-Both groups completed all 48 blocks and delivered 384 replay-verified legs
-between them. They shared L4 lease `colab-l4-4x-s2-de80c12f1fc2`. The w64
-worker recorded 192 legs in 33m 51s (340 legs/job h) and the w384l8 worker
-recorded 192 in 40m 02s (288 legs/job h), from first callback to last
-delivery. Both read back as compiled Torch with live-token attention and
-bucketed padded facts. The w64 peak worker RSS / CUDA reserved memory was
-2.07 / 0.25 GiB, and w384l8 peaked at 2.51 / 1.27 GiB. No root or simulated
-offers were truncated. Etude deleted the lease at 18:59 UTC and reported
-approximately USD 0.21 for the machine and USD 0.32 committed for the study.
-
-| Deployment | Raw mean / median / p95 (s) | Flat-32 mean / median / p95 (s) | Tree-128 mean / median / p95 (s) |
-| --- | ---: | ---: | ---: |
-| w64 | 0.0168 / 0.0080 / 0.0099 | 0.1048 / 0.0104 / 0.2268 | 0.1139 / 0.1138 / 0.1534 |
-| w384l8 | 0.0222 / 0.0112 / 0.0139 | 0.1472 / 0.0146 / 0.3434 | 0.1444 / 0.1424 / 0.1911 |
-
-`calibrate` used the exact 16 held deals for each comparison. On w64 the
-0.10 s flat rung freezes at budget 32 by the mean rule, but its p95 exceeds
-the 0.125 s tail target. Flat skipped 56% of candidate decisions on both
-deployments. That explains why its median stays near raw while more expensive
-searches raise the mean and p95. The screen does not establish playing strength.
-
-| Deployment | Flat at 0.10 s | Flat at 0.50 s | Flat at 2.00 s | Tree at 0.50 s |
-| --- | ---: | ---: | ---: | ---: |
-| w64 | 32, freeze by mean | Measure 128 | Measure 128 | Measure 512 |
-| w384l8 | Measure 20 | Measure 122 | Measure 128 | Measure 500 |
-
-#### Repricing the 2.0-second rung
-
-The full flat-32 screen averaged 366 candidate decisions per crossed deal on
-w64 and 330 on w384l8. The w64 probe's 634–672 was not representative. Holding
-screen decision counts and observed non-candidate time fixed, replacing the
-candidate clock with 2.0 s per decision gives the following first sizing
-estimate. It includes opponent play, game stepping and replay, but excludes
-machine setup and teardown. A larger budget can change game lengths and
-compilation, so recheck these estimates once that budget is measured.
-
-| Deployment | Flat screen decisions (range per deal) | Hours, 16 deals | Hours, 48 deals | Hours, 64 deals | 64-deal cost at observed whole-machine rate | 64-deal allowance at USD 0.50/h |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| w64 | 5,854 (194–678) | 3.30 | 9.90 | 13.20 | USD 3.60 | USD 6.60 |
-| w384l8 | 5,274 (132–623) | 2.98 | 8.94 | 11.91 | USD 3.25 | USD 5.96 |
-
-Etude observed 2.73 CU/h (USD 0.273/h) for the two-slot machine. The
-whole-machine column prices each run as if it occupied the lease alone.
-It is a projection, not a quote or a bill. A 64-deal high rung on each
-deployment looks plausible within USD 20 at that rate. Even at the current
-reservation allowance those two rungs account for about USD 12.56 before
-buffer. Quote the confirmation arms together after the budgets are frozen,
-then reduce a panel only if the full schedule no longer fits the cap.
-
-### Second calibration screens
-
-After sync, a rule citation changed the local scoring-source fingerprint.
-Etude recovered the original scorer at `bd32393fa3`. Both new declarations
-matched the first screens' held environment identities exactly, and the
-second screens were submitted on the same shared L4 template with one
-worker per width.
-
-| Deployment | Etude launch | Deal blocks | Job window | Rental cap |
-| --- | --- | ---: | ---: | ---: |
-| w64 | `search_ladder/evals-6ec07af45d4b` | 32 | 2.5 h | USD 1.30 |
-| w384l8 | `search_ladder/evals-9d3be3b31347` | 64 | 4 h | USD 2.00 |
-
-The w64 flat-128 member informs both remaining flat targets. The affine
-estimates are 1.36 and 2.58 job hours for the two widths, before provisioning.
-Etude showed approximately USD 3.62 committed against USD 20 at admission,
-including both reservations. The provider sets the actual rate on
-assignment. No confirmation has been quoted or launched.
-
-At 19:27 UTC, w64 was running on L4 lease
-`colab-l4-4x-s2-c305e490e8c3` with no delivery yet. w384l8 stayed in the
-queue after Colab refused allocation on capacity. Etude will retry the
-queued allocation. Neither launch has supplied a calibration result yet.
-
-At 19:50 UTC, w64 flat-128 had delivered all 16 screen deals (64 verified
-legs) in 23m 39s from first callback to last delivery. Mean / median / p95
-decision time was 0.2125 / 0.0108 / 0.4691 s, with 55.5% skips and no offer
-truncation. The held raw and flat histories match execution settings.
-`calibrate` proposes budget 316 for the 0.50 s rung and 512 for the 2.00 s
-rung. The latter is the fourfold step limit, not a prediction that budget
-512 will reach 2.00 s. Neither budget is frozen. Holding the observed
-5,615 candidate decisions and 226 s of other job time fixed gives 0.84 h
-for a 0.50 s screen and 1.31 h for a screen at the extrapolated 0.80 s mean
-of budget 512, before provisioning. These are sizing estimates, not quotes.
-Etude quoted both new flat screens from the held scorer as one 32-block
-L4 group with a 3 h window and a USD 1.50 cap. The rate is still unknown
-until assignment. Nothing was rented for the quote.
-
-The w64 launch finished all 32 blocks (128 verified legs). Tree-512
-averaged 0.2796 s per decision (median 0.2803, p95 0.3814), with no
-offer truncation, at 138 verified legs per observed job hour. The exact
-16-deal history proposes budget 941 at the 0.50 s target. The tree and
-flat screens have different observed latencies and do not answer the
-matched-time strength question. Budget 941 joins 316 and 512 in the next
-w64 screen declaration. Etude quoted those 48 blocks from `bd32393fa3`
-under proposal `evals-57ddc50a9c6d` (4.5 h / USD 2.25 cap). The provider
-rate is unknown until assignment. The quote did not reserve a slot or
-submit a run.
-
-After repeated provider capacity refusals, Etude attached the existing
-w384l8 launch to shared L4 `colab-l4-4x-s2-30219489a35d` at 19:50 UTC. It
-was not resubmitted. Only complete 16-deal members enter calibration.
-The held flat-20 member recorded a deadline failure on seed 41104, leg 0.
-`calibrate` rejected the incomplete member. The completed deliveries cannot
-freeze this budget without a successful replay of that deal.
-
-The worker exit receipt for `evals-9d3be3b31347` is terminal at 21:35 UTC.
-The group failed on the flat-20 deadline but delivered 63 of 64 complete
-deals (252 verified legs). The other three members completed their screens.
-
-| w384l8 comparison | Complete deals | Mean / median / p95 (s) | Verified legs / observed job h |
-| --- | ---: | ---: | ---: |
-| Flat-20 vs raw | 15/16 | 0.1480 / 0.0169 / 0.2616 | 238 |
-| Flat-122 vs raw | 16/16 | 0.2348 / 0.0170 / 0.6263 | 160 |
-| Flat-128 vs raw | 16/16 | 0.2421 / 0.0170 / 0.6418 | 156 |
-| Tree-500 vs raw | 16/16 | 0.3488 / 0.3483 / 0.4528 | 110 |
-
-The held blocks show no root or simulated offer truncation for these arms.
-Peak RSS was 2.80 GiB and peak CUDA reserved was 1.27 GiB across the group.
-These times describe the original L4 series only. The exit was read from the
-bucket after the launcher connection timed out, so final billed spend was
-not available.
-
-New evaluations run on rented CUDA GPUs only. `mini-heart` hosts the Etude
-controller and does not run evaluations. The held CUDA L4 timings do not
-calibrate Colab G4 or RunPod. Keep the L4 measurements as deployment
-evidence and use a fresh single-placement screen before freezing any
-replacement budgets. No confirmation has
-been quoted or scored. MTG-739's first confirmation on indices 240–271
-scored 0 of 32 deals, and its retry is queued. Check that delivery again
-before labeling the shared panel fresh.
+- **Cumulative spend.** Etude reports **~$3.04 of USD 20.00** total across the
+  entire `search_ladder` study (including all L4/G4 probes and earlier runs, and
+  ~$0.85 for the six-shard `w384l8` L40S screen above, whose lease terminated on
+  completion).
+- **Skipped `beta = 1.0` stages.** After [MTG-794](search_beta_and_heuristic.md)
+  decisively established `beta = 0.02` over `beta = 1.0` across four fresh
+  duels (57.8%–70.3%) and 40 fresh deals vs native-v4 (+12.5 pp over raw), the
+  planned `w64` `beta = 1.0` L40S screen and `beta = 1.0` confirmation panel
+  were skipped to avoid wasted GPU spend. Future compute-scaling curves start
+  from the `beta = 0.02` incumbent.
+- **Confounds and limits.**
+  1. *Eager CUDA (MTG-759):* L40S runs use eager Torch (`MANABOT_TORCH_COMPILE=0`)
+     because compiled `w384l8` hits `torch._dynamo` recompilation limits;
+     compiled throughput curves follow MTG-759.
+  2. *Co-tenancy:* All six shards shared one L40S machine (`rp-l40s-s6`); while
+     paired arms and in-match raw intercepts track co-tenant load, absolute
+     seconds shift slightly with slot occupancy.
+  3. *Preliminary screen power:* 16 deals (64 legs) give ~±6–12 pp 95% CIs and
+     resolve large gaps (`flat-96` vs `raw` and vs `tree-256`), not fine effects
+     or direct `flat` vs `tree` duels.
+  4. *Panel exposure:* [MTG-739](search_world_sampling.md) confirmed `w64` hand
+     strata on deals `240..271` (32 deals, 128 games). Deals `208..239` remain
+     unexposed; any promotion study informed by both reports should use reserve
+     deals `272..435`.
+  5. *Deployment coupling:* `w64` and `w384l8` differ in checkpoint, seed,
+     update, and precision.
 
 ## Research roadmap
 
-| Question | Task |
-| --- | --- |
-| Which root and interior filters spend the budget on the strongest alternatives? | [MTG-720](loopflow://manabot/task/MTG-720) |
-| Do world weights, hand deduplication, or library-order randomization improve estimates? | [MTG-739](loopflow://manabot/task/MTG-739) |
-| Do rollout tails, belief-pooled hero nodes, or adaptive budgets strengthen the tree? | [MTG-740](loopflow://manabot/task/MTG-740) |
-| How much search strength carries over when opponent decklists are hidden? | [MTG-641](loopflow://manabot/task/MTG-641) |
+| Question | Status / Finding | Task |
+| --- | --- | --- |
+| Which root and interior filters spend the budget on the strongest alternatives? | Completed (`alpha=0.02`, `prior_floor=0.01`, rollout mass-95 rejected) | [MTG-720](loopflow://manabot/task/MTG-720) |
+| Does loosening mirror regularization `beta` beat `beta = 1.0`? | Promoted `beta = 0.02` across 4 fresh duels and 40 deals vs native-v4 ([report](search_beta_and_heuristic.md)) | [MTG-794](loopflow://manabot/task/MTG-794) |
+| Do world weights, hand deduplication, or library-order randomization improve estimates? | Completed; uniform shared-order physical deals retained ([report](search_world_sampling.md)) | [MTG-739](loopflow://manabot/task/MTG-739) |
+| Do rollout tails, belief-pooled hero nodes, or adaptive budgets strengthen the tree? | Completed; none justified replacing flat mirror ([report](search_tree_architecture.md)) | [MTG-740](loopflow://manabot/task/MTG-740) |
+| How much search strength carries over when opponent decklists are hidden? | Next track (closed-deck belief) | [MTG-641](loopflow://manabot/task/MTG-641) |
+
+<details>
+<summary>Appendix: Earlier Colab L4 / G4 calibration runs and failed launches</summary>
+
+Earlier placement-exploration runs and operational failures are preserved here
+for provenance; none enter the RunPod L40S eager leaderboard above.
+
+- **Colab L4 compiled Dynamo failure (`2d3a0973f2`, Dec 5):**
+  `search_ladder/evals-5e5d7c7ea8e3` (w64) and `search_ladder/evals-367e8a369d4a`
+  (w384l8) failed all 48 blocks each on Torch 2.15 Dynamo guarding host-only
+  `bucket_needs` under inference mode. Repaired in `7777f9dcf6`; the held-run
+  reader recovered all 96 original exceptions cleanly.
+- **Colab L4 compiled one-deal probes (`8f40c2038e`, Dec 5):**
+  `search_ladder/evals-b4c6c4cceb52` (w64) and `search_ladder/evals-cbc8abfa78cf`
+  (w384l8) verified 24/24 legs on deal 192 with zero offer truncations.
+- **Colab L4 compiled screens (`bd32393fa3`, Dec 5):**
+  - First screens (`evals-dd2becd563ac` w64, `evals-e13eba5198d3` w384l8;
+    384/384 verified legs): w64 raw `0.0168 s`, flat-32 `0.1048 s` (median
+    `0.0104`, p95 `0.2268`, 56% skip), tree-128 `0.1139 s`; w384l8 raw
+    `0.0222 s`, flat-32 `0.1472 s`, tree-128 `0.1444 s`.
+  - Second screens (`evals-6ec07af45d4b` w64, 32/32 complete; `evals-9d3be3b31347`
+    w384l8, 63/64 complete, flat-20 hit a leg deadline on seed 41104 leg 0):
+    w64 flat-128 `0.2125 s`, tree-512 `0.2796 s`; w384l8 flat-122 `0.2348 s`,
+    flat-128 `0.2421 s`, tree-500 `0.3488 s`.
+- **Colab G4 compiled one-deal probes (`f701db935c66`, Dec 6):**
+  `search_ladder/evals-fbb46d19b6af` (w64, deal 41092: raw `0.0319 s`, flat-32
+  `0.1420 s`, tree-128 `0.0892 s`) and `search_ladder/evals-a407fb4a0444`
+  (w384l8, deal 41104: raw `0.1826 s`, flat-20 `0.1317 s`, tree-128 `0.1123 s`;
+  replayed seed 41104 cleanly while hitting Torch's recompile limit, MTG-759).
+- **L40S source-preparation timeouts (`b210e6d58b6f`, `c3325859cfda`, Dec 6):**
+  Queueing all 6 shards in one `etude queue` call exceeded Etude 0.5.3's 5-min
+  source-preparation lease during sequential git pushes; no job started and
+  nothing was billed. Splitting into three 2-shard `etude queue` calls packed
+  all 6/6 slots cleanly onto one L40S lease.
+- **L40S compile-label mismatch (`f9dcf52098`, Dec 6):**
+  Six `w384l8` shards (`evals-11d2dba53b63`, `-f867814ed3f9`, `-926df10b1742`,
+  `-3ff751e84f5f`, `-370b7ab4b139`, `-c31403e3e587`) plus one `w64` raw shard
+  (`evals-59b5019d2c65`) completed 16/16 deals each, but `load_evaluator`
+  recorded `compiled=True` despite `MANABOT_TORCH_COMPILE=0`, so the held-run
+  guard rightly rejected them. Fixed in `f60a1395b8` and re-run cleanly in
+  `l40s-eager-screen-2` above.
+
+</details>

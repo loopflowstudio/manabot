@@ -589,15 +589,23 @@ def test_report_pairs_only_shared_complete_deals() -> None:
 
 
 def test_report_includes_missed_target_and_duel_ratio() -> None:
-    duel = measured(
+    unmatched = measured(
         "duel",
         (search.DealResult(7, score=0.75, times=((0.57,), (0.50,))),),
         candidate=TREE,
         opponent=FLAT,
         target=0.50,
     )
-    report = search_ladder.render_results("fixture", [duel])
-    assert "1.14×" in report and "missed" in report
+    matched = measured(
+        "duel-matched",
+        (search.DealResult(7, score=0.75, times=((0.37,), (0.35,))),),
+        candidate=search_ladder.frozen_arm("w384l8", 0.5, "mirror_tree"),
+        opponent=search_ladder.frozen_arm("w384l8", 0.5, "flat_mirror"),
+        target=0.50,
+    )
+    report = search_ladder.render_results("fixture", [unmatched, matched])
+    assert "1.14× (unmatched)" in report and "missed" in report
+    assert "1.06× (matched)" in report
 
 
 def test_throughput_excludes_time_between_retry_attempts() -> None:

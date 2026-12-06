@@ -115,8 +115,8 @@ class FrozenBudget(StrictModel):
     screen: str  # the Etude run (or "estimate") that measured it
 
 
-# (deployment, target seconds, algorithm) -> budget. Start from L4 estimates; each
-# L40S screen read back with `calibrate` replaces them with the closest measured value.
+# (deployment, target seconds, algorithm) -> budget. Measured L40S screens record
+# their Etude run ID; unmeasured rungs hold L4 estimates until calibrated on L40S.
 FROZEN: dict[tuple[str, float, str], FrozenBudget] = {
     ("w64", 0.1, "flat_mirror"): FrozenBudget(
         algorithm="flat_mirror", budget=32, screen="estimate-l4"
@@ -129,6 +129,16 @@ FROZEN: dict[tuple[str, float, str], FrozenBudget] = {
     ),
     ("w384l8", 0.1, "mirror_tree"): FrozenBudget(
         algorithm="mirror_tree", budget=128, screen="estimate-l4"
+    ),
+    ("w384l8", 0.5, "flat_mirror"): FrozenBudget(
+        algorithm="flat_mirror",
+        budget=96,
+        screen="search_ladder/evals-9158db38e629",
+    ),
+    ("w384l8", 0.5, "mirror_tree"): FrozenBudget(
+        algorithm="mirror_tree",
+        budget=256,
+        screen="search_ladder/evals-6be22bce9279",
     ),
 }
 
@@ -621,7 +631,9 @@ def render_results(
                 opponent_timing = f"{other.mean:.4f} / {other.p95:.4f}"
                 if target is not None and fingerprint:
                     opponent_timing += " (met)" if other.meets(target) else " (missed)"
-                ratio = f"{timing.mean / other.mean:.2f}×"
+                ratio_value = timing.mean / other.mean
+                ratio_band = "matched" if 0.90 <= ratio_value <= 1.10 else "unmatched"
+                ratio = f"{ratio_value:.2f}× ({ratio_band})"
             cells.extend(
                 [
                     f"{timing.mean:.4f} / {timing.median:.4f} / {timing.p95:.4f}"

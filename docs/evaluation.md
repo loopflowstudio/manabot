@@ -736,10 +736,9 @@ from etude.eval.result import Result
 from etude.jobs import EvalJob, ExperimentState
 import numpy as np
 
-from experiments.search_ladder import W64_DEPLOYMENT
+from experiments.search_ladder import W384_DEPLOYMENT, frozen_arm
 from manabot.eval.search_benchmark import (
     BUILT_IN_CHOOSERS,
-    RAW,
     DecisionContext,
     SearchArm,
     SearchChoice,
@@ -798,10 +797,11 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     from experiments.top2_flat import play as canonical_play
 
     return search_eval_jobs(
-        deployment=W64_DEPLOYMENT,
+        deployment=W384_DEPLOYMENT,
         environment=ENVIRONMENT,
         play=canonical_play,
-        arms=(RAW, CANDIDATE),
+        arms=(CANDIDATE,),
+        opponents=(frozen_arm("w384l8", 0.5, "flat_mirror"),),
         panel="screen",
     )
 ```
@@ -810,11 +810,13 @@ Seat the algorithm using serializable `SearchArm` values (only the algorithm
 name, optional integer `budget`, and JSON-safe `params` travel in Etude seat
 configs—no live objects or dynamic plugin installation). A skipped root (such
 as `confidence-skip` above) sets `skipped=True` and returns without drawing
-worlds. The reason is for diagnosis, not how the skip rate is counted. Seat
-`RAW` alongside the candidate to measure the raw-vs-raw intercept on the same
-16 positions. The default opponents are raw from the same checkpoint and
-the native-v4 heuristic, each on those same 16 deals. Calibration uses only
-the raw opponent. The heuristic matchup measures strength on the same panel
+worlds. The reason is for diagnosis, not how the skip rate is counted. Omit
+`opponents` to seat the default strength anchors (raw from the same checkpoint
+and the native-v4 heuristic) on the same 16 deals, or pass a frozen incumbent
+from `frozen_arm(deployment, target, algorithm)` for a direct matched-time duel.
+Calibration uses only the raw-opponent matchup and reads the raw intercept
+directly from the raw opponent's seat in that match (no dedicated raw-vs-raw
+shard is required). The heuristic matchup measures strength on the same panel
 without changing the latency ruler.
 
 ### Running the ladder CLI
@@ -867,9 +869,11 @@ checkpoint, or environment. The current checkout need not match the worker's
 scoring revision. For historical raw-only stages, omit `--stage` to read only
 what was held.
 
-For calibration across shards, supply the raw-vs-raw and candidate-vs-raw
-launch IDs with repeated `--run`. If you use `--stage` for labels, repeat it
-once per launch, even when they all came from the same file.
+For calibration across shards, supply the candidate-vs-raw launch IDs in
+measurement order with repeated `--run` (an older raw-vs-raw launch ID is only
+needed for historical stages that lack in-match raw-seat timings). If you use
+`--stage` for labels, repeat it once per launch, even when they all came from
+the same file.
 
 ```bash
 uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' \
@@ -964,7 +968,8 @@ and the execution actually reported by the worker.
   confirmation and are never recalibrated from confirmation outcomes. A rung
   that misses its target stays on the curve at its observed latency, labeled.
   Summaries report absolute target compliance (`[0.90, 1.10]` mean, `≤ 1.25`
-  p95) alongside the in-duel candidate/incumbent latency ratio.
+  p95) alongside the in-duel candidate/incumbent latency ratio (`[0.90, 1.10]`
+  matched).
 - **Deal panels and reuse.** All deals use `decklists="open"` explicitly with
   all four crossed legs, disjoint from the standing TLA control's scheduled
   indices `0..191`:
@@ -989,9 +994,9 @@ and the execution actually reported by the worker.
   [`experiments/search_ladder.py`](../experiments/search_ladder.py) tracks two
   separate deployment curves (`raw → ~0.1 s → ~0.5 s → ~2.0 s/decision`):
   `w64` (`tla_trophies_floor/tau-x2@40902` u1000, fp32) and
-  `w384l8` (`tla_fdn_champion/w384l8@65501` u800, bf16), both on shared Colab
-  L4 CUDA. Checkpoint, seed, update and precision differ, so read them as
-  deployment curves rather than a width ablation. The
+  `w384l8` (`tla_fdn_champion/w384l8@65501` u800, bf16), both eager on shared
+  RunPod L40S CUDA (`rp-l40s-s6`). Checkpoint, seed, update and precision differ,
+  so read them as deployment curves rather than a width ablation. The
   living leaderboard and roadmap live in
   [`experiments/reports/search_program.md`](../experiments/reports/search_program.md).
 
