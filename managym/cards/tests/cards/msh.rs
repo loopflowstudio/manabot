@@ -3,7 +3,7 @@
 use crate::support::{
     game::{five_color_unfunded_setup, force_new_card_in_hand},
     inspect::{can_cast, card_of, has_action, tapped, top_spell},
-    play::{cast_card, choose, settle},
+    play::{cast_card, choose, choose_mode, settle},
 };
 use managym::{
     agent::action::Action,
@@ -352,6 +352,10 @@ fn cast_with_teamwork(
             |a| matches!(a, Action::SelectCard { object: o, .. } if *o == object),
         );
     }
+    // Spare creatures may still be tapped, so the selection stays open.
+    if offers_teamwork(s) {
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+    }
 }
 
 #[test]
@@ -377,4 +381,67 @@ fn go_nuts_with_teamwork_chooses_both_and_maria_hill_trips_on_the_tap() {
         s.game().state.permanents[foe].is_none(),
         "the fight killed the opposing Ogre"
     );
+}
+
+type Table = crate::support::game::Scenario;
+
+/// Whether the teamwork option is on offer right now.
+fn offers_teamwork(s: &Table) -> bool {
+    has_action(s, |a| matches!(a, Action::PayCost { .. }))
+}
+
+fn hand_card(s: &mut Table, name: &str, pool: &str) -> ObjectId {
+    let card = force_new_card_in_hand(s, 0, name);
+    s.set_player_mana_pool(0, pool);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(s, card);
+    card
+}
+
+#[test]
+fn maria_hill_ignores_taps_that_are_not_teamwork_and_declined_teamwork() {
+    use crate::support::inspect::counters_of;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Agent Maria Hill", "Hill Giant", "Gray Ogre"]);
+    let maria = s.force_permanent_on_battlefield(0, "Agent Maria Hill");
+    let ogre = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    // Tapping only the Ogre (3 power) pays teamwork 3; Maria stays untapped.
+    let before = s.snapshot();
+    hand_card(&mut s, "Go Nuts!", "G");
+    let ogre_object = card_of(&s, ogre);
+    cast_with_teamwork(&mut s, &[ogre, ogre, foe], &[ogre_object]);
+    settle(&mut s);
+    assert!(tapped(&s, ogre) && !tapped(&s, maria));
+    assert_eq!(counters_of(&s, maria, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    s.restore(&before);
+    // Declining teamwork chooses one mode and taps nothing.
+    hand_card(&mut s, "Go Nuts!", "G");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose_mode(&mut s, 0);
+    choose(&mut s, |a| {
+        matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == maria)
+    });
+    settle(&mut s);
+    assert!(!tapped(&s, maria) && !tapped(&s, ogre));
+    assert_eq!(counters_of(&s, maria, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, foe, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// A mana creature's tap cannot pay both teamwork and the spell's mana.
+#[test]
+fn teamwork_is_not_offered_when_the_mana_creature_must_pay_the_mana() {
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    crate::support::game::clear_summoning_sickness(&mut s, elves);
+    s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let before = s.snapshot();
+    hand_card(&mut s, "Go Nuts!", "");
+    assert!(!offers_teamwork(&s), "Elves must tap for {{G}}: only 2 power remains");
+    s.restore(&before);
+    s.force_permanent_on_battlefield(0, "Forest");
+    hand_card(&mut s, "Go Nuts!", "");
+    assert!(offers_teamwork(&s), "the Forest pays {{G}}, freeing the Elves");
 }
