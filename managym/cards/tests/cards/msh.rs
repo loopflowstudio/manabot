@@ -1974,8 +1974,15 @@ fn iron_man_drops_an_artifact_from_hand_at_beginning_of_combat() {
     pick_offer(&mut s, "Glider Staff");
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
-    let _ = (staff, permanent(&s, iron));
-    assert_eq!(s.battlefield_permanents_named(0, "Glider Staff").len(), 1);
+    let _ = staff;
+    let iron_object = s.game().permanent_object(iron).expect("Iron Man object");
+    let staffs = s.battlefield_permanents_named(0, "Glider Staff");
+    assert_eq!(staffs.len(), 1);
+    assert_eq!(
+        permanent(&s, staffs[0]).attached_to,
+        Some(managym::state::game_object::AttachmentTarget::Permanent(iron_object)),
+        "an Equipment dropped by Iron Man enters attached to him"
+    );
 }
 
 /// The Sensational She-Hulk turns damage dealt to a creature her controller
