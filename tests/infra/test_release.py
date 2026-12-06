@@ -167,7 +167,12 @@ def test_release_requires_matching_tag_and_notes(
         module.check("v0.0.0")
 
 
-def _artifacts(directory: Path, *, legacy_academy_sdist: bool = False) -> None:
+def _artifacts(
+    directory: Path,
+    *,
+    legacy_academy_sdist: bool = False,
+    etude_requirement: str = "etude-sdk~=0.5.1",
+) -> None:
     """Small archives exercise paired inventories without compiling the engine."""
     for project in ("managym", "manabot"):
         metadata = f"Name: {project}\nVersion: 0.2.0\nRequires-Python: >=3.12, <3.14\n"
@@ -188,7 +193,7 @@ def _artifacts(directory: Path, *, legacy_academy_sdist: bool = False) -> None:
                 "Requires-Dist: managym==0.2.0\n"
                 "Requires-Dist: torch>=2.15.0 ; sys_platform == 'linux'\n"
                 "Requires-Dist: torch>=2.15.0 ; sys_platform != 'linux'\n"
-                "Requires-Dist: etude-sdk>=0.5.1\n"
+                f"Requires-Dist: {etude_requirement}\n"
             )
             tags = ["py3-none-any"]
         for tag in tags:
@@ -250,6 +255,12 @@ def test_release_requires_both_platforms_and_interpreters(tmp_path: Path) -> Non
         module.validate(tmp_path, True)
 
 
+def test_release_rejects_unbounded_etude_dependency(tmp_path: Path) -> None:
+    _artifacts(tmp_path, etude_requirement="etude-sdk>=0.5.1")
+    with pytest.raises(ValueError, match="supported Etude series"):
+        _load("validate").validate(tmp_path, True)
+
+
 @pytest.mark.parametrize("archive_type", ["wheel", "sdist"])
 def test_engine_artifacts_reject_the_top_level_academy_shim(
     tmp_path: Path, archive_type: str
@@ -291,7 +302,7 @@ def test_engine_wheel_ships_the_files_training_provenance_hashes(
         (b"Name: manabot", b"Name: managym"),
         (b"Version: 0.2.0", b"Version: 9.9.9"),
         (b">=3.12, <3.14", b">=3.12, <3.13"),
-        (b"etude-sdk>=0.5.1", b"etude-sdk==0.3.2"),
+        (b"etude-sdk~=0.5.1", b"etude-sdk==0.3.2"),
     ],
 )
 def test_source_metadata_must_match_wheels(

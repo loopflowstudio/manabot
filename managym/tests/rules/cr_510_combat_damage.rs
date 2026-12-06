@@ -125,6 +125,7 @@ fn cr_510_negative_no_attacker_means_no_player_damage() {
     assert_eq!(s.life(1), life_before);
 }
 
+// Release notes: fdn/damage-assignment-order #1 (CR 510.1c, 510.2)
 #[test]
 fn cr_510_1c_elvish_regrower_damage_split() {
     use crate::support::play::{attack_with, choose_mode};
@@ -234,6 +235,67 @@ fn cr_510_2_lifelink_gain_and_combat_damage_are_checked_together() {
 
     assert!(!s.game().is_game_over());
     assert_eq!(s.life(1), 1);
+}
+
+// Release notes: fdn/damage-assignment-order #2 (CR 702.19b, 702.2c)
+#[test]
+fn trample_requires_lethal_for_every_blocker_before_damage_reaches_the_defender() {
+    use crate::support::play::{attack_with, choose_mode};
+    use managym::{agent::action::Action, flow::decision::Decision, state::card::Keyword};
+    for deathtouch in [false, true] {
+        let mut s = five_color_setup(&["Eager Trufflesnout", "Helpful Hunter", "Gray Ogre"]);
+        let boar = s.force_permanent_on_battlefield(0, "Eager Trufflesnout");
+        s.force_permanent_on_battlefield(1, "Helpful Hunter");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, boar);
+        if deathtouch {
+            let boar = s.game().permanent_object(boar).unwrap();
+            s.game_mut().state[boar]
+                .keywords
+                .insert(Keyword::Deathtouch);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, boar);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        s.declare_block();
+        s.declare_block();
+        s.advance_to_active_step(0, StepKind::CombatDamage);
+        let mut short = s.clone();
+        choose_mode(&mut short, 0);
+        assert_eq!(
+            short.life(1),
+            20,
+            "no excess after assigning zero to one blocker"
+        );
+
+        let mut chosen = 0;
+        while let Some(Decision::AssignCombatDamage { blocker, last, .. }) = s
+            .game()
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|s| &s.decision)
+        {
+            let expected = if deathtouch || s.game().state[*blocker].name == "Helpful Hunter" {
+                1
+            } else {
+                2
+            };
+            let first = s
+                .action_space()
+                .actions
+                .iter()
+                .find_map(|action| match action {
+                    Action::ChooseMode { mode, .. } => Some(*mode),
+                    _ => None,
+                });
+            assert_eq!(first, Some(if *last { expected } else { 0 }));
+            chosen += 1;
+            choose_mode(&mut s, expected);
+        }
+        assert_eq!(chosen, 2);
+        assert_eq!(s.life(1), if deathtouch { 18 } else { 19 });
+    }
 }
 
 #[test]
