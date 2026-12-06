@@ -40,11 +40,11 @@ from manabot.sim.frames import (
     recorded_viewer_frame,
 )
 from manabot.verify.text_observation import (
-    collision_branches,
     keep_opening_hands,
     priority_root,
     reset_to_first_main,
     run_demo,
+    target_payment_branches,
 )
 import managym
 from managym.academy.attempts import AttemptStore
@@ -319,7 +319,7 @@ def test_telepathy_hand_capture_and_deck_evidence_survive_replay() -> None:
     assert final[0] == final[1]
 
 
-def test_native_decision_demo_retains_all_alternatives_and_collision(
+def test_native_decision_demo_retains_alternatives_targets_and_history(
     tmp_path: Path,
 ) -> None:
     run_demo(tmp_path)
@@ -337,7 +337,7 @@ def test_native_decision_demo_retains_all_alternatives_and_collision(
             "optional_payment",
         )
     )
-    assert summary["schema_6_collision_preserved"]
+    assert summary["announced_targets_on_stack"]
     assert summary["captured_continuations_and_text_distinct"]
     assert summary["equal_current_state_distinct_history"]
     assert summary["expired_history_links_explicit"]
@@ -526,7 +526,7 @@ def test_capture_object_key_order_does_not_change_text() -> None:
 
 
 def test_stack_text_uses_exact_native_links_over_frozen_card_ids() -> None:
-    _, env = collision_branches()
+    _, env = target_payment_branches()
     decision = capture_text_decision(env)
     submit_response(env, decision, "A0")
     payload = json.loads(capture_text_decision(env).capture_json)
@@ -843,7 +843,7 @@ def test_effect_derived_characteristics_appear_only_when_present() -> None:
 
 
 def test_stack_text_states_announced_x_only_when_present() -> None:
-    _, env = collision_branches()
+    _, env = target_payment_branches()
     submit_response(env, capture_text_decision(env), "A0")
     decision = capture_text_decision(env)
     assert "X = " not in decision.text
@@ -856,7 +856,7 @@ def test_stack_text_states_announced_x_only_when_present() -> None:
 
 
 def test_stack_text_states_granted_spell_keywords_only_when_present() -> None:
-    _, env = collision_branches()
+    _, env = target_payment_branches()
     submit_response(env, capture_text_decision(env), "A0")
     decision = capture_text_decision(env)
     assert "granted keywords" not in decision.text
@@ -3612,7 +3612,11 @@ def test_retarget_ability_keeps_its_stack_row_and_bound_command(tmp_path: Path) 
     initial = session(root)
     choice = initial.current_recovery("reconnect")["frame"]
     initial_observation = root.observation_for_player(0)
-    abilities = initial_observation.stack_objects
+    spell, *abilities = initial_observation.stack_objects
+    assert (
+        spell.characteristics is not None and spell.characteristics.name == "Bolt Bend"
+    )
+    assert not spell.targets
     assert len(abilities) == 2
     assert abilities[0].source_permanent_id == abilities[1].source_permanent_id
     arena = recorded_viewer_frame(
@@ -3642,7 +3646,7 @@ def test_retarget_ability_keeps_its_stack_row_and_bound_command(tmp_path: Path) 
     )
     for index, entry in enumerate(abilities):
         branch = root.snapshot().restore()
-        _choose(branch, f"Target S{index + 1}")
+        _choose(branch, f"Target S{index + 2}")
         _pass_until_retarget(branch, 0)
         restored = branch.snapshot().restore()
         academy = session(restored)
@@ -3764,12 +3768,17 @@ def test_retarget_keep_binds_same_name_stack_entries(tmp_path: Path) -> None:
         _choose(root, "Pass priority")
     _choose(root, "(Counterspell)")
 
-    bolts = root.observation_for_player(0).stack_objects
+    counter, *bolts = root.observation_for_player(0).stack_objects
+    assert (
+        counter.characteristics is not None
+        and counter.characteristics.name == "Counterspell"
+    )
+    assert not counter.targets
     assert len(bolts) == 2
     for keep_at, bolt in enumerate(bolts):
         other = bolts[1 - keep_at]
         branch = root.snapshot().restore()
-        _choose(branch, f"Target S{keep_at + 1} (Lightning Bolt)")
+        _choose(branch, f"Target S{keep_at + 2} (Lightning Bolt)")
         _pass_until_retarget(branch, 0)
         branch = branch.snapshot().restore()
         observation = branch.observation_for_player(0)
