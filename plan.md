@@ -1,0 +1,260 @@
+# MSH 2: Marvel Super Heroes next cohort — Implementation Plan
+
+## Goal & Cohort Selection (56 cards)
+
+Advance Marvel Super Heroes (`msh`) from **61 / 276** admitted cards to **117 / 276** (+56 cards) by shipping the highest-leverage remaining MSH mechanics first, closing **100% of MSH's release-note mechanic rulings** in `managym/tests/fixtures/mechanic_rulings.jsonl` (6 `needs` -> 0 `needs`), closing **100% of MSH-01** (44 -> 0 missing), closing **Improvise** in MSH, and landing **10 of 11 Connive cards**.
+
+### Real-engine audit (vs. 2026-11-04 `sets/msh.md`)
+
+Running `uv run python scripts/cards/coverage.py report --set msh --missing` reports **215 missing MSH cards** (and 52 missing `msh-mar` bonus-sheet cards). Auditing against `managym/state/src/` and `managym/src/flow/` shows that several items listed as missing in `sets/msh.md` are **already built**:
+
+- **Already built in engine:** `AdditionalCost::Improvise` / `Toward::Improvise`, `TriggerCondition::NthCounter`, `ManaRestriction::ExceptNonartifactSpells`, `SpendPredicate::Activated { source, equip }`, `Effect::OwnerPutsIntoLibrary` (`FromTop(2)` vs `Bottom`), `Effect::MayOnceEachTurn`, `Effect::Attach` with arbitrary `attachment`/`what`, `Modification::GrantStatic(StaticAbility::Ward(_))`, `AttackSize::Alone`, `ObjectSelector::Matching(CardsThisWay, _)`, `basic_landcycling_two`, shield/finality/plan/keyword counters, and `EffectDuration::{UntilEndOfYourNextTurn, WhileYouControlSource, WhileSourceOnBattlefield, UntilYourNextTurn}`.
+- **Genuine shared gaps needed by this cohort:**
+  1. **Connive + Connive replacement** (CR 701.50, 614.1a, 614.5, 616.1f) — unblocks 10 MSH cards immediately and closes `mechanic_rulings.jsonl` `connive` (3/3).
+  2. **Harnessed designation & `∞` (Infinity) ability** (CR 701.64, 702.186) — unblocks `The Mind Stone` and closes `mechanic_rulings.jsonl` `infinity-symbol` (3/3).
+  3. **Three tiny orthogonal extensions for MSH-01 closure:**
+     - `CardPredicate.attacking_alone: bool` (CR 506.5) — `Crowd of True Believers`
+     - `TriggerCondition::BeginningOf.attached_controller: bool` (CR 603.2) — `Super Intelligence`
+     - `Condition::TargetIsSource` (CR 400.7 / 608.2c) — `Wakandan Royal Guard`
+  4. **Six missing MSH-01 tokens** in `managym/cards/src/tokens.rs` (4 named tokens also added to `managym/cards/tests/fixtures/explicit_token_names.json`):
+     - `token.redwing` (`905bbfdf-17c4-4493-a842-3112947d8e13`, `tmsh`) — Legendary 1/1 blue Bird Scout, flying, attack -> surveil 1
+     - `token.galactus` (`d911f8c6-88a5-4f66-a400-4df72b49c351`, `tmsh`) — Legendary 16/16 black Elder Alien, flying, trample, attack -> destroy target land
+     - `token.the_void` (`d656b085-fb86-4d2f-a4fc-b65f6ed9f001`, `tmsh`) — Legendary 5/5 black Horror Villain, flying, indestructible, attacks each combat if able
+     - `token.sturdy_shield` (`da23a10f-7ac6-4cdc-a35c-ef6bba6b6b6f`, `tmsh`) — Colorless Artifact — Equipment, equipped +1/+2, equip `{2}`
+     - `token.wall_0_4_defender` (`82d35a61-3c87-405d-b857-cf43067cb1c4`, `tmsh`) — Colorless 0/4 Wall creature (non-artifact!) with defender
+     - `token.squirrel_1_1_g` (`abf24a09-0a54-4e1d-a515-ed5ae99294be`, `tugl`; fallback `pr2` `af7c2def-d20d-4670-8950-7042e9380844` if `check_scryfall.py` flags silver-border) — 1/1 green Squirrel
+- **Cards waiting on other Tasks / later cohorts:** None of the 56 selected cards depend on open Tasks (`MTG-778` PhasedOut, `ba3dae` AnnouncedSpell, `MTG-714` FIN 4 Equipment, `MTG-743` Divide spells, `MTG-755` AddOneColorManaValue). `Baron Helmut Zemo` (the 11th connive card) is deferred to a later MSH batch because it also needs Boast + exile-for-15-black-pips + copy-exiled-cards-cast-up-to-3.
+- **First-printing placement:** 55 cards go in `managym/cards/src/msh.rs` (tests in `managym/cards/tests/cards/msh.rs`). `Take Up the Shield` is a Dominaria United reprint (`dmu`, 2022-09-09) and goes in `managym/cards/src/dmu.rs` (`dmu.take_up_the_shield`, tests in `managym/cards/tests/cards/dmu.rs`).
+- **Coverage review ledger (`.lf/wave/coverage/review.jsonl`):** All 56 cards already carry accurate obligations and zero defects/uncertainties; `card-implement` removes their 56 rows once admitted and tested.
+
+---
+
+## Shared mechanisms
+
+### 1. Connive & Connive Replacement (`Effect::Connive`, `ProposedEvent::Connive`, `ReplacementEffect::ConniveInstead`, `GameEvent::Connived` / `KeywordAction::Connive`)
+
+- **CR authority:** CR 701.50a–f (connive, departed LKI, multi-connive APNAP order, connive N, connive 0 no-op, completion even when impossible), CR 614.1a / 614.5 / 616.1f (connive replacement & multi-replacement ordering), CR 701.9c (discarded card characteristics including discard-to-exile replacement), CR 400.7 (new object identity on blink).
+- **Precedents read:**
+  - **Phase:** `crates/engine/src/game/effects/connive.rs` (1,925 lines). Proposes `ProposedEvent::Connive` carrying `applied: HashSet<AppliedReplacementKey>`, uses LKI on departed source (`capture_departed_connive_subject`), skips counter on blink/departure, and tests 1/2/3 Leaders, parked draw replacement inside Leader's leading draw, prevented leading draw, opponent-creature exclusion, and declined optional target (`Trickster's Stratagem`). Phase needed a dedicated continuation slot to avoid clobbering `post_replacement_continuation`.
+  - **Forge:** `forge-game/src/main/java/forge/game/ability/effects/ConniveEffect.java` and `forge-gui/res/cardsfolder/l/leader_super_genius.txt`. Runs `ReplacementType.Connive` per conniver in APNAP order, checks `gamec.equalsWithGameTimestamp(conniver)` before adding `+1/+1` counters, fires `TriggerType.Connives`. Note: Forge counts nonlands before discard rather than inspecting actual discarded cards.
+  - **XMage:** `Mage/src/main/java/mage/abilities/effects/keyword/ConniveSourceEffect.java`, `Mage.Sets/src/mage/cards/l/LeaderSuperGenius.java`, `Mage.Sets/src/mage/cards/b/BaronStruckerHYDRAOverlord.java`, `Mage.Tests/src/test/java/org/mage/test/cards/abilities/keywords/ConniveTest.java`, `Mage.Tests/src/test/java/org/mage/test/cards/single/msh/LeaderSuperGeniusTest.java`. Exercises land vs nonland discard, Madness/exile discard still adding a counter, opponent's creature conniving, LKI when conniver leaves, fizzle on illegal sole target vs partial resolution on multiple targets.
+- **Single owner & managym choice:**
+  - **State vocabulary (`managym/state/src/`):**
+    - `Effect::Connive { what: ObjectSelector, count: EffectValue }` (with helper `Effect::connive(what)` using `count: 1.into()`). No fused `<Verb><Object>` variants.
+    - `ReplacementEffect::ConniveInstead { controlled_by: Actor, predicate: CardPredicate, effects: Vec<Effect> }`. `Leader, Super-Genius` uses `controlled_by: Actor::You, predicate: CardPredicate::creature(), effects: vec![Effect::draw_cards(1.into()), Effect::connive(ObjectSelector::Remembered)]`.
+    - `KeywordAction::Connive` in `ability.rs` + `GameEvent::Connived { object: ObjectId, player: PlayerId }` in `flow/event.rs` + `performed_action` mapping in `flow/triggers.rs`.
+  - **Execution & replacement owner (`flow/resolution.rs`, `flow/proposed_event.rs`, `flow/decision.rs`):**
+    - Generalize `EffectFrame::draw_applied: Option<Box<Vec<ReplacementId>>>` into a single boxed field `applied_replacements: Option<Box<AppliedReplacements>>` (tagging `Draw` vs `Connive`) so `size_of::<EffectFrame>()` and `GameState` stay unchanged (zero extra bytes, no new stash slot!).
+    - On `Effect::Connive { what, count }`: evaluate `count`; if `<= 0`, return `None` (CR 701.50e). Resolve `what` using live permanents or LKI for departed `This`/`Triggering` (CR 701.50b); empty resolution (e.g. declined `up to one` target or illegal target) returns `None`. For multiple simultaneous connivers, order in APNAP order (CR 701.50c).
+    - Propose `ProposedEvent::Connive { conniver: ObjectId, controller: PlayerId, count: u32 }` in a batch with `EventBinding::Connive { conniver, controller, count }`, seeding `pending.applied` from `frame.applied_replacements` when tagged `Connive`.
+    - Matching `ReplacementEffect::ConniveInstead` checks live permanent OR LKI (`controller` matches `controlled_by`, characteristics match `predicate` — so departed creatures you controlled still get Leader's extra draw, opponent creatures and non-creatures do not!). Applying sets `pending.prevented = true` and `pending.instead = Some(child_frame)` where `child_frame` has `remembered = [conniver]`, `applied_replacements = Some(Connive, pending.applied.clone())`, and `effects` (for Leader: `[Draw(1), Connive(Remembered)]`).
+    - When `EventBinding::Connive` commits:
+      - If `instead` is `Some(child)`: `frame.enter_child(*child)`. Because `EffectFrame` is already a resumable stack, nested draw replacements (including parked `OrderReplacement` or draw prevention) resolve completely before Leader's second instruction `Connive(Remembered)` runs!
+      - If `instead` is `None`: push a child `EffectFrame` owned by `controller` (the conniving permanent's controller, CR 701.50a/b) with `remembered = [conniver]`, `complete_with_event(GameEvent::Connived { object: conniver, player: controller })`, and ordinary instructions:
+        1. `Effect::draw_cards((count as i32).into())`
+        2. `Effect::Discard { what: ObjectSelector::You, count: count as usize }`
+        3. `Effect::put_counters(ObjectSelector::Remembered, CounterKind::PlusOnePlusOne, ObjectSelector::Matching { of: Box::new(ObjectSelector::CardsThisWay), predicate: Box::new(CardPredicate::nonland()) }.count())`
+      - Reuses `Decision::Discard` (complete offers, `skip_trivial` compatible, private hand safe), `EventBinding::ThisWay` (tracks discarded arrivals even when `DiscardedInstead` exiles them), and `ObjectSelector::Remembered` (resolves only if exact `ObjectId` is still on battlefield — immune to blink/new incarnation).
+  - **Observability & vocabulary:** Register `Effect::Connive`, `ReplacementEffect::ConniveInstead`, `KeywordAction::Connive`, `GameEvent::Connived` in `observability.rs`, `record_vocabulary.rs`, `effect_execution.rs`, `ability_description.rs`, `heuristic/knowledge.rs`, `conformance/coverage.rs`, `flow/action.rs`, `flow/functioning_abilities.rs`, `flow/mana/profile.rs`, `flow/interchangeable.rs`.
+- **Rust test scenarios to reproduce:**
+  1. Nonland discard puts `+1/+1` counter; land discard puts no counter (`Red Room Recruit`, `A.I.M. Scientists`).
+  2. No priority window between draw, discard, and counter placement (`A.I.M. Scientists` — MSH `connive` #1).
+  3. Empty hand + prevented draw -> 0 cards discarded -> 0 `+1/+1` counters, yet `GameEvent::Connived` still fires (`A.I.M. Scientists` — MSH `connive` #2, CR 701.50f).
+  4. Departed conniver (killed in response to ETB) still draws/discards for its last controller via LKI, gets no counter, and fires connive trigger (`A.I.M. Scientists` — MSH `connive` #3, CR 701.50b).
+  5. Blinked conniver (leaves and re-enters as new `ObjectId` before resolution) does NOT receive a counter on the new incarnation (Phase `phase0_g1` / Forge timestamp check).
+  6. Discard replaced to exile (`DiscardedInstead` / Rest in Peace shape) of a nonland card STILL puts a `+1/+1` counter (CR 701.9c, XMage `test_Madness`).
+  7. Illegal sole target fizzles with no connive (`Villainous Hideout`, `Leader, Super-Genius` — XMage `test_LKI_ChangeOfPlans_Fizzle`); declined optional target on `Trickster's Stratagem` still puts opponent's creature into library without conniving (Phase `connive.rs`).
+  8. `Leader, Super-Genius`: 1 Leader draws extra card before connive's draw/discard; 2 Leaders (cloned/nonlegendary) prompt `OrderReplacement` and apply each once (CR 616.1f + 614.5, no infinite recursion); 3 Leaders prompt twice and apply all three once; Leader skips opponent's conniving creature; Leader still applies to a departed creature you controlled; Leader's leading draw being replaced/parked or prevented still runs the deferred connive afterward (Phase `leader_connive_*` tests).
+  9. `Madame Masque` and `Kang, Temporal Tyrant`: connive's draw (or Leader's extra draw) triggering second-draw queues the trigger until connive finishes resolving.
+  10. `Baron Strucker, HYDRA Overlord`: declining `MayOnceEachTurn` on Villain #1 still offers connive on Villain #2 the same turn; accepting burns the once-per-turn budget.
+  11. `Swordsman, Sharp Scoundrel`: Villain ETB with 0 Equipment targets still requires creature target; equipped attacker still connives if Equipment is detached before resolution.
+
+### 2. Harnessed Designation & `∞` (Infinity) Ability (`Effect::Harness`, `Modification::Harnessed`, `Condition::SourceHarnessed`)
+
+- **CR authority:** CR 701.64a–b (idempotent noncopiable permanent designation, cleared on leaving battlefield), CR 702.186a–b (`∞ — [Ability]` is a static ability granting `[Ability]` only while on the battlefield and harnessed), CR 613.6 (layer-6 ability loss removes the `∞` static/granted ability).
+- **Precedents read:**
+  - **Phase:** `crates/engine/src/game/effects/harness.rs` (`harness_sets_designation`, `harness_is_idempotent`) — idempotent marker cleared on battlefield exit, read by `SourceIsHarnessed`.
+  - **Forge:** `forge-gui/res/cardsfolder/t/the_mind_stone.txt` — `AlterAttribute` setting `Harnessed`, gated by `IsPresent$ Card.Self+harnessed`.
+  - **XMage:** `HarnessSourceEffect.java`, `GainHarnessedAbilitySourceEffect.java` (Layer 6 `AbilityAddingRemovingEffects_6` continuous effect checking `permanent.isHarnessed()`), `Mage.Tests/src/test/java/org/mage/test/cards/single/spm/TheSoulStoneTest.java` (activation enables `∞` ability; blinking clears harnessed and removes `∞` ability; off-battlefield zones lack the `∞` ability).
+- **Single owner & managym choice:**
+  - Mirror `Modification::Prepared` (`flow/zones.rs:766-812`) directly:
+    - `Modification::Harnessed` appended to `Modification` and `MODIFICATION_NAMES` (append-only, preserving existing indices; zero `Permanent` fields, `size_of::<Permanent>()` unchanged!).
+    - `Effect::Harness { what: ObjectSelector }` (helper `Effect::harness_this()`): if the permanent is on the battlefield and `!self.is_harnessed(object)`, applies `Modification::Harnessed` with `EffectDuration::Indefinite` to `Affected::Object(object)` (CR 701.64a idempotent).
+    - `Condition::SourceHarnessed`: read via `entry.harnessed` in `flow/layers.rs` (right alongside `entry.prepared`) and `self.is_harnessed(p.object)` in `flow/statics.rs`.
+    - `The Mind Stone`'s `∞` ability is authored with zero special-case executor:
+      ```rust
+      StaticAbility::Continuous {
+          scope: StaticScope::This,
+          condition: Some(Condition::SourceHarnessed),
+          modification: Box::new(Modification::GrantTriggered(Box::new(end_step_blink))),
+      }
+      ```
+    - Automatically enforces CR 701.64b + 702.186b: noncopiable (copies don't inherit `Modification::Harnessed`), lacks `∞` ability until harnessed and in all non-battlefield zones, resets on blink/zone exit (new `ObjectId`), interacts faithfully with Layer-6 ability loss, and projects cleanly to v11/Scene fact rows + `manabot/semantic/text_observation.py`.
+- **Rust test scenarios to reproduce:**
+  1. Unharnessed `The Mind Stone` does NOT trigger at end step and lacks the `∞` ability on battlefield and in hand/graveyard/exile (MSH `infinity-symbol` #1, #2; XMage `testSoulStoneHasNoInfinityAbility`).
+  2. Harnessing via `{5}{W}, {T}` enables the end-step trigger; blinking another nonland permanent returns it under its owner's control (even if stolen); `up to one` allows choosing 0 targets; cannot target `The Mind Stone` itself or a land.
+  3. Re-activating `{5}{W}, {T}` while already harnessed is legal and idempotent (Phase `harness_is_idempotent`, CR 701.64a).
+  4. Blinking `The Mind Stone` itself resets harnessed status and removes the `∞` ability (XMage `testBlinkSoulStone`, CR 701.64b / 400.7).
+  5. Copying a harnessed `The Mind Stone` (e.g. via a copy maker) produces an unharnessed copy that lacks the `∞` ability until harnessed separately (MSH `infinity-symbol` #3, CR 701.64b).
+  6. Layer-6 ability loss on a harnessed `The Mind Stone` suppresses the `∞` ability (CR 613.6).
+
+### 3. Orthogonal MSH-01 Predicate / Trigger / Condition Extensions
+
+- **CR authority:** CR 506.5 (`attacking alone` vs `attacks alone`), CR 603.2 / 608.2c (triggering on enchanted creature's controller's upkeep and binding "that player"), CR 400.7 / 608.2b–c (target-is-source check).
+- **Precedents:** No special-case engine precedent needed — each extends an existing single owner cleanly:
+  1. `CardPredicate.attacking_alone: bool` (`state/src/predicate.rs`, `flow/statics.rs`): extract `Game::is_attacking_alone(&self, id: PermanentId) -> bool` from `Condition::SourceAttackingAlone` and share it with `permanent_matches_predicate`. Enforces CR 506.5 at both target announcement and CR 608.2b resolution recheck (`Crowd of True Believers`).
+  2. `TriggerCondition::BeginningOf.attached_controller: bool` (`#[serde(default, skip_serializing_if = "std::ops::Not::not")]`, `state/src/ability.rs`, `flow/triggers.rs:3204`): matches `StepStarted` when `self.attached_permanent(source_id)` is controlled by `self.active_player()`. Preserves all existing `BeginningOf` serialization; `StepStarted` already binds `TriggeringPlayer = active_player()`, so `Super Intelligence` uses `ForPlayer { player: TriggeringPlayer, effects: [draw_cards(1)] }` (works even if enchanted creature leaves before resolution!).
+  3. `Condition::TargetIsSource` (`state/src/ability.rs`, `flow/statics.rs`): compares `primary_target` `Target::Permanent(id)`'s `ObjectId` against `frame.source()`. Lets `Wakandan Royal Guard` compose `AllOf([TargetMatches(Hero), Not(TargetIsSource)])` with zero bespoke effect variants.
+- **Rust test scenarios to reproduce:**
+  1. `Crowd of True Believers`: legal when 1 creature attacks; illegal when 2 attack; becomes legal if 1 of 2 attackers leaves combat; fizzles (no pump, no life gain) if a second creature enters attacking before resolution.
+  2. `Super Intelligence`: enchants opponent's creature -> does NOT trigger on Aura controller's upkeep, DOES trigger on opponent's upkeep (controlled by Aura controller), opponent draws; if enchanted creature is destroyed in response, opponent still draws.
+  3. `Wakandan Royal Guard`: targeting self puts 1 counter; targeting another Hero puts 2 counters (even if Guard leaves before resolution); targeting non-Hero puts 1 counter.
+
+---
+
+## Slices (riskiest primitive first)
+
+### Slice 1 — Connive, Connive Replacement (`Leader, Super-Genius`), and 10 Connive Cards
+
+- **Engine edits:**
+  - `managym/state/src/ability.rs`: `Effect::Connive { what, count }`, `KeywordAction::Connive`.
+  - `managym/state/src/card.rs`: `ReplacementEffect::ConniveInstead { controlled_by, predicate, effects }`.
+  - `managym/src/flow/{event,triggers,proposed_event,decision,resolution,action,functioning_abilities,interchangeable}.rs`, `managym/src/flow/mana/profile.rs`: `GameEvent::Connived`, `ProposedEvent::Connive`, `EventBinding::Connive`, unified `EffectFrame::applied_replacements` (replaces `draw_applied`).
+  - `managym/src/agent/{ability_description,effect_execution,record_vocabulary}.rs`, `managym/src/agent/heuristic/knowledge.rs`, `managym/src/conformance/coverage.rs`, `managym/cards/tests/cards/observability.rs`.
+- **Deleted / reshaped symbols:** `EffectFrame::draw_applied` replaced in place by `EffectFrame::applied_replacements` (`Option<Box<AppliedReplacements>>`).
+- **Cards authored in `managym/cards/src/msh.rs` (10):**
+  1. `A.I.M. Scientists` (ETB connive + basic landcycling `{2}`)
+  2. `Red Room Recruit` (ETB connive)
+  3. `Madame Masque` (ETB connive + 2nd draw -> `token.villain`)
+  4. `Kang, Temporal Tyrant` (attack connive + 2nd draw -> drain 1)
+  5. `M.O.D.O.K.` (flying, lifelink; pay 3 life your turn -> connive; opponents' creatures -1/-1)
+  6. `Baron Strucker, HYDRA Overlord` (Villain spells cost `{1}` less; another Villain enters -> `MayOnceEachTurn(Connive(Triggering))`)
+  7. `Villainous Hideout` (`{T}: {C}`; `{T}:` any color for Villain spell / Villain source ability; `{3},{T}` sorcery -> target Villain you control connives)
+  8. `Swordsman, Sharp Scoundrel` (another Villain enters -> attach up to 1 target Equipment you control to target creature you control; equipped creature attacks -> it connives)
+  9. `Trickster's Stratagem` (owner puts target opp creature 2nd from top or bottom; up to 1 target creature you control connives)
+  10. `Leader, Super-Genius` (`ConniveInstead` extra draw then connive; beginning of combat -> target creature you control connives)
+- **Ledger updates:** Flip `mechanic_rulings.jsonl` `msh` `connive` rows 1–3 from `needs` to `tested` pointing to `cards::msh::*` witnesses.
+- **Focused Cargo checks (from `managym/`):**
+  ```sh
+  CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test m msh::
+  CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test observability observability::every_effect_variant_reaches_the_learning_tokens
+  CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib record_vocabulary
+  CARGO_BUILD_JOBS=2 cargo test --test rules_tests mechanic_rulings -- --nocapture
+  ```
+
+### Slice 2 — Harnessed Designation, `∞` (Infinity) Ability, and `The Mind Stone`
+
+- **Engine edits:**
+  - `managym/state/src/effect.rs`: `Modification::Harnessed`.
+  - `managym/state/src/ability.rs`: `Effect::Harness { what }`, `Condition::SourceHarnessed`.
+  - `managym/src/flow/{zones,resolution,layers,statics,action}.rs`: `is_harnessed` / `harness`, layer `entry.harnessed`, `Condition::SourceHarnessed`.
+  - `managym/src/agent/{observation,ability_description,effect_execution,record_vocabulary}.rs`, `managym/src/agent/heuristic/knowledge.rs`, `managym/src/conformance/coverage.rs`, `managym/cards/tests/cards/observability.rs`, `manabot/semantic/text_observation.py` (append `Harnessed` to `MODIFICATION_NAMES` and text renderer).
+- **Cards authored in `managym/cards/src/msh.rs` (1):**
+  11. `The Mind Stone`
+- **Ledger updates:** Flip `mechanic_rulings.jsonl` `msh` `infinity-symbol` rows 1–3 from `needs` to `tested` (all 30/30 MSH mechanic rulings now closed: 24 `tested`, 6 `out-of-scope`, 0 `needs`!).
+- **Focused Cargo checks:**
+  ```sh
+  CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test m msh::the_mind_stone
+  CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test observability
+  CARGO_BUILD_JOBS=2 cargo test --test rules_tests mechanic_rulings -- --nocapture
+  ```
+
+### Slice 3 — MSH-01 Extensions, 6 New Tokens, `Arc Reactor`, and First 22 MSH-01 Cards
+
+- **Engine edits:**
+  - `managym/state/src/predicate.rs` + `managym/src/flow/statics.rs` + `managym/src/agent/ability_description.rs`: `CardPredicate.attacking_alone` + shared `Game::is_attacking_alone` (used by both `Condition::SourceAttackingAlone` and `permanent_matches_predicate`).
+  - `managym/state/src/ability.rs` + `managym/src/flow/triggers.rs` + `managym/src/agent/ability_description.rs`: `TriggerCondition::BeginningOf.attached_controller`.
+  - `managym/state/src/ability.rs` + `managym/src/flow/statics.rs` + `managym/src/agent/{ability_description,record_vocabulary}.rs`: `Condition::TargetIsSource`.
+- **Tokens authored in `managym/cards/src/tokens.rs` (+ `managym/cards/tests/fixtures/explicit_token_names.json`):**
+  - `token.redwing`, `token.galactus`, `token.the_void`, `token.sturdy_shield`, `token.wall_0_4_defender`, `token.squirrel_1_1_g`.
+- **Cards authored in `managym/cards/src/msh.rs` (23):**
+  - `Arc Reactor` (closes Improvise in MSH; test tapping artifacts for generic `{5}`, tapped entry, `{T}: Add {C}{C}{C}`)
+  - `Crowd of True Believers`, `Super Intelligence`, `Wakandan Royal Guard` (witnesses for the 3 extensions above)
+  - First 19 composing MSH-01 cards (`Agent 13, Sharon Carter`, `Agent Phil Coulson`, `Agent of Atlas`, `Agents of HYDRA`, `Agents of S.H.I.E.L.D.`, `Avengers: Under Siege`, `Black Widow, Double Agent`, `Captain America's Shield`, `Dark Deed`, `Falcon's Wing Harness`, `Falcon, Winged Wonder`, `Futurist Forge`, `Ghost, Spectral Saboteur`, `Guerrilla Gorilla`, `HYDRA Infiltration`, `Hero in Training`, `Hire a Crew`, `Hour of Defeat`, `Kree Commandos`).
+  - **Non-trivial scenarios to test in `tests/cards/msh.rs`:**
+    - `Agent 13` / `Agents of S.H.I.E.L.D.` / `Black Widow, Double Agent` / `HYDRA Infiltration`: attacking alone fires on 1 declared attacker, not on 2 or on a creature put onto battlefield attacking; buffs retain the exact solitary attacker even if another attacker later enters.
+    - `Captain America's Shield`: equipped creature attacking taps defending player's creature; indestructible survives destroy effects.
+    - `Falcon's Wing Harness`: ETB attaches to controlled creature; granted `ward {1}` belongs to equipped creature and drops when unattached.
+    - `Hero in Training`: draws first, then checks for *another* Hero (does not count itself if still present, still works if it left before resolution).
+    - `Hour of Defeat`: illegal target skips surveil; indestructible target still surveils 1.
+    - `Avengers: Under Siege`: II damages non-Villain creatures & opponents (not Villain tokens from I); III creates Treasures equal to current Villains.
+- **Focused Cargo checks:**
+  ```sh
+  CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test m msh:: --test catalog
+  ```
+
+### Slice 4 — Remaining 21 MSH-01 Cards, `dmu.take_up_the_shield`, Metadata & Handoff Closure
+
+- **Cards authored in `managym/cards/src/msh.rs` (21):**
+  - `Luke Cage, Power Man`, `Machinesmith Automaton`, `Madame Hydra`, `Okoye, Dora Milaje Leader`, `Panther Pounce`, `Patriot, Shield Wielder`, `Project Deathlok Soldier`, `Pym Particles`, `Quake, Agent of S.H.I.E.L.D.`, `S.H.I.E.L.D. Deployment Drone`, `S.H.I.E.L.D. Spy Kit`, `Stark Industries Executive`, `Stolen Stark Tech`, `Super Suit`, `Super-Skrull`, `The Coming of Galactus`, `The Sentry, Golden Guardian`, `The Unbeatable Squirrel Girl`, `U.S.Agent, John Walker`, `Vibranium Energy Daggers`, `Yellowjacket, Heartless Marauder`.
+- **Reprint authored in `managym/cards/src/dmu.rs` (1) + tests in `managym/cards/tests/cards/dmu.rs`:**
+  - `Take Up the Shield` (`dmu.take_up_the_shield`, `851e842e-a497-4c36-90ee-8d64f806c378` — put `+1/+1` counter, lifelink + indestructible until EOT; verify indestructible survives destroy, lifelink heals on combat damage, illegal target fizzles completely).
+- **Non-trivial scenarios to test in `tests/cards/msh.rs`:**
+  - `Okoye`: first strike applies only to currently attacking creature tokens (not non-attacking tokens or nontoken attackers).
+  - `Panther Pounce`: independent player-investigate and creature-pump/flying/untap clauses — if creature becomes illegal, target player still investigates (CR 608.2b).
+  - `Project Deathlok Soldier`: graveyard activation returns exact card; relocating it before resolution stops return.
+  - `Pym Particles`: illegal sole target skips the draw.
+  - `S.H.I.E.L.D. Spy Kit`: attack-alone trigger untaps the exact equipped attacker and scries 1 even if unattached before resolution.
+  - `Stolen Stark Tech` / `Super Suit`: ETB attach + indestructible/untap persists on that creature if Equipment detaches, while static `+1/+0` / `+1/+2` follows attachment.
+  - `The Coming of Galactus`: IV creates legendary 16/16 `Galactus` whose attack trigger destroys target land; I's `up to one` can choose 0 targets.
+  - `The Sentry, Golden Guardian`: target opponent creates legendary `The Void` (must attack each combat if able, flying, indestructible), independent of Sentry's own legend identity.
+  - `U.S.Agent, John Walker`: ETB creates `Sturdy Shield` Equipment token and attaches it to U.S.Agent; equipping it elsewhere moves `+1/+2`.
+  - `The Unbeatable Squirrel Girl`: ETB/attack creates 1 Squirrel; `{1}{G}{G}{G}` creates X Squirrels equal to Squirrels controlled (including itself — Squirrel subtype!).
+- **Catalog, fixtures, rulings & handoff closure:**
+  1. Remove the 56 admitted & tested rows from `.lf/wave/coverage/review.jsonl`.
+  2. Append exact Scryfall entries for the 56 cards to `managym/tests/fixtures/scryfall_cards.json` (append-only text; never re-dump JSON!).
+  3. Rebuild & atomically install the native Python extension (`managym/AGENTS.md#rust-commands-and-bindings`).
+  4. Refresh printings: `uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>` (updates `reprints.tsv`, `boosters.tsv`, `oracle_ids.tsv`).
+  5. Verify Scryfall printings offline: `uv run python managym/cards/tests/cards/check_scryfall.py --bulk <default-cards.jsonl.gz> --set msh --set dmu --set token`.
+  6. Refresh Academy fixtures (`uv run --extra dev python scripts/refresh_academy_fixtures.py`) and re-record canonical conformance receipts in place (`./scripts/record-conformance`).
+  7. Run **Authoritative Rulings** census (`uv run --no-project python scripts/rulings_census.py --set msh --set dmu --dump-missing`), add verified zero-ruling keys to `managym/tests/fixtures/oracle_rulings_none.txt` (sorted), and verify `judge_qa_census.py` for any newly qualified questions.
+  8. Run all **[Card-batch handoff checks](../../docs/development.md#card-batch-handoff-checks)** and record tested commit + results in this plan:
+     - `uv run --no-project python scripts/card_tests.py`
+     - `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test m msh:: --test d_g dmu:: --test catalog --test observability)`
+     - `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test conformance_tests)`
+     - `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog scryfall::)`
+     - `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test rules_tests oracle_rulings)`
+     - `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test rules_tests mechanic_rulings -- --nocapture)`
+     - `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib state_edit)`
+     - `uv run --no-project python scripts/rulings_census.py --set msh --set dmu`
+     - `uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q`
+     - `uv run --extra dev pytest tests/model/test_input_scales.py tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q`
+     - `uv run python scripts/cards/coverage.py report --set msh` (confirm MSH admitted = 117, MSH-01 missing = 0, zero problems introduced).
+
+---
+
+## Authoritative Rulings Plan
+
+- **Card-attached Oracle rulings (`scripts/rulings_census.py`):** Checked against live Scryfall bulk rulings (`.cache/scryfall/rulings.jsonl.gz`, 2026-12-06 snapshot). All **56 cards** (55 `msh.*` + `dmu.take_up_the_shield`) currently have **0 WotC rulings** in Scryfall's rulings feed (in all of MSH, only `Blazing Crescendo` and `Thirst for Knowledge` currently carry WotC rulings). After `refresh_printings.py`, add all 56 keys in sorted order to `managym/tests/fixtures/oracle_rulings_none.txt` and verify `rulings_census.py --set msh --set dmu` reports 0 missing rulings, 0 missing zero-ruling cards, and 0 stale rows.
+- **Release-note mechanic rulings (`managym/tests/fixtures/mechanic_rulings.jsonl`):** All 6 remaining `needs` rows for `msh` move to `tested`:
+  - `msh` / `connive` #1 (CR 701.50a — no actions between draw, discard, counter) -> `cards::msh::aim_scientists_connive_resolves_without_priority_between_draw_discard_and_counter`
+  - `msh` / `connive` #2 (CR 701.50a — no counter when no card discarded) -> `cards::msh::aim_scientists_connive_adds_no_counter_when_no_card_is_discarded`
+  - `msh` / `connive` #3 (CR 701.50b — departed creature still connives via LKI and triggers connive watchers) -> `cards::msh::aim_scientists_departed_before_resolution_still_connives_via_lki`
+  - `msh` / `infinity-symbol` #1 (CR 701.64b — harnessed is a pure designation read by `∞`) -> `cards::msh::the_mind_stone_harness_enables_end_step_blink_and_resets_on_blink`
+  - `msh` / `infinity-symbol` #2 (CR 702.186b — lacks `∞` ability until harnessed and outside battlefield) -> `cards::msh::the_mind_stone_lacks_infinity_ability_until_harnessed_and_off_battlefield`
+  - `msh` / `infinity-symbol` #3 (CR 701.64b — harnessed is not copiable) -> `cards::msh::copy_of_harnessed_mind_stone_must_be_harnessed_separately`
+  - Result: MSH closes at **30 total / 24 tested / 0 ignored / 0 needs / 6 out-of-scope**.
+- **Judge Q&A census:** Run `uv run --no-project python scripts/judge_qa_census.py` after catalog refresh to verify whether `dmu.take_up_the_shield` or any MSH card newly qualifies a Cranial Insertion question.
+
+---
+
+## Stress shapes (for `card-perf`)
+
+Boards from this cohort that can grow copies, replacements, or legal choices:
+
+| Shape | Cards | Step / decision | Growth axis |
+|---|---|---|---|
+| Squirrel exponential swarm | `The Unbeatable Squirrel Girl` (`{1}{G}{G}{G}` activated) | Main activation + Declare Attackers / Blockers / Layer rebuild | `N` = 1 -> 2 -> 4 -> 8 -> 16 -> 32 Squirrel tokens (token creation batch, combat offers, `Each` counts) |
+| Stacked connive replacements + repeatable connive | 2–3× `Leader, Super-Genius` (copied nonlegendary) + `M.O.D.O.K.` + `Madame Masque` | `Decision::OrderReplacement` chain -> `Decision::Discard` | `K` Leaders (replacement depth `K`, `K!` ordering permutations avoided via sequential choice) × `H` hand size (discard offers) |
+| Harnessed blink + target pool | Harnessed `The Mind Stone` + `Okoye` / `Falcon` / `S.H.I.E.L.D. Deployment Drone` | End-step trigger target enumeration + layer-6 `SourceHarnessed` cache | `N` controlled nonland permanents (`up to one other target`) + repeated ETB token spawns |
+| Two-clause Equipment attach | `Swordsman, Sharp Scoundrel` + `K` Equipment + `N` creatures + Villain ETB | `TargetClause` clause 0 (`up to one Equipment`) then clause 1 (`creature`) | `K` Equipment × `N` creatures (must stay staged `(K+1) + N`, never eager Cartesian `(K+1)*N`) |
+| Improvise artifact swarm | `Arc Reactor` + `N` artifact tokens (`Clue`, `Treasure`, `Sturdy Shield`, `Robot`) | Cast announcement & mana/improvise tap payment | `N` artifacts (verify `flow/mana/help.rs` mana-profile grouping collapses identical artifacts) |
+| Villain swarm + Saga chapter III | `Madame Hydra` + `Baron Strucker` + `Yellowjacket` + `Avengers: Under Siege` | Villain cast/ETB triggers + Saga III Treasure batch | `N` Villain tokens + `N` simultaneous Treasure tokens |
+
+---
+
+## Constraints & Guardrails
+
+- Preserve `size_of` ceilings in `managym/src/flow/game.rs` (`Object <= 40`, `Permanent <= 168`, `GameState <= 4096`, `TrackedState <= 4136`, `Game <= 5248`, `DerivedCache <= 112`).
+- Keep offers complete under `skip_trivial`, replay/fork identity exact, viewer privacy strict (private hand discard choices and library order), and frozen inputs / `scripts/pinned_pilot.py` / `scripts/engine_budget.py` / public API untouched.
+- Append `Modification::Harnessed` at the end of `MODIFICATION_NAMES` (and update `text_observation.py`) without altering existing variant indices or legacy columns.
