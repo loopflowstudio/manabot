@@ -24,6 +24,10 @@ pub struct Metrics {
     /// Plans that spent at least 1,000 witness calls.
     pub plans_over_1k: u64,
     pub max_sources: u64,
+    /// Game copies owned by the coupled transition search.
+    pub coupled_forks: u64,
+    /// Payment source models rebuilt on those forks.
+    pub coupled_source_models: u64,
 }
 
 thread_local! {
@@ -72,6 +76,14 @@ pub(crate) fn call() {
 
 pub(crate) fn state() {
     METRICS.with(|m| m.borrow_mut().0.states += 1);
+}
+
+pub(crate) fn coupled_fork() {
+    METRICS.with(|m| m.borrow_mut().0.coupled_forks += 1);
+}
+
+pub(crate) fn coupled_source_model() {
+    METRICS.with(|m| m.borrow_mut().0.coupled_source_models += 1);
 }
 
 pub(crate) fn cache(hit: bool) {

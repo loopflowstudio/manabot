@@ -606,6 +606,78 @@ fn independent_druid_tap_reserves_its_other_mana_ability() {
 }
 
 #[test]
+fn wolfrider_feasibility_finds_red_before_searching_another_sacrifice() {
+    use crate::flow::mana::SourcePolicy;
+
+    let mut game = payment_game(
+        545,
+        [("Kessig Wolfrider", 1), ("Gray Ogre", 4), ("Swamp", 35)],
+    );
+    game.keep_opening_hands();
+    let rider = put(&mut game, "Kessig Wolfrider");
+    for _ in 0..4 {
+        let source = put(&mut game, "Gray Ogre");
+        let object = game.live_permanent(source).object;
+        game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::source(How::Sacrificed)],
+            effects: vec![Effect::any_color_mana()],
+            ..Default::default()
+        }];
+    }
+    for _ in 0..2 {
+        put(&mut game, "Swamp");
+        put_in_graveyard(&mut game, "Swamp");
+    }
+    super::announce_activation(&mut game, PAYER, rider);
+
+    let model = game.payment_model(PAYER, None);
+    let obligations = game.payment_obligations_for(PAYER, &model);
+    let before = game.payment_cache.borrow().coupled.source_models;
+    assert!(model.payable(game.pooled_mana(PAYER), obligations, SourcePolicy::All));
+    assert_eq!(
+        game.payment_cache.borrow().coupled.source_models - before,
+        2,
+        "only the initial board and the board after the first sacrifice need source models"
+    );
+}
+
+#[test]
+fn wolfrider_alternate_mana_output_still_spends_the_activation_fee() {
+    let mut game = payment_game(
+        545,
+        [
+            ("Kessig Wolfrider", 1),
+            ("Gray Ogre", 1),
+            ("Mountain", 1),
+            ("Swamp", 37),
+        ],
+    );
+    game.keep_opening_hands();
+    let rider = put(&mut game, "Kessig Wolfrider");
+    let source = put(&mut game, "Gray Ogre");
+    let object = game.live_permanent(source).object;
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("U"),
+        costs: vec![PaymentCost::source(How::Sacrificed)],
+        effects: vec![Effect::any_color_mana()],
+        ..Default::default()
+    }];
+    put(&mut game, "Mountain");
+    put_in_graveyard(&mut game, "Swamp");
+    put_in_graveyard(&mut game, "Swamp");
+    game.state.mana_pool_mut(PAYER).add(&Mana::parse("U"), None);
+    game.scenario_refresh_priority().unwrap();
+    assert!(
+        !offer(&game, &activate(rider, 0)),
+        "the blue mana funds the sacrifice and cannot also fund Wolfrider"
+    );
+
+    game.state.mana_pool_mut(PAYER).add(&Mana::parse("B"), None);
+    game.scenario_refresh_priority().unwrap();
+    assert!(offer(&game, &activate(rider, 0)));
+}
+
+#[test]
 fn wolfrider_witness_keeps_the_first_output_until_the_last_sacrifice_needs_red() {
     use crate::flow::mana::{PaymentStep, SourcePolicy};
 

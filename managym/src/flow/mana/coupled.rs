@@ -374,13 +374,14 @@ impl<'a> CoupledPayment<'a> {
         obligations: Vec<Obligation>,
         candidate: PaymentCandidate,
     ) -> bool {
-        let mode = if self.graveyard.is_some() {
-            SearchMode::GraveyardFeasibility
-        } else {
-            SearchMode::Feasibility
-        };
-        self.search(pool, obligations, SourcePolicy::All, Some(candidate), mode)
-            .is_some()
+        self.search(
+            pool,
+            obligations,
+            SourcePolicy::All,
+            Some(candidate),
+            SearchMode::Feasibility,
+        )
+        .is_some()
     }
 
     pub(super) fn plan(
@@ -405,7 +406,7 @@ impl<'a> CoupledPayment<'a> {
         {
             self.game.payment_cache.borrow_mut().coupled.searches += 1;
         }
-        let mut fork = self.game.clone();
+        let mut fork = fork_for_payment(self.game);
         fork.pending_choice = None;
         let native = self.game.native_mana_obligations(self.player);
         if obligations.starts_with(&native) {
@@ -460,7 +461,7 @@ impl<'a> CoupledPayment<'a> {
             let taps = fork.iter_battlefield_permanents(self.player).count();
             return (0..=taps).find_map(|budget| {
                 search.prefix_taps = Some(budget);
-                search.visit(fork.clone(), &obligations, None)
+                search.visit(fork_for_payment(&fork), &obligations, None)
             });
         }
         match candidate {
@@ -595,7 +596,6 @@ impl std::hash::Hash for CoupledMemoKey {
 enum SearchMode {
     Witness,
     Feasibility,
-    GraveyardFeasibility,
 }
 
 /// A graveyard-shortfall witness can sacrifice a chain of mana sources.
@@ -609,7 +609,7 @@ struct ManaProducer<'a> {
 
 impl ManaProducer<'_> {
     fn begin(self, player: PlayerId) -> Game {
-        let mut game = self.before.clone();
+        let mut game = fork_for_payment(self.before);
         game.begin_mana_activation(player, self.permanent, self.ability);
         game
     }
@@ -794,6 +794,8 @@ impl CoupledSearch<'_, '_> {
                 .coupled
                 .source_models += 1;
         }
+        #[cfg(feature = "benchmark")]
+        crate::benchmark_payments::coupled_source_model();
         let mut model = game.pure_payment_model(self.payment.player);
         model.cache = None;
         for &reservation in &self.payment.reservations {
@@ -840,11 +842,10 @@ impl CoupledSearch<'_, '_> {
                     // A sacrifice may already have supplied the missing graveyard
                     // card. Try meeting the unpaid colored pips before searching
                     // another sacrifice. The other modes remain available on failure.
-                    let preferred = if self.mode == SearchMode::GraveyardFeasibility {
-                        preferred_mana_output(choices, &pool, obligations)
-                    } else {
-                        None
-                    };
+                    let preferred = (self.mode == SearchMode::Feasibility
+                        && self.payment.graveyard.is_some())
+                    .then(|| preferred_mana_output(choices, &pool, obligations))
+                    .flatten();
                     let count = choices.len();
                     return self.mana_output(game, obligations, count, preferred, producer);
                 }
@@ -853,7 +854,11 @@ impl CoupledSearch<'_, '_> {
                     player: chooser,
                 } => {
                     let mut modes = (0..candidates.len()).map(|mode| {
-                        self.after(game.clone(), obligations, PaymentCandidate::Mode(mode))
+                        self.after(
+                            fork_for_payment(&game),
+                            obligations,
+                            PaymentCandidate::Mode(mode),
+                        )
                     });
                     return if *chooser == player {
                         modes.flatten().next()
@@ -887,7 +892,9 @@ impl CoupledSearch<'_, '_> {
                         return self.fund_upfront(game, obligations, producer);
                     }
                     if pool.can_pay(&activation.mana_cost) {
-                        if let Some(path) = self.fund_upfront(game.clone(), obligations, producer) {
+                        if let Some(path) =
+                            self.fund_upfront(fork_for_payment(&game), obligations, producer)
+                        {
                             return Some(path);
                         }
                     }
@@ -991,7 +998,7 @@ impl CoupledSearch<'_, '_> {
                         self.visit(producer.begin(player), obligations, Some(&producer))
                     }
                     _ => self.after(
-                        game.clone(),
+                        fork_for_payment(&game),
                         obligations,
                         PaymentCandidate::Produce(source.permanent, kind),
                     ),
@@ -1057,7 +1064,7 @@ impl CoupledSearch<'_, '_> {
             }
             game = producer.output_choice(player)?;
         }
-        modes.find_map(|mode| output(game.clone(), mode))
+        modes.find_map(|mode| output(fork_for_payment(&game), mode))
     }
 
     /// Try paying from the current board without another mutating step. Delve
@@ -1177,7 +1184,7 @@ impl CoupledSearch<'_, '_> {
                         continue;
                     }
                     if let Some(path) = self.after(
-                        game.clone(),
+                        fork_for_payment(game),
                         obligations,
                         PaymentCandidate::DelveExile(object),
                     ) {
@@ -1194,7 +1201,7 @@ impl CoupledSearch<'_, '_> {
         if game.pooled_mana(player).can_pay(&cost) {
             let mut after_spend: Vec<_> = Obligation::life(helped.life).into_iter().collect();
             after_spend.extend_from_slice(&obligations[1..]);
-            if let Some(path) = self.spend(game.clone(), cost, &mut |search, game| {
+            if let Some(path) = self.spend(fork_for_payment(game), cost, &mut |search, game| {
                 search.visit(game, &after_spend, None)
             }) {
                 return Some(prepend(PaymentStep::Spend, path));
@@ -1218,7 +1225,7 @@ impl CoupledSearch<'_, '_> {
                     PaymentStep::Convoke(source.permanent)
                 };
                 if let Some(path) = self.after(
-                    game.clone(),
+                    fork_for_payment(game),
                     obligations,
                     PaymentCandidate::HelpTap(source.permanent, payment),
                 ) {
@@ -1243,7 +1250,7 @@ impl CoupledSearch<'_, '_> {
             .find_map(|index| {
                 let source = &model.sources[index];
                 self.after(
-                    game.clone(),
+                    fork_for_payment(game),
                     obligations,
                     PaymentCandidate::Chosen(source.permanent),
                 )
@@ -1261,6 +1268,9 @@ impl CoupledSearch<'_, '_> {
         let Decision::ManaUpfront { activation, .. } = &caller.decision else {
             return None;
         };
+        // A producer replay starts before spending. Keep the funded board
+        // for alternate outputs of a mana-costed activation.
+        let producer = producer.filter(|_| activation.mana_cost.mana_value == 0);
         let prefix_taps = self.prefix_taps.take();
         let path = self.spend(
             game,
@@ -1300,7 +1310,7 @@ impl CoupledSearch<'_, '_> {
             return None;
         }
         pool.spending_choices(&cost).into_iter().find_map(|choice| {
-            let mut fork = game.clone();
+            let mut fork = fork_for_payment(&game);
             fork.spend_mana_unit(player, &choice.unit, &cost);
             self.spend_inner(fork, choice.remaining, finish, visited)
         })
@@ -1347,6 +1357,12 @@ fn complete_upfront(game: &mut Game, caller: SuspendedResolution) -> Option<()> 
     }
     game.complete_mana_upfront(caller);
     Some(())
+}
+
+fn fork_for_payment(game: &Game) -> Game {
+    #[cfg(feature = "benchmark")]
+    crate::benchmark_payments::coupled_fork();
+    game.clone()
 }
 
 fn prepend(step: PaymentStep, mut path: Vec<PaymentStep>) -> Vec<PaymentStep> {

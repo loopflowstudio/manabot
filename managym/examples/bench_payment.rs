@@ -63,6 +63,8 @@ fn replay(path: &str) {
         total.plans += m.plans;
         total.calls += m.calls;
         total.states += m.states;
+        total.coupled_forks += m.coupled_forks;
+        total.coupled_source_models += m.coupled_source_models;
         total.max_plan_calls = total.max_plan_calls.max(m.max_plan_calls);
         total.plans_over_1k += m.plans_over_1k;
         total.max_sources = total.max_sources.max(m.max_sources);
