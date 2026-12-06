@@ -3261,6 +3261,12 @@ impl PrintedCharacteristics {
             .unwrap_or_default()
     }
 
+    pub fn has_flashback(&self) -> bool {
+        self.statics
+            .iter()
+            .any(|ability| matches!(ability, StaticAbility::Flashback { .. }))
+    }
+
     pub fn has_abilities(&self) -> bool {
         let Self {
             loyalty: _,

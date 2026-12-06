@@ -1271,6 +1271,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         subtypes_any,
         colors_any,
         no_abilities,
+        has_flashback,
         even_mana_value,
         supertype,
         any_of,
@@ -1410,6 +1411,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *no_abilities {
         terms.push("with no abilities".into());
+    }
+    if *has_flashback {
+        terms.push("with flashback".into());
     }
     if *even_mana_value {
         terms.push("with even mana value".into());
