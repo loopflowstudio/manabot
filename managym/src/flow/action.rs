@@ -1175,7 +1175,9 @@ impl Game {
                         continue;
                     };
                     let source = ActivationSource::Card(card);
-                    if self.check_activation_terms(player, ability).is_err()
+                    if self
+                        .check_activation_terms(player, self.state.object_of(card), ability)
+                        .is_err()
                         || !self.activation_costs_payable(
                             player,
                             self.state.object_of(card),

@@ -4012,7 +4012,9 @@ impl Game {
                         let (output, suffix) = ability.mana_parts()?;
                         let tap_source = ability.taps_source();
                         if (tap_source && !can_tap)
-                            || self.check_activation_terms(player, ability).is_err()
+                            || self
+                                .check_activation_terms(player, source.object, ability)
+                                .is_err()
                             || source.activation_used(index, ability, limits)
                             || !source.can_pay_counters(ability, 0)
                         {
@@ -7023,7 +7025,9 @@ impl Game {
                         ability,
                         self.activation_limits(player),
                     )
-                    || self.check_activation_terms(player, ability).is_err()
+                    || self
+                        .check_activation_terms(player, permanent.object, ability)
+                        .is_err()
                     || (ability.taps_source() && !can_tap)
                     || (single_use && ability.mana_cost == *cost)
                 {
