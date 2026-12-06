@@ -5892,6 +5892,53 @@ fn clive_draws_his_controllers_devotion_to_red() {
     assert_eq!(hand(&declined, 0).len(), held);
 }
 
+/// A token copy has the copied mana cost and counts (CR 707.2).
+#[test]
+fn clive_counts_the_mana_symbols_a_token_copy_copies() {
+    let mut s = five_color_setup(&["Clive, Ifrit's Dominant", "The Fire Crystal", "Gray Ogre"]);
+    let crystal = s.force_permanent_on_battlefield(0, "The Fire Crystal");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "RRRRRR");
+    activate(&mut s, crystal, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    cast_clive(&mut s, true);
+    assert_eq!(
+        hand(&s, 0).len(),
+        6,
+        "Clive 2, Crystal 2, Ogre and its copy 1 each"
+    );
+}
+
+/// The shield covers combat damage as well as spells.
+#[test]
+fn alexander_prevents_combat_damage_to_your_attacker() {
+    let mut s = five_color_setup(&["Crystal Fragments", "Gray Ogre", "Craw Wurm"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    clear_summoning_sickness(&mut s, ogre);
+    awaken(&mut s, "Crystal Fragments", "WWWWWWW");
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+            break;
+        }
+        s.pass_priority();
+    }
+    s.declare_block();
+    for _ in 0..10 {
+        if damage_marked(&s, wurm) > 0 {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(damage_marked(&s, ogre), 0);
+    assert_eq!(damage_marked(&s, wurm), 2);
+}
+
 /// Ifrit fights on arrival, adds mana, and leaves as Clive at three counters.
 #[test]
 fn ifrit_fights_then_adds_mana_and_returns_front_face_up() {
