@@ -16,11 +16,14 @@ use crate::state::ability::LibraryEnd;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    agent::observation::{spell_profile_code, KeywordData, KEYWORD_COUNT},
+    agent::{
+        action::AgentError,
+        observation::{spell_profile_code, KeywordData, KEYWORD_COUNT},
+    },
     flow::{
         decision::{Decision, EffectFrame, ManaProduction, ResolutionRef, SuspendedResolution},
         game::{ActivationSource, DivisionParent, Game, PendingChoice},
-        payment::{AnnouncedSpell, CostComponent, Operation},
+        payment::{CostComponent, Operation},
         selection_sampling::VisibleObjects,
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
@@ -647,6 +650,15 @@ impl Game {
         viewer: PlayerId,
         text: bool,
     ) -> Vec<ContinuationFrame> {
+        self.try_build_continuation_frames(viewer, text)
+            .expect("valid continuation state")
+    }
+
+    pub(crate) fn try_build_continuation_frames(
+        &self,
+        viewer: PlayerId,
+        text: bool,
+    ) -> Result<Vec<ContinuationFrame>, AgentError> {
         // Same top-to-bottom ordering as Observation.stack_objects.
         let mut frames = Vec::new();
         if let Some(opening) = self.state.opening() {
@@ -656,7 +668,7 @@ impl Game {
             frames.push(self.stack_frame(object, viewer));
         }
         if self.action_space().and_then(|s| s.player) == Some(viewer) && !self.is_game_over() {
-            self.append_private_frames(viewer, &mut frames);
+            self.append_private_frames(viewer, &mut frames)?;
         }
         frames.extend(
             self.state
@@ -744,8 +756,8 @@ impl Game {
                 });
             }
         }
-        self.project_effect_execution(viewer, &mut frames, text);
-        frames
+        self.project_effect_execution(viewer, &mut frames, text)?;
+        Ok(frames)
     }
 
     /// A waiting delayed trigger is public: its source, controller, event,
@@ -834,14 +846,18 @@ impl Game {
     }
 
     /// The acting viewer's announcement, resolution and placement frames.
-    fn append_private_frames(&self, viewer: PlayerId, frames: &mut Vec<ContinuationFrame>) {
+    fn append_private_frames(
+        &self,
+        viewer: PlayerId,
+        frames: &mut Vec<ContinuationFrame>,
+    ) -> Result<(), AgentError> {
         let mut parent = None;
         if let Some(caller) = &self.state.cast_caller {
             self.append_suspended_frames(caller, viewer, frames, None);
             parent = frames.len().checked_sub(1);
         }
         if let Some(pending) = &self.pending_choice {
-            let mut announcement = self.announcement_frame(pending, viewer);
+            let mut announcement = self.announcement_frame(pending, viewer)?;
             announcement.parent = parent;
             frames.push(announcement);
             parent = frames.len().checked_sub(1);
@@ -929,6 +945,7 @@ impl Game {
                 frames.push(frame);
             }
         }
+        Ok(())
     }
 
     pub(crate) fn trigger_action_frame(
@@ -1023,27 +1040,25 @@ impl Game {
         frame
     }
 
-    fn fill_spell_targeting(
+    fn fill_announced_spell(
         &self,
-        targeting: &crate::flow::game::SpellTargeting,
+        object: ObjectId,
         viewer: PlayerId,
         frame: &mut ContinuationFrame,
-    ) {
-        frame.source = self.object_reference(targeting.object, viewer);
-        frame.kicked = targeting.cast.kicked;
-        frame.spell_profile = spell_profile_code(targeting.cast.profile);
-        frame.x = i32::from(targeting.cast.x);
-        frame.spell_modes(
-            targeting.cast.spell(&self.state[targeting.object]),
-            &targeting.chosen_modes,
-        );
-        frame.active_clause = Some(targeting.targets.clause);
+    ) -> Result<(), AgentError> {
+        let spell = self.announced_spell(object)?;
+        frame.source = self.object_reference(object, viewer);
+        frame.kicked = spell.kicked;
+        frame.spell_profile = spell_profile_code(spell.profile);
+        frame.x = i32::from(spell.x);
+        frame.spell_modes(&self.state[object], &spell.chosen_modes);
         frame.targets = self.clause_targets(
-            &targeting.targets.chosen,
-            &targeting.targets.clauses,
-            &targeting.targets.divisions,
+            &spell.targets,
+            &spell.target_req_indices,
+            &spell.target_divisions,
             viewer,
         );
+        Ok(())
     }
 
     fn fill_activated_targeting(
@@ -1064,7 +1079,11 @@ impl Game {
         );
     }
 
-    fn announcement_frame(&self, pending: &PendingChoice, viewer: PlayerId) -> ContinuationFrame {
+    fn announcement_frame(
+        &self,
+        pending: &PendingChoice,
+        viewer: PlayerId,
+    ) -> Result<ContinuationFrame, AgentError> {
         let mut frame = ContinuationFrame {
             kind: kind::ANNOUNCEMENT,
             controller: self
@@ -1076,7 +1095,7 @@ impl Game {
         };
         match pending {
             PendingChoice::Pay { player, payment } => {
-                self.payment_frame(&payment.operation, viewer, &mut frame);
+                self.payment_frame(&payment.operation, viewer, &mut frame)?;
                 match &payment.owed[0] {
                     CostComponent::Mana { .. } | CostComponent::TapPays { .. } => {
                         frame.sacrifice = payment
@@ -1103,7 +1122,8 @@ impl Game {
                 }
             }
             PendingChoice::ChooseTargets { targeting, .. } => {
-                self.fill_spell_targeting(targeting, viewer, &mut frame);
+                frame.active_clause = Some(targeting.targets.clause);
+                self.fill_announced_spell(targeting.object, viewer, &mut frame)?;
             }
             PendingChoice::DivideAmount {
                 slots,
@@ -1119,7 +1139,8 @@ impl Game {
                     .map(|t| self.target_reference(*t, viewer));
                 match parent.as_ref() {
                     DivisionParent::Spell(targeting) => {
-                        self.fill_spell_targeting(targeting, viewer, &mut frame);
+                        frame.active_clause = Some(targeting.targets.clause);
+                        self.fill_announced_spell(targeting.object, viewer, &mut frame)?;
                     }
                     DivisionParent::Activation(targeting) => {
                         self.fill_activated_targeting(targeting, viewer, &mut frame);
@@ -1138,17 +1159,8 @@ impl Game {
                     }
                 }
             }
-            PendingChoice::SpellMode {
-                object,
-                cast,
-                chosen_modes,
-                ..
-            } => {
-                frame.spell_modes(cast.spell(&self.state[*object]), chosen_modes);
-                frame.source = self.object_reference(*object, viewer);
-                frame.kicked = cast.kicked;
-                frame.spell_profile = spell_profile_code(cast.profile);
-                frame.x = i32::from(cast.x);
+            PendingChoice::SpellMode { object, .. } => {
+                self.fill_announced_spell(*object, viewer, &mut frame)?;
             }
             PendingChoice::AnnounceHybrid {
                 player,
@@ -1186,7 +1198,7 @@ impl Game {
                 frame.ability = Some(*ability_index);
             }
         }
-        frame
+        Ok(frame)
     }
 
     fn append_suspended_frames(
@@ -1389,25 +1401,9 @@ impl Game {
         operation: &Operation,
         viewer: PlayerId,
         frame: &mut ContinuationFrame,
-    ) {
+    ) -> Result<(), AgentError> {
         match operation {
-            Operation::Spell(AnnouncedSpell {
-                object,
-                cast,
-                chosen_modes,
-                targets,
-                target_req_indices,
-                target_divisions,
-                ..
-            }) => {
-                frame.source = self.object_reference(*object, viewer);
-                frame.kicked = cast.kicked;
-                frame.spell_profile = spell_profile_code(cast.profile);
-                frame.x = i32::from(cast.x);
-                frame.spell_modes(cast.spell(&self.state[*object]), chosen_modes);
-                frame.targets =
-                    self.clause_targets(targets, target_req_indices, target_divisions, viewer);
-            }
+            Operation::Spell { object, .. } => self.fill_announced_spell(*object, viewer, frame)?,
             Operation::Activation {
                 source,
                 ability_index,
@@ -1424,6 +1420,7 @@ impl Game {
                     self.clause_targets(targets, target_req_indices, target_divisions, viewer);
             }
         }
+        Ok(())
     }
 }
 
