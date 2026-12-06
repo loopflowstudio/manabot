@@ -1539,6 +1539,45 @@ fn chosen_mana_tap_must_leave_the_activation_fee_payable() {
 }
 
 #[test]
+fn colored_cost_with_improvise_and_reserved_tap_reuses_scan_supply() {
+    use crate::flow::payment::{CostPermissionContext, Help};
+
+    let player = PlayerId(0);
+    let mut game = payment_game(343, [("Mountain", 39), ("Instant Ramen", 1)]);
+    let [mountain, ramen] = ["Mountain", "Instant Ramen"]
+        .map(|name| game.scenario_force_battlefield(player, name, true).unwrap());
+    let _scan = game.payment_scan();
+    let permissions = CostPermissionContext::from_help(Help {
+        improvise: true,
+        ..Help::default()
+    });
+    let pool = Mana::default();
+    let red = ManaCost::parse("R");
+    // Ramen is not a mana source. Reserving the Mountain leaves no way to
+    // pay red, even though the spell has improvise.
+    assert!(!game.payable_with_help(
+        player,
+        &pool,
+        &red,
+        permissions.with_reserved_tap(Some(mountain)),
+    ));
+    assert!(game.payment_sources.borrow().sources[player.0]
+        .as_ref()
+        .unwrap()
+        .supply
+        .is_some());
+    assert!(game.payable_with_help(player, &pool, &red, permissions));
+    let generic_and_red = ManaCost::parse("1R");
+    assert!(game.payable_with_help(player, &pool, &generic_and_red, permissions));
+    assert!(!game.payable_with_help(
+        player,
+        &pool,
+        &generic_and_red,
+        permissions.with_reserved_tap(Some(ramen)),
+    ));
+}
+
+#[test]
 fn pending_mana_activation_reserves_its_counter() {
     let player = PlayerId(0);
     let mut game = payment_game(346, [("Forest", 40)]);

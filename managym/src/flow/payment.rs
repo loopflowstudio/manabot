@@ -383,9 +383,11 @@ pub struct Help {
 }
 
 impl Help {
-    /// Delve can affect feasibility only while a generic pip remains.
+    /// Improvise and delve need a remaining generic pip. Convoke can also
+    /// pay colored pips.
     pub(super) fn for_remaining_cost(mut self, cost: &ManaCost) -> Self {
         if cost.generic() == 0 {
+            self.improvise = false;
             self.delve = None;
         }
         self

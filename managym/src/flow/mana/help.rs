@@ -213,15 +213,16 @@ impl Game {
         graveyard: Option<GraveyardExile>,
     ) -> bool {
         let help = permissions.help.for_remaining_cost(cost);
-        let mut model = self.payment_model_with_help(player, None, help, graveyard);
-        if let Some(permanent) = permissions.reserved_tap {
-            model.reserve(SourceReservation::tap(permanent));
-        }
+        let model = self.payment_model_with_help(player, None, help, graveyard);
         let payable = |model: &PaymentModel<'_>, arrivals| {
             let cost = help.cost_after_arrivals(cost, arrivals);
             let obligations =
                 self.cost_obligations(player, &cost, permissions, life, model.coupled.is_some());
-            model.payable(PaymentQuery::new(&pool, &obligations))
+            let query = PaymentQuery::new(pool, &obligations);
+            model.payable(match permissions.reserved_tap {
+                Some(permanent) => query.reserving_tap(permanent),
+                None => query,
+            })
         };
         match sacrifice {
             Some((candidates, count)) if help.delve.is_some() => Self::sacrifices_payable(
