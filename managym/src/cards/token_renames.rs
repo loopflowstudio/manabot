@@ -260,6 +260,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "Effect::CastExiledWithSource", None),
     (Structure, "/Effect::CastExiledWithSource", None),
     (Field, "max_total_mana_value", None),
+    (
+        Field,
+        "total_mana_value_x",
+        Some("total_mana_value_at_most"),
+    ),
     (Field, "below", None),
     (Field, "exile_instants_and_sorceries", None),
     (Variant, "Condition::AttachedCountersAtLeast", None),

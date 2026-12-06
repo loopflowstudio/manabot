@@ -9709,7 +9709,7 @@ fn the_rise_of_sozin() -> CardDefinition {
                                 requirement: TargetRequirement {
                                     min: 0,
                                     max: TargetRequirement::ANY_NUMBER,
-                                    total_mana_value_x: true,
+                                    total_mana_value_at_most: Some(EffectValue::X),
                                     ..TargetRequirement::one(their_creature_card())
                                 },
                                 effects: vec![Effect::ForEachTarget {

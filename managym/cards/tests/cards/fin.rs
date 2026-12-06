@@ -5733,6 +5733,266 @@ fn fenrir_draws_only_with_the_greatest_power() {
     }
 }
 
+/// Activate a Dominant's or Equipment's transforming ability and resolve it,
+/// leaving whatever its back face triggers on the stack.
+fn awaken(s: &mut Scenario, front: &str, cost: &str) -> PermanentId {
+    let source = s.force_permanent_on_battlefield(0, front);
+    clear_summoning_sickness(s, source);
+    let card = card_of(s, source);
+    s.set_player_mana_pool(0, cost);
+    activate(s, source, 0);
+    spend_colorless(s);
+    resolve_top(s);
+    permanent_of(s, card).expect("returned transformed")
+}
+
+/// Put the final lore counter on a Saga at priority, leaving its chapter to
+/// be announced.
+fn add_last_lore(s: &mut Scenario, saga: PermanentId) {
+    set_counters(s, saga, CounterKind::Lore, 2);
+    cast_test_instant(
+        s,
+        0,
+        TargetSpec::permanent(CardPredicate::default()),
+        Target::Permanent(saga),
+        |on| Effect::put_counters(on, CounterKind::Lore, 1),
+    );
+}
+
+fn name_of(s: &Scenario, permanent: PermanentId) -> String {
+    s.game().characteristics(permanent).name.to_string()
+}
+
+fn damage_marked(s: &Scenario, creature: PermanentId) -> i32 {
+    permanent(s, creature).damage
+}
+
+fn bolt_creature(s: &mut Scenario, victim: PermanentId) {
+    let bolt = force_new_card_in_hand(s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(s, bolt);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    spend_colorless(s);
+    resolve_top(s);
+    // The test throws more bolts than the library holds.
+    let spent = now(s, bolt);
+    move_card(s, spent, ZoneType::Library);
+}
+
+/// Alexander shields every creature its controller has while the turn lasts,
+/// later arrivals included (CR 611.2c), but neither players nor opponents.
+#[test]
+fn crystal_fragments_returns_as_alexander_and_prevents_damage_to_your_creatures() {
+    let mut s = five_color_setup(&[
+        "Crystal Fragments",
+        "Craw Wurm",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let alexander = awaken(&mut s, "Crystal Fragments", "WWWWWWW");
+    assert_eq!(name_of(&s, alexander), "Summon: Alexander");
+    settle(&mut s);
+    let later = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    for shielded in [ogre, later, alexander] {
+        bolt_creature(&mut s, shielded);
+        assert_eq!(damage_marked(&s, shielded), 0);
+    }
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.life(1), 17, "players are not creatures");
+    bolt_creature(&mut s, theirs);
+    assert!(s.game().state.permanents[theirs].is_none());
+
+    s.advance_to_active_step(1, StepKind::Main);
+    pass_to_player(&mut s, 0);
+    bolt_creature(&mut s, later);
+    assert_eq!(
+        damage_marked(&s, later),
+        3,
+        "the shield ended with the turn"
+    );
+}
+
+#[test]
+fn alexander_shield_yields_to_unpreventable_damage_and_the_last_chapter_taps() {
+    let mut s = five_color_setup(&["Crystal Fragments", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let alexander = awaken(&mut s, "Crystal Fragments", "WWWWWWW");
+    settle(&mut s);
+    cast_test_instant(
+        &mut s,
+        0,
+        TargetSpec::permanent(CardPredicate::creature()),
+        Target::Permanent(ogre),
+        |_| Effect::until_end_of_turn(ObjectSelector::You, Modification::DamageCantBePrevented),
+    );
+    bolt_creature(&mut s, ogre);
+    assert!(s.game().state.permanents[ogre].is_none());
+
+    let card = card_of(&s, alexander);
+    add_last_lore(&mut s, alexander);
+    settle(&mut s);
+    assert!(permanent(&s, theirs).tapped);
+    assert!(permanent_of(&s, card).is_none(), "sacrificed after III");
+}
+
+fn cast_clive(s: &mut Scenario, accept: bool) {
+    let clive = force_new_card_in_hand(s, 0, "Clive, Ifrit's Dominant");
+    s.set_player_mana_pool(0, "RRRRRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(s, clive);
+    spend_colorless(s);
+    resolve_top(s);
+    resolve_top(s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    if accept {
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    settle(s);
+}
+
+/// Devotion reads mana symbols: a hybrid symbol counts once (CR 700.5),
+/// while lands, back faces (CR 712.8d) and opponents add nothing.
+#[test]
+fn clive_draws_his_controllers_devotion_to_red() {
+    let names = [
+        "Clive, Ifrit's Dominant",
+        "Dwalin, Weaponmaster",
+        "Gray Ogre",
+        "Mountain",
+    ];
+    let mut alone = five_color_setup(&names);
+    for card in hand(&alone, 0) {
+        move_card(&mut alone, card, ZoneType::Library);
+    }
+    cast_clive(&mut alone, true);
+    assert_eq!(hand(&alone, 0).len(), 2, "an empty hand may still draw");
+
+    let mut s = five_color_setup(&names);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Dwalin, Weaponmaster");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ifrit = awaken(&mut s, "Clive, Ifrit's Dominant", "RRRRRR");
+    assert_eq!(name_of(&s, ifrit), "Ifrit, Warden of Inferno");
+    settle(&mut s);
+    cast_clive(&mut s, true);
+    assert_eq!(hand(&s, 0).len(), 4, "Clive 2, Ogre 1, Dwalin 1");
+
+    let mut declined = five_color_setup(&names);
+    let held = hand(&declined, 0).len();
+    cast_clive(&mut declined, false);
+    assert_eq!(hand(&declined, 0).len(), held);
+}
+
+/// Ifrit fights on arrival, adds mana, and leaves as Clive at three counters.
+#[test]
+fn ifrit_fights_then_adds_mana_and_returns_front_face_up() {
+    let mut s = five_color_setup(&["Clive, Ifrit's Dominant", "Craw Wurm", "Lightning Bolt"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let ifrit = awaken(&mut s, "Clive, Ifrit's Dominant", "RRRRRR");
+    let card = card_of(&s, ifrit);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    resolve_top(&mut s);
+    assert!(s.game().state.permanents[wurm].is_none());
+    assert_eq!(damage_marked(&s, ifrit), 6);
+
+    s.set_player_mana_pool(0, "");
+    add_last_lore(&mut s, ifrit);
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 4);
+    let clive = permanent_of(&s, card).expect("returned");
+    assert_eq!(name_of(&s, clive), "Clive, Ifrit's Dominant");
+}
+
+#[test]
+fn joshua_discards_up_to_two_and_draws_that_many() {
+    let mut s = five_color_setup(&["Joshua, Phoenix's Dominant", "Gray Ogre"]);
+    let joshua = force_new_card_in_hand(&mut s, 0, "Joshua, Phoenix's Dominant");
+    let held = [0, 1].map(|_| force_new_card_in_hand(&mut s, 0, "Gray Ogre"));
+    s.set_player_mana_pool(0, "RWW");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, joshua);
+    spend_colorless(&mut s);
+    let before = hand(&s, 0).len();
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    for card in held {
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    for card in held {
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+    }
+    assert_eq!(hand(&s, 0).len(), before);
+}
+
+fn offers_target(s: &Scenario, card: ObjectId) -> bool {
+    let mut probe = s.clone();
+    probe.choose_target(Target::GraveyardCard(card))
+}
+
+/// Flames of Rebirth caps the chosen cards' total mana value, and the Saga
+/// returns as Joshua even when nothing is chosen.
+#[test]
+fn phoenix_burns_then_returns_creatures_within_a_total_mana_value_of_six() {
+    let names = [
+        "Joshua, Phoenix's Dominant",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+        "Lightning Bolt",
+    ];
+    for take in [true, false] {
+        let mut s = five_color_setup(&names);
+        let [first, second, giant] = ["Gray Ogre", "Gray Ogre", "Hill Giant"]
+            .map(|name| plant_in_graveyard(&mut s, 0, name));
+        let phoenix = awaken(&mut s, "Joshua, Phoenix's Dominant", "RRWWW");
+        let card = card_of(&s, phoenix);
+        settle(&mut s);
+        assert_eq!(s.life(1), 18);
+        add_last_lore(&mut s, phoenix);
+        assert!(offers_target(&s, giant));
+        if take {
+            assert!(s.choose_target(Target::GraveyardCard(first)));
+            assert!(!offers_target(&s, giant), "3 and 4 exceed 6");
+            assert!(s.choose_target(Target::GraveyardCard(second)));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        for ogre in [first, second] {
+            assert_eq!(permanent_of(&s, ogre).is_some(), take);
+        }
+        let joshua = permanent_of(&s, card).expect("returned");
+        assert_eq!(name_of(&s, joshua), "Joshua, Phoenix's Dominant");
+    }
+}
+
+/// With every target gone the chapter does nothing (CR 608.2b), so the
+/// state-based sacrifice takes the Saga.
+#[test]
+fn phoenix_is_sacrificed_when_its_last_chapter_loses_every_target() {
+    let mut s = five_color_setup(&["Joshua, Phoenix's Dominant", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let phoenix = awaken(&mut s, "Joshua, Phoenix's Dominant", "RRWWW");
+    let card = card_of(&s, phoenix);
+    settle(&mut s);
+    add_last_lore(&mut s, phoenix);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    move_card(&mut s, ogre, ZoneType::Exile);
+    settle(&mut s);
+    assert!(permanent_of(&s, card).is_none());
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+}
+
 /// Cast Kefka with these hands and stop at the entry trigger's first pick.
 fn kefka_enters(hands: [&[&str]; 2]) -> (Scenario, Vec<ObjectId>, Vec<ObjectId>) {
     let mut names = vec!["Kefka, Court Mage"];

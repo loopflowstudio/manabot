@@ -33,6 +33,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         kefka_court_mage(),
         summon_brynhildr(),
         summon_fenrir(),
+        crystal_fragments(),
+        clive_ifrits_dominant(),
+        joshua_phoenixs_dominant(),
         the_fire_crystal(),
         relms_sketching(),
         cecil(),
@@ -980,6 +983,226 @@ fn summon_fenrir() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+/// "{cost}, {T}: Exile this, then return it to the battlefield transformed
+/// under its owner's control. Activate only as a sorcery."
+fn dominant_awakening(mana: &str, tap: bool) -> ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse(mana),
+        costs: tap
+            .then(|| PaymentCost::source(How::Tapped))
+            .into_iter()
+            .collect(),
+        restrictions: ActivationRestrictions::sorcery(),
+        effects: Effect::exile_and_return_transformed(Some(PlayerSelector::Owner), None),
+        ..Default::default()
+    }
+}
+
+/// "Exile this, then return it to the battlefield (front face up)", for the
+/// Saga that printed the chapter and no later appearance of its card.
+fn exile_and_return_front_face_up() -> Vec<Effect> {
+    vec![
+        Effect::exile(ObjectSelector::ExactSource),
+        Effect::move_to(ObjectSelector::Moved, ZoneType::Battlefield),
+    ]
+}
+
+fn crystal_fragments() -> CardDefinition {
+    let text_box = "Equipped creature gets +1/+1.\n{5}{W}{W}: Exile this Equipment, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.\nEquip {1}";
+    let back_text = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II \u{2014} Prevent all damage that would be dealt to creatures you control this turn.\nIII \u{2014} Tap all creatures your opponents control.\nFlying";
+    let shelter = || {
+        vec![Effect::until_end_of_turn(
+            ObjectSelector::You,
+            Modification::PreventDamageTo(Box::new(CardPredicate::creature())),
+        )]
+    };
+    CardDefinition {
+        key: "fin.crystal_fragments",
+        scryfall_id: "5f51c853-949d-44e9-a3a2-02e1ce69a147",
+        printed: PrintedCharacteristics {
+            name: "Crystal Fragments".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: subtypes(&["Equipment"]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::pump(1, 1)],
+            )],
+            activated_abilities: vec![
+                dominant_awakening("{5}{W}{W}", false),
+                ActivatedAbilityDefinition::equip(ManaCost::parse("{1}")),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Summon: Alexander".into(),
+            types: CardTypes::new([CardType::Enchantment, CardType::Creature]),
+            subtypes: subtypes(&["Saga", "Construct"]),
+            color_override: Some(Colors::from_iter([Color::White])),
+            power: Some(4),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![
+                Ability::chapter(1, shelter()),
+                Ability::chapter(2, shelter()),
+                Ability::chapter(
+                    3,
+                    vec![Effect::tap(ObjectSelector::each(
+                        Scope::controlled_by(Actor::Opponent),
+                        CardPredicate::creature(),
+                    ))],
+                ),
+            ],
+            text_box: back_text.into(),
+            ..Default::default()
+        })),
+        ..Default::default()
+    }
+}
+
+fn clive_ifrits_dominant() -> CardDefinition {
+    let text_box = "When Clive enters, you may discard your hand, then draw cards equal to your devotion to red. (Each {R} in the mana costs of permanents you control counts toward your devotion to red.)\n{4}{R}{R}, {T}: Exile Clive, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.";
+    let back_text = "(As this Saga enters and after your draw step, add a lore counter.)\nI \u{2014} Lunge \u{2014} Ifrit fights up to one other target creature.\nII, III \u{2014} Brimstone \u{2014} Add {R}{R}{R}{R}. If Ifrit has three or more lore counters on it, exile it, then return it to the battlefield (front face up).";
+    let foe = TargetSpec::permanent(CardPredicate::creature());
+    let brimstone = || {
+        vec![
+            Effect::add_mana(Mana::parse("RRRR")),
+            Effect::If {
+                condition: Condition::at_least(
+                    ObjectSelector::ExactSource
+                        .property(ObjectProperty::Counters(CounterKind::Lore), Aggregate::Sum),
+                    3,
+                ),
+                then: exile_and_return_front_face_up(),
+                otherwise: vec![],
+            },
+        ]
+    };
+    let legend = PrintedCharacteristics {
+        supertypes: vec!["Legendary".into()],
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "fin.clive_ifrits_dominant",
+        scryfall_id: "9a069e96-2786-493d-aca8-f70611435dbe",
+        printed: PrintedCharacteristics {
+            name: "Clive, Ifrit's Dominant".into(),
+            mana_cost: Some(ManaCost::parse("{4}{R}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: subtypes(&["Human", "Noble", "Warrior"]),
+            power: Some(5),
+            toughness: Some(5),
+            abilities: vec![Ability::enters(vec![Effect::OptionalPayment {
+                cost: PaymentCost::Mana(ManaCost::default()),
+                if_paid: vec![
+                    Effect::DiscardHand {
+                        who: PlayerSelector::You,
+                    },
+                    Effect::draw_cards(EffectValue::Devotion {
+                        who: PlayerSelector::You,
+                        colors: Colors::from_iter([Color::Red]),
+                    }),
+                ],
+                if_declined: vec![],
+            }])],
+            activated_abilities: vec![dominant_awakening("{4}{R}{R}", true)],
+            text_box: text_box.into(),
+            ..legend.clone()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Ifrit, Warden of Inferno".into(),
+            types: CardTypes::new([CardType::Enchantment, CardType::Creature]),
+            subtypes: subtypes(&["Saga", "Demon"]),
+            color_override: Some(Colors::from_iter([Color::Red])),
+            power: Some(9),
+            toughness: Some(9),
+            abilities: vec![
+                Ability::chapter(
+                    1,
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement {
+                            min: 0,
+                            ..TargetRequirement::another(foe.clone())
+                        },
+                        effects: vec![Effect::Fight {
+                            first: ObjectSelector::ExactSource,
+                            second: ObjectSelector::Target(foe),
+                        }],
+                    }],
+                ),
+                Ability::chapter(2, brimstone()),
+                Ability::chapter(3, brimstone()),
+            ],
+            text_box: back_text.into(),
+            ..legend
+        })),
+    }
+}
+
+fn joshua_phoenixs_dominant() -> CardDefinition {
+    let text_box = "When Joshua enters, discard up to two cards, then draw that many cards.\n{3}{R}{W}, {T}: Exile Joshua, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.";
+    let back_text = "(As this Saga enters and after your draw step, add a lore counter.)\nI, II \u{2014} Rising Flames \u{2014} Phoenix deals 2 damage to each opponent.\nIII \u{2014} Flames of Rebirth \u{2014} Return any number of target creature cards with total mana value 6 or less from your graveyard to the battlefield. Exile Phoenix, then return it to the battlefield (front face up).\nFlying, lifelink";
+    let flames = || {
+        vec![Effect::DealDamageToPlayer {
+            by: None,
+            player: PlayerSelector::EachOpponent,
+            amount: 2.into(),
+        }]
+    };
+    let fallen = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+    let mut rebirth = vec![Effect::TargetClause {
+        requirement: TargetRequirement {
+            min: 0,
+            max: TargetRequirement::ANY_NUMBER,
+            total_mana_value_at_most: Some(6.into()),
+            ..TargetRequirement::one(fallen.clone())
+        },
+        effects: vec![Effect::move_to(
+            ObjectSelector::Targets(fallen),
+            ZoneType::Battlefield,
+        )],
+    }];
+    rebirth.extend(exile_and_return_front_face_up());
+    let legend = PrintedCharacteristics {
+        supertypes: vec!["Legendary".into()],
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "fin.joshua_phoenixs_dominant",
+        scryfall_id: "457fdbb9-5439-460f-8e37-176f8919362c",
+        printed: PrintedCharacteristics {
+            name: "Joshua, Phoenix's Dominant".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: subtypes(&["Human", "Noble", "Wizard"]),
+            power: Some(3),
+            toughness: Some(4),
+            abilities: vec![Ability::enters(vec![Effect::discard_draw(2, 1)])],
+            activated_abilities: vec![dominant_awakening("{3}{R}{W}", true)],
+            text_box: text_box.into(),
+            ..legend.clone()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Phoenix, Warden of Fire".into(),
+            types: CardTypes::new([CardType::Enchantment, CardType::Creature]),
+            subtypes: subtypes(&["Saga", "Phoenix"]),
+            color_override: Some(Colors::from_iter([Color::Red, Color::White])),
+            power: Some(4),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Lifelink]),
+            abilities: vec![
+                Ability::chapter(1, flames()),
+                Ability::chapter(2, flames()),
+                Ability::chapter(3, rebirth),
+            ],
+            text_box: back_text.into(),
+            ..legend
+        })),
+    }
 }
 
 fn the_fire_crystal() -> CardDefinition {

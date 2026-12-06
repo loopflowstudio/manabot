@@ -454,6 +454,10 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             "Modification::CantCast",
             Seen::Via("its shared-effect row with the prohibited spells as its program"),
         ),
+        Modification::PreventDamageTo(_) => (
+            "Modification::PreventDamageTo",
+            Seen::Via("its shared-effect row with the protected permanents as its program"),
+        ),
         Modification::ProtectionFromEverything => (
             "Modification::ProtectionFromEverything",
             Seen::Via("its shared-effect row; the action tensor omits targets naming the player"),
@@ -553,6 +557,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::LifeTotalCantChange),
         (true, Modification::CantCast(Box::default())),
         (true, Modification::ProtectionFromEverything),
+        (true, Modification::PreventDamageTo(Box::default())),
         permanent(Modification::PhasedOut),
         permanent(Modification::Control),
         permanent(Modification::ModeChosen { mode: 1 }),

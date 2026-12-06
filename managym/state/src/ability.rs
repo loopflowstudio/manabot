@@ -4,7 +4,7 @@ use std::{borrow::Cow, sync::LazyLock};
 use super::card::{CardType, Keyword, Keywords};
 use super::effect::{CopyException, EffectDuration, Modification};
 use super::game_object::{ObjectId, PermanentId, PlayerId, PublicId};
-use super::mana::{Color, Mana, ManaCost, ManaRestriction};
+use super::mana::{Color, Colors, Mana, ManaCost, ManaRestriction};
 use super::payment::{How, Toward};
 use super::permanent::CounterKind;
 use super::predicate::CardPredicate;
@@ -1946,6 +1946,13 @@ pub enum EffectValue {
     /// players whose graveyard holds at least that many cards.
     GraveyardsAtLeast {
         cards: u8,
+    },
+    /// Devotion to `colors` (CR 700.5): the mana symbols of any of those
+    /// colors among the mana costs of permanents the selected players
+    /// control, each symbol counted once.
+    Devotion {
+        who: PlayerSelector,
+        colors: Colors,
     },
 }
 
@@ -3980,9 +3987,11 @@ pub struct TargetRequirement {
     /// Kicker replaces the ordinary bound with “up to N”, including zero.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub up_to_if_kicked: Option<usize>,
-    /// The targets in this clause have total mana value at most X.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub total_mana_value_x: bool,
+    /// "With total mana value N or less": bounds the combined mana value of
+    /// this clause's targets (CR 601.2c, 608.2b). Read from the controller
+    /// and the announced X alone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_mana_value_at_most: Option<EffectValue>,
     /// "Target creature of an opponent's choice": the controller's opponent
     /// chooses this clause's targets as the ability is activated; legality
     /// is still from the controller's side (CR 115.4).
@@ -4166,7 +4175,7 @@ impl TargetRequirement {
             another: false,
             max_x: false,
             up_to_if_kicked: None,
-            total_mana_value_x: false,
+            total_mana_value_at_most: None,
             opponent_chooses: false,
             division: None,
             relation: None,
@@ -5499,7 +5508,9 @@ impl EffectValue {
         match self {
             Self::Fixed(_) | Self::GraveyardsAtLeast { .. } => Needs::default(),
             Self::Arithmetic { left, right, .. } => left.needs().union(right.needs()),
-            Self::Player { who, .. } | Self::TurnHistory { who, .. } => match who {
+            Self::Player { who, .. }
+            | Self::TurnHistory { who, .. }
+            | Self::Devotion { who, .. } => match who {
                 PlayerSelector::You | PlayerSelector::EachOpponent | PlayerSelector::EachPlayer => {
                     Needs::default()
                 }

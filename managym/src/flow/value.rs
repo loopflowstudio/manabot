@@ -8,6 +8,7 @@ use crate::state::{
         PlayerSelector, ValueNeeds,
     },
     game_object::{PlayerId, Target},
+    mana::Colors,
     predicate::CardPredicate,
     zone::ZoneType,
 };
@@ -35,6 +36,22 @@ pub(super) trait ValueEnv {
         self.game().player_quantity(player, quantity)
     }
     fn atom(&self, value: &EffectValue) -> Option<i32>;
+}
+
+impl Game {
+    /// Devotion (CR 700.5): the symbols of `colors` in the mana costs of the
+    /// players' permanents, read from their copiable faces. Back faces,
+    /// face-down permanents and tokens that aren't copies have no mana cost.
+    fn devotion(&self, players: &[PlayerId], colors: &Colors) -> i32 {
+        players
+            .iter()
+            .flat_map(|&player| self.iter_battlefield_permanents(player))
+            .filter_map(|id| self.state.permanents[id].as_ref())
+            .filter(|permanent| !self.state[permanent.object].is_face_down())
+            .filter_map(|permanent| self.copiable_printed(permanent.object).mana_cost.as_ref())
+            .map(|cost| cost.symbols_of(colors) as i32)
+            .sum()
+    }
 }
 
 pub(super) fn evaluate_value(env: &impl ValueEnv, value: &EffectValue) -> i32 {
@@ -80,6 +97,10 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
                     })
                     .count() as i32,
             )
+        }
+        EffectValue::Devotion { who, colors } => {
+            let players: Vec<_> = env.players(who)?.collect();
+            Some(env.game().devotion(&players, colors))
         }
         EffectValue::Player { who, quantity } => Some(
             env.players(who)?

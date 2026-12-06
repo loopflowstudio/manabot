@@ -2914,6 +2914,33 @@ impl Game {
                 ));
             }
         }
+        // "Prevent all damage that would be dealt to creatures you control"
+        // is a record on that player, matched as the damage is dealt.
+        out.extend(
+            self.state
+                .effects
+                .on_player(affected_controller)
+                .filter(|effect| match &effect.modification {
+                    Modification::PreventDamageTo(permanents) => self.permanent_matches_predicate(
+                        id,
+                        permanents,
+                        Asker::if_present(damage_source),
+                    ),
+                    _ => false,
+                })
+                .map(|effect| {
+                    ReplacementCandidate::effect_replacement(
+                        object,
+                        effect,
+                        ReplacementEffect::ModifyDamage {
+                            source: DamageSource::any(Actor::AnyPlayer),
+                            recipient: DamageRecipient::any(Actor::AnyPlayer),
+                            combat: None,
+                            transform: DamageTransform::PreventAll,
+                        },
+                    )
+                }),
+        );
         // A resolved shield on the damaged permanent ("prevent all
         // combat damage that would be dealt to it this turn") is an
         // effect record, not one of its abilities, so losing all

@@ -175,7 +175,8 @@ impl BoardArithmeticProfile {
             DamageCantBePrevented
             | ProtectionFromEverything
             | PreventCombatDamage
-            | PreventDamageDealtBy => {
+            | PreventDamageDealtBy
+            | PreventDamageTo(_) => {
                 self.damage_replacements = true;
             }
             ExileIfWouldDie | ExileIfWouldLeave => self.counter_or_zone_replacements = true,

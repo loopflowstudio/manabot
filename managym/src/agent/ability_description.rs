@@ -1457,7 +1457,7 @@ fn bounded_return_description(
         together: None,
         max_x: false,
         up_to_if_kicked: None,
-        total_mana_value_x: false,
+        total_mana_value_at_most: None,
         opponent_chooses: false,
         division: None,
         relation: None,
@@ -1879,6 +1879,18 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         EffectValue::ChosenNumber => "the chosen number".into(),
         EffectValue::GraveyardsAtLeast { cards } => {
             format!("the number of graveyards with {cards} or more cards in them")
+        }
+        EffectValue::Devotion { who, colors } => {
+            let whose = match who {
+                PlayerSelector::You => "your".to_string(),
+                _ => format!("{}'s", player_description(triggering, who)),
+            };
+            let colors = colors
+                .iter()
+                .map(|color| color_word(*color))
+                .collect::<Vec<_>>()
+                .join(" and ");
+            format!("{whose} devotion to {colors}")
         }
         EffectValue::Fixed(value) => value.to_string(),
         EffectValue::Arithmetic { op, left, right } => {
@@ -3216,6 +3228,16 @@ fn continuous_description_in(
             kind.name(),
             base(&Some(count.clone()))
         ),
+        Modification::PreventDamageTo(permanents) => {
+            let whose = match affected {
+                ObjectSelector::You => "you control",
+                _ => "they control",
+            };
+            format!(
+                "Prevent all damage that would be dealt to {} {whose}{until}",
+                predicate_description(permanents, "permanents")
+            )
+        }
         Modification::PreventDamageDealtBy => format!(
             "Prevent all damage that would be dealt by {}{until}",
             subject.to_lowercase()

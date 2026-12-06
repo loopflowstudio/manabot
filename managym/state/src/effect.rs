@@ -204,6 +204,10 @@ pub enum Modification<N = i32> {
         kind: CounterKind,
         count: N,
     },
+    /// Prevention on a player: all damage that would be dealt to permanents
+    /// they control matching the predicate is prevented, read as the damage
+    /// is dealt (CR 611.2c, 615.1a).
+    PreventDamageTo(Box<crate::predicate::CardPredicate>),
 }
 
 impl<N> Modification<N> {
@@ -295,6 +299,7 @@ impl<N> Modification<N> {
             Self::SkipsCombatPhasesNextTurn => Modification::SkipsCombatPhasesNextTurn,
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
             Self::CantCast(spells) => Modification::CantCast(spells.clone()),
+            Self::PreventDamageTo(permanents) => Modification::PreventDamageTo(permanents.clone()),
             Self::Hexproof => Modification::Hexproof,
             Self::ProtectionFromEverything => Modification::ProtectionFromEverything,
             Self::PhasedOut => Modification::PhasedOut,

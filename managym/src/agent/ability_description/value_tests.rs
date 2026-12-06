@@ -9,6 +9,7 @@ use crate::{
             Aggregate, ArithmeticOp, EffectValue, ObjectProperty, ObjectSelector, PlayerQuantity,
             PlayerSelector, TurnCount,
         },
+        mana::Color,
         permanent::CounterKind,
         predicate::CardPredicate,
         subtype::SubtypeCategory,
@@ -47,7 +48,7 @@ fn assert_witness(value: &EffectValue, token: &str, text: &str) {
     assert_eq!(describe_value(value), text, "{value:?}");
 }
 
-pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 21] {
+pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 22] {
     use EffectValue::*;
     use ObjectSelector::{Moved, This};
 
@@ -79,6 +80,11 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
             "the number of cards in your hand";
         GraveyardsAtLeast { .. } => GraveyardsAtLeast { cards: 7 },
             "the number of graveyards with 7 or more cards in them";
+        Devotion { .. } => Devotion {
+                who: PlayerSelector::You,
+                colors: [Color::Red].into_iter().collect(),
+            },
+            "your devotion to red";
     })
 }
 
