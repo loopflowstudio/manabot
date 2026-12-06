@@ -8741,6 +8741,12 @@ fn triple_triad() -> CardDefinition {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
                 program: vec![
+                    each_opponent(vec![Effect::exile(ObjectSelector::LibraryTop(Box::new(
+                        1.into(),
+                    )))]),
+                    Effect::Remember {
+                        what: ObjectSelector::Moved,
+                    },
                     Effect::ForPlayer {
                         player: PlayerSelector::You,
                         effects: vec![
@@ -8750,27 +8756,21 @@ fn triple_triad() -> CardDefinition {
                                 until: PlayDuration::ThisTurn,
                                 terms: free_play(),
                             },
-                            Effect::Remember {
-                                what: ObjectSelector::Moved,
+                            Effect::If {
+                                condition: Condition::compare(
+                                    mana_value(ObjectSelector::Remembered),
+                                    CompareOp::Lt,
+                                    mana_value(ObjectSelector::Moved),
+                                ),
+                                then: vec![Effect::GrantPlay {
+                                    what: ObjectSelector::Remembered,
+                                    until: PlayDuration::ThisTurn,
+                                    terms: free_play(),
+                                }],
+                                otherwise: vec![],
                             },
                         ],
                     },
-                    each_opponent(vec![
-                        Effect::exile(ObjectSelector::LibraryTop(Box::new(1.into()))),
-                        Effect::If {
-                            condition: Condition::compare(
-                                mana_value(ObjectSelector::Moved),
-                                CompareOp::Lt,
-                                mana_value(ObjectSelector::Remembered),
-                            ),
-                            then: vec![Effect::GrantPlay {
-                                what: ObjectSelector::Moved,
-                                until: PlayDuration::ThisTurn,
-                                terms: free_play(),
-                            }],
-                            otherwise: vec![],
-                        },
-                    ]),
                 ]
                 .into(),
             }],

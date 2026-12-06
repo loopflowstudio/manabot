@@ -15390,3 +15390,108 @@ fn seifer_almasy_gives_a_lone_attacker_double_strike_and_casts_a_cheap_spell_fre
         "exiled instead of the graveyard"
     );
 }
+
+fn triple_triad_upkeep(own: &str, theirs: &str) -> (Scenario, ObjectId, ObjectId) {
+    let mut s = five_color_setup(&["Triple Triad", own, theirs]);
+    s.force_permanent_on_battlefield(0, "Triple Triad");
+    s.advance_to_active_step(1, StepKind::Main);
+    let mine = pin_top(&mut s, &[own])[0];
+    let other = crate::support::game::pin_library_top(&mut s, 1, &[theirs])[0];
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_top(&mut s);
+    s.advance_to_active_step(0, StepKind::Main);
+    (s, now_of(mine), now_of(other))
+}
+
+fn now_of(object: ObjectId) -> ObjectId {
+    object
+}
+
+#[test]
+fn triple_triad_lets_you_play_your_card_and_lesser_cards_of_others_free() {
+    // Own Gray Ogre (MV 3) opens Elixir (MV 1) and not another Gray Ogre (MV 3).
+    let (mut s, mine, theirs) = triple_triad_upkeep("Gray Ogre", "Elixir");
+    let (mine, theirs) = (now(&s, mine), now(&s, theirs));
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Exile));
+    assert!(castable(&mut s, mine), "own card, free");
+    assert!(castable(&mut s, theirs), "lesser mana value, free");
+
+    let (mut s, mine, theirs) = triple_triad_upkeep("Gray Ogre", "Gray Ogre");
+    let (mine, theirs) = (now(&s, mine), now(&s, theirs));
+    assert!(castable(&mut s, mine));
+    assert!(!castable(&mut s, theirs), "equal mana value is not lesser");
+
+    // An opponent's land has mana value 0 and follows land timing.
+    let (mut s, mine, theirs) = triple_triad_upkeep("Gray Ogre", "Forest");
+    let (mine, theirs) = (now(&s, mine), now(&s, theirs));
+    assert!(castable(&mut s, mine));
+    assert!(can_play_land_from(&mut s, theirs));
+}
+
+fn hideaway_with_legends(count: usize, exile: &str) -> (Scenario, PermanentId, ObjectId) {
+    let mut s = five_color_setup(&[
+        "Clive's Hideaway",
+        "Quistis Trepe",
+        "Seifer Almasy",
+        "Vaan, Street Thief",
+        "Reno and Rude",
+        "Gray Ogre",
+        "Elixir",
+    ]);
+    let top = pin_top(&mut s, &[exile, "Gray Ogre", "Elixir", "Forest"]);
+    let entered = crate::support::inspect::library_card(&mut s, 0, "Clive's Hideaway");
+    move_card(&mut s, entered, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    // Hideaway 4: the exiled card is chosen from the four looked at.
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    let hideaway = permanent_of(&s, now(&s, entered)).expect("entered");
+    for name in ["Quistis Trepe", "Seifer Almasy", "Vaan, Street Thief", "Reno and Rude"]
+        .into_iter()
+        .take(count)
+    {
+        s.force_permanent_on_battlefield(0, name);
+    }
+    (s, hideaway, top[0])
+}
+
+#[test]
+fn clives_hideaway_plays_the_exiled_land_only_with_four_legendary_creatures() {
+    // Three legendary creatures: the ability does nothing.
+    let (mut s, hideaway, card) = hideaway_with_legends(3, "Forest");
+    let card = now(&s, card);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "RR");
+    activate(&mut s, hideaway, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+
+    // Four: the land is played during resolution, on your own turn.
+    let (mut s, hideaway, card) = hideaway_with_legends(4, "Forest");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "RR");
+    activate(&mut s, hideaway, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let exiled = now(&s, card);
+    command(&mut s, |a| matches!(a, Action::PlayLand { object, .. } if *object == exiled));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Battlefield));
+}
+
+// Release notes: fin/adventure #12 (CR 716.2a, 118.9): an Adventure may be cast without paying its mana cost.
+#[test]
+fn triple_triad_lets_you_cast_a_land_adventure_for_free_or_play_the_land() {
+    use managym::state::card::SpellProfile;
+    let (mut s, mine, _) = triple_triad_upkeep("Midgar, City of Mako", "Elixir");
+    let mine = now(&s, mine);
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Exile));
+    assert!(can_play_land_from(&mut s, mine), "the land face is playable");
+    assert!(
+        crate::support::play::cast_profiles(&mut s, mine).contains(&SpellProfile::Adventure),
+        "the Adventure face is castable without paying its mana cost"
+    );
+}
