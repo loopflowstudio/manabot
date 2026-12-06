@@ -29012,5 +29012,270 @@
     "colors": [
       "R"
     ]
+  },
+  "A.I.M. Labs": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "A.I.M. Labs",
+    "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {U} or {B}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Alien Invasion": {
+    "colors": [
+      "G",
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}{R}{G}",
+    "name": "Alien Invasion",
+    "oracle_text": "At the beginning of combat on your turn, create a 1/1 red Alien creature token with haste and \"This token attacks each combat if able.\" Put a +1/+1 counter on it for each invasion counter on this enchantment, then put an invasion counter on this enchantment.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Asgardian Citadel": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Asgardian Citadel",
+    "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {R} or {W}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Avengers Hangar": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Avengers Hangar",
+    "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {W} or {U}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Birnin Zana Plaza": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Birnin Zana Plaza",
+    "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {G} or {W}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Black Panther, Hope Enduring": {
+    "colors": [
+      "U",
+      "W"
+    ],
+    "keywords": [
+      "Double strike",
+      "Flash"
+    ],
+    "mana_cost": "{4}{W}{U}",
+    "name": "Black Panther, Hope Enduring",
+    "oracle_text": "Flash\nDouble strike\nPrevent all damage that would be dealt to Black Panther.\nWhenever Black Panther deals combat damage to a player, draw a card.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Warrior Hero"
+  },
+  "Bruce Banner": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{U}",
+    "name": "Bruce Banner",
+    "oracle_text": "{X}{X}, {T}: Draw X cards. Activate only as a sorcery.\n{2}{R}{R}{G}{G}: Transform Bruce Banner. Activate only as a sorcery.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Human Scientist Hero"
+  },
+  "Captain America, Super-Soldier": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "First strike"
+    ],
+    "mana_cost": "{1}{W}{W}",
+    "name": "Captain America, Super-Soldier",
+    "oracle_text": "First strike\nCaptain America enters with a shield counter on him. (If he would be dealt damage or destroyed, remove a shield counter from him instead.)\nAs long as Captain America has a shield counter on him, you and other Heroes you control have hexproof.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Soldier Hero"
+  },
+  "Evil's Thrall": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Evil's Thrall",
+    "oracle_text": "Gain control of target creature until end of turn. If you control a Villain with greater mana value than that creature, gain control of that creature until the end of your next turn instead. Untap that creature. It gains haste until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Fisk Tower": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Fisk Tower",
+    "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {W} or {B}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Hell's Kitchen": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Hell's Kitchen",
+    "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {B} or {R}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Jennifer Walters": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Jennifer Walters",
+    "oracle_text": "Your opponents can't cast spells during your turn.\n{3}{G}{W}{W}: Transform Jennifer Walters. Activate only as a sorcery.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Advisor Hero"
+  },
+  "King T'Challa": {
+    "colors": [
+      "U",
+      "W"
+    ],
+    "keywords": [
+      "Flash"
+    ],
+    "mana_cost": "{1}{W}{U}",
+    "name": "King T'Challa",
+    "oracle_text": "Flash\nWhenever a player draws their second card each turn, you draw a card.\n{4}{W}{U}: Transform King T'Challa. Activate only as a sorcery.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Noble Hero"
+  },
+  "Los Diablos Missile Base": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Los Diablos Missile Base",
+    "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {R} or {G}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Pym Technologies": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Pym Technologies",
+    "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {G} or {U}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Stark Industries": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Stark Industries",
+    "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {U} or {R}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Subterranean Cavern": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Subterranean Cavern",
+    "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {B} or {G}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Super-Adaptoid": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{2}",
+    "name": "Super-Adaptoid",
+    "oracle_text": "Super-Adaptoid's power is equal to the number of legendary creatures you control.\nWhenever Super-Adaptoid enters or attacks, choose another target creature. If that creature has haste and Super-Adaptoid doesn't, put a haste counter on Super-Adaptoid. Do the same for flying, first strike, double strike, deathtouch, indestructible, lifelink, menace, reach, trample, and vigilance.",
+    "power": "*",
+    "toughness": "2",
+    "type_line": "Legendary Artifact Creature — Robot Villain"
+  },
+  "The Incredible Hulk": {
+    "colors": [
+      "G",
+      "R"
+    ],
+    "keywords": [
+      "Reach",
+      "Enrage",
+      "Trample"
+    ],
+    "mana_cost": "{2}{R}{R}{G}{G}",
+    "name": "The Incredible Hulk",
+    "oracle_text": "Reach, trample\nEnrage — Whenever The Incredible Hulk is dealt damage, put a +1/+1 counter on him. If he's attacking, untap him and there is an additional combat phase after this phase.",
+    "power": "8",
+    "toughness": "8",
+    "type_line": "Legendary Creature — Gamma Berserker Hero"
+  },
+  "The Invincible Iron Man": {
+    "colors": [
+      "R",
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Haste"
+    ],
+    "mana_cost": "{4}{U}{R}",
+    "name": "The Invincible Iron Man",
+    "oracle_text": "Flying, haste\nAt the beginning of combat on your turn, you may put an artifact card from your hand onto the battlefield. If it's an Equipment, attach it to The Invincible Iron Man.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Legendary Artifact Creature — Human Hero"
+  },
+  "The Sensational She-Hulk": {
+    "colors": [
+      "G",
+      "W"
+    ],
+    "keywords": [
+      "Reach",
+      "Trample"
+    ],
+    "mana_cost": "{3}{G}{W}{W}",
+    "name": "The Sensational She-Hulk",
+    "oracle_text": "Reach, trample\nYour opponents can't cast spells during your turn.\nWhenever a creature you control is dealt damage, you may have The Sensational She-Hulk deal that much damage to any target. Do this only once each turn.",
+    "power": "6",
+    "toughness": "6",
+    "type_line": "Legendary Creature — Gamma Hero"
+  },
+  "Tony Stark": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Tony Stark",
+    "oracle_text": "{1}, {T}: Look at the top four cards of your library. You may reveal an artifact card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\n{4}{U}{R}: Transform Tony Stark. Activate only as a sorcery.",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Artificer Hero"
   }
 }

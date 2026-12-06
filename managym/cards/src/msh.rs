@@ -1672,9 +1672,10 @@ fn super_adaptoid() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact, CardType::Creature]),
             supertypes: vec!["Legendary".into()],
             subtypes: vec!["Robot".into(), "Villain".into()],
+            toughness: Some(2),
             statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
                 power: Some(ObjectSelector::each_you_control(legends).count()),
-                toughness: Some(2.into()),
+                toughness: None,
             }])],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::AnyOf(vec![
