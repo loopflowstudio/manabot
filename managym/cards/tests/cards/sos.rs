@@ -699,6 +699,36 @@ fn changing_copiable_values_leaves_preparation_as_it_was() {
 }
 
 #[test]
+fn prepare_copy_is_made_from_the_prepare_spell_not_the_modified_creature() {
+    let (s, glasswright) = glasswright_with_a_different_inset();
+    // The creature now has Quill-Blade Laureate's copiable values, but the copy in exile is
+    // still Craft with Pride: a sorcery that is not a creature.
+    assert_ne!(s.game().characteristics(glasswright).name, "Goblin Glasswright");
+    let copy = only_exiled(&s, "Craft with Pride");
+    let object = &s.game().state[copy];
+    assert_eq!(object.kind(), ObjectKind::SpellCopy);
+    assert!(object
+        .types
+        .types
+        .contains(&managym::state::card::CardType::Sorcery));
+    assert!(!object.types.is_creature());
+    assert_eq!(object.mana_value_with_x(0), 1);
+}
+
+#[test]
+fn preparation_card_is_a_creature_card_in_every_zone() {
+    use managym::state::card::CardType;
+
+    let mut s = five_color_setup(&["Emeritus of Ideation"]);
+    let card = move_from_library(&mut s, 0, "Emeritus of Ideation", ZoneType::Graveyard);
+    let object = &s.game().state[card];
+    assert_eq!(object.name, "Emeritus of Ideation");
+    assert!(object.types.types.contains(&CardType::Creature));
+    assert!(!object.types.types.contains(&CardType::Sorcery));
+    assert_eq!(object.mana_value_with_x(0), 5);
+}
+
+#[test]
 fn copying_a_prepared_creature_copies_its_inset_but_not_its_designation() {
     use crate::support::play::{activate, spend_colorless};
 
