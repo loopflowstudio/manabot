@@ -21864,7 +21864,7 @@ fn oracle_foretell_combines_with_additional_costs_but_not_cleave() {
             predicate: CardPredicate::creature(),
             another: false,
         })),
-        AdditionalCost::Kicker(ManaCost::parse("{2}")),
+        AdditionalCost::kicker(ManaCost::parse("{2}")),
     ]);
     let target = s.force_permanent_on_battlefield(0, "Trusty Boomerang");
     s.set_player_mana_pool(0, "3UU");

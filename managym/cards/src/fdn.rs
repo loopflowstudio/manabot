@@ -4139,7 +4139,7 @@ fn sun_blessed_healer() -> CardDefinition {
             power: Some(3),
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Lifelink]),
-            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{1}{W}"))],
+            additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{1}{W}"))],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
@@ -4285,7 +4285,7 @@ fn divine_resilience() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{W}")),
             types: CardTypes::new([CardType::Instant]),
 
-            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{2}{W}"))],
+            additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{2}{W}"))],
             targeting: vec![TargetRequirement {
                 up_to_if_kicked: Some(TargetRequirement::ANY_NUMBER),
                 ..TargetRequirement::one(TargetSpec::creature_you_control())

@@ -815,8 +815,10 @@ impl Game {
         let life = permission
             .as_ref()
             .and_then(|permission| permission.life_cost(spell));
+        let kicker = spell.kicker_payment().filter(|_| cast.kicked);
         let mut costs = spell
             .payment_costs()
+            .chain(kicker)
             .chain(extra)
             .chain(life.as_ref())
             .peekable();
@@ -1571,7 +1573,7 @@ impl Game {
         // CR 118.9a: a free cast cannot also take an alternative cost.
         let card = cast.spell(&self.state[object]);
         let alternative = self.alternative_cost_available(player, object, cast);
-        let optional = card.optional_cost().is_some()
+        let optional = card.has_optional_cost()
             || card.bargain()
             || card.gift().is_some()
             || card.teamwork().is_some();

@@ -486,7 +486,7 @@ fn aang_s_journey() -> CardDefinition {
                 },
                 Effect::gain_life(2),
             ],
-            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{2}"))],
+            additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{2}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -4094,7 +4094,7 @@ fn firebending_lesson() -> CardDefinition {
                 )],
             }],
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
-            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{4}"))],
+            additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{4}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -5652,7 +5652,7 @@ fn jet_s_brainwashing() -> CardDefinition {
                 },
                 Effect::create_tokens("token.clue", 1),
             ],
-            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{3}"))],
+            additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{3}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -11494,7 +11494,7 @@ fn zuko_s_conviction() -> CardDefinition {
                     ..Default::default()
                 },
             ))],
-            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{4}"))],
+            additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{4}"))],
             text_box: text_box.into(),
             ..Default::default()
         },

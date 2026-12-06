@@ -5,7 +5,7 @@ use managym_state::ability::{
     DamageRecipientFilter, EntryCounters, HistoryTurn, Modes, ObjectProperty, PlayerQuantity,
     TargetsTogether, TriggerProgram, TurnCount,
 };
-use managym_state::card::{AdditionalTriggerEvent, AdditionalTriggers};
+use managym_state::card::{AdditionalCost, AdditionalTriggerEvent, AdditionalTriggers};
 use managym_state::cost_modification::{ActivatedKind, CostModification, CostSubject, CostTarget};
 use managym_state::payment::How;
 use managym_state::{
@@ -226,6 +226,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         vincents_limit_break(),
         fire_magic(),
         thunder_magic(),
+        vaynes_treachery(),
         tifas_limit_break(),
         coliseum_behemoth(),
         commune_with_beavers(),
@@ -4862,6 +4863,35 @@ fn restoration_magic() -> CardDefinition {
                     ],
                 ],
             )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn vaynes_treachery() -> CardDefinition {
+    let text_box = "Kicker\u{2014}Sacrifice an artifact or creature. (You may sacrifice an artifact or creature in addition to any other costs as you cast this spell.)\nTarget creature gets -2/-2 until end of turn. If this spell was kicked, that creature gets -6/-6 until end of turn instead.";
+    let target = || ObjectSelector::Target(TargetSpec::creature());
+    typed_card(
+        "fin.vaynes_treachery",
+        "6de6d23b-7d42-41c1-be1c-010fe43ee586",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Vayne's Treachery".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            spell_effects: vec![Effect::If {
+                condition: Condition::Kicked,
+                then: vec![Effect::until_end_of_turn(target(), Modification::pump(-6, -6))],
+                otherwise: vec![Effect::until_end_of_turn(target(), Modification::pump(-2, -2))],
+            }],
+            additional_costs: vec![AdditionalCost::Kicker(PaymentCost::Sacrifice(SacrificeCost {
+                count: 1,
+                predicate: CardPredicate {
+                    card_types_any: vec![CardType::Artifact, CardType::Creature],
+                    ..Default::default()
+                },
+                another: false,
+            }))],
             text_box: text_box.into(),
             ..Default::default()
         },

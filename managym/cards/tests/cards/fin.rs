@@ -14909,3 +14909,40 @@ fn ice_magic_bounces_or_shuffles_the_target_creature() {
     assert!(s.game().state.permanents[ogre].is_none());
     assert_eq!(hand(&s, 1).len(), 1);
 }
+
+#[test]
+fn vaynes_treachery_shrinks_by_two_unkicked_and_six_when_a_creature_is_sacrificed() {
+    for kicked in [false, true] {
+        let mut s = five_color_setup(&["Vayne's Treachery", "Hill Giant", "Gray Ogre"]);
+        let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let fodder = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let treachery = force_new_card_in_hand(&mut s, 0, "Vayne's Treachery");
+        cast_card(&mut s, treachery);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        choose(&mut s, |a| {
+            if kicked {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        assert!(s.choose_target(Target::Permanent(victim)));
+        if kicked {
+            let fodder_card = card_of(&s, fodder);
+            assert_eq!(offered_cards(&s), [fodder_card]);
+            select_card(&mut s, fodder_card);
+        }
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.game().state.permanents[fodder].is_none(),
+            kicked,
+            "kicker sacrifices"
+        );
+        if kicked {
+            assert!(s.game().state.permanents[victim].is_none(), "-6/-6 kills a 3/3");
+        } else {
+            assert_eq!(power_of(&s, victim), 1, "-2/-2 leaves a 1/1");
+        }
+    }
+}

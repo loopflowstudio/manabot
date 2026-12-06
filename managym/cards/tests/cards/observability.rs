@@ -2710,7 +2710,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
             predicate: CardPredicate::creature(),
             another: false,
         })),
-        AdditionalCost::Kicker(ManaCost::parse("{4}")),
+        AdditionalCost::kicker(ManaCost::parse("{4}")),
         AdditionalCost::FlashSurcharge(ManaCost::parse("{2}")),
         AdditionalCost::Waterbend(ManaCost::parse("{6}")),
         AdditionalCost::Pay(PaymentCost::Waterbend { generic: 0, x: 1 }),

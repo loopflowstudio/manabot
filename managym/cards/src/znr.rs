@@ -253,7 +253,7 @@ fn nullpriest_of_oblivion() -> CardDefinition {
             power: Some(2),
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Lifelink, Keyword::Menace]),
-            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{3}{B}"))],
+            additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{3}{B}"))],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
@@ -288,7 +288,7 @@ types: CardTypes::new([CardType::Creature]),
 subtypes: vec!["Beast".into()],
 power: Some(2),
 toughness: Some(2),
-additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{2}{G}"))],
+additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{2}{G}"))],
 replacement_effects: vec![ReplacementEffect::EntersWithCounters { on: EntryScope::This, kind: CounterKind::PlusOnePlusOne, count: 2.into(), condition: Some(Condition::Kicked) }],
 statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
 scope: StaticScope::you_control(CardPredicate { with_counter: Some(CounterKind::PlusOnePlusOne), ..CardPredicate::creature() }),

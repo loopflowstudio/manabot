@@ -2417,6 +2417,20 @@ pub enum BlockRestriction {
     CantBeBlockedBy(CardPredicate),
 }
 
+fn serialize_kicker<S: serde::Serializer>(cost: &PaymentCost, out: S) -> Result<S::Ok, S::Error> {
+    match cost {
+        PaymentCost::Mana(mana) => serde::Serialize::serialize(mana, out),
+        other => serde::Serialize::serialize(other, out),
+    }
+}
+
+impl AdditionalCost {
+    /// Kicker paid with mana.
+    pub fn kicker(cost: ManaCost) -> Self {
+        Self::Kicker(PaymentCost::Mana(cost))
+    }
+}
+
 /// An additional cost of casting a spell (CR 601.2b, 601.2f).
 // Definitions are built once per content pack, so the sacrifice predicate's
 // size costs nothing; boxing it would only add noise to card authoring.
@@ -2428,8 +2442,10 @@ pub enum AdditionalCost {
     /// pay {B}", "waterbend {X}"). An `AnyOf` is one alternative per way
     /// to pay, announced with the spell (CR 601.2b).
     Pay(PaymentCost),
-    /// Kicker (CR 702.33): an optional cost chosen while casting.
-    Kicker(ManaCost),
+    /// Kicker (CR 702.33): an optional cost chosen while casting. Mana
+    /// kickers serialize as the bare mana cost.
+    #[serde(serialize_with = "serialize_kicker")]
+    Kicker(PaymentCost),
     /// Optional additional cost to cast as though the spell had flash.
     FlashSurcharge(ManaCost),
     /// "As an additional cost, you may waterbend [cost]": an optional cost
@@ -3026,8 +3042,10 @@ impl PrintedCharacteristics {
     /// optional waterbend, which both mark the spell kicked.
     pub fn optional_cost(&self) -> Option<&ManaCost> {
         self.additional_costs.iter().find_map(|cost| match cost {
-            AdditionalCost::Kicker(kicker) | AdditionalCost::Waterbend(kicker) => Some(kicker),
-            AdditionalCost::FlashSurcharge(_)
+            AdditionalCost::Kicker(PaymentCost::Mana(kicker))
+            | AdditionalCost::Waterbend(kicker) => Some(kicker),
+            AdditionalCost::Kicker(_)
+            | AdditionalCost::FlashSurcharge(_)
             | AdditionalCost::Replicate(_)
             | AdditionalCost::Convoke
             | AdditionalCost::Improvise
@@ -3040,6 +3058,20 @@ impl PrintedCharacteristics {
             | AdditionalCost::ExileFromHandAlternative { .. }
             | AdditionalCost::Pay(_) => None,
         })
+    }
+
+    /// A kicker paid with something other than mana ("Kicker—Sacrifice an
+    /// artifact or creature").
+    pub fn kicker_payment(&self) -> Option<&PaymentCost> {
+        self.additional_costs.iter().find_map(|cost| match cost {
+            AdditionalCost::Kicker(cost) if !matches!(cost, PaymentCost::Mana(_)) => Some(cost),
+            _ => None,
+        })
+    }
+
+    /// Whether a cast may choose to pay kicker or waterbend.
+    pub fn has_optional_cost(&self) -> bool {
+        self.optional_cost().is_some() || self.kicker_payment().is_some()
     }
 
     /// What this card's one yes-or-no cost choice asks as it is cast (CR
@@ -3059,7 +3091,7 @@ impl PrintedCharacteristics {
         } else if let Some(gift) = self.gift() {
             Some(CastOption::Gift(gift))
         } else {
-            self.optional_cost().map(|_| CastOption::Kicker)
+            self.has_optional_cost().then_some(CastOption::Kicker)
         }
     }
 
