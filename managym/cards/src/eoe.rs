@@ -2,6 +2,7 @@
 //! another creature and whose effect reads that creature's power from the
 //! activation's receipt; a Spacecraft's "N+" lines are static abilities
 //! conditioned on its charge counters.
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectProperty,
@@ -109,11 +110,11 @@ fn virulent_silencer() -> CardDefinition {
                     to: Some(Actor::Opponent),
                     per: Per::Object,
                 },
-                effects: vec![Effect::GivePlayerCounters {
+                program: vec![Effect::GivePlayerCounters {
                     player: PlayerSelector::EachOpponent,
                     kind: CounterKind::Poison,
                     count: 2,
-                }],
+                }].into(),
             }],
             text_box: "Whenever a nontoken artifact creature you control deals combat damage to a player, that player gets two poison counters. (A player with ten or more poison counters loses the game.)".into(),
             ..Default::default()
@@ -145,7 +146,10 @@ Equip {1}"#;
                 StaticAbility::AttachedHas(ActivatedAbilityDefinition {
                     restrictions: ActivationRestrictions::sorcery(),
                     mana_cost: ManaCost::parse("{15}"),
-                    reduce_by_source_power: true,
+                    cost_modifications: vec![CostModification::reduce(
+                        CostSubject::This,
+                        ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                    )],
                     costs: vec![PaymentCost::grantor(How::Exiled)],
                     effects: vec![Effect::ControlPlayer {
                         what: ObjectSelector::Target(TargetSpec::opponent()),

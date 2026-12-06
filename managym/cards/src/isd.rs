@@ -8,8 +8,9 @@ use managym_state::ability::{
 use managym_state::card::{
     ActivatedAbilityDefinition, AdditionalCost, BlockRestriction, CardDefinition, CardType,
     CardTypes, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, Restriction,
-    SacrificeCost, SpellCostReduction, StaticAbility, StaticRestriction, StaticScope,
+    SacrificeCost, StaticAbility, StaticScope,
 };
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::effect::{EffectDuration, Modification};
 use managym_state::mana::{Color, ManaCost};
 use managym_state::permanent::CounterKind;
@@ -133,11 +134,12 @@ fn mentor_of_the_meek() -> CardDefinition {
                         ..CardPredicate::creature()
                     }),
                 },
-                effects: vec![Effect::OptionalPayment {
+                program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::parse("{1}")),
                     if_paid: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     if_declined: vec![],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -177,9 +179,11 @@ fn blasphemous_act() -> CardDefinition {
             name: "Blasphemous Act".into(),
             mana_cost: Some(ManaCost::parse("{8}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
-            statics: vec![StaticAbility::costs_less(
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
                 ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()).count(),
-            )],
+            )
+            .into()],
             spell_effects: vec![Effect::deal_damage(
                 13,
                 ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
@@ -232,11 +236,12 @@ fn stromkirk_noble() -> CardDefinition {
                     to: Some(Actor::AnyPlayer),
                     per: Per::Object,
                 },
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
                     1,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -258,11 +263,10 @@ fn vampire_interloper() -> CardDefinition {
             power: Some(2),
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::Restriction(StaticRestriction {
-                kind: Restriction::CantBlock,
-                scope: StaticScope::This,
-                unless: None,
-            })],
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBlock,
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -331,11 +335,7 @@ fn heartless_summoning() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Enchantment]),
             statics: vec![
-                StaticAbility::SpellsCostLess(SpellCostReduction {
-                    predicate: CardPredicate::creature(),
-                    condition: Condition::Always,
-                    generic: 2.into(),
-                }),
+                CostModification::reduce(CostSubject::spells(CardPredicate::creature()), 2).into(),
                 StaticAbility::continuous(
                     StaticScope::YouControl(CardPredicate::creature()),
                     None,
@@ -364,7 +364,7 @@ fn delver_of_secrets() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
-                effects: vec![Effect::select_cards(
+                program: vec![Effect::select_cards(
                     top.clone(),
                     CardPredicate::default(),
                     0,
@@ -384,7 +384,7 @@ fn delver_of_secrets() -> CardDefinition {
                         },
                     ],
                     vec![],
-                )],
+                )].into(),
             }],
             text_box: "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature.".into(),
             ..Default::default()

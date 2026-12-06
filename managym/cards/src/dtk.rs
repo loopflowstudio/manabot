@@ -4,9 +4,9 @@ use managym_state::ability::{
     ObjectSelector, PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
-    CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
-    SpellCostReduction, StaticAbility,
+    CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, StaticAbility,
 };
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::effect::Modification;
 use managym_state::mana::{Color, Mana, ManaCost, ManaExpiry};
 use managym_state::permanent::CounterKind;
@@ -44,9 +44,10 @@ fn savage_ventmaw() -> CardDefinition {
                     TriggerSubject::This,
                     managym_state::ability::Per::Object,
                 ),
-                effects: vec![Effect::add_mana(
+                program: vec![Effect::add_mana(
                     Mana::parse("RRRGGG").with_expiry(ManaExpiry::EndOfTurn),
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -114,11 +115,11 @@ fn dragonlords_servant() -> CardDefinition {
             subtypes: vec!["Goblin".into(), "Shaman".into()],
             power: Some(1),
             toughness: Some(3),
-            statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                predicate: CardPredicate::subtype("Dragon"),
-                condition: Condition::Always,
-                generic: EffectValue::Fixed(1),
-            })],
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate::subtype("Dragon")),
+                EffectValue::Fixed(1),
+            )
+            .into()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -147,10 +148,11 @@ fn surrak_the_hunt_caller() -> CardDefinition {
                     CompareOp::Ge,
                     8,
                 )),
-                effects: vec![Effect::until_end_of_turn(
+                program: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature_you_control()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

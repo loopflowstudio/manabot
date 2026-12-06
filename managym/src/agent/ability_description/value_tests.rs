@@ -57,12 +57,12 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
             "the number of card types it shares with cards exiled with this";
         Fixed(..) => Fixed(7), "7";
         X => X, "the announced value of X";
-        TargetShare => TargetShare, "the share assigned to that target";
         TargetDivision => TargetDivision, "the divided amount";
         ExcessDamage => ExcessDamage, "the excess damage dealt this way";
         TriggeringAmount => TriggeringAmount, "the amount of the triggering event (damage dealt or life lost)";
         LifeLostThisWay => LifeLostThisWay, "the life lost this way";
         CardsDrawnThisWay => CardsDrawnThisWay, "the number of cards drawn this way";
+        CountersRemovedThisWay => CountersRemovedThisWay, "the number of counters removed this way";
         ManaSpentToCast { .. } => ManaSpentToCast { color: None }, "the amount of mana spent to cast it";
         StationAmount => StationAmount, "the tapped creature’s contribution to station";
         TurnHistory { .. } => EffectValue::this_turn_count(PlayerSelector::EachPlayer, TurnCount::CreaturesDied),

@@ -6,8 +6,9 @@ use managym_state::ability::{
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition, CardType,
-    CardTypes, Keyword, Keywords, PrintedCharacteristics, SpellCostReduction, StaticAbility,
+    CardTypes, Keyword, Keywords, PrintedCharacteristics,
 };
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::effect::Modification;
 use managym_state::mana::{Mana, ManaCost};
 use managym_state::payment::How;
@@ -120,11 +121,11 @@ fn mocking_sprite() -> CardDefinition {
             power: Some(2),
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                predicate: CardPredicate::instant_or_sorcery(),
-                condition: Condition::Always,
-                generic: EffectValue::Fixed(1),
-            })],
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate::instant_or_sorcery()),
+                EffectValue::Fixed(1),
+            )
+            .into()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -163,10 +164,11 @@ fn ruby_daring_tracker() -> CardDefinition {
                     )),
                 },
                 intervening_if: None,
-                effects: vec![Effect::until_end_of_turn(
+                program: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::pump(2, 2),
-                )],
+                )]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],

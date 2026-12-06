@@ -6,8 +6,9 @@ use managym_state::ability::{
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-    PrintedCharacteristics, SpellCostReduction, StaticAbility, StaticScope,
+    PrintedCharacteristics, StaticAbility, StaticScope,
 };
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
 use managym_state::payment::How;
@@ -43,7 +44,7 @@ fn kalastria_highborn() -> CardDefinition {
                 intervening_if: None,
                 // The target is chosen as the ability is put on the stack
                 // (CR 603.3d); the payment is offered as it resolves.
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::player()),
                     effects: vec![Effect::OptionalPayment {
                         cost: PaymentCost::Mana(ManaCost::parse("{B}")),
@@ -56,7 +57,8 @@ fn kalastria_highborn() -> CardDefinition {
                         ],
                         if_declined: vec![],
                     }],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -84,7 +86,7 @@ fn dragonmaster_outcast() -> CardDefinition {
                         .count(),
                     6,
                 )),
-                effects: vec![Effect::create_tokens("token.dragon_5_5_r_flying", 1)],
+                program: vec![Effect::create_tokens("token.dragon_5_5_r_flying", 1)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -134,10 +136,11 @@ fn pulse_tracker() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::LoseLife {
+                program: vec![Effect::LoseLife {
                     player: PlayerSelector::EachOpponent,
                     amount: 1.into(),
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -155,14 +158,14 @@ fn eye_of_ugin() -> CardDefinition {
             name: "Eye of Ugin".into(),
             supertypes: vec!["Legendary".into()],
             types: CardTypes::new([CardType::Land]),
-            statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                predicate: CardPredicate {
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate {
                     subtype: Some("Eldrazi".into()),
                     ..CardPredicate::colorless()
-                },
-                condition: Condition::Always,
-                generic: 2.into(),
-            })],
+                }),
+                2,
+            )
+            .into()],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{7}"),
                 costs: vec![PaymentCost::source(How::Tapped)],

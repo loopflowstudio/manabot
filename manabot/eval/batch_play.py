@@ -103,7 +103,7 @@ def combine_reports(reports: Sequence[BatchReport]) -> BatchReport:
     )
 
 
-def play_batch[C: MatchConfig](
+def play_resolved[C: MatchConfig](
     batch: Sequence[tuple[Match[C], PairingSpec]],
     emit: Emit[C],
     *,
@@ -111,30 +111,12 @@ def play_batch[C: MatchConfig](
     slots: int = VECTOR_SLOTS,
     replay_workers: int = REPLAY_WORKERS,
     output_dir: Path | None = None,
-) -> BatchReport:
-    """Play and emit each settled match, including match-local failures."""
-    require_distinct_matches(match for match, _ in batch)
-    return play_resolved(
-        batch,
-        emit,
-        policies=policies,
-        slots=slots,
-        replay_workers=replay_workers,
-        output_dir=output_dir,
-    )
-
-
-def play_resolved[C: MatchConfig](
-    batch: Sequence[tuple[Match[C], PairingSpec]],
-    emit: Emit[C],
-    *,
-    policies: PolicyCache,
-    slots: int,
-    replay_workers: int,
-    output_dir: Path | None = None,
     execution: Mapping[str, str | int] | None = None,
 ) -> BatchReport:
-    """Play a resolved wave whose match keys have been checked."""
+    """Play and emit each settled match of a resolved wave, including match-local failures.
+
+    `resolve_pairings` checks the match keys are distinct.
+    """
     started = perf_counter()
     load_start = policies.load_seconds
     precisions = {match.key: spec.precision for match, spec in batch}

@@ -282,3 +282,73 @@ fn cr_611_2b_master_thief_requires_control_of_its_source() {
     steal_thief(&mut s);
     assert_eq!(permanent(&s, artifact).controller, PlayerId(1));
 }
+
+#[test]
+fn angelic_destiny_returns_to_its_owners_hand_when_the_enchanted_creature_dies() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{permanent_of, zone_of},
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Angelic Destiny", "Runeclaw Bear", "Day of Judgment"]);
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let destiny = cast(&mut s, "Angelic Destiny");
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(bear)));
+    }
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(permanent_of(&s, destiny).is_some());
+    assert_eq!(s.game().characteristics(bear).pt(), (6, 6));
+
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[bear].is_none());
+    assert_eq!(zone_of(&s, destiny), Some(ZoneType::Hand));
+}
+
+/// CR 301.5c: equipment controlled by another player stays attached, so the
+/// creature keeps its bonus after Master Thief's control effect ends.
+#[test]
+fn master_thief_control_ends_when_it_leaves_and_an_attached_artifact_stays() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{keywords, permanent},
+        play::{activate, bolt, enter_until_target, settle},
+    };
+    use managym::state::{
+        card::Keyword,
+        game_object::{PlayerId, Target},
+    };
+
+    for equipped in [false, true] {
+        let mut s = five_color_setup(&[
+            "Master Thief",
+            "Basilisk Collar",
+            "Runeclaw Bear",
+            "Lightning Bolt",
+        ]);
+        let collar = s.force_permanent_on_battlefield(1, "Basilisk Collar");
+        let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        let thief_card = enter_until_target(&mut s, "Master Thief");
+        assert!(s.choose_target(Target::Permanent(collar)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, collar).controller, PlayerId(0));
+        if equipped {
+            activate(&mut s, collar, 0);
+            assert!(s.choose_target(Target::Permanent(bear)));
+            settle(&mut s);
+            assert!(keywords(&s, bear).has(Keyword::Deathtouch));
+        }
+        let thief = crate::support::inspect::permanent_of(&s, thief_card).unwrap();
+        bolt(&mut s, thief);
+        settle(&mut s);
+        assert!(s.game().state.permanents[thief].is_none());
+        assert_eq!(permanent(&s, collar).controller, PlayerId(1));
+        assert_eq!(keywords(&s, bear).has(Keyword::Deathtouch), equipped);
+        assert_eq!(keywords(&s, bear).has(Keyword::Lifelink), equipped);
+    }
+}

@@ -491,6 +491,36 @@ fn public_facts_pass_groups_cross_steps_and_preserve_cursors() {
 }
 
 #[test]
+fn public_facts_step_counters_fold_passes_but_scheduled_end_steps_cut() {
+    for seat in [PlayerId(0), PlayerId(1)] {
+        let mut game = ready_game(false, DecklistMode::Closed);
+        game.state.turn.active_player = seat;
+        let other = game.non_active_player();
+        game.enable_public_facts();
+        // PostcombatMain -> End: the end step begins between empty passes,
+        // and so did this turn's combat phase.
+        game.state.turn.current_phase = 3;
+        game.record_public_pass(seat);
+        game.record_public_pass(other);
+        game.state.turn.history[seat.0].combat_phases += 1;
+        game.state.turn.history[seat.0].end_steps += 1;
+        game.state.turn.current_phase = 4;
+        game.record_public_pass(seat);
+        let slice = full_slice(&game, seat);
+        let [run] = &slice.group_header[..] else {
+            panic!("expected one pass run on seat {}'s turn", seat.0);
+        };
+        assert_eq!((run.first_fact, run.last_fact, run.board), (0, 2, 0));
+
+        game.state.turn.additional_end_steps += 1;
+        game.record_public_pass(other);
+        let slice = full_slice(&game, seat);
+        assert_eq!(slice.group_header.len(), 2);
+        assert_eq!(slice.group_header[1].board, 1);
+    }
+}
+
+#[test]
 fn public_facts_passes_extend_only_the_last_commitment_on_a_shared_board() {
     let mut game = ready_game(false, DecklistMode::Closed);
     let actor = game.active_player();

@@ -8,6 +8,7 @@ use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
     PrintedCharacteristics, StaticAbility, StaticScope,
 };
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
 use managym_state::payment::How;
@@ -129,11 +130,12 @@ fn ghalta_primal_hunger() -> CardDefinition {
             power: Some(12),
             toughness: Some(12),
             keywords: Keywords::of(&[Keyword::Trample]),
-            statics: vec![StaticAbility::CostsLess {
-                amount: ObjectSelector::each_you_control(CardPredicate::creature())
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
+                ObjectSelector::each_you_control(CardPredicate::creature())
                     .property(ObjectProperty::Power, Aggregate::Sum),
-                condition: None,
-            }],
+            )
+            .into()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -157,7 +159,7 @@ fn gleaming_barrier() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::dies(TriggerSubject::This),
                 intervening_if: None,
-                effects: vec![Effect::create_tokens("token.treasure", 1)],
+                program: vec![Effect::create_tokens("token.treasure", 1)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -299,10 +301,10 @@ fn etali_primal_storm() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::MayCast(CastWindow {
+                program: vec![Effect::MayCast(CastWindow {
                     any_number: true,
                     ..CastWindow::new(CastFrom::EachLibraryTop).free()
-                })],
+                })].into(),
             }],
             text_box: "Whenever Etali attacks, exile the top card of each player's library, then you may cast any number of spells from among those cards without paying their mana costs.".into(),
             ..Default::default()

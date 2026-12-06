@@ -1,4 +1,5 @@
 //! Morningtide.
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, CompareOp, Condition, Effect, ObjectProperty, ObjectSelector,
@@ -6,7 +7,7 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, SourceQuality, SpellCostReduction, StaticAbility,
+        PrintedCharacteristics, SourceQuality, StaticAbility,
     },
     effect::Modification,
     mana::{Color, ManaCost},
@@ -78,14 +79,14 @@ fn ballyrush_banneret() -> CardDefinition {
             subtypes: vec!["Kithkin".into(), "Soldier".into()],
             power: Some(2),
             toughness: Some(1),
-            statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                predicate: CardPredicate {
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate {
                     subtypes_any: vec!["Kithkin".into(), "Soldier".into()],
                     ..Default::default()
-                },
-                condition: Condition::Always,
-                generic: 1.into(),
-            })],
+                }),
+                1,
+            )
+            .into()],
             text_box: "Kithkin spells and Soldier spells you cast cost {1} less to cast.".into(),
             ..Default::default()
         },
@@ -109,7 +110,7 @@ fn taurean_mauler() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::Opponent, CardPredicate::default()),
                 intervening_if: None,
-                effects: vec![Effect::OptionalPayment {
+                program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::default()),
                     if_paid: vec![Effect::put_counters(
                         ObjectSelector::This,
@@ -117,7 +118,8 @@ fn taurean_mauler() -> CardDefinition {
                         1,
                     )],
                     if_declined: vec![],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

@@ -297,13 +297,22 @@ fn prompt_context<'a, 'b>(
     let source_id = frame
         .and_then(|f| f.source.object)
         .or_else(|| board.raw.action_space.focus.first().copied());
+    let trigger = frame.is_some_and(|f| {
+        f.kind == kind::PLACING_TRIGGER
+            || (f.kind == kind::RESOLUTION && f.inherited_from.is_some() && f.ability.is_some())
+    });
     let key = frame
-        .and_then(|f| f.source.definition)
-        .map(|id| id as i32)
+        .and_then(|f| {
+            if trigger {
+                f.ability_definition()
+            } else {
+                f.source.definition.map(|id| id as i32)
+            }
+        })
         .or_else(|| board.object(source_id?).map(|c| c.registry_key))?;
     let p = profile(key, frame.map_or(0, |f| f.spell_profile))?;
     let effects = match frame {
-        Some(f) if f.kind == kind::PLACING_TRIGGER => p.trigger(f.ability)?,
+        Some(f) if trigger => p.trigger(f.ability)?,
         Some(f) if f.kind == kind::RESOLUTION && f.ability.is_some() => p
             .ability(f.ability)
             .map(|a| &a.effects)
@@ -371,7 +380,7 @@ pub(super) fn trigger_order(board: &Board<'_>) -> Option<usize> {
         .enumerate()
         .filter_map(|(i, a)| {
             let frame = board.raw.continuation.get(a.continuation_index?)?;
-            let p = profile(frame.source.definition? as i32, 0)?;
+            let p = profile(frame.ability_definition()?, 0)?;
             let ctx = EffectContext {
                 board,
                 profile: p,

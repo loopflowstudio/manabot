@@ -148,6 +148,7 @@ impl Game {
         }
         let pending = self.state.suspended_decision.as_ref().map(|s| &s.decision);
         let observation = std::cell::OnceCell::new();
+        let visible = self.visible_objects(viewer);
         space
             .actions
             .iter()
@@ -169,7 +170,7 @@ impl Game {
                         })
                         .collect();
                 }
-                Observation::action_focus(self, action)
+                Observation::action_focus(&visible, action)
                     .iter()
                     .enumerate()
                     .filter_map(|(index, id)| {
@@ -683,8 +684,7 @@ impl Game {
             Some(PendingChoice::ChooseTargets { .. } | PendingChoice::ActivatedTarget(_)) =>
                 ("targets", "Choose a target for the current clause. Previously selected targets remain bound to their clauses."),
             Some(PendingChoice::DivideAmount { .. }) =>
-                ("divide", "Assign damage to this target; each target receives at least 1, and the last target receives the remainder."),
-            Some(PendingChoice::DivideAmongTargets { .. }) => ("target_shares", "Assign the indicated target its share. Every target must receive at least one."),
+                ("divide", "Assign this target's share; each target receives at least 1, and the last target receives the remainder."),
             Some(PendingChoice::AnnounceHybrid { .. }) => ("mode", "Choose how to pay the hybrid mana symbol."),
             Some(PendingChoice::SpellMode { .. }) => ("mode", "Choose a spell mode."),
             Some(PendingChoice::ActivationX { .. }) => ("announcement", "Choose the value of X. Each choice is a value the announced total cost can pay."),
@@ -749,7 +749,8 @@ impl Game {
                 Decision::NameCard { .. } => ("name_card", "Choose a card name from this group of the installed naming vocabulary."),
                 Decision::Modal { .. } => ("resolution_mode", "Choose a mode for the resolving effect."),
                 Decision::Discard { .. } => ("discard", "Choose a card to discard, or decline when offered."),
-                Decision::SelectCards { from: Some(crate::flow::decision::SelectionDomain::LibraryTop(_)), .. } => ("private_inspection", "Choose from the library cards you looked at, or decline. Only you have seen them; a later instruction says whether a chosen card is revealed."),
+                Decision::SelectCards { .. } if suspended.decision.library_look() == Some(crate::flow::decision::LibraryLook::Private) => ("private_inspection", "Choose from the library cards you looked at, or decline. Only you have seen them; a later instruction says whether a chosen card is revealed."),
+                Decision::SelectCards { .. } if suspended.decision.library_look() == Some(crate::flow::decision::LibraryLook::Revealed) => ("select_cards", "Choose from the library cards revealed to every player, or decline when offered. The resolving effect says where the chosen cards and the rest go."),
                 Decision::SelectCards { walk: Some(_), .. } => ("each_player_chooses", "Choose from the eligible objects for yourself. Each player chooses in turn, then the resolving effect acts on every player's choices together."),
                 Decision::SelectCards { origin: crate::flow::decision::SelectionOrigin::Library, .. } => ("private_search", "Inspect the permitted library candidates. Choose a card, then finish searching when offered."),
                 Decision::SelectCards { .. } => ("select_cards", "Choose from the eligible cards, then finish selection when offered."),

@@ -109,7 +109,7 @@ fn eyetwitch() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::dies(TriggerSubject::This),
-                effects: vec![Effect::Learn],
+                program: vec![Effect::Learn].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -165,7 +165,7 @@ fn gnarled_professor() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::Learn],
+                program: vec![Effect::Learn].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -232,7 +232,7 @@ fn professor_of_symbology() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::Learn],
+                program: vec![Effect::Learn].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -311,7 +311,7 @@ fn campus_guide() -> CardDefinition {
                 },
                 // "then shuffle and put that card on top": the shuffle
                 // precedes the placement, so the revealed card ends on top.
-                effects: vec![Effect::choose_one(vec![
+                program: vec![Effect::choose_one(vec![
                     vec![Effect::select_cards(
                         ObjectSelector::Zone(ZoneType::Library),
                         CardPredicate::basic_land(),
@@ -321,13 +321,13 @@ fn campus_guide() -> CardDefinition {
                             Effect::Reveal {
                                 what: ObjectSelector::Selected,
                             },
-                            Effect::ShuffleLibrary,
-                            Effect::put_in_library(ObjectSelector::Selected, LibraryEnd::Top),
+                            Effect::shuffle_and_place(ObjectSelector::Selected, LibraryEnd::Top),
                         ],
                         vec![Effect::ShuffleLibrary],
                     )],
                     vec![],
-                ])],
+                ])]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

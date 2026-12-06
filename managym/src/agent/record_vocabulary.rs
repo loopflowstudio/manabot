@@ -240,6 +240,19 @@ macro_rules! witnesses {
 }
 
 fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
+    use crate::state::ability::{TriggerProgram, TriggerRuleBody};
+    for program in [
+        TriggerProgram::Effects(Vec::new()),
+        TriggerProgram::Modes(Default::default()),
+    ] {
+        register_rules(
+            out,
+            &TriggerRuleBody {
+                intervening_if: Some(Condition::Moved),
+                program,
+            },
+        );
+    }
     use crate::{
         agent::{effect_execution::ManaSpent, play_grant::PlayGrantExtension},
         flow::{
@@ -377,6 +390,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CastCreatureSubtype("Wizard".into()),
         CastSpell(creature()),
         ActivateCreatureSubtype("Wizard".into()),
+        ActivateCardType(CardType::Artifact),
+        ActivateEquip,
     );
     witnesses!(out, ManaRestriction;
         Only(SpendPredicates::new(BTreeSet::from([lesson]))),
@@ -407,7 +422,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         PreventAndRemoveCounters { kind: counter, then: vec![] },
     );
     witnesses!(out, PlayDuration;
-        ThisTurn, ThroughYourNextTurn, WhileInZone, WhileControllingSource,
+        ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, WhileInZone, WhileControllingSource,
         WhileSourceOnBattlefield, WhileSourceFunctions,
     );
     witnesses!(out, PlayFace; Any, FrontOnly, TransformedBack);
@@ -545,7 +560,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             ExileIfWouldDie, PreventCombatDamage, ExileIfWouldLeave, KeepUnspentMana,
             MaxHandSize, DamageCantBePrevented, PreventDamageDealtBy, AdditionalLandPlay,
             NextCreatureCastFlash, CantBeCountered, SkipsCombatPhasesNextTurn, LifeTotalCantChange,
-            ProtectionFromEverything, Hexproof, PhasedOut, Control, ModeChosen,
+            ProtectionFromEverything, Hexproof, PhasedOut, Control, ModeChosen, Prepared,
             HasAbilitiesOfSource, AllCreatureTypes, MultiplyTokens,
     );
     witnesses!(out, ReplacementEffect;
@@ -639,11 +654,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             condition: Some(&condition_text("permanent", &Condition::YourTurn)),
             play_lands: true,
             pay_life: true,
+            until_your_next_end_step: true,
         },
     );
     register_rules(
         out,
         &EffectiveTrigger {
+            inherited_from: None,
             origin: AbilityOrigin::Own,
             acquired: None,
             ability_index: 0,

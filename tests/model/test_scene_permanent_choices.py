@@ -494,8 +494,15 @@ def test_entry_order_bindings_commit_both_copies_together() -> None:
             if p.characteristics.name == voice
         ]
 
+    def color_prompt(game: managym.Env) -> _Scene:
+        space = game.decision_observation().action_space
+        assert not space.focus
+        assert all(not offer.focus for offer in space.actions)
+        return score_entry(game, voice, "Color")
+
     (original,) = voices(env)
-    native = env.decision_observation().action_space.actions
+    native = env.decision_observation().action_space
+    assert not native.focus
     scene = observe(env)
     assert ask_text(scene)[0] == word("field", "order")
     names = definition_names(env)
@@ -515,41 +522,30 @@ def test_entry_order_bindings_commit_both_copies_together() -> None:
     assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
     torch.testing.assert_close(logits[0], logits[1])
 
-    entrants: dict[int, int] = {}
+    entrants = set()
     for action, offer in zip(position.actions, offer_edges(scene), strict=True):
-        assert native[action].action_type == managym.ActionEnum.CHOOSE_MODE
-        (entrant,) = native[action].focus
-        entrants[action] = entrant
+        assert native.actions[action].action_type == managym.ActionEnum.CHOOSE_MODE
+        assert not native.actions[action].focus
         assert offer.offered == action
         focus = focused_target(offer)
+        entrants.add(focus)
         assert printing(names, scene, focus) == voice
         assert object_in(scene.nodes[focus], "card")
         assert columns(scene, focus)["zone"] == 0
         (operand,) = literal_parts(offer)
         assert operand.word is None
         assert word("variant", "EntryChoiceKind::Color") in operand.text
-    assert (
-        len(set(entrants.values()))
-        == len({focused_target(offer) for offer in offer_edges(scene)})
-        == 2
-    )
+    assert len(entrants) == 2
 
     for first in position.actions:
         branch = env.clone_env()
         branch.step(first)
-        first_prompt = score_entry(branch, voice, "Color")
-        for action, color, next_action, next_color in (
-            (3, "Red", 4, "green"),
-            (4, "Green", 3, "red"),
-        ):
+        first_prompt = color_prompt(branch)
+        for action, color, next_action in ((3, "Red", 4), (4, "Green", 3)):
             fork = branch.clone_env()
             fork.step(offer_edges(first_prompt)[action].offered)
             assert [p.id for p in voices(fork)] == [original.id]
-            assert [
-                offer.focus
-                for offer in fork.decision_observation().action_space.actions
-            ] == [[entrants[1 - first]]] * 5
-            second_prompt = score_entry(fork, voice, "Color")
+            second_prompt = color_prompt(fork)
             (selected,) = [
                 edge.target
                 for edge in second_prompt.edges
@@ -564,9 +560,8 @@ def test_entry_order_bindings_commit_both_copies_together() -> None:
             fork.step(offer_edges(second_prompt)[next_action].offered)
 
             after = voices(fork)
-            assert len(after) == 3
-            assert {p.object_id: p.protection_from for p in after} == {
-                original.object_id: ["black"],
-                entrants[first]: [color.lower()],
-                entrants[1 - first]: [next_color],
-            }
+            assert [p.protection_from for p in after if p.id == original.id] == [["black"]]
+            assert sorted(p.protection_from for p in after if p.id != original.id) == [
+                ["green"],
+                ["red"],
+            ]

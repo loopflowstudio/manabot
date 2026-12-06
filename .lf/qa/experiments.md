@@ -13,6 +13,16 @@ Read when the change touches experiment launches or reports (`experiments/`).
   add --detach /private/tmp/<x> HEAD` instead, running `uv run --project
   <checkout>` there, then `cmp` its files with the checkout's. Recompute the
   report's table cells from the fetched CSVs.
+- Offline fit experiments (`experiments/cross_set_deck_belief.py`): run
+  `--smoke` (about 40 s, 1.1 GiB), then both jobs through `etude train` with
+  `ETUDE_HOME` and `ETUDE_TRACK_DIR` under `.runs/` and a `--config` setting
+  `targets`, `smoke`, `device: cpu` and `workers: 1`; draw `etude report
+  --source <track>`. For the real corpora, import the module in a `.runs/`
+  script (`PYTHONPATH=.`), subclass `Config` to 2 steps and one seed, cut both
+  dev rows and `Population.corpus` to 64 train decks (frozen held-out stays
+  unscored), and call `run_fold` with a tracker stub that JSON-dumps every table
+  with `allow_nan=False`. Uncut dev rows alone take over ten minutes a fit on
+  CPU. Peak is 2.3 GiB.
 - Staged experiment launches (`etude launch ... --quote`): run each documented
   command verbatim under `doppler run -p etude -c prd -- doppler run -p manabot
   -c prd --preserve-env=RUNPOD_API_KEY --`; the locked client reads the launcher
@@ -20,9 +30,10 @@ Read when the change touches experiment launches or reports (`experiments/`).
   then refuses or prices; confirm with `etude runs --experiment <name>` that
   nothing launched. `etude report` exits 1 until the experiment has a run.
   With the locked etude-sdk 0.5.1 a quote against `~/.etude` refuses at once
-  with `launcher.sqlite needs etude >= 0.5.3` (2026-12-04); an empty
-  `ETUDE_HOME` under `.runs/` does not help (the quote hung past five
-  minutes). Check presets with `etude check` and the `ValueError` a
+  with `launcher.sqlite needs etude >= 0.5.3`; quote with `uv run --with
+  'etude-sdk[s3,eval]==0.5.3' --extra artifacts etude` instead. Run documented
+  commands verbatim first: `launch` has no `--max-usd` (use `etude limit set`)
+  and a server launch needs `--source`. Check presets with `etude check` and the `ValueError` a
   mismatched `Config(updates=…)` raises instead.
   An experiment-file edit while runs are launched must keep their resume
   identity: for each `etude.launch.client.default().standing(<experiment>)`
@@ -64,7 +75,15 @@ Read when the change touches experiment launches or reports (`experiments/`).
   `--rent colab-l4-s2 --source r2://manabot/jobs --quote` under the nested
   doppler wrapper; without `--source` the launch refuses. Screenshot reports with
   headless Chrome (`--headless=new --window-size=1280,20000 --screenshot`); the
-  curves sit below one note per unplayed per-deal seating.
+  curves sit below one note per unplayed per-deal seating. `--keep` leaves the
+  store under `$TMPDIR/etude-smoke-*`; move it into `.runs/` and set
+  `ETUDE_HOME` to it for `etude eval|report --source <it>/track` (a rerun must
+  print `nothing to play`) and for the `docs/experiments.md` endpoint-readout
+  snippet. If the locked SDK reports `launcher.sqlite needs etude >= 0.5.3`
+  against the shared `~/.etude`, use the isolated smoke store. When comparing
+  scheduling and readout with a base revision, use the same smoke records and
+  trial declaration on both revisions. The heuristic `Code` records the
+  checkout commit, so compare that provenance field separately.
 - Hand belief (`experiments/hand_belief.py`): `live --games 64 --steps 50
   --device cpu --out .runs/<x>` takes about 110 s and must report 362/362
   exact roots and materialized hands; `demo --checkpoint <x>/opponent-hand-predictor.safetensors`
@@ -85,3 +104,18 @@ Read when the change touches experiment launches or reports (`experiments/`).
   (`fork-segment-070`, `fork-round-010`); reusing an `ETUDE_HOME` whose
   `cache/` holds the parent skips the fetch. Read `learning_rate`, `tau` and
   `advantage_scale` from the track to check the parent-matched schedule.
+- Deck-schedule screens (`four_set_curriculum.py`, `tla_nested_curriculum.py`):
+  run each job with `ETUDE_TRACK_DIR=.runs/<x>/track uv run --no-sync etude
+  train <file> --job <arm> --seed <seed> --config
+  '{"device":"cpu","updates":1,"checkpoint_every":1,"streams":2,"workers":1,"threads":1,"rows":64}'`,
+  one at a time (4–6 GB peak, up to 4 minutes on a loaded laptop). Then `uv run
+  --extra artifacts --extra evaluation etude smoke <file> --step eval --step
+  report --source <track> --keep`: one E1 run takes 10–20 minutes (640
+  matches), all six E2 runs about 30. The smoke's one-game deals leave the
+  second seed's endpoint jobs `not smoked (no checkpoints)`; check real match
+  counts by lowering `eval_jobs` over `_curriculum_state` from
+  `tests/eval/test_experiment_files.py`. Open the kept report HTML and read
+  each chart's subtitle: it must say `plays.score`. A one-update smoke only
+  reaches stage 0; reach blends and resume with a small recipe built from
+  `tla_trophy.settings` and a narrow model, comparing `--until updates=2` then
+  `--resume --until updates=4` with an uninterrupted run, tensor for tensor.

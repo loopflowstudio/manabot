@@ -22,6 +22,7 @@ from manabot.recipes.builders import REFERENCE_UPDATES, SelfPlayRecipe
 from manabot.recipes.tla_trophy_cohort import LARGE, LARGE_40902, MEDIUM, Preset
 from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, deck, playable
 from manabot.scene.config import SceneConfig
+from manabot.training.deck_schedule import DeckSchedule
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
     DampedPolicyLearning,
@@ -105,8 +106,17 @@ def settings(
     *,
     scene: SceneConfig | None = None,
     schedule_steps: int = LARGE.updates,
+    deck_source: UniformDecks | None = None,
+    deck_schedule: DeckSchedule | None = None,
 ) -> SelfPlay:
-    pools = playable("train")
+    if deck_source is None:
+        pools = playable("train")
+        deck_source = UniformDecks(
+            decks=tuple(map(deck, pools)),
+            entry_ids=tuple(pool.id for pool in pools),
+            sampling="uniform-independent-v1",
+            decklists="closed",
+        )
     local = config.device == "cpu"
     model = stabilized_w384l8() if scene is None else None
     learning = DampedPolicyLearning(
@@ -125,12 +135,8 @@ def settings(
     assert architecture is not None
     precision = recommended_training_precision(config.device, architecture)
     return SelfPlay(
-        deck_source=UniformDecks(
-            decks=tuple(map(deck, pools)),
-            entry_ids=tuple(pool.id for pool in pools),
-            sampling="uniform-independent-v1",
-            decklists="closed",
-        ),
+        deck_source=deck_source,
+        deck_schedule=deck_schedule,
         observation=ObservationConfig(
             policy_input_version=11,
             max_facts=2048,

@@ -8,7 +8,7 @@ use crate::support::{
 use managym::{
     agent::action::Action,
     state::{
-        card::CardType,
+        card::{CardType, CardTypes},
         game_object::ObjectId,
         mana::{Mana, SpendingContext, SpendingObject},
         permanent::CounterKind,
@@ -95,7 +95,16 @@ fn entry_choice_secluded_courtyard() {
             assert_eq!(
                 restriction.allows(&SpendingContext::Activate {
                     zone,
-                    source: SpendingObject::new(["Elf"], false, creature)
+                    source: SpendingObject::new(
+                        ["Elf"],
+                        false,
+                        &if creature {
+                            CardTypes::new([CardType::Creature])
+                        } else {
+                            CardTypes::new([CardType::Artifact])
+                        },
+                    ),
+                    equip: false,
                 }),
                 creature
             );

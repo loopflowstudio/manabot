@@ -52,11 +52,12 @@ fn flamewake_phoenix() -> CardDefinition {
                     .count(),
                     1,
                 )),
-                effects: vec![Effect::OptionalPayment {
+                program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::parse("{R}")),
                     if_paid: vec![Effect::put_onto_battlefield(ObjectSelector::This, false)],
                     if_declined: vec![],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

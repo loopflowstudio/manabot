@@ -2,6 +2,7 @@
 //! instructions, not final values, when determining dependencies. A context is
 //! private derived data; it never calls `Game::characteristics`.
 
+use crate::state::cost_modification::{CostChange, CostModification, CostTarget, ManaAmount};
 use crate::{
     flow::{
         combat::AttackTarget,
@@ -18,8 +19,8 @@ use crate::{
             PropertyValue, Scope, ValueNeeds,
         },
         card::{
-            AbilityGrant, ActivatedAbilityDefinition, ActivationZone, CardType, CardTypes,
-            InheritedAbilitySource, Keyword, Keywords, StateBasedAction, StaticAbility,
+            AbilityGrant, ActivatedAbilityDefinition, ActivationZone, AttachedGrant, CardType,
+            CardTypes, InheritedAbilitySource, Keyword, Keywords, StateBasedAction, StaticAbility,
             StaticScope,
         },
         effect::Modification,
@@ -201,11 +202,27 @@ impl Ord for NodeKey {
     }
 }
 
+/// CR 613.7a: renewing an object's timestamp moves its static effects
+/// together without changing the order in which it acquired the abilities.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct EffectTimestamp {
+    effective: PublicId,
+    acquired: PublicId,
+}
+
+impl EffectTimestamp {
+    fn new(object: PublicId, acquired: PublicId) -> Self {
+        Self {
+            effective: object.max(acquired),
+            acquired,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 struct StaticEntry {
     origin: AbilityOrigin,
     key: NodeKey,
-    timestamp: PublicId,
     ability: StaticAbility,
 }
 // Derived fields written by `finish_object`: tracked per object so
@@ -450,6 +467,38 @@ impl<'a> EvaluatedBoard<'a> {
     }
 }
 
+impl Game {
+    /// Look up the printed source of an effective replacement or prevention
+    /// ability. Only coverage needs to retain the layer node's attribution.
+    pub(super) fn coverage_static_source(
+        &self,
+        object: ObjectId,
+        index: usize,
+    ) -> Option<(ObjectId, usize)> {
+        let Some(permanent) = self.state.permanent_of(object) else {
+            return Some((object, index));
+        };
+        evaluate_board(self, None, |board| {
+            let row = board.objects.get(permanent.0)?.as_ref()?;
+            let seed = board.seeds.get(permanent.0)?.as_deref()?;
+            let entry = row
+                .statics_override
+                .as_deref()
+                .unwrap_or(&seed.statics)
+                .get(index)?;
+            match *entry.key.as_slice() {
+                [usize::MAX, slot, ..] => match entry.origin {
+                    AbilityOrigin::Object(source) => Some((source, slot)),
+                    _ => None,
+                },
+                [_, usize::MAX, ..] => None,
+                [source, slot, ..] => Some((self.permanent_object(PermanentId(source))?, slot)),
+                _ => None,
+            }
+        })
+    }
+}
+
 /// The proposed appearance and its permanent row. Neither belongs to a zone
 /// or to the game's permanent slots until the simultaneous batch commits.
 pub(super) struct EnteringPermanent {
@@ -524,7 +573,7 @@ impl EnteringPermanent {
                 self.id,
                 &self.permanent,
                 &self.record,
-                self.permanent.timestamp,
+                EffectTimestamp::new(self.permanent.timestamp, self.permanent.id),
             )
             .view
         })
@@ -660,10 +709,8 @@ struct Eval<'b, 's, I> {
 /// Definition-derived static node owned inline by a [`SourceSeed`].
 #[derive(Clone)]
 struct SeedNode {
-    origin: AbilityOrigin,
     source: NodeSource,
     key: NodeKey,
-    timestamp: PublicId,
     plan: SourcePlan,
 }
 
@@ -685,7 +732,7 @@ struct DynamicNode {
     origin: AbilityOrigin,
     source: NodeSource,
     key: NodeKey,
-    timestamp: PublicId,
+    timestamp: EffectTimestamp,
     kind: DynamicNodeKind,
 }
 
@@ -719,7 +766,7 @@ struct SourcePlan {
 pub(super) struct SourceSeed {
     source: Object,
     incarnation: PublicId,
-    timestamp: PublicId,
+    timestamp: EffectTimestamp,
     chosen: Option<Arc<crate::state::permanent::EntryChoice>>,
     controller: PlayerId,
     view: Arc<Characteristics>,
@@ -796,7 +843,7 @@ impl ReadSet {
         self.fields |= fields;
         self.state.tapped |= p.tapped;
         self.state.counters |= p.no_counters || p.with_counter.is_some();
-        self.state.history |= p.entered_this_turn;
+        self.state.history |= p.entered_this_turn || p.dealt_damage_this_turn;
         self.state.graveyard.any |= matches!(
             p.source_relation,
             Some(
@@ -857,6 +904,10 @@ impl ReadSet {
                 self.zone(ZoneType::Exile);
                 false
             }
+            ObjectSelector::AttachedTo(of) => {
+                self.selector(of);
+                false
+            }
             ObjectSelector::LibraryTop(amount) => {
                 self.value(amount);
                 false
@@ -884,6 +935,28 @@ impl ReadSet {
                 false
             }
             _ => false,
+        }
+    }
+
+    pub(super) fn cost_modification(&mut self, modifier: &CostModification) {
+        if let Some(condition) = &modifier.condition {
+            self.condition(condition);
+        }
+        if let Some(CostTarget::Matching {
+            predicate,
+            per_counter,
+        }) = &modifier.target
+        {
+            self.predicate(predicate);
+            self.state.counters |= per_counter.is_some();
+        }
+        match &modifier.change {
+            CostChange::Increase(ManaAmount::Generic(amount))
+            | CostChange::Reduce {
+                amount: ManaAmount::Generic(amount),
+                ..
+            } => self.value(amount),
+            _ => {}
         }
     }
 
@@ -975,7 +1048,9 @@ impl ReadSet {
             | Condition::PermanentLeftThisTurn { .. }
             | Condition::WarpedThisTurn { .. }
             | Condition::DealtNoncombatDamage { .. }
+            | Condition::DealtCombatDamageBy { .. }
             | Condition::PerformedThisTurn { .. }
+            | Condition::FirstOfTurn(_)
             | Condition::SourceDealtCombatDamage => self.state.history = true,
             Condition::UnspentManaAtLeast { .. } => self.state.mana = true,
             Condition::AnyGraveyardAtLeast { .. } => self.state.graveyard.any = true,
@@ -1045,6 +1120,7 @@ pub(super) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> Option
             }
             Effect::AddMana { amount, .. }
             | Effect::AddOneColorManaValue { amount, .. }
+            | Effect::AddManaCombination { amount, .. }
             | Effect::GainLife { amount }
             | Effect::DrainLife { amount }
             | Effect::LoseLife { amount, .. }
@@ -1077,8 +1153,8 @@ pub(super) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> Option
     if let Some(sacrifice) = ability.sacrifice() {
         reads.predicate(&sacrifice.predicate);
     }
-    if let Some(reduction) = &ability.cost_reduction_per {
-        reads.predicate(reduction);
+    for modifier in &ability.cost_modifications {
+        reads.cost_modification(modifier);
     }
     for effect in &ability.effects {
         effect_reads(&mut reads, effect);
@@ -1125,6 +1201,9 @@ impl SourcePlan {
             layers |= part_layer.bit();
             match operation {
                 Operation::Modify(modification) => reads.modification(modification),
+                Operation::AttachedActivated { ability, .. } => reads
+                    .state
+                    .merge(mana_ability_reads(ability).unwrap_or_default()),
                 Operation::InheritedActivated { predicate, .. } => {
                     reads.inherited_abilities(predicate)
                 }
@@ -1158,7 +1237,7 @@ impl DynamicNode {
             origin,
             source: NodeSource::permanent(source, target),
             key,
-            timestamp,
+            timestamp: EffectTimestamp::new(timestamp, timestamp),
             kind: DynamicNodeKind::Resolved { layer, operation },
         }
     }
@@ -1263,13 +1342,14 @@ impl EvalNode {
     fn timestamp_key<'a>(
         &'a self,
         seeds: &'a [Option<Arc<SourceSeed>>],
-    ) -> (bool, PublicId, &'a [usize]) {
+    ) -> (bool, EffectTimestamp, &'a [usize]) {
         match self {
             Self::Seed {
                 slot, node_index, ..
             } => {
-                let s = seed_node(seeds, *slot, *node_index);
-                (!s.plan.cda, s.timestamp, s.key.as_slice())
+                let seed = seeds[*slot as usize].as_ref().unwrap();
+                let node = &seed.nodes[*node_index as usize];
+                (!node.plan.cda, seed.timestamp, node.key.as_slice())
             }
             Self::Dynamic(d) => (!self.cda(seeds), d.timestamp, d.key.as_slice()),
         }
@@ -1353,6 +1433,10 @@ enum Operation<N = EffectValue> {
     Inherit,
     CatalogTrigger(Box<crate::state::ability::Ability>),
     ExemptStateBasedAction(StateBasedAction),
+    AttachedActivated {
+        ability: Box<ActivatedAbilityDefinition>,
+        index: usize,
+    },
     /// The activated abilities of matching cards in the inherited zone.
     InheritedActivated {
         source: InheritedAbilitySource,
@@ -1381,6 +1465,7 @@ impl<N> Operation<N> {
             Self::Inherit
             | Self::CatalogTrigger(_)
             | Self::ExemptStateBasedAction(_)
+            | Self::AttachedActivated { .. }
             | Self::InheritedActivated { .. } => 0,
             Self::Modify(m) => match m {
                 Modification::Control => CONTROL,
@@ -1671,7 +1756,7 @@ pub(super) fn evaluate_board<T>(
             Some(entrant) => (Cow::Borrowed(&entrant.record), None),
             None => game.copiable_object_with_timestamp(p.object),
         };
-        let timestamp = copy_timestamp.unwrap_or(p.timestamp);
+        let timestamp = EffectTimestamp::new(p.timestamp, copy_timestamp.unwrap_or(p.id));
         let reusable = seeds[slot].as_ref().is_some_and(|seed| {
             seed.source.shares_definition_with(&source)
                 && seed.incarnation == p.id
@@ -1725,7 +1810,7 @@ pub(super) fn evaluate_board<T>(
                                 p.keyword_counter_timestamps
                                     .get(&kind)
                                     .copied()
-                                    .unwrap_or(p.timestamp),
+                                    .unwrap_or(p.id),
                                 Layer::Ability,
                                 Operation::Modify(Modification::AddKeywords(Keywords::of(&[
                                     keyword,
@@ -1804,7 +1889,6 @@ pub(super) fn evaluate_board<T>(
                 let entry = StaticEntry {
                     origin: AbilityOrigin::Object(source),
                     key: NodeKey::from_3(usize::MAX, index, source.slot()),
-                    timestamp: emblem_id,
                     ability: ability.clone(),
                 };
                 if let Some(node) = build_dynamic_node(
@@ -1812,6 +1896,7 @@ pub(super) fn evaluate_board<T>(
                     &game.state[source],
                     None,
                     &entry,
+                    EffectTimestamp::new(emblem_id, emblem_id),
                 ) {
                     reads.merge(node.reads().state);
                     active_layers |= node.layers();
@@ -2029,7 +2114,7 @@ fn build_seed(
     id: PermanentId,
     permanent: &Permanent,
     source: &Object,
-    timestamp: PublicId,
+    timestamp: EffectTimestamp,
 ) -> SourceSeed {
     #[cfg(feature = "benchmark")]
     crate::benchmark_layers::record(|m| m.source_plans += 1);
@@ -2041,7 +2126,6 @@ fn build_seed(
             Some(StaticEntry {
                 origin: AbilityOrigin::Own,
                 key: NodeKey::from_2(id.0, i),
-                timestamp,
                 ability: ability.with_entry_choice(permanent.chosen.as_deref())?,
             })
         })
@@ -2068,6 +2152,7 @@ fn build_seed(
                 .cloned()
                 .enumerate()
                 .map(|(ability_index, ability)| EffectiveTrigger {
+                    inherited_from: None,
                     origin: AbilityOrigin::Own,
                     acquired: None,
                     ability_index,
@@ -2091,7 +2176,12 @@ fn build_seed(
     let nodes: Vec<SeedNode> = statics
         .iter()
         .filter_map(|entry| {
-            build_seed_node(node_source, source, permanent.chosen.as_deref(), entry)
+            let plan = build_source_plan(source, permanent.chosen.as_deref(), entry)?;
+            Some(SeedNode {
+                source: node_source,
+                key: entry.key.clone(),
+                plan,
+            })
         })
         .collect();
     let mut nodes_layers = 0u16;
@@ -2149,25 +2239,36 @@ fn finish_object(
     // here so `characteristics()` shares this immutable view without
     // cloning or rebuilding restrictions.
     if dirty & (DIRTY_TYPES | DIRTY_ACTIVATIONS) != 0 && !view.activated_abilities.is_empty() {
-        let shared = view
-            .activated_abilities
-            .iter()
-            .map(|ability| &ability.mana_cost.purpose)
-            .find(|purpose| {
-                matches!(purpose, SpendingContext::Activate {
-                    zone: ZoneType::Battlefield,
-                    source,
-                } if source.describes(&view.subtypes, view.creature_types.is_all(), view.is_creature()))
-            })
-            .cloned();
-        let purpose = shared.unwrap_or_else(|| SpendingContext::Activate {
-            zone: ZoneType::Battlefield,
-            source: SpendingObject::new(
+        let shared =
+            view.activated_abilities
+                .iter()
+                .find_map(|ability| match &ability.mana_cost.purpose {
+                    SpendingContext::Activate {
+                        zone: ZoneType::Battlefield,
+                        source,
+                        ..
+                    } if source.describes(
+                        &view.subtypes,
+                        view.creature_types.is_all(),
+                        &view.types,
+                    ) =>
+                    {
+                        Some(source.clone())
+                    }
+                    _ => None,
+                });
+        let source = shared.unwrap_or_else(|| {
+            SpendingObject::new(
                 view.subtypes.iter().map(String::as_str),
                 view.creature_types.is_all(),
-                view.is_creature(),
-            ),
+                &view.types,
+            )
         });
+        let purpose = |equip: bool| SpendingContext::Activate {
+            zone: ZoneType::Battlefield,
+            source: source.clone(),
+            equip,
+        };
         let resolve_entry_mana = dirty & DIRTY_ACTIVATIONS != 0
             && view.activated_abilities.iter().any(|ability| {
                 matches!(
@@ -2182,14 +2283,15 @@ fn finish_object(
             || view
                 .activated_abilities
                 .iter()
-                .any(|ability| ability.mana_cost.purpose != purpose)
+                .any(|ability| ability.mana_cost.purpose != purpose(ability.equip))
         {
             for ability in &mut view.to_mut().details_mut().activated_abilities {
                 if resolve_entry_mana {
                     ability.resolve_fixed_entry_mana(chosen);
                 }
-                if ability.mana_cost.purpose != purpose {
-                    ability.mana_cost.purpose = purpose.clone();
+                let expected = purpose(ability.equip);
+                if ability.mana_cost.purpose != expected {
+                    ability.mana_cost.purpose = expected;
                 }
             }
         }
@@ -2239,21 +2341,24 @@ fn assert_finished(view: &Characteristics, statics: &[StaticEntry], record: &Obj
         );
     }
     if let Some(first) = view.activated_abilities.first() {
-        let expected_purpose = &first.mana_cost.purpose;
+        let SpendingContext::Activate {
+            zone: ZoneType::Battlefield,
+            source: expected_source,
+            ..
+        } = &first.mana_cost.purpose
+        else {
+            panic!("incremental finish_object diverged on activation spending context");
+        };
         debug_assert!(
-            matches!(
-                expected_purpose,
-                SpendingContext::Activate {
-                    zone: ZoneType::Battlefield,
-                    source,
-                } if source.describes(&view.subtypes, view.creature_types.is_all(), view.is_creature())
-            ),
+            expected_source.describes(&view.subtypes, view.creature_types.is_all(), &view.types),
             "incremental finish_object diverged on activation spending context"
         );
         debug_assert!(
-            view.activated_abilities
-                .iter()
-                .all(|ability| ability.mana_cost.purpose == *expected_purpose),
+            view.activated_abilities.iter().all(|ability| matches!(
+                &ability.mana_cost.purpose,
+                SpendingContext::Activate { zone: ZoneType::Battlefield, source, equip }
+                    if source == expected_source && *equip == ability.equip
+            )),
             "incremental finish_object diverged on shared activation spending context"
         );
     }
@@ -3246,16 +3351,17 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             EvalNode::Seed {
                 slot, node_index, ..
             } => {
-                let s = seed_node(self.seeds, *slot, *node_index);
+                let seed = self.seeds[*slot as usize].as_ref().unwrap();
+                let node = &seed.nodes[*node_index as usize];
                 (
                     NodeContext {
-                        origin: s.origin,
-                        source: s.source,
-                        key: &s.key,
-                        timestamp: s.timestamp,
+                        origin: AbilityOrigin::Own,
+                        source: node.source,
+                        key: &node.key,
+                        timestamp: seed.timestamp.effective,
                         is_static: true,
                     },
-                    NodeParts::Plan(&s.plan.parts),
+                    NodeParts::Plan(&node.plan.parts),
                 )
             }
             EvalNode::Dynamic(d) => {
@@ -3270,7 +3376,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         origin: d.origin,
                         source: d.source,
                         key: &d.key,
-                        timestamp: d.timestamp,
+                        timestamp: d.timestamp.effective,
                         is_static,
                     },
                     parts,
@@ -3363,7 +3469,15 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             .is_static
             .then_some(ctx.key.as_slice()[1])
             .filter(|&slot| slot != usize::MAX);
-        let acquired = Some(GrantKey::new(grantor, ctx.timestamp, static_slot));
+        let key = GrantKey::new(grantor, ctx.timestamp, static_slot);
+        let acquired = Some(key);
+        let acquire = |ability: ActivatedAbilityDefinition| ActivatedAbilityDefinition {
+            acquired: Some(AbilityGrant {
+                key,
+                attachment: None,
+            }),
+            ..ability
+        };
         match operation {
             Operation::LandType(subtype) => {
                 if !self.view(id).is_land() {
@@ -3378,44 +3492,40 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     details.added_subtypes.push(subtype.clone());
                 }
                 self.lose_all_abilities(id);
-                self.view_mut(id).details_mut().activated_abilities.extend(
-                    intrinsic_mana_ability(|name| name == subtype).map(|mut ability| {
-                        ability.acquired = acquired;
-                        ability
-                    }),
-                );
+                self.view_mut(id)
+                    .details_mut()
+                    .activated_abilities
+                    .extend(intrinsic_mana_ability(|name| name == subtype).map(acquire));
                 self.object_mut(id).dirty |= DIRTY_TYPES | DIRTY_ACTIVATIONS;
             }
             Operation::Inherit => {
-                if let Some(definition) = self.input.game().inherited_definition(id) {
-                    let has_activated = !definition.activated_abilities.is_empty();
-                    let details = self.view_mut(id).details_mut();
-                    if has_activated {
-                        details.activated_abilities.extend(
-                            definition
-                                .activated_abilities
-                                .iter()
-                                .cloned()
-                                .map(|mut ability| {
-                                    ability.acquired = acquired;
-                                    ability
-                                }),
-                        );
-                    }
-                    details.triggered_abilities.extend(
-                        definition.abilities.iter().cloned().enumerate().map(
-                            |(ability_index, ability)| EffectiveTrigger {
-                                origin,
-                                acquired,
-                                ability_index,
-                                ability,
-                                program: false,
-                            },
-                        ),
-                    );
-                    if has_activated {
-                        self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
-                    }
+                let Some(donor) = self.input.game().inherited_definition_id(id) else {
+                    return;
+                };
+                let Some(definition) =
+                    crate::cards::content_pack::default_content_pack().definition(donor)
+                else {
+                    return;
+                };
+                let has_activated = !definition.activated_abilities.is_empty();
+                let details = self.view_mut(id).details_mut();
+                details
+                    .activated_abilities
+                    .extend(definition.activated_abilities.iter().cloned().map(acquire));
+                details.triggered_abilities.extend(
+                    definition.abilities.iter().cloned().enumerate().map(
+                        |(ability_index, ability)| EffectiveTrigger {
+                            inherited_from: Some(donor),
+                            origin,
+                            acquired,
+                            ability_index,
+                            ability,
+                            program: false,
+                        },
+                    ),
+                );
+                if has_activated {
+                    self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
                 }
             }
             Operation::InheritedActivated { source, predicate } => {
@@ -3442,7 +3552,10 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                                 return;
                             }
                             let face = &game.state[donor];
-                            let set = acquired.map(|key| key.donated_by(donor));
+                            let set = Some(AbilityGrant {
+                                key: key.donated_by(donor),
+                                attachment: None,
+                            });
                             // Abilities that function only from another zone do
                             // nothing on the battlefield (CR 113.6).
                             activated.extend(
@@ -3466,11 +3579,29 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
                 }
             }
+            Operation::AttachedActivated { ability, .. }
+            | Operation::Modify(Modification::GrantActivated(ability)) => {
+                let attachment = match operation {
+                    Operation::AttachedActivated { index, .. } => Some(AttachedGrant {
+                        grantor: ctx.source.object,
+                        index: *index,
+                    }),
+                    _ => None,
+                };
+                let mut granted = (**ability).clone();
+                granted.acquired = Some(AbilityGrant { key, attachment });
+                self.view_mut(id)
+                    .details_mut()
+                    .activated_abilities
+                    .push(granted);
+                self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
+            }
             Operation::CatalogTrigger(ability) => {
                 self.view_mut(id)
                     .details_mut()
                     .triggered_abilities
                     .push(EffectiveTrigger {
+                        inherited_from: None,
                         origin,
                         acquired,
                         ability_index: 0,
@@ -3520,10 +3651,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             types.iter().any(|subtype| subtype == name)
                                 && !view.subtypes.iter().any(|subtype| subtype == name)
                         })
-                        .map(|mut ability| {
-                            ability.acquired = acquired;
-                            ability
-                        })
+                        .map(acquire)
                     } else {
                         None
                     };
@@ -3670,6 +3798,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     view.details_mut()
                         .triggered_abilities
                         .push(EffectiveTrigger {
+                            inherited_from: None,
                             origin,
                             acquired,
                             ability_index: 0,
@@ -3677,20 +3806,12 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             program: true,
                         });
                 }
-                Modification::GrantActivated(ability) => {
-                    let mut granted = (**ability).clone();
-                    granted.acquired = acquired;
-                    self.view_mut(id)
-                        .details_mut()
-                        .activated_abilities
-                        .push(granted);
-                    self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
-                }
                 Modification::GrantTriggered(ability) => {
                     self.view_mut(id)
                         .details_mut()
                         .triggered_abilities
                         .push(EffectiveTrigger {
+                            inherited_from: None,
                             origin,
                             acquired,
                             ability_index: 0,
@@ -3708,6 +3829,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         ability.keyword_triggers().into_iter().enumerate()
                     {
                         details.triggered_abilities.push(EffectiveTrigger {
+                            inherited_from: None,
                             origin,
                             acquired,
                             ability_index,
@@ -3719,19 +3841,19 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     let entry = StaticEntry {
                         origin,
                         key,
-                        timestamp: ctx.timestamp.max(self.input.permanent(id).timestamp),
                         ability: (**ability).clone(),
                     };
                     if let Some(granted) = granted {
                         if self.input.entry(id).is_some()
                             || self.input.game().permanent_abilities_function(id)
                         {
-                            let source = NodeSource::permanent(self.input.permanent(id).object, id);
+                            let host = self.input.permanent(id);
                             if let Some(granted_node) = build_dynamic_node(
-                                source,
+                                NodeSource::permanent(host.object, id),
                                 self.input.record(id),
-                                self.input.permanent(id).chosen.as_deref(),
+                                host.chosen.as_deref(),
                                 &entry,
+                                EffectTimestamp::new(host.timestamp, ctx.timestamp),
                             ) {
                                 granted.push(granted_node);
                             }
@@ -3822,7 +3944,6 @@ impl<I: LayerInput> Eval<'_, '_, I> {
 }
 
 fn build_source_plan(
-    source: NodeSource,
     object: &Object,
     chosen: Option<&EntryChoice>,
     entry: &StaticEntry,
@@ -3905,15 +4026,13 @@ fn build_source_plan(
                 .attached_grants()
                 .position(|a| a == ability)
                 .unwrap_or(0);
-            let mut granted = ability.clone();
-            granted.granted_by = Some(AbilityGrant {
-                grantor: source.object,
-                index,
-            });
-            add(
+            plan.parts.push((
                 Layer::Ability,
-                Modification::GrantActivated(Box::new(granted)),
-            );
+                Operation::AttachedActivated {
+                    ability: Box::new(ability.clone()),
+                    index,
+                },
+            ));
         }
         StaticAbility::TriggeredGrant(grant) => {
             plan.scope = grant.scope.clone();
@@ -3949,34 +4068,19 @@ fn build_source_plan(
     Some(plan.summarize())
 }
 
-fn build_seed_node(
-    source: NodeSource,
-    object: &Object,
-    chosen: Option<&EntryChoice>,
-    entry: &StaticEntry,
-) -> Option<SeedNode> {
-    let plan = build_source_plan(source, object, chosen, entry)?;
-    Some(SeedNode {
-        origin: entry.origin,
-        source,
-        key: entry.key.clone(),
-        timestamp: entry.timestamp,
-        plan,
-    })
-}
-
 fn build_dynamic_node(
     source: NodeSource,
     object: &Object,
     chosen: Option<&EntryChoice>,
     entry: &StaticEntry,
+    timestamp: EffectTimestamp,
 ) -> Option<DynamicNode> {
-    let plan = build_source_plan(source, object, chosen, entry)?;
+    let plan = build_source_plan(object, chosen, entry)?;
     Some(DynamicNode {
         origin: entry.origin,
         source,
         key: entry.key.clone(),
-        timestamp: entry.timestamp,
+        timestamp,
         kind: DynamicNodeKind::Granted {
             plan: Box::new(plan),
             targets: None,
@@ -4085,6 +4189,7 @@ fn permanent_predicate_view<'a>(
         token: object.kind() == ObjectKind::Token,
         attacking: permanent.attacking,
         tapped: permanent.tapped,
+        dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),
         derived,
         counters: &permanent.counters,
     }
@@ -4109,6 +4214,7 @@ struct CharacteristicView<'a> {
     token: bool,
     attacking: bool,
     tapped: bool,
+    dealt_damage_this_turn: bool,
     derived: DerivedStatus<'a>,
     counters: &'a Counters,
 }
@@ -4209,6 +4315,7 @@ pub(super) fn matches_departure(
         token: facts.token,
         attacking: facts.attacking,
         tapped: facts.tapped,
+        dealt_damage_this_turn: lki.dealt_damage_this_turn,
         derived: DerivedStatus::Departed { facts, turn },
         counters: &lki.counters,
     }
@@ -4239,6 +4346,7 @@ impl CharacteristicView<'_> {
                     || matches!(self.derived, DerivedStatus::Live { game, object, .. }
                     if game.state.turn.attack_count(object) > 0))
                 && (!p.tapped || self.tapped)
+                && (!p.dealt_damage_this_turn || self.dealt_damage_this_turn)
                 && (!p.entered_this_turn || self.derived.entered_this_turn())
                 && (!p.token || self.token)
                 && p.supertype.as_ref().is_none_or(|s| {

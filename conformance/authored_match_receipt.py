@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from copy import deepcopy
-import json
 from pathlib import Path
 from random import Random
 from tempfile import TemporaryDirectory
@@ -17,12 +16,8 @@ from managym.academy.server import DecisionContext, GameSession
 from managym.experience import InteractionOffer
 
 ROOT = Path(__file__).parents[1]
-DEFAULT_RECEIPT_PATH = (
-    ROOT / "conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0.json"
-)
 AUTHORITY_RECEIPT_PATH = (
-    ROOT
-    / "conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-hob-3-4-skip-empty-combat.json"
+    ROOT / "conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0.json"
 )
 FIXED_TIME = "2026-11-24T00:00:00+00:00"
 MATCH_SEED = 0
@@ -103,12 +98,6 @@ class DeterministicServerOfferPolicy:
             prompt_family=context.action_space,
         )
         return int(offer["id"])
-
-
-def _json_bytes(value: object) -> bytes:
-    return (
-        json.dumps(value, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
-    ).encode("utf-8")
 
 
 def _program_index() -> tuple[
@@ -451,18 +440,9 @@ def generate_authored_match_receipt() -> dict[str, Any]:
     }
 
 
-def write_or_check_authored_match_receipt(
-    path: Path = AUTHORITY_RECEIPT_PATH,
-    *,
-    check: bool,
-) -> None:
-    generated = _json_bytes(generate_authored_match_receipt())
-    if check:
-        if not path.exists() or path.read_bytes() != generated:
-            raise RuntimeError(
-                "authored match receipt is stale; regenerate with "
-                "`uv run --extra dev python scripts/generate_authored_match_receipt.py`"
-            )
-        return
+def write_receipt_bytes(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(generated)
+    with TemporaryDirectory(dir=path.parent) as directory:
+        staged = Path(directory) / "receipt.tmp"
+        staged.write_bytes(data)
+        staged.replace(path)

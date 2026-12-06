@@ -1007,7 +1007,7 @@ items in the group.
 | OrderLibrary top / bottom (2+ cards) | ordered list | last card placed | Supported |
 | PartitionPiles (2+ cards) | face-up subset (remaining go face-down) | split finishes (opponent chooses pile next) | Supported |
 | Multi-card subset picks (SelectCards max > 1, Discard 2+, OpponentSplitsRevealed, KeepCreatures) | subset within engine limits | selection finishes | Planned follow-up |
-| Amount distributions (DistributeCounters, DivideAmongTargets, AssignCombatDamage) | amount per recipient | amounts exhausted | Planned follow-up |
+| Amount distributions (DistributeCounters, DivideAmount, AssignCombatDamage) | amount per recipient | amounts exhausted | Planned follow-up |
 | OrderTriggers | trigger order | only while no trigger asks a mode or target between picks | Planned follow-up |
 | Retarget, ManaUpfront, ManaSpend, OrderEntryChoices, OrderReplacement | — | — | Stays sequential (later options depend on earlier picks) |
 | ManifestDread, ChooseToExile, DiscardFromRevealedHand, OrderMeldedCards, ExileLinked, LegendRule, ChoosePile | — | — | Single step |
@@ -2163,7 +2163,8 @@ A session implements `observe(view)`, `choose(view)` and `close()`. The shared
 runner calls `observe(view)` once after every committed state transition (after
 setup, after each committed Command by either seat, and on terminal `game_over`),
 with `view.choices` populated only when this seat is acting and
-`view.observation.recent_events` carrying the last step's public events.
+`view.observation.recent_events` projected for that policy's seat, including
+while it waits. See [recent events and hidden-zone moves](engine.md#recent-events-and-hidden-zone-moves).
 `choose(view)` proposes an action for the already-observed pending decision and
 may be retried without another `observe()` call if a proposal fails or times out;
 recurrent policies should update state in `observe()` only (native decision
@@ -2500,8 +2501,8 @@ bytes before play, refuses an incompatible or replaced file with the sentence
 the menu shows, and records the identity as the trace's `opponent_checkpoint`
 in Play and in each seat's recorded player in Watch.
 
-Scored candidate evaluation on the selected matchup (`uv run python -m manabot.eval.evaluate`) is described in
-[evaluation.md](evaluation.md).
+Scored candidate evaluation on the selected matchup (`uv run --extra evaluation python -m manabot.eval.head_to_head`) is described in
+[evaluation.md](evaluation.md#quick-local-evaluation).
 
 ## Attempts and history
 

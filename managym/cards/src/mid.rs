@@ -10,6 +10,7 @@ use managym_state::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
         Keywords, PrintedCharacteristics, SacrificeCost, StaticAbility, StaticScope,
     },
+    cost_modification::{CostModification, CostSubject},
     effect::{CopyException, Modification},
     mana::{Color, ManaCost},
     payment::How,
@@ -117,14 +118,15 @@ fn stromkirk_bloodthief() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
                 intervening_if: opponent_lost_life(),
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(vampire.clone()),
                     effects: vec![Effect::put_counters(
                         ObjectSelector::Target(vampire),
                         CounterKind::PlusOnePlusOne,
                         1,
                     )],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -151,10 +153,11 @@ fn bloodtithe_collector() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: opponent_lost_life(),
-                effects: vec![Effect::ForPlayer {
+                program: vec![Effect::ForPlayer {
                     player: PlayerSelector::EachOpponent,
                     effects: vec![Effect::discard()],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -278,13 +281,14 @@ fn search_party_captain() -> CardDefinition {
             subtypes: vec!["Human".into(), "Soldier".into()],
             power: Some(2),
             toughness: Some(2),
-            statics: vec![StaticAbility::CostsLess {
-                amount: EffectValue::player(
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
+                EffectValue::player(
                     PlayerSelector::You,
                     PlayerQuantity::CreaturesAttackedThisTurn,
                 ),
-                condition: None,
-            }],
+            )
+            .into()],
             abilities: vec![Ability::enters(vec![Effect::draw_cards(1.into())])],
             text_box: text_box.into(),
             ..Default::default()

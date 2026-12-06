@@ -1,5 +1,6 @@
 //! Academy reads effective battlefield abilities from the same layered objects
 //! as combat. Public permanent ids join these details to either viewer's rows.
+use crate::state::ability::TriggerProgram;
 use std::{collections::BTreeMap, sync::LazyLock};
 
 use crate::{
@@ -84,7 +85,7 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
     let Ability::Triggered {
         condition,
         intervening_if: None,
-        effects,
+        program: TriggerProgram::Effects(effects),
     } = ability
     else {
         return None;
@@ -118,6 +119,7 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
             }
         }
         [Effect::CounterUnlessPays {
+            x: None,
             cost,
             exile_if: None,
         }] if matches!(
@@ -140,7 +142,6 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
 
 impl Game {
     pub fn permanent_details(&self, viewer: PlayerId) -> BTreeMap<u32, PermanentDetails> {
-        let _scan = self.board_scan();
         let sides = [viewer, PlayerId(1 - viewer.0)];
         let ids = sides
             .into_iter()

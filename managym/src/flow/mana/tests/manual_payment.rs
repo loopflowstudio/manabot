@@ -1,6 +1,7 @@
 //! Constructed positions for manual mana activations, their callers and their costs.
 mod coupled_boards;
 
+use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::state::{ability::PaymentCost, payment::How};
 use crate::{
     agent::action::{Action, AgentError},
@@ -459,7 +460,10 @@ fn mana_upfront_dynamic_output_reads_the_board_after_the_fee() {
     };
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("1G"),
-        cost_reduction_per: Some(powerful.clone()),
+        cost_modifications: vec![CostModification::reduce(
+            CostSubject::This,
+            ObjectSelector::each_you_control(powerful.clone()).count(),
+        )],
         costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::If {
             condition: Condition::at_least(ObjectSelector::each_you_control(powerful).count(), 1),
@@ -1604,4 +1608,52 @@ fn sacrificing_treasure_changes_battlefield_mana_conditions() {
     assert!(offers_mana(&game));
     game.activate_mana_ability(player, treasure, 0).unwrap();
     assert!(!offers_mana(&game));
+}
+
+#[test]
+fn opposing_equip_alternative_leaves_life_paying_sources_on_the_pure_solver() {
+    let (payer, kili_owner) = (PlayerId(0), PlayerId(1));
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new(
+                "payer",
+                [
+                    ("Plains".into(), 36),
+                    ("Forest".into(), 1),
+                    ("Mountain".into(), 1),
+                    ("Voldaren Estate".into(), 1),
+                    ("Dwarven Mauler".into(), 1),
+                ]
+                .into(),
+            ),
+            PlayerConfig::new(
+                "opponent",
+                [("Plains".into(), 39), ("Kíli the Resourceful".into(), 1)].into(),
+            ),
+        ],
+        352,
+        false,
+    );
+    game.keep_opening_hands();
+    let mut lands = Vec::new();
+    for name in ["Forest", "Mountain", "Voldaren Estate"] {
+        lands.push(game.scenario_force_battlefield(payer, name, true).unwrap());
+    }
+    game.scenario_force_battlefield(kili_owner, "Kíli the Resourceful", true)
+        .unwrap();
+    cast_only_card(&mut game, payer, "Dwarven Mauler");
+
+    // Kíli prices only equip abilities, which no mana payment activates, so
+    // Voldaren Estate's life payment cannot change it; only the Mountain pays {R}.
+    let taps: Vec<_> = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::TapForMana { permanent, .. } => Some(*permanent),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(taps, vec![lands[1]]);
 }

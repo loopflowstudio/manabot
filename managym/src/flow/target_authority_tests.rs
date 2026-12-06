@@ -2,9 +2,17 @@
 
 use crate::state::ability::Modes;
 use crate::state::ability::PaymentCost;
+use crate::state::ability::{InlineTrigger, TriggerEvent, TriggerProgram};
 use std::collections::BTreeMap;
 
 use crate::{
+    agent::{
+        action::{Action, ActionSpaceKind, ActionType},
+        decision_surface::{DecisionOption, DecisionVerb},
+        env::{Env, GameSnapshot},
+        observation::Observation,
+    },
+    decision::{Command, DecisionFrame},
     flow::{
         game::Game,
         retarget::Retargeted,
@@ -79,9 +87,9 @@ fn fixture() -> (Game, ObjectId, ObjectId, Target, Target) {
     )
 }
 
-fn trigger(source: ObjectId, effects: Vec<Effect>, order: u64) -> PendingTrigger {
+fn trigger(source: ObjectId, effects: impl Into<TriggerProgram>, order: u64) -> PendingTrigger {
     PendingTrigger {
-        inline_effects: Some(effects),
+        inline: Some(Box::new(InlineTrigger::new(TriggerEvent::Delayed, effects))),
         ..PendingTrigger::new(
             TriggerId(order),
             PlayerId(0),
@@ -435,9 +443,9 @@ fn restricted_trigger_rejects_low_value_spell_and_counters_legal_spell() {
     ));
     assert!(game.flush_triggers().is_some());
     assert!(game
-        .choose_trigger_target(PlayerId(0), Target::StackSpell(bolt))
+        .trigger_target_action(PlayerId(0), Some(Target::StackSpell(bolt)))
         .is_err());
-    game.choose_trigger_target(PlayerId(0), Target::StackSpell(ogre))
+    game.trigger_target_action(PlayerId(0), Some(Target::StackSpell(ogre)))
         .unwrap();
     assert!(game.flush_triggers().is_none());
     game.resolve_top_of_stack();
@@ -469,7 +477,7 @@ fn departed_only_target_prevents_even_untargeted_gain_life() {
         0,
     ));
     assert!(game.flush_triggers().is_some());
-    game.choose_trigger_target(PlayerId(0), Target::StackSpell(ogre))
+    game.trigger_target_action(PlayerId(0), Some(Target::StackSpell(ogre)))
         .unwrap();
     assert!(game.flush_triggers().is_none());
     let ogre = game.move_object(ogre, ZoneType::Hand);
@@ -502,7 +510,7 @@ fn recast_spell_resolves_before_the_old_targeted_ability() {
         0,
     ));
     assert!(game.flush_triggers().is_some());
-    game.choose_trigger_target(PlayerId(0), Target::StackSpell(ogre))
+    game.trigger_target_action(PlayerId(0), Some(Target::StackSpell(ogre)))
         .unwrap();
     assert!(game.flush_triggers().is_none());
     let ogre = game.move_object(ogre, ZoneType::Hand);
@@ -545,16 +553,173 @@ fn trigger_target_distinctness_is_enforced_per_clause_at_submission() {
         0,
     ));
     assert!(game.flush_triggers().is_some());
-    game.choose_trigger_target(PlayerId(0), first).unwrap();
+    game.trigger_target_action(PlayerId(0), Some(first))
+        .unwrap();
     // CR 115.3: resubmitting the same target in one clause is illegal even
     // when bypassing the offered candidate list; rejection preserves progress.
-    assert!(game.choose_trigger_target(PlayerId(0), first).is_err());
-    game.choose_trigger_target(PlayerId(0), second).unwrap();
+    assert!(game
+        .trigger_target_action(PlayerId(0), Some(first))
+        .is_err());
+    game.trigger_target_action(PlayerId(0), Some(second))
+        .unwrap();
     // The next instance of "target" may choose the same object again.
-    game.choose_trigger_target(PlayerId(0), first).unwrap();
+    game.trigger_target_action(PlayerId(0), Some(first))
+        .unwrap();
     assert!(game.flush_triggers().is_none());
     game.resolve_top_of_stack();
     assert_eq!(game.state.players[0].life, 27);
+}
+
+#[test]
+fn trigger_divides_each_clause_before_offering_the_next_targets() {
+    use crate::{
+        agent::action::{Action, ActionSpaceKind},
+        state::stack_object::StackObject,
+    };
+
+    let (mut game, source, _, _, _) = fixture();
+    let player = PlayerId(0);
+    let opponent = PlayerId(1);
+    let clause = |requirement| Effect::TargetClause {
+        requirement,
+        effects: vec![],
+    };
+    game.state.pending_triggers.push(trigger(
+        source,
+        vec![
+            clause(TargetRequirement {
+                min: 2,
+                max: 2,
+                division: Some(EffectValue::Fixed(3)),
+                ..TargetRequirement::one(TargetSpec::player())
+            }),
+            clause(TargetRequirement::up_to(
+                1,
+                TargetSpec::permanent(CardPredicate::subtype("Dragon")),
+            )),
+            clause(TargetRequirement {
+                division: Some(EffectValue::Fixed(4)),
+                ..TargetRequirement::one(TargetSpec::opponent())
+            }),
+        ],
+        0,
+    ));
+    game.clear_published_decision();
+    game.finish_action_step().unwrap();
+
+    let choose = |target| Action::ChooseTarget {
+        player,
+        target: Target::Player(target),
+    };
+    assert_eq!(
+        game.action_space().unwrap().actions,
+        [choose(player), choose(opponent)]
+    );
+    step_action(&mut game, &choose(player));
+    assert_eq!(game.action_space().unwrap().actions, [choose(opponent)]);
+    step_action(&mut game, &choose(opponent));
+
+    let amount = |mode| Action::ChooseMode { player, mode };
+    assert_eq!(game.action_space().unwrap().kind, ActionSpaceKind::Modal);
+    assert_eq!(game.action_space().unwrap().actions, [amount(1), amount(2)]);
+    let pending_before = serde_json::to_string(&game.pending_choice).unwrap();
+    assert_eq!(
+        pending_before,
+        r#"{"DivideAmount":{"player":0,"slots":[0,1],"next":0,"remaining":3,"parent":{"Trigger":{"player":0,"requirement":0,"chosen":[{"Player":0},{"Player":1}],"divisions":[0,0]}}}}"#,
+    );
+    assert!(game.execute_action(&choose(opponent)).is_err());
+    assert!(game.execute_action(&Action::Decline { player }).is_err());
+    assert_eq!(
+        serde_json::to_string(&game.pending_choice).unwrap(),
+        pending_before
+    );
+    step_action(&mut game, &amount(2));
+
+    assert_eq!(game.action_space().unwrap().actions, [choose(opponent)]);
+    step_action(&mut game, &choose(opponent));
+    let Some(StackObject::TriggeredAbility(stacked)) = game.state.stack_objects.last() else {
+        panic!("expected the announced trigger on the stack");
+    };
+    assert_eq!(
+        stacked.targets,
+        [
+            Target::Player(player),
+            Target::Player(opponent),
+            Target::Player(opponent)
+        ]
+    );
+    assert_eq!(stacked.target_req_indices, [0, 0, 2]);
+    assert_eq!(stacked.target_divisions, [2, 1, 4]);
+}
+
+#[test]
+fn modal_trigger_excludes_impossible_mode_and_drops_impossible_announcement_in_apnap() {
+    use crate::agent::action::{Action, ActionSpaceKind};
+
+    let (mut game, source, _, Target::Permanent(ogre), _) = fixture() else {
+        unreachable!()
+    };
+    let active = game.active_player();
+    let opponent = PlayerId(1 - active.0);
+    let mut modal = trigger(
+        source,
+        TriggerProgram::Modes(Modes {
+            modes: vec![
+                vec![Effect::destroy(ObjectSelector::Target(
+                    TargetSpec::permanent(CardPredicate::subtype("Dragon")),
+                ))],
+                vec![Effect::destroy(ObjectSelector::Target(
+                    TargetSpec::creature(),
+                ))],
+            ],
+            min: 1,
+            up_to: None,
+            unchosen: false,
+        }),
+        0,
+    );
+    modal.controller = active;
+    let mut next = trigger(
+        source,
+        vec![Effect::deal_damage(
+            1,
+            ObjectSelector::Target(TargetSpec::player()),
+        )],
+        1,
+    );
+    next.controller = opponent;
+    game.state.pending_triggers = vec![next, modal];
+
+    let modes = game.flush_triggers().unwrap();
+    assert_eq!(
+        modes.actions,
+        [Action::ChooseMode {
+            player: active,
+            mode: 1
+        }]
+    );
+    assert!(game.choose_trigger_mode(active, 0).is_err());
+    game.choose_trigger_mode(active, 1).unwrap();
+
+    // Construct the boundary after the modal choice, with its only creature gone.
+    let object = game.permanent_object(ogre).unwrap();
+    game.move_object(object, ZoneType::Graveyard);
+    let targets = game.flush_triggers().unwrap();
+    assert_eq!(targets.kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(targets.player, Some(opponent));
+    assert_eq!(game.placing_trigger().unwrap().id, TriggerId(1));
+    assert_eq!(
+        game.state.stack_objects.len(),
+        2,
+        "the active player's trigger was dropped"
+    );
+    game.trigger_target_action(opponent, Some(Target::Player(active)))
+        .unwrap();
+    assert!(game.flush_triggers().is_none());
+    assert_eq!(
+        game.state.stack_objects.last().unwrap().targets(),
+        [Target::Player(active)]
+    );
 }
 
 #[test]
@@ -798,9 +963,9 @@ fn response_hexproof_rechecks_selected_targets_and_all_invalid_stops_ability() {
             pending.controller = controller;
             game.state.pending_triggers.push(pending);
             assert!(game.flush_triggers().is_some());
-            game.choose_trigger_target(controller, Target::Permanent(first))
+            game.trigger_target_action(controller, Some(Target::Permanent(first)))
                 .unwrap();
-            game.choose_trigger_target(controller, Target::Permanent(second))
+            game.trigger_target_action(controller, Some(Target::Permanent(second)))
                 .unwrap();
             assert!(game.flush_triggers().is_none());
             let second_card = game.state.permanents[second].as_ref().unwrap().object;
@@ -853,7 +1018,7 @@ fn spell_or_permanent_target_does_not_follow_a_reentered_card() {
         pending.controller = controller;
         game.state.pending_triggers.push(pending);
         assert!(game.flush_triggers().is_some());
-        game.choose_trigger_target(controller, Target::Permanent(id))
+        game.trigger_target_action(controller, Some(Target::Permanent(id)))
             .unwrap();
         assert!(game.flush_triggers().is_none());
         let object = game.move_object(object, ZoneType::Hand);
@@ -1160,18 +1325,18 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
         Ability::Triggered {
             intervening_if: None,
             condition: TriggerCondition::dies(TriggerSubject::This),
-            effects: vec![Effect::draw_cards(EffectValue::Fixed(2))],
+            program: vec![Effect::draw_cards(EffectValue::Fixed(2))].into(),
         },
         Ability::Triggered {
             intervening_if: None,
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
             },
-            effects: vec![Effect::gain_life(3)],
+            program: vec![Effect::gain_life(3)].into(),
         },
     ];
     let mut dies = trigger(source, vec![], 0);
-    dies.inline_effects = None;
+    dies.inline = None;
     let mut enters = dies.clone();
     enters.id = TriggerId(1);
     enters.ability_index = 1;
@@ -1234,10 +1399,12 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
     );
 }
 
-/// A departure trigger matches the face the source had when it left play.
+/// A departure trigger keeps the extra occurrences counted on the face the
+/// source had when it left play, through its re-entry as another object.
 #[test]
 fn retained_departure_predicate_uses_departing_copy_after_reentry() {
     use crate::flow::triggers::TriggerSourceSnapshot;
+    use crate::state::ability::{Ability, TriggerCondition, TriggerSubject};
     use crate::state::card::{CardType, StaticAbility};
     let (mut game, bolt, _, Target::Permanent(ogre), Target::Permanent(land)) = fixture() else {
         unreachable!()
@@ -1259,13 +1426,24 @@ fn retained_departure_predicate_uses_departing_copy_after_reentry() {
 
     let template = game.state[grantor].clone();
     game.state[object].become_copy_of(&template, &[]);
-    let source = TriggerSourceSnapshot::from(game.snapshot_current_permanent(object).unwrap());
+    game.state[object].abilities.push(Ability::Triggered {
+        intervening_if: None,
+        condition: TriggerCondition::dies(TriggerSubject::This),
+        program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
+    });
+    let source = game
+        .snapshot_trigger_sources()
+        .into_iter()
+        .find(|source| source.object == object)
+        .unwrap();
+    // The land doubles it, and so does the departing copy itself (CR 603.10a).
+    assert_eq!(game.additional_trigger_times(&source), 2);
     let graveyard = game.move_object(object, ZoneType::Graveyard);
-    assert_eq!(game.additional_trigger_times(&source), 1);
+    assert_eq!(game.additional_trigger_times(&source), 2);
     let reentered = game.move_object(graveyard, ZoneType::Battlefield);
     let template = game.state[bolt].clone();
     game.state[reentered].become_copy_of(&template, &[]);
-    assert_eq!(game.additional_trigger_times(&source), 1);
+    assert_eq!(game.additional_trigger_times(&source), 2);
     assert_eq!(game.state.source_base(object).1.name, "Gray Ogre");
     assert!(
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| &game.state[object])).is_err()
@@ -1316,7 +1494,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         unreachable!()
     };
     let object = game.state.permanents[ogre].as_ref().unwrap().object;
-    let effects = vec![Effect::TriggerModes(Modes {
+    let program = TriggerProgram::Modes(Modes {
         modes: vec![vec![Effect::deal_damage(
             2,
             ObjectSelector::Target(TargetSpec::spell_or_permanent(CardPredicate {
@@ -1327,14 +1505,14 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         min: 0,
         up_to: None,
         unchosen: false,
-    })];
+    });
     game.state[object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
         intervening_if: None,
-        effects,
+        program,
     }];
     let mut pending = trigger(object, vec![], 200);
-    pending.inline_effects = None;
+    pending.inline = None;
     pending.source_identity = AbilitySource::new(object, Some(object));
     pending.source_lki = game.snapshot_current_permanent(object).map(Arc::new);
     let graveyard = game.move_object(object, ZoneType::Graveyard);
@@ -1372,7 +1550,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
     let context = game.decision_context(PlayerId(0)).unwrap();
     assert_eq!(context.stage, "trigger_targets");
     assert!(context.instruction.contains("Gray Ogre"));
-    game.choose_trigger_target(PlayerId(0), Target::StackSpell(bolt))
+    game.trigger_target_action(PlayerId(0), Some(Target::StackSpell(bolt)))
         .unwrap();
     assert!(game.flush_triggers().is_none());
     let stacked = game.state.stack_objects.last().unwrap();
@@ -1389,7 +1567,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         unreachable!()
     };
     let waiting = &root.state.trigger_placement.as_ref().unwrap().remaining[0];
-    assert!(waiting.targets.is_empty() && waiting.chosen_modes.is_empty());
+    assert!(waiting.targets.chosen.is_empty() && waiting.chosen_modes.is_empty());
     assert!(Arc::ptr_eq(
         waiting.source_lki.as_ref().unwrap(),
         stacked.source_lki.as_ref().unwrap(),
@@ -1441,9 +1619,10 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
         PlayerId(1),
         vec![Effect::WhenYouDo {
             x: None,
-            effects: vec![Effect::GainLife {
+            program: vec![Effect::GainLife {
                 amount: EffectValue::Fixed(1),
-            }],
+            }]
+            .into(),
         }],
     );
     frame.source_identity = Some(source);
@@ -1469,9 +1648,23 @@ fn pending_source_keeps_v16_field_order_and_nullable_reference() {
         } else {
             "null".into()
         };
-        let expected = format!("{{\"source_card\":{},\"targets\":[],\"target_req_indices\":[],\"requirement_index\":0,\"source_ref\":{},\"source_lki\":null,\"ability_index\":0,\"controller\":0,\"id\":42,\"ordering_class\":\"Ordinary\",\"context\":null,\"inline_effects\":[]}}", source.slot(), reference);
+        let expected = format!("{{\"source_card\":{},\"targets\":[],\"target_req_indices\":[],\"requirement_index\":0,\"source_ref\":{},\"source_lki\":null,\"ability_index\":0,\"controller\":0,\"id\":42,\"ordering_class\":\"Ordinary\",\"context\":null,\"inline_effects\":{{\"event\":\"Delayed\",\"body\":[]}}}}", source.slot(), reference);
         assert_eq!(serde_json::to_string(&pending).unwrap(), expected);
     }
+    pending.source_identity = AbilitySource::new(source, None);
+    pending.targets = crate::flow::targeting::TargetAnnouncement {
+        clause: 2,
+        chosen: vec![Target::Player(PlayerId(1)), Target::Player(PlayerId(0))],
+        clauses: vec![0, 2],
+        divisions: vec![3, 1],
+    };
+    assert_eq!(
+        serde_json::to_string(&pending).unwrap(),
+        format!(
+            r#"{{"source_card":{},"targets":[{{"Player":1}},{{"Player":0}}],"target_req_indices":[0,2],"target_divisions":[3,1],"requirement_index":2,"source_ref":null,"source_lki":null,"ability_index":0,"controller":0,"id":42,"ordering_class":"Ordinary","context":null,"inline_effects":{{"event":"Delayed","body":[]}}}}"#,
+            source.slot()
+        ),
+    );
     let successor = game.move_object(source, ZoneType::Graveyard);
     let identity = AbilitySource::new(successor, Some(source));
     assert_eq!(identity.object(), source);
@@ -1545,12 +1738,12 @@ fn shared_creature_type_clause_binds_trigger_targets_and_retargeting() {
         0,
     ));
     assert!(game.flush_triggers().is_some());
-    game.choose_trigger_target(PlayerId(0), Target::Permanent(ogre))
+    game.trigger_target_action(PlayerId(0), Some(Target::Permanent(ogre)))
         .unwrap();
     assert!(game
-        .choose_trigger_target(PlayerId(0), Target::Permanent(giant))
+        .trigger_target_action(PlayerId(0), Some(Target::Permanent(giant)))
         .is_err());
-    game.choose_trigger_target(PlayerId(0), Target::Permanent(second))
+    game.trigger_target_action(PlayerId(0), Some(Target::Permanent(second)))
         .unwrap();
     assert!(game.flush_triggers().is_none());
     let stacked = game.state.stack_objects.last().unwrap().as_target();
@@ -1599,7 +1792,7 @@ fn copy_targets_change_as_one_assignment() {
         0,
     ));
     assert!(game.flush_triggers().is_some());
-    game.choose_trigger_target(PlayerId(0), a).unwrap();
+    game.trigger_target_action(PlayerId(0), Some(a)).unwrap();
     // The second clause no longer offers the first clause's target.
     assert_eq!(
         game.flush_triggers().unwrap().actions,
@@ -1613,8 +1806,8 @@ fn copy_targets_change_as_one_assignment() {
             },
         ]
     );
-    assert!(game.choose_trigger_target(PlayerId(0), a).is_err());
-    game.choose_trigger_target(PlayerId(0), b).unwrap();
+    assert!(game.trigger_target_action(PlayerId(0), Some(a)).is_err());
+    game.trigger_target_action(PlayerId(0), Some(b)).unwrap();
     assert!(game.flush_triggers().is_none());
     let before_copy = game.state.stack_objects.clone();
     let original = before_copy.last().unwrap().as_target();
@@ -1628,7 +1821,7 @@ fn copy_targets_change_as_one_assignment() {
     );
 
     let Some(Decision::Retarget { object, .. }) =
-        game.choose_copy_targets(original, PlayerId(0), &[])
+        game.choose_copy_targets(original, PlayerId(0), &[], None)
     else {
         panic!("expected pending copy");
     };
@@ -1690,7 +1883,7 @@ fn graveyard_target_rechecks_live_source_power_for_retarget_and_resolution() {
     pending.source_identity = AbilitySource::new(source, Some(source));
     game.state.pending_triggers.push(pending);
     assert_eq!(game.flush_triggers().unwrap().actions.len(), 2);
-    game.choose_trigger_target(player, Target::GraveyardCard(first))
+    game.trigger_target_action(player, Some(Target::GraveyardCard(first)))
         .unwrap();
     assert!(game.flush_triggers().is_none());
     let stack = game.state.stack_objects.last().unwrap().as_target();
@@ -1732,27 +1925,142 @@ fn graveyard_target_power_uses_departed_and_pending_sources() {
     let source = game.permanent_object(ogre).unwrap();
     let source = AbilitySource::new(source, Some(source));
     let targeting = game.targeting_source(you, source.object());
-    assert!(!game.target_fits_clause(target, &requirement, &targeting, source));
+    assert!(!game.target_fits_clause(target, &requirement, &targeting, source, 0));
     game.state.permanents[ogre]
         .as_mut()
         .unwrap()
         .change_counters(CounterKind::PlusOnePlusOne, 1);
     game.move_object(source.object(), ZoneType::Graveyard);
-    assert!(game.target_fits_clause(target, &requirement, &targeting, source));
+    assert!(game.target_fits_clause(target, &requirement, &targeting, source, 0));
 
     let mut face = PrintedCharacteristics {
         power: Some(2),
         ..Default::default()
     };
     let pending = TargetingSource::printed(opponent, &face);
-    assert!(!game.target_fits_pending_spell_clause(target, &requirement, &pending, &face));
+    assert!(!game.target_fits_pending_spell_clause(target, &requirement, &pending, &face, 0));
     let bumped = TargetRequirement {
         max_mana_value: Some(Box::new(power.plus(1))),
         ..requirement.clone()
     };
-    assert!(game.target_fits_pending_spell_clause(target, &bumped, &pending, &face));
+    assert!(game.target_fits_pending_spell_clause(target, &bumped, &pending, &face, 0));
     face.power = Some(3);
-    assert!(game.target_fits_pending_spell_clause(target, &requirement, &pending, &face));
+    assert!(game.target_fits_pending_spell_clause(target, &requirement, &pending, &face, 0));
+}
+
+#[test]
+fn announced_x_bounds_target_offers_copies_retargeting_and_resolution() {
+    let (mut game, bolt, ogre, _, Target::Permanent(source)) = fixture() else {
+        unreachable!()
+    };
+    let player = PlayerId(0);
+    let source = game.permanent_object(source).unwrap();
+    let bolt = game.move_object(bolt, ZoneType::Graveyard);
+    let ogre = game.move_object(ogre, ZoneType::Graveyard);
+    let spec = TargetSpec::graveyard_card(CardPredicate::default());
+    let mut pending = trigger(
+        source,
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement {
+                max_mana_value: Some(Box::new(EffectValue::X)),
+                ..TargetRequirement::one(spec.clone())
+            },
+            effects: vec![Effect::return_to_hand(ObjectSelector::Target(spec))],
+        }],
+        0,
+    );
+    pending.x = 3;
+    game.state.pending_triggers.push(pending);
+    let offered = game.flush_triggers().unwrap();
+    for object in [bolt, ogre] {
+        assert!(offered.actions.contains(&Action::ChooseTarget {
+            player,
+            target: Target::GraveyardCard(object),
+        }));
+    }
+    game.trigger_target_action(player, Some(Target::GraveyardCard(ogre)))
+        .unwrap();
+    assert!(game.flush_triggers().is_none());
+
+    let ability = game.state.stack_objects.last().unwrap().as_target();
+    let other = Target::GraveyardCard(bolt);
+    assert_eq!(
+        game.retarget_offer(&Retargeted::Stack(ability), &[], true),
+        (vec![other], true)
+    );
+    let Some(crate::flow::decision::Decision::Retarget { object, .. }) =
+        game.choose_copy_targets(ability, player, &[], None)
+    else {
+        panic!("the copy can change its target");
+    };
+    assert_eq!(game.retarget_offer(&object, &[], true), (vec![other], true));
+    assert!(game
+        .next_retarget(player, object, vec![other], true)
+        .is_none());
+    game.resolve_top_of_stack();
+    assert_eq!(
+        game.state.zones.zone_of(game.state.now(bolt)),
+        Some(ZoneType::Hand)
+    );
+    game.resolve_top_of_stack();
+    assert_eq!(
+        game.state.zones.zone_of(game.state.now(ogre)),
+        Some(ZoneType::Hand)
+    );
+}
+
+#[test]
+fn retargeting_notifies_only_permanents_new_to_the_full_assignment() {
+    use crate::flow::event::GameEvent;
+
+    let (mut game, source, _, first, second) = fixture();
+    let player = PlayerId(0);
+    let third = game
+        .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+        .unwrap();
+    let clause = Effect::TargetClause {
+        requirement: TargetRequirement::one(TargetSpec::permanent(CardPredicate::default())),
+        effects: vec![],
+    };
+    game.state
+        .pending_triggers
+        .push(trigger(source, vec![clause.clone(), clause], 0));
+    assert!(game.flush_triggers().is_some());
+    game.trigger_target_action(player, Some(first)).unwrap();
+    game.trigger_target_action(player, Some(second)).unwrap();
+    assert!(game.flush_triggers().is_none());
+    let ability = game.state.stack_objects.last().unwrap().as_target();
+    game.drain_events();
+
+    assert!(game
+        .next_retarget(player, Retargeted::Stack(ability), vec![first, first], true)
+        .is_none());
+    assert_eq!(
+        game.state.stack_objects.last().unwrap().targets(),
+        [first, first]
+    );
+    assert!(!game
+        .drain_events()
+        .iter()
+        .any(|event| matches!(event, GameEvent::PermanentTargeted { .. })));
+
+    let new = Target::Permanent(third);
+    assert!(game
+        .next_retarget(player, Retargeted::Stack(ability), vec![new, new], true)
+        .is_none());
+    assert_eq!(
+        game.state.stack_objects.last().unwrap().targets(),
+        [new, new]
+    );
+    let notified: Vec<_> = game
+        .drain_events()
+        .into_iter()
+        .filter_map(|event| match event {
+            GameEvent::PermanentTargeted { permanent, by, .. } => Some((permanent, by)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(notified, [(third, ability)]);
 }
 
 #[test]
@@ -1811,6 +2119,533 @@ fn step_action(game: &mut Game, target: &crate::agent::action::Action) {
     game.step(index).unwrap();
 }
 
+fn offer_command(frame: &DecisionFrame, offer: &DecisionOption) -> Command {
+    assert_eq!(offer.actor, frame.actor);
+    Command {
+        command_id: format!("target-test-{}", frame.revision),
+        expected_revision: frame.revision,
+        offer_id: offer.id.0,
+        object_preconditions: Vec::new(),
+    }
+}
+
+#[test]
+fn divided_spell_finishes_shares_then_skips_an_empty_optional_clause() {
+    use crate::{flow::game::PendingChoice, state::player::ManaPayment};
+
+    let name = "Fiery Annihilation";
+    let deck = BTreeMap::from([
+        (name.into(), 8),
+        ("Gray Ogre".into(), 8),
+        ("Hill Giant".into(), 8),
+        ("Mountain".into(), 16),
+    ]);
+    let mut game = Game::new(
+        ["a", "b"]
+            .map(|seat| PlayerConfig::new(seat, deck.clone()))
+            .to_vec(),
+        42,
+        false,
+    );
+    game.keep_opening_hands();
+    let player = game.active_player();
+    let first = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let second = game
+        .scenario_force_battlefield(player, "Hill Giant", true)
+        .unwrap();
+    for _ in 0..3 {
+        game.scenario_force_battlefield(player, "Mountain", true)
+            .unwrap();
+    }
+    game.scenario_force_card_in_hand(player, name).unwrap();
+    let spell = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, player)
+        .iter()
+        .copied()
+        .find(|&object| game.state[object].name == name)
+        .unwrap();
+    // Retain the printed Equipment clause and give the creature clause a division budget.
+    game.state[spell].targeting[0].max = 3;
+    game.state[spell].targeting[0].division = Some(EffectValue::Fixed(3));
+    game.mana_payment = [ManaPayment::Auto; 2];
+    game.scenario_refresh_priority().unwrap();
+    step_action(
+        &mut game,
+        &Action::CastSpell {
+            player,
+            object: spell,
+            route: None,
+            profile: Default::default(),
+        },
+    );
+
+    let choose = |target| Action::ChooseTarget {
+        player,
+        target: Target::Permanent(target),
+    };
+    let decline = Action::Decline { player };
+    assert_eq!(
+        game.action_space().unwrap().actions,
+        [choose(first), choose(second)]
+    );
+    let frame = game.semantic_decision_frame().unwrap();
+    let command = offer_command(&frame, &frame.offers[0]);
+    assert_eq!(frame.offers[0].verb, DecisionVerb::ChooseTarget);
+    game.execute_semantic_command(&command).unwrap();
+    assert_eq!(
+        game.action_space().unwrap().actions,
+        [choose(second), decline.clone()]
+    );
+    let mut single = game.clone();
+    step_action(&mut single, &decline);
+    assert_eq!(
+        single
+            .state
+            .stack_objects
+            .last()
+            .unwrap()
+            .target_divisions(),
+        [3]
+    );
+
+    step_action(&mut game, &choose(second));
+    assert!(matches!(
+        game.pending_choice,
+        Some(PendingChoice::DivideAmount { .. })
+    ));
+    assert_eq!(
+        serde_json::to_string(&game.pending_choice).unwrap(),
+        format!(
+            r#"{{"DivideAmount":{{"player":{},"slots":[0,1],"next":0,"remaining":3,"parent":{{"Spell":{{"player":{},"card":{},"kicked":false,"mode":null,"requirement_index":0,"chosen":[{{"Permanent":{}}},{{"Permanent":{}}}],"chosen_req_indices":[0,0],"target_divisions":[0,0]}}}}}}}}"#,
+            player.0,
+            player.0,
+            spell.slot(),
+            first.0,
+            second.0
+        ),
+    );
+    let obs = Observation::for_player(&game, player);
+    let announcement = obs
+        .continuation
+        .iter()
+        .find(|frame| frame.kind == 4)
+        .unwrap();
+    assert_eq!(announcement.active_clause, Some(0));
+    assert_eq!(announcement.division_remaining, 3);
+    assert_eq!(
+        crate::scene::project(&game)
+            .unwrap()
+            .admit()
+            .unwrap()
+            .ask
+            .remaining,
+        Some(3)
+    );
+    assert_eq!(
+        game.action_space().unwrap().actions,
+        [
+            Action::ChooseMode { player, mode: 1 },
+            Action::ChooseMode { player, mode: 2 }
+        ]
+    );
+    step_action(&mut game, &Action::ChooseMode { player, mode: 2 });
+    let stacked = game.state.stack_objects.last().unwrap();
+    assert_eq!(
+        stacked.targets(),
+        [Target::Permanent(first), Target::Permanent(second)]
+    );
+    assert_eq!(stacked.target_divisions(), [2, 1]);
+}
+
+#[test]
+fn activation_targeting_keeps_v16_compact_and_explicit_clause_fields() {
+    use crate::flow::{
+        game::{ActivatedTargeting, ActivationSource, DivisionParent},
+        targeting::TargetAnnouncement,
+    };
+
+    let (_, _, _, Target::Permanent(source), _) = fixture() else {
+        unreachable!()
+    };
+    let mut activation = ActivatedTargeting {
+        player: PlayerId(0),
+        source: ActivationSource::Permanent(source),
+        ability_index: 0,
+        ability: Box::default(),
+        copiable_ability: None,
+        targets: TargetAnnouncement {
+            chosen: vec![Target::Player(PlayerId(0))],
+            clauses: vec![0],
+            ..Default::default()
+        },
+        x: 3,
+    };
+    let definition = serde_json::to_string(&activation.ability).unwrap();
+    let header = format!(
+        r#"{{"player":0,"source":{{"Permanent":{}}},"ability_index":0,"ability":{{"definition":{definition}}}"#,
+        source.0
+    );
+    assert_eq!(
+        serde_json::to_string(&activation).unwrap(),
+        format!(r#"{header},"chosen":[{{"Player":0}}],"x":3}}"#),
+    );
+    activation.targets = TargetAnnouncement {
+        clause: 1,
+        chosen: vec![Target::Player(PlayerId(0)), Target::Player(PlayerId(1))],
+        clauses: vec![0, 1],
+        divisions: vec![0, 2],
+    };
+    assert_eq!(
+        serde_json::to_string(&DivisionParent::Activation(activation)).unwrap(),
+        format!(
+            r#"{{"Activation":{header},"chosen":[{{"Player":0}},{{"Player":1}}],"target_req_indices":[0,1],"target_divisions":[0,2],"requirement":1,"x":3}}}}"#
+        ),
+    );
+}
+
+fn replayable_announcement(cards: &[(&str, usize)]) -> (Env, usize) {
+    use crate::{
+        flow::turn::StepKind,
+        state::player::{GameSetup, ManaPayment},
+    };
+
+    let deck: BTreeMap<_, _> = cards
+        .iter()
+        .map(|&(name, count)| (name.into(), count))
+        .collect();
+    let mut env = Env::new(42, false, false);
+    env.reset(GameSetup {
+        mana_payment: [ManaPayment::Auto; 2],
+        ..["a", "b"]
+            .map(|name| PlayerConfig::new(name, deck.clone()))
+            .to_vec()
+            .into()
+    })
+    .unwrap();
+    for _ in 0..12 {
+        let obs = env.decision_observation().unwrap();
+        if obs.turn.step == StepKind::Main
+            && obs.action_space.action_space_type == ActionSpaceKind::Priority
+        {
+            return (env, obs.agent.player_index as usize);
+        }
+        let index = obs
+            .action_space
+            .actions
+            .iter()
+            .position(|offer| match offer.action_type {
+                ActionType::ChooseMode => offer.mode_index == Some(0),
+                ActionType::DeclineChoice | ActionType::PriorityPassPriority => true,
+                _ => false,
+            })
+            .unwrap();
+        env.step(index as i64).unwrap();
+    }
+    panic!("fixture did not reach its first main phase");
+}
+
+fn ready_permanent(player: usize, name: &str) -> crate::flow::state_edit::GameStateEdit {
+    crate::flow::state_edit::GameStateEdit::MoveToBattlefield {
+        player,
+        name: name.into(),
+        zone: None,
+        controller: None,
+        ready: true,
+        tapped: false,
+        attached_to: None,
+    }
+}
+
+fn execute_offer(env: &mut Env, choose: impl Fn(&DecisionOption) -> bool) {
+    let frame = env.semantic_decision_frame().unwrap();
+    let offer = frame
+        .offers
+        .iter()
+        .find(|offer| choose(offer))
+        .unwrap_or_else(|| panic!("expected offer in {:?}", frame.offers));
+    env.execute_semantic_command(&offer_command(&frame, offer))
+        .unwrap();
+}
+
+fn cold_restore(env: &Env) -> Env {
+    let frame = env.semantic_decision_frame().unwrap();
+    let snapshot = env.snapshot().unwrap();
+    let raw = snapshot.to_replay_json().unwrap();
+    let restored = GameSnapshot::from_replay_json(&raw)
+        .unwrap()
+        .restore(Default::default())
+        .unwrap();
+    assert_eq!(restored.state_digest().unwrap(), snapshot.state_digest());
+    assert_eq!(
+        restored.semantic_decision_frame().unwrap().fingerprint,
+        frame.fingerprint
+    );
+    restored
+}
+
+fn observed_target_command(env: &Env, id: i32) -> Command {
+    let obs = env.decision_observation().unwrap();
+    let index = obs
+        .action_space
+        .actions
+        .iter()
+        .position(|offer| offer.action_type == ActionType::ChooseTarget && offer.focus == [id])
+        .unwrap();
+    let frame = env.semantic_decision_frame().unwrap();
+    assert_eq!(frame.offers[index].verb, DecisionVerb::ChooseTarget);
+    offer_command(&frame, &frame.offers[index])
+}
+
+fn choose_observed_target(env: &mut Env, id: i32) {
+    env.execute_semantic_command(&observed_target_command(env, id))
+        .unwrap();
+}
+
+#[test]
+fn diaochan_replays_object_bound_commands_across_the_chooser_switch() {
+    use crate::flow::{game::PendingChoice, state_edit::GameStateEdit};
+
+    let name = "Diaochan, Artful Beauty";
+    let (mut env, controller) =
+        replayable_announcement(&[(name, 8), ("Lightning Bolt", 16), ("Mountain", 16)]);
+    let opponent = 1 - controller;
+    let obs = env
+        .edit_game_state([
+            ready_permanent(controller, name),
+            ready_permanent(controller, "Mountain"),
+            GameStateEdit::CreateToken {
+                key: "token.beast_4_4_g_trample".into(),
+                controller: opponent,
+                ready: true,
+                tapped: false,
+            },
+        ])
+        .unwrap();
+    let source = obs.agent_permanents[0].id;
+    let beast = obs.opponent_permanents[0].id;
+    // Lightning Bolt's priority offer issues the object addresses. The target
+    // decision reuses those addresses as preconditions on its Command.
+    let bindings = env.semantic_decision_frame().unwrap().object_candidates;
+    assert_eq!(bindings.len(), 2);
+    execute_offer(&mut env, |offer| {
+        offer.verb == DecisionVerb::ActivateAbility
+    });
+
+    let frame = env.semantic_decision_frame().unwrap();
+    assert_eq!(frame.actor as usize, controller);
+    let mut first = observed_target_command(&env, beast);
+    first.object_preconditions.clone_from(&bindings);
+    env.execute_semantic_command(&first).unwrap();
+    let frame = env.semantic_decision_frame().unwrap();
+    assert_eq!(frame.actor as usize, opponent);
+    let obs = env.decision_observation().unwrap();
+    assert_eq!(obs.agent.player_index as usize, opponent);
+    let announcement = obs
+        .continuation
+        .iter()
+        .find(|frame| frame.kind == 4)
+        .unwrap();
+    assert_eq!(announcement.source.object, Some(source));
+    assert_eq!(announcement.active_clause, Some(1));
+    assert!(env
+        .observation_for_player(controller)
+        .unwrap()
+        .action_space
+        .actions
+        .is_empty());
+
+    let mut replayed = cold_restore(&env);
+    let mut inspection = env.fork().unwrap();
+    let Some(PendingChoice::ActivatedTarget(activation)) =
+        &inspection.fixture_game_mut().pending_choice
+    else {
+        panic!("expected Diaochan's second target clause")
+    };
+    let pending = serde_json::to_value(activation).unwrap();
+    assert_eq!(pending["requirement"], 1);
+    assert!(pending.get("target_req_indices").is_none());
+    let mut second = observed_target_command(&env, source);
+    second.object_preconditions = bindings;
+    for branch in [&mut env, &mut replayed] {
+        branch.execute_semantic_command(&second).unwrap();
+        let obs = branch.decision_observation().unwrap();
+        let activation = obs
+            .continuation
+            .iter()
+            .find(|frame| frame.kind == 2)
+            .unwrap();
+        assert_eq!(activation.controller, controller);
+        assert_eq!(
+            activation
+                .targets
+                .iter()
+                .map(|target| (target.clause, target.reference.object))
+                .collect::<Vec<_>>(),
+            [(0, Some(beast)), (1, Some(source))]
+        );
+    }
+    assert_eq!(
+        replayed.state_digest().unwrap(),
+        env.state_digest().unwrap()
+    );
+    cold_restore(&env);
+}
+
+#[test]
+fn rolling_thunder_replays_target_commands_and_pending_spell_division() {
+    use crate::{agent::decision_surface::PublicCommitment, flow::state_edit::GameStateEdit};
+
+    let name = "Rolling Thunder";
+    let (mut env, controller) = replayable_announcement(&[(name, 20), ("Mountain", 20)]);
+    let mut board = vec![ready_permanent(controller, "Mountain"); 5];
+    board.push(GameStateEdit::CreateToken {
+        key: "token.beast_4_4_g_trample".into(),
+        controller,
+        ready: true,
+        tapped: false,
+    });
+    env.edit_game_state(board).unwrap();
+    execute_offer(&mut env, |offer| {
+        offer.public_commitment == Some(PublicCommitment::Cast { card: name.into() })
+    });
+    let obs = env.decision_observation().unwrap();
+    let x = obs
+        .action_space
+        .actions
+        .iter()
+        .position(|offer| offer.announces_x && offer.mode_index == Some(3))
+        .unwrap();
+    env.step(x as i64).unwrap();
+    choose_observed_target(&mut env, obs.agent.id);
+    choose_observed_target(&mut env, obs.opponent.id);
+    let obs = env.decision_observation().unwrap();
+    assert_eq!(
+        obs.action_space
+            .actions
+            .iter()
+            .map(|offer| offer.action_type)
+            .collect::<Vec<_>>(),
+        [ActionType::ChooseTarget, ActionType::DeclineChoice]
+    );
+    execute_offer(&mut env, |offer| offer.verb == DecisionVerb::Decline);
+    let mut replayed = cold_restore(&env);
+    for branch in [&mut env, &mut replayed] {
+        let obs = branch.decision_observation().unwrap();
+        assert_eq!(
+            obs.action_space
+                .actions
+                .iter()
+                .map(|offer| offer.division_amount)
+                .collect::<Vec<_>>(),
+            [Some(1), Some(2)]
+        );
+        branch.step(1).unwrap();
+        let obs = branch.decision_observation().unwrap();
+        let spell = obs
+            .continuation
+            .iter()
+            .find(|frame| frame.kind == 1)
+            .unwrap();
+        assert_eq!(
+            spell
+                .targets
+                .iter()
+                .map(|target| target.division)
+                .collect::<Vec<_>>(),
+            [2, 1]
+        );
+    }
+    assert_eq!(
+        replayed.state_digest().unwrap(),
+        env.state_digest().unwrap()
+    );
+}
+
+#[test]
+fn gandalf_division_replays_with_the_v16_cursor_on_the_divided_clause() {
+    use crate::agent::decision_surface::PublicCommitment;
+
+    let name = "Gandalf, Spark Starter";
+    let (mut env, controller) = replayable_announcement(&[(name, 20), ("Mountain", 20)]);
+    env.edit_game_state(vec![ready_permanent(controller, "Mountain"); 6])
+        .unwrap();
+    execute_offer(&mut env, |offer| {
+        offer.public_commitment == Some(PublicCommitment::Cast { card: name.into() })
+    });
+    for _ in 0..2 {
+        execute_offer(&mut env, |offer| offer.verb == DecisionVerb::PassPriority);
+    }
+    let obs = env.decision_observation().unwrap();
+    choose_observed_target(&mut env, obs.agent.id);
+    choose_observed_target(&mut env, obs.opponent.id);
+    execute_offer(&mut env, |offer| offer.verb == DecisionVerb::Decline);
+
+    let mut inspection = env.fork().unwrap();
+    let game = inspection.fixture_game_mut();
+    let placing = serde_json::to_value(game.placing_trigger().unwrap()).unwrap();
+    // v16 previously serialized the end of the target clauses here (1).
+    assert_eq!(placing["requirement_index"], 0);
+    assert_eq!(placing["target_req_indices"], serde_json::json!([0, 0]));
+    assert_eq!(
+        crate::scene::project(game)
+            .unwrap()
+            .admit()
+            .unwrap()
+            .ask
+            .remaining,
+        Some(3)
+    );
+
+    let mut replayed = cold_restore(&env);
+    for branch in [&mut env, &mut replayed] {
+        let obs = branch.decision_observation().unwrap();
+        let announcement = obs
+            .continuation
+            .iter()
+            .find(|frame| frame.kind == 4)
+            .unwrap();
+        let placement = obs
+            .continuation
+            .iter()
+            .find(|frame| frame.kind == 8)
+            .unwrap();
+        assert_eq!(announcement.active_clause, None);
+        assert_eq!(
+            announcement
+                .targets
+                .iter()
+                .map(|target| target.clause)
+                .collect::<Vec<_>>(),
+            [0, 0]
+        );
+        assert_eq!(announcement.division_remaining, 3);
+        assert_eq!(placement.active_clause, Some(1));
+        branch.step(1).unwrap();
+        let obs = branch.decision_observation().unwrap();
+        let trigger = obs
+            .continuation
+            .iter()
+            .find(|frame| frame.kind == 3)
+            .unwrap();
+        assert_eq!(
+            trigger
+                .targets
+                .iter()
+                .map(|target| target.division)
+                .collect::<Vec<_>>(),
+            [2, 1]
+        );
+    }
+    assert_eq!(
+        replayed.state_digest().unwrap(),
+        env.state_digest().unwrap()
+    );
+}
+
 fn resolve_stack(game: &mut Game) {
     while !game.state.stack_objects.is_empty() {
         let player = game.state.priority.holder;
@@ -1818,17 +2653,14 @@ fn resolve_stack(game: &mut Game) {
     }
 }
 
-fn chandra_with_granted_ability(
-    seed: u64,
-    loyalty: i32,
-    ability: crate::state::card::ActivatedAbilityDefinition,
-) -> (Game, PermanentId) {
-    use crate::{agent::action::Action, flow::turn::StepKind, state::permanent::CounterKind};
+/// A game in player 0's first main phase, both players on `deck`.
+fn main_phase_game(deck: &[(&str, usize)], seed: u64) -> Game {
+    use crate::{agent::action::Action, flow::turn::StepKind};
 
-    let deck = BTreeMap::from([
-        ("Chandra, Flameshaper".to_string(), 4),
-        ("Mountain".to_string(), 36),
-    ]);
+    let deck: BTreeMap<String, usize> = deck
+        .iter()
+        .map(|&(name, count)| (name.to_string(), count))
+        .collect();
     let mut game = Game::new(
         vec![
             PlayerConfig::new("p0", deck.clone()),
@@ -1850,6 +2682,32 @@ fn chandra_with_granted_ability(
             .unwrap_or(0);
         game.step(pass_index).unwrap();
     }
+    game
+}
+
+fn grant_activated(
+    game: &mut Game,
+    id: PermanentId,
+    ability: crate::state::card::ActivatedAbilityDefinition,
+) {
+    let affected = game.affected_permanent(id).unwrap();
+    game.apply_continuous(
+        None,
+        PlayerId(0),
+        [affected],
+        Modification::GrantActivated(Box::new(ability)),
+        EffectDuration::Indefinite,
+    );
+}
+
+fn chandra_with_granted_ability(
+    seed: u64,
+    loyalty: i32,
+    ability: crate::state::card::ActivatedAbilityDefinition,
+) -> (Game, PermanentId) {
+    use crate::state::permanent::CounterKind;
+
+    let mut game = main_phase_game(&[("Chandra, Flameshaper", 4), ("Mountain", 36)], seed);
     let chandra = game
         .scenario_force_battlefield(PlayerId(0), "Chandra, Flameshaper", false)
         .unwrap();
@@ -1858,14 +2716,7 @@ fn chandra_with_granted_ability(
         .as_mut()
         .unwrap()
         .change_counters(CounterKind::Loyalty, loyalty);
-    let affected = game.affected_permanent(chandra).unwrap();
-    game.apply_continuous(
-        None,
-        PlayerId(0),
-        [affected],
-        Modification::GrantActivated(Box::new(ability)),
-        EffectDuration::Indefinite,
-    );
+    grant_activated(&mut game, chandra, ability);
     (game, chandra)
 }
 
@@ -2211,4 +3062,193 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
         set: Some(AbilitySet::Printed(game.state[source].definition_id)),
     };
     assert!(game.trigger_condition_fires(&condition, owner, &event));
+}
+
+/// A ready Gray Ogre for player 0 in their main phase, with `ability`
+/// granted to it as its only activated ability.
+fn ogre_with_granted_ability(
+    ability: crate::state::card::ActivatedAbilityDefinition,
+) -> (Game, PermanentId) {
+    let mut game = main_phase_game(
+        &[("Gray Ogre", 8), ("Hill Giant", 4), ("Mountain", 28)],
+        296_2026,
+    );
+    let ogre = game
+        .scenario_force_battlefield(PlayerId(0), "Gray Ogre", true)
+        .unwrap();
+    grant_activated(&mut game, ogre, ability);
+    game.scenario_refresh_priority().unwrap();
+    (game, ogre)
+}
+
+/// "Tap target creature", or "tap another target creature" when `another`.
+fn tap_target_creature(another: bool) -> crate::state::card::ActivatedAbilityDefinition {
+    crate::state::card::ActivatedAbilityDefinition {
+        effects: vec![Effect::TargetClause {
+            requirement: TargetRequirement {
+                another,
+                ..TargetRequirement::one(TargetSpec::creature())
+            },
+            effects: vec![Effect::tap(ObjectSelector::Targets(TargetSpec::creature()))],
+        }],
+        ..Default::default()
+    }
+}
+
+fn is_tapped(game: &Game, id: PermanentId) -> bool {
+    game.state.permanents[id].as_ref().unwrap().tapped
+}
+
+/// CR 115 / 602.2b / 608.2b: an activated ability may target its own source
+/// unless its clause says "another"; then the source is never a candidate.
+#[test]
+fn activated_ability_source_targeting_honors_another_flag_for_availability_offers_and_resolution() {
+    use crate::agent::action::Action;
+
+    let player = PlayerId(0);
+    let choose = |target: PermanentId| Action::ChooseTarget {
+        player,
+        target: Target::Permanent(target),
+    };
+
+    let (mut game, ogre) = ogre_with_granted_ability(tap_target_creature(false));
+    let activate = Action::ActivateAbility {
+        player,
+        permanent: ogre,
+        ability_index: 0,
+    };
+    step_action(&mut game, &activate);
+    assert_eq!(game.action_space().unwrap().actions, [choose(ogre)]);
+    step_action(&mut game, &choose(ogre));
+    resolve_stack(&mut game);
+    assert!(is_tapped(&game, ogre), "the ability tapped its own source");
+
+    let (mut game, ogre) = ogre_with_granted_ability(tap_target_creature(true));
+    let activate = Action::ActivateAbility {
+        player,
+        permanent: ogre,
+        ability_index: 0,
+    };
+    assert!(
+        !game.action_space().unwrap().actions.contains(&activate),
+        "with only its source to target, an \"another target\" ability is not offered"
+    );
+    let goblin = game.create_token("token.goblin_1_1_r", player).unwrap();
+    game.scenario_refresh_priority().unwrap();
+    step_action(&mut game, &activate);
+    assert_eq!(game.action_space().unwrap().actions, [choose(goblin)]);
+    let mut rejected = game.clone();
+    assert!(rejected.execute_action(&choose(ogre)).is_err());
+    step_action(&mut game, &choose(goblin));
+    resolve_stack(&mut game);
+    assert!(is_tapped(&game, goblin));
+    assert!(!is_tapped(&game, ogre));
+}
+
+/// CR 115.7: changing an activated ability's target admits its source only
+/// when the clause does not say "another".
+#[test]
+fn activated_ability_source_targeting_honors_another_flag_on_retarget() {
+    use crate::agent::action::Action;
+
+    let player = PlayerId(0);
+    for another in [false, true] {
+        let (mut game, ogre) = ogre_with_granted_ability(tap_target_creature(another));
+        let goblin = game.create_token("token.goblin_1_1_r", player).unwrap();
+        let dwarf = game.create_token("token.dwarf_2_2_r", player).unwrap();
+        game.scenario_refresh_priority().unwrap();
+        step_action(
+            &mut game,
+            &Action::ActivateAbility {
+                player,
+                permanent: ogre,
+                ability_index: 0,
+            },
+        );
+        step_action(
+            &mut game,
+            &Action::ChooseTarget {
+                player,
+                target: Target::Permanent(goblin),
+            },
+        );
+        let stack = game.state.stack_objects.last().unwrap().as_target();
+        let (offered, _) = game.retarget_offer(&Retargeted::Stack(stack), &[], true);
+        let expected = if another {
+            vec![Target::Permanent(dwarf)]
+        } else {
+            vec![Target::Permanent(ogre), Target::Permanent(dwarf)]
+        };
+        assert_eq!(offered, expected, "another: {another}");
+    }
+}
+
+/// An ability that functions from the graveyard may target its own card
+/// there unless the clause says "another".
+#[test]
+fn activated_ability_source_targeting_honors_another_flag_in_graveyard() {
+    use crate::{
+        agent::action::Action,
+        state::card::{ActivatedAbilityDefinition, ActivationZone},
+    };
+
+    let player = PlayerId(0);
+    let spec = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+    let ability = |another: bool| ActivatedAbilityDefinition {
+        zone: ActivationZone::Graveyard,
+        effects: vec![Effect::TargetClause {
+            requirement: TargetRequirement {
+                another,
+                ..TargetRequirement::one(spec.clone())
+            },
+            effects: vec![Effect::put_onto_battlefield(
+                ObjectSelector::Target(spec.clone()),
+                false,
+            )],
+        }],
+        ..Default::default()
+    };
+    let bury = |game: &mut Game, name: &str| {
+        let id = game.scenario_force_battlefield(player, name, true).unwrap();
+        game.move_object(game.permanent_object(id).unwrap(), ZoneType::Graveyard)
+    };
+    for another in [false, true] {
+        let (mut game, _) = ogre_with_granted_ability(tap_target_creature(false));
+        let source = bury(&mut game, "Gray Ogre");
+        game.state[source].activated_abilities = vec![ability(another)];
+        game.scenario_refresh_priority().unwrap();
+        let activate = Action::ActivateCardAbility {
+            player,
+            object: source,
+            ability_index: 0,
+        };
+        let choose = |object: ObjectId| Action::ChooseTarget {
+            player,
+            target: Target::GraveyardCard(object),
+        };
+        assert_eq!(
+            game.action_space().unwrap().actions.contains(&activate),
+            !another,
+            "alone in the graveyard, another: {another}"
+        );
+        let giant = bury(&mut game, "Hill Giant");
+        game.scenario_refresh_priority().unwrap();
+        step_action(&mut game, &activate);
+        let expected = if another {
+            vec![choose(giant)]
+        } else {
+            vec![choose(source), choose(giant)]
+        };
+        assert_eq!(
+            game.action_space().unwrap().actions,
+            expected,
+            "another: {another}"
+        );
+        if !another {
+            step_action(&mut game, &choose(source));
+            resolve_stack(&mut game);
+            assert_eq!(game.state.zones.zone_of(source), None);
+            assert_eq!(game.state.zones.zone_of(giant), Some(ZoneType::Graveyard));
+        }
+    }
 }

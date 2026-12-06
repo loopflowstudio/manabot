@@ -19,6 +19,7 @@ use managym::{
     possible_worlds::{viewer_observation, MaterializeMode, PossibleWorldSpace},
     state::{
         game_object::{PermanentId, PlayerId, Target},
+        stack_object::StackObject,
         zone::ZoneType,
     },
 };
@@ -756,7 +757,12 @@ fn foundations_5f_campus_guide() {
     let cursor = s.game().state.events.len();
     let mut fork = fork_selecting(&s, forest);
     settle(&mut fork);
-    assert_eq!(library_top(&fork, 0), forest);
+    let top = library_top(&fork, 0);
+    assert_eq!(top, crate::support::inspect::now(&fork, forest));
+    assert_ne!(
+        top, forest,
+        "the revealed Forest moved to the top (CR 701.20d)"
+    );
     assert!(fork.game().state.events.iter().skip(cursor).any(|event| matches!(
         event,
         GameEvent::CardRevealed { owner: PlayerId(0), definition: shown } if *shown == definition
@@ -764,6 +770,69 @@ fn foundations_5f_campus_guide() {
     let known = &fork.game().state.players[0].known_library;
     assert_eq!(known.public.get(&0), Some(&definition));
     assert_eq!(known.own.get(&0), Some(&definition));
+}
+
+/// Campus Guide's search under Melek, Izzet Paragon (CR 701.24b): the
+/// revealed Forest is the only card either instruction shows, whether it was
+/// buried (a new object on top) or already on top (the same object, with no
+/// second reveal from Melek).
+#[test]
+fn cr_701_24b_campus_guide_never_shows_melek_the_shuffled_top() {
+    use crate::support::{
+        game::{pin_top, put_onto_battlefield},
+        inspect::library_top,
+        play::{choose_mode, fork_selecting},
+    };
+    use managym::{flow::event::GameEvent, state::game_object::PlayerId};
+    let reveals = |s: &Scenario, cursor: usize| -> Vec<_> {
+        s.game()
+            .state
+            .events
+            .iter()
+            .skip(cursor)
+            .filter_map(|event| match *event {
+                GameEvent::CardRevealed {
+                    owner: PlayerId(0),
+                    definition,
+                } => Some(definition),
+                _ => None,
+            })
+            .collect()
+    };
+    let trigger = |on_top: bool| {
+        let mut s = five_color_setup(&["Campus Guide", "Melek, Izzet Paragon", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Melek, Izzet Paragon");
+        let [top] = pin_top(&mut s, &[if on_top { "Forest" } else { "Gray Ogre" }])
+            .try_into()
+            .unwrap();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        put_onto_battlefield(&mut s, 0, "Campus Guide");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        (s, top)
+    };
+
+    let (s, top) = trigger(true);
+    let definition = s.game().state[top].definition_id;
+    let cursor = s.game().state.events.len();
+    let mut same = fork_selecting(&s, top);
+    settle(&mut same);
+    assert_eq!(library_top(&same, 0), top);
+    assert_eq!(reveals(&same, cursor), [definition]);
+
+    let (s, ogre) = trigger(false);
+    let forest = library_card(&s, 0, "Forest");
+    let definition = s.game().state[forest].definition_id;
+    let cursor = s.game().state.events.len();
+    let mut found = fork_selecting(&s, forest);
+    settle(&mut found);
+    let placed = library_top(&found, 0);
+    assert_eq!(placed, now(&found, forest));
+    assert_ne!(placed, forest, "the revealed Forest changed rank");
+    assert_ne!(now(&found, ogre), ogre, "the revealed Ogre was shuffled");
+    assert!(reveals(&found, cursor)
+        .iter()
+        .all(|shown| *shown == definition));
 }
 
 #[test]
@@ -814,7 +883,7 @@ fn foundations_stack_copy_retained_ward_target_can_counter_the_copy() {
 }
 
 #[test]
-fn ward_releases_copy_data_when_its_trigger_finishes() {
+fn ward_keeps_the_original_mana_receipt_when_its_trigger_finishes() {
     use crate::support::inspect::top_spell;
     use managym::state::player::ManaPayment;
 
@@ -831,7 +900,6 @@ fn ward_releases_copy_data_when_its_trigger_finishes() {
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
     let lki = &s.game().state.spell_lki[&spell];
     assert_eq!(lki.spent.total(), 1);
-    assert!(lki.copiable.is_none());
 }
 
 #[test]
@@ -869,15 +937,31 @@ fn ward_counter_preserves_the_copy_and_groups_later_forest_payments() {
     pass_until(&mut s, ActionSpaceKind::PayOrNot);
     assert!(s.take_action_by_type(ActionType::DeclineChoice));
     assert_eq!(zone_of(&s, growth), Some(ZoneType::Graveyard));
-    assert!(s.game().state.spell_lki[&spell].copiable.is_some());
+    let [StackObject::TriggeredAbility(teach)] = s.game().state.stack_objects.as_slice() else {
+        panic!("only Teach by Example's delayed trigger remains");
+    };
+    let copy = teach
+        .departed_spell
+        .as_ref()
+        .expect("trigger retains the copy");
+    assert_eq!(copy.spell.object, spell);
+    assert_eq!(copy.spell.targets, [Target::Permanent(aerialist)]);
+    assert!(copy.spell.spent.mana().is_empty());
+    assert_eq!(s.game().state.spell_lki[&spell].spent.total(), 1);
+    let copy = std::sync::Arc::downgrade(copy);
 
-    let ward_resolved = s.snapshot();
-    let sundial = s.force_permanent_on_battlefield(0, "Sundial of the Infinite");
-    activate(&mut s, sundial, 0);
-    resolve_top(&mut s);
-    assert!(s.game().state.stack_objects.is_empty());
-    assert!(s.game().state.spell_lki[&spell].copiable.is_none());
-    s.restore(&ward_resolved);
+    let mut ended = s.clone();
+    assert_eq!(copy.strong_count(), 2, "each fork owns the waiting copy");
+    let sundial = ended.force_permanent_on_battlefield(0, "Sundial of the Infinite");
+    activate(&mut ended, sundial, 0);
+    resolve_top(&mut ended);
+    assert!(ended.game().state.stack_objects.is_empty());
+    assert_eq!(ended.game().state.spell_lki[&spell].spent.total(), 1);
+    assert_eq!(
+        copy.strong_count(),
+        1,
+        "ending the turn drops the fork's copy"
+    );
 
     // Untap the original mana source while the first Growth's copy trigger waits.
     cast(&mut s, "Emerald Charm");
@@ -897,7 +981,11 @@ fn ward_counter_preserves_the_copy_and_groups_later_forest_payments() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).pt(), (8, 8));
-    assert!(s.game().state.spell_lki[&spell].copiable.is_none());
+    assert_eq!(
+        copy.strong_count(),
+        0,
+        "finishing the trigger drops the copy"
+    );
 }
 
 #[test]

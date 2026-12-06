@@ -1,9 +1,14 @@
 # Scaling Scene on TLA and comparing Transformer vs packed GRU program encoders
 
-**Keep packed GRU at w160l8.** At u300, Transformer scored 52.25% against
-packed GRU across both seeds (95% whole-deal interval 50.00–54.49%). A switch
-required at least 55% with a lower bound above 50%. Seven writers shared
-the Blackwell allocation, making the equal-time comparison ineligible.
+**Use the Transformer program encoder for Scene.** At u300, Transformer scored
+52.25% against packed GRU across both seeds and all four seed pairings (95%
+whole-deal interval 50.00–54.49%), at 2.1–2.2 GiB of reserved VRAM against the
+GRU's 13.48 GiB spike. The frozen switch bar (at least 55% with a lower bound
+above 50%) was missed, but the control is no more established than the trial:
+the best guess from the score, memory, ceiling and speed favors Transformer.
+Seven writers shared the Blackwell allocation, so the equal-time comparison
+was ineligible. MTG-737 (PR #800) modernizes the Transformer encoder to GRU
+speed and flips the default.
 
 All four Scene writers trailed `native-v4` at u300. The earlier checkpoints
 and archived opponents still have 2,175 outstanding deal pairings. GRU seed

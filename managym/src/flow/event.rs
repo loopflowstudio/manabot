@@ -65,6 +65,23 @@ pub struct Death {
     pub controller: PlayerId,
 }
 
+/// One block assignment in a simultaneous CR 509.3 event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct BlockAssignment {
+    pub attacker: PermanentId,
+    /// True only for the assignment that changed this attacker from unblocked to blocked.
+    pub became_blocked: bool,
+    /// Absent when an effect makes an attacker blocked without a creature.
+    pub blocker: Option<(PermanentId, BlockerStatus)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum BlockerStatus {
+    NewlyBlocking,
+    AlreadyBlocking,
+    EnteredBlocking,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum GameEvent {
     PermanentSacrificed {
@@ -99,6 +116,10 @@ pub enum GameEvent {
         /// The card arrived face down: its identity is not public.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         face_down: bool,
+        /// The card left a public zone, excluding face-down exile (CR 400.2,
+        /// 406.3). Face-down battlefield identities are tracked separately.
+        #[serde(skip)]
+        public_source: bool,
         /// Every player saw the card as it moved: it arrived face up in a
         /// public zone, or was shuffled into a library. Only a seen card can
         /// trigger its own discard ability (CR 603.2f).
@@ -230,11 +251,9 @@ pub enum GameEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         permanent_defenders: Option<Box<Vec<(ObjectEventRef, ObjectEventRef)>>>,
     },
-    /// Each blocked attacker and its nonempty list of blockers from one
-    /// completed declaration, for rules triggers (CR 509.3).
-    BlocksAssigned {
-        assignments: Vec<(PermanentId, Vec<PermanentId>)>,
-    },
+    /// Block changes from a declaration, an effect, or a simultaneous entry batch.
+    /// Trigger-only (CR 509.3).
+    BlocksAssigned(Vec<BlockAssignment>),
     /// Viewer-safe assignments after the complete blocker declaration loop.
     BlockersDeclared {
         assignments: Vec<(ObjectEventRef, Vec<ObjectEventRef>)>,
@@ -279,6 +298,11 @@ pub enum GameEvent {
     /// A player finished surveilling, even with an empty library (CR 701.25).
     Surveilled {
         player: PlayerId,
+    },
+    /// A player flipped a coin and won or lost the flip (CR 705.2).
+    CoinFlipped {
+        player: PlayerId,
+        won: bool,
     },
     /// A player searched their library (CR 701.23), whatever it found.
     LibrarySearched {
@@ -400,6 +424,7 @@ pub enum EventKind {
     Bent,
     Scried,
     LibrarySearched,
+    CoinFlipped,
     CombatDamageToPlayers,
     CombatDamageTotals,
     PermanentsDied,
@@ -465,7 +490,7 @@ impl GameEvent {
             GameEvent::AttackersDeclared { .. } => EventKind::AttackersDeclared,
             GameEvent::CombatAttackersDeclared { .. } => EventKind::CombatAttackersDeclared,
             GameEvent::CardCycled { .. } => EventKind::CardCycled,
-            GameEvent::BlocksAssigned { .. } => EventKind::BlocksAssigned,
+            GameEvent::BlocksAssigned(_) => EventKind::BlocksAssigned,
             GameEvent::BlockersDeclared { .. } => EventKind::BlockersDeclared,
             GameEvent::CombatDamageDealt { .. } => EventKind::CombatDamageDealt,
             GameEvent::CountersPut { .. } => EventKind::CountersPut,
@@ -475,6 +500,7 @@ impl GameEvent {
             GameEvent::Surveilled { .. } => EventKind::Surveilled,
             GameEvent::Proliferated { .. } => EventKind::Proliferated,
             GameEvent::LibrarySearched { .. } => EventKind::LibrarySearched,
+            GameEvent::CoinFlipped { .. } => EventKind::CoinFlipped,
             GameEvent::CombatDamageToPlayers { .. } => EventKind::CombatDamageToPlayers,
             GameEvent::CombatDamageTotals { .. } => EventKind::CombatDamageTotals,
             GameEvent::PermanentsDied { .. } => EventKind::PermanentsDied,

@@ -9,6 +9,7 @@ use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords,
     PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticKeywordGrant, StaticScope,
 };
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
 use managym_state::payment::How;
@@ -159,10 +160,11 @@ fn mazemind_tome() -> CardDefinition {
                         .property(ObjectProperty::Counters(CounterKind::Page), Aggregate::Sum),
                     4,
                 )),
-                effects: vec![
+                program: vec![
                     Effect::exile(ObjectSelector::This),
                     Effect::if_you_do(vec![Effect::gain_life(4)]),
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -181,14 +183,15 @@ fn sanguine_indulgence() -> CardDefinition {
             name: "Sanguine Indulgence".into(),
             mana_cost: Some(ManaCost::parse("{3}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
-            statics: vec![StaticAbility::CostsLess {
-                amount: EffectValue::Fixed(3),
-                condition: Some(Condition::this_turn_at_least(
-                    PlayerSelector::You,
-                    TurnCount::LifeGained,
-                    3,
-                )),
-            }],
+            statics: vec![
+                CostModification::reduce(CostSubject::This, EffectValue::Fixed(3))
+                    .when(Condition::this_turn_at_least(
+                        PlayerSelector::You,
+                        TurnCount::LifeGained,
+                        3,
+                    ))
+                    .into(),
+            ],
             spell_effects: vec![Effect::return_to_hand(ObjectSelector::Targets(
                 spec.clone(),
             ))],
@@ -244,10 +247,11 @@ fn heartfire_immolator() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
-                effects: vec![Effect::until_end_of_turn(
+                program: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::pump(1, 1),
-                )],
+                )]
+                .into(),
             }],
             // "Its power": the sacrificed appearance's last known power
             // (CR 608.2h), read through the exact ability source.
@@ -293,7 +297,7 @@ fn garruks_uprising() -> CardDefinition {
                         ObjectSelector::each_you_control(powerful.clone()).count(),
                         1,
                     )),
-                    effects: vec![draw.clone()],
+                    program: vec![draw.clone()].into(),
                 },
                 Ability::when_enters(TriggerSubject::you_control(powerful), vec![draw]),
             ],
@@ -336,11 +340,12 @@ fn wildwood_scourge() -> CardDefinition {
                     ),
                 },
                 intervening_if: None,
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
                     1,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

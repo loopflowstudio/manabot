@@ -271,7 +271,9 @@ impl Game {
                 if !ability.has_grantor_cost() {
                     return None;
                 }
-                let grantor = self.state.permanent_of(ability.granted_by?.grantor)?;
+                let grantor = self
+                    .state
+                    .permanent_of(ability.acquired?.attachment?.grantor)?;
                 // Two grantors of one ability differ only by the grantor named.
                 let (also_tap, grantor_cost) =
                     match (ability.exiles_grantor(), ability.taps_source()) {
@@ -566,17 +568,6 @@ impl Game {
     }
 
     fn mode_description(&self, mode: usize) -> Option<String> {
-        if let Some(PendingChoice::DivideAmongTargets { spell, .. }) = &self.pending_choice {
-            let target = spell.targets[spell.target_shares.len()];
-            let name = self
-                .target_object(target)
-                .map(|id| self.observed_object_name(id))
-                .unwrap_or_else(|| format!("{target:?}"));
-            return Some(format!(
-                "Assign {mode} to {name} (target {})",
-                spell.target_shares.len() + 1
-            ));
-        }
         match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
             Some(Decision::AssignCombatDamage {
                 attacker,
@@ -622,7 +613,10 @@ impl Game {
                     _ => "target".into(),
                 };
                 let rest = remaining - mode as i32;
-                Some(format!("Assign {mode} to {target_name} ({rest} remaining)"))
+                let target_number = next + 1;
+                Some(format!(
+                    "Assign {mode} to {target_name} (target {target_number}, {rest} remaining)"
+                ))
             }
             _ if self.announces_x() => Some(format!("X = {mode}")),
             Some(Decision::PartitionPiles {
@@ -928,7 +922,6 @@ impl Game {
     }
 
     pub(crate) fn compute_player_actions(&self, player: PlayerId) -> Vec<Action> {
-        let _scan = self.board_scan();
         let _payments = self.payment_scan();
         let mode = self.mana_float_mode(player);
         let locked = self.nonmana_priority_locked(player);
@@ -1296,45 +1289,7 @@ impl Game {
                 Some(self.payment_action_space(*player, payment))
             }
             PendingChoice::ActivatedTarget(targeting) => {
-                let clause = targeting.target_requirement()?;
-                let chooser = targeting.chooser(&clause);
-                let mut actions: Vec<_> = self
-                    .activated_ability_targets(targeting)
-                    .into_iter()
-                    .map(|target| Action::ChooseTarget {
-                        player: chooser,
-                        target,
-                    })
-                    .collect();
-                let in_clause = targeting.clause_slots(targeting.requirement).count();
-                if in_clause >= clause.min_for(targeting.x, false) {
-                    actions.push(Action::Decline { player: chooser });
-                }
-                Some(ActionSpace {
-                    player: Some(chooser),
-                    kind: ActionSpaceKind::ChooseTarget,
-                    actions,
-                    focus: Vec::new(),
-                })
-            }
-            PendingChoice::DivideAmongTargets { player, spell } => {
-                let target = spell.targets[spell.target_shares.len()];
-                Some(ActionSpace {
-                    player: Some(*player),
-                    kind: ActionSpaceKind::Modal,
-                    actions: spell
-                        .shares(spell.cast.spell(&self.state[spell.object]).division)
-                        .map(|mode| Action::ChooseMode {
-                            player: *player,
-                            mode,
-                        })
-                        .collect(),
-                    focus: self
-                        .target_object(target)
-                        .map(|object| self.observed_object_id(object))
-                        .into_iter()
-                        .collect(),
-                })
+                self.activation_target_action_space(targeting)
             }
             PendingChoice::SpellMode {
                 player,
@@ -1458,40 +1413,7 @@ impl Game {
             PendingChoice::ChooseTargets {
                 targeting,
                 legal_targets,
-            } => {
-                let mut actions: Vec<Action> = legal_targets
-                    .iter()
-                    .copied()
-                    .map(|target| Action::ChooseTarget {
-                        player: targeting.player,
-                        target,
-                    })
-                    .collect();
-                let requirements = targeting
-                    .cast
-                    .spell(&self.state[targeting.object])
-                    .target_requirements_for_modes(&targeting.chosen_modes);
-                let chosen_in_req = targeting.clause_slots(targeting.requirement_index).count();
-                let x = i32::from(targeting.cast.x);
-                let kicked = targeting.cast.kicked;
-                let min_met = requirements
-                    .get(targeting.requirement_index)
-                    .is_some_and(|req| {
-                        let min = req.min_for(x, kicked);
-                        chosen_in_req >= min && req.max_for(x, kicked) > min
-                    });
-                if min_met {
-                    actions.push(Action::Decline {
-                        player: targeting.player,
-                    });
-                }
-                Some(ActionSpace {
-                    player: Some(targeting.player),
-                    kind: ActionSpaceKind::ChooseTarget,
-                    actions,
-                    focus: vec![self.state[targeting.object].id],
-                })
-            }
+            } => self.spell_target_action_space(targeting, legal_targets),
         }
     }
 
@@ -1775,21 +1697,13 @@ impl Game {
                 self.foretell(*player, self.chosen_card(*object)?)
             }
             Action::ChooseTarget { player, target } => {
-                let target = *target;
                 if matches!(
                     self.pending_choice,
-                    Some(PendingChoice::ChooseTargets { .. })
+                    Some(PendingChoice::ChooseTargets { .. } | PendingChoice::ActivatedTarget(_))
                 ) {
-                    self.choose_target_action(*player, target)
-                } else if matches!(self.pending_choice, Some(PendingChoice::ActivatedTarget(_))) {
-                    self.choose_activated_target(*player, target)
-                } else if self
-                    .state
-                    .trigger_placement
-                    .as_ref()
-                    .is_some_and(|p| p.placing.is_some())
-                {
-                    self.choose_trigger_target(*player, target)
+                    self.announcement_target_action(*player, Some(*target))
+                } else if self.placing_trigger().is_some() {
+                    self.trigger_target_action(*player, Some(*target))
                 } else if self.state.suspended_decision.is_some() {
                     self.execute_decision_action(action)
                 } else {
@@ -1835,14 +1749,6 @@ impl Game {
                     ) =>
             {
                 self.remove_counter_kind_action(*player, *mode)
-            }
-            Action::ChooseMode { player, mode }
-                if matches!(
-                    self.pending_choice,
-                    Some(PendingChoice::DivideAmongTargets { .. })
-                ) =>
-            {
-                self.divide_target_action(*player, *mode)
             }
             Action::ChooseMode { player, mode }
                 if matches!(self.paying(), Some((_, _, CostComponent::AnyOf(_))))
@@ -1904,23 +1810,13 @@ impl Game {
                     return self.execute_decision_action(action);
                 }
                 match self.pending_choice {
-                    Some(PendingChoice::ActivatedTarget(_)) => {
-                        self.decline_activated_target(*player)
-                    }
+                    Some(
+                        PendingChoice::ActivatedTarget(_) | PendingChoice::ChooseTargets { .. },
+                    ) => self.announcement_target_action(*player, None),
                     Some(PendingChoice::KickerChoice { .. }) => {
                         self.kicker_choice_action(*player, false)
                     }
-                    Some(PendingChoice::ChooseTargets { .. }) => {
-                        self.finish_targets_action(*player)
-                    }
-                    _ if self
-                        .state
-                        .trigger_placement
-                        .as_ref()
-                        .is_some_and(|p| p.placing.is_some()) =>
-                    {
-                        // "Up to one target" triggered ability: decline
-                        // choosing a target.
+                    None if self.placing_trigger().is_some() => {
                         self.decline_trigger_target(*player)
                     }
                     _ => Err(AgentError("nothing to decline".to_string())),

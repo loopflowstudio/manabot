@@ -4,6 +4,8 @@
 //! JSON lines retain deterministic work beside the median of three timings.
 //! `--allocations` instead counts one operation per row, without timing it;
 //! setup and forks remain outside the counted region.
+#[path = "bench_states/fin.rs"]
+mod fin;
 #[path = "bench_states/hob.rs"]
 mod hob;
 #[path = "bench_states/hob_history.rs"]
@@ -151,6 +153,7 @@ const STATES: &[(&str, &str)] = &[
     ("float-origins", "diverse-mana with mana_floats = all; the floated checkpoint has every mana ability used at priority, so the pool holds one origin per unit and a clone copies each unit's class"),
     ("crew-saddle", "Cultivator's Caravan, Alacrian Jaguar and Lumen-Class Frigate with N creatures cycling eight names; crew, saddle and station tap choices, one offer per creature"),
     ("bargain-forage", "Archon's Glory + Feed the Cycle; N artifacts and tokens cycling five kinds and N graveyard cards; bargain's sacrifice and forage's exile are single picks among N, never subsets"),
+    ("bargain-delve-crowded", "Archon's Glory under Teval and an opposing Thalia; one Plains, N artifacts and tokens, and N graveyard cards available for delve"),
     ("militant-mill", "Dread Summons mills eight cards from each library with N Dryad Militants on the battlefield"),
     ("graveyard-routes", "Muldrotha and Zul Ashur over N graveyard cards cycling artifact, creature, Zombie and land kinds; the granted checkpoint overlaps Zul's exact-object grant with Muldrotha's type routes on one Zombie"),
     ("play-permissions", "Omniscience and Omnipresence overlap on hand casts, Vizier admits a creature from the top, and Iroh and Muldrotha admit N mixed graveyard cards including printed flashback"),
@@ -174,6 +177,7 @@ fn states() -> impl Iterator<Item = (&'static str, &'static str)> {
     STATES
         .iter()
         .chain(spg::STATES)
+        .chain(fin::STATES)
         .chain(hob_history::STATES)
         .copied()
 }
@@ -368,6 +372,7 @@ fn recipe(name: &str, size: usize) -> Recipe {
         | "kaya-tokens"
         | "dollhouse-constructs" => vow::seats(name, size, &mut seats),
         name if spg::contains(name) => spg::seats(name, size, &mut seats),
+        name if fin::contains(name) => fin::seats(name, size, &mut seats),
         "blood-payment" | "forebear-graveyard" => {
             seats[0].add("Restless Bloodseeker", 1);
             seats[0].add("Swamp", 1);
@@ -893,6 +898,18 @@ fn recipe(name: &str, size: usize) -> Recipe {
                 .extend(["Archon's Glory".into(), "Feed the Cycle".into()]);
             seat.fill_graveyard(size);
         }
+        "bargain-delve-crowded" => {
+            seats[1].add("Thalia, the Survivor", 1);
+            let seat = &mut seats[0];
+            seat.add("Teval, Arbiter of Virtue", 1);
+            seat.add("Plains", 1);
+            seat.cycle(
+                &["token.treasure", "Prophetic Prism", "Kyoshi Battle Fan"],
+                size,
+            );
+            seat.hand.push("Archon's Glory".into());
+            seat.fill_graveyard(size);
+        }
         "graveyard-routes" => {
             let seat = &mut seats[0];
             for card in ["Muldrotha, the Gravetide", "Zul Ashur, Lich Lord"] {
@@ -1244,6 +1261,7 @@ fn build(recipe: &Recipe) -> Env {
     if matches!(
         recipe.state.as_str(),
         "bolgs-company-goblin-payment"
+            | "vivi-high-power-payment"
             | "float-origins"
             | "mixed-pools"
             | "paradise-druid-taps"
@@ -1460,7 +1478,7 @@ fn build(recipe: &Recipe) -> Env {
     }
     if recipe.state == "olivia-grants" {
         use managym::state::{
-            ability::{Ability, Effect},
+            ability::{Ability, Effect, TriggerProgram},
             effect::Modification,
         };
         let game = env.fixture_game_mut();
@@ -1477,7 +1495,13 @@ fn build(recipe: &Recipe) -> Env {
         let pairs = named("Bloodsworn Squire")
             .into_iter()
             .zip(named("Gift of Fangs"));
-        let Ability::Triggered { effects, .. } = &game.state[source].abilities[0];
+        let Ability::Triggered {
+            program: TriggerProgram::Effects(effects),
+            ..
+        } = &game.state[source].abilities[0]
+        else {
+            unreachable!("Olivia has a non-modal trigger")
+        };
         let Effect::TargetClause { effects, .. } = &effects[0] else {
             unreachable!()
         };
@@ -1657,6 +1681,9 @@ fn build(recipe: &Recipe) -> Env {
     hob_history::prepare(recipe, &mut env);
     vow::prepare(recipe, &mut env);
     spg::prepare(recipe, &mut env);
+    if fin::contains(&recipe.state) {
+        fin::prepare(recipe, &mut env);
+    }
     env.scenario_refresh().unwrap();
     env
 }
@@ -2088,6 +2115,10 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
         }
         name if spg::contains(name) => {
             result.extend(spg::checkpoints(recipe, root));
+            return result;
+        }
+        name if fin::contains(name) => {
+            result.extend(fin::checkpoints(recipe, root));
             return result;
         }
         "karn-twobrid" => {
@@ -2574,6 +2605,10 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             ("bargain", &[("cast", 0), ("choice", 0), ("choice", 0)]),
             ("forage", &[("cast", 1), ("choice", 0)]),
         ],
+        "bargain-delve-crowded" => &[
+            ("target", &[("cast", 0), ("choice", 0)]),
+            ("bargain", &[("cast", 0), ("choice", 0), ("choice", 0)]),
+        ],
         _ => &[],
     };
     for (label, path) in cost_choices {
@@ -2846,7 +2881,7 @@ fn run(
             continue;
         }
         if (layer == "step:damage" && checkpoint != "damage")
-            || (layer == "step:resolve" && checkpoint != "resolution")
+            || (layer == "step:resolve" && !matches!(checkpoint, "resolution" | "before-expiry"))
             || (layer == "step:land" && !recipe.state.starts_with("kuruk-waterbend"))
         {
             continue;
@@ -2932,6 +2967,7 @@ fn run(
                                 controller: PlayerId(actor),
                                 face_down: false,
                                 discarded: false,
+                                public_source: false,
                                 visible: true,
                             },
                         );
@@ -3277,6 +3313,13 @@ mod tests {
     #[test]
     fn spg_stress_shapes_reach_their_choices_at_every_size() {
         for &(name, _) in spg::STATES {
+            assert_choices_at_every_size(name);
+        }
+    }
+
+    #[test]
+    fn fin_stress_shapes_reach_their_choices_at_every_size() {
+        for &(name, _) in fin::STATES {
             assert_choices_at_every_size(name);
         }
     }

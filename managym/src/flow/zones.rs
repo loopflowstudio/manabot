@@ -1,7 +1,7 @@
 // zones.rs
 // Zone management, card movement, and utility methods on Game.
 
-use std::collections::VecDeque;
+use std::{collections::VecDeque, sync::Arc};
 
 use crate::state::permission::{PlayDuration, PlayFace, PlayKeyword, PlayTerms};
 use crate::{
@@ -22,7 +22,7 @@ use crate::{
     state::{
         ability::{DayNight, LibraryEnd},
         card::{CardDefId, Keyword, PrintedCharacteristics, StaticAbility},
-        effect::{Affected, ContinuousEffect, CopyException, EffectDuration},
+        effect::{Affected, ContinuousEffect, CopyException, EffectDuration, Modification},
         game_object::{
             CardId, Object, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
             TransformingFaces,
@@ -30,9 +30,7 @@ use crate::{
         permanent::CounterKind,
         permanent::{Permanent, SpellEntry},
         predicate::CardPredicate,
-        stack_object::{
-            CopiableSpell, SpellLki, SpellOnStack, StackObject, TriggeredAbilityOnStack,
-        },
+        stack_object::{CopiableSpell, SpellLki, SpellOnStack, StackObject},
         zone::ZoneType,
     },
 };
@@ -263,40 +261,55 @@ impl Game {
     }
 
     pub(crate) fn shuffle_library(&mut self, player: PlayerId) {
-        self.shuffle_library_with_selection(player, &mut []);
+        self.shuffle_library_excluding(player, &[]);
     }
 
-    pub(super) fn shuffle_library_with_selection(
-        &mut self,
-        player: PlayerId,
-        selected: &mut [ObjectId],
-    ) {
+    /// Shuffle `player`'s library except `excluded`, which keep their ranks
+    /// and appearances for the instruction to place (CR 701.24b).
+    pub(super) fn shuffle_library_excluding(&mut self, player: PlayerId, excluded: &[ObjectId]) {
         self.forget_library_order(player);
         self.state.library_order_pins_mut(player).clear();
-        // CR 701.20d. Retire every affected appearance even if its physical
+        // CR 701.20d. Retire every shuffled appearance even if its physical
         // card comes back to the same rank. The surrounding instruction owns
         // publication of the resulting top, including during announcements.
+        let mut shuffled = Vec::new();
         if let Some(state) = self.state.library_top_exposures_mut().as_mut() {
-            let revealed = std::mem::take(&mut state[player.0].revealed);
-            for object in revealed {
-                // Sampling can deal a previously seen physical card to
-                // another hidden zone without making a rules move.
-                if self.state.zones.zone_of(object) != Some(ZoneType::Library) {
-                    continue;
-                }
-                let renewed = self.state.renew_library_appearance(player, object);
-                // An instruction such as Cruel Tutor still puts the physical
-                // card it found on top after shuffling.
-                for found in selected.iter_mut().filter(|found| **found == object) {
-                    *found = renewed;
-                }
+            let seat = &mut state[player.0];
+            for set in [&mut seat.revealed, &mut seat.instruction] {
+                set.retain(|object| {
+                    let kept = excluded.contains(object);
+                    if !kept {
+                        shuffled.push(*object);
+                    }
+                    kept
+                });
+            }
+        }
+        for object in shuffled {
+            // Sampling can deal a previously seen physical card to another
+            // hidden zone without making a rules move.
+            if self.state.zones.zone_of(object) == Some(ZoneType::Library) {
+                self.renew_library_appearance(player, object);
             }
         }
         let state = &mut *self.state;
         state
             .zones
-            .shuffle(ZoneType::Library, player, &mut state.rng);
+            .shuffle_library_excluding(player, excluded, &mut state.rng);
         self.assert_library_knowledge();
+    }
+
+    /// Renew a revealed card that stays in its library (CR 701.20d). Card
+    /// capture follows appearances, so it records the new one too.
+    pub(super) fn renew_library_appearance(
+        &mut self,
+        owner: PlayerId,
+        object: ObjectId,
+    ) -> ObjectId {
+        let renewed = self.state.renew_library_appearance(owner, object);
+        let library = Some(ZoneType::Library);
+        self.capture_object_move(renewed, library, library, owner);
+        renewed
     }
 
     /// A rules placement retires a revealed object when its rank changes.
@@ -316,7 +329,7 @@ impl Game {
             .zones
             .reposition(ZoneType::Library, owner, object, index);
         if self.was_revealed_in_library(owner, object) {
-            self.state.renew_library_appearance(owner, object)
+            self.renew_library_appearance(owner, object)
         } else {
             object
         }
@@ -432,12 +445,14 @@ impl Game {
     }
 
     /// The untap step (CR 502.3), less permanents a static effect keeps
-    /// from untapping during it.
+    /// from untapping during it. They untap simultaneously, so every
+    /// exemption is read from the board as the step begins.
     pub(crate) fn untap_all_permanents(&mut self, player: PlayerId) {
-        for permanent_id in self.battlefield_permanents(player) {
-            if self.doesnt_untap(permanent_id) {
-                continue;
-            }
+        let untapping: Vec<PermanentId> = self
+            .iter_battlefield_permanents(player)
+            .filter(|&id| !self.doesnt_untap(id))
+            .collect();
+        for permanent_id in untapping {
             self.untap_permanent(permanent_id);
         }
     }
@@ -447,14 +462,16 @@ impl Game {
     /// ability.
     pub(crate) fn untap_during_other_untap_steps(&mut self, active: PlayerId) {
         let other = PlayerId(1 - active.0);
-        for permanent_id in self.battlefield_permanents(other) {
-            if self
-                .layer_view(permanent_id)
-                .static_abilities
-                .contains(&StaticAbility::UntapsDuringOtherUntapSteps)
-            {
-                self.untap_permanent(permanent_id);
-            }
+        let untapping: Vec<PermanentId> = self
+            .layer_views(self.iter_battlefield_permanents(other))
+            .filter(|(_, view)| {
+                view.static_abilities
+                    .contains(&StaticAbility::UntapsDuringOtherUntapSteps)
+            })
+            .map(|(id, _)| id)
+            .collect();
+        for permanent_id in untapping {
+            self.untap_permanent(permanent_id);
         }
     }
 
@@ -607,6 +624,24 @@ impl Game {
         )
     }
 
+    /// Create a token blocking the attacker if the entry can legally block it.
+    pub fn create_token_blocking(
+        &mut self,
+        key: &str,
+        controller: PlayerId,
+        attacker: PermanentId,
+    ) -> Option<PermanentId> {
+        let blocked_attacker = self.permanent_object(attacker);
+        self.create_token_with_entry(
+            key,
+            controller,
+            ZoneEntry {
+                blocked_attacker,
+                ..Default::default()
+            },
+        )
+    }
+
     fn create_token_with_entry(
         &mut self,
         key: &str,
@@ -723,33 +758,65 @@ impl Game {
             .map(|grant| grant.object)
     }
 
-    pub(super) fn unprepare_inset(&mut self, source: ObjectId) {
-        let Some(copy) = self.prepared_copy(source) else {
-            return;
-        };
-        let owner = self.state[copy].owner;
-        self.state.zones.remove_object(copy);
-        self.capture_object_move(copy, Some(ZoneType::Exile), None, owner);
+    pub(super) fn is_prepared(&self, source: ObjectId) -> bool {
+        self.state
+            .effects
+            .on(source)
+            .any(|effect| effect.modification == Modification::Prepared)
+    }
+
+    pub(super) fn remove_prepared_copy(&mut self, source: ObjectId) {
+        if let Some(copy) = self.prepared_copy(source) {
+            let owner = self.state[copy].owner;
+            self.state.zones.remove_object(copy);
+            self.capture_object_move(copy, Some(ZoneType::Exile), None, owner);
+        }
         self.state.cast_permissions.grants.retain(|grant| {
             !(grant.is_keyword(PlayKeyword::Prepared) && grant.source == Some(source))
         });
     }
 
-    pub(super) fn prepare_inset(&mut self, source: ObjectId) {
+    pub(super) fn unprepare(&mut self, source: ObjectId) {
+        self.end_effects(|effect| {
+            effect.modification == Modification::Prepared && effect.affects_object(source)
+        });
+        self.remove_prepared_copy(source);
+    }
+
+    pub(super) fn prepare(&mut self, id: PermanentId) {
+        use crate::state::card::InsetSpell;
+        let permanent = self.live_permanent(id);
+        let source = permanent.object;
+        let controller = permanent.controller;
+        if self.is_prepared(source)
+            || !matches!(
+                self.copiable_printed(source).inset,
+                Some(InsetSpell::Prepared(_))
+            )
+        {
+            return;
+        }
+        self.apply_continuous(
+            None,
+            controller,
+            [Affected::Object(source)],
+            Modification::Prepared,
+            EffectDuration::Indefinite,
+        );
+        self.create_prepared_copy(source);
+    }
+
+    pub(super) fn create_prepared_copy(&mut self, source: ObjectId) {
         use crate::{flow::cast_permission::PlayGrant, state::card::InsetSpell};
         let face = self.copiable_object(source);
         let Some(InsetSpell::Prepared(program)) = &face.inset else {
             return;
         };
-        if self.prepared_copy(source).is_some() {
-            return;
-        }
-        let Ok(id) = self.lookup_current_permanent(source) else {
-            return;
-        };
-        let controller = self.state.permanents[id].as_ref().unwrap().controller;
-        let program = program.clone();
+        let controller = self
+            .live_permanent(self.lookup_current_permanent(source).unwrap())
+            .controller;
         let definition = face.definition_id;
+        let program = program.clone();
         let id = self.state.id_gen.next_id();
         let copy = Object::from_definition(
             id,
@@ -758,10 +825,7 @@ impl Game {
             program,
             crate::state::game_object::ObjectKind::Card,
         );
-        let copy = Object::spell_copy(copy, id, controller);
-        let object = self.add_object(copy);
-        self.state.place_object(object, controller, ZoneType::Exile);
-        self.capture_object_move(object, None, Some(ZoneType::Exile), controller);
+        let object = self.create_spell_copy(copy, id, controller, ZoneType::Exile);
         self.state.cast_permissions.grant(PlayGrant {
             source: Some(source),
             keyword: Some(PlayKeyword::Prepared),
@@ -873,6 +937,7 @@ impl Game {
     ) -> ObjectId {
         self.spend_play_route(controller, cast);
         let cast_from = self.state.zones.zone_of(object).expect("cast source zone");
+        let prepared_source = self.preparation_source(object);
         // CR 400.7g, h: the spell is the object the card became on the stack.
         let object = self.move_object_with_entry(
             object,
@@ -883,55 +948,43 @@ impl Game {
                 ..Default::default()
             },
         );
+        // CR 723.3: casting the associated copy ends preparation, even
+        // if the spell is later countered. Leave its stack appearance alone.
+        if let Some(source) = prepared_source {
+            self.unprepare(source);
+        }
         let id = self.state.id_gen_mut().next_id();
         let source_definition_id = self.state[object].definition_id;
-        self.state
-            .stack_objects_mut()
-            .push(StackObject::Spell(SpellOnStack {
-                id,
-                object,
-                controller,
-                cast_from,
-                from_prepared: cast.from_prepared,
-                profile: cast.profile,
-                leave_stack: cast.leave_stack,
-                source_definition_id,
-                targets,
-                target_shares: Vec::new(),
-                target_req_indices,
-                target_divisions: Vec::new(),
-                kicked: cast.kicked,
-                x: cast.x,
-                chosen_modes: Vec::new(),
-                spent: Default::default(),
-            }));
+        self.push_to_stack(StackObject::Spell(SpellOnStack {
+            id,
+            object,
+            controller,
+            cast_from,
+            from_prepared: cast.from_prepared,
+            profile: cast.profile,
+            leave_stack: cast.leave_stack,
+            source_definition_id,
+            targets,
+            target_req_indices,
+            target_divisions: Vec::new(),
+            kicked: cast.kicked,
+            x: cast.x,
+            chosen_modes: Vec::new(),
+            spent: Default::default(),
+        }));
         object
     }
 
     pub(crate) fn push_to_stack(&mut self, stack_object: StackObject) {
+        if self.ability_coverage.is_some() {
+            self.coverage_stack(&stack_object);
+        }
         self.state.stack_objects_mut().push(stack_object);
     }
 
     pub(crate) fn remove_stack_ability(&mut self, id: PublicId) -> Option<StackObject> {
         let index = self.stack_index_of(Target::StackAbility(id))?;
-        let ability = self.state.stack_objects_mut().remove(index);
-        let StackObject::TriggeredAbility(TriggeredAbilityOnStack {
-            context: Some(Target::StackSpell(spell)),
-            ..
-        }) = &ability
-        else {
-            return Some(ability);
-        };
-        if self
-            .state
-            .spell_lki
-            .get(spell)
-            .is_some_and(|lki| lki.copiable.is_some())
-            && !self.state.trigger_names_spell(*spell)
-        {
-            self.state.spell_lki_mut().get_mut(spell).unwrap().copiable = None;
-        }
-        Some(ability)
+        Some(self.state.stack_objects_mut().remove(index))
     }
 
     pub(crate) fn stack_is_empty(&self) -> bool {
@@ -1255,7 +1308,7 @@ impl Game {
                 .cards_from_library_to_graveyard += 1;
         }
         let public_source = old_zone.is_some_and(|zone| {
-            !matches!(zone, ZoneType::Hand | ZoneType::Library)
+            zone.is_public()
                 && !(zone == ZoneType::Exile && self.is_face_down_in_exile(prior_object))
         });
         let known_top = self.forget_zone_departure(prior_object, old_zone, to_zone, &entry);
@@ -1284,23 +1337,18 @@ impl Game {
             .map(|index| self.state.stack_objects_mut().remove(index))
         {
             Some(StackObject::Spell(spell)) => {
-                let mut lki = self.spell_lki(&spell);
-                // Capture the final targets and face before the object changes zones.
-                if self.state.trigger_names_spell(spell.object) {
-                    lki.copiable = Some(std::sync::Arc::new(CopiableSpell {
-                        values: self.copiable_values(spell.object),
-                        spell: SpellOnStack {
-                            spent: spell.spent.without_mana(),
-                            ..spell
-                        },
-                    }));
-                }
-                self.state.spell_lki_mut().insert(spell.object, lki);
-                (to_zone == ZoneType::Battlefield).then_some(SpellEntry {
+                let lki = self.spell_lki(&spell);
+                let cast = (to_zone == ZoneType::Battlefield).then(|| SpellEntry {
                     x: spell.x,
                     kicked: spell.kicked,
-                    payment: self.state[spell.object].is_card().then_some(spell.spent),
-                })
+                    payment: self.state[spell.object]
+                        .is_card()
+                        .then(|| lki.spent.clone()),
+                });
+                let object = spell.object;
+                self.retain_departed_spell(spell);
+                self.state.spell_lki_mut().insert(object, lki);
+                cast
             }
             _ => None,
         };
@@ -1399,7 +1447,7 @@ impl Game {
                 self.state.turn_history_mut(holder).land_entered = true;
             }
             if prepared {
-                self.prepare_inset(object_id);
+                self.prepare(permanent_id);
             }
             permanent_id
         });
@@ -1413,6 +1461,7 @@ impl Game {
             controller: event_controller,
             discarded: discard.is_some(),
             face_down: entry_face_down,
+            public_source,
             visible,
         };
         self.emit(event);
@@ -1460,6 +1509,7 @@ impl Game {
                     controller: event_controller,
                     discarded: false,
                     face_down: false,
+                    public_source,
                     visible: true,
                 });
             }
@@ -1597,8 +1647,6 @@ impl Game {
     pub(super) fn retire_permanent(&mut self, mut lki: ObjectLki) -> Option<ObjectId> {
         let meld_partner = self.state.zones.separate_melded_card(lki.object);
         lki.meld_partner = meld_partner;
-        lki.copiable =
-            default_content_pack().retain_copiable_values(&self.copiable_object(lki.object));
         self.state.object_to_permanent[lki.object.slot()] = None;
         self.state.permanents[lki.permanent] = None;
         self.record_object_lki(lki);
@@ -1718,10 +1766,46 @@ impl Game {
             .or_else(|| self.state.spell_lki.get(&object).cloned())
     }
 
+    /// Capture the final face and choices only when a trigger names the spell.
+    fn retain_departed_spell(&mut self, spell: SpellOnStack) {
+        let context = Some(Target::StackSpell(spell.object));
+        if !self
+            .state
+            .unplaced_triggers()
+            .any(|trigger| trigger.context == context)
+            && !self
+                .state
+                .stacked_triggers()
+                .any(|trigger| trigger.context == context)
+        {
+            return;
+        }
+        let snapshot = Arc::new(CopiableSpell {
+            values: self.copiable_values(spell.object),
+            spell: SpellOnStack {
+                spent: spell.spent.without_mana(),
+                ..spell
+            },
+        });
+        for trigger in self
+            .state
+            .unplaced_triggers_mut()
+            .filter(|t| t.context == context)
+        {
+            trigger.departed_spell = Some(Arc::clone(&snapshot));
+        }
+        for trigger in self
+            .state
+            .stacked_triggers_mut()
+            .filter(|t| t.context == context)
+        {
+            trigger.departed_spell = Some(Arc::clone(&snapshot));
+        }
+    }
+
     fn spell_lki(&self, spell: &SpellOnStack) -> SpellLki {
         let object = &self.state[spell.object];
         SpellLki {
-            copiable: None,
             object: spell.object,
             definition_id: object.definition_id,
             controller: spell.controller,

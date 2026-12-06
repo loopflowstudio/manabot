@@ -1,3 +1,4 @@
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::{
     ability::{
         Ability, Actor, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
@@ -43,7 +44,7 @@ fn prophetic_prism() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
@@ -69,13 +70,12 @@ fn training_grounds() -> CardDefinition {
             name: "Training Grounds".into(),
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Enchantment]),
-            statics: vec![StaticAbility::ActivatedAbilitiesCostLess {
-                predicate: CardPredicate {
-                    card_type: Some(CardType::Creature),
-                    ..Default::default()
-                },
-                generic: 2,
-            }],
+            statics: vec![CostModification::reduce_with_floor(
+                CostSubject::activated(CardPredicate::creature()),
+                2,
+                1,
+            )
+            .into()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -125,7 +125,7 @@ fn battle_rattle_shaman() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                 intervening_if: None,
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::creature()),
                     effects: vec![Effect::choose_one(vec![
                         vec![Effect::until_end_of_turn(
@@ -134,7 +134,8 @@ fn battle_rattle_shaman() -> CardDefinition {
                         )],
                         vec![],
                     ])],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -184,7 +185,7 @@ fn pelakka_wurm() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::dies(TriggerSubject::This),
-                    effects: vec![Effect::draw_cards(1.into())],
+                    program: vec![Effect::draw_cards(1.into())].into(),
                 },
             ],
             text_box: text_box.into(),
@@ -272,7 +273,7 @@ fn splinter_twin() -> CardDefinition {
                         event: DelayedEvent::EndStep { your_turn: false },
                         frequency: DelayedFrequency::Once,
                         expiry: DelayedExpiry::Never,
-                        effects: vec![Effect::exile(ObjectSelector::Remembered)],
+                        program: vec![Effect::exile(ObjectSelector::Remembered)].into(),
                     },
                 ],
                 ..Default::default()

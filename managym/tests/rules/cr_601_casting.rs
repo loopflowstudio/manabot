@@ -191,6 +191,65 @@ fn cr_601_2h_altar_s_reap_keeps_thunderscape_familiar_discount() {
 }
 
 #[test]
+fn cr_601_2f_thalia_increases_before_geist_reduces() {
+    use crate::support::{
+        inspect::top_spell,
+        play::{cast_card, castable},
+    };
+    use managym::state::{game_object::Target, mana::Mana};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Lightning Bolt",
+        "Thalia, Guardian of Thraben",
+        "Geist of Saint Thalia",
+    ]);
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    s.set_player_mana_pool(0, "R");
+    assert!(!castable(&mut s, bolt));
+
+    s.force_permanent_on_battlefield(0, "Geist of Saint Thalia");
+    assert!(castable(&mut s, bolt));
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert_eq!(top_spell(&s).spent.amounts(), Mana::parse("R").mana);
+}
+
+#[test]
+fn cr_601_2f_thalia_increases_before_aangs_colored_reduction_spills() {
+    use crate::support::{
+        inspect::{card_of, top_spell},
+        play::{activate, cast_card, castable, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Lightning Bolt",
+        "Thalia, Guardian of Thraben",
+        "Avatar Aang",
+        "Aang's Iceberg",
+    ]);
+    let aang = s.force_permanent_on_battlefield(0, "Avatar Aang");
+    let iceberg = s.force_permanent_on_battlefield(0, "Aang's Iceberg");
+    s.game_mut().state.turn.history[0].bent = 0b1110;
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, iceberg, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state[card_of(&s, aang)].name,
+        "Aang, Master of Elements"
+    );
+
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    s.set_player_mana_pool(0, "");
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    assert!(castable(&mut s, bolt));
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert_eq!(top_spell(&s).spent.total(), 0);
+}
+
+#[test]
 fn cr_601_2f_noncreature_tax_applies_to_its_controllers_spell() {
     use crate::support::{
         inspect::{top_spell, zone_of},
@@ -310,6 +369,59 @@ fn cr_601_3_alternative_hand_cost_does_not_reach_an_opponents_hand() {
     assert_eq!(top_spell(&s).spent.total(), 0);
     settle(&mut s);
     s.assert_life(1, 17);
+}
+
+/// A cost reduction opens no zone: neither player's graveyard nor the
+/// opponent's hand is castable until an effect grants permission, and the
+/// reduction then applies on top of that grant.
+#[test]
+fn cr_601_3_cost_reduction_alone_grants_no_permission_but_rides_on_one() {
+    use crate::support::{
+        inspect::top_spell,
+        play::{cast_card, castable, settle},
+    };
+    use managym::state::{
+        ability::{Actor, Effect, ObjectSelector},
+        permission::{PlayDuration, PlayTerms},
+        predicate::CardPredicate,
+    };
+
+    let mut s = response_priority_setup(&["Geist of Saint Thalia", "Divination", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Geist of Saint Thalia");
+    let mine = plant_in_graveyard(&mut s, 0, "Divination");
+    let theirs = plant_in_graveyard(&mut s, 1, "Divination");
+    let their_hand = move_from_library(&mut s, 1, "Divination", ZoneType::Hand);
+    let spell = move_to_hand(&mut s, "Lightning Bolt");
+    s.game_mut().state[spell].spell_effects = vec![
+        Effect::exile(ObjectSelector::graveyard(
+            Actor::AnyPlayer,
+            CardPredicate::default(),
+        )),
+        Effect::GrantPlay {
+            what: ObjectSelector::Moved,
+            until: PlayDuration::ThisTurn,
+            terms: Box::new(PlayTerms::default()),
+        },
+    ];
+    s.set_player_mana_pool(0, "2U");
+    for card in [mine, theirs, their_hand] {
+        assert!(!castable(&mut s, card));
+    }
+
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, spell);
+    settle(&mut s);
+    assert!(!castable(&mut s, their_hand));
+
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, theirs);
+    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, mine);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+    settle(&mut s);
 }
 
 #[test]

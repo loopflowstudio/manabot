@@ -264,6 +264,7 @@ columns! { player {
     76: IS_DAY => ("is_day", ValueLayout::FLAG),
     77: IS_NIGHT => ("is_night", ValueLayout::FLAG),
     78: ENDURING_STORY => ("enduring_story", ValueLayout::FLAG),
+    79: ADDITIONAL_END_STEPS => ("additional_end_steps", ValueLayout::COUNT),
 } }
 
 // One turn-state row per seat, viewer first.
@@ -299,6 +300,8 @@ columns! { turn_state {
     28: COMBAT_DAMAGE_TAKEN => ("combat_damage_taken", ValueLayout::COUNT),
     29: EQUIP_ABILITIES_ACTIVATED => ("equip_abilities_activated", ValueLayout::COUNT),
     30: MAX_ATTACK_BATCH_POWER => ("max_attack_batch_power", ValueLayout::COUNT),
+    31: COMBAT_PHASES => ("combat_phases", ValueLayout::COUNT),
+    32: END_STEPS => ("end_steps", ValueLayout::COUNT),
 } }
 
 columns! { card {
@@ -913,6 +916,7 @@ fn fact_row_kind(kind: FactKind) -> (&'static str, &'static str) {
         FactKind::ChosenName => ("chosen_name","id: chosen card name; value: 1"),
         FactKind::ChosenOpponent => ("chosen_opponent", "id: viewer-relative chosen opponent token; value: 1"),
         FactKind::ChosenParity => ("chosen_parity", "id: Parity::Odd or Parity::Even token; value: 1"),
+        FactKind::CombatDamageSource => ("combat_damage_source", "object: the damaged player; source_definition: the source's shown definition as it dealt combat damage this turn (0 face down); value: 1 if it was legendary then"),
         FactKind::SetName => ("set_name", "id: set-name token; value: 1"),
         FactKind::Keyword => ("keyword", "id: keyword token; value: 1"),
         FactKind::SetCreatureType => ("set_creature_type", "id: creature-type token; value: 1"),
@@ -1107,8 +1111,12 @@ pub fn observation_layout(policy_history: bool) -> BTreeMap<String, ArrayLayout>
         11,
         "Damage this turn: source and reference are the two permanent rows",
     );
-    relations.columns[relation::KIND].value.kind = ValueKind::Category { size: 11 };
-    relations.columns[relation::KIND].value.range = "1..11; 0 padding";
+    relations.row_kinds.insert(
+        12,
+        "Crewed this turn: source is the crewer permanent row, reference is the crewed Vehicle permanent row",
+    );
+    relations.columns[relation::KIND].value.kind = ValueKind::Category { size: 12 };
+    relations.columns[relation::KIND].value.range = "1..12; 0 padding";
     layout.insert("relations".into(), relations);
     layout.insert(
         "decklists".into(),
@@ -1201,10 +1209,10 @@ mod tests {
             }
             // Numeric ABI: changing a width is a layout change that checkpoints see.
             for (key, width, abi) in [
-                ("agent_player", player::WIDTH, 79),
+                ("agent_player", player::WIDTH, 80),
                 ("agent_cards", card::WIDTH, 58),
                 ("agent_permanents", permanent::WIDTH, 66),
-                ("player_turn_state", turn_state::WIDTH, 31),
+                ("player_turn_state", turn_state::WIDTH, 33),
                 ("actions", action::WIDTH, 31),
                 (
                     "events",

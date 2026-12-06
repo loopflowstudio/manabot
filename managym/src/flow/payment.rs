@@ -18,7 +18,6 @@ use crate::{
             CounterProvenance, DiscardCause, EventBatch, EventBinding, EventCause, ProposedEvent,
         },
         statics::Asker,
-        turn::OnceEachTurnKey,
     },
     state::{
         ability::{Effect, ObjectSelector, PaymentCost},
@@ -48,28 +47,6 @@ pub struct AnnouncedSpell {
     pub target_req_indices: Vec<usize>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub target_divisions: Vec<i32>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub target_shares: Vec<u8>,
-}
-
-impl AnnouncedSpell {
-    pub(crate) fn remaining_shares(&self, total: u8) -> usize {
-        usize::from(total)
-            - self
-                .target_shares
-                .iter()
-                .copied()
-                .map(usize::from)
-                .sum::<usize>()
-    }
-
-    /// Each target gets at least one. The last gets the remaining amount.
-    pub fn shares(&self, total: u8) -> std::ops::RangeInclusive<usize> {
-        let remaining = self.remaining_shares(total);
-        let later = self.targets.len() - self.target_shares.len() - 1;
-        let minimum = if later == 0 { remaining } else { 1 };
-        minimum..=remaining - later
-    }
 }
 
 /// A fully announced spell or activation (CR 601.2a-e, 602.2).
@@ -642,11 +619,10 @@ pub struct PaymentProgress {
     pub entry: Option<ObjectId>,
     pub if_paid: Vec<Effect>,
     pub if_declined: Vec<Effect>,
-    /// The once-each-turn option `(exact source, printed face, ability index)` paying
+    /// The once-each-turn ability key paying
     /// spends ("Do this only once each turn").
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
-    pub spends: Option<OnceEachTurnKey>,
+    pub spends: Option<crate::state::ability::AbilityKey>,
     /// The spell or ability declining counters ("counter it unless that
     /// player pays"): ward answers both.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -795,7 +771,7 @@ impl Game {
         source: ObjectId,
         ability: &ActivatedAbilityDefinition,
     ) -> bool {
-        self.equip_cost_waivable(player, ability)
+        self.activation_has_free_alternative(player, Some(source), ability)
             || self.nonmana_parts_payable(
                 player,
                 source,
@@ -1498,12 +1474,14 @@ impl Game {
                         owed.push(component);
                     }
                 }
-                cost = cost.reduced_generic(self.activation_target_reduction(
+                let source_object = self.payment_source_object(operation);
+                let cost = self.price_activation_targets(
                     player,
+                    source_object,
                     ability,
-                    Asker::if_present(self.payment_source_object(operation)),
                     targets.iter().copied(),
-                ));
+                    cost,
+                );
                 let help = Help {
                     waterbend: if ability.waterbend { cost.generic() } else { 0 },
                     ..Default::default()
@@ -1527,7 +1505,13 @@ impl Game {
                 if ability.life_cost() > 0 {
                     owed.push(CostComponent::Life(ability.life_cost()));
                 }
-                let grantor = || ability.granted_by.expect("attached ability grant").grantor;
+                let grantor = || {
+                    ability
+                        .acquired
+                        .and_then(|grant| grant.attachment)
+                        .expect("grantor cost requires an attached ability grant")
+                        .grantor
+                };
                 if ability.exiles_grantor() {
                     owed.push(CostComponent::ExileGrantor(grantor()));
                 }
@@ -1546,12 +1530,11 @@ impl Game {
                 // "Pay {0} rather than pay the equip cost" (CR 118.9) is
                 // the payer's first choice; either branch keeps the mana
                 // step the payment completes through.
-                if !ability.waterbend && self.equip_cost_waivable(player, ability) {
+                if let Some(alternative) =
+                    self.activation_alternative_cost(player, source_object, ability)
+                {
                     owed = vec![
-                        CostComponent::AnyOf(vec![
-                            owed,
-                            vec![CostComponent::mana(ManaCost::default())],
-                        ]),
+                        CostComponent::AnyOf(vec![owed, vec![CostComponent::mana(alternative)]]),
                         CostComponent::mana(ManaCost::default()),
                     ];
                 }
@@ -2502,7 +2485,6 @@ impl Game {
         if payer != player || *help == Help::default() {
             return Vec::new();
         }
-        let _scan = self.board_scan();
         let mut actions: Vec<Action> = self
             .help_tap_payments(player, payment, &self.help_tap_candidates(player, payment))
             .into_iter()

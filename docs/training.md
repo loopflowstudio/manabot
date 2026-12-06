@@ -181,9 +181,7 @@ installs 2.15; with an older Torch, an MPS run stops before training with a
 message naming both versions. An unavailable device fails explicitly. Float64
 loss and diagnostic arithmetic runs on the host with gradients preserved; no
 automatic operator fallback is enabled. Precision is declared per recipe
-([reduced precision](#reduced-precision)); TF32 is CUDA-only. Belief inputs and frozen opponents are unsupported on MPS. Training monitoring,
-local scalar evaluation, and search use Torch CPU. Managed Etude evaluation
-selects its own [inference device](evaluation.md#etude-evaluation) (preferring
+([reduced precision](#reduced-precision)); TF32 is CUDA-only. Belief inputs and frozen opponents are unsupported on MPS. Search uses Torch CPU. Local head-to-head and managed Etude evaluation select their [inference device](evaluation.md#etude-evaluation) (preferring
 MLX on Apple Silicon Metal for supported v11 checkpoints; see
 [MLX Metal evaluation](../manabot/backends/mlx.md)).
 
@@ -568,7 +566,7 @@ Ogre match, whose rates follow the horizon the recipe states
 (`gray_ogre_self_play(horizon=config.updates)`).
 
 ```bash
-uv run etude launch experiments/belief.py --rent l4   # the policy; again once it finishes, the sampler
+uv run etude launch experiments/belief.py --rent l40s   # the policy; again once it finishes, the sampler
 uv run etude train experiments/belief.py              # the same jobs on this computer
 ```
 
@@ -709,6 +707,71 @@ many learner decisions; it requires the decision schedule, and the launch's
 Evaluation is outside training and does not consume the training clock. Saved
 regimes with `schedule_clock="run_elapsed_budget"` divided elapsed wall time by
 a budget; they run only from the revision [saved regimes](#saved-regimes) names.
+
+### Deck schedules
+
+Pair a grouped `UniformDecks` source with `SelfPlay.deck_schedule` to change the
+mix of fresh games during training. The schedule types are internal to manabot.
+The learner, optimizer and iteration schedule continue across stage boundaries.
+
+```python
+from manabot.training.deck_schedule import (
+    DeckSchedule,
+    DeckStage,
+    active_group_weights,
+)
+from manabot.training.decks import UniformDecks
+from managym import Deck
+
+fdn = (Deck({"Plains": 40}), Deck({"Mountain": 40}))
+vow = (Deck({"Island": 40}), Deck({"Swamp": 40}))
+source = UniformDecks(
+    decks=fdn + vow,
+    sampling="uniform-independent-v1",
+    group_sizes=(len(fdn), len(vow)),
+    decklists="closed",
+)
+schedule = DeckSchedule(
+    groups=("fdn", "vow"),
+    stages=(
+        DeckStage(name="fdn", weights=(1.0, 0.0), updates=200),
+        DeckStage(name="fdn-vow", weights=(0.25, 0.75), updates=None, blend_updates=10),
+    ),
+    same_group_prob=1.0,
+)
+for update in (200, 201, 205, 210):
+    print(update, [round(w, 4) for w in active_group_weights(schedule, update)])
+# 200 [1.0, 0.0]
+# 201 [0.925, 0.075]
+# 205 [0.625, 0.375]
+# 210 [0.25, 0.75]
+```
+
+Pass `deck_source=source` and `deck_schedule=schedule` to `SelfPlay`. The source
+owns the decks and uses `uniform-independent-v1` sampling. The schedule names
+each source group in roster order. Its `same_group_prob` defaults to 1, which
+pairs both seats within a group. Use 0 for independent seat draws.
+[Weighted roster sampling](engine-python.md#weighted-and-matched-group-deck-rosters)
+
+Each stage gives one nonnegative finite weight per group with a finite positive
+sum. Only the last stage has `updates=None` and continues indefinitely.
+The first stage uses its normalized target immediately. Each later stage
+interpolates between normalized targets over its first `blend_updates` updates
+(default 10, at most the stage length). Zero switches immediately.
+
+The update row records the zero-based `deck_schedule/stage` and target
+`deck_schedule/weight/<group>`. Realized exposure follows the decks actually in
+play. A game's first attempted decision counts one ordered `deck_schedule/pairs/<seat0>/<seat1>`
+and two seat starts under `deck_schedule/started/<group>`. Each nontrivial
+attempt counts toward the acting seat's `deck_schedule/decisions/<group>`,
+including recovered failures. Replay and snapshot branches are excluded.
+Group labels are URL-escaped.
+
+The saved update clock determines the next weights. Saving deals any settled
+slots at the upcoming mix. Resume replays retained games with their original
+decks before installing that mix for fresh deals. An opening saved before its
+first decision counts as a start when played. Resume refuses an added,
+removed or changed schedule.
 
 ### Learning from both seats
 
@@ -1011,7 +1074,7 @@ that to `TrainingJob`.
 
 ```sh
 uv run etude smoke experiments/elemental.py --step train --revision COMMIT --updates 3200 --hours 11.9 --usd-per-run 9
-uv run etude launch experiments/elemental.py --revision COMMIT --updates 3200 --hours 11.9 --usd-per-run 9 --rent l4
+uv run etude launch experiments/elemental.py --revision COMMIT --updates 3200 --hours 11.9 --usd-per-run 9 --rent l40s
 uv run etude status
 uv run etude report experiments/elemental.py --source r2://manabot/jobs --open
 ```
@@ -1097,7 +1160,8 @@ Rows use flat names: `loss`, `numerical/...`, `combat/...`,
 allocations (`memory/allocated_mps_bytes`,
 `memory/driver_allocated_mps_bytes`), process RSS (`coordinates/rss_bytes`), per-update
 peak device memory (`coordinates/vram_peak_bytes`), one-minute host load
-(`coordinates/host_load_1m`) and
+(`coordinates/host_load_1m`), target weights and realized exposure for
+[deck schedules](#deck-schedules), and
 `selection_groups/<action type>/<terminal distance>/rows`. Completed self-play
 outcomes are a row table, logged once per update with Etude's
 `run.log_table("self_play_outcomes", rows, **clocks(counts))`. Each row has `deck`
@@ -1224,36 +1288,25 @@ for evaluation, oldest first. Their sibling learner files are
 
 Checkpoints are evaluated by Etude, in their own jobs whose compute is
 counted apart from training. An experiment file's `eval_jobs(state)` returns the
-benchmarks it wants for the checkpoints its runs have recorded, played by
-a synchronous `play(match)` callback or the batched `play_batch(matches, emit)`
-callback used for TLA trophies. Each pass plays only
-the matches that are new. The file's eval jobs that can
+benchmarks it wants for the checkpoints its runs have recorded, played by a
+batched `play_batch(matches, emit)` callback (`manabot.eval.batch_play.play_deals`).
+Each pass plays only the matches that are new. The file's eval jobs that can
 share a machine play together as one run, `EXPERIMENT/evals-DIGEST`
 ([experiments](experiments.md#what-an-experiment-is)):
 
 ```bash
 uv run etude eval experiments/elemental.py --source r2://manabot/jobs
+uv run etude report experiments/elemental.py --source r2://manabot/jobs --open
 ```
 
-The default benchmark, `MonitorProtocol`
-(`manabot.eval.monitor`), is 100 games: 25 reserved deals
-(`1910101000`–`1910101024`), four seat/deck legs each, against source-pinned
-scripted greedy. Exclude these deals from scientific cohorts. An experiment's `eval_jobs(state)`
-may return a frozen custom protocol instead. Arena owns game execution, timeouts, legal
-Commands and exact replay. Any failed or missing leg makes aggregate rates
-unavailable; complete cohorts report 95% bootstrap intervals over whole
-four-leg deals, which are conditional on the checkpoint and say nothing about
-training-seed variation. Etude records each evaluation job's wall time, CPU,
-RSS and cost.
-
-Saved results can be published without new games:
-
-```bash
-uv run python -m manabot.reports.training --evaluations a/monitor.json b/monitor.json --out .runs/monitor-dashboard
-```
-
-For `manabot.reports.training`, `--destination` (directory or
-`s3://bucket/prefix`) and `--experiment` select delivery; settled rows are never rewritten and a changed prefix is rejected.
+For quick local checkpoint comparisons (and the nightly baseline learning check
+in `manabot/recipes/baseline.py`), `manabot.eval.head_to_head` runs the same
+vectorized `eval/vector.py` runner and Etude `evaluating(..., resume=True)`
+store locally ([quick local evaluation](evaluation.md#quick-local-evaluation)).
+Any failed or missing leg makes aggregate rates unavailable; complete cohorts
+report 95% bootstrap intervals over whole paired deals, which are conditional
+on the checkpoint and say nothing about training-seed variation. Etude records
+each evaluation job's wall time, CPU, RSS and cost.
 
 ### Stored bytes
 
@@ -1583,7 +1636,9 @@ for warm-Adam forks.
 
 Before installing the learner tensors from a rolling save, resume validates
 model settings, learning settings (`Counts.learning`, read through the learning
-schema so older saves receive defaults for omitted fields), saved column readings,
+schema so older saves receive defaults for omitted fields), admitted collection
+settings (including `deck_schedule`, refusing an added, removed, or modified
+schedule), saved column readings,
 observation settings (compared semantically through
 `ObservationConfig.from_checkpoint` so older saves that omitted default
 observation fields still match), precision, EMA presence, lookup-buffer
@@ -1781,14 +1836,13 @@ under the run's `run.out / "failures"` or `.runs/game-failures/`
 elsewhere. Failure evidence is immutable, mode 0600 and fsynced; a storage failure is
 attached to the original exception. Coverage includes strict self-play,
 `sim.rollout` and vector environments, search players (flat-MC and rollout
-pool roots), selection journals, and arena evaluation, which journals
-each pending Command under `failures/` before execution (pass
-`keep_game_logs=True` to keep journals of successful games).
+pool roots), selection journals, and evaluation, which keeps each invalid
+leg's game record under `<out>/arena/<match key>/failures/` (pass
+`keep_game_logs=True` to keep every leg).
 
 ```sh
 uv run python -m manabot.training.state.game_errors RUN_DIR/out/failures/ID.jsonl --attempt 1 --seconds 30
-uv run python -m manabot.sim.replay .runs/arena/traces/CELL.commands.jsonl.gz --game 1 --seconds 30
-uv run python -m manabot.sim.replay .runs/arena/failures/CELL.SEED.LEG.jsonl --game 1 --seconds 30
+uv run python -m managym.replay OUT/arena/MATCH/failures/DEAL.LEG.jsonl --seconds 30
 ```
 
 Failure replay runs in a bounded subprocess. Game records require matching

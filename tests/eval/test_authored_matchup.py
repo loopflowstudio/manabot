@@ -6,14 +6,10 @@ import pytest
 
 from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace
-from manabot.eval.match import play_cell
-from manabot.eval.monitor import MonitorProtocol
 from manabot.infra.config import MatchConfig
 from manabot.infra.identity import canonical_sha256
 from manabot.sim.matchup import AuthoredMatchup
-from manabot.sim.replay import read_trace
 from managym import Env, authored_deck_setup
-from tests.eval.arena_fixture import arena_fixture
 from tests.fixtures.observation_rows import observation_arrays
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -41,10 +37,6 @@ def test_authored_matrix_has_four_roles_and_exact_native_selection() -> None:
         AuthoredMatchup(pack_key="anything", role_a="same", role_b="same")
     with pytest.raises(ValueError, match="between"):
         matrix.decks(8)
-    assert "authored_matchup" not in MonitorProtocol().model_dump()
-    protocol = MonitorProtocol(authored_matchup=matrix, include_mirrors=True)
-    assert MonitorProtocol.model_validate_json(protocol.model_dump_json()) == protocol
-    assert protocol.legs == 8
 
 
 def test_open_authored_matrix_preserves_serialized_identities() -> None:
@@ -92,55 +84,3 @@ def test_closed_authored_matrix_hides_opponent_decklists_in_every_leg() -> None:
             assert not rows[1].any()
     with pytest.raises(ValueError):
         AuthoredMatchup.model_validate({**opened.model_dump(), "decklists": "mixed"})
-
-
-def test_explicit_matrix_replays_all_cells_without_selected_world_alias(
-    tmp_path: Path,
-) -> None:
-    matrix = roster()
-    contract = arena_fixture()
-    key = contract.key.model_copy(update={"content_suite": matrix.content_suite})
-    players = [
-        p.model_copy(
-            update={
-                "content_suite": matrix.content_suite,
-                "matchup_sha256": canonical_sha256(matrix.match().model_dump()),
-            }
-        )
-        for p in contract.anchors[:2]
-    ]
-    rows, trace, replay = play_cell(
-        key=key,
-        player_a=players[0],
-        player_b=players[1],
-        deal_seeds=(122501,),
-        out_dir=tmp_path,
-        authored_matchup=matrix,
-        matchup_mode="all",
-        # One recorded command exercises deck and seat selection in each leg.
-        max_commands=1,
-    )
-    assert [row["leg"] for row in rows] == list(range(8))
-    assert replay["passed"]
-    assert replay["decisions"] == len(rows)
-    for row in rows:
-        assert row["termination_reason"] == "command_cap", row["failure"]
-        assert row["decisions"] == 1
-        assert row["replay_passed"]
-        assert row["seat_decks"] == list(matrix.decks(row["leg"]))
-        assert row["player_a_seat"] == row["leg"] % 2
-    for game in read_trace(Path(trace["path"])):
-        setup = matrix.match(game["leg"])
-        match_hypers = game["match_hypers"]
-        assert "world" not in match_hypers
-        assert match_hypers["hero_deck"] == setup.hero_deck
-        assert match_hypers["villain_deck"] == setup.villain_deck
-    with pytest.raises(ValueError, match="suite differs"):
-        play_cell(
-            key=contract.key,
-            player_a=players[0],
-            player_b=players[1],
-            deal_seeds=(122501,),
-            out_dir=tmp_path / "rejected",
-            authored_matchup=matrix,
-        )

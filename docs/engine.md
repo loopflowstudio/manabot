@@ -92,24 +92,6 @@ The acting seat gets an observation of what it may see: its hand, both
 boards, the stack, the pending decision, public history and the legal actions.
 The opponent's hand and both library orders are absent, not masked later.
 
-From `Observation::for_player` in
-[`managym/src/agent/observation.rs`](../managym/src/agent/observation.rs):
-
-```rust
-pub fn for_player(game: &Game, viewer: PlayerId) -> Self {
-    assert!(
-        viewer.0 < game.state.players.len(),
-        "viewer must name a player"
-    );
-    let expose_actions = game
-        .current_action_space
-        .as_ref()
-        .and_then(|space| space.player)
-        == Some(viewer);
-    Self::for_player_with_events(game, viewer, std::iter::empty(), expose_actions)
-}
-```
-
 - The engine filters hidden information. No encoder, search player or browser
   re-derives what a viewer may know.
 - Legal actions appear only in the chooser's observation.
@@ -128,6 +110,41 @@ pub fn for_player(game: &Game, viewer: PlayerId) -> Self {
 
 Consumers read the encoded arrays by name; see
 [encoded observations](#encoded-observations).
+
+#### Recent events and hidden-zone moves
+
+A `CARD_MOVED` row always identifies the source zone, destination zone and
+controller. On a move between hidden locations, only the controller and a
+player controlling that seat see the physical card slot. Other viewers receive
+`(EventEntityKindEnum.NONE, -1, -1)` for `(source_kind, source_id,
+source_incarnation)`. This covers draws, London mulligan redraws and bottoming,
+and moves from face-down exile or outside the game to hand or library.
+
+A move from a face-up public source or to a face-up public destination normally
+keeps the slot. Every viewer sees an empty card reference when a card enters
+face down, leaves the battlefield face down for hand or library, or enters hand
+from outside the game.
+
+For example, when both seats mulligan, seat 1 sees seat 0 bottom one card.
+
+```python
+import managym
+
+deck = {"Forest": 20, "Island": 20}
+game = managym.Env(seed=42)
+game.reset([managym.PlayerConfig(name, deck) for name in ("Alice", "Bob")])
+game.step(1)  # Alice mulligans.
+game.step(1)  # Bob mulligans. Both redraw.
+obs, *_ = game.step(0)  # Alice bottoms a card. Bob chooses next.
+(move,) = (e for e in obs.recent_events if e.event_type == managym.EventTypeEnum.CARD_MOVED)
+assert (move.from_zone, move.to_zone) == (managym.ZoneEnum.HAND, managym.ZoneEnum.LIBRARY)
+print(obs.agent.player_index, move.controller_id, move.source_id)
+# 1 0 -1
+```
+
+Stepped observations and Academy policy sessions receive the last step's events
+projected for their seat. A current-state read with `Env.observation_for_player`
+has an empty `recent_events` list.
 
 #### Turn steps and Observation JSON
 
@@ -282,33 +299,34 @@ production; their drivers have since been deleted
 search-state witness of rules facts alone checks that a fork left its source
 untouched ([`search_state.rs`](../managym/src/search_state.rs)).
 
-**Replay.** Every evaluation game is replayed from its seed and Commands, and
-only games that regenerate the same states score. From `replay_games` in
+**Replay.** Every evaluation game is replayed from its `GameRecord`, and only
+games that regenerate the same states score. From `verify_record` in
 [`manabot/sim/replay.py`](../manabot/sim/replay.py):
 
 ```python
-def replay_games(
-    games: list[dict[str, Any]], *, require_terminal: bool = True
-) -> ReplayReceipt:
-    """Verify saved Commands; diagnostics may explicitly request prefix replay.
+def verify_record(
+    record: GameRecord, *, failed: bool, reduction: Reduction | None = None
+) -> tuple[ReplayReceipt, CapturedCards]:
+    """Re-execute an in-memory record once, capturing cards and feeding `reduction`.
 
-    A passing prefix receipt proves only the retained trajectory, never game
-    completion. Arena callers retain the complete-game requirement by default.
+    `failed` says the runner voided the game; its prefix must still replay,
+    but it need not end. Statistics admit only passing, complete, unfailed games.
     """
 ```
 
-Replay pins the deal seed, the match and observation configuration, the
-initial state digest and every Command, and every pre- and post-state digest
-must match. RNG streams derive from recorded seeds, so thread scheduling can't
+Replay pins the deal seed, both players' setups and every chosen action, and
+every recorded state digest and the game's ending must match. RNG streams derive from recorded seeds, so thread scheduling can't
 select an outcome.
 
 The digest is `GameState::deterministic_hash()`, a versioned BLAKE3 digest of
 canonical JSON over every `GameState` field plus the content pack's schema and
-digest. Version 26 records each life gain's ordinal when it happens. An ability
-that reads its resolution count keeps it for that turn under the source
-incarnation, printed face and ability index. A trigger still on the stack
-keeps that identity after the source leaves. A countered trigger adds zero.
-It also records the winning seat for a card-instructed victory, private
+digest. Version 26 records each life gain's ordinal when it happens.
+Printed ability counts serialize in
+`ability_triggers_this_turn` and `ability_resolutions_this_turn`. Acquired
+abilities use the optional `acquired_ability_triggers` and
+`acquired_ability_resolutions` fields. Both identify the exact source and
+ability slot through resolution, even after the source leaves.
+The digest also records the winning seat for a card-instructed victory, private
 opening progress and simultaneous loss causes. Version 30 adds a
 `PermanentUntapped` event to the hashed event ledger for each permanent that
 becomes untapped. Version 31 hashes the draw-by-mandatory-loop watch (CR
@@ -1376,7 +1394,8 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   matches a creature an opponent controls. The subject uses the same
   `Whose` restriction as targeting and battlefield selectors.
   Object events include
-  `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`, `Blocks { subject, per }`,
+  `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`,
+  `Blocks { subject, attacker }`, `BecomesBlocked { subject, by }`,
   `DealsCombatDamage { subject, to, per }` and
   `DealsDamage { kind, source, to }`, where `per` says whether "one or
   more" creatures trigger once per batch or once each, and `attackers` says
@@ -1394,11 +1413,55 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   `Game::untap_permanent`, and a stun counter removed instead is no untapping.
   The ability description and learning tokens use the same template for
   each event.
+- Every triggered, delayed (`Effect::CreateDelayedTrigger`) and reflexive
+  (`Effect::WhenYouDo`) ability holds a `TriggerProgram` — either
+  `TriggerProgram::Effects(Vec<Effect>)` or `TriggerProgram::Modes(Modes)` —
+  rather than placing mode selection inside `Effect`. Mode choices therefore
+  settle during placement before resolution, and a resolving `EffectFrame`
+  cannot hold an unchosen modal trigger. For example, Wardens of the Cycle
+  ([`managym/cards/src/fdn.rs`](../managym/cards/src/fdn.rs)) pairs an
+  intervening "if" with a modal `TriggerProgram`:
+
+  ```rust
+  Ability::Triggered {
+      condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+      intervening_if: Some(Condition::this_turn_at_least(
+          PlayerSelector::EachPlayer,
+          TurnCount::CreaturesDied,
+          1,
+      )),
+      program: TriggerProgram::Modes(Modes {
+          min: 0,
+          modes: vec![
+              vec![Effect::gain_life(2)],
+              vec![
+                  Effect::draw_cards(EffectValue::Fixed(1)),
+                  Effect::LoseLife {
+                      player: PlayerSelector::You,
+                      amount: EffectValue::Fixed(1),
+                  },
+              ],
+          ],
+          up_to: None,
+          unchosen: false,
+      }),
+  }
+  ```
+
+  In learning tokens, every `TriggerProgram` field serializes under the
+  existing `effects` key: `TriggerProgram::Effects` emits the bare effect
+  sequence so non-modal catalog definitions keep their existing tokens
+  byte-for-byte, while `TriggerProgram::Modes` emits the `TriggerProgram::Modes`
+  variant (mapped from the retired `Effect::TriggerModes` name in
+  [`token_renames.rs`](../managym/src/cards/token_renames.rs)). Projected
+  waiting, placing, stacked, delayed and Scene trigger programs use
+  `TriggerRuleBody` (`intervening_if` alongside `program`), emitting a bare
+  effect sequence when `intervening_if` is absent and the program is non-modal.
 - A numeric quantity is an `EffectValue` composed from reads, arithmetic and
   aggregates — shared across resolving effects, number comparisons
-  (`Condition::Compare` / `Condition::at_least`), spell cost reductions
-  (`StaticAbility::CostsLess` / `StaticAbility::costs_less`) and continuous
-  effects (`StaticContinuous`). For example, The Great Henge
+  (`Condition::Compare` / `Condition::at_least`), cost modifications
+  (`CostModification`) and continuous effects (`StaticContinuous`).
+  For example, The Great Henge
   ([`managym/cards/src/eld.rs`](../managym/cards/src/eld.rs)), Diligent
   Zookeeper ([`managym/cards/src/tla.rs`](../managym/cards/src/tla.rs)) and
   Elenda, Saint of Dusk
@@ -1408,11 +1471,13 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   ```rust
   // The Great Henge: costs {X} less, where X is the greatest power among
   // creatures you control (5 with a 5/5; clamped to 0 if all have negative power)
-  StaticAbility::costs_less(
+  CostModification::reduce(
+      CostSubject::This,
       ObjectSelector::each_you_control(CardPredicate::creature())
           .property(ObjectProperty::Power, Aggregate::Max)
           .non_negative(),
   )
+  .into()
 
   // Diligent Zookeeper: each non-Human creature you control gets +1/+1
   // for each of its creature types, to a maximum of 10.
@@ -1460,7 +1525,7 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     selected players. `EffectValue::TurnHistory` aggregates a `TurnCount`
     (such as cards drawn, life gained, or creatures that died) over the
     selected players in the current or preceding turn. Resolution-frame reads
-    (`X`, `TargetShare`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
+    (`X`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
     `LifeLostThisWay`, `CardsDrawnThisWay`, `StationAmount`, `ManaSpentToCast`,
     `ColorsSpentToCast`, `SpellsCastBeforeTriggering(predicate)`) remain flat
     variants. Morbid checks whether `TurnCount::CreaturesDied` summed over
@@ -1644,14 +1709,16 @@ Targeting restrictions apply when offering and rechecking targets.
 `ObjectSelector::Chosen` and `ObjectSelector::Each` can still select
 permanents with hexproof or protection from the source.
 
-`TargetRequirement` sets the count, dynamic bounds and relations to earlier
-clauses. A minimum of zero offers a decline. Alesha's reanimation trigger
-bounds mana value by her power. The engine checks the bound at announcement
-and resolution using live power, last known battlefield power for a departed
-source, or printed power for a pending spell. An arithmetic expression in
-the bound uses the same property read. For a single target moved directly from
-a graveyard to the battlefield, the ability description includes the bound in
-the move instruction.
+`TargetRequirement` sets the count, dynamic bounds, division, and relations to
+earlier clauses. A minimum of zero offers a decline. Alesha's reanimation
+trigger bounds mana value by her power. The engine reads `max_mana_value`
+at announcement, copying, retargeting, and resolution, using the bound
+`X` and live power, last known battlefield power for a departed source, or
+printed power for a pending spell. An arithmetic expression in the bound uses
+the same property read. The division total is set at announcement and is not
+recalculated at resolution. For a single target moved directly from a graveyard
+to the battlefield, the ability description includes the bound in the move
+instruction.
 
 ```rust
 let spec = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
@@ -1668,6 +1735,78 @@ let clause = Effect::TargetClause {
     )],
 };
 ```
+
+An ability's target clause admits its own source whenever the source matches
+`TargetSpec` and `TargetRequirement.another` is `false` (the default; CR 115,
+602.2b). Use `TargetRequirement::another(spec)` or `Effect::another_target`
+(setting `another: true`) when the rules text says "another target" or "other
+target". The flag excludes the source permanent or card—and its immediate
+graveyard successor when a source leaves the battlefield—from priority
+availability, target offers, retargeting (CR 115.7), and resolution
+re-validation (CR 608.2b).
+
+```rust
+// Deserter's Disciple: "Another target creature you control with power 2 or
+// less can't be blocked this turn."
+let target = TargetSpec::permanent_you_control(CardPredicate {
+    card_type: Some(CardType::Creature),
+    max_power: Some(2),
+    ..Default::default()
+});
+let clause = Effect::another_target(target, |spec| {
+    vec![Effect::until_end_of_turn(
+        ObjectSelector::Target(spec),
+        Modification::CantBeBlocked,
+    )]
+});
+```
+
+Set `TargetRequirement.division` to the amount a player divides among the
+clause's targets (CR 601.2d, 602.2b). Each target receives at least one.
+The engine assigns any forced shares before advancing to the next clause or
+payment. Copies keep the amounts in slot order through retargeting.
+At resolution, `EffectValue::TargetDivision` reads each legal recipient's
+share. An illegal target loses its share.
+
+Biogenic Upgrade divides three counters. With two targets, the player assigns
+one or two to the first and the second gets the remainder. With one or three
+targets, the split is forced. After placing the counters, the spell doubles
+the +1/+1 counters on each legal target.
+[Biogenic Upgrade definition](../managym/cards/src/rna.rs)
+
+| Object selector | Legal announced slots it reads |
+| --- | --- |
+| `Target` | First in the active clause |
+| `Targets` | All in the active clause |
+| `ClauseTarget(i)` | All in clause `i` |
+| `AllTargets` | All across clauses |
+
+A declined or wholly illegal clause selects nothing. `Except::Target`
+excludes every present target of the active clause. Damage and counter
+instructions evaluate their amounts per recipient. In those amounts, a
+singular `Target` property reads the recipient when it belongs to the active
+clause and the clause's first legal slot otherwise.
+
+The `AttachedToEarlier` and `OwnedByEarlier` relations require a legal host
+at resolution (CR 608.2b). If Fiery Annihilation's target creature gains
+hexproof, its attached Equipment also becomes illegal. Witness the Future
+applies the same rule to a player's graveyard cards. Retargeting emits
+`PermanentTargeted` once for each permanent newly targeted by the whole
+spell or ability (CR 115.7d).
+
+The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests/cards/definitions.rs)
+
+- Place `Effect::TargetClause` at the top level of a spell, ability or selected
+  mode. Use explicit clauses for independent targets across selected modes.
+- Use target reads only in programs with target requirements. Keep indexed
+  reads within the placed clauses and outside `ForEachTarget`.
+- Reserve the triggering-context fallback in `CounterUnlessPays` for Ward.
+  A spell or activation using it needs one mandatory stack target.
+- Give `TargetCreaturesDealPowerDamageToLastTarget` two requirements with
+  exactly one target in the second.
+- At most one mandatory later clause may depend on an earlier one.
+  A mandatory `DistinctFromEarlier` clause requires every earlier clause
+  to have a minimum of at most one.
 
 ### Play permissions
 
@@ -1745,6 +1884,106 @@ Effect::GrantPlay {
   records exile on leaving the stack. Resolution-time casting uses
   `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
 
+### Cost modifications
+
+A cost modification is one `CostModification` value covering what it applies
+to (`subject`), whose cast or activation it affects (`who`), an optional
+target requirement (`target`), an optional `condition`, and the `change` to
+apply. Use `.into()` to put a modifier in a card's `statics` list. An activated
+ability's own "this ability costs less" text lives in
+`ActivatedAbilityDefinition::cost_modifications`.
+[Cost modification types](../managym/state/src/cost_modification.rs)
+
+Thalia, the Survivor adds `{1}` to noncreature spells cast by opponents.
+
+```rust
+CostModification::increase(
+    CostSubject::spells(CardPredicate::noncreature()),
+    ManaCost::parse("{1}"),
+)
+.who(Actor::Opponent)
+.into()
+```
+
+Training Grounds reduces the cost of activated abilities of creatures you
+control by `{2}`, without reducing the mana in that cost below one mana
+(`{2}{U}` becomes `{U}`; `{2}` becomes `{1}`).
+
+```rust
+CostModification::reduce_with_floor(CostSubject::activated(CardPredicate::creature()), 2, 1)
+    .into()
+```
+
+Warrior's Blades has `Equip {3}` and costs `{1}` less to equip for each
+`+1/+1` counter on the targeted creature. It costs `{1}` with two counters
+and `{0}` with three or more.
+
+```rust
+ActivatedAbilityDefinition {
+    cost_modifications: vec![
+        CostModification::reduce(CostSubject::This, 1).if_targets(CostTarget::Matching {
+            predicate: CardPredicate::creature(),
+            per_counter: Some(CounterKind::PlusOnePlusOne),
+        }),
+    ],
+    ..ActivatedAbilityDefinition::equip(ManaCost::parse("{3}"))
+}
+```
+
+- **Subjects and zones.** `CostSubject::This` names the spell or ability
+  carrying the text. A static on the spell functions in casting zones
+  (CR 113.6f). Use `CostModification::reduce(CostSubject::This, amount).into()`
+  for a spell's own reduction. In an activated ability's `cost_modifications`
+  list, `This` modifies that ability itself. Use `EffectValue` for per-permanent
+  counts (`Objects`) or source power (`Property`).
+  `CostSubject::spells(predicate)`,
+  `CostSubject::activated(source)` and `CostSubject::equip()` function on the
+  battlefield. The actor defaults to `Actor::You`, bound to the static's
+  controller. Set a different actor with `.who(actor)`. `CastOrigin::OutsideHand`
+  restricts a spell modifier to casts from zones other than hand (Bilbo,
+  Thief in the Night).
+- **Changes.** `CostModification::increase` and `reduce` accept a number or
+  `EffectValue` for generic mana and a `ManaCost` for colored and generic
+  pips. Negative values clamp to 0. Excess colored reduction spills over to
+  generic mana (CR 118.7c). Use `reduce_with_floor` to cap what that single
+  reduction removes. A cost already at or below the floor stays as is.
+  `CostModification::alternative` offers the payer a replacement cost on
+  matching equip abilities (CR 118.9). Kíli the Resourceful passes
+  `CostSubject::equip()` and `ManaCost::default()` for a `{0}` alternative.
+  Its `.when(condition)` checks for an enduring story and zero
+  `TurnCount::EquipActivations`. `CostModification::loyalty` adjusts
+  loyalty-ability costs (CR 606.5, Carth the Lion).
+- **Targets.** Use `.if_targets(target)` for a target-dependent reduction.
+  `CostTarget::This` matches abilities targeting the static's own permanent
+  (Dwarven Mauler's `{2}` equip discount). `CostTarget::Matching { predicate,
+  per_counter }` matches a chosen target of the spell or ability, scaling by
+  that counter kind when present. Before targets are announced, cost previews
+  report that a choice is required and castability checks affordability
+  against legal targets. Once targets lock, the reduction applies to the
+  chosen target.
+- **Pricing order (CR 601.2f / 602.2b).** Castability, target filtering,
+  payment preview, characteristic finalization and payment all read one fold:
+  every applicable `Increase` first, then reductions — the object's own
+  (`CostSubject::This`, including `ActivationRestrictions::power_up`), then
+  battlefield reductions (each clamped by its `minimum_mana`), then
+  target-dependent reductions once targets are chosen. With Thalia, Guardian
+  of Thraben (`{1}` tax) and Geist of Saint Thalia (`{1}` generic reduction)
+  on a `{R}` noncreature spell, `{R}` rises to `{1}{R}` and drops back to
+  `{R}`; with Thalia and Aang, Master of Elements (`{W}{U}{B}{R}{G}`
+  reduction), `{R}` rises to `{1}{R}` and drops to `{0}` as the unused colors
+  spill over to `{1}`. On a creature with 14 power, the ability granted by
+  The Dominion Bracelet reduces its own `{15}` cost to `{1}`. Training
+  Grounds leaves that cost at `{1}`.
+- **Boundaries and validation.** Rules outside CR 601.2f / 602.2b / 606.5
+  stay outside `CostModification`: mana-spending permissions
+  (`StaticAbility::SpendAnyManaToCast` and `PlayTerms.spending`, CR 601.2h),
+  attack taxes (`StaticAbility::AttackTax`, CR 508.1d), granted payment
+  keywords (`StaticAbility::SpellsHave`), and the once-per-object
+  `ActivationRestrictions::power_up` keyword. The catalog definition test
+  rejects any `CostModification` combination the pricing fold does not
+  evaluate (such as activation increases, target-dependent spell taxes, or
+  non-equip alternatives).
+
 ### Maximum hand size
 
 Use `Modification::MaxHandSize` in `StaticAbility::ControllerHas` on a
@@ -1753,6 +1992,38 @@ in timestamp order starting at seven. Necrodominance sets the limit to five,
 Inspired Idea adjusts a finite limit by −3, and Proft's Eidetic Memory makes
 it unlimited. A later setting establishes a new finite limit. The engine
 clamps the final finite result at zero.
+
+### Layer 6 keyword timestamps
+
+`Game::characteristics` applies Layer 6 keyword grants, removals and ability
+loss in dependency order (CR 613.8), then timestamp order (CR 613.7).
+`EffectRecords` retains each resolved effect with its timestamp and duration.
+Observations, v11 rows, Scene, text, permanent details and the experience
+projection all read the resulting keywords.
+
+| Source | Effective timestamp | Order on a tie |
+| --- | --- | --- |
+| Resolved effect | Resolution | Record order within the resolution |
+| Printed or copied static ability | Later of the permanent's timestamp and acquisition | Acquisition (entry or copy), then definition order |
+| Granted static ability | Later of the host permanent's own timestamp and the granting effect's timestamp | Granting effect's timestamp |
+| Keyword counter | Most recent placement (CR 613.7c), or `Permanent.id` for an entry counter | Counter kind |
+
+Colossus Hammer removes flying from its equipped creature. A Rune of Flight
+that later enchants the Hammer grants it an ability that restores flying.
+Emerald Charm can remove flying again until end of turn. At cleanup, only
+the Charm's record expires, so the creature flies again.
+
+Reattaching the Hammer renews its timestamp. Its printed removal and the
+Rune's grant now share an effective timestamp and keep their acquisition
+order (CR 613.7a/e). A grant from a source older than its host likewise
+stays ahead of the host's printed abilities. If the host becomes a copy,
+the copy timestamp applies only to the abilities acquired by copying.
+
+`Game::attach` currently handles timestamp renewal. Face changes and
+transforms (CR 613.7f/g) still need equivalent support. After an
+attachment moves, an entry keyword counter still uses its entry timestamp.
+v11 ranks the renewed permanent timestamp and explicit counter placements,
+so it can omit that entry timestamp from its ranks.
 
 ### Activated abilities in Scene
 
@@ -1884,6 +2155,88 @@ attack, and multiple tokens entering together choose independently. Scene
 points the entry prompt at the token about to enter, shows whether it enters
 tapped, and links each attack offer to its defending player or permanent.
 After entry, the token's attack link points to the chosen defender.
+
+### Blocking restrictions
+
+Three types separate unconditional static prohibitions, duration-limited
+effects, and attacker-specific restrictions (CR 509.1b).
+
+```rust
+// Falkenrath Forebear: "This creature can't block."
+StaticAbility::restriction(StaticScope::This, Restriction::CantBlock)
+
+// Blood Hypnotist's trigger: "Target creature can't block this turn."
+Effect::until_end_of_turn(
+    ObjectSelector::Target(TargetSpec::creature()),
+    Modification::CantBlock,
+)
+
+// Wanderlight Spirit: "This creature can block only creatures with flying."
+StaticAbility::BlockRestriction(BlockRestriction::CantBlock(
+    CardPredicate::excluding(CardPredicate::keyword(Keyword::Flying)),
+))
+```
+
+In this setup, Falkenrath Forebear is excluded from `eligible_blockers` and
+reports `PermanentRestriction::CantBlock` (`source: None`, shown as Academy's
+`Can't block` chip). Losing its abilities in Layer 6 restores its ability to
+block (CR 113.2a). Blood Hypnotist's target cannot block until cleanup and
+reports `PermanentRestriction::CantBlock` while the continuous effect lasts.
+Wanderlight Spirit remains an eligible blocker, omits the unconditional
+`CantBlock` chip, and is rejected only against nonflying attackers.
+
+| Meaning | Authoring form | Eligibility & permanent details |
+| --- | --- | --- |
+| Unconditional static "can't block" | `StaticAbility::restriction(scope, Restriction::CantBlock)` (or `StaticRestriction { ..., unless: Some(...) }`) | Evaluated in the layer board; excludes from `eligible_blockers` and reports `PermanentRestriction::CantBlock` (`source: None` for own static, source name for external statics such as Void Winnower). |
+| Duration-limited "can't block [duration]" | `Effect::ApplyContinuous` with `Modification::CantBlock` | Shares the unconditional prohibition path until its `EffectDuration` expires; deduplicated per permanent in `permanent_details` so an own static plus `Modification::CantBlock` emits one own `CantBlock` entry without hiding external sources. |
+| Attacker-specific "can't block [predicate]" | `StaticAbility::BlockRestriction(BlockRestriction::CantBlock(predicate))` with a nonempty `CardPredicate` | Checked per attacker–blocker pair only; leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
+
+The catalog test rejects empty `CardPredicate::default()` in both
+`BlockRestriction::CantBlock` and `BlockRestriction::CantBeBlockedBy`. Use
+`StaticAbility::restriction(scope, Restriction::CantBlock)` for unconditional
+"can't block" and `StaticAbility::restriction(scope, Restriction::CantBeBlocked)`
+for unconditional "can't be blocked".
+
+### Block triggers and effect-added blockers
+
+After the blocker declaration completes, effects can change combat through
+three engine calls. This example starts with two unblocked attackers.
+
+```rust
+assert!(game.make_creature_block(blocker, attacker));
+let soldier = game.create_token_blocking("token.soldier", defender, attacker).unwrap();
+assert!(game.make_attacker_blocked(other_attacker));
+```
+
+Card entries use `ZoneEntry.blocked_attacker` like token entries. The engine
+matches triggers on the completed event board and puts them on the stack
+before the next player gets priority.
+
+| Trigger condition | Declared or made to block | Enters blocking | Blocked without a blocker |
+|---|---|---|---|
+| `Blocks { attacker: None }` (509.3a) | Once per newly blocking creature | Never | Never |
+| `Blocks { attacker: Some(pred) }` (509.3b) | Once per new pair with a matching attacker | Never | Never |
+| `BecomesBlocked { by: None }` (509.3c) | Once per previously unblocked attacker | Same, including simultaneous entries | Same |
+| `BecomesBlocked { by: Some(pred) }` (509.3d) | Once per new pair with a matching blocker | Same, even for an already-blocked attacker | Never |
+
+`ObjectSelector::Triggering` binds the creature matched by the predicate,
+or the subject itself for the two generic forms. `PlayerSelector::TriggeringPlayer`
+binds that creature's controller. Chosen targets resolve alongside these bindings.
+
+All three routes require a live attacker. A blocker must be a creature
+controlled by the attacker's defending player. An ineligible entrant enters
+without blocking, including when an attacked planeswalker has left combat.
+`make_creature_block` accepts tapped creatures and returns `false` if the
+blocker already blocks a live attacker. A creature whose attacker left combat
+can block another attacker but retains its blocking status (CR 509.1g).
+`make_attacker_blocked` returns `false` if the attacker is already blocked.
+
+Effect-added blockers participate in combat damage. An attacker blocked
+without a blocker needs trample to deal combat damage to its defender.
+Observation and Academy expose `PermanentData.blocked` and the live attacker
+in `PermanentData.blocking`. Scene shows the same links. When an attacker
+leaves, Scene and decision memory retain its blocker's blocking status.
+`BlockersDeclared` records only the declaration.
 
 ## Objects and zones
 
@@ -2120,7 +2473,13 @@ read the ability, and its source reference still names the departed Clone.
 Copy exceptions become part of the new token’s copiable characteristics. A Rite
 of Replication copy of an Electroduplicate Koma’s Coil inherits haste and its own
 end-step sacrifice trigger. A temporary death ability granted to the first Coil
-triggers only when that Coil dies.
+triggers only when that Coil dies. Adding the `Lesson` subtype to a Gray Ogre
+copy changes its departure record and therefore the canonical state hash.
+
+When two Boiling Rock Rioter activations target the same graveyard card,
+the first to resolve exiles it. The remaining activation still targets the
+graveyard appearance and fails to resolve under CR 608.2b.
+[Stack target and focus rows](observation-and-model.md#input-v11-one-row-per-game-thing)
 
 A stale id is an ordinary outcome, not a bug: a spell whose target left fizzles
 on it, and a delayed trigger watching one creature retires on it. Code picks
@@ -2131,12 +2490,16 @@ the id for what its rules text means:
 - **"That card", an owner, a decklist entry, "return it to its owner's hand"
   after it has already moved** is a `CardId`; `object_of` finds where it is.
 - **What something was when it left** (power when it died, its controller,
-  its counters) is `Game::object_lki(old_id)`, the `ObjectLkiLog` entry
-  recorded as the object departs. Its name and supertypes come from the face
-  it last showed (`Game::lki_face_printing`, a copy's or back face's when they
-  changed) and its mana value from its front face
-  (`Game::lki_mana_printing`, CR 712.8e); the entry stores a name only when an
-  effect changed it (`renamed`).
+  its counters) is `Game::object_lki(old_id)`. Before a simultaneous batch
+  moves its first member, the engine records each departing permanent's
+  effective battlefield facts, last shown definition and any copiable values
+  the catalog cannot reconstruct. This preserves copy exceptions even if
+  another member's departure ends the copy effect.
+  `Game::object_mana_value(id)` reads the live or entering object. After
+  departure it reads the battlefield value (front face for a transformed
+  permanent under CR 712.8e, both cards for meld under CR 712.8g, zero face
+  down under CR 708.2), the spell value including announced X, or the retained
+  printing's mana cost.
 
 An `ObjectId` is opaque. It cannot be built from a number, and tests take ids
 from the game (a permanent's `object`, a zone list, a move's return value)
@@ -2252,17 +2615,17 @@ stack mana value 2. Both viewers can inspect this value. The v11 stack row
 keeps the selected printing’s base value in `mana_value` and reports the
 on-stack value in `effective_mana_value`.
 
-A spell cast from a prepared copy is a prepared spell; one cast with flashback
-is exiled as it leaves the stack. Both facts belong to the cast, so a copy of
-the spell has neither. Observations, the v11 stack row (`from_prepared`,
-`flashback`), the text and Academy's stack entries show them to both viewers.
+Copying a prepare spell preserves `from_prepared`, including when copying a
+copy. The copy spends no mana, fires no cast triggers and has no flashback
+exit replacement. Both viewers can read `from_prepared` and `flashback` in
+the observation and v11 stack rows. Text observations and Academy label the
+first flag `prepare spell`.
 
 In the experimental Scene input, a prepared Soul Tether in exile carries its
 spell text and links to the permanent that prepared it. Its cast offer focuses
-that exile copy. When Codie's trigger resolves, the original and the new stack
-copy both show the instruction to create a Heartwood token. Only the original
-has `from_prepared`. If the original was countered first, Codie still copies
-the spell as it last existed on the stack.
+that exile copy. Casting it triggers Codie, Ravenous Codex once. The original
+and its copy each create a Heartwood token. If the original was countered
+first, Codie copies its last known spell text and prepare-spell identity.
 
 Entry replacements prepare the new object before it enters. Karn, Argent
 Defender suppresses triggers from artifact and creature entries after the
@@ -2413,11 +2776,48 @@ Decklists and sideboards are outside the game and hold cards alone.
 A continuous library-top reveal keeps one appearance while the same card stays
 public, even when an overlapping grant ends. Revealing it again after it was
 concealed renews its appearance in place (CR 401.6). Both seats retain any
-printing they learned while it was public. A rules shuffle retires revealed
-appearances even when the same physical card returns to the top. An ordered
-placement retires revealed appearances it repositions (CR 701.20d). The
-physical cards stay in the library, and any ensuing top reveal uses the
-current object. A controller-only look provides
+printing they learned while it was public. A card revealed while in a library
+during a resolving spell or ability (such as `Spinner of Souls`, `Reveal`,
+`RevealLibraryTop`, `RevealUntil`, face-up pile splits, opponent-chosen reveals,
+or `MillUntil`) likewise stays marked as revealed until that resolving spell or
+ability completes (CR 701.20a), including across nested payments and
+replacement shuffles, and expires as soon as resolution finishes without adding
+constraints to hidden-world sampling. While a library reveal is live,
+interchangeability keeps revealed and unrevealed copies separate.
+
+Reordering or shuffling a library retires affected revealed appearances in
+place while keeping the physical `CardId` in the library (CR 701.20d). For
+example, when `Spinner of Souls` reveals a `Forest` on top of a multi-card
+library, puts the revealed creature into hand, and puts the `Forest` on the
+bottom, the `Forest`'s rank changes so its `ObjectId` and viewer `PublicId`
+retire while `known_library` keeps it publicly remembered on the bottom;
+putting two or more revealed cards on the bottom in a random order retires
+every revealed card placed that way. By contrast, a private look without a
+reveal, a declined trigger, a placed revealed card whose rank from its
+destination end is unchanged across the whole operation (such as a lone
+remaining card placed on the bottom of a one-card library, or two revealed
+cards placed back on the bottom in their original order), and an unplaced
+revealed card shifted by another card's placement all keep their `ObjectId`. A
+rules shuffle retires every revealed appearance in the shuffled set even when
+the same physical card lands back at its old rank, and any ensuing top reveal
+uses the current object.
+
+"Shuffle and put that card [at an end]" search instructions (CR 701.24b —
+`Cruel Tutor`, `Campus Guide`, `Loyal Tutor`, `Old Thrush`) run as one compound
+operation (`Effect::ShuffleAndPlace`): only the non-selected library cards are
+shuffled (retiring revealed appearances in that remainder), and the selected
+card is placed at the requested end before standing top-of-library visibility
+refreshes. With `Melek, Izzet Paragon` on the battlefield, resolving `Cruel
+Tutor` or `Campus Guide` never exposes or emits `CardRevealed` for an
+intermediate random card from the shuffled remainder, leaves rank 1 beneath the
+placed card unknown and resampleable, and keeps an already-on-top selected
+card's appearance live with no spurious Melek re-reveal. Placing a buried
+revealed card on top (such as the basic land revealed by `Campus Guide`)
+changes its rank and renews its `ObjectId` before Melek reveals the new top
+card; placing an unrevealed buried card on top (as with `Cruel Tutor`) keeps
+its `ObjectId` until Melek reveals it.
+
+A controller-only look provides
 private knowledge. A cast, activation or special action holds a changed top
 out of view until that operation commits (CR 401.5). A mana ability commits
 when its costs are paid, before any choice of output. When it pays for an
@@ -2436,24 +2836,34 @@ for object in game.state.zones.zone_objects(ZoneType::Graveyard, player).iter() 
 let zone = game.state.zones.zone_of(game.state.object_of(card));
 ```
 
-A prepared permanent links its battlefield appearance to a spell copy in exile.
-The copy belongs to the controller at preparation. Its casting permission follows
-the permanent’s current controller. Both viewers see the current caster and the
-`follows_source_controller` term before control changes. If Agent of Treachery takes Blossom-Blessed
+A prepared permanent carries `Modification::Prepared` on its battlefield
+appearance. Both viewers see the designation in observations, v11 shared
+effects and Scene. Its linked spell copy in exile belongs to whoever controlled
+the permanent when the copy was created. Casting permission follows the
+permanent’s current controller. Both viewers see the current caster and the
+`follows_source_controller` term. If Agent of Treachery takes Blossom-Blessed
 Angel, its new controller can pay for the linked Seed Suture and cast it during
 their main phase with an empty stack. Emergency Phytomedic’s controller can
-still cast its own Seed Suture. Casting moves the copy to the stack and ends the
-link, even if the spell is subsequently countered. A source that leaves the
-battlefield loses its link, and the next state-based check removes the exile copy.
-A returning Angel creates a fresh copy. A Command bound to the departed Angel
-is stale even when submitted at the current decision revision.
+still cast its own Seed Suture.
 
-Skycoach Waypoint can target any creature. When its ability resolves, a creature
-with a prepare spell and no linked copy gains one. Preparing it again keeps the
-same copy and permission. The three FRA creatures that prepare during upkeep
-check the link both when upkeep begins and when their trigger resolves.
-Infinite Coursework taps and unprepares its attached creature when the Aura’s
-entry trigger resolves. Only that creature’s linked copy ceases to exist.
+Phasing out removes the copy immediately. The permanent stays prepared. On
+phase-in its current controller creates a fresh copy of its current copiable
+prepare spell, if it has one. A prepared Goblin Glasswright copying Quill-Blade
+Laureate loses Craft with Pride on phase-out and gets Twofold Intent on
+phase-in. If it phases in as Gray Ogre, it stays prepared with no copy.
+
+Casting the copy ends preparation when payment commits, even if the spell is
+later countered. Leaving the battlefield also ends preparation, and the next
+state-based check removes the exiled copy. A returning Angel creates a fresh
+copy. A Command bound to the departed Angel is stale even at the current
+decision revision.
+
+Skycoach Waypoint can target any creature. When its ability resolves, an
+unprepared creature with a prepare spell becomes prepared and creates its copy.
+Preparing it again has no effect. The three FRA creatures that prepare during
+upkeep check their designation both when upkeep begins and when their trigger
+resolves. Infinite Coursework taps and unprepares its attached creature when
+the Aura’s entry trigger resolves. Only that creature’s copy ceases to exist.
 
 Emeritus of Truce gives the chosen player a flying Inkling before comparing
 creature counts. Its trigger can prepare only the battlefield appearance that
@@ -2695,17 +3105,42 @@ from the stack stays in `GameState::stack_objects` until its final step
 visible in Academy while the player chooses what to copy. An exact snapshot
 counts the trigger in `stack_len` and resumes at that choice.
 
-A spell cast during resolution can target the ability beneath it (CR 608.2g).
-Finishing the ability removes its exact entry, leaving the spell on the stack
-with a departed target. An ability leaves without resolving if all its targets
-are illegal (CR 608.2b), its intervening “if” is false (CR 603.4), or it is
+A spell cast during resolution can target the resolving spell or ability
+(CR 608.2g). It'll Quench Ya! can target the Solstice Revelations that cast it.
+Solstice Revelations finishes resolving first. The counterspell
+then has no legal target and leaves the stack (CR 608.2b, 608.2m).
+An ability leaves without resolving if all its targets are
+illegal (CR 608.2b), its intervening “if” is false (CR 603.4), or it is
 countered (CR 701.6b). Ending the turn clears even the resolving ability
 (CR 725.1b).
 
-If a spell leaves the stack while a waiting or stacked trigger refers to it,
-the engine retains the spell's face and choices so the trigger can still copy
-it. That copy data expires when the last such trigger leaves. The original
-amount of mana spent remains available as last known information.
+If Ward counters a spell before Teach by Example can copy it, the copy
+trigger still needs its final face, choices and targets. When a spell leaves
+the stack, all waiting and stacked triggers that refer to it share a
+`CopiableSpell` snapshot. Stack copies and reflexive triggers that carry
+the same context keep that snapshot. A resolving frame reads it from its
+stack entry. The last referring trigger releases it when it leaves, and
+`SpellLki` retains the original mana payment.
+
+**Triggered ability identity (CR 603).** An inherited trigger keeps the
+recipient as its source and carries the donor definition (`inherited_from`),
+donor slot (`ability_index`) and event through placement, copying and
+resolution. Koh, the Face Stealer inheriting Olivia's Attendants shows
+Koh's name and controller and reads `trigger_damage` from Olivia's damage
+condition. Koh's printed triggers have no donor.
+
+- **Per-turn counts.** `AbilityKey` identifies a source incarnation, a printed
+  face or acquired grant, and an ability slot. A limited trigger spends its
+  use when it fires. An optional once-each-turn instruction spends its use
+  when taken. Each recipient of a shared grant has its own allowance, and
+  Koh gaining Earth Kingdom General's ability again gets a fresh allowance.
+  Only a resolving ability advances its resolution count. Delayed and
+  reflexive triggers have no key and report zero resolutions on the stack.
+- **Event descriptions.** Printed and inherited triggers name their condition.
+  Cityscape Leveler reads “Cityscape Leveler — When you cast this spell: …”.
+  Delayed triggers such as Unearth's end-step exile read “delayed ability”
+  (CR 603.7). A reflexive trigger shows the source and effects, with its
+  intervening condition when present (CR 603.12).
 
 **Event boundaries.** `Game::settle_event_boundary` reconciles day and night
 and checks state triggers after a whole event batch commits, before each frame

@@ -913,9 +913,10 @@ impl Game {
                         min,
                         ..
                     }) => {
-                        let from = from.as_ref().and_then(SelectionDomain::whole_zone);
-                        retain(from.map(|source| source.as_ref()), selected);
-                        if let Some(source) = from {
+                        // Picks already made from a hidden pool keep
+                        // satisfying its predicate in every sampled world.
+                        retain(from.as_ref().map(SelectionDomain::selection), selected);
+                        if let Some(source) = from.as_ref().and_then(SelectionDomain::whole_zone) {
                             minimums.push(SelectionMinimum {
                                 source: source.as_ref().clone(),
                                 min: *min,
@@ -1591,7 +1592,9 @@ impl Game {
                             .collect();
                         *candidates = eligible(pool, source);
                     }
-                    Some(SelectionDomain::LibraryTop(source)) => {
+                    Some(
+                        SelectionDomain::LibraryTop(source) | SelectionDomain::LibraryPool(source),
+                    ) => {
                         // A resampled inspected prefix holds different cards:
                         // re-read which qualify, declining when none does.
                         rebind(pool.iter_mut(), &rebinding.objects);

@@ -1,4 +1,5 @@
 //! Foundations behavior through ordinary activation, payment and combat.
+use managym::state::ability::TriggerProgram;
 use managym::state::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
 
 use crate::assert_raid;
@@ -1800,11 +1801,12 @@ fn attack_batch_each_doubled_occurrence_keeps_its_attacker() {
             )),
         },
         intervening_if: None,
-        effects: vec![Effect::put_counters(
+        program: vec![Effect::put_counters(
             ObjectSelector::Triggering,
             CounterKind::PlusOnePlusOne,
             1,
-        )],
+        )]
+        .into(),
     };
     until_end_of_turn(
         &mut s,
@@ -2165,11 +2167,12 @@ fn power_batch_once_each_turn_checks_each_attacker_before_spending_the_grant() {
             }),
         },
         intervening_if: Some(Condition::TriggeringHadCounters),
-        effects: vec![Effect::put_counters(
+        program: vec![Effect::put_counters(
             ObjectSelector::Triggering,
             CounterKind::PlusOnePlusOne,
             1,
-        )],
+        )]
+        .into(),
     };
     until_end_of_turn(
         &mut s,
@@ -2228,11 +2231,12 @@ fn power_batch_wrapped_hits_keep_the_creature_and_damage_of_each_hit() {
                 }),
             },
             intervening_if: None,
-            effects: vec![Effect::put_counters(
+            program: vec![Effect::put_counters(
                 ObjectSelector::Triggering,
                 CounterKind::PlusOnePlusOne,
                 EffectValue::TriggeringAmount,
-            )],
+            )]
+            .into(),
         })),
     );
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -2284,7 +2288,7 @@ fn power_batch_printed_intervening_condition_publishes_pending_power() {
             CompareOp::Ge,
             3,
         )),
-        effects: vec![Effect::gain_life(1)],
+        program: vec![Effect::gain_life(1)].into(),
     }];
     clear_summoning_sickness(&mut s, ogre);
     set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
@@ -2332,7 +2336,7 @@ fn power_batch_grantors_with_one_timestamp_have_separate_turn_limits() {
             condition: Box::new(TriggerCondition::attacks(TriggerSubject::This, Per::Object)),
         },
         intervening_if: None,
-        effects: vec![Effect::gain_life(1)],
+        program: vec![Effect::gain_life(1)].into(),
     };
     s.game_mut().apply_continuous(
         None,
@@ -2838,12 +2842,12 @@ fn modal_trigger_rechecks_its_intervening_if_on_resolution() {
                 ObjectSelector::each_you_control(CardPredicate::creature()).count(),
                 2,
             )),
-            effects: vec![Effect::TriggerModes(Modes {
+            program: TriggerProgram::Modes(Modes {
                 modes: vec![vec![Effect::gain_life(2)], vec![Effect::gain_life(5)]],
                 min: 0,
                 up_to: None,
                 unchosen: false,
-            })],
+            }),
         },
     );
     s.advance_until(
@@ -3521,7 +3525,7 @@ fn conqueror_drain_loop(
                 who: Actor::You,
                 nth: None,
             },
-            effects: [Effect::LoseLife {
+            program: [Effect::LoseLife {
                 player: PlayerSelector::EachOpponent,
                 amount: EffectValue::Fixed(1),
             }]
@@ -3531,7 +3535,8 @@ fn conqueror_drain_loop(
                 kind: CounterKind::Poison,
                 count: 1,
             }))
-            .collect(),
+            .collect::<Vec<_>>()
+            .into(),
         },
     );
     if herald {
@@ -3666,7 +3671,7 @@ fn a_state_trigger_loop_draws_while_its_condition_stays_true() {
                     .property(ObjectProperty::Counters(CounterKind::Page), Aggregate::Sum),
                 4,
             )),
-            effects: vec![Effect::gain_life(1)],
+            program: vec![Effect::gain_life(1)].into(),
         },
     );
     set_counters(&mut s, ogre, CounterKind::Page, 4);
@@ -3691,14 +3696,15 @@ fn an_untap_trigger_loop_draws_when_the_trigger_untaps_its_source() {
             condition: TriggerCondition::BecomesUntapped {
                 subject: TriggerSubject::This,
             },
-            effects: vec![
+            program: vec![
                 Effect::Tap {
                     what: ObjectSelector::This,
                 },
                 Effect::Untap {
                     what: ObjectSelector::This,
                 },
-            ],
+            ]
+            .into(),
         },
     );
     s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
@@ -3774,7 +3780,7 @@ fn conqueror_gain_chain(
                 who: Actor::You,
                 nth: None,
             },
-            effects,
+            program: effects.into(),
         },
     );
     clear_hand(&mut s, 0);
@@ -5127,11 +5133,12 @@ fn revealed_since(
 /// random order." The cards stay in the library while revealed: a match on
 /// top keeps every known position, one passed card keeps those below it and
 /// is publicly known on the bottom, and two or more passed cards are put back
-/// in an unknown order.
+/// in an unknown order. A revealed card that moves is a new object
+/// (CR 701.20d); one already in its final place keeps its appearance.
 #[test]
 fn foundations_5f_spinner_of_souls() {
     use crate::support::{
-        inspect::{hand, library},
+        inspect::{hand, library, now},
         play::{choose_mode, settle},
     };
     use std::collections::BTreeMap;
@@ -5180,12 +5187,28 @@ fn foundations_5f_spinner_of_souls() {
     );
     s.game_mut().state.players[0].known_library.own = BTreeMap::from([(2, island), (3, plains)]);
     let cursor = s.game().state.events.len();
+    let choosing = s.snapshot();
     choose_mode(&mut s, 0);
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), 1);
     assert_eq!(s.game().state[hand(&s, 0)[0]].name, "Gray Ogre");
-    assert_eq!(library(&s, 0)[0], pinned[0], "the Forest is on the bottom");
+    let bottom_forest = library(&s, 0)[0];
+    assert_eq!(
+        bottom_forest,
+        now(&s, pinned[0]),
+        "the Forest is on the bottom"
+    );
+    assert_ne!(bottom_forest, pinned[0], "the revealed Forest moved");
     assert_eq!(revealed_since(&s, cursor)[0], forest);
+    let mut replayed = s.clone();
+    replayed.restore(&choosing);
+    choose_mode(&mut replayed, 0);
+    settle(&mut replayed);
+    assert_eq!(library(&replayed, 0), library(&s, 0));
+    assert_eq!(
+        revealed_since(&replayed, cursor),
+        revealed_since(&s, cursor)
+    );
     let bottom = library(&s, 0).len() - 1;
     let known = &s.game().state.players[0].known_library;
     assert_eq!(
@@ -5198,18 +5221,34 @@ fn foundations_5f_spinner_of_souls() {
         "the revealed Forest is publicly known on the bottom"
     );
 
-    // Two lands passed: both go to the bottom in a random order.
+    // Two lands passed: both go to the bottom in a random order, and each
+    // is a new object even if it lands where it was.
     let (mut s, pinned) = spinner_of_souls_trigger(&["Forest", "Island", "Gray Ogre"]);
     choose_mode(&mut s, 0);
     settle(&mut s);
     assert_eq!(s.game().state[hand(&s, 0)[0]].name, "Gray Ogre");
-    let library = library(&s, 0);
-    let mut bottom = library[..2].to_vec();
-    bottom.sort();
-    let mut lands = pinned[..2].to_vec();
+    let bottom = library(&s, 0)[..2].to_vec();
+    let card = |object| s.game().state.card_id(object).unwrap();
+    let mut cards: Vec<_> = bottom.iter().map(|&object| card(object)).collect();
+    cards.sort();
+    let mut lands: Vec<_> = pinned[..2].iter().map(|&object| card(object)).collect();
     lands.sort();
-    assert_eq!(bottom, lands);
+    assert_eq!(cards, lands);
+    assert!(pinned[..2].iter().all(|land| !bottom.contains(land)));
     assert!(s.game().state.players[0].known_library.is_empty());
+
+    // The only card left is already in its final place: it stays the same
+    // object.
+    let (mut s, pinned) = spinner_of_souls_trigger(&["Forest", "Gray Ogre"]);
+    for object in library(&s, 0)
+        .into_iter()
+        .filter(|object| !pinned.contains(object))
+    {
+        crate::support::game::move_card(&mut s, object, managym::state::zone::ZoneType::Exile);
+    }
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(library(&s, 0), vec![pinned[0]]);
 }
 
 /// With no creature card left in the library, every card is revealed and
@@ -5228,16 +5267,26 @@ fn foundations_5f_spinner_of_souls_without_a_creature() {
             move_card(&mut s, object, ZoneType::Exile);
         }
     }
-    let mut cards = library(&s, 0);
+    let cards = library(&s, 0);
     let cursor = s.game().state.events.len();
     choose_mode(&mut s, 0);
     settle(&mut s);
     assert!(hand(&s, 0).is_empty());
     assert_eq!(revealed_since(&s, cursor).len(), cards.len());
-    let mut after = library(&s, 0);
-    cards.sort();
-    after.sort();
-    assert_eq!(after, cards);
+    let physical = |s: &crate::support::game::Scenario, objects: &[_]| {
+        let mut cards: Vec<_> = objects
+            .iter()
+            .map(|&object| s.game().state.card_id(object).unwrap())
+            .collect();
+        cards.sort();
+        cards
+    };
+    let after = library(&s, 0);
+    assert_eq!(physical(&s, &after), physical(&s, &cards));
+    assert!(
+        cards.iter().all(|card| !after.contains(card)),
+        "every revealed card was put back in a random order (CR 701.20d)"
+    );
 
     let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let card = card_of(&s, theirs);
@@ -6939,6 +6988,9 @@ fn redcap_makes_nonblocking_rats_and_trades_one_for_a_counter_and_a_card() {
         rats.iter().all(|rat| !blockers.contains(rat)),
         "{blockers:?}"
     );
+    for &rat in &rats {
+        assert_eq!(crate::support::cards::cant_block_sources(&s, rat), [None]);
+    }
 
     let top = |s: &crate::support::game::Scenario| -> ObjectId {
         s.game()
@@ -7823,7 +7875,7 @@ fn grant_coil_death_trigger(s: &mut Scenario, coil: managym::state::game_object:
         Modification::GrantTriggered(Box::new(Ability::Triggered {
             condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
-            effects: vec![Effect::gain_life(3)],
+            program: vec![Effect::gain_life(3)].into(),
         })),
         EffectDuration::EndOfTurn,
     );
@@ -8673,7 +8725,7 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
     s.game_mut().state[object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
         intervening_if: None,
-        effects: vec![Effect::TriggerModes(Modes {
+        program: TriggerProgram::Modes(Modes {
             modes: vec![
                 vec![return_creature(Some(4))],
                 vec![return_creature(None)],
@@ -8682,7 +8734,7 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
             min: 0,
             up_to: None,
             unchosen: false,
-        })],
+        }),
     }];
     let ogre = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
     move_from_library(&mut s, 0, "Driver of the Dead", ZoneType::Graveyard);
@@ -9350,7 +9402,8 @@ fn divine_resilience_targets_one_creature_or_any_number_when_kicked() {
 /// Fiery Annihilation offers only Equipment attached to its creature
 /// target, exiles it with the damage, and exiles the creature if it would
 /// die. Equipment moved to another creature in response is an illegal
-/// target and stays, while the damage still resolves.
+/// target and stays, while the damage still resolves. Hexproof on the
+/// creature also makes its still-attached Equipment target illegal.
 #[test]
 fn fiery_annihilation_exiles_only_equipment_still_attached_to_its_target() {
     use crate::support::{
@@ -9385,7 +9438,7 @@ fn fiery_annihilation_exiles_only_equipment_still_attached_to_its_target() {
     attach(&mut s, on_ogre, ogre);
     let giant_card = s.game().permanent_object(giant).unwrap();
     let root = s.snapshot();
-    for moved in [false, true] {
+    for (moved, protected) in [(false, false), (true, false), (false, true)] {
         s.restore(&root);
         cast_card(&mut s, spell);
         assert!(s.choose_target(Target::Permanent(giant)));
@@ -9396,9 +9449,26 @@ fn fiery_annihilation_exiles_only_equipment_still_attached_to_its_target() {
         if moved {
             attach(&mut s, on_giant, ogre);
         }
+        if protected {
+            until_end_of_turn(
+                &mut s,
+                giant,
+                Modification::AddKeywords(managym::state::card::Keywords::of(&[Keyword::Hexproof])),
+            );
+        }
         settle(&mut s);
-        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Exile));
-        assert_eq!(s.game().state.permanents[on_giant].is_some(), moved);
+        assert_eq!(
+            zone_of(&s, giant_card),
+            Some(if protected {
+                ZoneType::Battlefield
+            } else {
+                ZoneType::Exile
+            })
+        );
+        assert_eq!(
+            s.game().state.permanents[on_giant].is_some(),
+            moved || protected
+        );
         assert!(s.game().state.permanents[on_ogre].is_some());
     }
     // A creature without Equipment leaves only the declined second clause.
@@ -10383,4 +10453,17 @@ fn muldrothas_spent_permission_survives_vizier_leaving() {
     assert!(!castable(&mut s, bear));
     move_card(&mut s, vizier, ZoneType::Graveyard);
     assert!(!castable(&mut s, bear));
+}
+
+/// Vampire Soulcaller can't block: it is never asked to, and Academy shows
+/// the restriction as its own.
+#[test]
+fn vampire_soulcaller_cant_block() {
+    use crate::support::cards::{blocks_against, cant_block_sources};
+    let mut s = five_color_setup(&["Vampire Soulcaller", "Gray Ogre"]);
+    let soulcaller = s.force_permanent_on_battlefield(1, "Vampire Soulcaller");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(cant_block_sources(&s, soulcaller), [None]);
+    assert_eq!(blocks_against(&mut s, attacker), [(ogre, vec![attacker])]);
 }

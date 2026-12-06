@@ -113,9 +113,15 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::BeginOnBattlefield | StaticAbility::Foretell(_) => {
             FunctionZones::InZone(ZoneType::Hand)
         }
-        StaticAbility::CostsLess { .. }
-        | StaticAbility::CostsLessIfTargets(_)
-        | StaticAbility::FlashIf(_)
+        StaticAbility::CostModification(modifier)
+            if matches!(
+                modifier.subject,
+                crate::state::cost_modification::CostSubject::This
+            ) =>
+        {
+            FunctionZones::Casting
+        }
+        StaticAbility::FlashIf(_)
         | StaticAbility::Prohibit {
             what: crate::state::card::ProhibitedAction::CastSource,
             ..
@@ -132,20 +138,17 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::PlayersCantGainLife
         | StaticAbility::CantAttackOrBlockUnlessYouControlAnother(_)
         | StaticAbility::BlockRestriction(_)
-        | StaticAbility::SpellsCostLess(_)
-        | StaticAbility::SpellsCostMore { .. }
+        | StaticAbility::CostModification(_)
         | StaticAbility::Prohibit { .. }
         | StaticAbility::SkipStep(_)
         | StaticAbility::OpponentsCastOnlyFromHand
         | StaticAbility::AdditionalLandPlayEachPlayer
         | StaticAbility::CantLoseAndOpponentsCantWin
-        | StaticAbility::ActivatedAbilitiesCostLess { .. }
         | StaticAbility::Ward(_)
         | StaticAbility::Vanishing(_)
         | StaticAbility::RevealLibraryTop
         | StaticAbility::OpponentsRevealHands
         | StaticAbility::CantCast { .. }
-        | StaticAbility::LoyaltyAbilitiesCostAdditional(_)
         | StaticAbility::LookAtLibraryTop
         | StaticAbility::SpendAnyManaToCast(_)
         | StaticAbility::AttachedHas(_)
@@ -154,8 +157,6 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
         | StaticAbility::ReuseExhaustOnceEachTurn
-        | StaticAbility::EquipTargetingThisCostsLess(_)
-        | StaticAbility::FirstEquipZeroCost { .. }
         | StaticAbility::CombatRule { .. }
         | StaticAbility::AttackTax { .. }
         | StaticAbility::SuppressEntersTriggers(_)
@@ -163,8 +164,6 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::SetsLandType(_)
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::TriggeredGrant(_)
-        | StaticAbility::SpellsCostLessMana(_)
-        | StaticAbility::SpellsFromOutsideHandCostLess(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::SpellsHave { .. }
         | StaticAbility::HasChosenCreatureType
@@ -341,7 +340,6 @@ impl Game {
             && self.object_ability_functions(object, FunctionZones::Default)
     }
 
-    #[cfg(any(debug_assertions, test))]
     pub(super) fn static_ability_functions(
         &self,
         object: ObjectId,
@@ -603,7 +601,7 @@ mod tests {
                 nth: None,
             },
             intervening_if: None,
-            effects: vec![Effect::gain_life(1)],
+            program: vec![Effect::gain_life(1)].into(),
         }];
         game.state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
             source: DamageSource::any(Actor::You),
@@ -752,7 +750,7 @@ mod tests {
                 kind: crate::state::permanent::CounterKind::Ice,
             },
             intervening_if: None,
-            effects: vec![Effect::draw_cards(1.into())],
+            program: vec![Effect::draw_cards(1.into())].into(),
         }];
         game.collect_waiting_triggers();
         game.collect_waiting_triggers();
@@ -762,7 +760,7 @@ mod tests {
         assert_eq!(trigger.source_ref(), Some(emblem));
         assert_eq!(trigger.controller, controller);
         assert_eq!(trigger.ability_index, 0);
-        assert!(trigger.source_lki.is_none() && trigger.inline_effects.is_none());
+        assert!(trigger.source_lki.is_none() && trigger.inline.is_none());
     }
 
     #[test]
@@ -864,7 +862,7 @@ mod tests {
         game.state[gy_bf_obj].abilities = vec![Ability::Triggered {
             condition: gy_trigger.clone(),
             intervening_if: None,
-            effects: vec![Effect::gain_life(1)],
+            program: vec![Effect::gain_life(1)].into(),
         }];
         assert!(!game.trigger_condition_functions(gy_bf_obj, &gy_trigger));
         game.draw_cards(PlayerId(0), 1);
@@ -878,7 +876,7 @@ mod tests {
         game.state[gy_obj].abilities = vec![Ability::Triggered {
             condition: gy_trigger.clone(),
             intervening_if: None,
-            effects: vec![Effect::gain_life(1)],
+            program: vec![Effect::gain_life(1)].into(),
         }];
         assert!(game.trigger_condition_functions(gy_obj, &gy_trigger));
         game.draw_cards(PlayerId(0), 1);
@@ -921,7 +919,6 @@ mod tests {
                     requirement: 0,
                     legal: true,
                     division: 0,
-                    share: 0,
                 }];
                 game.run_frame(frame);
             };
@@ -965,10 +962,11 @@ mod tests {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::MayCast(CastWindow {
+                program: vec![Effect::MayCast(CastWindow {
                     predicate: CardPredicate::creature(),
                     ..CastWindow::new(CastFrom::ExiledWithSource)
-                })],
+                })]
+                .into(),
             })),
             EffectDuration::Indefinite,
         );
@@ -979,7 +977,8 @@ mod tests {
             .last()
             .unwrap()
             .acquired
-            .expect("granted activated ability carries GrantKey");
+            .expect("granted activated ability carries GrantKey")
+            .key;
         let grant_b = view
             .triggered_abilities
             .last()
@@ -1027,7 +1026,8 @@ mod tests {
             .last()
             .unwrap()
             .acquired
-            .expect("inherited activated ability grant");
+            .expect("inherited activated ability grant")
+            .key;
         let rioter_triggered = view
             .triggered_abilities
             .last()
@@ -1083,7 +1083,7 @@ mod tests {
             "CR 607.5: a new acquiring effect cannot pair with exiles from an earlier grant"
         );
 
-        // Step 5: `AttachedHas` carries both `granted_by` and an `acquired` grant key.
+        // Step 5: `AttachedHas` binds its attachment provenance to the acquiring effect.
         let aura = game
             .scenario_force_battlefield(PlayerId(0), "Gray Ogre", false)
             .unwrap();
@@ -1098,10 +1098,16 @@ mod tests {
         );
 
         let view = game.characteristics(koh);
-        assert!(view
+        let grant = view
             .activated_abilities
             .iter()
-            .any(|a| a.granted_by.is_some() && a.acquired.is_some()));
+            .filter_map(|ability| ability.acquired)
+            .find(|grant| grant.attachment.is_some())
+            .expect("AttachedHas grants an activated ability");
+        let attachment = grant.attachment.unwrap();
+        assert_eq!(grant.key.grantor(), Some(aura));
+        assert_eq!(attachment.grantor, aura_obj);
+        assert_eq!(attachment.index, 0);
 
         // Printed EffectFrame omits `acquired` from canonical state serialization.
         let printed_frame = EffectFrame::new(PlayerId(0), Vec::new());

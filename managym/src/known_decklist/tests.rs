@@ -213,7 +213,10 @@ fn known_decklist_keeps_selected_cards_revealed_then_shuffled_in_one_resolution(
     choose(&mut game, |act| matches!(act, Action::SelectCard { .. }));
     choose(&mut game, |act| matches!(act, Action::SelectCard { .. }));
     assert!(game.library_facts(OWNER, VIEWER).is_empty());
-    assert!(game.state.zones.contains(top, ZoneType::Library, OWNER));
+    // Shuffling ends the revealed appearance (CR 701.20d); the card stays.
+    let card = game.state.object_of(game.state.card_id(top).unwrap());
+    assert_ne!(card, top);
+    assert!(game.state.zones.contains(card, ZoneType::Library, OWNER));
     assert_eq!(main(&game), counts(&[("Island", 2)]));
     assert!(matches!(
         game.hypothesize_decklist(&old, &deck, 3),
@@ -251,6 +254,7 @@ fn known_decklist_keeps_a_viewers_temporary_opponent_library_inspection() {
     let library: Vec<_> = game.library_from_top(OWNER).collect();
     assert!(main(&game).is_empty());
     game.suspend_rule_decision(Decision::SelectCards {
+        look: None,
         origin: SelectionOrigin::Library,
         may: false,
         distinct_names: false,
@@ -423,7 +427,7 @@ fn known_decklist_keeps_a_printing_after_its_capture_expires() {
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::ThisTurn,
             remember: Some(ObjectSelector::Moved),
-            effects: vec![Effect::exile(ObjectSelector::Remembered)],
+            program: vec![Effect::exile(ObjectSelector::Remembered)].into(),
         }],
     );
     frame.bind_source(Some(source), Some(source));
@@ -496,7 +500,7 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,
                 remember: Some(ObjectSelector::Moved),
-                effects: vec![Effect::exile(ObjectSelector::Remembered)],
+                program: vec![Effect::exile(ObjectSelector::Remembered)].into(),
             }],
         );
         frame.bind_source(Some(source), Some(source));
@@ -625,6 +629,7 @@ fn hypothesize_decklist_keeps_the_exact_offers_over_an_exposed_opponent_hand() {
             }
         } else {
             Decision::SelectCards {
+                look: None,
                 origin: SelectionOrigin::Hand,
                 may: false,
                 distinct_names: false,

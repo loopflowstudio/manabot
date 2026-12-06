@@ -6,13 +6,13 @@
 use managym_cards_shared::tarmogoyf_printed;
 use managym_state::{
     ability::{
-        Ability, Effect, EffectValue, ObjectSelector, PaymentCost, Per, TriggerCondition,
-        TriggerSubject,
+        Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, Per, PlayerSelector,
+        TriggerCondition, TriggerSubject,
     },
     card::{
         default_token_name, ActivatedAbilityDefinition, BlockRestriction, CardType, CardTypes,
         Keyword, Keywords, ManaAbility, PrintedCharacteristics, Restriction, StaticAbility,
-        StaticRestriction, StaticScope, TokenDefinition,
+        StaticScope, TokenDefinition,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
@@ -62,6 +62,9 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         spirit(),
         treasure(),
         knight_3_3_w(),
+        knight_2_2_w(),
+        wizard_0_1_b(),
+        bird_2_2_g_landfall(),
         dragon_4_4_r_flying(),
         dragon_5_5_r_flying(),
         dragon_6_6_r_flying(),
@@ -99,6 +102,24 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         red_white_spirit(),
         rat(),
         jace(),
+        token(
+            "token.hero",
+            "d0657ce1-bf75-4007-ac1b-0623eb263357",
+            creature(face([CardType::Creature], &["Hero"], ""), 1, 1, []),
+        ),
+        token(
+            "token.moogle",
+            "295b78dc-b26d-4e92-8f75-916566c4db14",
+            creature(
+                PrintedCharacteristics {
+                    keywords: Keywords::of(&[Keyword::Lifelink]),
+                    ..face([CardType::Creature], &["Moogle"], "Lifelink")
+                },
+                1,
+                2,
+                [Color::White],
+            ),
+        ),
         token(
             "token.wolf_2_2_g",
             "d5f1e139-3054-4273-8a4d-faaaa9c383a8",
@@ -433,11 +454,10 @@ fn rat() -> TokenDefinition {
         "token.rat",
         "1e0205f2-25c1-403b-b408-56e3f2d63b4d",
         PrintedCharacteristics {
-            statics: vec![StaticAbility::Restriction(StaticRestriction {
-                kind: Restriction::CantBlock,
-                scope: StaticScope::This,
-                unless: None,
-            })],
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBlock,
+            )],
             ..creature(base, 1, 1, [Color::Black])
         },
     )
@@ -512,11 +532,12 @@ fn dragon() -> TokenDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::AddMana {
+                program: vec![Effect::AddMana {
                     mana: Mana::parse("RRRR"),
                     amount: EffectValue::Fixed(1),
                     until_end_of_combat: true,
-                }],
+                }]
+                .into(),
             }],
             ..creature(base, 4, 4, [Color::Red])
         },
@@ -673,11 +694,12 @@ fn soldier() -> TokenDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::AddMana {
+                program: vec![Effect::AddMana {
                     mana: Mana::parse("R"),
                     amount: EffectValue::Fixed(1),
                     until_end_of_combat: true,
-                }],
+                }]
+                .into(),
             }],
             ..creature(base, 2, 2, [Color::Red])
         },
@@ -820,6 +842,61 @@ fn bird_soldier_4_4_w_flying() -> TokenDefinition {
                 4,
                 [Color::White],
             )
+        },
+    )
+}
+
+fn knight_2_2_w() -> TokenDefinition {
+    token(
+        "token.knight_2_2_w",
+        "a7758a0b-9e85-4b4a-bf1c-ffcc6761dbad",
+        creature(
+            face([CardType::Creature], &["Knight"], ""),
+            2,
+            2,
+            [Color::White],
+        ),
+    )
+}
+
+fn wizard_0_1_b() -> TokenDefinition {
+    let text_box =
+        "Whenever you cast a noncreature spell, this token deals 1 damage to each opponent.";
+    let base = face([CardType::Creature], &["Wizard"], text_box);
+    token(
+        "token.wizard_0_1_b",
+        "187fe54c-7d0c-4225-9d46-3affbead897d",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                intervening_if: None,
+                program: vec![Effect::DealDamageToPlayer {
+                    by: None,
+                    player: PlayerSelector::EachOpponent,
+                    amount: EffectValue::Fixed(1),
+                }]
+                .into(),
+            }],
+            ..creature(base, 0, 1, [Color::Black])
+        },
+    )
+}
+
+fn bird_2_2_g_landfall() -> TokenDefinition {
+    let text_box = "Whenever a land you control enters, this token gets +1/+0 until end of turn.";
+    let base = face([CardType::Creature], &["Bird"], text_box);
+    token(
+        "token.bird_2_2_g_landfall",
+        "1fbc471d-5948-47fc-b7cc-81cc13a4cd15",
+        PrintedCharacteristics {
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::pump(1, 0),
+                )],
+            )],
+            ..creature(base, 2, 2, [Color::Green])
         },
     )
 }

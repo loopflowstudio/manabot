@@ -64,6 +64,8 @@ from manabot.training.rollout.collection import (
     close_collector,
     collect,
     open_collector,
+    open_weighted_collector,
+    take_deck_exposure,
 )
 from manabot.training.rollout.snapshot_vector import (
     CapturedSnapshot,
@@ -1917,7 +1919,10 @@ def test_native_snapshot_self_play(
             assert list(data.points(metric, "updates").x) == [1]
 
 
-def test_snapshot_terminal_leaves_fresh_deck_exposure_and_skip_counts_intact() -> None:
+@pytest.mark.parametrize("weighted", [False, True])
+def test_snapshot_terminal_leaves_fresh_deck_exposure_and_skip_counts_intact(
+    weighted: bool,
+) -> None:
     """Play the same sampled fresh deal with and without a preceding snapshot."""
     space = ObservationSpace()
     agent = ActorCritic(
@@ -1928,17 +1933,20 @@ def test_snapshot_terminal_leaves_fresh_deck_exposure_and_skip_counts_intact() -
     decks = UniformDecks(
         decks=tuple(
             managym.Deck({land: 10}) for land in ("Forest", "Mountain", "Island")
-        )
+        ),
+        group_sizes=(1, 2) if weighted else (),
+        sampling="uniform-independent-v1" if weighted else "uniform-distinct-v1",
     )
     fresh_stats = []
     for with_replay in (False, True):
-        collector = open_collector(
+        collector = open_weighted_collector(
             space,
             Match(decks.match_config()),
             Reward(RewardConfig()),
             num_envs=1,
             seed=42,
             deck_source=decks,
+            group_weights=(0, 1) if weighted else None,
             opponent_mode="self",
             games_per_stream=2 if with_replay else 1,
             snapshots=True,
@@ -1969,6 +1977,12 @@ def test_snapshot_terminal_leaves_fresh_deck_exposure_and_skip_counts_intact() -
             assert observed["snapshot"]["terminals"] == int(with_replay)
             assert observed["snapshot"]["rows"] == (3 if with_replay else 0)
             assert sum(c["game_roots"] for c in stats.exposure.values()) == 1
+            if weighted:
+                pairs, decisions = take_deck_exposure(collector)
+                assert pairs == {(1, 1): 1}
+                assert decisions == {
+                    1: sum(c["environment_decisions"] for c in stats.exposure.values())
+                }
             assert (
                 sum(c["learner_transitions"] for c in stats.exposure.values())
                 == stats.fresh_learner_transitions
