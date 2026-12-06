@@ -32,11 +32,163 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 }
 
 fn power_up_cards() -> Vec<CardDefinition> {
-    vec![wonder_man_hollywood_hero(), hulk_gamma_goliath(), kang_the_conqueror()]
+    let mut cards = vec![wonder_man_hollywood_hero(), hulk_gamma_goliath(), kang_the_conqueror()];
+    cards.extend(simple_power_ups());
+    cards
 }
 
 fn power_up() -> ActivationRestrictions {
     ActivationRestrictions { power_up: true, ..Default::default() }
+}
+
+struct PowerUpCard {
+    key: &'static str,
+    id: &'static str,
+    name: &'static str,
+    cost: &'static str,
+    types: &'static [CardType],
+    legendary: bool,
+    subtypes: &'static [&'static str],
+    pt: (i32, i32),
+    keywords: &'static [Keyword],
+    power_up_cost: &'static str,
+    effects: Vec<Effect>,
+    text: &'static str,
+}
+
+impl PowerUpCard {
+    fn define(self) -> CardDefinition {
+        CardDefinition {
+            key: self.key,
+            scryfall_id: self.id,
+            printed: PrintedCharacteristics {
+                name: self.name.into(),
+                mana_cost: Some(ManaCost::parse(self.cost)),
+                types: CardTypes::new(self.types.iter().copied()),
+                supertypes: if self.legendary { vec!["Legendary".into()] } else { vec![] },
+                subtypes: self.subtypes.iter().map(|s| s.to_string()).collect(),
+                power: Some(self.pt.0),
+                toughness: Some(self.pt.1),
+                keywords: Keywords::of(self.keywords),
+                activated_abilities: vec![ActivatedAbilityDefinition {
+                    restrictions: power_up(),
+                    mana_cost: ManaCost::parse(self.power_up_cost),
+                    effects: self.effects,
+                    ..Default::default()
+                }],
+                text_box: self.text.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+}
+
+fn counters(n: i32) -> Effect {
+    Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, n)
+}
+
+fn simple_power_ups() -> Vec<CardDefinition> {
+    const CREATURE: &[CardType] = &[CardType::Creature];
+    const ARTIFACT_CREATURE: &[CardType] = &[CardType::Artifact, CardType::Creature];
+    vec![
+        PowerUpCard {
+            key: "msh.bold_biochemist", id: "10644127-3da0-484e-9afc-de26d9c34390",
+            name: "Bold Biochemist", cost: "{1}{U}", types: CREATURE, legendary: false,
+            subtypes: &["Human", "Scientist"], pt: (1, 3), keywords: &[],
+            power_up_cost: "{5}{U}",
+            effects: vec![counters(1), Effect::draw_cards(2.into())],
+            text: "Power-up — {5}{U}: Put a +1/+1 counter on this creature and draw two cards. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)",
+        },
+        PowerUpCard {
+            key: "msh.pet_avengers", id: "108a0b92-2134-4776-a2f7-da92050f1b21",
+            name: "Pet Avengers", cost: "{3}{G}", types: CREATURE, legendary: false,
+            subtypes: &["Dragon", "Cat", "Dog", "Bird", "Frog", "Hero"], pt: (4, 4),
+            keywords: &[Keyword::Reach], power_up_cost: "{6}{G}",
+            effects: vec![counters(1), Effect::create_tokens("token.hero_3_2_w_vigilance", 1)],
+            text: "Reach\nPower-up — {6}{G}: Put a +1/+1 counter on this creature and create a 3/2 white Hero creature token with vigilance. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)",
+        },
+        PowerUpCard {
+            key: "msh.ultron_drone", id: "149a0a3b-c470-414c-a7de-d773b8b4cc82",
+            name: "Ultron Drone", cost: "{3}", types: ARTIFACT_CREATURE, legendary: false,
+            subtypes: &["Robot", "Villain"], pt: (2, 3), keywords: &[],
+            power_up_cost: "{6}",
+            effects: vec![counters(2), Effect::create_tokens("token.robot_villain_2_2", 1)],
+            text: "Power-up — {6}: Put two +1/+1 counters on this creature and create a 2/2 colorless Robot Villain artifact creature token. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)",
+        },
+        PowerUpCard {
+            key: "msh.brave_brawler", id: "2242b5c3-42ef-4be0-a61f-65c93e56fcab",
+            name: "Brave Brawler", cost: "{1}{W}", types: CREATURE, legendary: false,
+            subtypes: &["Human", "Warrior", "Hero"], pt: (2, 1), keywords: &[Keyword::Lifelink],
+            power_up_cost: "{4}{W}", effects: vec![counters(2)],
+            text: "Lifelink\nPower-up — {4}{W}: Put two +1/+1 counters on this creature. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)",
+        },
+        PowerUpCard {
+            key: "msh.volcanic_villain", id: "4f48ba40-9934-40fd-a251-e15a68e772d2",
+            name: "Volcanic Villain", cost: "{2}{R}", types: CREATURE, legendary: false,
+            subtypes: &["Elemental", "Villain"], pt: (3, 2), keywords: &[Keyword::Haste],
+            power_up_cost: "{5}{R}", effects: vec![counters(2)],
+            text: "Haste\nPower-up — {5}{R}: Put two +1/+1 counters on this creature. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)",
+        },
+        PowerUpCard {
+            key: "msh.serpent_specialist", id: "72727c2a-08a9-47bc-a5eb-cda52e21684b",
+            name: "Serpent Specialist", cost: "{G}", types: CREATURE, legendary: false,
+            subtypes: &["Human", "Snake", "Villain"], pt: (1, 1), keywords: &[Keyword::Deathtouch],
+            power_up_cost: "{3}{G}", effects: vec![counters(2)],
+            text: "Deathtouch\nPower-up — {3}{G}: Put two +1/+1 counters on this creature. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)",
+        },
+        PowerUpCard {
+            key: "msh.aerial_doombot", id: "e727ec1c-dc3b-4f1a-8a62-18549f118b89",
+            name: "Aerial Doombot", cost: "{U}", types: ARTIFACT_CREATURE, legendary: false,
+            subtypes: &["Robot", "Villain"], pt: (1, 1), keywords: &[Keyword::Flying],
+            power_up_cost: "{5}{U}", effects: vec![counters(3)],
+            text: "Flying\nPower-up — {5}{U}: Put three +1/+1 counters on this creature. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)",
+        },
+        PowerUpCard {
+            key: "msh.ninja_of_the_hand", id: "6b8116d8-2cc6-449b-a8b4-8a5166553497",
+            name: "Ninja of the Hand", cost: "{2}{B}", types: CREATURE, legendary: false,
+            subtypes: &["Human", "Ninja", "Villain"], pt: (2, 2), keywords: &[Keyword::Deathtouch],
+            power_up_cost: "{4}{B}",
+            effects: vec![
+                Effect::ForPlayer { player: PlayerSelector::EachOpponent, effects: vec![Effect::discard()] },
+                counters(1),
+            ],
+            text: "Deathtouch\nPower-up — {4}{B}: Each opponent discards a card. Put a +1/+1 counter on this creature. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)",
+        },
+        PowerUpCard {
+            key: "msh.captain_marvel_earths_protector", id: "824e1378-b09e-4de1-ae48-4fc026220ab6",
+            name: "Captain Marvel, Earth's Protector", cost: "{3}{W}{W}", types: CREATURE, legendary: true,
+            subtypes: &["Human", "Kree", "Hero"], pt: (5, 4),
+            keywords: &[Keyword::Flash, Keyword::Flying, Keyword::Lifelink],
+            power_up_cost: "{5}{W}{W}",
+            effects: vec![
+                counters(1),
+                Effect::put_counters(ObjectSelector::This, CounterKind::Indestructible, 1),
+            ],
+            text: "Flash\nFlying, lifelink\nPower-up — {5}{W}{W}: Put a +1/+1 counter and an indestructible counter on Captain Marvel. (Activate each power-up ability only once. Reduce the cost by her mana cost if she entered this turn.)",
+        },
+        PowerUpCard {
+            key: "msh.hercules_prince_of_power", id: "d610d9fe-f8ae-473f-9325-e2f28f7e8a69",
+            name: "Hercules, Prince of Power", cost: "{2}{G}", types: CREATURE, legendary: true,
+            subtypes: &["Demigod", "Warrior", "Hero"], pt: (3, 3), keywords: &[],
+            power_up_cost: "{4}{G}",
+            effects: vec![
+                counters(1),
+                Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::AddKeywords(Keywords::of(&[
+                        Keyword::Vigilance,
+                        Keyword::Indestructible,
+                        Keyword::Haste,
+                    ])),
+                ),
+            ],
+            text: "Power-up — {4}{G}: Put a +1/+1 counter on Hercules. He gains vigilance, indestructible, and haste until end of turn. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn.)",
+        },
+    ]
+    .into_iter()
+    .map(PowerUpCard::define)
+    .collect()
 }
 
 fn wonder_man_hollywood_hero() -> CardDefinition {

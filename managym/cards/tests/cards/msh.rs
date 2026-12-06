@@ -937,3 +937,30 @@ fn kang_extra_turn_bars_power_up_for_both_players() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can(&s, quick), "allowed again afterwards");
 }
+
+/// Ultron Drone's power-up puts two counters on it and makes a 2/2 Robot
+/// Villain; Captain Marvel's indestructible counter grants the keyword.
+#[test]
+fn ultron_drone_and_captain_marvel_power_ups_resolve() {
+    use crate::support::{game::enter_battlefield, play::activate};
+    use managym::state::{card::Keyword, permanent::CounterKind};
+    let mut s = five_color_unfunded_setup(&["Ultron Drone", "Captain Marvel, Earth's Protector"]);
+    let drone = enter_battlefield(&mut s, "Ultron Drone");
+    let marvel = enter_battlefield(&mut s, "Captain Marvel, Earth's Protector");
+    s.set_player_mana_pool(0, "3");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, drone, 0);
+    settle(&mut s);
+    let counters = |s: &Table, id: PermanentId, kind| {
+        s.game().state.permanents[id].as_ref().unwrap().counter_count(kind)
+    };
+    assert_eq!(counters(&s, drone, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Robot Villain Token").len(), 1);
+    s.set_player_mana_pool(0, "WW5");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, marvel, 0);
+    settle(&mut s);
+    assert_eq!(counters(&s, marvel, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters(&s, marvel, CounterKind::Indestructible), 1);
+    assert!(CounterKind::Indestructible.keyword() == Some(Keyword::Indestructible));
+}

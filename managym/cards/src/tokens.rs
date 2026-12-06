@@ -58,6 +58,8 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         scion_of_the_deep(),
         soldier(),
         soldier_haste(),
+        hero_3_2_w_vigilance(),
+        robot_villain_2_2(),
         white_soldier(),
         spirit(),
         treasure(),
@@ -1657,5 +1659,24 @@ fn stone_boulder() -> TokenDefinition {
             keywords: Keywords::of(&[Keyword::Defender]),
             ..creature(base, 3, 1, [])
         },
+    )
+}
+
+fn hero_3_2_w_vigilance() -> TokenDefinition {
+    token(
+        "token.hero_3_2_w_vigilance",
+        "e4a64831-eec5-4fc9-8904-19523af3ca42",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            ..creature(face([CardType::Creature], &["Hero"], "Vigilance"), 3, 2, [Color::White])
+        },
+    )
+}
+
+fn robot_villain_2_2() -> TokenDefinition {
+    token(
+        "token.robot_villain_2_2",
+        "8eb1de03-fc45-45bd-bd1f-5b164104426e",
+        creature(face([CardType::Artifact, CardType::Creature], &["Robot", "Villain"], ""), 2, 2, []),
     )
 }
