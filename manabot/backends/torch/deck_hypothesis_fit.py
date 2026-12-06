@@ -56,7 +56,6 @@ from manabot.belief.deck_stats import COLOR_DIM, MACRO_START
 from manabot.infra.files import atomic_output
 from manabot.policy.checkpoint import decode_safetensors, encode_safetensors
 
-
 STATS_WEIGHT = 0.25
 BALANCE_WEIGHT = 0.01
 

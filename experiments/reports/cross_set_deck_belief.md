@@ -110,8 +110,10 @@ The two Etude jobs run their optimizer seeds serially inside one allocation
 each (`workers=1`, `threads=1`, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`).
 The post-merge launch uses a 1-slot tuck-in on an already packed
 `colab-g4-s8` host. Fetch the four corpora, set the experiment's ceiling and
-quote first. `e0-tla` launches and `e0-rotate` queues behind it. With no free
-slot on a running host, `--rent` rents a new eight-slot machine for one job.
+quote first. Launch only if the quote assigns a slot on a running host with
+enough lease time for the job. With no free slot, `--rent` can rent a new
+eight-slot machine for `e0-tla` alone and queue `e0-rotate`. The full fits and
+scoring have not been timed on a G4.
 
 ```sh
 uv run --extra artifacts python -m manabot.data fetch \

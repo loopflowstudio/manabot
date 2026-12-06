@@ -1166,7 +1166,7 @@ def report() -> Report:
         ml=(
             *(
                 Series(
-                    title=f"{target.upper()} zero-shot held-out IWAE",
+                    title=f"{target.upper()} held-out IWAE",
                     unit="nats/draw",
                     keys=tuple(
                         f"eval/held_out_nats/{target}/{arm}"
