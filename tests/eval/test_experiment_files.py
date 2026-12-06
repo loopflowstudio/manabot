@@ -48,6 +48,7 @@ from experiments import (
     belief,
     collection_overlap,
     credit_assignment_forks as forks,
+    cross_set_deck_belief,
     elemental,
     fdn_vs_fdn_tla,
     four_set_curriculum,
@@ -88,6 +89,7 @@ FRONTIER_JOBS = {"tla-frontier-c5fba4-w64": 1, "tla-frontier-c5fba4-w160l8": 1}
 # Each file, the flags its declaration needs, and its runs per job.
 DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
     (batched_baseline, (), {"batched_baseline": 1}),
+    (cross_set_deck_belief, (), {"e0-tla": 1, "e0-rotate": 1}),
     (
         collection_overlap,
         (),
@@ -264,6 +266,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "belief",
         "collection_overlap",
         "credit_assignment_forks",
+        "cross_set_deck_belief",
         "elemental",
         "etude_execution",
         "fdn_vs_fdn_tla",
@@ -334,7 +337,7 @@ def test_checkpoint_report_shows_behaviour_next_to_strength(
 
 
 def test_self_play_experiments_and_recipes_report_the_combat_probe() -> None:
-    non_self_play = {"search_sweep", "tla_scene_l4_parity"}
+    non_self_play = {"cross_set_deck_belief", "search_sweep", "tla_scene_l4_parity"}
     files = [
         path
         for path in experiment_files(EXPERIMENTS)
