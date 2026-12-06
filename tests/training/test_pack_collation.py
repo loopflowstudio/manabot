@@ -141,6 +141,36 @@ def test_opened_packs_match_17lands_unopened_packs(set_code: str, sample: dict) 
 
 
 @pytest.mark.parametrize("set_code", validate_collation.SETS)
+def test_balanced_common_sheet_rates_match_17lands_by_color_count(
+    set_code: str, sample: dict
+) -> None:
+    collation = validate_collation.load_collation(set_code)
+    arena = collation["boosters"]["arena"]
+    if isinstance(arena, str):
+        arena = collation["boosters"][arena]
+    opened, real = _opened(set_code), sample[set_code]
+    for sheet_name, sheet in arena["sheets"].items():
+        if not sheet.get("balance_colors"):
+            continue
+        by_arity: dict[int, list[str]] = {}
+        for index, _ in sheet["cards"]:
+            card = collation["cards"][index]
+            assert card["rarity"] == "common"
+            arity = min(2, len(card["colors"]))
+            by_arity.setdefault(arity, []).append(card["name"])
+        for arity, names in by_arity.items():
+            opened_rate, arena_rate = (
+                sum(data["cards"].get(name, 0) for name in names)
+                / (data["packs"] * len(names))
+                for data in (opened, real)
+            )
+            assert opened_rate == pytest.approx(arena_rate, rel=0.06), (
+                sheet_name,
+                arity,
+            )
+
+
+@pytest.mark.parametrize("set_code", validate_collation.SETS)
 def test_a_rare_card_is_as_many_times_likelier_than_a_mythic_as_in_17lands(
     set_code: str, sample: dict
 ) -> None:

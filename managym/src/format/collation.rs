@@ -10,7 +10,7 @@ use std::{
     sync::OnceLock,
 };
 
-use rand::{Rng, SeedableRng};
+use rand::{seq::SliceRandom, Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use super::{card_count, limited::CardPool};
@@ -21,7 +21,7 @@ use crate::{
 
 /// Most packs one call opens.
 pub const MAX_PACKS: usize = 100_000;
-/// Whole-draw retries before a color-balanced sheet falls back to one card per color.
+/// Monocolor retries before a balanced sheet draws one card per needed color.
 const BALANCE_ATTEMPTS: usize = 64;
 const ALL_COLORS: u8 = 0b11111;
 
@@ -221,72 +221,98 @@ pub fn draw_sheet(
         let mut weights: Vec<_> = sheet.cards.iter().map(|&(_, weight)| weight).collect();
         return weighted(sheet, &mut weights, count, rng);
     }
-    let required = sheet
-        .cards
-        .iter()
-        .fold(0, |colors, &(card, _)| colors | cards[card].colors)
-        & ALL_COLORS;
-    let (mut colorless, mut weights): (Vec<_>, Vec<_>) = sheet
-        .cards
-        .iter()
-        .map(|&(card, weight)| {
-            if cards[card].colors & ALL_COLORS == 0 {
-                (weight, 0)
-            } else {
-                (0, weight)
-            }
-        })
-        .unzip();
+    let mut weights: [_; 3] = std::array::from_fn(|_| vec![0; sheet.cards.len()]);
+    let (mut sizes, mut totals) = ([0; 3], [0u128; 3]);
+    let (mut required, mut mono_colors) = (0, 0);
+    for (slot, &(card, weight)) in sheet.cards.iter().enumerate() {
+        let mask = cards[card].colors & ALL_COLORS;
+        let arity = mask.count_ones().min(2) as usize;
+        required |= mask;
+        if arity == 1 {
+            mono_colors |= mask;
+        }
+        weights[arity][slot] = weight;
+        sizes[arity] += 1;
+        totals[arity] += u128::from(weight);
+    }
+    let [mut colorless, mut mono, mut multi] = weights;
+    let [n_colorless, n_mono, n_multi] = sizes;
+    let [w_colorless, w_mono, w_multi] = totals;
     let colors = required.count_ones() as usize;
-    let spare = if count > colors { count - colors } else { count };
+    let spare = if count > colors {
+        count - colors
+    } else {
+        count
+    };
     let (min, cap) = if sheet.allow_duplicates {
         (0, spare)
     } else {
-        let min = count.saturating_sub(weights.iter().filter(|&&w| w > 0).count());
-        let cap = spare.min(colorless.iter().filter(|&&w| w > 0).count());
-        (min, cap.max(min))
+        let min = count.saturating_sub(n_mono + n_multi);
+        (min, spare.min(n_colorless).max(min))
     };
-    // Choose the split before conditioning on colors. The spare slots share
-    // the original expected count of colorless cards, count * colorless / total.
-    let colorless_weight: u128 = colorless.iter().map(|&w| u128::from(w)).sum();
-    let total = colorless_weight + weights.iter().map(|&w| u128::from(w)).sum::<u128>();
-    let target = (count as u128 * colorless_weight).saturating_sub(min as u128 * total);
-    let trials = (cap - min) as u128 * total;
-    let colorless_count = min
-        + (min..cap)
-            .filter(|_| target > 0 && (target >= trials || rng.gen_range(0..trials) < target))
-            .count();
+    let colorless_count = draw_count(min, cap, count, w_colorless, totals.iter().sum(), rng);
     let mut drawn = weighted(sheet, &mut colorless, colorless_count, rng);
-    let count = count - colorless_count;
-    let coverage = colors.min(count) as u32;
+    let rem = count - colorless_count;
+
+    // Once there is room for full coverage, leave enough monocolor slots to
+    // supply the colors that even a single multicolor card cannot cover.
+    let spare = if rem >= colors {
+        rem - colors.saturating_sub(2)
+    } else {
+        rem
+    };
+    let (min, cap) = if sheet.allow_duplicates {
+        (0, spare)
+    } else {
+        let min = rem.saturating_sub(n_mono);
+        (min, spare.min(n_multi).max(min))
+    };
+    let multi_count = draw_count(min, cap, rem, w_multi, w_mono + w_multi, rng);
+    let multicolor = weighted(sheet, &mut multi, multi_count, rng);
+    let covered = multicolor
+        .iter()
+        .fold(0, |mask, &card| mask | cards[card].colors & ALL_COLORS);
+    drawn.extend(multicolor);
+
+    let mono_count = rem - multi_count;
+    let needed = mono_colors & !covered;
+    let coverage = colors
+        .min(rem)
+        .saturating_sub(covered.count_ones() as usize)
+        .min(mono_count)
+        .min(needed.count_ones() as usize);
+    if coverage == 0 {
+        drawn.extend(weighted(sheet, &mut mono, mono_count, rng));
+        return drawn;
+    }
+    let mut remaining = mono.clone();
     for _ in 0..BALANCE_ATTEMPTS {
-        let mut remaining = weights.clone();
-        let colored = weighted(sheet, &mut remaining, count, rng);
-        let covered = colored
+        let monocolor = weighted(sheet, &mut remaining, mono_count, rng);
+        let covered = monocolor
             .iter()
             .fold(0, |colors, &card| colors | cards[card].colors)
-            & required;
-        if covered.count_ones() >= coverage {
-            drawn.extend(colored);
+            & needed;
+        if covered.count_ones() as usize >= coverage {
+            drawn.extend(monocolor);
             return drawn;
         }
+        remaining.copy_from_slice(&mono);
     }
-    // Fallback: one card per color first, then the rest by weight.
-    let mut balanced = Vec::with_capacity(count);
-    let mut covered = 0;
-    for bit in 0..5 {
-        if required & covered & (1 << bit) != 0
-            || required & (1 << bit) == 0
-            || balanced.len() == count
-        {
-            continue;
-        }
+    // Fallback: one card per needed color first, then the rest by weight.
+    let mut colors: Vec<_> = (0..5)
+        .map(|bit| 1 << bit)
+        .filter(|bit| needed & bit != 0)
+        .collect();
+    if coverage < colors.len() {
+        colors.shuffle(rng);
+    }
+    for color in colors.into_iter().take(coverage) {
         let mut of_color: Vec<u64> = sheet
             .cards
             .iter()
-            .zip(&weights)
+            .zip(&mono)
             .map(|(&(card, _), &weight)| {
-                if cards[card].colors & (1 << bit) != 0 {
+                if cards[card].colors & color != 0 {
                     weight
                 } else {
                     0
@@ -299,17 +325,30 @@ pub fn draw_sheet(
                 .iter()
                 .position(|&(card, _)| card == index)
                 .unwrap();
-            covered |= cards[index].colors;
             if !sheet.allow_duplicates {
-                weights[slot] = 0;
+                mono[slot] = 0;
             }
-            balanced.push(index);
+            drawn.push(index);
         }
     }
-    let rest = count - balanced.len();
-    balanced.extend(weighted(sheet, &mut weights, rest, rng));
-    drawn.extend(balanced);
+    drawn.extend(weighted(sheet, &mut mono, mono_count - coverage, rng));
     drawn
+}
+
+/// Share the expected count across the optional slots, after the mandatory ones.
+fn draw_count(
+    min: usize,
+    cap: usize,
+    count: usize,
+    group_weight: u128,
+    total_weight: u128,
+    rng: &mut impl Rng,
+) -> usize {
+    let target = (count as u128 * group_weight).saturating_sub(min as u128 * total_weight);
+    let trials = (cap - min) as u128 * total_weight;
+    min + (min..cap)
+        .filter(|_| target > 0 && (target >= trials || rng.gen_range(0..trials) < target))
+        .count()
 }
 
 fn weighted(sheet: &Sheet, weights: &mut [u64], count: usize, rng: &mut impl Rng) -> Vec<usize> {
@@ -440,37 +479,42 @@ mod tests {
     }
 
     #[test]
-    fn balanced_fra_commons_keep_each_colorless_cards_sheet_rate() {
-        let fra = default_content_pack().collation("fra").unwrap();
-        let sheet = fra.arena.sheets.iter().find(|sheet| sheet.balance_colors).unwrap();
+    fn balanced_commons_keep_each_cards_sheet_rate() {
         let mut rng = ChaCha8Rng::seed_from_u64(3);
         let trials = 8192;
-        for count in [5, 6] {
-            let mut hits = vec![0; fra.cards.len()];
-            for _ in 0..trials {
-                let drawn = draw_sheet(sheet, &fra.cards, count, &mut rng);
-                assert_eq!(drawn.len(), count);
-                let mut colored_count = 0;
-                let mut colors = 0;
-                for card in drawn {
-                    hits[card] += 1;
-                    let mask = fra.cards[card].colors & ALL_COLORS;
-                    colored_count += usize::from(mask != 0);
-                    colors |= mask;
+        for (set, counts) in [("fra", [5, 6]), ("tla", [6, 7])] {
+            let collation = default_content_pack().collation(set).unwrap();
+            let cards = &collation.cards;
+            let sheet = collation
+                .arena
+                .sheets
+                .iter()
+                .find(|s| s.balance_colors)
+                .unwrap();
+            assert!(sheet.cards.iter().all(|&(_, weight)| weight == 1));
+            for count in counts {
+                let mut hits = vec![0; cards.len()];
+                for _ in 0..trials {
+                    let drawn = draw_sheet(sheet, cards, count, &mut rng);
+                    assert_eq!(drawn.len(), count);
+                    let mut colored_count = 0;
+                    let mut colors = 0;
+                    for card in drawn {
+                        hits[card] += 1;
+                        let mask = cards[card].colors & ALL_COLORS;
+                        colored_count += usize::from(mask != 0);
+                        colors |= mask;
+                    }
+                    let expected = if count == 5 { colored_count.min(5) } else { 5 };
+                    assert!(colors.count_ones() as usize >= expected, "{set} {count}");
                 }
-                assert!(colors.count_ones() as usize >= colored_count.min(5));
-                if count == 6 {
-                    assert_eq!(colors, ALL_COLORS);
-                }
-            }
-            let expected = count as f64 / sheet.cards.len() as f64;
-            for &(card, _) in &sheet.cards {
-                if fra.cards[card].colors & ALL_COLORS == 0 {
+                let expected = count as f64 / sheet.cards.len() as f64;
+                for &(card, _) in &sheet.cards {
                     let observed = hits[card] as f64 / f64::from(trials);
                     assert!(
                         (observed - expected).abs() < 0.01,
-                        "{count} commons: {} appears at {observed}, expected {expected}",
-                        fra.cards[card].name
+                        "{set} {count} commons: {} appears at {observed}, expected {expected}",
+                        cards[card].name
                     );
                 }
             }

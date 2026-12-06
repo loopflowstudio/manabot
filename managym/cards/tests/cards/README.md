@@ -378,8 +378,9 @@ Unknown override keys and entries matching no sheet fail the generator. Only two
 keys are accepted:
 
 - `balance_colors: bool` — written onto the sheet in `<set>.json` so the native
-  sampler covers every color on the sheet when the draw has room while keeping
-  each colorless card at its unconditioned sheet rate.
+  sampler balances monocolor draws around the colors already drawn. The checked-in
+  common sheets keep their colorless, monocolor, and multicolor card rates while
+  covering all five colors when the draw has room.
 - `rarity_weights: {"common": int, "uncommon": int, "rare_or_mythic": int}` —
   generator-time rescale applied to MTGJSON printing weights by each printing's
   own rarity bucket before printings collapse to Oracle IDs, preserving
@@ -396,12 +397,12 @@ uv run python scripts/cards/validate_collation.py --table --set tla --set fra
 ```
 
 `--packs` defaults to `100000`. The offline collation tests share this default
-with the validator to reduce opened-pack sampling noise. Because the frozen
-fixture is a 10,000-pack draw, a true model scores roughly N(0, 1) per column
-against it and an occasional column can sit between `|z| = 2` and `3` from
-fixture variance alone; verify against a larger 17Lands slice before adding an
-override, and never tune weights or seeds to the fixture. Pass `--refresh` to
-fetch or update `.cache/17lands/` and rebuild
+with the validator and also compare common-sheet card rates by color count.
+Because the frozen fixture is a 10,000-pack draw, a true model scores roughly
+N(0, 1) per column against it, and an occasional column can sit between
+`|z| = 2` and `3` from fixture variance alone. Verify against a larger 17Lands
+slice before adding an override, and never tune weights or seeds to the fixture.
+Pass `--refresh` to fetch or update `.cache/17lands/` and rebuild
 `tests/fixtures/collation/17lands_p1p1_sample.json` (histograms and per-card
 appearance counts only, never raw packs).
 
