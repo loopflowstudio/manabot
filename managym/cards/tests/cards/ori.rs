@@ -322,6 +322,12 @@ fn exhausted_pact_keeps_its_history_until_it_leaves() {
     for mode in 0..4 {
         s.advance_to_active_step(0, StepKind::Upkeep);
         assert_eq!(s.action_space().actions.len(), 4 - mode);
+        if mode == 3 {
+            assert!(matches!(
+                s.action_space().actions.as_slice(),
+                [managym::agent::action::Action::ChooseMode { mode: 3, .. }]
+            ));
+        }
         choose_mode(&mut s, mode);
         if mode < 2 {
             target_opponent(&mut s);
@@ -357,7 +363,9 @@ fn exhausted_pact_keeps_its_history_until_it_leaves() {
 fn countered_pact_mode_stays_used_when_the_permanent_is_stolen() {
     use crate::support::{
         game::force_new_card_in_hand,
-        play::{cast_card, choose_mode, counter_stacked_ability, resolve_top, settle},
+        play::{
+            cast_card, choose_mode, counter_stacked_ability, resolve_top, settle, target_opponent,
+        },
     };
     use managym::{
         agent::action::Action,
@@ -368,9 +376,35 @@ fn countered_pact_mode_stays_used_when_the_permanent_is_stolen() {
         },
     };
 
-    let mut s = five_color_setup(&["Demonic Pact", "Gray Ogre", "Agent of Treachery"]);
+    let mut s = five_color_setup(&[
+        "Demonic Pact",
+        "Gray Ogre",
+        "Agent of Treachery",
+        "Crystal Barricade",
+    ]);
     let pact = s.force_permanent_on_battlefield(0, "Demonic Pact");
     s.advance_to_active_step(0, StepKind::Upkeep);
+    let mut target_lost = s.clone();
+    choose_mode(&mut target_lost, 1);
+    target_opponent(&mut target_lost);
+    force_new_card_in_hand(&mut target_lost, 1, "Forest");
+    let wall = target_lost.force_permanent_on_battlefield(1, "Crystal Barricade");
+    let wall = card_of(&target_lost, wall);
+    let hand = target_lost.zone_size(1, ZoneType::Hand);
+    settle(&mut target_lost);
+    target_lost.assert_zone_size(1, ZoneType::Hand, hand);
+    target_lost
+        .game_mut()
+        .move_object(wall, ZoneType::Graveyard);
+    target_lost.advance_to_active_step(1, StepKind::Upkeep);
+    target_lost.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(target_lost.action_space().actions.len(), 3);
+    assert!(!target_lost
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::ChooseMode { mode: 1, .. })));
+
     choose_mode(&mut s, 2);
     let hand = s.zone_size(0, ZoneType::Hand);
     s.pass_priority();
@@ -403,18 +437,41 @@ fn countered_pact_mode_stays_used_when_the_permanent_is_stolen() {
 /// another Elf; an opponent's Elf does not count.
 #[test]
 fn dwynens_elite_makes_an_elf_warrior_with_another_elf() {
-    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::zone_of,
+        play::{cast_card, enter_and_settle, resolve_top},
+    };
+    use managym::state::player::ManaPayment;
     let mut s = five_color_setup(&["Dwynen's Elite", "Llanowar Elves"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
     s.force_permanent_on_battlefield(1, "Llanowar Elves");
     enter_and_settle(&mut s, "Dwynen's Elite");
     assert!(s
         .battlefield_permanents_named(0, "Elf Warrior Token")
         .is_empty());
-    enter_and_settle(&mut s, "Dwynen's Elite");
-    assert_eq!(
-        s.battlefield_permanents_named(0, "Elf Warrior Token").len(),
-        1
-    );
+    let first = s.battlefield_permanents_named(0, "Dwynen's Elite")[0];
+    let first_card = card_of(&s, first);
+    let second = move_to_hand(&mut s, "Dwynen's Elite");
+    cast_card(&mut s, second);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Battlefield));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    for keep in [true, false] {
+        let mut branch = s.clone();
+        if !keep {
+            branch
+                .game_mut()
+                .move_object(first_card, ZoneType::Graveyard);
+        }
+        settle(&mut branch);
+        assert_eq!(
+            branch
+                .battlefield_permanents_named(0, "Elf Warrior Token")
+                .len(),
+            usize::from(keep)
+        );
+    }
 }
 
 /// Each offered prefix must extend to an optimum. With three attackers and
@@ -564,6 +621,13 @@ fn dwynen_counts_attacking_elves_including_a_changeling() {
     }
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
     attack_with_group(&mut s, &[dwynen, mauler]);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let mut fewer_attackers = s.clone();
+    fewer_attackers
+        .game_mut()
+        .move_object(card_of(&s, mauler), ZoneType::Graveyard);
+    settle(&mut fewer_attackers);
+    fewer_attackers.assert_life(0, 21);
     settle(&mut s);
     s.assert_life(0, 22);
 }
@@ -1048,4 +1112,48 @@ fn pyromancers_goggles_copies_a_targetless_spell() {
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
     resolve_top(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
+}
+
+#[test]
+fn pact_omits_a_mode_with_no_legal_target_and_removes_the_trigger_if_none_remain() {
+    use crate::support::play::{choose_mode, target_opponent};
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&[
+        "Demonic Pact",
+        "Crystal Barricade",
+        "Herald of Eternal Dawn",
+    ]);
+    s.force_permanent_on_battlefield(0, "Demonic Pact");
+    s.force_permanent_on_battlefield(0, "Herald of Eternal Dawn");
+    let wall = s.force_permanent_on_battlefield(1, "Crystal Barricade");
+    for mode in [0, 2, 3] {
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseMode { mode: 1, .. })));
+        choose_mode(&mut s, mode);
+        if mode == 0 {
+            assert!(s.choose_target(Target::Player(PlayerId(0))));
+        }
+        settle(&mut s);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+    }
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(s.game().state.stack_objects.is_empty());
+
+    // When targeting the opponent is legal again, the unchosen mode is required.
+    let wall = card_of(&s, wall);
+    s.game_mut().move_object(wall, ZoneType::Graveyard);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    choose_mode(&mut s, 1);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
 }

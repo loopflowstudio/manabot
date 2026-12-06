@@ -82,6 +82,11 @@ fn ghalta_costs_less_by_the_total_power_of_your_creatures() {
     s.force_permanent_on_battlefield(0, "Hill Giant");
     s.set_player_mana_pool(0, "GG");
     assert!(castable(&mut s, ghalta), "twelve power");
+    s.set_player_mana_pool(0, "G");
+    assert!(
+        !castable(&mut s, ghalta),
+        "the second green pip is still required"
+    );
 }
 
 #[test]
@@ -444,4 +449,253 @@ fn etali_free_casts_force_x_to_zero_and_keep_additional_costs() {
         );
         assert_eq!(spell.kicked, name == "Burst Lightning");
     }
+}
+
+#[test]
+fn ghalta_counts_negative_power_but_a_negative_total_cannot_increase_its_cost() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, until_end_of_turn},
+        play::castable,
+    };
+    use managym::state::effect::Modification;
+
+    let mut s = five_color_unfunded_setup(&["Ghalta, Primal Hunger", "Hill Giant", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    until_end_of_turn(&mut s, ogre, Modification::pump(-4, 0));
+    let ghalta = move_to_hand(&mut s, "Ghalta, Primal Hunger");
+    s.set_player_mana_pool(0, "10GG");
+    assert!(castable(&mut s, ghalta));
+    s.set_player_mana_pool(0, "9GG");
+    assert!(!castable(&mut s, ghalta));
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.set_player_mana_pool(0, "7GG");
+    assert!(!castable(&mut s, ghalta), "3 plus -2 is 1");
+    s.set_player_mana_pool(0, "9GG");
+    assert!(castable(&mut s, ghalta));
+}
+
+#[test]
+fn ghalta_keeps_its_discount_after_sacrificing_a_creature_for_mana() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{card_of, top_spell, zone_of},
+        play::{activate, cast_card, choose_mode, pay_rest, select_card},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Ghalta, Primal Hunger",
+        "Bolg's Company",
+        "Swab Goblin",
+        "Gray Ogre",
+    ]);
+    let company = s.force_permanent_on_battlefield(0, "Bolg's Company");
+    let goblin = s.force_permanent_on_battlefield(0, "Swab Goblin");
+    let sacrificed = card_of(&s, goblin);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2GG");
+    let ghalta = move_to_hand(&mut s, "Ghalta, Primal Hunger");
+    cast_card(&mut s, ghalta);
+    activate(&mut s, company, 0);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        select_card(&mut s, sacrificed);
+    }
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose_mode(&mut s, 0);
+    }
+    if s.game().state.stack_objects.is_empty() {
+        pay_rest(&mut s);
+    }
+    assert_eq!(zone_of(&s, sacrificed), Some(ZoneType::Graveyard));
+    assert_eq!(top_spell(&s).spent.total(), 6);
+}
+
+#[test]
+fn ghalta_reduces_the_taxed_alternative_cost_without_changing_its_mana_value() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card, move_to_hand},
+        inspect::{card_of, top_spell},
+        play::{cast_card, castable},
+    };
+    use managym::flow::cast_permission::PlayGrant;
+    use managym::state::{
+        ability::Actor,
+        cost_modification::{CostModification, CostSubject},
+        game_object::PlayerId,
+        mana::ManaCost,
+        permission::{PlayCost, PlayDuration, PlayTerms},
+        player::ManaPayment,
+        predicate::CardPredicate,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Ghalta, Primal Hunger",
+        "Thalia, Guardian of Thraben",
+        "Hill Giant",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    let thalia = s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let tax = card_of(&s, thalia);
+    s.game_mut().state[tax].statics = vec![CostModification::increase(
+        CostSubject::spells(CardPredicate::creature()),
+        ManaCost::parse("{1}"),
+    )
+    .who(Actor::AnyPlayer)
+    .into()];
+    let ghalta = move_to_hand(&mut s, "Ghalta, Primal Hunger");
+    let ghalta = move_card(&mut s, ghalta, ZoneType::Exile);
+    s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+        ghalta,
+        PlayerId(0),
+        PlayDuration::ThisTurn,
+        PlayTerms {
+            cost: PlayCost::Mana(ManaCost::parse("{2}{G}")),
+            ..Default::default()
+        },
+    ));
+    s.set_player_mana_pool(0, "1");
+    assert!(!castable(&mut s, ghalta));
+    s.set_player_mana_pool(0, "G");
+    cast_card(&mut s, ghalta);
+    let spell = top_spell(&s);
+    assert_eq!(spell.spent.total(), 1);
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 12);
+}
+
+#[test]
+fn an_illegal_creature_target_cancels_the_moments_and_fleeting_distraction() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, hand},
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
+
+    for name in [
+        "Moment of Craving",
+        "Moment of Triumph",
+        "Fleeting Distraction",
+    ] {
+        let mut s = five_color_setup(&[name, "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        cast(&mut s, name);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let hand_size = hand(&s, 0).len();
+        move_card(&mut s, card, ZoneType::Hand);
+        settle(&mut s);
+        s.assert_life(0, 20);
+        assert_eq!(hand(&s, 0).len(), hand_size, "{name}");
+    }
+}
+
+#[test]
+fn moment_of_craving_triggers_a_pridemate_it_also_kills() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::{
+        game_object::Target, player::ManaPayment, stack_object::StackObject, zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Moment of Craving", "Ajani's Pridemate"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let pridemate = s.force_permanent_on_battlefield(0, "Ajani's Pridemate");
+    let card = card_of(&s, pridemate);
+    cast(&mut s, "Moment of Craving");
+    assert!(s.choose_target(Target::Permanent(pridemate)));
+    resolve_top(&mut s);
+    s.assert_life(0, 22);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::TriggeredAbility(_)]
+    ));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn zetalpa_tramples_over_a_blocker_lost_to_first_strike() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::{card_of, zone_of},
+        play::attack_with,
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = combat_priority_setup(&["Zetalpa, Primal Dawn", "Wind Drake"]);
+    let zetalpa = s.force_permanent_on_battlefield(0, "Zetalpa, Primal Dawn");
+    let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+    let blocker = card_of(&s, drake);
+    clear_summoning_sickness(&mut s, zetalpa);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, zetalpa);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    s.advance_until(
+        |s| zone_of(s, blocker) == Some(ZoneType::Graveyard),
+        "first strike kills the blocker".into(),
+    );
+    s.assert_life(1, 18);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.assert_life(1, 14);
+}
+
+#[test]
+fn kitesail_corsair_can_attack_under_a_flyer_restriction_and_triggers_teo() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, keywords},
+        play::attack_with,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            card::{Keyword, Restriction, StaticAbility, StaticRestriction, StaticScope},
+            predicate::CardPredicate,
+            stack_object::StackObject,
+        },
+    };
+
+    let mut s = five_color_setup(&["Kitesail Corsair", "Teo, Spirited Glider", "Wind Drake"]);
+    let corsair = s.force_permanent_on_battlefield(0, "Kitesail Corsair");
+    let teo = s.force_permanent_on_battlefield(0, "Teo, Spirited Glider");
+    let drake = s.force_permanent_on_battlefield(0, "Wind Drake");
+    // Supply a nonattacking source for the rule: creatures with flying can't attack.
+    let shield = s.force_permanent_on_battlefield(1, "Forest");
+    let card = card_of(&s, shield);
+    s.game_mut().state[card]
+        .statics
+        .push(StaticAbility::Restriction(StaticRestriction {
+            scope: StaticScope::matching(
+                Default::default(),
+                CardPredicate {
+                    keyword: Some(Keyword::Flying),
+                    ..CardPredicate::creature()
+                },
+                false,
+            ),
+            kind: Restriction::CantAttack,
+            unless: None,
+        }));
+    for creature in [corsair, teo, drake] {
+        clear_summoning_sickness(&mut s, creature);
+    }
+    assert!(!keywords(&s, corsair).has(Keyword::Flying));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(s.action_space().actions.iter().all(|action| !matches!(
+        action, managym::agent::action::Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent != corsair
+    )));
+    attack_with(&mut s, corsair);
+    assert!(keywords(&s, corsair).has(Keyword::Flying));
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::TriggeredAbility(_)]
+    ));
 }
