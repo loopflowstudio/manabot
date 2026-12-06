@@ -4078,7 +4078,7 @@ fn red_hulk() -> CardDefinition {
                 intervening_if: None,
                 program: vec![
                     counters(1),
-                    Effect::if_you_do(vec![Effect::WhenYouDo {
+                    Effect::WhenYouDo {
                         x: None,
                         program: vec![Effect::TargetClause {
                             requirement: TargetRequirement {
@@ -4095,7 +4095,7 @@ fn red_hulk() -> CardDefinition {
                             )],
                         }]
                         .into(),
-                    }]),
+                    },
                 ]
                 .into(),
             }],

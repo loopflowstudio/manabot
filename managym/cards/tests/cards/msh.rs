@@ -478,12 +478,8 @@ fn maria_hill_ignores_taps_that_are_not_teamwork_and_declined_teamwork() {
 /// A mana creature's tap cannot pay both teamwork and the spell's mana.
 #[test]
 fn teamwork_is_not_offered_when_the_mana_creature_must_pay_the_mana() {
-    let mut s = five_color_unfunded_setup(&[
-        "Go Nuts!",
-        "Llanowar Elves",
-        "Runeclaw Bear",
-        "Forest",
-    ]);
+    let mut s =
+        five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear", "Forest"]);
     s.force_permanent_on_battlefield(0, "Runeclaw Bear");
     let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
     crate::support::game::clear_summoning_sickness(&mut s, elves);
@@ -5293,7 +5289,8 @@ fn ronin_sacrifices_only_his_own_equipment_and_shrinks_the_target() {
         play::{activate, equip_hammer, offers_ability},
     };
     use managym::state::game_object::Target;
-    let mut s = five_color_unfunded_setup(&["Ronin, Shadow Stalker", "Colossus Hammer", "Gray Ogre"]);
+    let mut s =
+        five_color_unfunded_setup(&["Ronin, Shadow Stalker", "Colossus Hammer", "Gray Ogre"]);
     let ronin = s.force_permanent_on_battlefield(0, "Ronin, Shadow Stalker");
     clear_summoning_sickness(&mut s, ronin);
     let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
@@ -5305,7 +5302,9 @@ fn ronin_sacrifices_only_his_own_equipment_and_shrinks_the_target() {
     activate(&mut s, ronin, 1);
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Colossus Hammer").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Colossus Hammer")
+        .is_empty());
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
 }
 
@@ -5315,7 +5314,8 @@ fn ronin_ignores_equipment_attached_to_another_creature() {
         game::clear_summoning_sickness,
         play::{equip_hammer, offers_ability},
     };
-    let mut s = five_color_unfunded_setup(&["Ronin, Shadow Stalker", "Colossus Hammer", "Gray Ogre"]);
+    let mut s =
+        five_color_unfunded_setup(&["Ronin, Shadow Stalker", "Colossus Hammer", "Gray Ogre"]);
     let ronin = s.force_permanent_on_battlefield(0, "Ronin, Shadow Stalker");
     clear_summoning_sickness(&mut s, ronin);
     let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
@@ -5407,4 +5407,61 @@ fn scientist_supreme_copies_only_artifact_abilities_once_each_turn() {
     assert_eq!(s.life(0), 18);
     settle(&mut s);
     assert!(!offers_ability(&mut s, scientist, 0));
+}
+
+/// Doc Samson adds one to every counter placement on your permanents: the
+/// Royal Guard's entry counter on a Gray Ogre becomes two.
+#[test]
+fn doc_samson_adds_one_to_counters_put_on_your_permanents() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, spend_colorless},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[
+        "Wakandan Royal Guard",
+        "Gray Ogre",
+        "Doc Samson, Super Psychiatrist",
+    ]);
+    s.force_permanent_on_battlefield(0, "Doc Samson, Super Psychiatrist");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Wakandan Royal Guard");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(counter_count(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+}
+
+/// Red Hulk's Enrage: nonlethal damage adds a counter and the reflexive
+/// trigger deals damage equal to his counters; lethal damage kills him first.
+#[test]
+fn red_hulk_enrage_fires_only_when_he_survives_the_damage() {
+    use crate::support::play::spend_colorless;
+    use managym::state::permanent::CounterKind;
+    for lethal in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Red Hulk", "Lightning Bolt"]);
+        let hulk = s.force_permanent_on_battlefield(0, "Red Hulk");
+        if lethal {
+            s.game_mut().state.permanents[hulk].as_mut().unwrap().damage = 4;
+        }
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Permanent(hulk)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        if !lethal {
+            resolve_top(&mut s);
+            assert_eq!(counter_count(&s, hulk, CounterKind::PlusOnePlusOne), 1);
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            resolve_top(&mut s);
+            assert_eq!(s.life(1), 19);
+        } else {
+            settle(&mut s);
+            assert!(s.game().state.permanents[hulk].is_none());
+            assert_eq!(s.life(1), 20);
+        }
+    }
 }
