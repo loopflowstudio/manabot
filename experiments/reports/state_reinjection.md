@@ -93,6 +93,15 @@ with `--games 128 --roots 128`.
 Review the GPU launch quote against the paid cap and use the owned
 `mini-r2` pool for evaluation. No production runs have been scored yet.
 
+## Operational log
+
+- **2026-12-05:** Adjusted packing settings without changing the scientific
+  question, model, learning rates, or `$6.50` cap: set `workers=1, threads=1`
+  for 8-slot `colab-g4-s8` packing, `max_hours=5` on `parent-u400` with
+  `max_attempts=3` (fits G4 #1's remaining lease window and resumes cleanly on
+  renewal), and split `eval_jobs` to one checkpoint per `EvalJob` for `mini-r2`
+  memory headroom.
+
 ## Local handoff smoke
 
 Etude's local trainer uses a config override for a smoke. The standalone
