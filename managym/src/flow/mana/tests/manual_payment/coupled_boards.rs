@@ -663,7 +663,7 @@ fn independent_druid_tap_reserves_its_other_mana_ability() {
 
 #[test]
 fn wolfrider_feasibility_finds_red_before_searching_another_sacrifice() {
-    use crate::flow::mana::SourcePolicy;
+    use crate::flow::mana::PaymentQuery;
 
     let mut game = payment_game(
         545,
@@ -689,7 +689,7 @@ fn wolfrider_feasibility_finds_red_before_searching_another_sacrifice() {
     let model = game.payment_model(PAYER, None);
     let obligations = game.payment_obligations_for(PAYER, &model);
     let before = game.payment_cache.borrow().coupled.source_models;
-    assert!(model.payable(game.pooled_mana(PAYER), obligations, SourcePolicy::All));
+    assert!(model.payable(PaymentQuery::new(&game.pooled_mana(PAYER), &obligations)));
     assert_eq!(
         game.payment_cache.borrow().coupled.source_models - before,
         2,

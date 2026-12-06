@@ -1,7 +1,7 @@
-//! PaymentModel checks whether a sequence of costs can be paid and returns the
-//! first completing witness in source order. Independent sources use arithmetic
-//! or a search over finite resources. When one payment step can change the rules
-//! for another, the coupled search applies that step on a game fork.
+//! PaymentModel checks whether a sequence of costs can be paid and builds a
+//! witness when execution needs one. Independent taps match owed pips and
+//! counted costs, with exact search for shapes the match cannot settle. When
+//! one step changes the rules for another, the search runs native transitions.
 //!
 //! Game executes production and spending through explicit decisions. A
 //! PaymentScan shares immutable source lists across offers. The bounded
@@ -1783,6 +1783,49 @@ struct PaymentModel<'a> {
     coupled: Option<CoupledPayment<'a>>,
 }
 
+/// Legality at one payment boundary. The model owns life and any
+/// reservations already made. This query adds the choices being considered.
+#[derive(Clone)]
+struct PaymentQuery<'a> {
+    pool: &'a Mana,
+    obligations: &'a [Obligation],
+    policy: SourcePolicy,
+    reservations: [Option<SourceReservation>; 2],
+    counted: Option<CountedTaps<'a>>,
+    pin: Option<PaymentCandidate<PinnedActivation>>,
+}
+
+// A live offer already knows its source and ability positions. Keep those
+// positions until native search needs the permanent and printed ability IDs.
+#[derive(Clone, Copy, Debug)]
+struct PinnedActivation {
+    source: usize,
+    ability: usize,
+}
+
+impl<'a> PaymentQuery<'a> {
+    fn new(pool: &'a Mana, obligations: &'a [Obligation]) -> Self {
+        Self {
+            pool,
+            obligations,
+            policy: SourcePolicy::All,
+            reservations: [None; 2],
+            counted: None,
+            pin: None,
+        }
+    }
+
+    fn with_policy(mut self, policy: SourcePolicy) -> Self {
+        self.policy = policy;
+        self
+    }
+
+    fn reserving_tap(mut self, permanent: PermanentId) -> Self {
+        self.reservations[0] = Some(SourceReservation::tap(permanent));
+        self
+    }
+}
+
 /// A question the direct answer covers: `cost` paid with mana, then `split`,
 /// generic that mana or the taps `taps` names may pay.
 struct DirectPayment<'a> {
@@ -1848,6 +1891,7 @@ pub(crate) struct SharedSources {
 struct ScannedSources {
     sources: Arc<Vec<ManaSource>>,
     supply: Option<SupplyIndex>,
+    fixed_supply: Option<SupplyIndex>,
 }
 
 #[derive(Debug)]
@@ -2049,82 +2093,6 @@ impl PaymentModel<'_> {
                     i32::from(cost.amount) <= cost.available
                 });
         }
-    }
-
-    fn activation_payable(
-        &self,
-        source_index: usize,
-        ability_pos: usize,
-        pool: &Mana,
-        pending_obligations: &[Obligation],
-    ) -> bool {
-        let source = &self.sources[source_index];
-        let ability = &source.abilities[ability_pos];
-        if let Some(coupled) = &self.coupled {
-            return coupled.payable_after(
-                pool.clone(),
-                pending_obligations.to_vec(),
-                PaymentCandidate::Produce(source.permanent, ability.kind),
-            );
-        }
-        // The available activation already owns its source and has no
-        // other object or mana to find. With no saved caller its output
-        // does not have to fund anything (including at priority).
-        if pending_obligations.is_empty()
-            && ability.cost.mana_value == 0
-            && ability
-                .chosen
-                .as_ref()
-                .is_none_or(|cost| cost.remaining == 0)
-        {
-            return !ability.outputs.is_empty() && self.life.can_pay(ability.life_cost);
-        }
-        let exact = |verify| {
-            let mut model = self.clone();
-            model.reserve_mana_activation(
-                source.permanent,
-                ability.tap_source,
-                ability.sacrifice_source,
-                ability.counter_cost.map(|cost| (cost.kind, cost.amount)),
-            );
-            if ability.limited {
-                Arc::make_mut(&mut model.sources)[source_index]
-                    .abilities
-                    .retain(|a| a.kind != ability.kind);
-            }
-            let mut obligations = ability.obligations();
-            obligations.extend_from_slice(pending_obligations);
-            if verify {
-                model
-                    .search(pool.clone(), obligations, SourcePolicy::All)
-                    .is_some()
-            } else {
-                model.payable(pool.clone(), obligations, SourcePolicy::All)
-            }
-        };
-        if matcher::fixed_fee_unit_tap(ability) {
-            let answer = Demand::with_fee(self.life, Some(&ability.cost), pending_obligations)
-                .and_then(|demand| {
-                    demand.without_taps(pool).or_else(|| {
-                        self.with_supply(|index| {
-                            index.activation_payable(
-                                pool,
-                                &demand,
-                                source.permanent,
-                                &ability.outputs,
-                            )
-                        })
-                    })
-                });
-            if let Some(answer) = answer {
-                #[cfg(debug_assertions)]
-                if self.sources.len() <= 8 {
-                    assert_eq!(answer, exact(true), "indexed activation differs from exact search for {ability:?}, {pending_obligations:?}");
-                }
-                return answer;
-            }
-        }
-        exact(false)
     }
 
     /// Gross usable output and net new units. Each tap can choose one mode.
@@ -2944,7 +2912,7 @@ impl PaymentModel<'_> {
         }
         let mut obligations = vec![Obligation::mana(cost.clone())];
         obligations.extend_from_slice(tail);
-        self.payable(remaining, obligations, SourcePolicy::All)
+        self.payable(PaymentQuery::new(&remaining, &obligations))
     }
 
     fn cached_plan(
@@ -2966,6 +2934,16 @@ impl PaymentModel<'_> {
                 return self.direct_witness(pool, &direct);
             }
         }
+        self.cached_search(pool, obligations, policy, tap)
+    }
+
+    fn cached_search(
+        &self,
+        pool: Mana,
+        obligations: Vec<Obligation>,
+        policy: SourcePolicy,
+        tap: Option<PermanentId>,
+    ) -> Option<Vec<PaymentStep>> {
         let uncached = || match tap {
             Some(permanent) => {
                 self.search_after_choice(pool.clone(), obligations.clone(), permanent)
@@ -3041,46 +3019,11 @@ impl PaymentModel<'_> {
         {
             return None;
         }
-        let demand = Demand::new(self.life, obligations)?;
+        let demand = Demand::new(self.life, obligations, policy)?;
         if let Some(payable) = demand.without_taps(pool) {
             return Some(payable.then(|| vec![PaymentStep::Spend]));
         }
-        let plan = |index: &SupplyIndex| index.plan(&self.sources, pool, &demand);
-        match policy {
-            SourcePolicy::All => self.with_supply(plan),
-            SourcePolicy::FixedOnly | SourcePolicy::AutomaticPrefix => {
-                // Before the only Spend, AutomaticPrefix also uses fixed
-                // taps exclusively. A pool-first unit match minimizes taps.
-                plan(&SupplyIndex::projected(
-                    self.sources
-                        .iter()
-                        .map(|source| (source, true, std::iter::empty())),
-                ))
-            }
-        }
-    }
-
-    /// The pool already includes the tap's output. Reserve its untapped
-    /// resource before asking whether all remaining costs can be paid.
-    fn payable_after_tap(
-        &self,
-        permanent: PermanentId,
-        pool: Mana,
-        obligations: Vec<Obligation>,
-    ) -> bool {
-        if let Some(answer) = self.indexed_payable(&pool, &obligations, Some(permanent)) {
-            return answer;
-        }
-        self.after_tap(permanent)
-            .payable(pool, obligations, SourcePolicy::All)
-    }
-
-    /// This model once `permanent` is tapped for something else. Retains the
-    /// shared `PaymentCache` because cache keys include the reserved `sources`.
-    fn after_tap(&self, permanent: PermanentId) -> Self {
-        let mut after = self.clone();
-        after.reserve(SourceReservation::tap(permanent));
-        after
+        self.with_supply(policy, |index| index.plan(&self.sources, pool, &demand))
     }
 
     /// `pool` plus every untapped fixed source's output.
@@ -3094,82 +3037,210 @@ impl PaymentModel<'_> {
         total
     }
 
-    /// Independent taps compete for one untapped resource per permanent.
-    /// A projected model (for example after counted-tap reservations) must
-    /// not reuse the scan's unreserved totals.
-    fn indexed_payable(
-        &self,
-        pool: &Mana,
-        obligations: &[Obligation],
-        excluded: Option<PermanentId>,
-    ) -> Option<bool> {
-        let answer = self.match_payment(pool, obligations, [excluded, None], None);
-        #[cfg(debug_assertions)]
-        if let Some(answer) = answer.filter(|_| self.sources.len() <= 8) {
-            let after = excluded.map(|permanent| self.after_tap(permanent));
-            assert_eq!(
-                answer,
-                after
-                    .as_ref()
-                    .unwrap_or(self)
-                    .search(pool.clone(), obligations.to_vec(), SourcePolicy::All)
-                    .is_some(),
-                "indexed payment differs from exact search for {obligations:?}",
-            );
-        }
-        answer
-    }
-
-    fn match_payment(
-        &self,
-        pool: &Mana,
-        obligations: &[Obligation],
-        excluded: [Option<PermanentId>; 2],
-        counted: Option<CountedTaps<'_>>,
-    ) -> Option<bool> {
-        if self.coupled.is_some() {
-            return None;
-        }
-        let demand = Demand::new(self.life, obligations)?;
-        if counted.is_none() {
-            if let Some(answer) = demand.without_taps(pool) {
-                return Some(answer);
+    /// Whether the proposed first step and all remaining costs are payable.
+    /// The matcher answers independent queries without a concrete sequence.
+    fn payable(&self, query: PaymentQuery<'_>) -> bool {
+        let mut activated = None;
+        let mut obligations = Cow::Borrowed(query.obligations);
+        if let Some(PaymentCandidate::Produce(pin)) = query.pin {
+            let source = &self.sources[pin.source];
+            let ability = &source.abilities[pin.ability];
+            activated = Some((pin, source, ability));
+            if self.coupled.is_none() {
+                // At priority a fee-free activation doesn't need to fund a caller.
+                if query.obligations.is_empty()
+                    && ability.cost.mana_value == 0
+                    && ability
+                        .chosen
+                        .as_ref()
+                        .is_none_or(|cost| cost.remaining == 0)
+                {
+                    return !ability.outputs.is_empty() && self.life.can_pay(ability.life_cost);
+                }
+                let mut owed = ability.obligations();
+                owed.extend_from_slice(query.obligations);
+                obligations = Cow::Owned(owed);
             }
         }
-        self.with_supply(|index| index.payable(pool, &demand, excluded, counted))
+        let answer = if self.coupled.is_none()
+            && (query.pin.is_none()
+                || activated.is_some_and(|(_, _, ability)| {
+                    // A known output is not an optional tap node. Its full
+                    // mode can enter after the fee, even for a non-tapping
+                    // filter. Any further non-tapping activations are omitted
+                    // supply and prevent an unconditional NO.
+                    !ability.sacrifice_source
+                        && ability.counter_cost.is_none()
+                        && !ability.facts.sacrifices
+                        && !ability.facts.counters
+                        && !ability.facts.exhaust_closes_reuse
+                        && !ability.facts.unverified_suffix
+                })) {
+            Demand::new(self.life, &obligations, query.policy).and_then(|demand| {
+                if query.counted.is_none() {
+                    if let Some(answer) = demand.without_taps(query.pool) {
+                        return Some(answer);
+                    }
+                }
+                let [first, second] = query
+                    .reservations
+                    .map(|r| r.filter(|r| r.tap).map(|r| r.permanent));
+                let pinned = activated
+                    .filter(|(_, _, ability)| ability.tap_source)
+                    .map(|(_, source, _)| source.permanent);
+                self.with_supply(query.policy, |index| {
+                    index.payable(query.pool, &demand, [first, second, pinned], query.counted)
+                })
+            })
+        } else {
+            None
+        };
+        self.resolve_payability(query, &obligations, activated, answer)
     }
 
-    fn with_supply<T>(&self, use_index: impl FnOnce(&SupplyIndex) -> T) -> T {
-        if let Some((shared, player)) = self.scan {
-            let mut shared = shared.borrow_mut();
-            if let Some(base) = shared.sources[player.0]
-                .as_mut()
-                .filter(|base| Arc::ptr_eq(&base.sources, &self.sources))
-            {
-                return use_index(
-                    base.supply
-                        .get_or_insert_with(|| SupplyIndex::all(&self.sources)),
+    fn counted_choices(
+        &self,
+        query: PaymentQuery<'_>,
+        candidates: &[PermanentId],
+        count: usize,
+    ) -> Vec<PermanentId> {
+        // Share one matching per supply class. Unknown answers still run
+        // the exact query for each offered identity.
+        let matched = (self.coupled.is_none() && query.reservations.iter().all(Option::is_none))
+            .then(|| Demand::new(self.life, query.obligations, query.policy))
+            .flatten()
+            .map(|demand| {
+                self.with_supply(query.policy, |index| {
+                    index.counted_choices(query.pool, &demand, candidates, count)
+                })
+            });
+        candidates
+            .iter()
+            .copied()
+            .enumerate()
+            .filter_map(|(i, id)| {
+                let question = PaymentQuery {
+                    counted: Some(CountedTaps {
+                        candidates,
+                        count,
+                        selected: Some(id),
+                    }),
+                    ..query.clone()
+                };
+                let payable = if let Some(matched) = &matched {
+                    self.resolve_payability(question, query.obligations, None, matched[i])
+                } else {
+                    self.payable(question)
+                };
+                payable.then_some(id)
+            })
+            .collect()
+    }
+
+    fn resolve_payability(
+        &self,
+        query: PaymentQuery<'_>,
+        obligations: &[Obligation],
+        activated: Option<(PinnedActivation, &ManaSource, &ManaActivation)>,
+        matched: Option<bool>,
+    ) -> bool {
+        if let Some(answer) = matched {
+            debug_assert!(
+                self.sources.len() > 8
+                    || answer == self.exact_payable(&query, obligations, activated, true),
+                "matched payment differs from exact search for {obligations:?}"
+            );
+            answer
+        } else {
+            self.exact_payable(&query, obligations, activated, false)
+        }
+    }
+
+    fn exact_payable(
+        &self,
+        query: &PaymentQuery<'_>,
+        obligations: &[Obligation],
+        activated: Option<(PinnedActivation, &ManaSource, &ManaActivation)>,
+        verify: bool,
+    ) -> bool {
+        let mut model = self.clone();
+        for reservation in query.reservations.into_iter().flatten() {
+            model.reserve(reservation);
+        }
+        if let Some((pin, source, ability)) = activated {
+            if let Some(coupled) = &model.coupled {
+                return coupled.payable_after(
+                    query.pool.clone(),
+                    obligations.to_vec(),
+                    PaymentCandidate::Produce((source.permanent, ability.kind)),
                 );
             }
+            model.reserve_mana_activation(
+                source.permanent,
+                ability.tap_source,
+                ability.sacrifice_source,
+                ability.counter_cost.map(|cost| (cost.kind, cost.amount)),
+            );
+            if ability.limited {
+                Arc::make_mut(&mut model.sources)[pin.source]
+                    .abilities
+                    .retain(|a| a.kind != ability.kind);
+            }
         }
-        use_index(&SupplyIndex::all(&self.sources))
-    }
-
-    /// Match the counted cost against the same taps that could produce mana.
-    /// A chosen member and printed {T} costs debit the index without mutating
-    /// it. Only exact search needs to materialize those reservations.
-    fn announced_payable(
-        &self,
-        pool: Mana,
-        obligations: Vec<Obligation>,
-        reservations: [Option<SourceReservation>; 2],
-        counted: Option<CountedTaps<'_>>,
-    ) -> bool {
-        fn reserve_taps(
-            model: &PaymentModel<'_>,
+        if let Some(PaymentCandidate::HelpTap(permanent, tap)) = query.pin {
+            return model.coupled.as_ref().is_some_and(|coupled| {
+                coupled.payable_after(
+                    query.pool.clone(),
+                    obligations.to_vec(),
+                    PaymentCandidate::HelpTap(permanent, tap),
+                )
+            });
+        }
+        let payable = |model: &Self| {
+            if let Some(coupled) = &model.coupled {
+                return !coupled.waterbend_shortfall(&model.sources, query.pool, obligations)
+                    && coupled.payable(query.pool.clone(), obligations.to_vec(), query.policy);
+            }
+            if verify {
+                return model
+                    .search(query.pool.clone(), obligations.to_vec(), query.policy)
+                    .is_some();
+            }
+            // The index omits fixed bundles. With one spending purpose we
+            // can sum their usable mana, even beside a generic help split.
+            // On a mixed board that sum proves only YES.
+            let mana = match obligations.split_last() {
+                Some((Obligation::PayLife(amount), mana)) if model.life.can_pay(*amount) => mana,
+                _ => obligations,
+            };
+            if let Some(direct) = Self::direct_shape(mana, query.policy == SourcePolicy::All) {
+                let paid = model.direct_payable(query.pool, &direct);
+                if paid
+                    || query.policy != SourcePolicy::All
+                    || model
+                        .sources
+                        .iter()
+                        .all(|source| source.abilities.is_empty())
+                {
+                    return paid;
+                }
+            }
+            #[cfg(feature = "benchmark")]
+            crate::benchmark_payments::begin_plan(model.sources.len());
+            let path =
+                model.cached_search(query.pool.clone(), obligations.to_vec(), query.policy, None);
+            #[cfg(feature = "benchmark")]
+            crate::benchmark_payments::end_plan(&path);
+            path.is_some()
+        };
+        let Some(counted) = query.counted else {
+            return payable(&model);
+        };
+        fn reserve_taps<'a>(
+            model: &PaymentModel<'a>,
             remaining: usize,
             candidates: &[PermanentId],
-            payable: &impl Fn(&PaymentModel<'_>) -> bool,
+            payable: &impl Fn(&PaymentModel<'a>) -> bool,
         ) -> bool {
             if remaining == 0 {
                 return payable(model);
@@ -3183,99 +3254,60 @@ impl PaymentModel<'_> {
                 reserve_taps(&model, remaining - 1, &candidates[i + 1..], payable)
             })
         }
-
-        if reservations.iter().all(Option::is_none) && counted.is_none() {
-            return self.payable(pool, obligations, SourcePolicy::All);
-        }
-        let answer = self.match_payment(
-            &pool,
-            &obligations,
-            // Owing a permanent's presence only rules out sacrifice abilities,
-            // none of which the matcher admits as supply.
-            reservations.map(|reservation| reservation.filter(|r| r.tap).map(|r| r.permanent)),
-            counted,
-        );
-        let exact = |verify| {
-            let mut model = self.clone();
-            for reservation in reservations.into_iter().flatten() {
-                model.reserve(reservation);
-            }
-            let payable = |model: &PaymentModel<'_>| {
-                if verify {
-                    model
-                        .search(pool.clone(), obligations.clone(), SourcePolicy::All)
-                        .is_some()
-                } else {
-                    model.payable(pool.clone(), obligations.clone(), SourcePolicy::All)
-                }
+        let mut candidates: Vec<_> = counted
+            .candidates
+            .iter()
+            .copied()
+            .filter(|id| {
+                model
+                    .sources
+                    .iter()
+                    .any(|source| source.permanent == *id && source.untapped)
+            })
+            .collect();
+        let mut remaining = counted.count;
+        if let Some(id) = counted.selected {
+            let Some(index) = candidates.iter().position(|candidate| *candidate == id) else {
+                return false;
             };
-            let Some(counted) = counted else {
-                return payable(&model);
-            };
-            let mut candidates: Vec<_> = counted
-                .candidates
-                .iter()
-                .copied()
-                .filter(|id| {
-                    model
-                        .sources
-                        .iter()
-                        .any(|source| source.permanent == *id && source.untapped)
-                })
-                .collect();
-            let mut remaining = counted.count;
-            if let Some(id) = counted.selected {
-                let Some(index) = candidates.iter().position(|candidate| *candidate == id) else {
-                    return false;
-                };
-                if remaining == 0 {
-                    return false;
-                }
-                candidates.remove(index);
-                model.reserve(SourceReservation::owed(id, true, false));
-                remaining -= 1;
+            if remaining == 0 {
+                return false;
             }
-            reserve_taps(&model, remaining, &candidates, &payable)
-        };
-        if let Some(answer) = answer {
-            debug_assert!(
-                self.sources.len() > 8 || answer == exact(true),
-                "indexed announced payment differs from exact search for {obligations:?}"
-            );
-            return answer;
+            candidates.remove(index);
+            model.reserve(SourceReservation::owed(id, true, false));
+            remaining -= 1;
         }
-        exact(false)
+        reserve_taps(&model, remaining, &candidates, &payable)
     }
 
-    /// Whether `obligations` can be paid. A successful indexed query
-    /// needs no concrete taps or spending sequence.
-    fn payable(&self, pool: Mana, obligations: Vec<Obligation>, policy: SourcePolicy) -> bool {
-        if let Some(coupled) = &self.coupled {
-            return !coupled.waterbend_shortfall(&self.sources, &pool, &obligations)
-                && coupled.payable(pool, obligations, policy);
-        }
-        if policy == SourcePolicy::All {
-            if let Some(answer) = self.indexed_payable(&pool, &obligations, None) {
-                return answer;
+    fn with_supply<T>(&self, policy: SourcePolicy, use_index: impl FnOnce(&SupplyIndex) -> T) -> T {
+        let fixed = policy != SourcePolicy::All;
+        let build = || {
+            if fixed {
+                SupplyIndex::projected(
+                    self.sources
+                        .iter()
+                        .map(|source| (source, true, std::iter::empty())),
+                )
+            } else {
+                SupplyIndex::all(&self.sources)
+            }
+        };
+        if let Some((shared, player)) = self.scan {
+            let mut shared = shared.borrow_mut();
+            if let Some(base) = shared.sources[player.0]
+                .as_mut()
+                .filter(|base| Arc::ptr_eq(&base.sources, &self.sources))
+            {
+                let supply = if fixed {
+                    &mut base.fixed_supply
+                } else {
+                    &mut base.supply
+                };
+                return use_index(supply.get_or_insert_with(build));
             }
         }
-        if let Some(direct) = self.direct(&obligations, policy) {
-            let payable = self.direct_payable(&pool, &direct);
-            debug_assert_eq!(
-                payable,
-                self.search(pool, obligations.clone(), policy).is_some(),
-                "direct payment answer differs from the search"
-            );
-            return payable;
-        }
-        if policy == SourcePolicy::All && self.fixed_sufficient(&pool, self.life, &obligations) {
-            debug_assert!(
-                self.search(pool, obligations.clone(), policy).is_some(),
-                "fixed-sufficient payment fast-path differed from the search"
-            );
-            return true;
-        }
-        self.plan(pool, obligations, policy).is_some()
+        use_index(&build())
     }
 
     /// Direct-class obligation shape, independent of whether `self.sources`
@@ -3309,199 +3341,22 @@ impl PaymentModel<'_> {
         }
     }
 
-    /// O(N) sufficient condition for `SourcePolicy::All`: returns `true` only
-    /// when `pool` and untapped fixed sources (plus waterbend/keyword taps on
-    /// a generic split) already pay `obligations` without activating any mana
-    /// ability. Conservatively returns `false` whenever activated abilities
-    /// may be needed.
-    fn fixed_sufficient(
-        &self,
-        pool: &Mana,
-        life: LifeBudget,
-        mut obligations: &[Obligation],
-    ) -> bool {
-        while let Some(first) = obligations.first() {
-            match first {
-                Obligation::Pay { cost, .. } if cost.mana_value == 0 => {
-                    obligations = &obligations[1..];
-                }
-                Obligation::Choose(ChosenObjects { remaining: 0, .. }) => {
-                    obligations = &obligations[1..];
-                }
-                _ => break,
-            }
-        }
-        if obligations.is_empty() {
+    /// Fixed mana is fungible within one spending purpose. A split tap
+    /// adds capacity only if that permanent's mana cannot pay anything.
+    fn direct_payable(&self, pool: &Mana, payment: &DirectPayment) -> bool {
+        if payment.split.is_none() && pool.can_pay(payment.cost) {
             return true;
         }
-        let mana = match obligations.split_last() {
-            Some((Obligation::PayLife(amount), mana)) if life.can_pay(*amount) => mana,
-            _ => obligations,
-        };
-        if let Some(direct) = Self::direct_shape(mana, true) {
-            return self.direct_payable(pool, &direct);
+        let mut total = pool.clone();
+        let mut spare_taps = 0;
+        for source in &*self.sources {
+            let tap = source.direct_tap(payment.cost, payment.taps);
+            if let Some(output) = tap.output {
+                total.add(output);
+            }
+            spare_taps += u32::from(tap.spare());
         }
-        if let Some((
-            Obligation::Output {
-                choices,
-                life_cost,
-                life_delta,
-            },
-            rest,
-        )) = obligations.split_first()
-        {
-            let Some(remaining_life) = life.activate(*life_cost, *life_delta) else {
-                return false;
-            };
-            if choices.is_empty() {
-                return false;
-            }
-            if rest.is_empty() {
-                return true;
-            }
-            if let Some(direct) = Self::direct_shape(rest, true) {
-                return self.direct_covers(pool, choices, &direct, |_| false);
-            }
-            return choices.iter().any(|choice| {
-                let mut next = pool.clone();
-                next.add(choice);
-                self.fixed_sufficient(&next, remaining_life, rest)
-            });
-        }
-        if let [Obligation::Pay {
-            cost: fee,
-            taps: Taps::None,
-        }, Obligation::Output {
-            choices, life_cost, ..
-        }, rest @ ..] = obligations
-        {
-            if !life.can_pay(*life_cost) || choices.is_empty() {
-                return false;
-            }
-            if rest.is_empty() {
-                return self.direct_payable(
-                    pool,
-                    &DirectPayment {
-                        cost: fee,
-                        split: None,
-                        taps: Taps::None,
-                    },
-                );
-            }
-            if let Some(rest_direct) = Self::direct_shape(rest, true) {
-                return self.fixed_filter_payable(pool, fee, choices, &rest_direct);
-            }
-        }
-        false
-    }
-
-    /// Whether `pool`, the non-skipped untapped fixed sources (plus split taps),
-    /// and optionally one mode from `choices` cover `payment`.
-    fn direct_covers(
-        &self,
-        pool: &Mana,
-        choices: &[Mana],
-        payment: &DirectPayment,
-        skip: impl Fn(usize) -> bool,
-    ) -> bool {
-        let has_split = payment.split.is_some();
-        if !has_split && pool.can_pay(payment.cost) {
-            return true;
-        }
-        let mut base = pool.clone();
-        let mut spare_taps = 0_u32;
-        let mut added = false;
-        for (index, source) in self.sources.iter().enumerate() {
-            if !source.untapped || skip(index) {
-                continue;
-            }
-            if let Some(output) = &source.fixed {
-                base.add(output);
-                added = true;
-            }
-            if has_split
-                && source.pays_by_tap(payment.taps)
-                && source
-                    .fixed
-                    .as_ref()
-                    .is_none_or(|output| output.usable_total(payment.cost) == 0)
-            {
-                spare_taps += 1;
-            }
-        }
-        let covers = |total: &Mana| -> bool {
-            if has_split {
-                payment.margin(total, spare_taps).is_some()
-            } else {
-                total.can_pay(payment.cost)
-            }
-        };
-        if (has_split || added) && covers(&base) {
-            return true;
-        }
-        choices.iter().any(|choice| {
-            let mut total = base.clone();
-            total.add(choice);
-            covers(&total)
-        })
-    }
-
-    /// Constructive O(N) check for `[Pay(fee), Output(choices), rest]` using
-    /// only fixed sources (plus waterbend/keyword taps on `rest`'s split):
-    /// pay `fee` from `pool` plus fixed taps, add one choice from `choices`,
-    /// and check whether the remaining fixed taps cover `rest`.
-    fn fixed_filter_payable(
-        &self,
-        pool: &Mana,
-        fee: &ManaCost,
-        choices: &[Mana],
-        rest: &DirectPayment,
-    ) -> bool {
-        let mut after_fee = pool.clone();
-        let mut tapped_bits = 0_u64;
-        let mut tapped_wide = Vec::new();
-        for (index, source) in self.sources.iter().enumerate() {
-            if after_fee.can_pay(fee) {
-                break;
-            }
-            if !source.untapped {
-                continue;
-            }
-            let Some(output) = &source.fixed else {
-                continue;
-            };
-            if output.usable_total(fee) == 0 {
-                continue;
-            }
-            after_fee.add(output);
-            if index < 64 {
-                tapped_bits |= 1_u64 << index;
-            } else {
-                tapped_wide.push(index);
-            }
-        }
-        if !after_fee.can_pay(fee) {
-            return false;
-        }
-        let mut rem = fee.clone();
-        while rem.mana_value > 0 {
-            let Some(choice) = after_fee.spending_choices(&rem).into_iter().find(|c| {
-                let mut next = after_fee.clone();
-                next.spend(&c.unit);
-                next.can_pay(&c.remaining)
-            }) else {
-                return false;
-            };
-            after_fee.spend(&choice.unit);
-            rem = choice.remaining;
-        }
-        self.direct_covers(&after_fee, choices, rest, |index| {
-            if index < 64 {
-                tapped_bits & (1_u64 << index) != 0
-            } else {
-                tapped_wide.contains(&index)
-            }
-        })
+        payment.margin(&total, spare_taps).is_some()
     }
 
     /// The question as the direct answer reads it, or `None` when only the
@@ -3532,10 +3387,6 @@ impl PaymentModel<'_> {
             SourcePolicy::AutomaticPrefix => true,
         };
         (!searched).then_some(direct)
-    }
-
-    fn direct_payable(&self, pool: &Mana, payment: &DirectPayment) -> bool {
-        self.direct_covers(pool, &[], payment, |_| false)
     }
 
     /// The witness the search returns first, built without searching.
@@ -3950,6 +3801,7 @@ impl Game {
             shared.sources[player.0] = Some(Box::new(ScannedSources {
                 sources: sources.clone(),
                 supply: None,
+                fixed_supply: None,
             }));
         }
         sources
@@ -4420,12 +4272,16 @@ impl Game {
         else {
             return false;
         };
-        base.activation_payable(
-            source_index,
-            ability_pos,
-            &self.pooled_mana(player),
-            &self.payment_obligations_for(player, &base),
-        )
+        base.payable(PaymentQuery {
+            pin: Some(PaymentCandidate::Produce(PinnedActivation {
+                source: source_index,
+                ability: ability_pos,
+            })),
+            ..PaymentQuery::new(
+                &self.pooled_mana(player),
+                &self.payment_obligations_for(player, &base),
+            )
+        })
     }
 
     /// Legal activated mana abilities in source and ability order. Sources in
@@ -4467,7 +4323,15 @@ impl Game {
             && (base.coupled.is_none() || independent_pips.is_some() || rules_reps.is_some());
         let pool = self.pooled_mana(player);
         let check_ability = |source_index, pos| {
-            let exact = || base.activation_payable(source_index, pos, &pool, &pending_obligations);
+            let exact = || {
+                base.payable(PaymentQuery {
+                    pin: Some(PaymentCandidate::Produce(PinnedActivation {
+                        source: source_index,
+                        ability: pos,
+                    })),
+                    ..PaymentQuery::new(&pool, &pending_obligations)
+                })
+            };
             if let Some(pips) = independent_pips {
                 let payable = base.independent_tap_payable(
                     source_index,
@@ -4608,7 +4472,13 @@ impl Game {
                 .position(|a| a.kind == ManaActivationKind::FixedTap)
             {
                 obligations.is_empty()
-                    || model.activation_payable(index, pos, &self.pooled_mana(player), &obligations)
+                    || model.payable(PaymentQuery {
+                        pin: Some(PaymentCandidate::Produce(PinnedActivation {
+                            source: index,
+                            ability: pos,
+                        })),
+                        ..PaymentQuery::new(&self.pooled_mana(player), &obligations)
+                    })
             } else {
                 false
             };
@@ -5053,7 +4923,6 @@ impl Game {
                 })
                 .flatten();
             let fresh = cached.is_none().then(|| {
-                let mut after = None;
                 let mut generic_failed = false;
                 let mut check_useful = |output: &Mana, is_fixed: bool| -> bool {
                     let mut tapped = pool.clone();
@@ -5080,13 +4949,10 @@ impl Game {
                         return false;
                     }
                     let payable = || {
-                        model
-                            .indexed_payable(&tapped, &obligations, Some(source.permanent))
-                            .unwrap_or_else(|| {
-                                after
-                                    .get_or_insert_with(|| model.after_tap(source.permanent))
-                                    .payable(tapped, obligations.clone(), SourcePolicy::All)
-                            })
+                        model.payable(
+                            PaymentQuery::new(&tapped, &obligations)
+                                .reserving_tap(source.permanent),
+                        )
                     };
                     let ok = if let Some(cache) = fixed_cache.as_mut().filter(|_| is_fixed) {
                         if let Some(cached) = cache.get(source_index, ()) {
@@ -5305,11 +5171,8 @@ impl Game {
         life: u32,
     ) -> bool {
         let obligations = Obligation::mana_and_life(cost, life);
-        self.payment_model(player, sacrifice).payable(
-            self.pooled_mana(player),
-            obligations,
-            SourcePolicy::All,
-        )
+        self.payment_model(player, sacrifice)
+            .payable(PaymentQuery::new(&self.pooled_mana(player), &obligations))
     }
 
     /// Whether `count` distinct `candidates` can be sacrificed with the rest
@@ -5404,44 +5267,28 @@ impl Game {
         toward: Toward,
     ) -> Vec<PermanentId> {
         let candidates = self.tap_component_candidates(player, &payment.operation, cost, toward);
-        let exact = |id| self.activation_payment_possible(player, payment, Some(id));
-        let indexed = (|| {
-            if payment
-                .owed
-                .iter()
-                .any(|cost| matches!(cost, CostComponent::Sacrifice(..)))
-            {
-                return None;
-            }
-            let help = payment.help().for_remaining_cost(payment.mana().0);
-            let (model, reservations, _) =
-                self.announced_model(player, &payment.operation, help)?;
-            if model.coupled.is_some() || reservations.iter().any(Option::is_some) {
-                return None;
-            }
-            let obligations = self.announced_obligations(player, payment, false, 0);
-            let demand = Demand::new(model.life, &obligations)?;
-            let pool = self.pooled_mana(player);
-            let answers = model.with_supply(|index| {
-                index.counted_choices(&pool, &demand, &candidates, cost.count)
-            });
-            Some((answers, model.sources.len()))
-        })();
-        let Some((answers, sources)) = indexed else {
-            return candidates.into_iter().filter(|&id| exact(id)).collect();
+        if payment
+            .owed
+            .iter()
+            .any(|cost| matches!(cost, CostComponent::Sacrifice(..)))
+        {
+            return candidates
+                .into_iter()
+                .filter(|&id| self.activation_payment_possible(player, payment, Some(id)))
+                .collect();
+        }
+        let help = payment.help().for_remaining_cost(payment.mana().0);
+        let Some((model, reservations, _)) = self.announced_model(player, &payment.operation, help)
+        else {
+            return Vec::new();
         };
-        candidates
-            .into_iter()
-            .zip(answers)
-            .filter_map(|(id, answer)| {
-                if let Some(answer) = answer {
-                    debug_assert!(sources > 8 || answer == exact(id));
-                    answer.then_some(id)
-                } else {
-                    exact(id).then_some(id)
-                }
-            })
-            .collect()
+        let pool = self.pooled_mana(player);
+        let obligations = self.announced_obligations(player, payment, model.coupled.is_some(), 0);
+        let query = PaymentQuery {
+            reservations,
+            ..PaymentQuery::new(&pool, &obligations)
+        };
+        model.counted_choices(query, &candidates, cost.count)
     }
 
     /// Price the announced mana and counted taps on the same board.
@@ -5471,7 +5318,11 @@ impl Game {
                 count: cost.count,
                 selected: selected_tap,
             });
-        model.announced_payable(pool, obligations, reservations, counted)
+        model.payable(PaymentQuery {
+            reservations,
+            counted,
+            ..PaymentQuery::new(&pool, &obligations)
+        })
     }
 
     /// The sacrifices that leave a payable cost. Priority and the payment
@@ -5614,7 +5465,10 @@ impl Game {
             return false;
         };
         let obligations = Obligation::mana_and_life(cost, life);
-        model.announced_payable(self.pooled_mana(player), obligations, reservations, None)
+        model.payable(PaymentQuery {
+            reservations,
+            ..PaymentQuery::new(&self.pooled_mana(player), &obligations)
+        })
     }
 
     /// Whether choosing `mana` at the pending `ManaChoice` leaves a complete
@@ -5669,7 +5523,7 @@ impl Game {
                 return false;
             };
             let (pool, obligations) = self.after_mana_choice(player, choice);
-            model.payable(pool, obligations, SourcePolicy::All)
+            model.payable(PaymentQuery::new(&pool, &obligations))
         }
     }
 
@@ -6643,26 +6497,16 @@ impl Game {
         let life = self.payment_life_owed(player);
         let exact = model.exact_tap_model();
         let model = exact.as_ref().unwrap_or(model);
-        if model.coupled.is_some() {
-            let payable = model.payable(
-                pool.clone(),
-                Obligation::mana_and_life(cost, life),
-                SourcePolicy::FixedOnly,
-            );
-            return (payable, payable);
-        }
-        let fixed_payable = model.life.can_pay(life) && model.fixed_total(pool).can_pay(cost);
-        debug_assert_eq!(
-            fixed_payable,
-            model.payable(
-                pool.clone(),
-                Obligation::mana_and_life(cost, life),
-                SourcePolicy::FixedOnly
-            )
+        let fixed_payable = model.payable(
+            PaymentQuery::new(pool, &Obligation::mana_and_life(cost, life))
+                .with_policy(SourcePolicy::FixedOnly),
         );
+        if model.coupled.is_some() {
+            return (fixed_payable, fixed_payable);
+        }
         let can_pay = fixed_payable
             || self.with_choice_tap_model(player, cost, model, |model, owed| {
-                model.payable(pool.clone(), owed, SourcePolicy::All)
+                model.payable(PaymentQuery::new(pool, &owed))
             }) == Some(true);
         (fixed_payable, can_pay)
     }

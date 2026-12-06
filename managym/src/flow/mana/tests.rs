@@ -3,8 +3,8 @@ mod manual_payment;
 
 use super::{
     tap_obligations, ChosenObjects, ManaActivation, ManaActivationKind, ManaSource,
-    ManaUpfrontActivation, Obligation, PaymentModel, PaymentSearch, PaymentSearchState,
-    PaymentStep, SourcePolicy, Taps,
+    ManaUpfrontActivation, Obligation, PaymentModel, PaymentQuery, PaymentSearch,
+    PaymentSearchState, PaymentStep, SourcePolicy, Taps,
 };
 use crate::cards::content_pack::ContentPack;
 use crate::state::{
@@ -191,11 +191,10 @@ fn announced_payment_owes_life_after_mana_across_nested_callers() {
                 .find(|s| s.permanent == source)
                 .unwrap();
             assert!(!source.waterbend);
-            let payable = model.payable(
-                Mana::default(),
-                game.payment_obligations(player),
-                SourcePolicy::All,
-            );
+            let payable = model.payable(PaymentQuery::new(
+                &Mana::default(),
+                &game.payment_obligations(player),
+            ));
             assert_eq!(payable, life == 4);
         }
         *game.state.suspended_decision_mut() = None;
@@ -829,7 +828,7 @@ fn direct_payment_leaves_searched_sources_and_obligations_to_the_search() {
             .direct(&[pay("1U")], SourcePolicy::FixedOnly)
             .is_some());
         // The search still answers, through `plan` and `payable` alike.
-        assert!(model.payable(Mana::default(), vec![pay("1U")], SourcePolicy::All));
+        assert!(model.payable(PaymentQuery::new(&Mana::default(), &[pay("1U")])));
         let path = model
             .plan(Mana::default(), vec![pay("1U")], SourcePolicy::All)
             .unwrap();
@@ -838,6 +837,62 @@ fn direct_payment_leaves_searched_sources_and_obligations_to_the_search() {
             .any(|step| matches!(step, PaymentStep::Activate(PermanentId(3), 0))));
         Arc::make_mut(&mut model.sources).pop();
     }
+}
+
+#[test]
+fn payment_query_prices_pending_output_after_its_fee() {
+    let cache = std::cell::RefCell::new(super::PaymentCache::default());
+    let mut model = PaymentModel {
+        cache: Some(&cache),
+        ..forests(0)
+    };
+    let output = Obligation::Output {
+        choices: vec![Mana::parse("G"), Mana::parse("R")].into(),
+        life_cost: 0,
+        life_delta: 0,
+    };
+    let pool = Mana::parse("RU");
+    // The generic fee must spend the blue, and the caller needs the green
+    // mode. Taking the first greedy spend can miss this completion.
+    let owed = [pay("1"), output.clone(), pay("RG")];
+    for policy in [SourcePolicy::All, SourcePolicy::FixedOnly] {
+        assert!(model.payable(PaymentQuery::new(&pool, &owed).with_policy(policy)));
+        assert!(!model.payable(
+            PaymentQuery::new(&Mana::default(), &[pay("G"), output.clone()],).with_policy(policy)
+        ));
+    }
+    assert!(
+        cache.borrow().entries.is_empty(),
+        "staged demand must use the matcher"
+    );
+
+    // A bundle omitted by the matcher is still available to pay a single cost.
+    Arc::make_mut(&mut model.sources).push(source(0, Some("GG"), vec![]));
+    assert!(model.payable(
+        PaymentQuery::new(&Mana::default(), &[pay("GG")]).with_policy(SourcePolicy::FixedOnly)
+    ));
+}
+
+#[test]
+fn payment_query_automatic_prefix_can_activate_mana_after_the_first_spend() {
+    let mut model = forests(1);
+    Arc::make_mut(&mut model.sources).push(source(
+        1,
+        None,
+        vec![tapping_ability(vec![Mana::parse("U")])],
+    ));
+    let pool = Mana::default();
+    let blue = [pay("U")];
+    let saved_blue = [pay("G"), pay("U")];
+    assert!(model.payable(PaymentQuery::new(&pool, &blue)));
+    for policy in [SourcePolicy::FixedOnly, SourcePolicy::AutomaticPrefix] {
+        assert!(!model.payable(PaymentQuery::new(&pool, &blue).with_policy(policy)));
+    }
+    assert!(model
+        .payable(PaymentQuery::new(&pool, &saved_blue).with_policy(SourcePolicy::AutomaticPrefix)));
+    assert!(
+        !model.payable(PaymentQuery::new(&pool, &saved_blue).with_policy(SourcePolicy::FixedOnly))
+    );
 }
 
 #[test]
@@ -878,9 +933,9 @@ fn a_payment_scan_keeps_sources_until_its_last_guard_ends() {
         assert_eq!(game.payment_model(player, None).sources, unshared);
         let query = |cost| {
             game.payment_model(player, None)
-                .indexed_payable(&Mana::default(), &[pay(cost)], None)
+                .payable(PaymentQuery::new(&Mana::default(), &[pay(cost)]))
         };
-        assert_eq!(query("U"), Some(false));
+        assert!(!query("U"));
         let index = || {
             game.payment_sources.borrow().sources[player.0]
                 .as_ref()
@@ -890,7 +945,7 @@ fn a_payment_scan_keeps_sources_until_its_last_guard_ends() {
                 .unwrap() as *const super::SupplyIndex
         };
         let first = index();
-        assert_eq!(query("C"), Some(false));
+        assert!(!query("C"));
         assert_eq!(index(), first);
         // A clone can be written to, so it starts with nothing shared.
         assert_eq!(kept(&game.clone()), None);
@@ -941,7 +996,7 @@ fn independent_payment_skips_irrelevant_taps_and_keeps_waterbend_taps_it_needs()
         path,
         vec![PaymentStep::Fixed(PermanentId(1)), PaymentStep::Spend,]
     );
-    assert!(!model.payable(Mana::default(), vec![pay("UUU")], SourcePolicy::All));
+    assert!(!model.payable(PaymentQuery::new(&Mana::default(), &[pay("UUU")])));
 
     // {1}{U} with one generic waterbendable: the creature covers the
     // split, so the Island pays {U} and nothing is tapped for {1}.
@@ -967,7 +1022,7 @@ fn independent_payment_skips_irrelevant_taps_and_keeps_waterbend_taps_it_needs()
             PaymentStep::Spend,
         ]
     );
-    assert!(!model.payable(Mana::default(), waterbend(&cost, 0), SourcePolicy::All));
+    assert!(!model.payable(PaymentQuery::new(&Mana::default(), &waterbend(&cost, 0))));
 }
 
 #[test]
@@ -2486,7 +2541,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
 }
 
 #[test]
-fn payable_fixed_sufficient_and_useful_taps_dedup_preserve_exact_semantics() {
+fn indexed_filter_fees_and_useful_tap_offers_preserve_exact_semantics() {
     use crate::agent::action::Action;
     use crate::flow::game::{Game, PendingChoice};
     use crate::flow::payment::{AnnouncedSpell, Operation, Payment};

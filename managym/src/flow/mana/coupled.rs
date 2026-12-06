@@ -34,8 +34,8 @@ impl HelpedCost {
 }
 
 #[derive(Clone)]
-pub(super) enum PaymentCandidate {
-    Produce(PermanentId, ManaActivationKind),
+pub(super) enum PaymentCandidate<Production = (PermanentId, ManaActivationKind)> {
+    Produce(Production),
     /// A permanent selected for a tap or sacrifice cost.
     Chosen(PermanentId),
     HelpTap(PermanentId, TapPayment),
@@ -123,11 +123,11 @@ impl PaymentModel<'_> {
             return coupled.payable_after(
                 pool,
                 obligations,
-                PaymentCandidate::Produce(permanent, ManaActivationKind::FixedTap),
+                PaymentCandidate::Produce((permanent, ManaActivationKind::FixedTap)),
             );
         }
         pool.add(output);
-        self.payable_after_tap(permanent, pool, obligations)
+        self.payable(PaymentQuery::new(&pool, &obligations).reserving_tap(permanent))
     }
 }
 
@@ -680,10 +680,10 @@ impl CoupledSearch<'_, '_> {
         let player = self.payment.player;
         let mut obligations = Cow::Borrowed(obligations);
         match candidate {
-            PaymentCandidate::Produce(permanent, ManaActivationKind::Activated(ability)) => {
+            PaymentCandidate::Produce((permanent, ManaActivationKind::Activated(ability))) => {
                 game.begin_mana_activation(player, permanent, ability);
             }
-            PaymentCandidate::Produce(permanent, ManaActivationKind::FixedTap) => {
+            PaymentCandidate::Produce((permanent, ManaActivationKind::FixedTap)) => {
                 game.produce_fixed_tap(player, permanent);
             }
             PaymentCandidate::Chosen(permanent) => {
@@ -1005,7 +1005,7 @@ impl CoupledSearch<'_, '_> {
                     _ => self.after(
                         fork_for_payment(&game),
                         obligations,
-                        PaymentCandidate::Produce(source.permanent, kind),
+                        PaymentCandidate::Produce((source.permanent, kind)),
                     ),
                 };
                 self.prefix_taps = prefix_taps;
@@ -1118,7 +1118,7 @@ impl CoupledSearch<'_, '_> {
             pure.cached_plan(pool, concrete, self.policy, None)
         };
         if self.mode != SearchMode::Witness && self.policy == SourcePolicy::All {
-            if let Some(demand) = Demand::new(model.life, &concrete) {
+            if let Some(demand) = Demand::new(model.life, &concrete, self.policy) {
                 let payable = demand.without_taps(&pool).or_else(|| {
                     let projected =
                         model
@@ -1133,7 +1133,7 @@ impl CoupledSearch<'_, '_> {
                                 );
                                 (source, *fixed != PaymentCoupling::Mutator, abilities)
                             });
-                    SupplyIndex::projected(projected).payable(&pool, &demand, [None; 2], None)
+                    SupplyIndex::projected(projected).payable(&pool, &demand, [None; 3], None)
                 });
                 if let Some(payable) = payable {
                     #[cfg(debug_assertions)]

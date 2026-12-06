@@ -1128,18 +1128,22 @@ The matcher can prove a payment with the sources it understands. It can reject
 a payment only if it accounted for every way to fund it. A filter adds no
 new way to fund an unpinned payment if the same permanent can tap for any of
 its single-unit outputs for free under the same or weaker spending restrictions.
-When checking a specific single-unit filter, its tap is already reserved and
-its output can fund the caller, not the filter's own fee. The two costs each
-keep their own spending restrictions. Unsupported shapes still use exact
-search. A coupled payment uses native transitions to prove
-that a sacrifice reaches the graveyard or another cost changes the board.
+A prospective activation reserves its own tap, if any. Its output can fund
+the caller, never its own fee. The two costs keep their own spending
+restrictions, and an already pending output follows the same rule. Fixed-only
+queries omit activated abilities and help taps. A nested automatic prefix can
+still use abilities after its first spend, so the fixed-only index answers
+only single-spend prefixes. Unsupported shapes still use exact search.
+A coupled payment uses native transitions to prove that a sacrifice reaches
+the graveyard or another cost changes the board.
 Once those transitions are done, its feasibility check can use the matcher
 for the remaining independent sources.
 
-Executable payment witnesses still use the existing source-order arithmetic
-and exact search. With four untapped Islands and an empty pool, the fixed-source
-witness for `{2}{U}` taps the first three Islands. Debug builds compare indexed
-answers on small boards with the exact search.
+For a single mana spend, an executable match expands to concrete taps and
+modes, spending from the pool first. The fixed-only automatic payer keeps its
+source-order seed for choosing which lands to leave open. Saved callers and
+other ordered costs still use exact witnesses. Debug builds compare indexed
+affordability on small boards with the exact search.
 
 Before searching tap orders for Avatar Kuruk's Waterbend `{20}`, the planner
 counts spendable pooled mana and each untapped permanent's larger contribution.

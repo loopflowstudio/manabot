@@ -226,12 +226,11 @@ impl SupplyIndex {
         &self,
         pool: &Mana,
         demand: &Demand<'_>,
-        mut excluded: [Option<PermanentId>; 2],
+        excluded: [Option<PermanentId>; 3],
         counted: Option<CountedTaps<'_>>,
     ) -> Option<bool> {
-        if excluded[0] == excluded[1] {
-            excluded[1] = None;
-        }
+        let excluded =
+            std::array::from_fn(|i| excluded[i].filter(|id| !excluded[..i].contains(&Some(*id))));
         let mut eligible = Vec::new();
         let mut remaining_taps = 0;
         let mut pinned = None;
@@ -259,34 +258,15 @@ impl SupplyIndex {
                 remaining_taps = u32::try_from(remaining).ok()?;
             }
         }
-        let [first, second] = excluded.map(|id| id.and_then(|id| self.untapped.get(&id).copied()));
+        let [first, second, third] =
+            excluded.map(|id| id.and_then(|id| self.untapped.get(&id).copied()));
         self.covers(
             pool,
             demand,
-            [first, second, pinned],
+            [first, second, third, pinned],
             &eligible,
             remaining_taps,
-            None,
         )
-    }
-
-    pub(super) fn activation_payable(
-        &self,
-        pool: &Mana,
-        demand: &Demand<'_>,
-        permanent: PermanentId,
-        outputs: &[Mana],
-    ) -> Option<bool> {
-        let excluded = [self.untapped.get(&permanent).copied(), None, None];
-        let mut exact = true;
-        for output in outputs {
-            match self.covers(pool, demand, excluded, &[], 0, Some(output)) {
-                Some(true) => return Some(true),
-                Some(false) => {}
-                None => exact = false,
-            }
-        }
-        exact.then_some(false)
     }
 
     /// Realize a single mana-only cost. No spending choices are needed in
@@ -391,7 +371,7 @@ impl SupplyIndex {
     fn eligible_counts(
         &self,
         candidates: &[PermanentId],
-        excluded: [Option<PermanentId>; 2],
+        excluded: [Option<PermanentId>; 3],
     ) -> Vec<u32> {
         let mut eligible = vec![0; self.classes.len()];
         for &id in candidates {
@@ -414,7 +394,7 @@ impl SupplyIndex {
         candidates: &[PermanentId],
         count: usize,
     ) -> Vec<Option<bool>> {
-        let eligible = self.eligible_counts(candidates, [None; 2]);
+        let eligible = self.eligible_counts(candidates, [None; 3]);
         let available = eligible.iter().map(|&count| count as usize).sum::<usize>();
         if count == 0 || available < count {
             return vec![Some(false); candidates.len()];
@@ -433,10 +413,9 @@ impl SupplyIndex {
                     self.covers(
                         pool,
                         demand,
-                        [None, None, Some(class)],
+                        [None, None, None, Some(class)],
                         &eligible,
                         remaining,
-                        None,
                     )
                 })
             })
@@ -447,7 +426,36 @@ impl SupplyIndex {
         &self,
         pool: &Mana,
         demand: &Demand<'_>,
-        excluded: [Option<usize>; 3],
+        excluded: [Option<usize>; 4],
+        eligible: &[u32],
+        remaining_taps: u32,
+    ) -> Option<bool> {
+        let Some(outputs) = demand.outputs else {
+            return self.covers_mode(pool, demand, excluded, eligible, remaining_taps, None);
+        };
+        let mut exact = true;
+        for output in outputs {
+            match self.covers_mode(
+                pool,
+                demand,
+                excluded,
+                eligible,
+                remaining_taps,
+                Some(output),
+            ) {
+                Some(true) => return Some(true),
+                Some(false) => {}
+                None => exact = false,
+            }
+        }
+        exact.then_some(false)
+    }
+
+    fn covers_mode(
+        &self,
+        pool: &Mana,
+        demand: &Demand<'_>,
+        excluded: [Option<usize>; 4],
         eligible: &[u32],
         remaining_taps: u32,
         late_output: Option<&Mana>,
@@ -493,7 +501,7 @@ impl SupplyIndex {
             let eligible = if remaining_taps == 0 {
                 0
             } else {
-                eligible[index] - u32::from(excluded[2] == Some(index))
+                eligible[index] - u32::from(excluded[3] == Some(index))
             };
             // Within one supply class, only the eligible members have an
             // edge to the counted cost. Both groups keep their mana edges.
@@ -530,21 +538,30 @@ impl Pip<'_> {
 }
 
 pub(super) struct Demand<'a> {
+    outputs: Option<&'a [Mana]>,
     pips: Vec<Pip<'a>>,
     total: u32,
     life_payable: bool,
 }
 
 impl<'a> Demand<'a> {
-    pub(super) fn new(life: LifeBudget, obligations: &'a [Obligation]) -> Option<Self> {
-        Self::with_fee(life, None, obligations)
-    }
-
-    pub(super) fn with_fee(
+    pub(super) fn new(
         mut life: LifeBudget,
-        fee: Option<&'a ManaCost>,
         obligations: &'a [Obligation],
+        policy: SourcePolicy,
     ) -> Option<Self> {
+        // AutomaticPrefix restricts only the prefix before the first Spend.
+        // A fixed-only projection would miss later activations on saved callers.
+        if policy == SourcePolicy::AutomaticPrefix
+            && !matches!(obligations, [Obligation::Pay { taps: Taps::None, .. }, rest @ ..]
+                if rest.iter().all(|owed| matches!(owed, Obligation::PayLife(_))))
+        {
+            return None;
+        }
+        let mut outputs: Option<&[Mana]> = None;
+        let has_output = obligations
+            .iter()
+            .any(|owed| matches!(owed, Obligation::Output { .. }));
         let mut pips = Vec::new();
         let mut total = 0_u32;
         let mut life_payable = true;
@@ -597,16 +614,33 @@ impl<'a> Demand<'a> {
             }
             Some(())
         };
-        if let Some(fee) = fee {
-            include(fee, Taps::None, true)?;
-        }
         for obligation in obligations {
             match obligation {
-                Obligation::Pay { cost, taps } => include(cost, *taps, false)?,
+                Obligation::Pay { cost, taps } => include(
+                    cost,
+                    if policy == SourcePolicy::FixedOnly {
+                        Taps::None
+                    } else {
+                        *taps
+                    },
+                    has_output && outputs.is_none(),
+                )?,
                 Obligation::PayLife(amount) => match life.pay(*amount) {
                     Some(remaining) => life = remaining,
                     None => life_payable = false,
                 },
+                Obligation::Output {
+                    choices,
+                    life_cost,
+                    life_delta,
+                } if outputs.is_none() && !choices.is_empty() => {
+                    outputs = Some(choices);
+                    match life.activate(*life_cost, *life_delta) {
+                        Some(remaining) => life = remaining,
+                        None => life_payable = false,
+                    }
+                }
+                Obligation::Choose(ChosenObjects { remaining: 0, .. }) => {}
                 _ => return None,
             }
         }
@@ -626,6 +660,7 @@ impl<'a> Demand<'a> {
             }
         }
         Some(Self {
+            outputs,
             pips: unique,
             total,
             life_payable,
