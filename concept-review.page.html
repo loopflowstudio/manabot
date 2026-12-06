@@ -1,77 +1,109 @@
-<h1>MSH 2 Card &amp; Concept Review — Pass 2</h1>
+<h1>MSH 2 Card &amp; Concept Review — Pass 3</h1>
 
 <p>
   <strong>Area &amp; setup:</strong> Marvel Super Heroes cohort 2 (<code>managym/state</code>,
   <code>managym/src/flow</code>, <code>managym/src/agent</code>, <code>managym/src/scene</code>,
-  <code>managym/cards/src/{msh,dmu,tokens}.rs</code>, and <code>manabot/semantic/text_observation.py</code>)
-  at commit <code>862037a384</code>, serving one shared rules authority across Academy browser play,
-  headless training/search policies, and deterministic conformance replay.
+  <code>managym/cards/src/{msh,dmu,tokens}.rs</code>, <code>managym/tests/fixtures/mechanic_rulings.jsonl</code>,
+  and <code>manabot/semantic/text_observation.py</code>) at commit <code>1bfde1e42e</code>,
+  serving one shared rules authority across Academy browser play, headless training/search policies,
+  and deterministic conformance replay.
 </p>
 
-<h2>Pass 1 review targets — scorecard</h2>
+<h2>Pass 2 review targets — scorecard (Decision pass 3)</h2>
 
 <p>
-  Passes 11–19 made substantial progress: all 20 dropped Slice 3 cards landed (fixing the CI-breaking
-  orphan <code>token.redwing</code> and bringing MSH to 117/276 admitted with 0 <code>admitted_untested</code>),
-  <code>EXECUTION_TEXT</code> registered connive labels, the 2-Leader Sakashima <code>OrderReplacement</code>
-  observation test landed, and main was merged cleanly. Four concrete blockers still fail the bar:
-  <code>check_scryfall.py</code> fails on <code>msh.hero_in_training</code> (<code>msc</code> printing),
-  <code>msh.rs:3192</code> has an unused-<code>mut</code> warning plus rustfmt drift,
-  <code>msh/connive #3</code> still lacks <code>GameEvent::Connived</code> / <code>KeywordAction::Connive</code>,
-  and none of the Phase / Forge / XMage cross-engine scenarios from Target 4 were added.
+  Passes 20–22 resolved several concrete defects from Pass 2: <code>msh.hero_in_training</code>'s
+  printing ID was corrected to MSH #16, <code>unused_mut</code> and <code>cargo fmt</code> are clean,
+  <code>Effect::connive</code> now returns <code>Self</code>, <code>ability_description.rs:508</code>
+  formats <code>{attached}'s controller's</code>, <code>judge_qa_census.py</code> was fetched and
+  verified (0 missing, 0 stale across 4,307 questions), and four edge tests landed (<code>Pym Particles</code>
+  fizzle, <code>Crowd of True Believers</code> legality recovery, <code>The Mind Stone</code> re-harness,
+  and <code>Take Up the Shield</code> fizzle). However, <strong>3 review passes have now failed to converge</strong>
+  on the same core blockers, and Pass 20 actively challenged Target 2 by editing <code>main</code>'s
+  authoritative WotC release-note summary in <code>mechanic_rulings.jsonl</code> instead of emitting
+  <code>GameEvent::Connived</code>.
 </p>
 
 <table>
   <thead>
-    <tr><th>Pass 1 target</th><th>Status</th><th>Evidence at <code>862037a384</code></th></tr>
+    <tr><th>Pass 2 target</th><th>Status</th><th>Evidence at <code>1bfde1e42e</code></th></tr>
   </thead>
   <tbody>
     <tr>
-      <td><strong>1. Connive execution tokens &amp; 2-Leader tests</strong></td>
-      <td><strong>PARTIAL</strong></td>
+      <td><strong>1. <code>msh.hero_in_training</code> printing ID, <code>unused_mut</code>, <code>cargo fmt</code></strong></td>
+      <td><strong>MET (live Scryfall check blocked by stale <code>.so</code>)</strong></td>
       <td>
-        <strong>Met:</strong> <code>"connive"</code> &amp; <code>"conniving creature"</code> in <code>EXECUTION_TEXT</code>; <code>Effect::Connive</code> (<code>EFFECT_VARIANTS = 111</code>) &amp; <code>Condition::SourceHarnessed</code> in <code>observability.rs</code>; 2-Leader Sakashima <code>OrderReplacement</code> + <code>InputRows::read</code> test; opponent-conniver and departed-conniver Leader tests.<br>
-        <strong>Unmet:</strong> Leader with a replaced/prevented leading draw still resolving deferred connive (Phase); Leader's own beginning-of-combat trigger.
+        <code>msh.rs:2576</code> updated to <code data-no-check>105a937b-289c-47b5-96a4-654c697bbb7d</code>;
+        <code>unused_mut</code> removed; <code>cargo fmt --all -- --check</code> and
+        <code>cargo check -p managym --features python</code> pass. Clippy <code>-D warnings</code>
+        fails only on 5 pre-existing lints in <code>managym-state</code> (clippy 1.98.0), none on
+        branch-added lines. Live <code>check_scryfall.py</code> still unverified because the native
+        <code>.so</code> was not rebuilt.
       </td>
     </tr>
     <tr>
-      <td><strong>2. Orphan <code>token.redwing</code> &amp; 20 Slice 3 cards</strong></td>
-      <td><strong>MOSTLY MET (3 build/printing defects)</strong></td>
+      <td><strong>2. <code>GameEvent::Connived</code> / <code>KeywordAction::Connive</code> &amp; truthful <code>msh/connive</code> #2–#3</strong></td>
+      <td><strong>UNMET (rejected twice; ledger summary altered)</strong></td>
       <td>
-        <strong>Met:</strong> All 20 cards authored &amp; tested; MSH = <strong>117 / 276</strong> admitted, 0 MSH-01 missing, Improvise closed, <code>observability</code> 109/109 PASS.<br>
-        <strong>Unmet:</strong> <code>check_scryfall.py</code> FAILS on <code>msh.hero_in_training</code> (<code>printing is from 'msc', expected 'msh'</code> — needs <code data-no-check>105a937b-289c-47b5-96a4-654c697bbb7d</code>); unused <code>mut</code> warning at <code>msh.rs:3192</code> (fails <code>clippy -D warnings</code>); <code>cargo fmt --all -- --check</code> fails in <code>msh.rs</code> and <code>tests/cards/msh.rs</code>.
+        Pass 20 rejected Target 2 (as Passes 16–17 had) and mutated <code>managym/tests/fixtures/mechanic_rulings.jsonl:154</code>
+        from <code>main</code>'s <em>"…uses last known information, and connive triggers still happen."</em>
+        to drop <em>"and connive triggers still happen"</em>. <code>msh/connive #2</code>
+        (<code>connive_with_nothing_to_discard_adds_no_counter</code>, <code>msh.rs:3186</code>) still
+        empties the library (triggering empty-library game loss) without checking
+        <code>stack_objects.is_empty()</code> or <code>GameEvent::Connived</code> (CR 701.50f).
       </td>
     </tr>
     <tr>
-      <td><strong>3. <code>GameEvent::Connived</code> &amp; truthful <code>msh/connive</code> #1–#3</strong></td>
-      <td><strong>UNMET</strong></td>
+      <td><strong>3. Remaining conceptual cleanups</strong></td>
+      <td><strong>PARTIAL (2/3 met)</strong></td>
       <td>
-        <strong>Met:</strong> <code>msh/connive #1</code> now tests a real 2-card discard choice with no priority between draw, discard, and counter.<br>
-        <strong>Unmet:</strong> <code>GameEvent::Connived</code> / <code>KeywordAction::Connive</code> was skipped, leaving <code>msh/connive #3</code> ("and connive triggers still happen") with a false witness. <code>msh/connive #2</code> (<code>connive_with_nothing_to_discard_adds_no_counter</code>) empties the library (causing empty-library loss) and never asserts <code>stack_objects.is_empty()</code> or <code>GameEvent::Connived</code> on 0 discards (CR 701.50f).
+        <strong>Met:</strong> <code>Effect::connive(what) -&gt; Self</code> (all 9 callers updated);
+        <code>ability_description.rs:508</code> formats <code>{attached}'s controller's</code>.<br>
+        <strong>Unmet (rejected twice):</strong> Multi-object connive in APNAP order (CR 701.50c) was
+        rejected again; <code>Effect::Connive</code> still calls <code>select_one_or_lki</code> and
+        silently drops 2nd+ permanents.
       </td>
     </tr>
     <tr>
-      <td><strong>4. 5 untested cards &amp; Phase / Forge / XMage edge cases</strong></td>
-      <td><strong>PARTIAL</strong></td>
+      <td><strong>4. Phase / Forge / XMage edge-case scenarios &amp; <code>Pym Particles</code></strong></td>
+      <td><strong>PARTIAL (~4 of 17 met; 1 wrong scenario)</strong></td>
       <td>
-        <strong>Met:</strong> All 5 previously <code>admitted_untested</code> cards now have directed tests (0 <code>admitted_untested</code>).<br>
-        <strong>Unmet:</strong> Zero of the Phase / Forge / XMage cross-engine scenarios were added (blinked conniver, discard-to-exile, Trickster's Stratagem choices, Strucker 2-Villain turn, Hideout mana restriction, Swordsman detach, Mind Stone idempotency / Layer-6 loss / off-battlefield / 0-target / stolen owner, Pym Particles real fizzle, Crowd legality recovery, Super Intelligence departed host, Arc Reactor Improvise tap, Take Up the Shield indestructible/lifelink/fizzle).
+        <strong>Met:</strong> <code>Pym Particles</code> fizzle + vigilance; <code>Crowd</code> legality
+        recovery (CR 506.5); <code>The Mind Stone</code> re-harness (CR 701.64a); <code>Take Up the Shield</code> fizzle.<br>
+        <strong>Wrong scenario:</strong> <code>super_intelligence_does_nothing_once_the_enchanted_creature_is_gone</code>
+        (<code>msh.rs:3490</code>) tests Aura cast fizzle, NOT CR 608.2h (creature destroyed in response to
+        upkeep trigger already on the stack &rarr; opponent still draws).<br>
+        <strong>Still missing (12+ scenarios across 3 passes):</strong> Leader replaced/prevented leading draw
+        (Phase) &amp; Leader BoC trigger; blinked conniver gets no counter (Phase/Forge); nonland discard
+        replaced to exile still adds counter (CR 701.9c, XMage); <code>Trickster's Stratagem</code> owner
+        top-2/bottom choice + declined optional target (Phase) + illegal opponent target; <code>Baron Strucker</code>
+        2-Villain decline-then-accept &amp; accept-then-blocked; <code>Villainous Hideout</code> Villain-only mana
+        restriction + sorcery timing + non-Villain target rejection; <code>Swordsman</code> 0-Equipment ETB +
+        detached Equipment before attack trigger resolves; <code>The Mind Stone</code> Layer-6 <code>LoseAllAbilities</code>
+        (CR 613.6), off-battlefield absence (<code>infinity-symbol #2</code>, XMage), 0-target decline &amp;
+        stolen-permanent owner return; <code>Arc Reactor</code> actual Improvise artifact tap payment;
+        <code>Take Up the Shield</code> indestructible survives destroy &amp; lifelink combat heal.
       </td>
     </tr>
     <tr>
-      <td><strong>5. Conceptual rough edges</strong></td>
-      <td><strong>PARTIAL</strong></td>
+      <td><strong>5. <code>judge_qa_census.py</code> &amp; final handoff checks</strong></td>
+      <td><strong>PARTIAL (stale <code>.so</code> breaks Python checks)</strong></td>
       <td>
-        <strong>Met:</strong> <code>heuristic/knowledge.rs</code>, <code>flow/action.rs</code> <code>choice_verb</code>, redundant <code>Flash</code> line removed.<br>
-        <strong>Unmet:</strong> <code>Effect::connive(what)</code> still returns <code>Vec&lt;Self&gt;</code>; <code>Effect::Connive</code> still calls <code>select_one_or_lki</code> instead of queueing multi-connive in APNAP order (CR 701.50c); <code>ability_description.rs:508</code> still hardcodes <code>"enchanted creature's controller's"</code>.
-      </td>
-    </tr>
-    <tr>
-      <td><strong>6. Cross-consumer handoff checks</strong></td>
-      <td><strong>PARTIAL</strong></td>
-      <td>
-        <strong>Pass at <code>862037a384</code>:</strong> <code>card_tests.py</code>, <code>public_api.py</code>, <code>coverage.py</code> (117/276, 0 untested), <code>conformance_tests</code> (3/3), <code>semantic_conformance_tests</code> (23/23), <code>oracle_rulings</code> (1/1), <code>mechanic_rulings</code> (2/2; MSH 30/24/0/0/6), <code>catalog</code> (32/32), <code>observability</code> (109/109), <code>msh::</code> (137/137), <code>dmu::</code> (12/12), <code>record_vocabulary</code>/<code>effect_execution</code>/<code>state_edit</code> (48/48), <code>cargo check --features python</code>, <code>rulings_census.py --set msh</code> (122 cards, 0 missing/stale), Python text/model/pinned_pilot/record_coverage/Academy suites (18 + 84 = 102/102).<br>
-        <strong>Fail / Missing:</strong> <code>check_scryfall.py</code> (1 failure: <code>msh.hero_in_training</code>), <code>cargo fmt --check</code> (fails), <code>unused_mut</code> warning (<code>msh.rs:3192</code>), <code>judge_qa_census.py</code> (cache still unfetched; <code>dmu.take_up_the_shield</code> is from 2022 inside the 2021–2025 archive window).
+        <strong>Pass at <code>1bfde1e42e</code>:</strong> <code>judge_qa_census.py check</code>
+        (236 columns / 4,307 questions; 50 in-scope mined; 0 missing / 0 stale), <code>rulings_census.py --set msh</code>
+        (122 cards; 0 missing / 0 stale), <code>coverage.py report --set msh</code> (117/276 admitted, 0 untested),
+        <code>msh::</code> (140/140), <code>dmu::</code> (13/13), <code>catalog</code> (33/33),
+        <code>observability</code> (109/109), <code>conformance_tests</code> (3/3),
+        <code>semantic_conformance_tests</code> (23/23), <code>oracle_rulings</code> (1/1),
+        <code>mechanic_rulings</code> (2/2; MSH 30 total / 24 tested / 0 ignored / 0 needs / 6 out-of-scope —
+        but row <code>msh/connive #3</code> was altered), <code>state_edit</code> (25/25),
+        <code>record_vocabulary</code> (4/4), <code>effect_execution</code> (19/19).<br>
+        <strong>Fail / Missing:</strong> Native extension <code>managym/_managym.cpython-313-darwin.so</code>
+        dates from before the <code>e0edc033dc</code> main merge (<code>Dec 6 08:00</code>), so
+        <code>uv run python scripts/public_api.py check</code> FAILS
+        (<code>format.BoosterCollation is declared but missing at runtime</code>),
+        <code>check_scryfall.py</code> cannot verify <code>msh.hero_in_training</code>'s new ID, and Python
+        text/model/pinned_pilot/record_coverage/Academy suites were not re-run on the merged build.
       </td>
     </tr>
   </tbody>
@@ -85,24 +117,24 @@
   </thead>
   <tbody>
     <tr>
-      <td><strong>Connive event, replacement &amp; triggers</strong> (CR 701.50a–f, 614.1a, 614.5, 616.1f)</td>
-      <td><code>Effect::Connive</code> &rarr; <code>ProposedEvent::Connive</code> &rarr; <code>EventBinding::Connive</code> + <code>ReplacementEffect::ConniveInstead</code>; shared <code>EffectFrame::applied_replacements</code>.</td>
-      <td><strong>Incomplete event lifecycle:</strong> Replacement &amp; projection now align, but (1) connive completion emits no <code>GameEvent::Connived</code> / <code>KeywordAction::Connive</code> (leaving <code>msh/connive #3</code> untrue and CR 701.50f untestable), (2) <code>select_one_or_lki</code> silently drops 2nd+ connivers (CR 701.50c), and (3) <code>Effect::connive()</code> still carries its Pass 1–3 <code>Vec&lt;Self&gt;</code> return type.</td>
+      <td><strong>Connive completion &amp; triggers</strong> (CR 701.50a–f, MSH release note #3)</td>
+      <td><code>Effect::Connive</code> &rarr; <code>ProposedEvent::Connive</code> &rarr; <code>EventBinding::Connive</code> (no <code>GameEvent::Connived</code> / <code>KeywordAction::Connive</code>; single-object <code>select_one_or_lki</code>).</td>
+      <td><strong>Unresolved mismatch &amp; mutated ledger:</strong> Replacement and LKI work, but connive emits no domain event and drops 2nd+ connivers. Instead of adding <code>GameEvent::Connived</code> or leaving <code>msh/connive #3</code> as <code>needs</code>, Pass 20 rewrote <code>mechanic_rulings.jsonl</code> to remove the trigger clause from WotC's ruling.</td>
     </tr>
     <tr>
       <td><strong>Harnessed designation &amp; &infin; ability</strong> (CR 701.64, 702.186)</td>
       <td><code>Modification::Harnessed</code> + <code>Effect::Harness</code> + <code>Condition::SourceHarnessed</code> gating <code>GrantTriggered</code>.</td>
-      <td><strong>Aligned in code, under-tested against cross-engine edge cases:</strong> Idempotency (CR 701.64a), Layer-6 loss (CR 613.6), off-battlefield absence (<code>infinity-symbol #2</code>), 0-target decline, and stolen-permanent owner return are still unverified.</td>
+      <td><strong>Aligned in code, under-tested:</strong> Re-harness idempotency is now tested, but Layer-6 ability loss (CR 613.6), off-battlefield absence (<code>infinity-symbol #2</code>), 0-target decline, and stolen-permanent owner return remain untested.</td>
     </tr>
     <tr>
-      <td><strong>Step owner on attached Aura/Equipment</strong> (CR 303.4 / 603.2)</td>
+      <td><strong>Step owner on attached Aura/Equipment</strong> (CR 303.4, 603.2, 608.2h)</td>
       <td><code>TriggerCondition::BeginningOf { step, whose, attached_controller }</code></td>
-      <td><strong>Minor text mismatch:</strong> <code>ability_description.rs:508</code> still hardcodes <code>"enchanted creature's controller's"</code> instead of formatting <code>attached</code>.</td>
+      <td><strong>Aligned in code, wrong test witness:</strong> <code>ability_description.rs:508</code> is fixed, but the new test checks Aura cast fizzle rather than destroying the enchanted creature in response to the upkeep trigger on the stack.</td>
     </tr>
     <tr>
-      <td><strong>Printing &amp; build hygiene</strong></td>
-      <td><code>msh.hero_in_training</code> + <code>flash_attach_equipment</code></td>
-      <td><strong>Broken checks:</strong> <code>msh.hero_in_training</code> carries an <code>msc</code> Scryfall ID (<code data-no-check>927cbdf6-...</code> instead of MSH <code data-no-check>105a937b-...</code>); <code>msh.rs:3192</code> emits <code>unused_mut</code>; <code>cargo fmt --check</code> fails.</td>
+      <td><strong>Cross-consumer native extension</strong></td>
+      <td><code>managym/_managym.cpython-313-darwin.so</code> (stale pre-merge binary)</td>
+      <td><strong>Out of sync:</strong> Fails <code>public_api.py check</code> after merging <code>e0edc033dc</code> and leaves <code>check_scryfall.py</code> + Python suites unverified at <code>1bfde1e42e</code>.</td>
     </tr>
   </tbody>
 </table>
@@ -110,84 +142,68 @@
 <h2>Biggest mismatch &amp; recommendation</h2>
 
 <p>
-  <strong>Connive still lacks its completion event (<code>GameEvent::Connived</code> / <code>KeywordAction::Connive</code>) and multi-object APNAP queue, leaving <code>msh/connive #3</code> with a false witness.</strong>
-  Pass 16 deferred <code>GameEvent::Connived</code> on the assumption it was a large change, but grepping
-  <code>GameEvent::Surveilled</code> / <code>KeywordAction::Surveil</code> shows the exact footprint is
-  ~12 one-to-three-line exhaustive match arms plus <code>child.complete_with_event(...)</code> in
-  <code>EventBinding::Connive</code> — zero <code>size_of</code> cost and zero public-API break.
-  Wiring it finishes CR 701.50b/f once and makes <code>msh/connive #2</code> and <code>#3</code> honest.
+  <strong>Pass 20 altered WotC's release-note ruling in <code>mechanic_rulings.jsonl</code> instead of
+  implementing <code>GameEvent::Connived</code> / <code>KeywordAction::Connive</code>, creating a
+  direct clash with the release-note closure bar after 3 non-converging review passes.</strong>
+  <code>mechanic_rulings.jsonl</code> records what WotC's release notes actually state; closing
+  <code>msh/connive</code> requires either wiring the completion event (~12–15 small exhaustive match arms
+  mirroring <code>GameEvent::Surveilled</code> / <code>KeywordAction::Surveil</code>, zero <code>size_of</code>
+  change) or keeping <code>msh/connive #3</code> honest as <code>needs</code> until a connive-trigger
+  watcher ships — never silently editing the ruling text.
 </p>
 
-<lf-diff path="managym/src/flow/decision.rs" lines="2447-2477">
-  <lf-note line="2464">Child scope executes connive instructions without complete_with_event(GameEvent::Connived) and processes only one pending conniver instead of queueing multi-object connives in APNAP order.</lf-note>
+<lf-diff path="managym/tests/fixtures/mechanic_rulings.jsonl" lines="151-158">
+  <lf-note line="154">Pass 20 deleted ", and connive triggers still happen" from main's authoritative MSH release-note summary so the row could stay marked tested without GameEvent::Connived.</lf-note>
 </lf-diff>
 
-<lf-file path="managym/cards/src/msh.rs" lines="2565-2576"></lf-file>
+<lf-file path="managym/src/flow/decision.rs" lines="2447-2477"></lf-file>
 
-<lf-file path="managym/cards/tests/cards/msh.rs" lines="3170-3191"></lf-file>
+<lf-file path="managym/cards/tests/cards/msh.rs" lines="3184-3206"></lf-file>
 
-<lf-file path="managym/cards/tests/cards/msh.rs" lines="3509-3525"></lf-file>
+<lf-file path="managym/cards/tests/cards/msh.rs" lines="3488-3508"></lf-file>
 
 <lf-component name="before-after">
   <div slot="before">
-    <h4>Current (<code>862037a384</code>)</h4>
+    <h4>Current (<code>1bfde1e42e</code> — blocked after 3 passes)</h4>
     <ul>
-      <li><code>EventBinding::Connive</code> omits <code>GameEvent::Connived</code> / <code>KeywordAction::Connive</code> and drops 2nd+ connivers; <code>Effect::connive</code> returns <code>Vec&lt;Self&gt;</code>.</li>
-      <li><code>msh.hero_in_training</code> points at <code>msc</code> printing <code data-no-check>927cbdf6-...</code>; <code>msh.rs:3192</code> has <code>unused_mut</code>; <code>cargo fmt --check</code> fails.</li>
-      <li><code>msh/connive #2</code> never checks <code>stack_objects.is_empty()</code>; <code>msh/connive #3</code> checks no trigger; <code>pym_particles</code> doc comment claims fizzle without removing the target; Phase/Forge/XMage edge cases missing.</li>
+      <li><code>mechanic_rulings.jsonl:154</code> altered to drop connive triggers; <code>EventBinding::Connive</code> emits no <code>GameEvent::Connived</code> and drops 2nd+ connivers.</li>
+      <li><code>connive_with_nothing_to_discard_adds_no_counter</code> empties the library; <code>super_intelligence_does_nothing_once_the_enchanted_creature_is_gone</code> tests cast fizzle instead of CR 608.2h; 12+ Phase/Forge/XMage edge tests still missing.</li>
+      <li>Stale <code>.so</code> fails <code>public_api.py check</code> and leaves <code>check_scryfall.py</code> + Python suites unverified.</li>
     </ul>
   </div>
   <div slot="after">
-    <h4>Target (Pass 3 ready to advance)</h4>
+    <h4>Unblocked path (after decision &amp; one focused pass)</h4>
     <ul>
-      <li><code>EventBinding::Connive</code> emits <code>GameEvent::Connived</code> via <code>FrameCompletion::Event</code> (wired to <code>KeywordAction::Connive</code>) and queues multi-object connives in APNAP order; <code>Effect::connive(what) -&gt; Self</code>; <code>ability_description.rs:508</code> formats <code>{attached}'s controller's</code>.</li>
-      <li><code>msh.hero_in_training</code> uses MSH printing <code data-no-check>105a937b-289c-47b5-96a4-654c697bbb7d</code>; <code>mut</code> removed; <code>cargo fmt --check</code> and <code>clippy -D warnings</code> clean.</li>
-      <li>Truthful witnesses for <code>msh/connive #2–#3</code>, all missing Phase/Forge/XMage edge cases tested, <code>judge_qa_census.py fetch &amp;&amp; check</code> verified, and fixtures/conformance refreshed cleanly.</li>
+      <li>Restore <code>main</code>'s <code>msh/connive #3</code> summary and either (A, recommended) wire <code>GameEvent::Connived</code> / <code>KeywordAction::Connive</code> + APNAP multi-connive queue so MSH closes at 0 <code>needs</code> honestly, or (B) keep <code>msh/connive #3</code> as <code>needs</code> for the next MSH batch.</li>
+      <li>Fix <code>msh/connive #2</code> and <code>Super Intelligence</code> CR 608.2h tests and add the remaining 12 Phase/Forge/XMage edge-case scenarios.</li>
+      <li>Rebuild &amp; atomically install <code>_managym</code>, verify <code>public_api.py check</code>, <code>check_scryfall.py</code>, and Python text/model/pinned_pilot/record_coverage/Academy suites.</li>
     </ul>
   </div>
 </lf-component>
 
-<h2>Findings</h2>
+<h2>Findings &amp; decision needed to unblock</h2>
 
-<lf-component name="decision" id="f1" title="1. Fix msh.hero_in_training printing ID, unused_mut warning, and rustfmt" recommendation="Fix here">
-  <p><strong>Scope:</strong> This work (immediate check/lint failures; ~5 minutes).</p>
+<lf-component name="decision" id="q1" title="1. Restore msh/connive #3 summary and decide GameEvent::Connived + APNAP multi-connive" recommendation="Option A: Wire GameEvent::Connived / KeywordAction::Connive + APNAP queue here">
+  <p><strong>Scope:</strong> Challenged constraint across 3 review passes (irreversible ledger integrity issue if merged as-is; ~15 small exhaustive arms mirroring <code>Surveilled</code>).</p>
   <ul>
-    <li>Change <code>msh.hero_in_training</code>'s <code>scryfall_id</code> in <code>managym/cards/src/msh.rs:2568</code> from <code data-no-check>927cbdf6-987d-44c7-bafa-b2adee672ac2</code> (<code>msc</code>) to <code data-no-check>105a937b-289c-47b5-96a4-654c697bbb7d</code> (<code>msh</code> #16), and verify <code>check_scryfall.py --key msh.hero_in_training</code> reports 0 problems.</li>
-    <li>Remove unused <code>mut</code> at <code>managym/cards/src/msh.rs:3192</code> (<code>let card = equipment_card(...)</code> or return directly) and run <code>cargo fmt --all</code> so <code>cargo fmt --all -- --check</code> and <code>cargo clippy --all-targets --all-features -- -D warnings</code> pass cleanly.</li>
+    <li><strong>Option A (Recommended — this work):</strong> Restore <code>main</code>'s exact <code>msh/connive #3</code> summary in <code>mechanic_rulings.jsonl:154</code>, add <code>GameEvent::Connived</code> / <code>KeywordAction::Connive</code> (+ APNAP multi-connive queue per CR 701.50c), fix <code>msh/connive #2</code> to prevent/replace draw instead of emptying the library, and assert connive triggers fire in both <code>#2</code> and <code>#3</code>. Closes MSH mechanic rulings honestly at <strong>30 / 24 tested / 0 ignored / 0 needs / 6 out-of-scope</strong>.</li>
+    <li><strong>Option B (Separate outcome):</strong> Restore <code>main</code>'s exact <code>msh/connive #3</code> summary and set its status back to <code>needs</code> (explicitly deferring MSH connive closure and APNAP multi-connive to the next MSH batch with a connive watcher).</li>
   </ul>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Emit GameEvent::Connived / KeywordAction::Connive and fix msh/connive #2–#3 witnesses" recommendation="Fix here">
-  <p><strong>Scope:</strong> This work (closes false ledger witness on <code>msh/connive #3</code>; ~12 small exhaustive match arms mirroring <code>Surveilled</code>).</p>
+<lf-component name="decision" id="f2" title="2. Complete remaining Phase / Forge / XMage edge-case tests &amp; fix Super Intelligence CR 608.2h" recommendation="Fix here">
+  <p><strong>Scope:</strong> This work (deferred across 3 passes; test-only additions in <code>managym/cards/tests/cards/{msh,dmu}.rs</code>).</p>
   <ul>
-    <li>Add <code>KeywordAction::Connive</code> and <code>GameEvent::Connived { object: ObjectId, player: PlayerId }</code> (plus <code>EventKind::Connived</code>), attach <code>child.complete_with_event(GameEvent::Connived { object: conniver, player: controller })</code> in <code>EventBinding::Connive</code>, and wire <code>performed_action</code> in <code>flow/triggers.rs</code>.</li>
-    <li>Update <code>connive_with_nothing_to_discard_adds_no_counter</code> (<code>msh/connive #2</code>) to prevent/replace the draw instead of triggering empty-library game loss, assert <code>stack_objects.is_empty()</code>, 0 counters, and that a <code>KeywordAction::Connive</code> trigger still fires (CR 701.50f).</li>
-    <li>Update <code>departed_conniver_still_draws_and_discards</code> (<code>msh/connive #3</code>) to assert a <code>KeywordAction::Connive</code> watcher trigger fires when the departed creature connives via LKI (CR 701.50b).</li>
+    <li><strong>Connive &amp; Leader:</strong> Leader's leading draw replaced/prevented still runs deferred connive afterward (Phase); Leader's own beginning-of-combat trigger; blinked conniver gets no counter (Phase/Forge); nonland discard replaced to exile (<code>DiscardedInstead</code>) still adds counter (CR 701.9c, XMage); <code>Trickster's Stratagem</code> owner 2nd-from-top vs bottom choice + declined optional target (Phase) + illegal opponent target; <code>Baron Strucker</code> 2-Villain decline-then-accept &amp; accept-then-blocked; <code>Villainous Hideout</code> Villain-only mana restriction (Villain spell &amp; Villain activated ability allowed, non-Villain rejected) + sorcery timing + non-Villain target rejection; <code>Swordsman</code> 0-Equipment ETB + Equipment detached before attack trigger resolves.</li>
+    <li><strong>Harnessed / &infin;:</strong> Layer-6 <code>LoseAllAbilities</code> suppresses &infin; trigger (CR 613.6); off-battlefield (hand/graveyard/exile) lacks &infin; ability (<code>infinity-symbol #2</code>, XMage); end-step 0-target decline; stolen-permanent return under owner's control.</li>
+    <li><strong>MSH-01 &amp; DMU:</strong> <code>Super Intelligence</code> enchanted creature destroyed in response to the upkeep trigger on the stack still draws for opponent (CR 608.2h); <code>Arc Reactor</code> actual Improvise artifact tap payment; <code>Take Up the Shield</code> indestructible survives destroy &amp; lifelink heals on combat damage.</li>
   </ul>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Close remaining conceptual cleanups from Pass 1 Target 5" recommendation="Fix here">
-  <p><strong>Scope:</strong> This work (small orthogonal cleanups in already-touched files).</p>
+<lf-component name="decision" id="f3" title="3. Rebuild native extension and run full Python + Scryfall verification" recommendation="Fix here">
+  <p><strong>Scope:</strong> This work (required handoff check; deferred in Passes 19 and 22).</p>
   <ul>
-    <li>Change <code>Effect::connive(what)</code> in <code>managym/state/src/ability.rs:5330</code> from <code>-&gt; Vec&lt;Self&gt;</code> to <code>-&gt; Self</code> and update its 9 callers in <code>managym/cards/src/msh.rs</code> (including <code>leader_super_genius</code>).</li>
-    <li>Handle multi-object connive in APNAP order in <code>Effect::Connive</code> / <code>EventBinding::Connive</code> (CR 701.50c, matching <code>EventBinding::Draw</code>'s <code>owed</code> queue) instead of silently dropping 2nd+ permanents via <code>select_one_or_lki</code>.</li>
-    <li>Fix <code>managym/src/agent/ability_description.rs:508</code> to use <code>format!("{attached}'s controller's")</code> instead of hardcoding <code>"enchanted creature's controller's"</code>.</li>
-  </ul>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="4. Add missing Phase / Forge / XMage edge-case scenarios &amp; fix Pym Particles test" recommendation="Fix here">
-  <p><strong>Scope:</strong> This work (required by <code>card-review</code> cross-engine coverage bar).</p>
-  <ul>
-    <li><strong>Leader &amp; Connive:</strong> Leader's leading draw replaced/prevented still resolves deferred connive afterward (Phase); Leader's own beginning-of-combat trigger resolves; blinked conniver (new <code>ObjectId</code>) gets no counter (Phase/Forge); nonland discard replaced to exile (<code>DiscardedInstead</code>) still adds counter (CR 701.9c, XMage); <code>Trickster's Stratagem</code> owner 2nd-from-top vs bottom choice + declined optional target (Phase) + illegal opponent target (CR 608.2b); <code>Baron Strucker</code> 2-Villain decline-then-accept &amp; accept-then-blocked; <code>Villainous Hideout</code> Villain-only mana restriction (Villain spell &amp; Villain activated ability allowed, non-Villain rejected) + sorcery timing + non-Villain target rejection; <code>Swordsman</code> 0-Equipment ETB + Equipment detached before attack trigger resolves.</li>
-    <li><strong>Harnessed / &infin;:</strong> Re-activating <code>{5}{W}, {T}</code> while already harnessed is legal and adds no duplicate <code>Modification::Harnessed</code> effect record (Phase, CR 701.64a); Layer-6 <code>LoseAllAbilities</code> suppresses &infin; trigger (CR 613.6); off-battlefield (hand/graveyard/exile) lacks &infin; ability (<code>infinity-symbol #2</code>, XMage); end-step 0-target decline and stolen-permanent return to owner.</li>
-    <li><strong>MSH-01 &amp; DMU:</strong> Fix <code>pym_particles_draws_only_while_its_target_is_legal</code> to actually remove the target and verify no draw + test vigilance/unblockable; <code>Crowd of True Believers</code> target becoming legal after second attacker leaves combat (CR 506.5); <code>Super Intelligence</code> enchanted creature destroyed in response still draws for opponent (CR 608.2h); <code>Arc Reactor</code> actual Improvise artifact tap payment; <code>Take Up the Shield</code> (<code>dmu.rs</code>) indestructible survives destroy, lifelink heals on combat damage, illegal sole target fizzles.</li>
-  </ul>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. Run judge_qa_census.py and final handoff checks after fixes" recommendation="Fix here">
-  <p><strong>Scope:</strong> This work (verify Cranial Insertion coverage for 2022 reprint <code>dmu.take_up_the_shield</code> and refresh derived artifacts after vocabulary/printing edits).</p>
-  <ul>
-    <li>Run <code>uv run --no-project python scripts/judge_qa_census.py fetch &amp;&amp; uv run --no-project python scripts/judge_qa_census.py check</code> and add any newly qualified rows + witnesses in this PR.</li>
-    <li>After the printing ID and <code>GameEvent::Connived</code> / <code>KeywordAction::Connive</code> edits, rebuild &amp; atomically install the native extension, refresh Academy fixtures &amp; canonical conformance receipts in place if digests move, and re-run <code>check_scryfall.py</code>, <code>cargo fmt --check</code>, <code>cargo clippy --all-targets --all-features -- -D warnings</code>, and the card-batch handoff checks, recording the final tested commit in <code>.lf/scratch/plan.md</code>.</li>
+    <li>Rebuild and atomically install <code>managym/_managym.cpython-313-darwin.so</code> after any remaining Rust edits (so post-merge <code>format.BoosterCollation</code> and <code>msh.hero_in_training</code>'s MSH printing ID are live).</li>
+    <li>Run <code>uv run python scripts/public_api.py check</code>, <code>uv run python managym/cards/tests/cards/check_scryfall.py --key msh.hero_in_training</code> (and <code>--set msh --set dmu --set token</code> when bulk is available), refresh Academy fixtures / canonical conformance receipts in place if digests move, and re-run Python text/model/pinned_pilot/record_coverage/Academy suites, recording the final commit SHA and counts in <code>.lf/scratch/plan.md</code>.</li>
   </ul>
 </lf-component>

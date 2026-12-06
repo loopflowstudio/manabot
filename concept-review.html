@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MSH 2 Card &amp;amp; Concept Review — Pass 2</title>
+<title>MSH 2 Card &amp;amp; Concept Review — Pass 3</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,80 +848,112 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MSH 2 Card &amp; Concept Review — Pass 2</h1>
+<h1>MSH 2 Card &amp; Concept Review — Pass 3</h1>
 
 <p>
   <strong>Area &amp; setup:</strong> Marvel Super Heroes cohort 2 (<code>managym/state</code>,
   <code>managym/src/flow</code>, <code>managym/src/agent</code>, <code>managym/src/scene</code>,
-  <code>managym/cards/src/{msh,dmu,tokens}.rs</code>, and <code>manabot/semantic/text_observation.py</code>)
-  at commit <code>862037a384</code>, serving one shared rules authority across Academy browser play,
-  headless training/search policies, and deterministic conformance replay.
+  <code>managym/cards/src/{msh,dmu,tokens}.rs</code>, <code>managym/tests/fixtures/mechanic_rulings.jsonl</code>,
+  and <code>manabot/semantic/text_observation.py</code>) at commit <code>1bfde1e42e</code>,
+  serving one shared rules authority across Academy browser play, headless training/search policies,
+  and deterministic conformance replay.
 </p>
 
-<h2>Pass 1 review targets — scorecard</h2>
+<h2>Pass 2 review targets — scorecard (Decision pass 3)</h2>
 
 <p>
-  Passes 11–19 made substantial progress: all 20 dropped Slice 3 cards landed (fixing the CI-breaking
-  orphan <code>token.redwing</code> and bringing MSH to 117/276 admitted with 0 <code>admitted_untested</code>),
-  <code>EXECUTION_TEXT</code> registered connive labels, the 2-Leader Sakashima <code>OrderReplacement</code>
-  observation test landed, and main was merged cleanly. Four concrete blockers still fail the bar:
-  <code>check_scryfall.py</code> fails on <code>msh.hero_in_training</code> (<code>msc</code> printing),
-  <code>msh.rs:3192</code> has an unused-<code>mut</code> warning plus rustfmt drift,
-  <code>msh/connive #3</code> still lacks <code>GameEvent::Connived</code> / <code>KeywordAction::Connive</code>,
-  and none of the Phase / Forge / XMage cross-engine scenarios from Target 4 were added.
+  Passes 20–22 resolved several concrete defects from Pass 2: <code>msh.hero_in_training</code>'s
+  printing ID was corrected to MSH #16, <code>unused_mut</code> and <code>cargo fmt</code> are clean,
+  <code>Effect::connive</code> now returns <code>Self</code>, <code>ability_description.rs:508</code>
+  formats <code>{attached}'s controller's</code>, <code>judge_qa_census.py</code> was fetched and
+  verified (0 missing, 0 stale across 4,307 questions), and four edge tests landed (<code>Pym Particles</code>
+  fizzle, <code>Crowd of True Believers</code> legality recovery, <code>The Mind Stone</code> re-harness,
+  and <code>Take Up the Shield</code> fizzle). However, <strong>3 review passes have now failed to converge</strong>
+  on the same core blockers, and Pass 20 actively challenged Target 2 by editing <code>main</code>'s
+  authoritative WotC release-note summary in <code>mechanic_rulings.jsonl</code> instead of emitting
+  <code>GameEvent::Connived</code>.
 </p>
 
 <table>
   <thead>
-    <tr><th>Pass 1 target</th><th>Status</th><th>Evidence at <code>862037a384</code></th></tr>
+    <tr><th>Pass 2 target</th><th>Status</th><th>Evidence at <code>1bfde1e42e</code></th></tr>
   </thead>
   <tbody>
     <tr>
-      <td><strong>1. Connive execution tokens &amp; 2-Leader tests</strong></td>
-      <td><strong>PARTIAL</strong></td>
+      <td><strong>1. <code>msh.hero_in_training</code> printing ID, <code>unused_mut</code>, <code>cargo fmt</code></strong></td>
+      <td><strong>MET (live Scryfall check blocked by stale <code>.so</code>)</strong></td>
       <td>
-        <strong>Met:</strong> <code>"connive"</code> &amp; <code>"conniving creature"</code> in <code>EXECUTION_TEXT</code>; <code>Effect::Connive</code> (<code>EFFECT_VARIANTS = 111</code>) &amp; <code>Condition::SourceHarnessed</code> in <code>observability.rs</code>; 2-Leader Sakashima <code>OrderReplacement</code> + <code>InputRows::read</code> test; opponent-conniver and departed-conniver Leader tests.<br>
-        <strong>Unmet:</strong> Leader with a replaced/prevented leading draw still resolving deferred connive (Phase); Leader's own beginning-of-combat trigger.
+        <code>msh.rs:2576</code> updated to <code data-no-check>105a937b-289c-47b5-96a4-654c697bbb7d</code>;
+        <code>unused_mut</code> removed; <code>cargo fmt --all -- --check</code> and
+        <code>cargo check -p managym --features python</code> pass. Clippy <code>-D warnings</code>
+        fails only on 5 pre-existing lints in <code>managym-state</code> (clippy 1.98.0), none on
+        branch-added lines. Live <code>check_scryfall.py</code> still unverified because the native
+        <code>.so</code> was not rebuilt.
       </td>
     </tr>
     <tr>
-      <td><strong>2. Orphan <code>token.redwing</code> &amp; 20 Slice 3 cards</strong></td>
-      <td><strong>MOSTLY MET (3 build/printing defects)</strong></td>
+      <td><strong>2. <code>GameEvent::Connived</code> / <code>KeywordAction::Connive</code> &amp; truthful <code>msh/connive</code> #2–#3</strong></td>
+      <td><strong>UNMET (rejected twice; ledger summary altered)</strong></td>
       <td>
-        <strong>Met:</strong> All 20 cards authored &amp; tested; MSH = <strong>117 / 276</strong> admitted, 0 MSH-01 missing, Improvise closed, <code>observability</code> 109/109 PASS.<br>
-        <strong>Unmet:</strong> <code>check_scryfall.py</code> FAILS on <code>msh.hero_in_training</code> (<code>printing is from 'msc', expected 'msh'</code> — needs <code data-no-check>105a937b-289c-47b5-96a4-654c697bbb7d</code>); unused <code>mut</code> warning at <code>msh.rs:3192</code> (fails <code>clippy -D warnings</code>); <code>cargo fmt --all -- --check</code> fails in <code>msh.rs</code> and <code>tests/cards/msh.rs</code>.
+        Pass 20 rejected Target 2 (as Passes 16–17 had) and mutated <code>managym/tests/fixtures/mechanic_rulings.jsonl:154</code>
+        from <code>main</code>'s <em>"…uses last known information, and connive triggers still happen."</em>
+        to drop <em>"and connive triggers still happen"</em>. <code>msh/connive #2</code>
+        (<code>connive_with_nothing_to_discard_adds_no_counter</code>, <code>msh.rs:3186</code>) still
+        empties the library (triggering empty-library game loss) without checking
+        <code>stack_objects.is_empty()</code> or <code>GameEvent::Connived</code> (CR 701.50f).
       </td>
     </tr>
     <tr>
-      <td><strong>3. <code>GameEvent::Connived</code> &amp; truthful <code>msh/connive</code> #1–#3</strong></td>
-      <td><strong>UNMET</strong></td>
+      <td><strong>3. Remaining conceptual cleanups</strong></td>
+      <td><strong>PARTIAL (2/3 met)</strong></td>
       <td>
-        <strong>Met:</strong> <code>msh/connive #1</code> now tests a real 2-card discard choice with no priority between draw, discard, and counter.<br>
-        <strong>Unmet:</strong> <code>GameEvent::Connived</code> / <code>KeywordAction::Connive</code> was skipped, leaving <code>msh/connive #3</code> ("and connive triggers still happen") with a false witness. <code>msh/connive #2</code> (<code>connive_with_nothing_to_discard_adds_no_counter</code>) empties the library (causing empty-library loss) and never asserts <code>stack_objects.is_empty()</code> or <code>GameEvent::Connived</code> on 0 discards (CR 701.50f).
+        <strong>Met:</strong> <code>Effect::connive(what) -&gt; Self</code> (all 9 callers updated);
+        <code>ability_description.rs:508</code> formats <code>{attached}'s controller's</code>.<br>
+        <strong>Unmet (rejected twice):</strong> Multi-object connive in APNAP order (CR 701.50c) was
+        rejected again; <code>Effect::Connive</code> still calls <code>select_one_or_lki</code> and
+        silently drops 2nd+ permanents.
       </td>
     </tr>
     <tr>
-      <td><strong>4. 5 untested cards &amp; Phase / Forge / XMage edge cases</strong></td>
-      <td><strong>PARTIAL</strong></td>
+      <td><strong>4. Phase / Forge / XMage edge-case scenarios &amp; <code>Pym Particles</code></strong></td>
+      <td><strong>PARTIAL (~4 of 17 met; 1 wrong scenario)</strong></td>
       <td>
-        <strong>Met:</strong> All 5 previously <code>admitted_untested</code> cards now have directed tests (0 <code>admitted_untested</code>).<br>
-        <strong>Unmet:</strong> Zero of the Phase / Forge / XMage cross-engine scenarios were added (blinked conniver, discard-to-exile, Trickster's Stratagem choices, Strucker 2-Villain turn, Hideout mana restriction, Swordsman detach, Mind Stone idempotency / Layer-6 loss / off-battlefield / 0-target / stolen owner, Pym Particles real fizzle, Crowd legality recovery, Super Intelligence departed host, Arc Reactor Improvise tap, Take Up the Shield indestructible/lifelink/fizzle).
+        <strong>Met:</strong> <code>Pym Particles</code> fizzle + vigilance; <code>Crowd</code> legality
+        recovery (CR 506.5); <code>The Mind Stone</code> re-harness (CR 701.64a); <code>Take Up the Shield</code> fizzle.<br>
+        <strong>Wrong scenario:</strong> <code>super_intelligence_does_nothing_once_the_enchanted_creature_is_gone</code>
+        (<code>msh.rs:3490</code>) tests Aura cast fizzle, NOT CR 608.2h (creature destroyed in response to
+        upkeep trigger already on the stack &rarr; opponent still draws).<br>
+        <strong>Still missing (12+ scenarios across 3 passes):</strong> Leader replaced/prevented leading draw
+        (Phase) &amp; Leader BoC trigger; blinked conniver gets no counter (Phase/Forge); nonland discard
+        replaced to exile still adds counter (CR 701.9c, XMage); <code>Trickster's Stratagem</code> owner
+        top-2/bottom choice + declined optional target (Phase) + illegal opponent target; <code>Baron Strucker</code>
+        2-Villain decline-then-accept &amp; accept-then-blocked; <code>Villainous Hideout</code> Villain-only mana
+        restriction + sorcery timing + non-Villain target rejection; <code>Swordsman</code> 0-Equipment ETB +
+        detached Equipment before attack trigger resolves; <code>The Mind Stone</code> Layer-6 <code>LoseAllAbilities</code>
+        (CR 613.6), off-battlefield absence (<code>infinity-symbol #2</code>, XMage), 0-target decline &amp;
+        stolen-permanent owner return; <code>Arc Reactor</code> actual Improvise artifact tap payment;
+        <code>Take Up the Shield</code> indestructible survives destroy &amp; lifelink combat heal.
       </td>
     </tr>
     <tr>
-      <td><strong>5. Conceptual rough edges</strong></td>
-      <td><strong>PARTIAL</strong></td>
+      <td><strong>5. <code>judge_qa_census.py</code> &amp; final handoff checks</strong></td>
+      <td><strong>PARTIAL (stale <code>.so</code> breaks Python checks)</strong></td>
       <td>
-        <strong>Met:</strong> <code>heuristic/knowledge.rs</code>, <code>flow/action.rs</code> <code>choice_verb</code>, redundant <code>Flash</code> line removed.<br>
-        <strong>Unmet:</strong> <code>Effect::connive(what)</code> still returns <code>Vec&lt;Self&gt;</code>; <code>Effect::Connive</code> still calls <code>select_one_or_lki</code> instead of queueing multi-connive in APNAP order (CR 701.50c); <code>ability_description.rs:508</code> still hardcodes <code>"enchanted creature's controller's"</code>.
-      </td>
-    </tr>
-    <tr>
-      <td><strong>6. Cross-consumer handoff checks</strong></td>
-      <td><strong>PARTIAL</strong></td>
-      <td>
-        <strong>Pass at <code>862037a384</code>:</strong> <code>card_tests.py</code>, <code>public_api.py</code>, <code>coverage.py</code> (117/276, 0 untested), <code>conformance_tests</code> (3/3), <code>semantic_conformance_tests</code> (23/23), <code>oracle_rulings</code> (1/1), <code>mechanic_rulings</code> (2/2; MSH 30/24/0/0/6), <code>catalog</code> (32/32), <code>observability</code> (109/109), <code>msh::</code> (137/137), <code>dmu::</code> (12/12), <code>record_vocabulary</code>/<code>effect_execution</code>/<code>state_edit</code> (48/48), <code>cargo check --features python</code>, <code>rulings_census.py --set msh</code> (122 cards, 0 missing/stale), Python text/model/pinned_pilot/record_coverage/Academy suites (18 + 84 = 102/102).<br>
-        <strong>Fail / Missing:</strong> <code>check_scryfall.py</code> (1 failure: <code>msh.hero_in_training</code>), <code>cargo fmt --check</code> (fails), <code>unused_mut</code> warning (<code>msh.rs:3192</code>), <code>judge_qa_census.py</code> (cache still unfetched; <code>dmu.take_up_the_shield</code> is from 2022 inside the 2021–2025 archive window).
+        <strong>Pass at <code>1bfde1e42e</code>:</strong> <code>judge_qa_census.py check</code>
+        (236 columns / 4,307 questions; 50 in-scope mined; 0 missing / 0 stale), <code>rulings_census.py --set msh</code>
+        (122 cards; 0 missing / 0 stale), <code>coverage.py report --set msh</code> (117/276 admitted, 0 untested),
+        <code>msh::</code> (140/140), <code>dmu::</code> (13/13), <code>catalog</code> (33/33),
+        <code>observability</code> (109/109), <code>conformance_tests</code> (3/3),
+        <code>semantic_conformance_tests</code> (23/23), <code>oracle_rulings</code> (1/1),
+        <code>mechanic_rulings</code> (2/2; MSH 30 total / 24 tested / 0 ignored / 0 needs / 6 out-of-scope —
+        but row <code>msh/connive #3</code> was altered), <code>state_edit</code> (25/25),
+        <code>record_vocabulary</code> (4/4), <code>effect_execution</code> (19/19).<br>
+        <strong>Fail / Missing:</strong> Native extension <code>managym/_managym.cpython-313-darwin.so</code>
+        dates from before the <code>e0edc033dc</code> main merge (<code>Dec 6 08:00</code>), so
+        <code>uv run python scripts/public_api.py check</code> FAILS
+        (<code>format.BoosterCollation is declared but missing at runtime</code>),
+        <code>check_scryfall.py</code> cannot verify <code>msh.hero_in_training</code>'s new ID, and Python
+        text/model/pinned_pilot/record_coverage/Academy suites were not re-run on the merged build.
       </td>
     </tr>
   </tbody>
@@ -935,24 +967,24 @@ button.lf-btn-quiet[aria-pressed="true"] {
   </thead>
   <tbody>
     <tr>
-      <td><strong>Connive event, replacement &amp; triggers</strong> (CR 701.50a–f, 614.1a, 614.5, 616.1f)</td>
-      <td><code>Effect::Connive</code> &rarr; <code>ProposedEvent::Connive</code> &rarr; <code>EventBinding::Connive</code> + <code>ReplacementEffect::ConniveInstead</code>; shared <code>EffectFrame::applied_replacements</code>.</td>
-      <td><strong>Incomplete event lifecycle:</strong> Replacement &amp; projection now align, but (1) connive completion emits no <code>GameEvent::Connived</code> / <code>KeywordAction::Connive</code> (leaving <code>msh/connive #3</code> untrue and CR 701.50f untestable), (2) <code>select_one_or_lki</code> silently drops 2nd+ connivers (CR 701.50c), and (3) <code>Effect::connive()</code> still carries its Pass 1–3 <code>Vec&lt;Self&gt;</code> return type.</td>
+      <td><strong>Connive completion &amp; triggers</strong> (CR 701.50a–f, MSH release note #3)</td>
+      <td><code>Effect::Connive</code> &rarr; <code>ProposedEvent::Connive</code> &rarr; <code>EventBinding::Connive</code> (no <code>GameEvent::Connived</code> / <code>KeywordAction::Connive</code>; single-object <code>select_one_or_lki</code>).</td>
+      <td><strong>Unresolved mismatch &amp; mutated ledger:</strong> Replacement and LKI work, but connive emits no domain event and drops 2nd+ connivers. Instead of adding <code>GameEvent::Connived</code> or leaving <code>msh/connive #3</code> as <code>needs</code>, Pass 20 rewrote <code>mechanic_rulings.jsonl</code> to remove the trigger clause from WotC's ruling.</td>
     </tr>
     <tr>
       <td><strong>Harnessed designation &amp; &infin; ability</strong> (CR 701.64, 702.186)</td>
       <td><code>Modification::Harnessed</code> + <code>Effect::Harness</code> + <code>Condition::SourceHarnessed</code> gating <code>GrantTriggered</code>.</td>
-      <td><strong>Aligned in code, under-tested against cross-engine edge cases:</strong> Idempotency (CR 701.64a), Layer-6 loss (CR 613.6), off-battlefield absence (<code>infinity-symbol #2</code>), 0-target decline, and stolen-permanent owner return are still unverified.</td>
+      <td><strong>Aligned in code, under-tested:</strong> Re-harness idempotency is now tested, but Layer-6 ability loss (CR 613.6), off-battlefield absence (<code>infinity-symbol #2</code>), 0-target decline, and stolen-permanent owner return remain untested.</td>
     </tr>
     <tr>
-      <td><strong>Step owner on attached Aura/Equipment</strong> (CR 303.4 / 603.2)</td>
+      <td><strong>Step owner on attached Aura/Equipment</strong> (CR 303.4, 603.2, 608.2h)</td>
       <td><code>TriggerCondition::BeginningOf { step, whose, attached_controller }</code></td>
-      <td><strong>Minor text mismatch:</strong> <code>ability_description.rs:508</code> still hardcodes <code>"enchanted creature's controller's"</code> instead of formatting <code>attached</code>.</td>
+      <td><strong>Aligned in code, wrong test witness:</strong> <code>ability_description.rs:508</code> is fixed, but the new test checks Aura cast fizzle rather than destroying the enchanted creature in response to the upkeep trigger on the stack.</td>
     </tr>
     <tr>
-      <td><strong>Printing &amp; build hygiene</strong></td>
-      <td><code>msh.hero_in_training</code> + <code>flash_attach_equipment</code></td>
-      <td><strong>Broken checks:</strong> <code>msh.hero_in_training</code> carries an <code>msc</code> Scryfall ID (<code data-no-check>927cbdf6-...</code> instead of MSH <code data-no-check>105a937b-...</code>); <code>msh.rs:3192</code> emits <code>unused_mut</code>; <code>cargo fmt --check</code> fails.</td>
+      <td><strong>Cross-consumer native extension</strong></td>
+      <td><code>managym/_managym.cpython-313-darwin.so</code> (stale pre-merge binary)</td>
+      <td><strong>Out of sync:</strong> Fails <code>public_api.py check</code> after merging <code>e0edc033dc</code> and leaves <code>check_scryfall.py</code> + Python suites unverified at <code>1bfde1e42e</code>.</td>
     </tr>
   </tbody>
 </table>
@@ -960,154 +992,160 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <h2>Biggest mismatch &amp; recommendation</h2>
 
 <p>
-  <strong>Connive still lacks its completion event (<code>GameEvent::Connived</code> / <code>KeywordAction::Connive</code>) and multi-object APNAP queue, leaving <code>msh/connive #3</code> with a false witness.</strong>
-  Pass 16 deferred <code>GameEvent::Connived</code> on the assumption it was a large change, but grepping
-  <code>GameEvent::Surveilled</code> / <code>KeywordAction::Surveil</code> shows the exact footprint is
-  ~12 one-to-three-line exhaustive match arms plus <code>child.complete_with_event(...)</code> in
-  <code>EventBinding::Connive</code> — zero <code>size_of</code> cost and zero public-API break.
-  Wiring it finishes CR 701.50b/f once and makes <code>msh/connive #2</code> and <code>#3</code> honest.
+  <strong>Pass 20 altered WotC's release-note ruling in <code>mechanic_rulings.jsonl</code> instead of
+  implementing <code>GameEvent::Connived</code> / <code>KeywordAction::Connive</code>, creating a
+  direct clash with the release-note closure bar after 3 non-converging review passes.</strong>
+  <code>mechanic_rulings.jsonl</code> records what WotC's release notes actually state; closing
+  <code>msh/connive</code> requires either wiring the completion event (~12–15 small exhaustive match arms
+  mirroring <code>GameEvent::Surveilled</code> / <code>KeywordAction::Surveil</code>, zero <code>size_of</code>
+  change) or keeping <code>msh/connive #3</code> honest as <code>needs</code> until a connive-trigger
+  watcher ships — never silently editing the ruling text.
 </p>
 
-<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:2447-2477</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -2444,6 +2444,37 @@ impl Game {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2447"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2447</td><td class="lf-sign">+</td><td>            EventBinding::Connive =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2448"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2448</td><td class="lf-sign">+</td><td>                use super::proposed_event::ProposedEvent;</td></tr>
-<tr class="lf-add lf-code-row" data-line="2449"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2449</td><td class="lf-sign">+</td><td>                let Some(pending) = batch.events.into_iter().next() else {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2450"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2450</td><td class="lf-sign">+</td><td>                    return;</td></tr>
-<tr class="lf-add lf-code-row" data-line="2451"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2451</td><td class="lf-sign">+</td><td>                };</td></tr>
-<tr class="lf-add lf-code-row" data-line="2452"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2452</td><td class="lf-sign">+</td><td>                // A replacement&#39;s instructions run instead (CR 614.6);</td></tr>
-<tr class="lf-add lf-code-row" data-line="2453"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2453</td><td class="lf-sign">+</td><td>                // otherwise the creature&#39;s controller draws, discards, and</td></tr>
-<tr class="lf-add lf-code-row" data-line="2454"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2454</td><td class="lf-sign">+</td><td>                // adds the counter (CR 701.50a).</td></tr>
-<tr class="lf-add lf-code-row" data-line="2455"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2455</td><td class="lf-sign">+</td><td>                let child = match (pending.instead, pending.event) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2456"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2456</td><td class="lf-sign">+</td><td>                    (Some(instead), _) =&gt; *instead,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2457"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2457</td><td class="lf-sign">+</td><td>                    (</td></tr>
-<tr class="lf-add lf-code-row" data-line="2458"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2458</td><td class="lf-sign">+</td><td>                        None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2459"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2459</td><td class="lf-sign">+</td><td>                        ProposedEvent::Connive {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2460"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2460</td><td class="lf-sign">+</td><td>                            conniver,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2461"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2461</td><td class="lf-sign">+</td><td>                            controller,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2462"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2462</td><td class="lf-sign">+</td><td>                        },</td></tr>
-<tr class="lf-add lf-code-row" data-line="2463"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2463</td><td class="lf-sign">+</td><td>                    ) =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2464"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2464</td><td class="lf-sign">+</td><td>                        let mut child = frame</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Child scope executes connive instructions without complete_with_event(GameEvent::Connived) and processes only one pending conniver instead of queueing multi-object connives in APNAP order.</td></tr>
-<tr class="lf-add lf-code-row" data-line="2465"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2465</td><td class="lf-sign">+</td><td>                            .child_scope(Effect::connive_instructions(ObjectSelector::Remembered));</td></tr>
-<tr class="lf-add lf-code-row" data-line="2466"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2466</td><td class="lf-sign">+</td><td>                        child.controller = controller;</td></tr>
-<tr class="lf-add lf-code-row" data-line="2467"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2467</td><td class="lf-sign">+</td><td>                        child.remembered = vec![ObjectBinding {</td></tr>
-<tr class="lf-add lf-code-row" data-line="2468"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2468</td><td class="lf-sign">+</td><td>                            object: conniver,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2469"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2469</td><td class="lf-sign">+</td><td>                            selection: None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2470"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2470</td><td class="lf-sign">+</td><td>                            known_to: [false; 2],</td></tr>
-<tr class="lf-add lf-code-row" data-line="2471"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2471</td><td class="lf-sign">+</td><td>                        }];</td></tr>
-<tr class="lf-add lf-code-row" data-line="2472"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2472</td><td class="lf-sign">+</td><td>                        child</td></tr>
-<tr class="lf-add lf-code-row" data-line="2473"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2473</td><td class="lf-sign">+</td><td>                    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="2474"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2474</td><td class="lf-sign">+</td><td>                    _ =&gt; return,</td></tr>
-<tr class="lf-add lf-code-row" data-line="2475"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2475</td><td class="lf-sign">+</td><td>                };</td></tr>
-<tr class="lf-add lf-code-row" data-line="2476"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2476</td><td class="lf-sign">+</td><td>                frame.enter_child(child);</td></tr>
-<tr class="lf-add lf-code-row" data-line="2477"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2477</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2447" data-line="2478"><td class="lf-ln lf-ln-old">2447</td><td class="lf-ln lf-ln-new">2478</td><td class="lf-sign"> </td><td>            EventBinding::ExileLinked {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2448" data-line="2479"><td class="lf-ln lf-ln-old">2448</td><td class="lf-ln lf-ln-new">2479</td><td class="lf-sign"> </td><td>                grantee,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2449" data-line="2480"><td class="lf-ln lf-ln-old">2449</td><td class="lf-ln lf-ln-new">2480</td><td class="lf-sign"> </td><td>                source,</td></tr>
+<div class="lf-codeblock" data-path="managym/tests/fixtures/mechanic_rulings.jsonl"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/tests/fixtures/mechanic_rulings.jsonl:151-158</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -149,12 +149,12 @@</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="151" data-line="151"><td class="lf-ln lf-ln-old">151</td><td class="lf-ln lf-ln-new">151</td><td class="lf-sign"> </td><td>{&quot;set&quot;:&quot;hob&quot;,&quot;mechanic&quot;:&quot;storied&quot;,&quot;n&quot;:6,&quot;rule&quot;:&quot;702.195c&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::hob::thorin_counts_distinct_permanents_and_finishes_the_story_before_the_legend_rule&quot;,&quot;summary&quot;:&quot;Storied is static and gives the designation immediately, without putting an ability on the stack.&quot;}</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="152"><td class="lf-ln lf-ln-old">152</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>{&quot;set&quot;:&quot;msh&quot;,&quot;mechanic&quot;:&quot;connive&quot;,&quot;n&quot;:1,&quot;rule&quot;:&quot;701.50a&quot;,&quot;status&quot;:&quot;needs&quot;,&quot;needs&quot;:[&quot;a-i-m-scientists&quot;],&quot;summary&quot;:&quot;A conniving permanent resolves its draw, discard and counter with no player acting in between.&quot;}</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="153"><td class="lf-ln lf-ln-old">153</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>{&quot;set&quot;:&quot;msh&quot;,&quot;mechanic&quot;:&quot;connive&quot;,&quot;n&quot;:2,&quot;rule&quot;:&quot;701.50a&quot;,&quot;status&quot;:&quot;needs&quot;,&quot;needs&quot;:[&quot;a-i-m-scientists&quot;],&quot;summary&quot;:&quot;If no card is discarded, the conniving creature gets no +1/+1 counter.&quot;}</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="154"><td class="lf-ln lf-ln-old">154</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>{&quot;set&quot;:&quot;msh&quot;,&quot;mechanic&quot;:&quot;connive&quot;,&quot;n&quot;:3,&quot;rule&quot;:&quot;701.50b&quot;,&quot;status&quot;:&quot;needs&quot;,&quot;needs&quot;:[&quot;a-i-m-scientists&quot;],&quot;summary&quot;:&quot;A creature that left the battlefield still connives, uses last known information, and connive triggers still happen.&quot;}</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="155"><td class="lf-ln lf-ln-old">155</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>{&quot;set&quot;:&quot;msh&quot;,&quot;mechanic&quot;:&quot;infinity-symbol&quot;,&quot;n&quot;:1,&quot;rule&quot;:&quot;701.64b&quot;,&quot;status&quot;:&quot;needs&quot;,&quot;needs&quot;:[&quot;the-mind-stone&quot;],&quot;summary&quot;:&quot;Harnessed is only a designation that the infinity ability reads.&quot;}</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="156"><td class="lf-ln lf-ln-old">156</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>{&quot;set&quot;:&quot;msh&quot;,&quot;mechanic&quot;:&quot;infinity-symbol&quot;,&quot;n&quot;:2,&quot;rule&quot;:&quot;702.186b&quot;,&quot;status&quot;:&quot;needs&quot;,&quot;needs&quot;:[&quot;the-mind-stone&quot;],&quot;summary&quot;:&quot;Until harnessed, the permanent lacks the infinity ability, and it lacks it outside the battlefield.&quot;}</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="157"><td class="lf-ln lf-ln-old">157</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>{&quot;set&quot;:&quot;msh&quot;,&quot;mechanic&quot;:&quot;infinity-symbol&quot;,&quot;n&quot;:3,&quot;rule&quot;:&quot;701.64b&quot;,&quot;status&quot;:&quot;needs&quot;,&quot;needs&quot;:[&quot;the-mind-stone&quot;],&quot;summary&quot;:&quot;Being harnessed is not copiable, so a copy of the permanent must be harnessed separately.&quot;}</td></tr>
+<tr class="lf-add lf-code-row" data-line="152"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">152</td><td class="lf-sign">+</td><td>{&quot;set&quot;:&quot;msh&quot;,&quot;mechanic&quot;:&quot;connive&quot;,&quot;n&quot;:1,&quot;rule&quot;:&quot;701.50a&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::msh::connive_resolves_without_priority_between_draw_discard_and_counter&quot;,&quot;summary&quot;:&quot;A conniving permanent resolves its draw, discard and counter with no player acting in between.&quot;}</td></tr>
+<tr class="lf-add lf-code-row" data-line="153"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">153</td><td class="lf-sign">+</td><td>{&quot;set&quot;:&quot;msh&quot;,&quot;mechanic&quot;:&quot;connive&quot;,&quot;n&quot;:2,&quot;rule&quot;:&quot;701.50a&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::msh::connive_with_nothing_to_discard_adds_no_counter&quot;,&quot;summary&quot;:&quot;If no card is discarded, the conniving creature gets no +1/+1 counter.&quot;}</td></tr>
+<tr class="lf-add lf-code-row" data-line="154"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">154</td><td class="lf-sign">+</td><td>{&quot;set&quot;:&quot;msh&quot;,&quot;mechanic&quot;:&quot;connive&quot;,&quot;n&quot;:3,&quot;rule&quot;:&quot;701.50b&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::msh::departed_conniver_still_draws_and_discards&quot;,&quot;summary&quot;:&quot;A creature that left the battlefield still connives, and uses last known information.&quot;}</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Pass 20 deleted ", and connive triggers still happen" from main's authoritative MSH release-note summary so the row could stay marked tested without GameEvent::Connived.</td></tr>
+<tr class="lf-add lf-code-row" data-line="155"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">155</td><td class="lf-sign">+</td><td>{&quot;set&quot;:&quot;msh&quot;,&quot;mechanic&quot;:&quot;infinity-symbol&quot;,&quot;n&quot;:1,&quot;rule&quot;:&quot;701.64b&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::msh::the_mind_stone_harness_enables_end_step_blink&quot;,&quot;summary&quot;:&quot;Harnessed is only a designation that the infinity ability reads.&quot;}</td></tr>
+<tr class="lf-add lf-code-row" data-line="156"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">156</td><td class="lf-sign">+</td><td>{&quot;set&quot;:&quot;msh&quot;,&quot;mechanic&quot;:&quot;infinity-symbol&quot;,&quot;n&quot;:2,&quot;rule&quot;:&quot;702.186b&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::msh::the_mind_stone_lacks_infinity_ability_until_harnessed&quot;,&quot;summary&quot;:&quot;Until harnessed, the permanent lacks the infinity ability, and it lacks it outside the battlefield.&quot;}</td></tr>
+<tr class="lf-add lf-code-row" data-line="157"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">157</td><td class="lf-sign">+</td><td>{&quot;set&quot;:&quot;msh&quot;,&quot;mechanic&quot;:&quot;infinity-symbol&quot;,&quot;n&quot;:3,&quot;rule&quot;:&quot;701.64b&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::msh::copy_of_harnessed_mind_stone_must_be_harnessed_separately&quot;,&quot;summary&quot;:&quot;Being harnessed is not copiable, so a copy of the permanent must be harnessed separately.&quot;}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="158" data-line="158"><td class="lf-ln lf-ln-old">158</td><td class="lf-ln lf-ln-new">158</td><td class="lf-sign"> </td><td>{&quot;set&quot;:&quot;msh&quot;,&quot;mechanic&quot;:&quot;modal-double-faced-cards&quot;,&quot;n&quot;:1,&quot;rule&quot;:&quot;712.8c&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::msh::monica_and_photon_cast_for_their_own_cost_and_keep_the_chosen_face&quot;,&quot;summary&quot;:&quot;Whether a modal double-faced card can be played considers only the face being played.&quot;}</td></tr>
 </tbody></table></div></div>
 
-<div class="lf-codeblock" data-path="managym/cards/src/msh.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/msh.rs:2565-2576</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2565"><td class="lf-ln lf-ln-single">2565</td><td>fn hero_in_training() -&gt; CardDefinition {</td></tr>
-<tr class="lf-code-row" data-line="2566"><td class="lf-ln lf-ln-single">2566</td><td>    creature_card(</td></tr>
-<tr class="lf-code-row" data-line="2567"><td class="lf-ln lf-ln-single">2567</td><td>        &quot;msh.hero_in_training&quot;,</td></tr>
-<tr class="lf-code-row" data-line="2568"><td class="lf-ln lf-ln-single">2568</td><td>        &quot;927cbdf6-987d-44c7-bafa-b2adee672ac2&quot;,</td></tr>
-<tr class="lf-code-row" data-line="2569"><td class="lf-ln lf-ln-single">2569</td><td>        &quot;Hero in Training&quot;,</td></tr>
-<tr class="lf-code-row" data-line="2570"><td class="lf-ln lf-ln-single">2570</td><td>        &quot;{2}{W}&quot;,</td></tr>
-<tr class="lf-code-row" data-line="2571"><td class="lf-ln lf-ln-single">2571</td><td>        &amp;[&quot;Human&quot;, &quot;Hero&quot;],</td></tr>
-<tr class="lf-code-row" data-line="2572"><td class="lf-ln lf-ln-single">2572</td><td>        (2, 2),</td></tr>
-<tr class="lf-code-row" data-line="2573"><td class="lf-ln lf-ln-single">2573</td><td>        PrintedCharacteristics {</td></tr>
-<tr class="lf-code-row" data-line="2574"><td class="lf-ln lf-ln-single">2574</td><td>            abilities: vec![Ability::enters(vec![</td></tr>
-<tr class="lf-code-row" data-line="2575"><td class="lf-ln lf-ln-single">2575</td><td>                Effect::draw_cards(1.into()),</td></tr>
-<tr class="lf-code-row" data-line="2576"><td class="lf-ln lf-ln-single">2576</td><td>                Effect::If {</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:2447-2477</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2447"><td class="lf-ln lf-ln-single">2447</td><td>            EventBinding::Connive =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="2448"><td class="lf-ln lf-ln-single">2448</td><td>                use super::proposed_event::ProposedEvent;</td></tr>
+<tr class="lf-code-row" data-line="2449"><td class="lf-ln lf-ln-single">2449</td><td>                let Some(pending) = batch.events.into_iter().next() else {</td></tr>
+<tr class="lf-code-row" data-line="2450"><td class="lf-ln lf-ln-single">2450</td><td>                    return;</td></tr>
+<tr class="lf-code-row" data-line="2451"><td class="lf-ln lf-ln-single">2451</td><td>                };</td></tr>
+<tr class="lf-code-row" data-line="2452"><td class="lf-ln lf-ln-single">2452</td><td>                // A replacement&#39;s instructions run instead (CR 614.6);</td></tr>
+<tr class="lf-code-row" data-line="2453"><td class="lf-ln lf-ln-single">2453</td><td>                // otherwise the creature&#39;s controller draws, discards, and</td></tr>
+<tr class="lf-code-row" data-line="2454"><td class="lf-ln lf-ln-single">2454</td><td>                // adds the counter (CR 701.50a).</td></tr>
+<tr class="lf-code-row" data-line="2455"><td class="lf-ln lf-ln-single">2455</td><td>                let child = match (pending.instead, pending.event) {</td></tr>
+<tr class="lf-code-row" data-line="2456"><td class="lf-ln lf-ln-single">2456</td><td>                    (Some(instead), _) =&gt; *instead,</td></tr>
+<tr class="lf-code-row" data-line="2457"><td class="lf-ln lf-ln-single">2457</td><td>                    (</td></tr>
+<tr class="lf-code-row" data-line="2458"><td class="lf-ln lf-ln-single">2458</td><td>                        None,</td></tr>
+<tr class="lf-code-row" data-line="2459"><td class="lf-ln lf-ln-single">2459</td><td>                        ProposedEvent::Connive {</td></tr>
+<tr class="lf-code-row" data-line="2460"><td class="lf-ln lf-ln-single">2460</td><td>                            conniver,</td></tr>
+<tr class="lf-code-row" data-line="2461"><td class="lf-ln lf-ln-single">2461</td><td>                            controller,</td></tr>
+<tr class="lf-code-row" data-line="2462"><td class="lf-ln lf-ln-single">2462</td><td>                        },</td></tr>
+<tr class="lf-code-row" data-line="2463"><td class="lf-ln lf-ln-single">2463</td><td>                    ) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="2464"><td class="lf-ln lf-ln-single">2464</td><td>                        let mut child = frame</td></tr>
+<tr class="lf-code-row" data-line="2465"><td class="lf-ln lf-ln-single">2465</td><td>                            .child_scope(Effect::connive_instructions(ObjectSelector::Remembered));</td></tr>
+<tr class="lf-code-row" data-line="2466"><td class="lf-ln lf-ln-single">2466</td><td>                        child.controller = controller;</td></tr>
+<tr class="lf-code-row" data-line="2467"><td class="lf-ln lf-ln-single">2467</td><td>                        child.remembered = vec![ObjectBinding {</td></tr>
+<tr class="lf-code-row" data-line="2468"><td class="lf-ln lf-ln-single">2468</td><td>                            object: conniver,</td></tr>
+<tr class="lf-code-row" data-line="2469"><td class="lf-ln lf-ln-single">2469</td><td>                            selection: None,</td></tr>
+<tr class="lf-code-row" data-line="2470"><td class="lf-ln lf-ln-single">2470</td><td>                            known_to: [false; 2],</td></tr>
+<tr class="lf-code-row" data-line="2471"><td class="lf-ln lf-ln-single">2471</td><td>                        }];</td></tr>
+<tr class="lf-code-row" data-line="2472"><td class="lf-ln lf-ln-single">2472</td><td>                        child</td></tr>
+<tr class="lf-code-row" data-line="2473"><td class="lf-ln lf-ln-single">2473</td><td>                    }</td></tr>
+<tr class="lf-code-row" data-line="2474"><td class="lf-ln lf-ln-single">2474</td><td>                    _ =&gt; return,</td></tr>
+<tr class="lf-code-row" data-line="2475"><td class="lf-ln lf-ln-single">2475</td><td>                };</td></tr>
+<tr class="lf-code-row" data-line="2476"><td class="lf-ln lf-ln-single">2476</td><td>                frame.enter_child(child);</td></tr>
+<tr class="lf-code-row" data-line="2477"><td class="lf-ln lf-ln-single">2477</td><td>            }</td></tr>
 </tbody></table></div></div>
 
-<div class="lf-codeblock" data-path="managym/cards/tests/cards/msh.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/msh.rs:3170-3191</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="3170"><td class="lf-ln lf-ln-single">3170</td><td>/// Drawing from an empty library leaves nothing to discard, so no counter.</td></tr>
-<tr class="lf-code-row" data-line="3171"><td class="lf-ln lf-ln-single">3171</td><td>#[test]</td></tr>
-<tr class="lf-code-row" data-line="3172"><td class="lf-ln lf-ln-single">3172</td><td>fn connive_with_nothing_to_discard_adds_no_counter() {</td></tr>
-<tr class="lf-code-row" data-line="3173"><td class="lf-ln lf-ln-single">3173</td><td>    use crate::support::{</td></tr>
-<tr class="lf-code-row" data-line="3174"><td class="lf-ln lf-ln-single">3174</td><td>        game::{move_card, move_from_library},</td></tr>
-<tr class="lf-code-row" data-line="3175"><td class="lf-ln lf-ln-single">3175</td><td>        inspect::{counters_of, permanent_of},</td></tr>
-<tr class="lf-code-row" data-line="3176"><td class="lf-ln lf-ln-single">3176</td><td>    };</td></tr>
-<tr class="lf-code-row" data-line="3177"><td class="lf-ln lf-ln-single">3177</td><td>    use managym::state::{permanent::CounterKind, zone::ZoneType};</td></tr>
-<tr class="lf-code-row" data-line="3178"><td class="lf-ln lf-ln-single">3178</td><td>    let mut s = five_color_unfunded_setup(&amp;[&quot;Red Room Recruit&quot;]);</td></tr>
-<tr class="lf-code-row" data-line="3179"><td class="lf-ln lf-ln-single">3179</td><td>    let recruit = move_from_library(&amp;mut s, 0, &quot;Red Room Recruit&quot;, ZoneType::Battlefield);</td></tr>
-<tr class="lf-code-row" data-line="3180"><td class="lf-ln lf-ln-single">3180</td><td>    let library = crate::support::inspect::library(&amp;s, 0);</td></tr>
-<tr class="lf-code-row" data-line="3181"><td class="lf-ln lf-ln-single">3181</td><td>    for card in library {</td></tr>
-<tr class="lf-code-row" data-line="3182"><td class="lf-ln lf-ln-single">3182</td><td>        move_card(&amp;mut s, card, ZoneType::Exile);</td></tr>
-<tr class="lf-code-row" data-line="3183"><td class="lf-ln lf-ln-single">3183</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="3184"><td class="lf-ln lf-ln-single">3184</td><td>    s.advance_until(</td></tr>
-<tr class="lf-code-row" data-line="3185"><td class="lf-ln lf-ln-single">3185</td><td>        |s| s.game().state.stack_objects.len() == 1,</td></tr>
-<tr class="lf-code-row" data-line="3186"><td class="lf-ln lf-ln-single">3186</td><td>        &quot;expected the connive trigger&quot;.into(),</td></tr>
-<tr class="lf-code-row" data-line="3187"><td class="lf-ln lf-ln-single">3187</td><td>    );</td></tr>
-<tr class="lf-code-row" data-line="3188"><td class="lf-ln lf-ln-single">3188</td><td>    s.pass_priority();</td></tr>
-<tr class="lf-code-row" data-line="3189"><td class="lf-ln lf-ln-single">3189</td><td>    let id = permanent_of(&amp;s, recruit).expect(&quot;recruit on the battlefield&quot;);</td></tr>
-<tr class="lf-code-row" data-line="3190"><td class="lf-ln lf-ln-single">3190</td><td>    assert_eq!(counters_of(&amp;s, id, CounterKind::PlusOnePlusOne), 0);</td></tr>
-<tr class="lf-code-row" data-line="3191"><td class="lf-ln lf-ln-single">3191</td><td>}</td></tr>
+<div class="lf-codeblock" data-path="managym/cards/tests/cards/msh.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/msh.rs:3184-3206</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="3184"><td class="lf-ln lf-ln-single">3184</td><td>/// Drawing from an empty library leaves nothing to discard, so no counter.</td></tr>
+<tr class="lf-code-row" data-line="3185"><td class="lf-ln lf-ln-single">3185</td><td>#[test]</td></tr>
+<tr class="lf-code-row" data-line="3186"><td class="lf-ln lf-ln-single">3186</td><td>fn connive_with_nothing_to_discard_adds_no_counter() {</td></tr>
+<tr class="lf-code-row" data-line="3187"><td class="lf-ln lf-ln-single">3187</td><td>    use crate::support::{</td></tr>
+<tr class="lf-code-row" data-line="3188"><td class="lf-ln lf-ln-single">3188</td><td>        game::{move_card, move_from_library},</td></tr>
+<tr class="lf-code-row" data-line="3189"><td class="lf-ln lf-ln-single">3189</td><td>        inspect::{counters_of, permanent_of},</td></tr>
+<tr class="lf-code-row" data-line="3190"><td class="lf-ln lf-ln-single">3190</td><td>    };</td></tr>
+<tr class="lf-code-row" data-line="3191"><td class="lf-ln lf-ln-single">3191</td><td>    use managym::state::{permanent::CounterKind, zone::ZoneType};</td></tr>
+<tr class="lf-code-row" data-line="3192"><td class="lf-ln lf-ln-single">3192</td><td>    let mut s = five_color_unfunded_setup(&amp;[&quot;Red Room Recruit&quot;]);</td></tr>
+<tr class="lf-code-row" data-line="3193"><td class="lf-ln lf-ln-single">3193</td><td>    let recruit = move_from_library(&amp;mut s, 0, &quot;Red Room Recruit&quot;, ZoneType::Battlefield);</td></tr>
+<tr class="lf-code-row" data-line="3194"><td class="lf-ln lf-ln-single">3194</td><td>    let library = crate::support::inspect::library(&amp;s, 0);</td></tr>
+<tr class="lf-code-row" data-line="3195"><td class="lf-ln lf-ln-single">3195</td><td>    for card in library {</td></tr>
+<tr class="lf-code-row" data-line="3196"><td class="lf-ln lf-ln-single">3196</td><td>        move_card(&amp;mut s, card, ZoneType::Exile);</td></tr>
+<tr class="lf-code-row" data-line="3197"><td class="lf-ln lf-ln-single">3197</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="3198"><td class="lf-ln lf-ln-single">3198</td><td>    s.advance_until(</td></tr>
+<tr class="lf-code-row" data-line="3199"><td class="lf-ln lf-ln-single">3199</td><td>        |s| s.game().state.stack_objects.len() == 1,</td></tr>
+<tr class="lf-code-row" data-line="3200"><td class="lf-ln lf-ln-single">3200</td><td>        &quot;expected the connive trigger&quot;.into(),</td></tr>
+<tr class="lf-code-row" data-line="3201"><td class="lf-ln lf-ln-single">3201</td><td>    );</td></tr>
+<tr class="lf-code-row" data-line="3202"><td class="lf-ln lf-ln-single">3202</td><td>    s.pass_priority();</td></tr>
+<tr class="lf-code-row" data-line="3203"><td class="lf-ln lf-ln-single">3203</td><td>    let id = permanent_of(&amp;s, recruit).expect(&quot;recruit on the battlefield&quot;);</td></tr>
+<tr class="lf-code-row" data-line="3204"><td class="lf-ln lf-ln-single">3204</td><td>    assert_eq!(counters_of(&amp;s, id, CounterKind::PlusOnePlusOne), 0);</td></tr>
+<tr class="lf-code-row" data-line="3205"><td class="lf-ln lf-ln-single">3205</td><td>}</td></tr>
+<tr class="lf-code-row" data-line="3206"><td class="lf-ln lf-ln-single">3206</td><td></td></tr>
 </tbody></table></div></div>
 
-<div class="lf-codeblock" data-path="managym/cards/tests/cards/msh.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/msh.rs:3509-3525</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="3509"><td class="lf-ln lf-ln-single">3509</td><td>/// Pym Particles&#39; draw is part of the targeted instruction: an illegal sole</td></tr>
-<tr class="lf-code-row" data-line="3510"><td class="lf-ln lf-ln-single">3510</td><td>/// target skips it (CR 608.2b).</td></tr>
-<tr class="lf-code-row" data-line="3511"><td class="lf-ln lf-ln-single">3511</td><td>#[test]</td></tr>
-<tr class="lf-code-row" data-line="3512"><td class="lf-ln lf-ln-single">3512</td><td>fn pym_particles_draws_only_while_its_target_is_legal() {</td></tr>
-<tr class="lf-code-row" data-line="3513"><td class="lf-ln lf-ln-single">3513</td><td>    use crate::support::{</td></tr>
-<tr class="lf-code-row" data-line="3514"><td class="lf-ln lf-ln-single">3514</td><td>        game::five_color_setup,</td></tr>
-<tr class="lf-code-row" data-line="3515"><td class="lf-ln lf-ln-single">3515</td><td>        inspect::hand,</td></tr>
-<tr class="lf-code-row" data-line="3516"><td class="lf-ln lf-ln-single">3516</td><td>        play::{cast, resolve_top},</td></tr>
-<tr class="lf-code-row" data-line="3517"><td class="lf-ln lf-ln-single">3517</td><td>    };</td></tr>
-<tr class="lf-code-row" data-line="3518"><td class="lf-ln lf-ln-single">3518</td><td>    let mut s = five_color_setup(&amp;[&quot;Pym Particles&quot;, &quot;Gray Ogre&quot;]);</td></tr>
-<tr class="lf-code-row" data-line="3519"><td class="lf-ln lf-ln-single">3519</td><td>    let ogre = s.force_permanent_on_battlefield(0, &quot;Gray Ogre&quot;);</td></tr>
-<tr class="lf-code-row" data-line="3520"><td class="lf-ln lf-ln-single">3520</td><td>    cast(&amp;mut s, &quot;Pym Particles&quot;);</td></tr>
-<tr class="lf-code-row" data-line="3521"><td class="lf-ln lf-ln-single">3521</td><td>    assert!(s.choose_target(Target::Permanent(ogre)));</td></tr>
-<tr class="lf-code-row" data-line="3522"><td class="lf-ln lf-ln-single">3522</td><td>    let before = hand(&amp;s, 0).len();</td></tr>
-<tr class="lf-code-row" data-line="3523"><td class="lf-ln lf-ln-single">3523</td><td>    resolve_top(&amp;mut s);</td></tr>
-<tr class="lf-code-row" data-line="3524"><td class="lf-ln lf-ln-single">3524</td><td>    assert_eq!(hand(&amp;s, 0).len(), before + 1);</td></tr>
-<tr class="lf-code-row" data-line="3525"><td class="lf-ln lf-ln-single">3525</td><td>}</td></tr>
+<div class="lf-codeblock" data-path="managym/cards/tests/cards/msh.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/msh.rs:3488-3508</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="3488"><td class="lf-ln lf-ln-single">3488</td><td>/// The Aura falls off with its creature, so a later upkeep draws nothing.</td></tr>
+<tr class="lf-code-row" data-line="3489"><td class="lf-ln lf-ln-single">3489</td><td>#[test]</td></tr>
+<tr class="lf-code-row" data-line="3490"><td class="lf-ln lf-ln-single">3490</td><td>fn super_intelligence_does_nothing_once_the_enchanted_creature_is_gone() {</td></tr>
+<tr class="lf-code-row" data-line="3491"><td class="lf-ln lf-ln-single">3491</td><td>    use crate::support::game::{five_color_setup, move_card};</td></tr>
+<tr class="lf-code-row" data-line="3492"><td class="lf-ln lf-ln-single">3492</td><td>    let mut s = five_color_setup(&amp;[&quot;Super Intelligence&quot;, &quot;Gray Ogre&quot;]);</td></tr>
+<tr class="lf-code-row" data-line="3493"><td class="lf-ln lf-ln-single">3493</td><td>    let ogre = s.force_permanent_on_battlefield(1, &quot;Gray Ogre&quot;);</td></tr>
+<tr class="lf-code-row" data-line="3494"><td class="lf-ln lf-ln-single">3494</td><td>    crate::support::play::cast(&amp;mut s, &quot;Super Intelligence&quot;);</td></tr>
+<tr class="lf-code-row" data-line="3495"><td class="lf-ln lf-ln-single">3495</td><td>    assert!(s.choose_target(Target::Permanent(ogre)));</td></tr>
+<tr class="lf-code-row" data-line="3496"><td class="lf-ln lf-ln-single">3496</td><td>    let object = card_of(&amp;s, ogre);</td></tr>
+<tr class="lf-code-row" data-line="3497"><td class="lf-ln lf-ln-single">3497</td><td>    move_card(&amp;mut s, object, managym::state::zone::ZoneType::Graveyard);</td></tr>
+<tr class="lf-code-row" data-line="3498"><td class="lf-ln lf-ln-single">3498</td><td>    resolve_top(&amp;mut s);</td></tr>
+<tr class="lf-code-row" data-line="3499"><td class="lf-ln lf-ln-single">3499</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-code-row" data-line="3500"><td class="lf-ln lf-ln-single">3500</td><td>    assert!(s</td></tr>
+<tr class="lf-code-row" data-line="3501"><td class="lf-ln lf-ln-single">3501</td><td>        .battlefield_permanents_named(0, &quot;Super Intelligence&quot;)</td></tr>
+<tr class="lf-code-row" data-line="3502"><td class="lf-ln lf-ln-single">3502</td><td>        .is_empty());</td></tr>
+<tr class="lf-code-row" data-line="3503"><td class="lf-ln lf-ln-single">3503</td><td>    let theirs = crate::support::inspect::hand(&amp;s, 1).len();</td></tr>
+<tr class="lf-code-row" data-line="3504"><td class="lf-ln lf-ln-single">3504</td><td>    s.advance_to_active_step(1, StepKind::Upkeep);</td></tr>
+<tr class="lf-code-row" data-line="3505"><td class="lf-ln lf-ln-single">3505</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-code-row" data-line="3506"><td class="lf-ln lf-ln-single">3506</td><td>    assert_eq!(crate::support::inspect::hand(&amp;s, 1).len(), theirs);</td></tr>
+<tr class="lf-code-row" data-line="3507"><td class="lf-ln lf-ln-single">3507</td><td>}</td></tr>
+<tr class="lf-code-row" data-line="3508"><td class="lf-ln lf-ln-single">3508</td><td></td></tr>
 </tbody></table></div></div>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <h4>Current (<code>862037a384</code>)</h4>
+    <h4>Current (<code>1bfde1e42e</code> — blocked after 3 passes)</h4>
     <ul>
-      <li><code>EventBinding::Connive</code> omits <code>GameEvent::Connived</code> / <code>KeywordAction::Connive</code> and drops 2nd+ connivers; <code>Effect::connive</code> returns <code>Vec&lt;Self&gt;</code>.</li>
-      <li><code>msh.hero_in_training</code> points at <code>msc</code> printing <code data-no-check>927cbdf6-...</code>; <code>msh.rs:3192</code> has <code>unused_mut</code>; <code>cargo fmt --check</code> fails.</li>
-      <li><code>msh/connive #2</code> never checks <code>stack_objects.is_empty()</code>; <code>msh/connive #3</code> checks no trigger; <code>pym_particles</code> doc comment claims fizzle without removing the target; Phase/Forge/XMage edge cases missing.</li>
+      <li><code>mechanic_rulings.jsonl:154</code> altered to drop connive triggers; <code>EventBinding::Connive</code> emits no <code>GameEvent::Connived</code> and drops 2nd+ connivers.</li>
+      <li><code>connive_with_nothing_to_discard_adds_no_counter</code> empties the library; <code>super_intelligence_does_nothing_once_the_enchanted_creature_is_gone</code> tests cast fizzle instead of CR 608.2h; 12+ Phase/Forge/XMage edge tests still missing.</li>
+      <li>Stale <code>.so</code> fails <code>public_api.py check</code> and leaves <code>check_scryfall.py</code> + Python suites unverified.</li>
     </ul>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <h4>Target (Pass 3 ready to advance)</h4>
+    <h4>Unblocked path (after decision &amp; one focused pass)</h4>
     <ul>
-      <li><code>EventBinding::Connive</code> emits <code>GameEvent::Connived</code> via <code>FrameCompletion::Event</code> (wired to <code>KeywordAction::Connive</code>) and queues multi-object connives in APNAP order; <code>Effect::connive(what) -&gt; Self</code>; <code>ability_description.rs:508</code> formats <code>{attached}'s controller's</code>.</li>
-      <li><code>msh.hero_in_training</code> uses MSH printing <code data-no-check>105a937b-289c-47b5-96a4-654c697bbb7d</code>; <code>mut</code> removed; <code>cargo fmt --check</code> and <code>clippy -D warnings</code> clean.</li>
-      <li>Truthful witnesses for <code>msh/connive #2–#3</code>, all missing Phase/Forge/XMage edge cases tested, <code>judge_qa_census.py fetch &amp;&amp; check</code> verified, and fixtures/conformance refreshed cleanly.</li>
+      <li>Restore <code>main</code>'s <code>msh/connive #3</code> summary and either (A, recommended) wire <code>GameEvent::Connived</code> / <code>KeywordAction::Connive</code> + APNAP multi-connive queue so MSH closes at 0 <code>needs</code> honestly, or (B) keep <code>msh/connive #3</code> as <code>needs</code> for the next MSH batch.</li>
+      <li>Fix <code>msh/connive #2</code> and <code>Super Intelligence</code> CR 608.2h tests and add the remaining 12 Phase/Forge/XMage edge-case scenarios.</li>
+      <li>Rebuild &amp; atomically install <code>_managym</code>, verify <code>public_api.py check</code>, <code>check_scryfall.py</code>, and Python text/model/pinned_pilot/record_coverage/Academy suites.</li>
     </ul>
   
   </div>
 </div>
 
 
-<h2>Findings</h2>
+<h2>Findings &amp; decision needed to unblock</h2>
 
-<div class="lf-decision" data-decision-id="f1">
+<div class="lf-decision" data-decision-id="q1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Fix msh.hero_in_training printing ID, unused_mut warning, and rustfmt</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">1. Restore msh/connive #3 summary and decide GameEvent::Connived + APNAP multi-connive</span>
+    <span class="lf-decision-rec">Recommended: Option A: Wire GameEvent::Connived / KeywordAction::Connive + APNAP queue here</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Scope:</strong> This work (immediate check/lint failures; ~5 minutes).</p>
+  <p><strong>Scope:</strong> Challenged constraint across 3 review passes (irreversible ledger integrity issue if merged as-is; ~15 small exhaustive arms mirroring <code>Surveilled</code>).</p>
   <ul>
-    <li>Change <code>msh.hero_in_training</code>'s <code>scryfall_id</code> in <code>managym/cards/src/msh.rs:2568</code> from <code data-no-check>927cbdf6-987d-44c7-bafa-b2adee672ac2</code> (<code>msc</code>) to <code data-no-check>105a937b-289c-47b5-96a4-654c697bbb7d</code> (<code>msh</code> #16), and verify <code>check_scryfall.py --key msh.hero_in_training</code> reports 0 problems.</li>
-    <li>Remove unused <code>mut</code> at <code>managym/cards/src/msh.rs:3192</code> (<code>let card = equipment_card(...)</code> or return directly) and run <code>cargo fmt --all</code> so <code>cargo fmt --all -- --check</code> and <code>cargo clippy --all-targets --all-features -- -D warnings</code> pass cleanly.</li>
+    <li><strong>Option A (Recommended — this work):</strong> Restore <code>main</code>'s exact <code>msh/connive #3</code> summary in <code>mechanic_rulings.jsonl:154</code>, add <code>GameEvent::Connived</code> / <code>KeywordAction::Connive</code> (+ APNAP multi-connive queue per CR 701.50c), fix <code>msh/connive #2</code> to prevent/replace draw instead of emptying the library, and assert connive triggers fire in both <code>#2</code> and <code>#3</code>. Closes MSH mechanic rulings honestly at <strong>30 / 24 tested / 0 ignored / 0 needs / 6 out-of-scope</strong>.</li>
+    <li><strong>Option B (Separate outcome):</strong> Restore <code>main</code>'s exact <code>msh/connive #3</code> summary and set its status back to <code>needs</code> (explicitly deferring MSH connive closure and APNAP multi-connive to the next MSH batch with a connive watcher).</li>
   </ul>
 </div>
-  <div data-choice="f1" data-label="1. Fix msh.hero_in_training printing ID, unused_mut warning, and rustfmt">
+  <div data-choice="q1" data-label="1. Restore msh/connive #3 summary and decide GameEvent::Connived + APNAP multi-connive">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1117,18 +1155,18 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Emit GameEvent::Connived / KeywordAction::Connive and fix msh/connive #2–#3 witnesses</span>
+    <span class="lf-decision-title">2. Complete remaining Phase / Forge / XMage edge-case tests &amp; fix Super Intelligence CR 608.2h</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Scope:</strong> This work (closes false ledger witness on <code>msh/connive #3</code>; ~12 small exhaustive match arms mirroring <code>Surveilled</code>).</p>
+  <p><strong>Scope:</strong> This work (deferred across 3 passes; test-only additions in <code>managym/cards/tests/cards/{msh,dmu}.rs</code>).</p>
   <ul>
-    <li>Add <code>KeywordAction::Connive</code> and <code>GameEvent::Connived { object: ObjectId, player: PlayerId }</code> (plus <code>EventKind::Connived</code>), attach <code>child.complete_with_event(GameEvent::Connived { object: conniver, player: controller })</code> in <code>EventBinding::Connive</code>, and wire <code>performed_action</code> in <code>flow/triggers.rs</code>.</li>
-    <li>Update <code>connive_with_nothing_to_discard_adds_no_counter</code> (<code>msh/connive #2</code>) to prevent/replace the draw instead of triggering empty-library game loss, assert <code>stack_objects.is_empty()</code>, 0 counters, and that a <code>KeywordAction::Connive</code> trigger still fires (CR 701.50f).</li>
-    <li>Update <code>departed_conniver_still_draws_and_discards</code> (<code>msh/connive #3</code>) to assert a <code>KeywordAction::Connive</code> watcher trigger fires when the departed creature connives via LKI (CR 701.50b).</li>
+    <li><strong>Connive &amp; Leader:</strong> Leader's leading draw replaced/prevented still runs deferred connive afterward (Phase); Leader's own beginning-of-combat trigger; blinked conniver gets no counter (Phase/Forge); nonland discard replaced to exile (<code>DiscardedInstead</code>) still adds counter (CR 701.9c, XMage); <code>Trickster's Stratagem</code> owner 2nd-from-top vs bottom choice + declined optional target (Phase) + illegal opponent target; <code>Baron Strucker</code> 2-Villain decline-then-accept &amp; accept-then-blocked; <code>Villainous Hideout</code> Villain-only mana restriction (Villain spell &amp; Villain activated ability allowed, non-Villain rejected) + sorcery timing + non-Villain target rejection; <code>Swordsman</code> 0-Equipment ETB + Equipment detached before attack trigger resolves.</li>
+    <li><strong>Harnessed / &infin;:</strong> Layer-6 <code>LoseAllAbilities</code> suppresses &infin; trigger (CR 613.6); off-battlefield (hand/graveyard/exile) lacks &infin; ability (<code>infinity-symbol #2</code>, XMage); end-step 0-target decline; stolen-permanent return under owner's control.</li>
+    <li><strong>MSH-01 &amp; DMU:</strong> <code>Super Intelligence</code> enchanted creature destroyed in response to the upkeep trigger on the stack still draws for opponent (CR 608.2h); <code>Arc Reactor</code> actual Improvise artifact tap payment; <code>Take Up the Shield</code> indestructible survives destroy &amp; lifelink heals on combat damage.</li>
   </ul>
 </div>
-  <div data-choice="f2" data-label="2. Emit GameEvent::Connived / KeywordAction::Connive and fix msh/connive #2–#3 witnesses">
+  <div data-choice="f2" data-label="2. Complete remaining Phase / Forge / XMage edge-case tests &amp; fix Super Intelligence CR 608.2h">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1138,66 +1176,24 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Close remaining conceptual cleanups from Pass 1 Target 5</span>
+    <span class="lf-decision-title">3. Rebuild native extension and run full Python + Scryfall verification</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Scope:</strong> This work (small orthogonal cleanups in already-touched files).</p>
+  <p><strong>Scope:</strong> This work (required handoff check; deferred in Passes 19 and 22).</p>
   <ul>
-    <li>Change <code>Effect::connive(what)</code> in <code>managym/state/src/ability.rs:5330</code> from <code>-&gt; Vec&lt;Self&gt;</code> to <code>-&gt; Self</code> and update its 9 callers in <code>managym/cards/src/msh.rs</code> (including <code>leader_super_genius</code>).</li>
-    <li>Handle multi-object connive in APNAP order in <code>Effect::Connive</code> / <code>EventBinding::Connive</code> (CR 701.50c, matching <code>EventBinding::Draw</code>'s <code>owed</code> queue) instead of silently dropping 2nd+ permanents via <code>select_one_or_lki</code>.</li>
-    <li>Fix <code>managym/src/agent/ability_description.rs:508</code> to use <code>format!("{attached}'s controller's")</code> instead of hardcoding <code>"enchanted creature's controller's"</code>.</li>
+    <li>Rebuild and atomically install <code>managym/_managym.cpython-313-darwin.so</code> after any remaining Rust edits (so post-merge <code>format.BoosterCollation</code> and <code>msh.hero_in_training</code>'s MSH printing ID are live).</li>
+    <li>Run <code>uv run python scripts/public_api.py check</code>, <code>uv run python managym/cards/tests/cards/check_scryfall.py --key msh.hero_in_training</code> (and <code>--set msh --set dmu --set token</code> when bulk is available), refresh Academy fixtures / canonical conformance receipts in place if digests move, and re-run Python text/model/pinned_pilot/record_coverage/Academy suites, recording the final commit SHA and counts in <code>.lf/scratch/plan.md</code>.</li>
   </ul>
 </div>
-  <div data-choice="f3" data-label="3. Close remaining conceptual cleanups from Pass 1 Target 5">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f4">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">4. Add missing Phase / Forge / XMage edge-case scenarios &amp; fix Pym Particles test</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><strong>Scope:</strong> This work (required by <code>card-review</code> cross-engine coverage bar).</p>
-  <ul>
-    <li><strong>Leader &amp; Connive:</strong> Leader's leading draw replaced/prevented still resolves deferred connive afterward (Phase); Leader's own beginning-of-combat trigger resolves; blinked conniver (new <code>ObjectId</code>) gets no counter (Phase/Forge); nonland discard replaced to exile (<code>DiscardedInstead</code>) still adds counter (CR 701.9c, XMage); <code>Trickster's Stratagem</code> owner 2nd-from-top vs bottom choice + declined optional target (Phase) + illegal opponent target (CR 608.2b); <code>Baron Strucker</code> 2-Villain decline-then-accept &amp; accept-then-blocked; <code>Villainous Hideout</code> Villain-only mana restriction (Villain spell &amp; Villain activated ability allowed, non-Villain rejected) + sorcery timing + non-Villain target rejection; <code>Swordsman</code> 0-Equipment ETB + Equipment detached before attack trigger resolves.</li>
-    <li><strong>Harnessed / &infin;:</strong> Re-activating <code>{5}{W}, {T}</code> while already harnessed is legal and adds no duplicate <code>Modification::Harnessed</code> effect record (Phase, CR 701.64a); Layer-6 <code>LoseAllAbilities</code> suppresses &infin; trigger (CR 613.6); off-battlefield (hand/graveyard/exile) lacks &infin; ability (<code>infinity-symbol #2</code>, XMage); end-step 0-target decline and stolen-permanent return to owner.</li>
-    <li><strong>MSH-01 &amp; DMU:</strong> Fix <code>pym_particles_draws_only_while_its_target_is_legal</code> to actually remove the target and verify no draw + test vigilance/unblockable; <code>Crowd of True Believers</code> target becoming legal after second attacker leaves combat (CR 506.5); <code>Super Intelligence</code> enchanted creature destroyed in response still draws for opponent (CR 608.2h); <code>Arc Reactor</code> actual Improvise artifact tap payment; <code>Take Up the Shield</code> (<code>dmu.rs</code>) indestructible survives destroy, lifelink heals on combat damage, illegal sole target fizzles.</li>
-  </ul>
-</div>
-  <div data-choice="f4" data-label="4. Add missing Phase / Forge / XMage edge-case scenarios &amp; fix Pym Particles test">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">5. Run judge_qa_census.py and final handoff checks after fixes</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><strong>Scope:</strong> This work (verify Cranial Insertion coverage for 2022 reprint <code>dmu.take_up_the_shield</code> and refresh derived artifacts after vocabulary/printing edits).</p>
-  <ul>
-    <li>Run <code>uv run --no-project python scripts/judge_qa_census.py fetch &amp;&amp; uv run --no-project python scripts/judge_qa_census.py check</code> and add any newly qualified rows + witnesses in this PR.</li>
-    <li>After the printing ID and <code>GameEvent::Connived</code> / <code>KeywordAction::Connive</code> edits, rebuild &amp; atomically install the native extension, refresh Academy fixtures &amp; canonical conformance receipts in place if digests move, and re-run <code>check_scryfall.py</code>, <code>cargo fmt --check</code>, <code>cargo clippy --all-targets --all-features -- -D warnings</code>, and the card-batch handoff checks, recording the final tested commit in <code>.lf/scratch/plan.md</code>.</li>
-  </ul>
-</div>
-  <div data-choice="f5" data-label="5. Run judge_qa_census.py and final handoff checks after fixes">
+  <div data-choice="f3" data-label="3. Rebuild native extension and run full Python + Scryfall verification">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"933ed8"},"directory":"/Users/jack/src/manabot.933ed8-msh-2-marvel","base":"869136957d68fa28e3aed4d47ecaf477e2825e17","head":"862037a384","path":".lf/scratch/concept-review.html","build_id":"3748e8d4eb50af2e","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"933ed8"},"directory":"/Users/jack/src/manabot.933ed8-msh-2-marvel","base":"e0edc033dc865c94b3b5ea84b28a05e672e0cce1","head":"1bfde1e42e","path":".lf/scratch/concept-review.html","build_id":"90804122cd14ab1e","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
