@@ -10087,7 +10087,11 @@ fn suki_counts_a_creature_after_gaining_control_until_it_phases_out() {
     assert_eq!(s.game().characteristics(suki).power, 1);
     until_end_of_turn(&mut s, ogre, Modification::Control);
     assert_eq!(s.game().characteristics(suki).power, 2);
-    until_end_of_turn(&mut s, ogre, Modification::PhasedOut);
+    let phasing = s
+        .game()
+        .affected_permanent(ogre)
+        .expect("permanent on the battlefield");
+    s.game_mut().phase_out(None, PlayerId(0), [phasing]);
     assert_eq!(s.game().characteristics(suki).power, 1);
 }
 
