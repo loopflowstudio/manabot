@@ -1,7 +1,8 @@
 //! Every card names the Scryfall printing of the set file it lives in, and
 //! every token its first token printing unless it was never printed.
-//! `check_scryfall.py` beside these tests confirms names and sets online. The
-//! offline checks validate ids, definition keys, reprints and booster pools.
+//! The Python snapshot check compares printing structure and shell fields,
+//! and `conformance_tests` compares Oracle text and keywords. The checks here
+//! validate ids, definition keys, reprints and booster pools.
 
 use std::collections::{BTreeMap, BTreeSet};
 

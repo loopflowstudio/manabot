@@ -276,44 +276,58 @@ uv run python scripts/cards/coverage.py refresh \
 
 ## Scryfall printing check
 
-Compare non-fixture cards, tokens and meld results in the world catalog with
-their exact Scryfall printing IDs. Rebuild the native extension after changing
-definitions. [Extension rebuild instructions](../../../AGENTS.md#rust-commands-and-bindings)
+`managym/tests/fixtures/scryfall_cards.json` stores each non-fixture card,
+meld result, and printed token under its Scryfall printing ID. Each printing
+keeps its own faces, including transform and modal backs, Adventure, Omen,
+and Prepare insets, and double-faced tokens.
 
-Check selected keys live, with 0.1 s between requests:
+After changing the catalog, rebuild the native extension and refresh the
+snapshot. The default fetches printings from Scryfall in batches. Pass
+`--bulk .cache/scryfall/default-cards.jsonl.gz` to use a local Default Cards
+archive. If any catalog printing cannot be fetched, the script names it on
+stderr, exits 1, and leaves the existing snapshot untouched.
+[Extension rebuild instructions](../../../AGENTS.md#rust-commands-and-bindings) ·
+[Scryfall bulk downloads](https://scryfall.com/docs/api/bulk-data)
+
+```sh
+uv run python scripts/refresh_card_fixture.py
+```
+
+CI runs three offline checks from the repository root.
+
+```sh
+# Catalog printing IDs, face structure, names, type lines, mana costs, colors, P/T, loyalty and defense
+uv run --extra dev python -m pytest tests/infra/test_check_scryfall.py -q
+
+# Oracle text, keyword flags and the naming catalog
+(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 --test conformance_tests)
+
+# ID format and uniqueness, definition keys, reprints and booster pools
+(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog scryfall:: -- --test-threads 2)
+```
+
+`managym/tests/fixtures/scryfall_exceptions.json` pins verified Scryfall
+errors (or creator-set token overrides) by printing ID and field name. Check
+mismatches against the printed card or token and creating card's Oracle text
+and fix the definition first; add an exception only when Scryfall is
+demonstrably wrong, citing that evidence in `reason`. Each entry pins both
+values, and the checker fails if either changes, they agree, `reason` is
+blank, or the printing leaves the catalog.
+
+To check printing structure and fields against live or bulk data without
+refreshing the snapshot, run the drift check. Repeated `--key` and `--set`
+options select their union. Sets match catalog key prefixes, so `--set token`
+selects tokens. With no filter the check includes unkeyed meld results.
 
 ```sh
 uv run python managym/cards/tests/cards/check_scryfall.py \
-  --key tdm.disruptive_stormbrood --key msh.monica_rambeau \
-  --key fin.esper_origins --key token.jace
-```
-
-Check a set offline using the same Default Cards archive as
-`refresh_printings.py`. [Scryfall bulk downloads](https://scryfall.com/docs/api/bulk-data)
-
-```sh
+  --key tdm.disruptive_stormbrood --key token.jace
 uv run python managym/cards/tests/cards/check_scryfall.py \
   --bulk .cache/scryfall/default-cards.jsonl.gz --set tla
 ```
 
-Repeat `--key` and `--set` to check their union. Sets match the prefix before
-the dot, so `--set token` selects token printings. Omit both filters to check
-the whole catalog, including unkeyed meld results (reported by registry name).
-
-The check verifies the set for cards and the layout for each kind of printing.
-It pairs transform and modal backs, selects the Adventure, Omen or Prepare
-inset, and for double-faced tokens compares faces with the same CR 111.4 name.
-Unsupported multi-face layouts are reported. Each face comparison covers name,
-type line, mana symbols (including repeated pips and `{0}`), colors, power and
-toughness (including `*` and `N+*`), loyalty and defense.
-
-Each mismatch names the definition, face when applicable, field and both values.
-Unknown keys and sets, missing printings and fetch failures also count toward the final
-`checked <N> definitions, <M> problems` summary. Any problem gives exit status 1.
-
-CI checks printing IDs and set tables in the Rust catalog tests and compares
-card faces against the name-keyed fixture in `conformance_tests.rs`. The exact
-printing check is a maintenance command and also covers tokens and inset faces.
+The command reports the definition, face, field and values for mismatches.
+Any problem, including an unknown filter or missing printing, gives exit status 1.
 
 ## Booster collation
 
@@ -327,34 +341,39 @@ admission joins `oracle_id -> key` through `managym/cards/src/oracle_ids.tsv`,
 so incremental card-batch PRs never churn `<set>.json` when newly authored cards
 are admitted via `refresh_printings.py`.
 
-Generate or rebuild collation files from the pinned MTGJSON v5 snapshot (cached
-under gitignored `.cache/mtgjson/<version>/` via `curl`, with SHA-256 hashes
-recorded in each file's `source` block):
+Rebuild a collation from the pinned MTGJSON v5 snapshot:
 
 ```sh
-uv run python scripts/cards/refresh_collation.py --set fdn --set tla --set fin
+uv run python scripts/cards/refresh_collation.py --set tla
 ```
 
-```text
-fdn: 286/286 admitted (paper: play, arena: play-arena)
-tla: 347/347 admitted (paper: play, arena: play-arena)
-fin: 163/363 admitted, 200 missing (paper: play, arena: play-arena)
-```
+The generator checks each download's `meta.version` against `MTGJSON_VERSION`
+before caching it under `.cache/mtgjson/<version>/`. Each generated set records
+its source version, date, and file hashes. If the live snapshot has changed,
+supply the pinned files or bump the pin before regenerating.
 
-Validate Arena pack distributions against 17Lands unopened-pack data and print a
-Markdown comparison table (commons, uncommons, rares, mythics, mythic rate,
-multi-rare rate, basics, lands, bonus-sheet rate, and five-color-commons share):
+When Arena observations or publisher evidence disagree with MTGJSON, cite the
+evidence beside the `(set, "paper" | "arena", sheet)` entry in `OVERRIDES`.
+The generator rejects unknown options and unmatched sheets.
+
+- `balance_colors` enables or disables color balancing in the native sampler.
+- `rarity_weights` sets the relative totals for `common`, `uncommon`, and
+  `rare_or_mythic` before printings merge by Oracle ID. Printings within each
+  bucket retain their relative weights.
+
+Compare 100,000 opened Arena packs per set (adjust with `--packs`) against
+the frozen 10,000-pack 17Lands sample:
 
 ```sh
-uv run python scripts/cards/validate_collation.py --table
+uv run python scripts/cards/validate_collation.py --table --set tla --set fra
 ```
 
-Pass `--refresh` to fetch or update `.cache/17lands/` and rebuild the frozen
-aggregate fixture `tests/fixtures/collation/17lands_p1p1_sample.json` (which
-stores per-metric histograms and per-card appearance counts, never raw packs).
-Whenever 17Lands disagrees with MTGJSON beyond tolerance (for example, five-color
-common balance on Arena Play Boosters), record the change as a named entry in
-`OVERRIDES` in `scripts/cards/refresh_collation.py` citing the measured metric.
+The table reports rarity mix, mythic rate, basics, lands, bonus cards, and
+five-color common coverage. Offline tests also compare common card rates by
+color count. A column can reach `|z|` between 2 and 3 through sampling variance.
+Check a larger 17Lands sample before adjusting a weight. Use `--refresh` to
+cache the source under `.cache/17lands/` and rebuild the histograms and per-card
+counts in `tests/fixtures/collation/17lands_p1p1_sample.json`.
 
 Run the offline collation guards (no network required) from the repository root
 after rebuilding the native extension:

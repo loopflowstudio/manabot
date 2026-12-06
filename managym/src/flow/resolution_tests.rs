@@ -543,6 +543,8 @@ fn resolution_characteristics_changed_by_earlier_instruction_do_not_retarget() {
 
 #[test]
 fn resolution_zero_optional_targets_and_untargeted_effects_resolve() {
+    use crate::state::ability::Condition;
+
     for controller in [PlayerId(0), PlayerId(1)] {
         for entry in ENTRIES {
             for targeted in [false, true] {
@@ -550,7 +552,14 @@ fn resolution_zero_optional_targets_and_untargeted_effects_resolve() {
                 let effects = vec![if targeted {
                     Effect::TargetClause {
                         requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
-                        effects: vec![damage(), Effect::gain_life(7)],
+                        effects: vec![
+                            damage(),
+                            Effect::If {
+                                condition: Condition::AllTargetsLegal,
+                                then: vec![Effect::gain_life(1)],
+                                otherwise: vec![Effect::gain_life(7)],
+                            },
+                        ],
                     }
                 } else {
                     Effect::gain_life(7)

@@ -2465,6 +2465,9 @@ impl Game {
                 },
                 |frame| frame.kicked,
             ),
+            Condition::AllTargetsLegal => frame.is_some_and(|frame| {
+                !frame.targets.is_empty() && frame.targets.iter().all(|slot| slot.legal)
+            }),
             Condition::TargetMatches(predicate) => frame
                 .and_then(EffectFrame::primary_target)
                 .is_some_and(|target| match target {
@@ -2594,20 +2597,6 @@ impl Game {
                     self.state.zones.zone_of(exiled) == Some(ZoneType::Exile)
                         && self.object_matches_predicate(exiled, predicate, asker)
                 })
-            }
-            Condition::TargetDealtDamageThisTurn => {
-                let Some(Target::Permanent(permanent_id)) =
-                    frame.and_then(EffectFrame::primary_target)
-                else {
-                    return false;
-                };
-                // A departed target answers from its last known information.
-                self.with_permanent_or_lki(
-                    permanent_id,
-                    |permanent| permanent.damage_history.taken_this_turn(),
-                    |lki| lki.dealt_damage_this_turn,
-                )
-                .unwrap_or(false)
             }
         }
     }

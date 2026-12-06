@@ -10,7 +10,7 @@ use std::{
     sync::OnceLock,
 };
 
-use rand::{Rng, SeedableRng};
+use rand::{seq::SliceRandom, Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use super::{card_count, limited::CardPool};
@@ -21,7 +21,7 @@ use crate::{
 
 /// Most packs one call opens.
 pub const MAX_PACKS: usize = 100_000;
-/// Whole-draw retries before a color-balanced sheet falls back to one card per color.
+/// Monocolor retries before a balanced sheet draws one card per needed color.
 const BALANCE_ATTEMPTS: usize = 64;
 const ALL_COLORS: u8 = 0b11111;
 
@@ -177,19 +177,12 @@ pub fn draw_pack(collation: &SetCollation, arena: bool, seed: u64, index: u64) -
     let booster = collation.booster(arena);
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
     rng.set_stream(index);
-    let total: u64 = booster.variants.iter().map(|variant| variant.weight).sum();
-    let mut pick = rng.gen_range(0..total);
-    let variant = booster
-        .variants
-        .iter()
-        .find(|variant| match pick.checked_sub(variant.weight) {
-            Some(rest) => {
-                pick = rest;
-                false
-            }
-            None => true,
-        })
-        .expect("pick is below the total weight");
+    let variant_index = weighted_index(
+        booster.variants.iter().map(|variant| variant.weight),
+        &mut rng,
+    )
+    .expect("pack layouts have positive weight");
+    let variant = &booster.variants[variant_index];
     let mut pack = Vec::with_capacity(booster.pack_size());
     for &(sheet, count) in &variant.draws {
         pack.extend(draw_sheet(
@@ -217,111 +210,161 @@ pub fn draw_sheet(
             .flat_map(|&(card, copies)| std::iter::repeat(card).take(copies as usize))
             .collect();
     }
-    let mut weights: Vec<u64> = sheet.cards.iter().map(|&(_, weight)| weight).collect();
+    let duplicates = sheet.allow_duplicates;
     if !sheet.balance_colors {
-        return weighted(sheet, &mut weights, count, rng);
+        return weighted(&mut sheet.cards.clone(), count, duplicates, rng);
     }
-    let required = sheet
-        .cards
+    let mut groups: [(Vec<_>, u128); 3] = Default::default();
+    let (mut required, mut mono_colors) = (0, 0);
+    for &(card, weight) in &sheet.cards {
+        let mask = cards[card].colors & ALL_COLORS;
+        let arity = mask.count_ones().min(2) as usize;
+        required |= mask;
+        if arity == 1 {
+            mono_colors |= mask;
+        }
+        let (entries, total) = &mut groups[arity];
+        entries.push((card, weight));
+        *total += u128::from(weight);
+    }
+    let [(mut colorless, w_colorless), (mut mono, w_mono), (mut multi, w_multi)] = groups;
+    let available = |size| if duplicates { usize::MAX } else { size };
+    let colors = required.count_ones() as usize;
+    let spare = if count > colors {
+        count - colors
+    } else {
+        count
+    };
+    let min = count.saturating_sub(available(mono.len() + multi.len()));
+    let cap = spare.min(available(colorless.len())).max(min);
+    let colorless_count = draw_count(
+        min,
+        cap,
+        count,
+        w_colorless,
+        w_colorless + w_mono + w_multi,
+        rng,
+    );
+    let mut drawn = weighted(&mut colorless, colorless_count, duplicates, rng);
+    let rem = count - colorless_count;
+
+    // Once there is room for full coverage, leave enough monocolor slots to
+    // supply the colors that even a single multicolor card cannot cover.
+    let spare = if rem >= colors {
+        rem - colors.saturating_sub(2)
+    } else {
+        rem
+    };
+    let min = rem.saturating_sub(available(mono.len()));
+    let cap = spare.min(available(multi.len())).max(min);
+    let multi_count = draw_count(min, cap, rem, w_multi, w_mono + w_multi, rng);
+    let multicolor = weighted(&mut multi, multi_count, duplicates, rng);
+    let covered = multicolor
         .iter()
-        .fold(0, |colors, &(card, _)| colors | cards[card].colors)
-        & ALL_COLORS;
-    // Colorless cards keep their unconditioned rate (17Lands shows Arena packs
-    // hold commons lands as often as the sheet weights say); the colored
-    // draws are what get balanced.
-    // A draw with too few colored slots to cover every color is redrawn.
-    let mut split = (Vec::new(), Vec::new());
+        .fold(0, |mask, &card| mask | cards[card].colors & ALL_COLORS);
+    drawn.extend(multicolor);
+
+    let mono_count = rem - multi_count;
+    let needed = mono_colors & !covered;
+    let coverage = colors
+        .min(rem)
+        .saturating_sub(covered.count_ones() as usize)
+        .min(mono_count)
+        .min(needed.count_ones() as usize);
+    let mut remaining = mono.clone();
     for _ in 0..BALANCE_ATTEMPTS {
-        split = weighted(sheet, &mut weights.clone(), count, rng)
-            .into_iter()
-            .partition(|&card| cards[card].colors & ALL_COLORS == 0);
-        if split.1.len() >= required.count_ones() as usize {
-            break;
-        }
-    }
-    let (mut drawn, colored) = split;
-    let count = colored.len();
-    for (weight, &(card, _)) in weights.iter_mut().zip(&sheet.cards) {
-        if cards[card].colors & ALL_COLORS == 0 {
-            *weight = 0;
-        }
-    }
-    for _ in 0..BALANCE_ATTEMPTS {
-        let mut remaining = weights.clone();
-        let colored = weighted(sheet, &mut remaining, count, rng);
-        if colored
+        let monocolor = weighted(&mut remaining, mono_count, duplicates, rng);
+        let covered = monocolor
             .iter()
             .fold(0, |colors, &card| colors | cards[card].colors)
-            & required
-            == required
-        {
-            drawn.extend(colored);
+            & needed;
+        if covered.count_ones() as usize >= coverage {
+            drawn.extend(monocolor);
             return drawn;
         }
+        remaining.copy_from_slice(&mono);
     }
-    // Fallback: one card per color first, then the rest by weight.
-    let mut balanced = Vec::with_capacity(count);
-    let mut covered = 0;
-    for bit in 0..5 {
-        if required & covered & (1 << bit) != 0
-            || required & (1 << bit) == 0
-            || balanced.len() == count
-        {
-            continue;
-        }
-        let mut of_color: Vec<u64> = sheet
-            .cards
-            .iter()
-            .zip(&weights)
-            .map(|(&(card, _), &weight)| {
-                if cards[card].colors & (1 << bit) != 0 {
-                    weight
-                } else {
-                    0
-                }
-            })
-            .collect();
-        for index in weighted(sheet, &mut of_color, 1, rng) {
-            let slot = sheet
-                .cards
-                .iter()
-                .position(|&(card, _)| card == index)
-                .unwrap();
-            covered |= cards[index].colors;
-            if !sheet.allow_duplicates {
-                weights[slot] = 0;
+    // Fallback: one card per needed color first, then the rest by weight.
+    let mut colors: Vec<_> = (0..5)
+        .map(|bit| 1 << bit)
+        .filter(|bit| needed & bit != 0)
+        .collect();
+    if coverage < colors.len() {
+        colors.shuffle(rng);
+    }
+    for color in colors.into_iter().take(coverage) {
+        let weights = mono.iter().map(|&(card, weight)| {
+            if cards[card].colors & color != 0 {
+                weight
+            } else {
+                0
             }
-            balanced.push(index);
+        });
+        if let Some(index) = weighted_index(weights, rng) {
+            let (card, weight) = &mut mono[index];
+            drawn.push(*card);
+            if !duplicates {
+                *weight = 0;
+            }
         }
     }
-    let rest = count - balanced.len();
-    balanced.extend(weighted(sheet, &mut weights, rest, rng));
-    drawn.extend(balanced);
+    drawn.extend(weighted(&mut mono, mono_count - coverage, duplicates, rng));
     drawn
 }
 
-fn weighted(sheet: &Sheet, weights: &mut [u64], count: usize, rng: &mut impl Rng) -> Vec<usize> {
+/// Share the expected count across the optional slots, after the mandatory ones.
+fn draw_count(
+    min: usize,
+    cap: usize,
+    count: usize,
+    group_weight: u128,
+    total_weight: u128,
+    rng: &mut impl Rng,
+) -> usize {
+    let target = (count as u128 * group_weight).saturating_sub(min as u128 * total_weight);
+    let trials = (cap - min) as u128 * total_weight;
+    if target == 0 {
+        return min;
+    }
+    if target >= trials {
+        return cap;
+    }
+    min + (min..cap)
+        .filter(|_| rng.gen_range(0..trials) < target)
+        .count()
+}
+
+fn weighted_index(weights: impl Iterator<Item = u64> + Clone, rng: &mut impl Rng) -> Option<usize> {
+    let total = weights.clone().sum::<u64>();
+    if total == 0 {
+        return None;
+    }
+    let mut pick = rng.gen_range(0..total);
+    for (index, weight) in weights.enumerate() {
+        if pick < weight {
+            return Some(index);
+        }
+        pick -= weight;
+    }
+    unreachable!("pick is below the total weight")
+}
+
+fn weighted(
+    entries: &mut [(usize, u64)],
+    count: usize,
+    duplicates: bool,
+    rng: &mut impl Rng,
+) -> Vec<usize> {
     let mut drawn = Vec::with_capacity(count);
     for _ in 0..count {
-        let total: u64 = weights.iter().sum();
-        if total == 0 {
+        let Some(index) = weighted_index(entries.iter().map(|&(_, weight)| weight), rng) else {
             break;
+        };
+        let (card, weight) = &mut entries[index];
+        drawn.push(*card);
+        if !duplicates {
+            *weight = 0;
         }
-        let mut pick = rng.gen_range(0..total);
-        let slot = weights
-            .iter()
-            .position(|&weight| match pick.checked_sub(weight) {
-                Some(rest) => {
-                    pick = rest;
-                    false
-                }
-                None => true,
-            })
-            .expect("pick is below the total weight");
-        if !sheet.allow_duplicates {
-            weights[slot] = 0;
-        }
-        drawn.push(sheet.cards[slot].0);
     }
     drawn
 }
@@ -425,6 +468,49 @@ mod tests {
             }
         }
         assert!(balanced > 0);
+    }
+
+    #[test]
+    fn balanced_commons_keep_each_cards_sheet_rate() {
+        let mut rng = ChaCha8Rng::seed_from_u64(3);
+        let trials = 8192;
+        for (set, counts) in [("fra", [5, 6]), ("tla", [6, 7])] {
+            let collation = default_content_pack().collation(set).unwrap();
+            let cards = &collation.cards;
+            let sheet = collation
+                .arena
+                .sheets
+                .iter()
+                .find(|s| s.balance_colors)
+                .unwrap();
+            assert!(sheet.cards.iter().all(|&(_, weight)| weight == 1));
+            for count in counts {
+                let mut hits = vec![0; cards.len()];
+                for _ in 0..trials {
+                    let drawn = draw_sheet(sheet, cards, count, &mut rng);
+                    assert_eq!(drawn.len(), count);
+                    let mut colored_count = 0;
+                    let mut colors = 0;
+                    for card in drawn {
+                        hits[card] += 1;
+                        let mask = cards[card].colors & ALL_COLORS;
+                        colored_count += usize::from(mask != 0);
+                        colors |= mask;
+                    }
+                    let expected = if count == 5 { colored_count.min(5) } else { 5 };
+                    assert!(colors.count_ones() as usize >= expected, "{set} {count}");
+                }
+                let expected = count as f64 / sheet.cards.len() as f64;
+                for &(card, _) in &sheet.cards {
+                    let observed = hits[card] as f64 / f64::from(trials);
+                    assert!(
+                        (observed - expected).abs() < 0.01,
+                        "{set} {count} commons: {} appears at {observed}, expected {expected}",
+                        cards[card].name
+                    );
+                }
+            }
+        }
     }
 
     #[test]
