@@ -761,12 +761,15 @@ use half the cap.
   reaches the next step or turn sooner. The selector can send a creature with
   a wanted tap trigger into combat so attacking taps it. Draw, scry, surveil,
   and search triggers can stage a spell for the player who must perform the action.
+  A follow-up can aim Lightning Bolt at the opponent to trigger life loss or
+  noncombat damage, or to satisfy a life-loss condition before the end step.
 - **Graveyard.** The card can activate abilities, trigger from the graveyard
   (such as playing a land for graveyard landfall), or take a legal cast route
   such as Disturb or Flashback, including routes to a transformed back face.
 - **Hand.** Extra opposing mana and cheap spells create opportunities for
   counterspells, Ward and `as it enters` choices. Prerequisites such as raid
-  or entering spells are staged from the unresolved abilities' needs.
+  or opponent life loss before a creature enters are staged from the
+  unresolved abilities' needs.
 - **Omen and Adventure.** The card starts in hand and the selector saves it
   for the inset spell. The regular hand game can still cast the front face.
 

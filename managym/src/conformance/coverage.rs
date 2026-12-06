@@ -30,10 +30,10 @@ use crate::{
     },
     state::{
         ability::{
-            Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, DayNight, Effect,
-            EffectValue, HistoryTurn, KeywordAction, ObjectProperty, ObjectSelector, PaymentCost,
-            PlayerQuantity, PlayerSelector, TriggerCondition, TriggerProgram, TriggerSubject,
-            TurnCount,
+            Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, DamageKind,
+            DamageRecipientFilter, DayNight, Effect, EffectValue, HistoryTurn, KeywordAction,
+            ObjectProperty, ObjectSelector, PaymentCost, PlayerQuantity, PlayerSelector,
+            TriggerCondition, TriggerProgram, TriggerSubject, TurnCount, TurnStep,
         },
         card::{
             AbilityRating, ActivationZone, CardDefId, CardType, EntryChoiceKind, InsetSpell,
@@ -243,6 +243,7 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
         for need in wanted.values().flat_map(|needs| *needs) {
             let (who, name) = match need {
                 Need::Cast(prop) => (Actor::You, prop.name()),
+                Need::BurnOpponent(_) => (Actor::You, BURN_SPELL),
                 Need::LibraryEvent { who, event } => (*who, event.spell()),
                 Need::CastChosenColor(who) if !who.is_opponent() => {
                     (Actor::You, FRIENDLY_TARGET_SPELL)
@@ -531,7 +532,7 @@ fn fodder_event(condition: &TriggerCondition) -> bool {
             | TriggerCondition::Sacrificed { .. }
             | TriggerCondition::GainsLife { .. }
             | TriggerCondition::Discards { .. }
-            | TriggerCondition::LosesLife { .. }
+            | TriggerCondition::LosesLife { who: Actor::You }
             | TriggerCondition::PutIntoGraveyard { .. }
     )
 }
@@ -672,6 +673,50 @@ enum WalkerUse {
     Die,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BurnTiming {
+    WithSource,
+    BeforeEntry(u32),
+    BeforeEndStep(u32),
+}
+
+impl BurnTiming {
+    fn for_history(event: &TriggerCondition, condition: &Condition) -> Option<Self> {
+        let Condition::Compare {
+            left,
+            op: CompareOp::Ge,
+            right,
+        } = condition
+        else {
+            return None;
+        };
+        let EffectValue::TurnHistory {
+            who: PlayerSelector::EachOpponent,
+            count: TurnCount::LifeLost,
+            turn: HistoryTurn::ThisTurn,
+            aggregate: Aggregate::Sum,
+        } = **left
+        else {
+            return None;
+        };
+        // One Bolt can supply at most three life loss.
+        let EffectValue::Fixed(minimum @ 1..=3) = **right else {
+            return None;
+        };
+        let minimum = minimum as u32;
+        match event {
+            TriggerCondition::EntersTheBattlefield {
+                subject: TriggerSubject::This,
+            } => Some(Self::BeforeEntry(minimum)),
+            TriggerCondition::BeginningOf {
+                step: TurnStep::End,
+                whose: Actor::You | Actor::AnyPlayer,
+            } => Some(Self::BeforeEndStep(minimum)),
+            _ => None,
+        }
+    }
+}
+
 #[derive(PartialEq, Eq)]
 enum Need {
     StartInHand,
@@ -680,6 +725,7 @@ enum Need {
     PrepareWith(CoverageKey),
     NonChangelingTarget,
     Cast(CastProp),
+    BurnOpponent(BurnTiming),
     LibraryEvent { who: Actor, event: LibraryEvent },
     Raid,
     Combat,
@@ -1057,6 +1103,22 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 Need::TappedBlockers,
             );
             match event {
+                TriggerCondition::LosesLife { who } if !who.is_you() => {
+                    needs.push(Need::BurnOpponent(BurnTiming::WithSource));
+                }
+                TriggerCondition::DealsDamage {
+                    kind: DamageKind::Noncombat,
+                    source:
+                        TriggerSubject::Matching {
+                            whose, predicate, ..
+                        },
+                    to: DamageRecipientFilter::Player(Actor::Opponent),
+                } if !whose.controlled_by.is_opponent()
+                    && !whose.owned_by.is_opponent()
+                    && **predicate == CardPredicate::default() =>
+                {
+                    needs.push(Need::BurnOpponent(BurnTiming::WithSource));
+                }
                 TriggerCondition::Draws { who, nth } => needs.push(Need::LibraryEvent {
                     who: *who,
                     event: LibraryEvent::Draw(*nth),
@@ -1124,7 +1186,8 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 _ => {}
             }
         });
-        let state_condition = match condition.leaf() {
+        let trigger_event = condition.leaf();
+        let state_condition = match trigger_event {
             TriggerCondition::State(condition) => Some((condition, false)),
             _ => None,
         };
@@ -1143,6 +1206,9 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                     if matches!(left.as_ref(), EffectValue::TurnHistory {
                         who: PlayerSelector::You, count: TurnCount::LifeGained, ..
                     }));
+                    if let Some(timing) = BurnTiming::for_history(trigger_event, condition) {
+                        needs.push(Need::BurnOpponent(timing));
+                    }
                 }
                 if face != front {
                     return;
@@ -1369,6 +1435,40 @@ fn choose(
             .filter(|&object| is_card(object))
             .map(|object| (permanent, object))
     });
+    let life_lost = game.state.turn.history[1].life_lost;
+    let waiting_for_burn = followup == Some(ZoneType::Hand)
+        && priority
+        && player
+        && active_needs().any(|need| {
+            matches!(need, Need::BurnOpponent(BurnTiming::BeforeEntry(min)) if life_lost < *min)
+        });
+    let burn_opponent = followup.is_some()
+        && player
+        && (priority || choose_target)
+        && wanted
+            .iter()
+            .filter(|(key, _)| unresolved(key))
+            .any(|(key, needs)| {
+                let source_ready =
+                    on_board.is_some_and(|(_, object)| game.state[object].definition_id == key.0);
+                needs.iter().any(|need| match *need {
+                    Need::BurnOpponent(BurnTiming::WithSource) => source_ready,
+                    Need::BurnOpponent(BurnTiming::BeforeEntry(min)) => {
+                        on_board.is_none() && life_lost < min
+                    }
+                    Need::BurnOpponent(BurnTiming::BeforeEndStep(min)) => {
+                        source_ready
+                            && life_lost < min
+                            && game.state.turn.active_player == PlayerId(0)
+                            && game.state.turn.current_step_kind() < StepKind::End
+                    }
+                    _ => false,
+                })
+            });
+    let aiming_burn = burn_opponent
+        && choose_target
+        && matches!(&game.pending_choice, Some(PendingChoice::ChooseTargets { targeting, .. })
+            if game.state[targeting.object].name == BURN_SPELL);
     let land_entry_source = if priority
         && player
         && followup.is_some()
@@ -1559,6 +1659,7 @@ fn choose(
             && matches!(*action, Action::CastSpell { object, .. } if is_card(object))
             && (wants_discard
                 || needs_life_before_entry
+                || waiting_for_burn
                 || (raid
                     && on_board.is_none()
                     && game.state.turn.current_step_kind() == StepKind::Main))
@@ -1632,6 +1733,8 @@ fn choose(
                     6
                 }
             }
+            Action::CastSpell { object, .. }
+                if burn_opponent && game.state[object].name == BURN_SPELL => 6,
             Action::CastSpell { object, .. }
                 if player && preferred_spell.iter().any(|(prop, wanted)| {
                     *wanted && game.state[object].name == prop.name()
@@ -1709,6 +1812,7 @@ fn choose(
             {
                 -1
             }
+            Action::ChooseTarget { target: Target::Player(PlayerId(1)), .. } if aiming_burn => 6,
             Action::ChooseTarget {
                 player,
                 target: Target::Permanent(permanent),
@@ -2373,6 +2477,11 @@ mod tests {
             ("Gran-Gran", false, Triggered, 0, Battlefield),
             ("Midnight Reaper", false, Triggered, 0, Battlefield),
             ("Homunculus Horde", false, Triggered, 0, Battlefield),
+            ("Bloodthirsty Conqueror", false, Triggered, 0, Battlefield),
+            ("Niv-Mizzet, Visionary", false, Triggered, 0, Battlefield),
+            ("Master of Barbs", false, Triggered, 0, Battlefield),
+            ("Bloodtithe Collector", false, Triggered, 0, Hand),
+            ("Stromkirk Bloodthief", false, Triggered, 0, Battlefield),
             ("Mischievous Mystic", false, Triggered, 0, Battlefield),
             (
                 "The Unagi of Kyoshi Island",
