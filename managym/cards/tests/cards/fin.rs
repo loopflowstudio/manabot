@@ -8776,3 +8776,52 @@ fn job_select_equipment_makes_and_equips_a_hero() {
         }
     }
 }
+
+/// CR 614.1a, 616.1: Quina adds one Frog to a creation however many tokens it
+/// makes, and the Job select attach is then a choice over everything created.
+#[test]
+fn quina_adds_a_frog_to_a_creation_and_job_select_chooses_among_them() {
+    use crate::support::{
+        inspect::offered_cards,
+        play::{select_card, settle},
+    };
+    let mut s = five_color_setup(&["Quina, Qu Gourmet", "Monk's Fist", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Quina, Qu Gourmet");
+    let fist = crate::support::inspect::library_card(&s, 0, "Monk's Fist");
+    crate::support::game::move_card(&mut s, fist, managym::state::zone::ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    while !s.game().state.stack_objects.is_empty()
+        && s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority
+    {
+        s.pass_priority();
+    }
+    let heroes = s.battlefield_permanents_named(0, "Hero Token");
+    let frogs = s.battlefield_permanents_named(0, "Frog Token");
+    assert_eq!((heroes.len(), frogs.len()), (1, 1));
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 2, "the Hero and the Frog are both choices");
+    let hero = permanent(&s, heroes[0]).object;
+    select_card(&mut s, hero);
+    settle(&mut s);
+    let equipment = permanent(&s, permanent_of(&s, now(&s, fist)).unwrap());
+    assert_eq!(
+        equipment.attached_to,
+        Some(managym::state::game_object::AttachmentTarget::Permanent(
+            card_of(&s, heroes[0])
+        ))
+    );
+    assert_eq!(s.game().characteristics(frogs[0]).pt(), (1, 1));
+}
+
+/// Quina adds only one Frog to a three-token creation (CR 614.1a).
+#[test]
+fn quina_adds_one_frog_to_a_multi_token_creation() {
+    let mut s = five_color_setup(&["Quina, Qu Gourmet", "Aerith Rescue Mission"]);
+    s.force_permanent_on_battlefield(0, "Quina, Qu Gourmet");
+    cast_mode(&mut s, "Aerith Rescue Mission", 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Hero Token").len(), 3);
+    assert_eq!(s.battlefield_permanents_named(0, "Frog Token").len(), 1);
+}

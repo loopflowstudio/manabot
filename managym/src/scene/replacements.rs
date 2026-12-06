@@ -353,10 +353,15 @@ impl Projection<'_> {
                 definition,
                 controller,
                 count,
+                added,
                 entry,
             } => {
                 let mut terms = token_program(definition)?;
                 terms.extend(program(count)?);
+                for (source, extra) in added {
+                    terms.extend(token_program(source)?);
+                    terms.extend(program(extra)?);
+                }
                 self.entry_terms(entry, &mut terms)?;
                 if self
                     .game

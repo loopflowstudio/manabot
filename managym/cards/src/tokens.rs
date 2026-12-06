@@ -110,6 +110,16 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
             creature(face([CardType::Creature], &["Hero"], ""), 1, 1, []),
         ),
         token(
+            "token.frog",
+            "e3c84944-23b8-40d7-9b25-c746b08b4dc4",
+            creature(
+                face([CardType::Creature], &["Frog"], ""),
+                1,
+                1,
+                [Color::Green],
+            ),
+        ),
+        token(
             "token.moogle",
             "295b78dc-b26d-4e92-8f75-916566c4db14",
             creature(

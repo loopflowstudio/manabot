@@ -829,6 +829,15 @@ pub enum ReplacementEffect {
     MultiplyTokens {
         multiplier: i32,
     },
+    /// "If one or more tokens that are creatures would be created under your
+    /// control, those tokens plus `count` `token` are created instead"
+    /// (CR 614.1a); the addition is created once, however many were.
+    AddTokens {
+        predicate: CardPredicate,
+        #[serde(rename = "token_name")]
+        token: String,
+        count: i32,
+    },
     ReplaceTokenCreation {
         predicate: CardPredicate,
         #[serde(rename = "token_name")]

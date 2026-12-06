@@ -605,6 +605,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             effects_only: true, kind: Some(counter), predicate: creature(), multiplier: 2, additional: 1,
         },
         MultiplyTokens { multiplier: 2 },
+        AddTokens { predicate: creature(), token: "token.spirit".into(), count: 1 },
         ReplaceTokenCreation { predicate: creature(), token: "token.spirit".into() },
         EntersAsCopy {
             on: EntryCopyScope::This { scope: Scope::TargetPlayerControls, predicate: creature() },

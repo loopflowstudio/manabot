@@ -1363,6 +1363,7 @@ impl<'a> Projection<'a> {
                     definition,
                     controller,
                     count,
+                    added: _,
                     entry,
                 } => {
                     self.field("create tokens", &(controller, count));
@@ -2544,6 +2545,7 @@ mod tests {
                 }),
                 controller: source.owner,
                 count: 1,
+                added: Vec::new(),
                 entry: ZoneEntry::default(),
             }],
         )

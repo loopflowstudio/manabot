@@ -3558,6 +3558,7 @@ impl Game {
                         }),
                         controller: frame.controller,
                         count,
+                        added: Vec::new(),
                         entry: ZoneEntry {
                             tapped: *tapped || *tapped_and_attacking,
                             ..Default::default()
@@ -3702,6 +3703,7 @@ impl Game {
                         }),
                         controller: frame.controller,
                         count,
+                        added: Vec::new(),
                         entry: ZoneEntry {
                             tapped: *tapped || *tapped_and_attacking,
                             ..Default::default()
@@ -3745,6 +3747,7 @@ impl Game {
                             }),
                             controller: frame.controller,
                             count: 1,
+                            added: Vec::new(),
                             entry: ZoneEntry::default(),
                         }],
                     ));

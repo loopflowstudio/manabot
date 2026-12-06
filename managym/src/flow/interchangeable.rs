@@ -1512,6 +1512,7 @@ impl<'a> ReferenceCensus<'a> {
                     definition: _,
                     controller: _,
                     count: _,
+                    added: _,
                     entry,
                 } => self.walk_zone_entry(entry),
                 ProposedEvent::ZoneMove {

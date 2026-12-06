@@ -275,6 +275,7 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::UnspentManaBecomesRed
             | ReplacementEffect::AsTransforms(_)
             | ReplacementEffect::MultiplyTokens { .. }
+            | ReplacementEffect::AddTokens { .. }
             | ReplacementEffect::ReplaceTokenCreation { .. }
             | ReplacementEffect::EntersAsCopy { .. } => {}
         }

@@ -427,6 +427,9 @@ pub(crate) enum ProposedEvent {
         definition: Box<TokenSource>,
         controller: PlayerId,
         count: i32,
+        /// Further tokens added to this creation by replacements (CR 614.1a,
+        /// "plus a Frog"); they share its entry terms and batch.
+        added: Vec<(TokenSource, i32)>,
         entry: ZoneEntry,
     },
     CounterChange {
@@ -509,13 +512,21 @@ impl serde::Serialize for ProposedEvent {
                 definition,
                 controller,
                 count,
+                added,
                 entry,
             } => {
-                let mut variant =
-                    serializer.serialize_struct_variant("ProposedEvent", 4, "CreateTokens", 4)?;
+                let mut variant = serializer.serialize_struct_variant(
+                    "ProposedEvent",
+                    4,
+                    "CreateTokens",
+                    4 + usize::from(!added.is_empty()),
+                )?;
                 variant.serialize_field("definition", definition)?;
                 variant.serialize_field("controller", controller)?;
                 variant.serialize_field("count", count)?;
+                if !added.is_empty() {
+                    variant.serialize_field("added", added)?;
+                }
                 variant.serialize_field("entry", entry)?;
                 variant.end()
             }
@@ -744,6 +755,14 @@ impl ReplacementCandidate {
             }
             ReplacementEffect::MultiplyTokens { multiplier } => {
                 format!("Create {multiplier} times as many tokens")
+            }
+            ReplacementEffect::AddTokens { token, count, .. } => {
+                let pack = default_content_pack();
+                let name = pack
+                    .token_id(token)
+                    .and_then(|id| pack.definition(id))
+                    .map_or(token.as_str(), |row| row.registry_name());
+                format!("Create {count} additional {name} token")
             }
             ReplacementEffect::ModifyCounters {
                 multiplier,
@@ -1272,12 +1291,18 @@ impl Game {
         // token replacement, so the order the affected player would choose
         // (CR 616.1) cannot change the result; each record applies once.
         if let ProposedEvent::CreateTokens {
-            controller, count, ..
+            controller,
+            count,
+            added,
+            ..
         } = &mut event
         {
             for record in self.player_effects(*controller) {
                 if let Modification::MultiplyTokens(multiplier) = record.modification {
                     *count = count.saturating_mul(multiplier).max(0);
+                    for (_, extra) in added.iter_mut() {
+                        *extra = extra.saturating_mul(multiplier).max(0);
+                    }
                 }
             }
         }
@@ -1313,13 +1338,17 @@ impl Game {
                 definition,
                 controller,
                 count,
+                added,
                 entry,
             } = &pending.event
             {
                 // CR 616.1g: replace the creation with its entries only after
                 // its own replacements finish. Earlier question indices stay valid.
                 let ordinal = pending.ordinal;
-                let entries = self.allocate_tokens(definition, *controller, *count, entry);
+                let mut entries = self.allocate_tokens(definition, *controller, *count, entry);
+                for (source, extra) in added {
+                    entries.extend(self.allocate_tokens(source, *controller, *extra, entry));
+                }
                 batch.events.splice(
                     member..=member,
                     entries
@@ -2743,6 +2772,10 @@ impl Game {
             } if *count > 0 => self
                 .matching_replacements(Some(*controller), |source, _, effect| match effect {
                     ReplacementEffect::MultiplyTokens { .. } => true,
+                    ReplacementEffect::AddTokens { predicate, .. } => self
+                        .with_predicate_source(Asker::Source(source), predicate, |source| {
+                            definition.matches(predicate, source)
+                        }),
                     ReplacementEffect::ReplaceTokenCreation { predicate, .. } => self
                         .with_predicate_source(Asker::Source(source), predicate, |source| {
                             definition.matches(predicate, source)
@@ -3424,10 +3457,25 @@ impl Game {
                 };
             }
             (
-                ProposedEvent::CreateTokens { count, .. },
+                ProposedEvent::CreateTokens { count, added, .. },
                 ReplacementEffect::MultiplyTokens { multiplier },
             ) => {
                 *count = count.saturating_mul(*multiplier).max(0);
+                for (_, extra) in added.iter_mut() {
+                    *extra = extra.saturating_mul(*multiplier).max(0);
+                }
+            }
+            (
+                ProposedEvent::CreateTokens { added, .. },
+                ReplacementEffect::AddTokens { token, count, .. },
+            ) => {
+                added.push((
+                    TokenSource::Registered {
+                        key: token.clone(),
+                        base_pt: None,
+                    },
+                    *count,
+                ));
             }
             (
                 ProposedEvent::CounterChange {
@@ -3773,6 +3821,7 @@ mod tests {
             }),
             controller: defender,
             count: 2,
+            added: Vec::new(),
             entry,
         };
 

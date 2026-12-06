@@ -99,6 +99,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         machinists_arsenal(),
         samurais_katana(),
         ninjas_blades(),
+        quina_qu_gourmet(),
         summoners_grimoire(),
         white_mages_staff(),
         sages_nouliths(),
@@ -6535,6 +6536,44 @@ fn rufus_shinra() -> CardDefinition {
                     1,
                 ))),
                 program: vec![Effect::create_tokens("token.darkstar", 1)].into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn quina_qu_gourmet() -> CardDefinition {
+    let text_box = "If one or more tokens would be created under your control, those tokens plus a 1/1 green Frog creature token are created instead.\n{2}, Sacrifice a Frog: Put a +1/+1 counter on Quina, Qu Gourmet.";
+    typed_card(
+        "fin.quina_qu_gourmet",
+        "4f352b5e-9731-4a8e-b872-db5d3bf32211",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Quina, Qu Gourmet".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            supertypes: vec!["Legendary".into()],
+            subtypes: subtypes(&["Qu"]),
+            power: Some(2),
+            toughness: Some(3),
+            replacement_effects: vec![ReplacementEffect::AddTokens {
+                predicate: CardPredicate::token(),
+                token: "token.frog".into(),
+                count: 1,
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}"),
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
+                    predicate: CardPredicate::subtype("Frog"),
+                    another: false,
+                    count: 1,
+                })],
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+                ..Default::default()
             }],
             text_box: text_box.into(),
             ..Default::default()
