@@ -1023,25 +1023,22 @@ impl Game {
         frame
     }
 
-    fn fill_spell_targeting(
+    fn fill_announced_spell(
         &self,
-        targeting: &crate::flow::game::SpellTargeting,
+        object: ObjectId,
         viewer: PlayerId,
         frame: &mut ContinuationFrame,
     ) {
-        frame.source = self.object_reference(targeting.object, viewer);
-        frame.kicked = targeting.cast.kicked;
-        frame.spell_profile = spell_profile_code(targeting.cast.profile);
-        frame.x = i32::from(targeting.cast.x);
-        frame.spell_modes(
-            targeting.cast.spell(&self.state[targeting.object]),
-            &targeting.chosen_modes,
-        );
-        frame.active_clause = Some(targeting.targets.clause);
+        let spell = self.announced_spell(object);
+        frame.source = self.object_reference(object, viewer);
+        frame.kicked = spell.kicked;
+        frame.spell_profile = spell_profile_code(spell.profile);
+        frame.x = i32::from(spell.x);
+        frame.spell_modes(&self.state[object], &spell.chosen_modes);
         frame.targets = self.clause_targets(
-            &targeting.targets.chosen,
-            &targeting.targets.clauses,
-            &targeting.targets.divisions,
+            &spell.targets,
+            &spell.target_req_indices,
+            &spell.target_divisions,
             viewer,
         );
     }
@@ -1103,7 +1100,8 @@ impl Game {
                 }
             }
             PendingChoice::ChooseTargets { targeting, .. } => {
-                self.fill_spell_targeting(targeting, viewer, &mut frame);
+                frame.active_clause = Some(targeting.targets.clause);
+                self.fill_announced_spell(targeting.object, viewer, &mut frame);
             }
             PendingChoice::DivideAmount {
                 slots,
@@ -1119,7 +1117,8 @@ impl Game {
                     .map(|t| self.target_reference(*t, viewer));
                 match parent.as_ref() {
                     DivisionParent::Spell(targeting) => {
-                        self.fill_spell_targeting(targeting, viewer, &mut frame);
+                        frame.active_clause = Some(targeting.targets.clause);
+                        self.fill_announced_spell(targeting.object, viewer, &mut frame);
                     }
                     DivisionParent::Activation(targeting) => {
                         self.fill_activated_targeting(targeting, viewer, &mut frame);
@@ -1138,17 +1137,8 @@ impl Game {
                     }
                 }
             }
-            PendingChoice::SpellMode {
-                object,
-                cast,
-                chosen_modes,
-                ..
-            } => {
-                frame.spell_modes(cast.spell(&self.state[*object]), chosen_modes);
-                frame.source = self.object_reference(*object, viewer);
-                frame.kicked = cast.kicked;
-                frame.spell_profile = spell_profile_code(cast.profile);
-                frame.x = i32::from(cast.x);
+            PendingChoice::SpellMode { object, .. } => {
+                self.fill_announced_spell(*object, viewer, &mut frame);
             }
             PendingChoice::AnnounceHybrid { object, cast, .. } => {
                 frame.decision = obligation::ANNOUNCE_HYBRID;
@@ -1385,20 +1375,7 @@ impl Game {
         frame: &mut ContinuationFrame,
     ) {
         match operation {
-            Operation::Spell { object, cast } => {
-                let spell = self.announced_spell(*object);
-                frame.source = self.object_reference(*object, viewer);
-                frame.kicked = spell.kicked;
-                frame.spell_profile = spell_profile_code(cast.profile);
-                frame.x = i32::from(spell.x);
-                frame.spell_modes(cast.spell(&self.state[*object]), &spell.chosen_modes);
-                frame.targets = self.clause_targets(
-                    &spell.targets,
-                    &spell.target_req_indices,
-                    &spell.target_divisions,
-                    viewer,
-                );
-            }
+            Operation::Spell { object, .. } => self.fill_announced_spell(*object, viewer, frame),
             Operation::Activation {
                 source,
                 ability_index,

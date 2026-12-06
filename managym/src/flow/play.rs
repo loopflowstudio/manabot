@@ -1861,7 +1861,7 @@ impl Game {
             cast,
             ..
         } = targeting;
-        targeting.write_choices_to(self.spell_on_stack_mut(object).expect("announced spell"));
+        targeting.write_choices_to(self.announced_spell_mut(object));
         self.begin_payment(player, Operation::Spell { object, cast })
     }
 
@@ -1971,9 +1971,7 @@ impl Game {
             }) => SpellTargeting::new(*player, *object, *cast, Vec::new()),
             _ => return,
         };
-        let spell = self
-            .spell_on_stack_mut(targeting.object)
-            .expect("announced spell");
+        let spell = self.announced_spell_mut(targeting.object);
         targeting.write_choices_to(spell);
     }
 
@@ -1999,7 +1997,7 @@ impl Game {
             self.state.effects.bind_next_spell(player, object);
         }
         // CR 601.2i — the spell, on the stack since 601.2a, becomes cast.
-        let spell = self.spell_on_stack_mut(object).expect("announced spell");
+        let spell = self.announced_spell_mut(object);
         let paid = u32::from(payment.receipt.total());
         let targets = spell.targets.clone();
         spell.spent = payment.receipt;

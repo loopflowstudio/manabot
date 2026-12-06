@@ -1942,7 +1942,7 @@ impl Game {
         self.spell_on_stack(object).expect("announced spell")
     }
 
-    pub(crate) fn spell_on_stack_mut(&mut self, object: ObjectId) -> Option<&mut SpellOnStack> {
+    pub(super) fn announced_spell_mut(&mut self, object: ObjectId) -> &mut SpellOnStack {
         self.state
             .stack_objects_mut()
             .iter_mut()
@@ -1950,5 +1950,6 @@ impl Game {
                 StackObject::Spell(spell) if spell.object == object => Some(spell),
                 _ => None,
             })
+            .expect("announced spell")
     }
 }
