@@ -256,11 +256,82 @@ uv run python scripts/cards/coverage.py refresh \
 
 ## Scryfall printing check
 
-Compare non-fixture cards, tokens and meld results in the world catalog with
-their exact Scryfall printing IDs. Rebuild the native extension after changing
-definitions. [Extension rebuild instructions](../../../AGENTS.md#rust-commands-and-bindings)
+`managym/tests/fixtures/scryfall_cards.json` stores a printing-ID-keyed snapshot
+of Scryfall's native printing records for every non-fixture catalog `card`,
+`meld_result`, and printed `token` — including `id`, `set`, `layout`, and
+`card_faces` (transform and modal backs, Adventure/Omen/Prepare insets, and
+double-faced tokens). Rules fixtures, `back_face` rows (covered by their
+front's `card_faces[1]`), emblems, and unprinted tokens (`scryfall_id: None`)
+are excluded.
 
-Check selected keys live, with 0.1 s between requests:
+After adding or changing definitions, rebuild the
+[native extension](../../../AGENTS.md#rust-commands-and-bindings) and refresh
+the snapshot:
+
+```sh
+# Live batched refresh via Scryfall POST /cards/collection (default)
+uv run python scripts/refresh_card_fixture.py
+
+# Offline refresh using the Default Cards archive
+uv run python scripts/refresh_card_fixture.py \
+  --bulk .cache/scryfall/default-cards.jsonl.gz
+```
+
+```text
+wrote managym/tests/fixtures/scryfall_cards.json (2145 printings)
+```
+
+Any unresolved printing ID is reported and exits with status 1.
+
+### Offline CI verifiers
+
+CI reads `scryfall_cards.json` with zero network calls; each verifier owns a
+separate set of facts:
+
+```sh
+# Printing identity, face structure, shell fields, and stale-checked exceptions
+uv run --extra dev python -m pytest tests/infra/test_check_scryfall.py -q
+
+# Oracle text, keyword flags, and naming catalog across every face
+(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 --test conformance_tests)
+
+# Printing-ID format/uniqueness, keys, reprint tables, and booster pools
+(cd managym && cargo test -p managym-cards --test catalog scryfall::)
+```
+
+- **`tests/infra/test_check_scryfall.py`** asserts that `scryfall_cards.json`
+  keys match the catalog printings one-for-one (no missing or stale IDs) and
+  runs `check_scryfall.problems()` across every catalog printing. It checks
+  printing `id`, card `set`, and `layout`; pairs transform and modal backs;
+  selects Adventure, Omen, and Prepare insets (deriving inset colors when
+  absent on Scryfall); checks CR 111.4 token naming and double-faced token face
+  selection; reports unsupported multi-face layouts; and compares `name`,
+  `type_line`, `mana_cost` (including repeated pips and `{0}`), `colors`,
+  `power`, `toughness` (including `*` and `N+*`), `loyalty`, and `defense` on
+  every face.
+- **`conformance_tests`** compares normalized `text_box` against `oracle_text`
+  and per-face `keywords` for every non-fixture card, back face, meld result,
+  inset face, and printed token, and verifies that the naming catalog matches
+  non-token snapshot faces (plus the two retained fixture back faces).
+
+Known shell-field discrepancies (such as upstream Scryfall omissions or
+creator-sized `*/*` tokens whose base P/T is `0/0`) are pinned in
+`managym/tests/fixtures/scryfall_exceptions.json`, keyed by printing UUID, then
+field name, with `{"engine": …, "scryfall": …, "reason": …}`. An exception
+suppresses a mismatch only while both engine and Scryfall still match the
+pinned values and still disagree; if upstream Scryfall or the engine changes or
+the printing leaves the catalog, the check fails with a stale-exception error
+so the entry is removed.
+
+### Drift check against live or bulk Scryfall
+
+Run `check_scryfall.py` to run the same structure, shell-field, and exception
+checks directly against live Scryfall or a fresh
+[Scryfall Default Cards](https://scryfall.com/docs/api/bulk-data) archive
+without rewriting `scryfall_cards.json`.
+
+Check selected keys live (batched `POST /cards/collection`, up to 75 IDs per
+request with 0.15 s between batches):
 
 ```sh
 uv run python managym/cards/tests/cards/check_scryfall.py \
@@ -268,8 +339,11 @@ uv run python managym/cards/tests/cards/check_scryfall.py \
   --key fin.esper_origins --key token.jace
 ```
 
-Check a set offline using the same Default Cards archive as
-`refresh_printings.py`. [Scryfall bulk downloads](https://scryfall.com/docs/api/bulk-data)
+```text
+checked 4 definitions, 0 problems
+```
+
+Check a set or the whole catalog offline:
 
 ```sh
 uv run python managym/cards/tests/cards/check_scryfall.py \
@@ -280,20 +354,10 @@ Repeat `--key` and `--set` to check their union. Sets match the prefix before
 the dot, so `--set token` selects token printings. Omit both filters to check
 the whole catalog, including unkeyed meld results (reported by registry name).
 
-The check verifies the set for cards and the layout for each kind of printing.
-It pairs transform and modal backs, selects the Adventure, Omen or Prepare
-inset, and for double-faced tokens compares faces with the same CR 111.4 name.
-Unsupported multi-face layouts are reported. Each face comparison covers name,
-type line, mana symbols (including repeated pips and `{0}`), colors, power and
-toughness (including `*` and `N+*`), loyalty and defense.
-
-Each mismatch names the definition, face when applicable, field and both values.
-Unknown keys and sets, missing printings and fetch failures also count toward the final
-`checked <N> definitions, <M> problems` summary. Any problem gives exit status 1.
-
-CI checks printing IDs and set tables in the Rust catalog tests and compares
-card faces against the name-keyed fixture in `conformance_tests.rs`. The exact
-printing check is a maintenance command and also covers tokens and inset faces.
+Each mismatch names the definition, face when applicable, field, and both
+values. Unknown keys and sets, missing printings, failed batches, and stale
+exceptions count toward `checked <N> definitions, <M> problems` and exit with
+status 1.
 
 ## Effect vocabulary checks
 
