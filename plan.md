@@ -61,7 +61,11 @@ Pass bar: `sold_out_exiles_and_makes_a_clue_only_for_a_creature_dealt_damage_thi
 
 - **Pass 1 complete at `e6128fe62a`.** Migrated Sold Out, retired the old checkpoint token, and refreshed all three active receipts and five opening fixtures with a dev-profile extension. Six focused Rust tests and 19 focused Python tests passed (including the unchanged pinned pilot, champion vocabulary and capacity fixtures). Semantic conformance checked 14 cases and 2,596 Commands, and Academy parity reported `RUL5_PARITY_OK` for 174 Commands. The active receipts changed only digest values. Full suites, release-profile confirmation, and `scripts/verify_plan.py run` remain for pre-PR review or CI.
 
+- **Concept review 1 (built): advance.** No review target open. Reran the directed Sold Out and ledger tests, plus `tests/verify/test_native_buffer_capacities.py` and `tests/model/test_fdn_capacity.py` (33 passed); the former replays `tests/fixtures/tla-pilot-action-capacity.jsonl`, which deals Sold Out and was not in pass 1's list.
+
 ## Deferred findings
+
+- Release-profile `./scripts/record-conformance`, `scripts/verify_plan.py run` and the full Rust/Python suites are unrun; receipts were written from a dev-profile build. For CI or `ship-review`.
 
 - `Condition::TargetMatches` text reads "that target is a …" even when the question is asked after the target left (Sold Out: "that target is a permanent that was dealt damage this turn"). Fix belongs in the shared rendering arm in `ability_description.rs`, not a per-card case. Note only.
 - Checkpoints trained before this change lose the learned vector for Sold Out's condition (successor `None` is correct; `Condition::TargetMatches` already owns one). Note only.

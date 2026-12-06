@@ -850,14 +850,14 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <main class="lf-page">
 <h1>Concept review: "was dealt damage this turn" as one fact about a permanent</h1>
 
-<p><strong>Area:</strong> resolution-time questions about the primary target in <code>managym</code> (<code>Condition::Target*</code>), serving the engine that training, Academy and replay share. <strong>Stage:</strong> plan review; no code exists on the branch yet.</p>
+<p><strong>Area:</strong> resolution-time questions about the primary target in <code>managym</code> (<code>Condition::Target*</code>), serving the engine that training, Academy and replay share. <strong>Stage:</strong> built review of <code>e6128fe62a</code>, one commit on <code>e0edc033dc</code>.</p>
 
-<p><strong>Verdict:</strong> the plan retires the right thing and nothing in it needs redesign. One check was missing and is now in <code>plan.md</code>.</p>
+<p><strong>Verdict: advance.</strong> The branch does what the plan set out to do and nothing else. The split is closed, no review target is open, and the one gap this pass found (a third replay fixture that was never run) passes.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-<tr><th>Domain concept</th><th>Code today</th><th>Match?</th></tr>
+<tr><th>Domain concept</th><th>Code on the branch</th><th>Match?</th></tr>
 <tr>
   <td>A permanent was dealt damage this turn (turn history, kept in last known information)</td>
   <td><code>CardPredicate.dealt_damage_this_turn</code>, read live from <code>damage_history</code> and departed from <code>ObjectLki</code></td>
@@ -865,39 +865,46 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </tr>
 <tr>
   <td>"If it [the target] was …" asked while the spell resolves</td>
-  <td><code>Condition::TargetMatches(CardPredicate)</code> <em>and</em> <code>Condition::TargetDealtDamageThisTurn</code></td>
-  <td><strong>Split.</strong> Two spellings of one question; Sold Out and Qutrub Forayer ask about the same fact with different tokens.</td>
+  <td><code>Condition::TargetMatches(CardPredicate)</code> only. Sold Out and Qutrub Forayer now spell the fact the same way.</td>
+  <td>Yes. Was split before this commit.</td>
 </tr>
 <tr>
   <td>"If you controlled it"</td>
   <td><code>Condition::TargetControlledByYou</code></td>
-  <td>Yes. Control is a relation to the asker, not a characteristic, so it does not belong on <code>CardPredicate</code>. It stays.</td>
+  <td>Yes. Control is a relation to the asker, not a characteristic. It stays.</td>
 </tr>
 </table>
 
-<h2>Biggest mismatch and recommendation</h2>
+<h2>Biggest mismatch, now closed</h2>
 
-<p>The retiring arm is a hand-written copy of what <code>TargetMatches</code> already does through the predicate. I traced both sides: a default predicate with only <code>dealt_damage_this_turn</code> set passes every other clause of <code>CharacteristicView::matches</code>, so the two arms return the same answer for a live target, a departed target, a non-permanent target and a missing frame.</p>
+<p>The deleted arm was a hand-written copy of the predicate path. The one remaining arm answers for a live target, a departed target, a non-permanent target and a missing frame:</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<div class="lf-codeblock" data-path="managym/src/flow/statics.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/statics.rs:2593-2606</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2593"><td class="lf-ln lf-ln-single">2593</td><td>            Condition::TargetDealtDamageThisTurn =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="2594"><td class="lf-ln lf-ln-single">2594</td><td>                let Some(Target::Permanent(permanent_id)) =</td></tr>
-<tr class="lf-code-row" data-line="2595"><td class="lf-ln lf-ln-single">2595</td><td>                    frame.and_then(EffectFrame::primary_target)</td></tr>
-<tr class="lf-code-row" data-line="2596"><td class="lf-ln lf-ln-single">2596</td><td>                else {</td></tr>
-<tr class="lf-code-row" data-line="2597"><td class="lf-ln lf-ln-single">2597</td><td>                    return false;</td></tr>
-<tr class="lf-code-row" data-line="2598"><td class="lf-ln lf-ln-single">2598</td><td>                };</td></tr>
-<tr class="lf-code-row" data-line="2599"><td class="lf-ln lf-ln-single">2599</td><td>                // A departed target answers from its last known information.</td></tr>
-<tr class="lf-code-row" data-line="2600"><td class="lf-ln lf-ln-single">2600</td><td>                self.with_permanent_or_lki(</td></tr>
-<tr class="lf-code-row" data-line="2601"><td class="lf-ln lf-ln-single">2601</td><td>                    permanent_id,</td></tr>
-<tr class="lf-code-row" data-line="2602"><td class="lf-ln lf-ln-single">2602</td><td>                    |permanent| permanent.damage_history.taken_this_turn(),</td></tr>
-<tr class="lf-code-row" data-line="2603"><td class="lf-ln lf-ln-single">2603</td><td>                    |lki| lki.dealt_damage_this_turn,</td></tr>
-<tr class="lf-code-row" data-line="2604"><td class="lf-ln lf-ln-single">2604</td><td>                )</td></tr>
-<tr class="lf-code-row" data-line="2605"><td class="lf-ln lf-ln-single">2605</td><td>                .unwrap_or(false)</td></tr>
-<tr class="lf-code-row" data-line="2606"><td class="lf-ln lf-ln-single">2606</td><td>            }</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/statics.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/statics.rs</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -2590,20 +2590,6 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2590" data-line="2590"><td class="lf-ln lf-ln-old">2590</td><td class="lf-ln lf-ln-new">2590</td><td class="lf-sign"> </td><td>                        &amp;&amp; self.object_matches_predicate(exiled, predicate, asker)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2591" data-line="2591"><td class="lf-ln lf-ln-old">2591</td><td class="lf-ln lf-ln-new">2591</td><td class="lf-sign"> </td><td>                })</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2592" data-line="2592"><td class="lf-ln lf-ln-old">2592</td><td class="lf-ln lf-ln-new">2592</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="2593"><td class="lf-ln lf-ln-old">2593</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            Condition::TargetDealtDamageThisTurn =&gt; {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="2594"><td class="lf-ln lf-ln-old">2594</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                let Some(Target::Permanent(permanent_id)) =</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="2595"><td class="lf-ln lf-ln-old">2595</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    frame.and_then(EffectFrame::primary_target)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="2596"><td class="lf-ln lf-ln-old">2596</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                else {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="2597"><td class="lf-ln lf-ln-old">2597</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    return false;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="2598"><td class="lf-ln lf-ln-old">2598</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                };</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="2599"><td class="lf-ln lf-ln-old">2599</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                // A departed target answers from its last known information.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="2600"><td class="lf-ln lf-ln-old">2600</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                self.with_permanent_or_lki(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="2601"><td class="lf-ln lf-ln-old">2601</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    permanent_id,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="2602"><td class="lf-ln lf-ln-old">2602</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    |permanent| permanent.damage_history.taken_this_turn(),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="2603"><td class="lf-ln lf-ln-old">2603</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    |lki| lki.dealt_damage_this_turn,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="2604"><td class="lf-ln lf-ln-old">2604</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                )</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="2605"><td class="lf-ln lf-ln-old">2605</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                .unwrap_or(false)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="2606"><td class="lf-ln lf-ln-old">2606</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2607" data-line="2593"><td class="lf-ln lf-ln-old">2607</td><td class="lf-ln lf-ln-new">2593</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2608" data-line="2594"><td class="lf-ln lf-ln-old">2608</td><td class="lf-ln lf-ln-new">2594</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2609" data-line="2595"><td class="lf-ln lf-ln-old">2609</td><td class="lf-ln lf-ln-new">2595</td><td class="lf-sign"> </td><td></td></tr>
 </tbody></table></div></div>
 
   </div>
@@ -923,65 +930,72 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </div>
 
 
-<p>The departed read lands on the same LKI field the old arm used:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/layers.rs:4386</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="4386"><td class="lf-ln lf-ln-single">4386</td><td>        dealt_damage_this_turn: lki.dealt_damage_this_turn,</td></tr>
+<div class="lf-codeblock" data-path="managym/cards/src/tla.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/tla.rs</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -8409,7 +8409,10 @@ fn sold_out() -&gt; CardDefinition {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="8409" data-line="8409"><td class="lf-ln lf-ln-old">8409</td><td class="lf-ln lf-ln-new">8409</td><td class="lf-sign"> </td><td>            spell_effects: vec![</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="8410" data-line="8410"><td class="lf-ln lf-ln-old">8410</td><td class="lf-ln lf-ln-new">8410</td><td class="lf-sign"> </td><td>                Effect::exile(ObjectSelector::Target(TargetSpec::creature())),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="8411" data-line="8411"><td class="lf-ln lf-ln-old">8411</td><td class="lf-ln lf-ln-new">8411</td><td class="lf-sign"> </td><td>                Effect::If {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="8412"><td class="lf-ln lf-ln-old">8412</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    condition: Condition::TargetDealtDamageThisTurn,</td></tr>
+<tr class="lf-add lf-code-row" data-line="8412"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">8412</td><td class="lf-sign">+</td><td>                    condition: Condition::TargetMatches(CardPredicate {</td></tr>
+<tr class="lf-add lf-code-row" data-line="8413"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">8413</td><td class="lf-sign">+</td><td>                        dealt_damage_this_turn: true,</td></tr>
+<tr class="lf-add lf-code-row" data-line="8414"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">8414</td><td class="lf-sign">+</td><td>                        ..Default::default()</td></tr>
+<tr class="lf-add lf-code-row" data-line="8415"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">8415</td><td class="lf-sign">+</td><td>                    }),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="8413" data-line="8416"><td class="lf-ln lf-ln-old">8413</td><td class="lf-ln lf-ln-new">8416</td><td class="lf-sign"> </td><td>                    then: vec![Effect::create_tokens(&quot;token.clue&quot;, 1)],</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="8414" data-line="8417"><td class="lf-ln lf-ln-old">8414</td><td class="lf-ln lf-ln-new">8417</td><td class="lf-sign"> </td><td>                    otherwise: vec![],</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="8415" data-line="8418"><td class="lf-ln lf-ln-old">8415</td><td class="lf-ln lf-ln-new">8418</td><td class="lf-sign"> </td><td>                },</td></tr>
 </tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/layers.rs:4417</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="4417"><td class="lf-ln lf-ln-single">4417</td><td>                &amp;&amp; (!p.dealt_damage_this_turn || self.dealt_damage_this_turn)</td></tr>
+<div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/ability.rs</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -852,13 +852,9 @@ pub enum Condition {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="852" data-line="852"><td class="lf-ln lf-ln-old">852</td><td class="lf-ln lf-ln-new">852</td><td class="lf-sign"> </td><td>        zone: Option&lt;ZoneType&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="853" data-line="853"><td class="lf-ln lf-ln-old">853</td><td class="lf-ln lf-ln-new">853</td><td class="lf-sign"> </td><td>        owner: Option&lt;Actor&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="854" data-line="854"><td class="lf-ln lf-ln-old">854</td><td class="lf-ln lf-ln-new">854</td><td class="lf-sign"> </td><td>    },</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="855"><td class="lf-ln lf-ln-old">855</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// Resolution only: the frame&#39;s primary target is still a permanent and</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="856"><td class="lf-ln lf-ln-old">856</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// matches [predicate] (&quot;if that creature is an Ally&quot;).</td></tr>
+<tr class="lf-add lf-code-row" data-line="855"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">855</td><td class="lf-sign">+</td><td>    /// Resolution only: the frame&#39;s primary permanent target matches the</td></tr>
+<tr class="lf-add lf-code-row" data-line="856"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">856</td><td class="lf-sign">+</td><td>    /// predicate, using last known information if it has left the battlefield.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="857" data-line="857"><td class="lf-ln lf-ln-old">857</td><td class="lf-ln lf-ln-new">857</td><td class="lf-sign"> </td><td>    TargetMatches(CardPredicate),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="858"><td class="lf-ln lf-ln-old">858</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// Resolution only: the frame&#39;s primary target was dealt damage this</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="859"><td class="lf-ln lf-ln-old">859</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// turn, read from its last known information once it has left (&quot;Exile</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="860"><td class="lf-ln lf-ln-old">860</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// target creature. If it was dealt damage this turn, ...&quot;).</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="861"><td class="lf-ln lf-ln-old">861</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    TargetDealtDamageThisTurn,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="862" data-line="858"><td class="lf-ln lf-ln-old">862</td><td class="lf-ln lf-ln-new">858</td><td class="lf-sign"> </td><td>    /// Source question: the ability&#39;s source permanent is tapped (&quot;if Katara</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="863" data-line="859"><td class="lf-ln lf-ln-old">863</td><td class="lf-ln lf-ln-new">859</td><td class="lf-sign"> </td><td>    /// is tapped&quot;).</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="864" data-line="860"><td class="lf-ln lf-ln-old">864</td><td class="lf-ln lf-ln-new">860</td><td class="lf-sign"> </td><td>    SourceTapped,</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -1173,10 +1169,7 @@ impl Condition {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1173" data-line="1169"><td class="lf-ln lf-ln-old">1173</td><td class="lf-ln lf-ln-new">1169</td><td class="lf-sign"> </td><td>            Self::TargetMatches(predicate)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1174" data-line="1170"><td class="lf-ln lf-ln-old">1174</td><td class="lf-ln lf-ln-new">1170</td><td class="lf-sign"> </td><td>            | Self::TargetCardExiled(predicate)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1175" data-line="1171"><td class="lf-ln lf-ln-old">1175</td><td class="lf-ln lf-ln-new">1171</td><td class="lf-sign"> </td><td>            | Self::CardsThisWayMatch(predicate) =&gt; Needs::FRAME.union(Needs::predicate(predicate)),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1176"><td class="lf-ln lf-ln-old">1176</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            Self::TargetDealtDamageThisTurn</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1177"><td class="lf-ln lf-ln-old">1177</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            | Self::Moved</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1178"><td class="lf-ln lf-ln-old">1178</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            | Self::WonFlip</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1179"><td class="lf-ln lf-ln-old">1179</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            | Self::TargetControlledByYou =&gt; Needs::FRAME,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1172"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1172</td><td class="lf-sign">+</td><td>            Self::Moved | Self::WonFlip | Self::TargetControlledByYou =&gt; Needs::FRAME,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1180" data-line="1173"><td class="lf-ln lf-ln-old">1180</td><td class="lf-ln lf-ln-new">1173</td><td class="lf-sign"> </td><td>            Self::AttachedToYours { attachment, host } =&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1181" data-line="1174"><td class="lf-ln lf-ln-old">1181</td><td class="lf-ln lf-ln-new">1174</td><td class="lf-sign"> </td><td>                Needs::predicate(attachment).union(Needs::predicate(host))</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1182" data-line="1175"><td class="lf-ln lf-ln-old">1182</td><td class="lf-ln lf-ln-new">1175</td><td class="lf-sign"> </td><td>            }</td></tr>
 </tbody></table></div></div>
 
-<p>The card, proposed (not yet written):</p>
-<pre><code>Effect::If {
-    condition: Condition::TargetMatches(CardPredicate {
-        dealt_damage_this_turn: true,
-        ..Default::default()
-    }),
-    then: vec![Effect::create_tokens("token.clue", 1)],
-    otherwise: vec![],
-}</code></pre>
+<p><code>Condition::needs</code> is unchanged in effect: <code>Needs::predicate</code> only sets <code>source</code>, which this predicate does not read, so Sold Out still needs just the frame.</p>
 
-<p>The existing directed test already breaks if the feature breaks: it casts Sold Out on an undamaged creature (no Clue) and on a damaged one that has been exiled by the time the condition is read (one Clue).</p>
-<div class="lf-codeblock" data-path="managym/cards/tests/cards/tla.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/tla.rs:13227-13252</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="13227"><td class="lf-ln lf-ln-single">13227</td><td>#[test]</td></tr>
-<tr class="lf-code-row" data-line="13228"><td class="lf-ln lf-ln-single">13228</td><td>fn sold_out_exiles_and_makes_a_clue_only_for_a_creature_dealt_damage_this_turn() {</td></tr>
-<tr class="lf-code-row" data-line="13229"><td class="lf-ln lf-ln-single">13229</td><td>    let mut s = five_color_setup(&amp;[&quot;Sold Out&quot;, &quot;Gray Ogre&quot;, &quot;Craw Wurm&quot;, &quot;Rocky Rebuke&quot;]);</td></tr>
-<tr class="lf-code-row" data-line="13230"><td class="lf-ln lf-ln-single">13230</td><td>    let undamaged = s.force_permanent_on_battlefield(1, &quot;Gray Ogre&quot;);</td></tr>
-<tr class="lf-code-row" data-line="13231"><td class="lf-ln lf-ln-single">13231</td><td>    let undamaged_card = card_of(&amp;s, undamaged);</td></tr>
-<tr class="lf-code-row" data-line="13232"><td class="lf-ln lf-ln-single">13232</td><td>    cast(&amp;mut s, &quot;Sold Out&quot;);</td></tr>
-<tr class="lf-code-row" data-line="13233"><td class="lf-ln lf-ln-single">13233</td><td>    assert!(s.choose_target(Target::Permanent(undamaged)));</td></tr>
-<tr class="lf-code-row" data-line="13234"><td class="lf-ln lf-ln-single">13234</td><td>    settle(&amp;mut s);</td></tr>
-<tr class="lf-code-row" data-line="13235"><td class="lf-ln lf-ln-single">13235</td><td>    assert_eq!(zone_of(&amp;s, undamaged_card), Some(ZoneType::Exile));</td></tr>
-<tr class="lf-code-row" data-line="13236"><td class="lf-ln lf-ln-single">13236</td><td>    assert!(s.battlefield_permanents_named(0, &quot;Clue Token&quot;).is_empty());</td></tr>
-<tr class="lf-code-row" data-line="13237"><td class="lf-ln lf-ln-single">13237</td><td></td></tr>
-<tr class="lf-code-row" data-line="13238"><td class="lf-ln lf-ln-single">13238</td><td>    let ogre = s.force_permanent_on_battlefield(0, &quot;Gray Ogre&quot;);</td></tr>
-<tr class="lf-code-row" data-line="13239"><td class="lf-ln lf-ln-single">13239</td><td>    let wurm = s.force_permanent_on_battlefield(1, &quot;Craw Wurm&quot;);</td></tr>
-<tr class="lf-code-row" data-line="13240"><td class="lf-ln lf-ln-single">13240</td><td>    let wurm_card = card_of(&amp;s, wurm);</td></tr>
-<tr class="lf-code-row" data-line="13241"><td class="lf-ln lf-ln-single">13241</td><td>    cast(&amp;mut s, &quot;Rocky Rebuke&quot;);</td></tr>
-<tr class="lf-code-row" data-line="13242"><td class="lf-ln lf-ln-single">13242</td><td>    assert!(s.choose_target(Target::Permanent(ogre)));</td></tr>
-<tr class="lf-code-row" data-line="13243"><td class="lf-ln lf-ln-single">13243</td><td>    assert!(s.choose_target(Target::Permanent(wurm)));</td></tr>
-<tr class="lf-code-row" data-line="13244"><td class="lf-ln lf-ln-single">13244</td><td>    settle(&amp;mut s);</td></tr>
-<tr class="lf-code-row" data-line="13245"><td class="lf-ln lf-ln-single">13245</td><td>    assert!(permanent(&amp;s, wurm).damage_history.taken_this_turn());</td></tr>
-<tr class="lf-code-row" data-line="13246"><td class="lf-ln lf-ln-single">13246</td><td>    cast(&amp;mut s, &quot;Sold Out&quot;);</td></tr>
-<tr class="lf-code-row" data-line="13247"><td class="lf-ln lf-ln-single">13247</td><td>    assert!(s.choose_target(Target::Permanent(wurm)));</td></tr>
-<tr class="lf-code-row" data-line="13248"><td class="lf-ln lf-ln-single">13248</td><td>    settle(&amp;mut s);</td></tr>
-<tr class="lf-code-row" data-line="13249"><td class="lf-ln lf-ln-single">13249</td><td>    assert_eq!(zone_of(&amp;s, wurm_card), Some(ZoneType::Exile));</td></tr>
-<tr class="lf-code-row" data-line="13250"><td class="lf-ln lf-ln-single">13250</td><td>    assert_eq!(s.battlefield_permanents_named(0, &quot;Clue Token&quot;).len(), 1);</td></tr>
-<tr class="lf-code-row" data-line="13251"><td class="lf-ln lf-ln-single">13251</td><td>}</td></tr>
-<tr class="lf-code-row" data-line="13252"><td class="lf-ln lf-ln-single">13252</td><td></td></tr>
-</tbody></table></div></div>
+<h2>What this pass checked</h2>
+<ul>
+<li>The only remaining mention of <code>TargetDealtDamageThisTurn</code> in the tree is its ledger entry and test in <code>managym/src/cards/token_renames.rs</code>.</li>
+<li>Ran here: <code>sold_out_exiles_and_makes_a_clue_only_for_a_creature_dealt_damage_this_turn</code> and <code>target_damage_condition_retires_without_reassigning_its_checkpoint_row</code> pass (dev profile).</li>
+<li>Ran here: <code>tests/verify/test_native_buffer_capacities.py</code> and <code>tests/model/test_fdn_capacity.py</code>, 33 passed. The first replays <code>tests/fixtures/tla-pilot-action-capacity.jsonl</code>, which deals Sold Out and was missing from the implement pass's list.</li>
+<li>Not rerun here, taken from the implement pass's record: the pinned pilot, champion vocabulary binding, semantic conformance (14 cases, 2,596 Commands) and Academy parity (<code>RUL5_PARITY_OK</code>, 174 Commands).</li>
+</ul>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Replay fixtures with Sold Out in the deck were not in the acceptance run</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">Release-profile receipts and the full suites have not run</span>
+    <span class="lf-decision-rec">Recommended: Defer</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work. Applied to <code>plan.md</code>.</em> Sold Out's effect program grows from one condition token to a five-token compound. Three recorded-game fixtures deal Sold Out: <code>tests/fixtures/fdn-stack-and-facts-capacity.jsonl</code>, <code>tests/fixtures/tla-pilot-action-capacity.jsonl</code> and <code>tests/fixtures/shared_effects/drill-270.json</code>. Their tests assert capacity counts on replayed positions. Play is unchanged, so I expect them to pass, but that is untested; the plan's check list named neither <code>tests/model/test_fdn_capacity.py</code> nor <code>tests/verify/test_shared_effect_transport.py</code>, and <code>verify_plan.py</code> selects by changed module, which a card-file edit may not trigger. Both are now in the acceptance command.</p>
+<p><em>This work, deferred to CI or ship-review.</em> Receipts were written with a dev-profile extension through the three writer commands, not <code>./scripts/record-conformance</code> (which builds release). The digests they carry come from content, not build profile, so I expect no difference, but that is unverified. <code>scripts/verify_plan.py run</code> and the full Rust and Python suites are also unrun.</p>
 </div>
-  <div data-choice="f1" data-label="Replay fixtures with Sold Out in the deck were not in the acceptance run">
+  <div data-choice="f1" data-label="Release-profile receipts and the full suites have not run">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -991,13 +1005,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">The task brief expected a pinned-pilot break; the plan found none is needed</span>
+    <span class="lf-decision-title">The task brief expected a pinned-pilot break; none was needed</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work, no action.</em> The brief says retiring the variant "requires an approved pinned-pilot break". The plan's probe says the TLA pinned pilot was removed in #612 and the remaining <code>v11</code> pilot plays Gray Ogre and Badgermole Cub. I confirmed only <code>v11</code> exists under <code>tests/fixtures/pinned_pilot/</code>. The plan's rule stands: if <code>test_pinned_pilot.py</code> fails, diagnose it; do not re-record. A re-record would be a break a person decides.</p>
+<p><em>This work, no action.</em> <code>tests/fixtures/pinned_pilot/v11/</code> is untouched in the diff. The TLA pinned pilot the brief had in mind was removed in #612.</p>
 </div>
-  <div data-choice="f2" data-label="The task brief expected a pinned-pilot break; the plan found none is needed">
+  <div data-choice="f2" data-label="The task brief expected a pinned-pilot break; none was needed">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1011,7 +1025,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Note.</em> Classifying the token with successor <code>None</code> is right: <code>Condition::TargetMatches</code> already owns a learned vector, so a rename would collide. The consequence is that a checkpoint trained before this change reads Sold Out through <code>TargetMatches</code> + <code>dealt_damage_this_turn</code>, and one trained before MTG-712 has never seen that field token. That is a small drift for one card, and a ledger entry is not a declared break.</p>
+<p><em>Note.</em> Successor <code>None</code> is right: <code>Condition::TargetMatches</code> already owns a learned vector. Older checkpoints read Sold Out through <code>TargetMatches</code> + <code>dealt_damage_this_turn</code>. A ledger entry is not a declared break.</p>
 </div>
   <div data-choice="f3" data-label="Stored checkpoints lose their learned vector for Sold Out&#39;s condition">
     <button type="button" data-value="Fix here">Fix here</button>
@@ -1027,7 +1041,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Note; separate outcome if wanted (small).</em> Sold Out's condition text becomes "that target is a permanent that was dealt damage this turn", read after the exile. Every <code>TargetMatches</code> card that asks after a move has the same tense problem, so the fix belongs in the shared rendering arm, not in a special case for this card. The plan's doc-comment correction on <code>TargetMatches</code> ("still a permanent" → checks last known information) covers the part that misleads card authors.</p>
+<p><em>Note; separate outcome if wanted (small).</em> Sold Out now renders "that target is a permanent that was dealt damage this turn", read after the exile. The fix belongs in the shared <code>TargetMatches</code> rendering arm, which every card asking after a move shares.</p>
 <div class="lf-codeblock" data-path="managym/src/agent/ability_description.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/ability_description.rs:1107-1110</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
 <tr class="lf-code-row" data-line="1107"><td class="lf-ln lf-ln-single">1107</td><td>        Condition::TargetMatches(predicate) =&gt; format!(</td></tr>
 <tr class="lf-code-row" data-line="1108"><td class="lf-ln lf-ln-single">1108</td><td>            &quot;that target is a {}&quot;,</td></tr>
@@ -1044,9 +1058,9 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 
 <h2>Open questions</h2>
-<p>None that block. Nothing here is irreversible: no schema, wire or public API surface moves, and the state hash version stays put because no remaining value changes encoding.</p>
+<p>None. No schema, wire or public API surface moves; the state hash version stays at 47 because no remaining value changes encoding.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"76bfbf"},"directory":"/Users/jack/src/manabot.76bfbf-retire-condition-targetdealtdama","base":"869136957d68fa28e3aed4d47ecaf477e2825e17","head":"869136957d","path":".lf/scratch/concept-review.html","build_id":"88f2124543c29d09","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"76bfbf"},"directory":"/Users/jack/src/manabot.76bfbf-retire-condition-targetdealtdama","base":"e0edc033dc865c94b3b5ea84b28a05e672e0cce1","head":"e6128fe62a","path":".lf/scratch/concept-review.html","build_id":"1472eb62e1733644","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
