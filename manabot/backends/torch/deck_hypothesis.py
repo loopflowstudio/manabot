@@ -58,7 +58,7 @@ from manabot.belief.deck_hypothesis import (
     rebind_keyed_array,
     token_joins,
 )
-from manabot.belief.deck_stats import deck_stats
+from manabot.belief.deck_stats import COLOR_DIM, card_slots, deck_stats
 from manabot.infra.files import atomic_output
 from manabot.model.writer_catalog import writer_catalog
 from manabot.policy.catalog import CatalogTables
@@ -67,6 +67,8 @@ from manabot.policy.checkpoint import (
     read_safetensors,
 )
 from manabot.policy.prepare import catalog_programs
+
+MEMBER_DROPOUT = 0.2
 
 
 class _ResBlock(nn.Module):
@@ -248,7 +250,7 @@ class OpponentDeckHypothesizer(nn.Module):
         fmt: Format,
         *,
         members: Sequence[MemberFormat] = (),
-        member_dropout: float = 0.2,
+        member_dropout: float = MEMBER_DROPOUT,
         archetypes: ArchetypeSettings | None = None,
         sem_dim: int = 64,
         card_dim: int = 128,
@@ -366,6 +368,21 @@ class OpponentDeckHypothesizer(nn.Module):
             if archetypes is not None
             else None,
         )
+        slots = (
+            card_slots(cards) if archetypes and archetypes.bridge != "none" else None
+        )
+        for name, table in (
+            ("card_slot_table", slots.slot_table if slots else None),
+            ("card_color_channels", slots.color_channel_table if slots else None),
+            ("card_type_mv_table", slots.type_mv_table if slots else None),
+            (
+                "card_pip_frac",
+                slots.color_channel_table[:, :COLOR_DIM] if slots else None,
+            ),
+        ):
+            self.register_buffer(
+                name, torch.from_numpy(table.copy()) if table is not None else None
+            )
         self.register_buffer("semantic_cache", None, persistent=False)
         self._cached_identity: str | None = None
         self._cache_versions: tuple[tuple[int, int, torch.dtype], ...] = ()
@@ -699,6 +716,19 @@ class OpponentDeckHypothesizer(nn.Module):
             mask = self.member_mask[idx]
             legal = legal & mask
             dummy = columns == torch.where(mask, columns, self.num_cards).amin()
+        if readout is not None and self.archetype_head.bridge_scale is not None:
+            bonus = (
+                readout.log_slot_probs @ self.card_slot_table.T
+                if readout.log_slot_probs is not None
+                else F.log_softmax(readout.pip_logits, dim=-1) @ self.card_pip_frac.T
+            )
+            nonbasic = legal & ~self.is_basic.bool()
+            mean = bonus.masked_fill(~nonbasic, 0).sum(dim=-1, keepdim=True) / (
+                nonbasic.sum(dim=-1, keepdim=True).clamp_min(1)
+            )
+            logits = logits + F.softplus(self.archetype_head.bridge_scale) * (
+                bonus - mean
+            ).masked_fill(~nonbasic, 0)
         safe_legal = legal | (~legal.any(dim=-1, keepdim=True) & dummy)
         return logits.masked_fill(~safe_legal, -torch.inf), readout
 
@@ -948,9 +978,8 @@ class OpponentDeckHypothesizer(nn.Module):
 
                 for t in range(max_r):
                     rem_t = unseen_t.sum(dim=-1)
-                    active = rem_t > 0
-                    if not active.any():
-                        break
+                    # The longest suffix is active for all max_r draws.
+                    active = seq_t[:, t] >= 0
                     logits, _ = self.forward_prediction(
                         rev_t,
                         samp_t,
@@ -983,11 +1012,12 @@ class OpponentDeckHypothesizer(nn.Module):
                                 ce[:, ~basic].sum(dim=1).cpu().numpy()
                             )
 
-                    inc = torch.zeros_like(samp_t)
-                    inc[row_ar[active], next_c[active]] = 1.0
-                    samp_t = samp_t + inc
-                    unseen_t = unseen_t - inc
-                    cap_t = cap_t - inc
+                    # Fixed-size scatters avoid a device sync on boolean indexing.
+                    column = next_c[:, None]
+                    inc = active[:, None].to(samp_t.dtype)
+                    samp_t.scatter_add_(1, column, inc)
+                    unseen_t.scatter_add_(1, column, -inc)
+                    cap_t.scatter_add_(1, column, -inc)
 
                 # Accumulate logsumexp in float64 on CPU for MPS compatibility.
                 rb_out[start:stop] = (
@@ -1086,6 +1116,10 @@ _DERIVED_BUFFERS = frozenset(
         "is_basic",
         "member_mask",
         "deck_stats_table",
+        "card_slot_table",
+        "card_color_channels",
+        "card_type_mv_table",
+        "card_pip_frac",
         "card_encoder.tokens",
         "card_encoder.lengths",
         "card_encoder.definition_rows",

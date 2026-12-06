@@ -1,6 +1,7 @@
 """Auxiliary deck profiles and optional code feedback between trunk blocks."""
 
 from dataclasses import dataclass
+import math
 
 import numpy as np
 import torch
@@ -8,7 +9,13 @@ from torch import Tensor, nn
 from torch.nn import functional as F
 
 from manabot.belief.deck_hypothesis import ArchetypeSettings
-from manabot.belief.deck_stats import COLOR_DIM, MACRO_SCALES
+from manabot.belief.deck_stats import (
+    COLOR_DIM,
+    MACRO_SCALES,
+    NUM_COLOR_CHANNELS,
+    NUM_SLOTS,
+    NUM_TYPE_MV_BINS,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -16,6 +23,7 @@ class ArchetypeReadout:
     pip_logits: Tensor
     prototypes: Tensor | None
     macro: Tensor | None  # source-centered, standardized non-land profile
+    log_slot_probs: Tensor | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,7 +53,8 @@ class ArchetypeHead(nn.Module):
 
     def __init__(self, settings: ArchetypeSettings, hidden_dim: int) -> None:
         super().__init__()
-        self.color_proj = nn.Linear(hidden_dim, COLOR_DIM) if settings.color else None
+        color_width = NUM_COLOR_CHANNELS if settings.bridge == "slot" else COLOR_DIM
+        self.color_proj = nn.Linear(hidden_dim, color_width) if settings.color else None
         self.color_to_trunk = (
             feedback_projection(COLOR_DIM, hidden_dim) if settings.color else None
         )
@@ -67,6 +76,18 @@ class ArchetypeHead(nn.Module):
             )
             nn.init.normal_(self.stats_head.weight, std=0.01)
             nn.init.zeros_(self.stats_head.bias)
+        self.slot_head = (
+            nn.Linear(
+                settings.prototypes, NUM_TYPE_MV_BINS if settings.color else NUM_SLOTS
+            )
+            if settings.bridge == "slot"
+            else None
+        )
+        self.bridge_scale = (
+            nn.Parameter(torch.tensor(math.log(math.expm1(0.5))))
+            if settings.bridge != "none"
+            else None
+        )
         self.register_buffer(
             "macro_mean",
             torch.zeros(len(MACRO_SCALES)) if self.stats_head is not None else None,
@@ -80,6 +101,7 @@ class ArchetypeHead(nn.Module):
         self, h: Tensor, *, feedback: bool = True
     ) -> tuple[Tensor, ArchetypeReadout]:
         color = self.color_proj(h) if self.color_proj is not None else None
+        pips = color[..., :COLOR_DIM] if color is not None else None
         prototypes = (
             F.softmax(self.prototype_proj(h), dim=-1)
             if self.prototype_proj is not None
@@ -91,11 +113,22 @@ class ArchetypeHead(nn.Module):
             else None
         )
         if feedback:
-            if color is not None and self.color_to_trunk is not None:
-                h = h + self.color_to_trunk(F.softmax(color, dim=-1))
+            if pips is not None and self.color_to_trunk is not None:
+                h = h + self.color_to_trunk(F.softmax(pips, dim=-1))
             if prototypes is not None and self.prototype_to_trunk is not None:
                 h = h + self.prototype_to_trunk(prototypes)
-        if color is None:
+        if pips is None:
             assert stats is not None
-            color, stats = stats.split((COLOR_DIM, len(MACRO_SCALES)), dim=-1)
-        return h, ArchetypeReadout(color, prototypes, stats)
+            pips, stats = stats.split((COLOR_DIM, len(MACRO_SCALES)), dim=-1)
+        log_slot_probs = None
+        if self.slot_head is not None:
+            slot_logits = self.slot_head(prototypes)
+            if color is not None:
+                log_color = F.log_softmax(color, dim=-1)
+                log_type_mv = F.log_softmax(slot_logits, dim=-1)
+                spell = log_color[..., :, None] + log_type_mv[..., None, :-1]
+                slot_logits = torch.cat(
+                    (spell.flatten(-2), log_type_mv[..., -1:]), dim=-1
+                )
+            log_slot_probs = F.log_softmax(slot_logits, dim=-1)
+        return h, ArchetypeReadout(pips, prototypes, stats, log_slot_probs)
