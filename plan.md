@@ -71,17 +71,17 @@ From live snapshot `2026-12-06T10:00:32.711+00:00` (dumped to `.lf/scratch/hob_f
 
 ## Passes
 
-### Pass 1: Shared rulings, reprints, zero-ruling cards, and high-risk divergence audit
-De-risk the engine early while closing ~80% of total rows:
-1. Add all 119 missing zero-ruling HOB/FIN cards to `managym/tests/fixtures/oracle_rulings_none.txt` (sorted).
-2. Classify the 72 new shared `ruling_hash`es (839 rows) plus the 15 VOW/FRA-overlapping hashes (54 rows, prefilled by `--dump-missing`; verify, don't retype):
-   - **Author by ruling, not by row.** Keep one scratch table keyed by `ruling_hash` (status, test or reason or needs, summary) for all 362 rulings and expand it to ledger rows from the `--dump-missing` stubs, so shared summaries and classifications cannot drift. Out-of-scope `reason` strings must match exactly per hash: reuse `informational note` and `multiplayer (Two-Headed Giant)` from main and fix one string for Commander color identity before writing the first row.
+### Pass 1a: Reprints and established rulings — done
+`6b13a26bf2` added 149 rows (115 tested, 34 out-of-scope), including all 54 inherited rows and 8 reprint rulings, and 119 zero-ruling keys. The ledger guard and nine focused witnesses passed. The four-set census (2026-12-06T10:00:32.711+00:00) has no stale rows or missing zero-ruling cards and leaves 1,019 missing rulings in `.lf/scratch/hob_fin_remaining_pass1.jsonl`.
+
+### Pass 1b: Remaining shared rulings and high-risk divergence audit
+1. Start with the FIN double-faced cluster. The seven remaining hashes carried by 29 cards account for 203 rows. Put the catalog-wide face checks in `managym/cards/tests/cards/fin.rs` alongside its existing Cecil witnesses, then cover HOB Adventure as the next cluster if context permits. Use the remaining-census stubs, which include exact card membership and comment text.
+2. Classify the remaining shared `ruling_hash`es:
+   - **Author by ruling, not by row.** Keep one scratch table keyed by `ruling_hash` (status, test or reason or needs, summary) and expand it to ledger rows from the `--dump-missing` stubs, so shared summaries and classifications cannot drift. Out-of-scope `reason` strings must match exactly per hash. This pass established `commander` and `multiplayer (player leaving the game)`. Reuse `informational note` and `multiplayer (Two-Headed Giant)` when they apply.
    - **Match the witness to where the ruling's truth lives.** One shared witness is enough when the behavior is shared engine code (lore-counter removal, casting as an Adventure, token copies of DFCs). When the ruling reads each card's own definition (back-face color indicator `ce5beda4cc2f`, front-face mana value `929a99db124b`, per-face characteristics `9b9d71d6e178`, and any similar Adventure/Town/Saga data ruling), the cited witness iterates every carrying card in the catalog rather than one example.
    - Re-verify every cited `mechanic_rulings.jsonl` witness actually asserts every clause of the WotC ruling text (strengthen or split tests if any clause is unverified).
-   - Write/verify witnesses for shared hashes not in `mechanic_rulings.jsonl` (linked-ability multi-exile summing on `hob.bifur_melodic_rider`/`hob.wizards_staff`, Wizard token trigger resolution, flicker new-object & token-ceases-to-exist, empty-hand discard, X=0 in graveyard/copy, ETB/enters-with on token copies, play-from-exile timing, alternate flashback phrasing).
-3. Audit all 8 reprint rulings (`ogw.wastes`, `por.wood_elves`, `xln.settle_the_wreckage`) — check `ogw.wastes` `0f25a16e5f10` ("can't choose Wastes as a land type": verify whether any catalog card asks to choose a land type or classify `needs` / `tested` accurately).
-4. Probe and test the highest-risk singleton rules interactions first so any engine fixes happen before bulk test authoring:
-   - `hob.elrond_moon_reader` (`a0a6ec4775a0`: creature mana ability triggers activated-ability trigger)
+   - Write/verify witnesses for shared hashes not in `mechanic_rulings.jsonl` (linked-ability multi-exile summing on `hob.bifur_melodic_rider`/`hob.wizards_staff`, Wizard token trigger resolution, flicker new-object, empty-hand discard, X=0 in graveyard/copy, and ETB/enters-with on token copies). The Gogo, Bifur and Wizard's Staff linked-ability rulings describe shared engine behavior. `Roads Go Ever, Ever On` is built and offers an actual `LinkedExile::WithSource` path for multiple linked results. Clive's Hideaway, the example in the Gogo ruling, is not built. A separate sum witness is still needed for Bifur and Wizard's Staff.
+3. Probe and test the highest-risk singleton rules interactions first so any engine fixes happen before bulk test authoring:
    - `hob.thranduil_the_elvenking` (`b5477c1bc0a1`, `cc0a28cc1ce8`: gained linked abilities not linked; self-name substitution)
    - `hob.bard_king_of_dale` (`72281ecb1189`: resolved permanent spell copies are not created tokens)
    - `hob.head_of_the_hunt` (`e9c1e42ae441`) & `hob.the_master_of_laketown` (`0b26485476a4`): simultaneous departure + replacement / life-loss
@@ -91,7 +91,7 @@ De-risk the engine early while closing ~80% of total rows:
    - `fin.esper_origins` (`a3e5a466783d`): sorcery cannot enter battlefield / permanent cannot transform into sorcery
    - `fin.ardyn_the_usurper` (`5e22239585fc`): copy type/color/P/T overwrite exceptions
    - `fin.zodiark_umbral_god` (`41cb1af55e44`), `fin.hecteyes`, `fin.jecht_reluctant_guardian`, `fin.kefka_court_mage`, `fin.malboro`: CR 101.4 turn-order / simultaneous choices
-5. Fix any exposed engine/card divergences (or file bug Tasks + ignored witnesses) and verify affected test binaries + `oracle_rulings_ledger_is_valid`.
+4. Fix any exposed engine/card divergences (or file bug Tasks + ignored witnesses) and verify affected test binaries + `oracle_rulings_ledger_is_valid`.
 
 ### Pass 2: Remaining HOB singletons & HOB closed-set gate
 1. Audit all remaining `hob.*` singleton rulings (133 new HOB singletons minus Pass 1) against CR and Oracle text.

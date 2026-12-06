@@ -6,3 +6,5 @@
    - **Cost:** `MTG-714`, `MTG-710`, `MTG-715` and `MTG-713` must each audit their cards' Oracle rulings and bump the count before merging. `MTG-714` meets this on its next sync with main.
    - **Fallback:** if a FIN batch merges unaudited cards before this Task's final sync, leave `fin` unpinned and report the owed cards instead of absorbing them.
    - **Reversible:** delete the `("fin", …)` entry; then file a "Close Oracle rulings for FIN 4–7" Task, since `795ee9` does not name FIN.
+
+2. **Which shared rulings go next?** Start with the 29-card FIN face cluster. It has the most rows per witness, and exposes whether a single catalog-wide test can replace Cecil-only examples. HOB Adventure and linked-ability witnesses remain in scope.
