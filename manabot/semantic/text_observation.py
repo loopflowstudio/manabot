@@ -163,6 +163,7 @@ _STAGES = frozenset(
         "order_library_bottom",
         "order_library_top",
         "order_spell_copies",
+        "choose_conniver",
     )
 )
 
@@ -267,6 +268,7 @@ _OBLIGATIONS = (
     "attach as it enters",
     "each player chooses",
     "behold",
+    "choose next conniver",
 )
 _TRIGGER_CLASSES = ("none", "ordinary trigger", "ability-triggered trigger")
 _PLACEMENT_GROUPS = (
@@ -544,6 +546,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "DoesntUntap": "doesn't untap during its controller's untap step",
         "Saddled": "saddled",
         "Prepared": "prepared",
+        "Harnessed": "harnessed",
         "CantActivateAbilities": "its activated abilities can't be activated",
         "MustBeBlocked": "must be blocked if able",
         "MustBeBlockedByAllAble": "all creatures able to block it do so",

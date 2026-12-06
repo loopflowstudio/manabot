@@ -499,11 +499,16 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             actor_possessive(*who),
             ordinal(*n)
         ),
-        TriggerCondition::BeginningOf { step, whose } => {
+        TriggerCondition::BeginningOf {
+            step,
+            whose,
+            attached_controller,
+        } => {
             let whose = match whose {
-                Actor::You => "your",
-                Actor::Opponent => "each opponent's",
-                Actor::AnyPlayer => "each player's",
+                _ if *attached_controller => format!("{attached}'s controller's"),
+                Actor::You => "your".into(),
+                Actor::Opponent => "each opponent's".into(),
+                Actor::AnyPlayer => "each player's".into(),
             };
             let step = match step {
                 TurnStep::Upkeep => "upkeep",
@@ -779,6 +784,7 @@ fn keyword_action_text(who: Actor, action: KeywordAction) -> String {
         KeywordAction::Scry => ("scry", "scries"),
         KeywordAction::Proliferate => ("proliferate", "proliferates"),
         KeywordAction::Surveil => ("surveil", "surveils"),
+        KeywordAction::Connive => ("connive", "connives"),
         KeywordAction::Waterbend => ("waterbend", "waterbends"),
         KeywordAction::Earthbend => ("earthbend", "earthbends"),
         KeywordAction::Firebend => ("firebend", "firebends"),
@@ -992,6 +998,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                             }
                             KeywordAction::Scry => "scried".into(),
                             KeywordAction::Surveil => "surveilled".into(),
+                            KeywordAction::Connive => "connived".into(),
                             KeywordAction::Waterbend => "waterbent".into(),
                             KeywordAction::Earthbend => "earthbent".into(),
                             KeywordAction::Firebend => "firebent".into(),
@@ -1109,6 +1116,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "that target is a {}",
             predicate_description(predicate, "permanent")
         ),
+        Condition::TargetIsSource => "that target is this permanent".into(),
         Condition::OwnsMeldPair { partner } => {
             format!("you own and control this and a creature named {partner}")
         }
@@ -1125,6 +1133,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             format!("this is {}", predicate_description(predicate, "permanent"))
         }
         Condition::SourceUnprepared => "this is unprepared".into(),
+        Condition::SourceHarnessed => "this is harnessed".into(),
         Condition::SourceTapped => "this is tapped".into(),
         Condition::SourceAttackingAlone => "it's attacking alone".into(),
         Condition::SourceSaddled => "this is saddled".into(),
@@ -1213,6 +1222,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         keyword,
         no_counters,
         in_combat,
+        attacking_alone,
         token,
         with_counter,
         attacking,
@@ -1393,6 +1403,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *attacking {
         terms.insert(0, "attacking".into());
+    }
+    if *attacking_alone {
+        terms.insert(0, "attacking alone".into());
     }
     if *in_combat {
         terms.insert(0, "attacking or blocking".into());
@@ -2657,6 +2670,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             text
         }
         PutCounters { on, kind, amount } => format!("Put {} {} counters on {}", value_description(triggering, amount), counter_description(*kind), selector_description(triggering, on)),
+        Connive { what } => format!("{} connives", selector_description(triggering, what)),
         Train => "Put a +1/+1 counter on this creature (training)".into(),
         PutCountersFrom { from, on } => format!("Put the counters of {} on {}", selector_description(triggering, from), selector_description(triggering, on)),
         Sacrifice { who, what, optional, exploit } => match who {
@@ -2682,6 +2696,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         },
         Prepare { what } => format!("Prepare {}", selector_description(triggering, what)),
         Unprepare { what } => format!("Unprepare {}", selector_description(triggering, what)),
+        Harness { what } => format!("Harness {}", selector_description(triggering, what)),
         Tap { what } => format!("Tap {}", selector_description(triggering, what)),
         Untap { what } => format!("Untap {}", selector_description(triggering, what)),
         RemoveAllCounters { from, kind: None } => format!("Remove all counters from {}", selector_description(triggering, from)),
@@ -3272,6 +3287,7 @@ fn continuous_description_in(
         Modification::CantBlock => format!("{subject} can't block{until}"),
         Modification::Saddled => format!("{subject} becomes saddled{until}"),
         Modification::Prepared => format!("{subject} becomes prepared{until}"),
+        Modification::Harnessed => format!("{subject} becomes harnessed{until}"),
         Modification::DoesntUntap if duration == EffectDuration::ControllersNextUntapStep => {
             format!("{subject} doesn't untap during its controller's next untap step")
         }

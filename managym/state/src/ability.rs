@@ -37,6 +37,18 @@ impl Ability {
         }
     }
 
+    /// "Whenever you draw your second card each turn, [effects]."
+    pub fn on_second_draw(effects: Vec<Effect>) -> Self {
+        Self::Triggered {
+            condition: TriggerCondition::Draws {
+                who: Actor::You,
+                nth: Some(2),
+            },
+            intervening_if: None,
+            program: effects.into(),
+        }
+    }
+
     /// A Saga's chapter ability (CR 714.2).
     pub fn chapter(chapter: u8, effects: Vec<Effect>) -> Self {
         Self::Triggered {
@@ -646,9 +658,16 @@ pub enum TriggerCondition {
     },
     /// "At the beginning of [whose] [step]": `whose` is asked of the active
     /// player, who is "that player".
+    ///
+    /// With `attached_controller`, "at the beginning of the [step] of
+    /// enchanted creature's controller" (CR 303.4): the active player must
+    /// control the permanent this source is attached to, and `whose` is
+    /// ignored.
     BeginningOf {
         step: TurnStep,
         whose: Actor,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        attached_controller: bool,
     },
     /// "Whenever [who] [does one of these keyword actions]": once per
     /// search (even one that finds nothing, CR 701.23), scry with a count
@@ -857,6 +876,9 @@ pub enum Condition {
     TargetMatches(CardPredicate),
     /// Resolution only: every chosen target passed its legality check (CR 608.2b).
     AllTargetsLegal,
+    /// Resolution only: the frame's primary target is the ability's own
+    /// source object, not a later appearance of it (CR 400.7): "another".
+    TargetIsSource,
     /// Source question: the ability's source permanent is tapped ("if Katara
     /// is tapped").
     SourceTapped,
@@ -865,6 +887,8 @@ pub enum Condition {
     /// from combat leaves it attacking alone.
     SourceAttackingAlone,
     SourceUnprepared,
+    /// "∞ —": the source is harnessed (CR 702.186a).
+    SourceHarnessed,
     /// "while saddled": the source Mount is saddled (CR 702.171b).
     SourceSaddled,
     /// The exact ability source has these current characteristics.
@@ -942,7 +966,11 @@ impl TriggerCondition {
 
     /// "At the beginning of [whose] [step]".
     pub fn beginning_of(step: TurnStep, whose: Actor) -> Self {
-        TriggerCondition::BeginningOf { step, whose }
+        TriggerCondition::BeginningOf {
+            step,
+            whose,
+            attached_controller: false,
+        }
     }
 
     /// "Whenever [subject] attacks", whatever else attacks with it.
@@ -1150,6 +1178,7 @@ impl Condition {
             Self::Kicked
             | Self::OwnsMeldPair { .. }
             | Self::SourceUnprepared
+            | Self::SourceHarnessed
             | Self::SourceTapped
             | Self::SourceAttackingAlone
             | Self::SourceSaddled
@@ -1174,6 +1203,7 @@ impl Condition {
             Self::AllTargetsLegal | Self::Moved | Self::WonFlip | Self::TargetControlledByYou => {
                 Needs::FRAME
             }
+            Self::TargetIsSource => Needs::FRAME.union(Needs::SOURCE),
             Self::AttachedToYours { attachment, host } => {
                 Needs::predicate(attachment).union(Needs::predicate(host))
             }
@@ -1383,6 +1413,8 @@ pub enum KeywordAction {
     Search,
     Scry,
     Surveil,
+    /// A permanent connived (CR 701.50), even when no card was drawn or discarded.
+    Connive,
     Waterbend,
     Earthbend,
     Firebend,
@@ -2825,6 +2857,11 @@ pub enum Effect {
     Unprepare {
         what: ObjectSelector,
     },
+    /// Harness each permanent `what` names (CR 701.64a); one already
+    /// harnessed stays so.
+    Harness {
+        what: ObjectSelector,
+    },
     /// Untap each permanent `what` names.
     Untap {
         what: ObjectSelector,
@@ -3203,9 +3240,9 @@ pub enum Effect {
         optional: bool,
     },
     /// "You may [effects]. Do this only once each turn." Offered only while
-    /// the exact source has not taken this ability's option this turn. Taking
-    /// it stops further triggers and makes this option unavailable to any
-    /// copies of the ability already on the stack.
+    /// the exact source has not taken this ability's option this turn; only
+    /// accepting spends it. If it is the whole triggered program, accepting
+    /// stops further triggers and leaves already stacked options unavailable.
     MayOnceEachTurn {
         effects: Vec<Effect>,
     },
@@ -3265,6 +3302,14 @@ pub enum Effect {
         #[serde(skip_serializing_if = "PlayerSelector::is_you")]
         who: PlayerSelector,
         count: EffectValue,
+    },
+    /// The selected creature connives (CR 701.50a): its controller draws a
+    /// card, then discards a card, and the creature gets a +1/+1 counter if a
+    /// nonland card was discarded. The creature that connives is the event a
+    /// "would connive" replacement sees (CR 614.1a); one that has left the
+    /// battlefield still connives for its last controller (CR 701.50b).
+    Connive {
+        what: ObjectSelector,
     },
     /// The selected players lose `amount` life (not damage, CR 119.3).
     LoseLife {
@@ -4640,6 +4685,7 @@ impl Effect {
             Effect::DealDamageToPlayer { by, .. } => by.as_ref().and_then(f),
             Effect::SelectCards { from: selector, .. }
             | Effect::PutCounters { on: selector, .. }
+            | Effect::Connive { what: selector }
             | Effect::CreateTokenCopy { of: selector, .. }
             | Effect::OpponentChoosesRevealed { from: selector, .. }
             | Effect::EachPlayerChooses { from: selector, .. }
@@ -4660,6 +4706,7 @@ impl Effect {
             })
             | Effect::Prepare { what: selector }
             | Effect::Unprepare { what: selector }
+            | Effect::Harness { what: selector }
             | Effect::Tap { what: selector }
             | Effect::Untap { what: selector }
             | Effect::Destroy { what: selector }
@@ -4871,8 +4918,10 @@ impl Effect {
             | Effect::Sacrifice { .. }
             | Effect::Move { .. }
             | Effect::Tap { .. }
+            | Effect::Connive { .. }
             | Effect::Prepare { .. }
             | Effect::Unprepare { .. }
+            | Effect::Harness { .. }
             | Effect::Untap { .. }
             | Effect::RemoveCounters { .. }
             | Effect::RemoveAllCounters { .. }
@@ -5271,6 +5320,10 @@ impl Effect {
             up_to,
             vec![Effect::draw_cards(ObjectSelector::Moved.count()); per_card],
         )
+    }
+
+    pub fn connive(what: ObjectSelector) -> Self {
+        Self::Connive { what }
     }
 
     /// "Discard a card."

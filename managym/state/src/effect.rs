@@ -201,6 +201,10 @@ pub enum Modification<N = i32> {
     /// The permanent is prepared (CR 723.3), even while its associated
     /// spell copy does not exist during phasing.
     Prepared,
+    /// The permanent is harnessed (CR 701.64a): a designation read by its
+    /// infinity abilities (CR 702.186). It is not copiable (CR 701.64b) and
+    /// ends when the permanent leaves the battlefield.
+    Harnessed,
     /// Replacement on one permanent spell: the permanent it becomes enters
     /// with these additional counters (CR 614.1c).
     EntersWithCounters {
@@ -280,6 +284,7 @@ impl<N> Modification<N> {
             Self::DoesntUntap => Modification::DoesntUntap,
             Self::Saddled => Modification::Saddled,
             Self::Prepared => Modification::Prepared,
+            Self::Harnessed => Modification::Harnessed,
             Self::CantActivateAbilities => Modification::CantActivateAbilities,
             Self::MustBeBlocked => Modification::MustBeBlocked,
             Self::MustBeBlockedByAllAble => Modification::MustBeBlockedByAllAble,
