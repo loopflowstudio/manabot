@@ -34,17 +34,8 @@ uv run --extra dev pytest \
 # 2. Public API contract unchanged (exploratory additions stay off PUBLIC_MODULES)
 uv run python scripts/public_api.py check
 
-# 3. End-to-end local CPU smoke: train 2 updates of midgame-restarts, verify snapshot
-#    accounting + fresh_critic_brier metrics, then run Value Lens capture + re-score
-ETUDE_TRACK_DIR=.runs/mtg788-smoke uv run --extra artifacts etude train \
-  experiments/state_reinjection.py --job midgame-restarts --smoke
-uv run python scripts/run_value_lens.py capture \
-  --checkpoint .runs/mtg788-smoke/state_reinjection/midgame-restarts@*/out/policies/00000002-raw.safetensors \
-  --match gray-ogre --games 4 --roots 4 --pilot 2 --half 2 --streams 4 \
-  --out-dir .runs/mtg788-smoke/lens
-uv run python scripts/run_value_lens.py score \
-  --cache .runs/mtg788-smoke/lens \
-  --checkpoint .runs/mtg788-smoke/state_reinjection/midgame-restarts@*/out/policies/00000002-raw.safetensors
+# 3. Follow the Local handoff smoke commands in
+#    experiments/reports/state_reinjection.md (this Etude has no train --smoke).
 ```
 
 ---
@@ -125,16 +116,8 @@ Probes run during `kickoff` resolved every open technical unknown:
 **Done in `64643569f2`.** The Torch-free lens captures exact held-out roots, runs independent pilot and scoring halves, caches parent outcomes, and scores candidates on identical roots with optional self-rollouts. Verified from `5d84a1307c` using `uv run --no-sync python scripts/verify_plan.py run --base 5d84a1307c7f247a520fd86d5a40e2f995bdf359` (291 passed, 32.767 s) and the unchanged public API check. The CPU CLI smoke captured 4/4 Gray Ogre roots and scored all 8 pilot plus 16 split-half continuations; the same checkpoint produced identical tables on cache re-score. Capture took 11.59 s and peaked at 377 MiB RSS. This tiny fixture supplied no contested roots; exact synthetic enumeration verifies those slices. MLX execution and trained-policy capture volume remain unmeasured. Next: wire the experiment and the two-update training-to-lens smoke.
 
 
-### Pass 4 — Experiment Declaration, Report Skeleton & End-to-End Smoke (`experiments/state_reinjection.py`, `experiments/reports/state_reinjection.md`)
-*Ties all pieces into a verified Etude experiment ready for Step 0 (`$0` parent lens read) and Wave 1 GPU launch.*
-1. Write `experiments/state_reinjection.py`:
-   - 50/50 balanced TLA+FDN `UniformDecks`, `tla_trophy.stabilized_w384l8()`, `complete-games`, `checkpoint_weights="raw"`, `checkpoint_learner=True`.
-   - `training_jobs(state=None, revision=None)`: declares `parent-u400` (`updates=400`, seed `78801`) plus Wave 1 4 arms (`control-a` seed `78811`, `control-b` seed `78812`, `late-restarts` seed `78811`, `midgame-restarts` seed `78811`, `updates=200`, pinned u401 LR/`tau`, the section 2 item 9 dose on the restart arms) unlocked once `parent-u400`'s `policies/00000400-learner.safetensors` is present in `state`. Fork seeds differ from the parent's so a fork whose clocks restart cannot replay the parent's first 200 updates of deals. Follow the warm-fork shape in `experiments/credit_assignment_forks.py` (`run.input(...)`, `checkpoint_inputs_for`).
-   - `eval_jobs(state)`: primary 512g H2H (64 TLA + 64 FDN deals × 4 legs) vs `control-a` and `control-b` at `u100`/`u150`/`u200` declared first, secondary 256g `native-v4`.
-   - `report()`: H2H & heuristic curves, `PERF`, and `ML` with `Fresh critic Brier (early / mid / late)` and `Snapshot accounting` placed in the overview before `*MODULE_NORMS`.
-2. Commit pre-registered opening paragraph of `experiments/reports/state_reinjection.md` (question, numeric predictions, refuting criteria, ~$6.50 cost cap). State the limits there: a restart arm changes three things at once (where games start, which snapshot rows train the critic, and their value horizon), so a win does not isolate re-injection from the `MTG-566` critic-filter question; u100/u150/u200 of one run are correlated, so pooled H2H is bootstrapped by deal and counts as one training seed; the lens's floor includes the opponent's fixed hidden hand; and a parent-rollout lens read on a Wave 1 arm measures agreement with parent play, so arm-versus-arm calibration claims need `--self-rollouts`.
-3. Add `tests/eval/test_state_reinjection_experiment.py` verifying `read_experiment`, `read_training_jobs`, Stage 0 → Stage 1 warm-Adam unlocking, pinned u401 LR/`tau`, and Wave 1 snapshot/learning configs.
-4. Run the full headless acceptance demo (unit suite + `public_api.py check` + local CPU `etude train --smoke` + `scripts/run_value_lens.py capture`/`score` smoke).
+### Pass 4 — Experiment Declaration, Report & End-to-End Smoke
+**Done in `d5b3dd95b7`.** `experiments/state_reinjection.py` gates the warm-Adam forks on the delivered u400 learner and compares the raw checkpoints at +100/+150/+200 on 512 games per opponent, with a 256-game native-v4 check. The committed report freezes the predictions and cap. Verified from `64643569f2` with `uv run --no-sync python scripts/verify_plan.py run --base 64643569f2f546d88f63a7dd579ce1f376ad61e5` (300 passed, 79.601 s, with the locked evaluation extra), plus 136 acceptance tests and the unchanged public API check. The terminal CPU smoke captured 32 roots per update, sent all 51 restart rows to the critic (13 to the actor), logged fresh Brier at both updates, and exported a raw checkpoint that captured 4/4 lens roots and 24/24 continuations with identical cache re-score. Training peaked at 460 MiB RSS and lens capture at 382 MiB. The smoke does not measure production dose, contested calibration, MLX, or playing strength. Next: review the declaration and quote the parent within the $1.50 cap, then use its raw u400 checkpoint for Step 0 before launching the forks.
 
 ---
 
