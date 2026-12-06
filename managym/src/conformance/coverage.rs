@@ -146,6 +146,7 @@ const LIFEGAIN_SPELL: &str = "Aang's Journey";
 const DISCARD_SPELL: &str = "Abandon Attachments";
 const FRIENDLY_TARGET_SPELL: &str = "Giant Growth";
 const BURN_SPELL: &str = "Lightning Bolt";
+const TIMED_INSTANT: &str = "Opt";
 const SUPPORT_SPELLS: [&str; 3] = ["Three Tree Mascot", LIFEGAIN_SPELL, DISCARD_SPELL];
 const OPPONENT_INTERACTION: [&str; 3] = [FRIENDLY_TARGET_SPELL, "Unsummon", BURN_SPELL];
 const GATE_LAND: &str = "Azorius Guildgate";
@@ -246,6 +247,7 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
                 Need::Cast(prop) => (Actor::You, prop.name()),
                 Need::BurnOpponent(_) => (Actor::You, BURN_SPELL),
                 Need::LibraryEvent { who, event } => (*who, event.spell()),
+                Need::TimedCast(_) => (Actor::You, TIMED_INSTANT),
                 Need::CastChosenColor(who) if !who.is_opponent() => {
                     (Actor::You, FRIENDLY_TARGET_SPELL)
                 }
@@ -673,6 +675,33 @@ impl LibraryEvent {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+enum CastWindow {
+    SourceAttacking,
+    OpponentsTurn,
+}
+
+impl CastWindow {
+    fn for_trigger(trigger: &TriggerCondition) -> Option<Self> {
+        let (window, event) = match trigger {
+            TriggerCondition::WhileSourceAttacking { condition } => {
+                (Self::SourceAttacking, condition)
+            }
+            TriggerCondition::ActiveIf {
+                active_if: Condition::Not(turn),
+                condition,
+            } if **turn == Condition::YourTurn => (Self::OpponentsTurn, condition),
+            _ => return None,
+        };
+        // The prop is one unrestricted cast, with no matching target or
+        // earlier cast required.
+        matches!(event.as_ref(), TriggerCondition::Casts {
+            who: Actor::You, predicate, nth: None, targets,
+        } if *predicate == CardPredicate::default() && targets.is_any())
+        .then_some(window)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum WalkerUse {
     Activate(i32),
     Grant(i32),
@@ -737,6 +766,7 @@ enum Need {
         who: Actor,
         event: LibraryEvent,
     },
+    TimedCast(CastWindow),
     Raid,
     Combat,
     AnimateVehicle,
@@ -1154,6 +1184,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 ),
                 Need::TappedBlockers,
             );
+            needs.extend(CastWindow::for_trigger(event).map(Need::TimedCast));
             match event {
                 TriggerCondition::LosesLife { who } if !who.is_you() => {
                     needs.push(Need::BurnOpponent(BurnTiming::WithSource));
@@ -1776,26 +1807,33 @@ fn choose(
             wants_friendly_target && on_board.is_some(),
         ),
     ];
-    let library_cast_rank = |caster, object: ObjectId| {
+    let staged_cast_rank = |caster, object: ObjectId| {
         followup?;
+        let name = game.state[object].name.as_str();
         wanted
             .iter()
             .filter(|(key, _)| unresolved(key))
             .flat_map(|(key, needs)| needs.iter().map(move |need| (key, need)))
-            .filter_map(|(key, need)| match *need {
-                Need::LibraryEvent { who, event }
-                    if who.includes(PlayerId(0), caster)
-                        && game.state[object].name == event.spell() =>
-                {
-                    let source_ready = on_board
-                        .is_some_and(|(_, object)| game.state[object].definition_id == key.0);
-                    Some(if source_ready && event.ready(game, caster) {
-                        5
-                    } else {
-                        -1
-                    })
-                }
-                _ => None,
+            .filter_map(|(key, need)| {
+                let source =
+                    || on_board.filter(|&(_, object)| game.state[object].definition_id == key.0);
+                let ready = match *need {
+                    Need::LibraryEvent { who, event }
+                        if who.includes(PlayerId(0), caster) && name == event.spell() =>
+                    {
+                        source().is_some() && event.ready(game, caster)
+                    }
+                    Need::TimedCast(window) if caster == PlayerId(0) && name == TIMED_INSTANT => {
+                        source().is_some_and(|(permanent, _)| match window {
+                            CastWindow::SourceAttacking => game.state.permanents[permanent]
+                                .as_ref()
+                                .is_some_and(|source| source.attacking),
+                            CastWindow::OpponentsTurn => game.state.turn.active_player != caster,
+                        })
+                    }
+                    _ => return None,
+                };
+                Some(if ready { 5 } else { -1 })
             })
             .max()
     };
@@ -1885,7 +1923,7 @@ fn choose(
             return 8;
         }
         if let Action::CastSpell { player, object, .. } = *action {
-            if let Some(rank) = library_cast_rank(player, object) {
+            if let Some(rank) = staged_cast_rank(player, object) {
                 return rank;
             }
         }
@@ -2902,6 +2940,8 @@ mod tests {
     #[test]
     fn coverage_followups_reach_staged_programs() {
         let cards = [
+            ("m20.brineborn_cutthroat", AbilityKind::Triggered, 0),
+            ("tla.fire_lord_azula", AbilityKind::Triggered, 1),
             ("dft.alacrian_jaguar", AbilityKind::Triggered, 0),
             ("fin.balthier_and_fran", AbilityKind::Triggered, 0),
             ("kld.veteran_motorist", AbilityKind::Triggered, 1),
