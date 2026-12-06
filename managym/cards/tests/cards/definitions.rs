@@ -941,7 +941,6 @@ impl TargetAudit {
                     | "AllTargets"
                     | "TargetAndSameName"
                     | "TargetPlayersZone"
-                    | "TargetPlayerControls"
                     | "TargetPlayer"
                     | "TargetController"
                     | "TargetOwner"

@@ -93,9 +93,7 @@ fn fumigate() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             text_box: text_box.into(),
             spell_effects: vec![
-                Effect::destroy(ObjectSelector::each(ObjectClause::permanent(
-                    CardPredicate::creature(),
-                ))),
+                Effect::destroy(ObjectSelector::each(ObjectClause::creature())),
                 Effect::gain_life(ObjectSelector::Moved.count()),
             ],
             ..Default::default()

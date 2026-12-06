@@ -2229,11 +2229,7 @@ impl Game {
                     ..
                 } => {
                     let player = self.entry_controller(*object_id, entry);
-                    debug_assert!(clause.only_battlefield());
-                    let models: Vec<_> = self.with_layer_board(|board| {
-                        self.clause_permanents(clause, player, Asker::Source(*object_id), board)
-                            .collect()
-                    });
+                    let models = self.clause_permanents(clause, player, Asker::Source(*object_id));
                     (!models.is_empty()).then_some((candidate, Some(models)))
                 }
                 ReplacementEffect::EntersAsCopy {

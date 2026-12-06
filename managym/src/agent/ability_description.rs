@@ -1535,12 +1535,10 @@ fn target_description(spec: &TargetSpec) -> String {
     } else {
         ""
     };
-    let stack = spec.accepts_zone(ZoneType::Stack);
-    let battlefield = spec.permanent_clause().is_some();
-    let graveyards = spec.accepts_zone(ZoneType::Graveyard);
+    let nonstack = spec.permanent_clause().is_some();
     let combine_stack = spec.abilities.is_some_and(|ability| {
         ability.kind.is_none()
-            && stack
+            && spec.objects.branch_admits_zone(ZoneType::Stack)
             && spec.objects.any_of.is_empty()
             && spec.objects.predicate.is_default()
             && spec.objects.whose == Whose::controlled_by(ability.controller)
@@ -1556,9 +1554,9 @@ fn target_description(spec: &TargetSpec) -> String {
         choices.push(format!("{noun}{whose}{count}"));
     }
     for branch in spec.objects.branches() {
-        let spells = stack && branch.admits_zone(ZoneType::Stack);
-        let permanents = battlefield && branch.admits_zone(ZoneType::Battlefield);
-        let graveyard = graveyards && branch.admits_zone(ZoneType::Graveyard);
+        let spells = branch.branch_admits_zone(ZoneType::Stack);
+        let permanents = nonstack && branch.branch_admits_zone(ZoneType::Battlefield);
+        let graveyard = nonstack && branch.branch_admits_zone(ZoneType::Graveyard);
         let whose = whose_description(branch.whose, false);
         let origin = if branch.not_cast_from_owners_hand {
             " that wasn't cast from its owner's hand"
@@ -1726,8 +1724,7 @@ fn describe_selector(
         ObjectSelector::NextSpellYouCast => "the next spell you cast".into(),
         ObjectSelector::Chosen { clause, except } => {
             let choices = clause
-                .branches()
-                .filter(|branch| branch.admits_zone(ZoneType::Battlefield))
+                .branches_in(ZoneType::Battlefield)
                 .map(|branch| {
                     let noun = predicate_description(&branch.predicate, "permanent");
                     let whose = if branch.whose == Whose::controlled_by(Actor::You) {
@@ -1767,63 +1764,54 @@ fn describe_selector(
                 Some(BoundController::ChosenPlayer) => " the chosen player controls",
                 Some(BoundController::TargetPlayer) => " target player controls",
             };
-            let choices = clause
-                .branches()
-                .flat_map(|branch| {
-                    ObjectClause::BATCH_ZONES
-                        .into_iter()
-                        .filter_map(|zone| {
-                            if !branch.admits_zone(zone)
-                                || (controller.is_some() && zone != ZoneType::Battlefield)
-                            {
-                                return None;
-                            }
-                            let predicate = &branch.predicate;
-                            if zone == ZoneType::Battlefield {
-                                let other = if except.is_some() { "other " } else { "" };
-                                let noun = predicate_description(
-                                    predicate,
-                                    if collection {
-                                        "permanents"
-                                    } else {
-                                        "permanent"
-                                    },
-                                );
-                                let whose = whose_description(branch.whose, true);
-                                return Some(format!("{other}{noun}{mana}{whose}{bound}"));
-                            }
-                            let zone = format!("{zone:?}").to_lowercase();
-                            let location = match branch.whose.owned_by {
-                                Actor::You => format!("your {zone}"),
-                                Actor::Opponent => format!("your opponents' {zone}s"),
-                                Actor::AnyPlayer => format!("all {zone}s"),
-                            };
-                            let noun = predicate_description(
-                                predicate,
-                                if collection { "cards" } else { "card" },
-                            );
-                            let excluded = match except {
-                                Some(Except::Moved) => " except the cards just moved".to_string(),
-                                Some(Except::This) => " except this card".to_string(),
-                                Some(Except::Triggering) => {
-                                    format!(" except that {}", triggering.noun)
-                                }
-                                Some(Except::Target) => " except the target".to_string(),
-                                Some(Except::CreatedThisWay) => {
-                                    " except the tokens just created".to_string()
-                                }
-                                Some(Except::Remembered) => {
-                                    " except the remembered cards".to_string()
-                                }
-                                Some(Except::Matching { .. }) | None => String::new(),
-                            };
-                            Some(format!("{noun}{mana} in {location}{excluded}"))
-                        })
-                        .collect::<Vec<_>>()
-                })
-                .collect::<Vec<_>>()
-                .join(" or ");
-            format!("{each}{choices}")
+            let mut choices = Vec::new();
+            for branch in clause.branches() {
+                for zone in ObjectClause::BATCH_ZONES {
+                    if !branch.branch_admits_zone(zone)
+                        || (controller.is_some() && zone != ZoneType::Battlefield)
+                    {
+                        continue;
+                    }
+                    let predicate = &branch.predicate;
+                    if zone == ZoneType::Battlefield {
+                        let other = if except.is_some() { "other " } else { "" };
+                        let noun = predicate_description(
+                            predicate,
+                            if collection {
+                                "permanents"
+                            } else {
+                                "permanent"
+                            },
+                        );
+                        let whose = whose_description(branch.whose, true);
+                        choices.push(format!("{other}{noun}{mana}{whose}{bound}"));
+                        continue;
+                    }
+                    let zone = format!("{zone:?}").to_lowercase();
+                    let location = match branch.whose.owned_by {
+                        Actor::You => format!("your {zone}"),
+                        Actor::Opponent => format!("your opponents' {zone}s"),
+                        Actor::AnyPlayer => format!("all {zone}s"),
+                    };
+                    let noun =
+                        predicate_description(predicate, if collection { "cards" } else { "card" });
+                    let excluded = match except {
+                        Some(Except::Moved) => " except the cards just moved".to_string(),
+                        Some(Except::This) => " except this card".to_string(),
+                        Some(Except::Triggering) => {
+                            format!(" except that {}", triggering.noun)
+                        }
+                        Some(Except::Target) => " except the target".to_string(),
+                        Some(Except::CreatedThisWay) => {
+                            " except the tokens just created".to_string()
+                        }
+                        Some(Except::Remembered) => " except the remembered cards".to_string(),
+                        Some(Except::Matching { .. }) | None => String::new(),
+                    };
+                    choices.push(format!("{noun}{mana} in {location}{excluded}"));
+                }
+            }
+            format!("{each}{}", choices.join(" or "))
         }
     }
 }

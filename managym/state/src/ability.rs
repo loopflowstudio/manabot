@@ -3686,22 +3686,26 @@ impl ObjectClause {
         })
     }
 
-    pub fn admits_zone(&self, zone: ZoneType) -> bool {
+    /// Zone admission for this branch alone, ignoring its alternatives.
+    pub fn branch_admits_zone(&self, zone: ZoneType) -> bool {
         self.zones.contains(zone)
             && (matches!(zone, ZoneType::Battlefield | ZoneType::Stack)
                 || self.whose.controlled_by.is_any())
     }
 
+    pub fn branches_in(&self, zone: ZoneType) -> impl Iterator<Item = &Self> {
+        self.branches()
+            .filter(move |branch| branch.branch_admits_zone(zone))
+    }
+
     pub fn accepts_zone(&self, zone: ZoneType) -> bool {
-        self.branches().any(|branch| branch.admits_zone(zone))
+        self.branches_in(zone).next().is_some()
     }
 
     pub fn battlefield_seats(&self, you: PlayerId) -> impl Iterator<Item = PlayerId> + '_ {
         [PlayerId(0), PlayerId(1)].into_iter().filter(move |&seat| {
-            self.branches().any(|branch| {
-                branch.admits_zone(ZoneType::Battlefield)
-                    && branch.whose.controlled_by.includes(you, seat)
-            })
+            self.branches_in(ZoneType::Battlefield)
+                .any(|branch| branch.whose.controlled_by.includes(you, seat))
         })
     }
 
@@ -3711,11 +3715,8 @@ impl ObjectClause {
         controller: PlayerId,
         owner: PlayerId,
     ) -> impl Iterator<Item = &CardPredicate> {
-        self.branches()
-            .filter(move |branch| {
-                branch.admits_zone(ZoneType::Battlefield)
-                    && branch.whose.matches(you, controller, || Some(owner))
-            })
+        self.branches_in(ZoneType::Battlefield)
+            .filter(move |branch| branch.whose.matches(you, controller, || Some(owner)))
             .map(|branch| &branch.predicate)
     }
 
@@ -3781,10 +3782,9 @@ impl ObjectClause {
         owner: PlayerId,
         cast_from_owners_hand: Option<bool>,
     ) -> impl Iterator<Item = &CardPredicate> {
-        self.branches()
+        self.branches_in(ZoneType::Stack)
             .filter(move |branch| {
-                branch.admits_zone(ZoneType::Stack)
-                    && branch.whose.matches(you, controller, || Some(owner))
+                branch.whose.matches(you, controller, || Some(owner))
                     && !(branch.not_cast_from_owners_hand && cast_from_owners_hand == Some(true))
             })
             .map(|branch| &branch.predicate)
@@ -4062,7 +4062,7 @@ impl TargetSpec {
             branch
                 .zones
                 .iter()
-                .any(|zone| self.object_clause(zone).is_some() && branch.admits_zone(zone))
+                .any(|zone| self.object_clause(zone).is_some() && branch.branch_admits_zone(zone))
                 .then_some(if branch.whose.controlled_by.is_any() {
                     branch.whose.owned_by
                 } else {

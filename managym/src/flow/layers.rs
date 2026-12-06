@@ -907,19 +907,17 @@ impl ReadSet {
                 max_mana_value,
             } => {
                 let mut changes_on_delve = false;
-                for branch in clause.branches() {
-                    if branch.admits_zone(ZoneType::Battlefield) {
-                        if controller.is_some() || !branch.whose.controlled_by.is_any() {
-                            self.fields |= CONTROL;
-                        }
-                        self.predicate(&branch.predicate);
+                for branch in clause.branches_in(ZoneType::Battlefield) {
+                    if controller.is_some() || !branch.whose.controlled_by.is_any() {
+                        self.fields |= CONTROL;
                     }
-                    if controller.is_none() {
-                        for zone in [ZoneType::Graveyard, ZoneType::Exile] {
-                            if branch.admits_zone(zone) {
-                                changes_on_delve |= self.zone(zone);
-                                self.selector_predicate(&branch.predicate, true);
-                            }
+                    self.predicate(&branch.predicate);
+                }
+                if controller.is_none() {
+                    for zone in [ZoneType::Graveyard, ZoneType::Exile] {
+                        for branch in clause.branches_in(zone) {
+                            changes_on_delve |= self.zone(zone);
+                            self.selector_predicate(&branch.predicate, true);
                         }
                     }
                 }

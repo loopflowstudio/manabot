@@ -7151,7 +7151,7 @@ fn exile_from_a_graveyard(except: Option<Except>, then: Vec<Effect>) -> Effect {
         ObjectSelector::Each {
             clause: ObjectClause::graveyard_card_by(Actor::AnyPlayer, CardPredicate::default()),
             controller: None,
-            except: except,
+            except,
             max_mana_value: None,
             exact_mana_value: None,
         },
@@ -8075,13 +8075,7 @@ fn foreboding_statue() -> CardDefinition {
 
 fn investigators_journal() -> CardDefinition {
     let text_box = "This artifact enters with a number of suspect counters on it equal to the greatest number of creatures a player controls.\n{2}, {T}, Remove a suspect counter from this artifact: Draw a card.\n{2}, Sacrifice this artifact: Draw a card.";
-    let creatures = |whose| {
-        ObjectSelector::each(ObjectClause {
-            whose,
-            ..ObjectClause::creature()
-        })
-        .count()
-    };
+    let creatures = |clause| ObjectSelector::each(clause).count();
     single_faced(
         "vow.investigators_journal",
         "f8a606e5-7a90-4a89-b51a-7f4e68705f97",
@@ -8093,8 +8087,8 @@ fn investigators_journal() -> CardDefinition {
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
                 on: EntryScope::This,
                 kind: CounterKind::Suspect,
-                count: creatures(Whose::controlled_by(Actor::You))
-                    .floor_at(creatures(Whose::controlled_by(Actor::Opponent))),
+                count: creatures(ObjectClause::creature_you_control())
+                    .floor_at(creatures(ObjectClause::creature_opponent_controls())),
                 condition: None,
             }],
             activated_abilities: vec![

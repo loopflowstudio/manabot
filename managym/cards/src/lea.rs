@@ -514,9 +514,7 @@ fn clone() -> CardDefinition {
             power: Some(0),
             toughness: Some(0),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                on: managym_state::card::EntryCopyScope::This(ObjectClause::permanent(
-                    CardPredicate::creature(),
-                )),
+                on: managym_state::card::EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: vec![],
                 additional_counters: None,
             }],

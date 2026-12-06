@@ -2035,15 +2035,12 @@ cast. An ability uses its source’s current characteristics, or its last known
 characteristics if the source has left. The engine checks each target again
 on resolution. Knight of Grace therefore permits its controller’s black
 spells and excludes an opponent’s black spells and abilities from black
-sources. `TargetSpec`, `ObjectSelector::Chosen`, `ObjectSelector::Each` and
-`EntryCopyScope::This` share one `ObjectClause` filter, while targeting
-restrictions—hexproof (CR 702.11), shroud (`Keyword::Shroud`, CR 702.18,
-exposed on Python `Keywords.shroud` and via keyword fact rows without adding a
-policy column), protection from targeting (CR 702.16b), ward triggers
-(CR 702.21) and CR 608.2b resolution rechecks—apply strictly to targeting,
-never to `Chosen`, `Each`, entry copies or non-cast Aura attachment (which still
-enforces protection). Academy and the text observation show effective
-protection and qualified hexproof on permanents and hexproof on players.
+sources. Shroud bars both players from targeting a permanent. Python exposes
+it as `Keywords.shroud` and policy observations report it in keyword fact rows.
+Choices, batches and entry copies share the [object clause](../docs/engine.md#object-clauses)
+used by targets and can select a shrouded permanent. Academy and the text
+observation show effective protection and qualified hexproof on permanents
+and hexproof on players.
 
 ### Interactive decisions (single and grouped)
 

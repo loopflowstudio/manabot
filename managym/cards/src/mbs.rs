@@ -62,9 +62,7 @@ fn massacre_wurm() -> CardDefinition {
                     },
                     intervening_if: None,
                     program: vec![Effect::until_end_of_turn(
-                        ObjectSelector::each(ObjectClause::permanent_opponent_controls(
-                            CardPredicate::creature(),
-                        )),
+                        ObjectSelector::each(ObjectClause::creature_opponent_controls()),
                         Modification::pump(-2, -2),
                     )]
                     .into(),

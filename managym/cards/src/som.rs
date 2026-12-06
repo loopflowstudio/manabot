@@ -294,9 +294,7 @@ fn quicksilver_gargantuan() -> CardDefinition {
             power: Some(7),
             toughness: Some(7),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                on: managym_state::card::EntryCopyScope::This(ObjectClause::permanent(
-                    CardPredicate::creature(),
-                )),
+                on: managym_state::card::EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: vec![CopyException::SetBasePt {
                     power: Some(7.into()),
                     toughness: Some(7.into()),

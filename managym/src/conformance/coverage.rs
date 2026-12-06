@@ -1355,10 +1355,8 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
         spell.target_requirements().iter().any(|target| {
             target.min > 0
                 && target.spec.permanent_clause().is_some_and(|clause| {
-                    clause.branches().any(|branch| {
-                        branch.admits_zone(ZoneType::Battlefield)
-                            && (branch.whose.controlled_by.is_you()
-                                || branch.whose.owned_by.is_you())
+                    clause.branches_in(ZoneType::Battlefield).any(|branch| {
+                        (branch.whose.controlled_by.is_you() || branch.whose.owned_by.is_you())
                             && branch.predicate.card_type == Some(CardType::Creature)
                             && branch.predicate.none_of.iter().any(|p| p.subtype.is_some())
                     })
@@ -1467,10 +1465,8 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 .spec
                 .permanent_clause()
                 .into_iter()
-                .flat_map(|clause| clause.branches())
-                .filter(|branch| {
-                    branch.admits_zone(ZoneType::Battlefield) && branch.predicate == planeswalker
-                })
+                .flat_map(|clause| clause.branches_in(ZoneType::Battlefield))
+                .filter(|branch| branch.predicate == planeswalker)
             {
                 needs.push(Need::Planeswalker {
                     who: if branch.whose.controlled_by.is_you() || branch.whose.owned_by.is_you() {

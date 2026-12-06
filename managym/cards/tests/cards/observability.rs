@@ -3148,83 +3148,55 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         assert!(tokens_of(&spell(vec![effect])).contains(&(TokenKind::Variant, name_value(&name))));
         assert!(duration_code(duration) > 0.0);
     }
-    let clauses = [
-        ObjectClause::creature_you_control(),
-        ObjectClause::creature_opponent_controls(),
-        ObjectClause::creature(),
-        ObjectClause::creature(),
-        ObjectClause::creature(),
-        ObjectClause::creature(),
-        ObjectClause {
-            whose: Whose {
-                controlled_by: Actor::Opponent,
-                owned_by: Actor::You,
-            },
-            ..ObjectClause::creature()
-        },
-        ObjectClause {
-            whose: Whose {
-                controlled_by: Actor::You,
-                owned_by: Actor::Opponent,
-            },
-            ..ObjectClause::creature()
-        },
-    ];
-    let controllers = [
-        None,
-        None,
-        None,
-        Some(BoundController::TargetPlayer),
-        Some(BoundController::ChosenPlayer),
-        Some(BoundController::DamagedBySourceInCombat),
-        None,
-        None,
-    ];
-    let excepts = [
-        None,
-        Some(Except::This),
-        Some(Except::Triggering),
-        Some(Except::Target),
-        Some(Except::Moved),
-        Some(Except::CreatedThisWay),
-        Some(Except::Remembered),
-        Some(Except::Matching {
+    let tokens_for = |affected| {
+        tokens_of(&spell(vec![Effect::ApplyContinuous {
+            affected,
+            modification: Modification::CantBeBlocked,
+            duration: EffectDuration::EndOfTurn,
+        }]))
+    };
+    for controller in [
+        BoundController::TargetPlayer,
+        BoundController::ChosenPlayer,
+        BoundController::DamagedBySourceInCombat,
+    ] {
+        let tokens = tokens_for(ObjectSelector::each_controlled_by(
+            controller,
+            CardPredicate::creature(),
+        ));
+        let name = format!("BoundController::{controller:?}");
+        assert!(
+            tokens.contains(&(TokenKind::Variant, name_value(&name))),
+            "{name}"
+        );
+    }
+    for except in [
+        Except::This,
+        Except::Triggering,
+        Except::Target,
+        Except::Moved,
+        Except::CreatedThisWay,
+        Except::Remembered,
+        Except::Matching {
             whose: Whose::controlled_by(Actor::You),
             predicate: Box::new(CardPredicate {
                 token: true,
                 ..Default::default()
             }),
-        }),
-    ];
-    for ((clause, controller), except) in clauses.into_iter().zip(controllers).zip(excepts) {
-        let affected = ObjectSelector::Each {
-            clause,
-            controller,
-            except: except.clone(),
+        },
+    ] {
+        let name = except_token(&except);
+        let tokens = tokens_for(ObjectSelector::Each {
+            clause: ObjectClause::creature(),
+            controller: None,
+            except: Some(except),
             max_mana_value: None,
             exact_mana_value: None,
-        };
-        let effect = Effect::ApplyContinuous {
-            affected,
-            modification: Modification::CantBeBlocked,
-            duration: EffectDuration::EndOfTurn,
-        };
-        let tokens = tokens_of(&spell(vec![effect]));
-        assert!(tokens.contains(&(TokenKind::Structure, name_value("ObjectClause"))));
-        if let Some(controller) = controller {
-            let name = format!("BoundController::{controller:?}");
-            assert!(
-                tokens.contains(&(TokenKind::Variant, name_value(&name))),
-                "{name}"
-            );
-        }
-        if let Some(except) = except.as_ref() {
-            let name = except_token(except);
-            assert!(
-                tokens.contains(&(TokenKind::Variant, name_value(name))),
-                "{name}"
-            );
-        }
+        });
+        assert!(
+            tokens.contains(&(TokenKind::Variant, name_value(name))),
+            "{name}"
+        );
     }
 }
 

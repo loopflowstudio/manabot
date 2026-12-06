@@ -5342,9 +5342,7 @@ fn iroh_s_demonstration() -> CardDefinition {
             spell_effects: vec![Effect::choose_one(vec![
                 vec![Effect::deal_damage(
                     1,
-                    ObjectSelector::each(ObjectClause::permanent_opponent_controls(
-                        CardPredicate::creature(),
-                    )),
+                    ObjectSelector::each(ObjectClause::creature_opponent_controls()),
                 )],
                 vec![Effect::deal_damage(
                     4,

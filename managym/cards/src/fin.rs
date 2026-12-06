@@ -1057,9 +1057,7 @@ fn summon_fenrir() -> CardDefinition {
                         Condition::compare(
                             greatest(yours()),
                             CompareOp::Ge,
-                            greatest(ObjectSelector::each(ObjectClause::permanent(
-                                CardPredicate::creature(),
-                            ))),
+                            greatest(ObjectSelector::each(ObjectClause::creature())),
                         ),
                     ]),
                     then: vec![Effect::draw_cards(1.into())],
@@ -2689,7 +2687,7 @@ fn the_gold_saucer() -> CardDefinition {
 fn zodiark_umbral_god() -> CardDefinition {
     let text_box = "Indestructible\nWhen Zodiark enters, each player sacrifices half the non-God creatures they control of their choice, rounded down.\nWhenever a player sacrifices another creature, put a +1/+1 counter on Zodiark.";
     let non_god = CardPredicate::creature().and_not(CardPredicate::subtype("God"));
-    let half = ObjectSelector::each(ObjectClause::permanent_you_control(non_god.clone()))
+    let half = ObjectSelector::each_you_control(non_god.clone())
         .count()
         .div_down(2);
     CardDefinition {
@@ -4334,9 +4332,7 @@ fn zenos_yae_galvus() -> CardDefinition {
                         what: ObjectSelector::This,
                     },
                     Effect::select_cards(
-                        ObjectSelector::each(ObjectClause::permanent_opponent_controls(
-                            CardPredicate::creature(),
-                        )),
+                        ObjectSelector::each(ObjectClause::creature_opponent_controls()),
                         CardPredicate::default(),
                         1,
                         1.into(),
@@ -4829,9 +4825,7 @@ fn jecht_reluctant_guardian() -> CardDefinition {
                 (
                     &[3],
                     vec![each_opponent(vec![Effect::select_cards(
-                        ObjectSelector::each(ObjectClause::permanent_you_control(
-                            CardPredicate::creature(),
-                        )),
+                        ObjectSelector::each_you_control(CardPredicate::creature()),
                         CardPredicate::creature(),
                         2,
                         2.into(),

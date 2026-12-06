@@ -5287,19 +5287,22 @@ impl Game {
     }
 
     /// Battlefield matches in seat order, without targeting restrictions.
-    pub(super) fn clause_permanents<'a>(
-        &'a self,
-        clause: &'a ObjectClause,
+    pub(super) fn clause_permanents(
+        &self,
+        clause: &ObjectClause,
         controller: PlayerId,
-        asker: Asker<'a>,
-        board: &'a LayerBoard,
-    ) -> impl Iterator<Item = PermanentId> + 'a {
-        clause
-            .battlefield_seats(controller)
-            .flat_map(|seat| self.iter_battlefield_permanents(seat))
-            .filter(move |&id| {
-                self.permanent_matches_clause_on_board(id, clause, controller, asker, board)
-            })
+        asker: Asker<'_>,
+    ) -> Vec<PermanentId> {
+        debug_assert!(clause.only_battlefield());
+        self.with_layer_board(|board| {
+            clause
+                .battlefield_seats(controller)
+                .flat_map(|seat| self.iter_battlefield_permanents(seat))
+                .filter(|&id| {
+                    self.permanent_matches_clause_on_board(id, clause, controller, asker, board)
+                })
+                .collect()
+        })
     }
 
     /// Match a permanent without targeting restrictions (e.g. CR 704.5m).

@@ -973,7 +973,7 @@ fn except_target_excludes_the_whole_active_legal_clause_only() {
                 effects: vec![Effect::deal_damage(
                     1,
                     ObjectSelector::Each {
-                        clause: ObjectClause::permanent(CardPredicate::creature()),
+                        clause: ObjectClause::creature(),
                         controller: None,
                         except: Some(Except::Target),
                         max_mana_value: None,
@@ -3521,9 +3521,7 @@ fn destruction_count_survives_a_child_returning_one_of_the_destroyed_creatures()
         Entry::Spell,
         player,
         vec![
-            Effect::destroy(ObjectSelector::each(ObjectClause::permanent(
-                CardPredicate::creature(),
-            ))),
+            Effect::destroy(ObjectSelector::each(ObjectClause::creature())),
             Effect::SelectCards {
                 may: false,
                 distinct_names: false,
@@ -3571,7 +3569,7 @@ fn gain_control_binds_only_permanents_that_changed_controller() {
         vec![
             Effect::GainControl {
                 player: PlayerSelector::You,
-                what: ObjectSelector::each(ObjectClause::permanent(CardPredicate::creature())),
+                what: ObjectSelector::each(ObjectClause::creature()),
                 duration: EffectDuration::Indefinite,
             },
             Effect::put_counters(ObjectSelector::Moved, CounterKind::PlusOnePlusOne, 1),

@@ -1812,19 +1812,14 @@ impl Game {
             }
             _ => None,
         };
-        debug_assert!(clause.only_battlefield());
-        let mut candidates: Vec<_> = self.with_layer_board(|board| {
-            self.clause_permanents(clause, *player, asker, board)
-                .filter(|id| !excluded.contains(id))
-                .collect()
+        let mut candidates = self.clause_permanents(clause, *player, asker);
+        candidates.retain(|host| {
+            !excluded.contains(host)
+                && attachments.as_ref().is_none_or(|ids| {
+                    ids.iter()
+                        .any(|&attachment| self.can_attach_to(attachment, *host))
+                })
         });
-        if let Some(attachments) = attachments {
-            candidates.retain(|&host| {
-                attachments
-                    .iter()
-                    .any(|&attachment| self.can_attach_to(attachment, host))
-            });
-        }
         candidates
     }
 
