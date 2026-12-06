@@ -25,6 +25,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         quicksilver_brash_blur(),
         monica_rambeau(),
         construct_a_cosmic_cube(),
+        aim_scientists(),
+        red_room_recruit(),
     ]
     .into_iter()
     .chain(hero_mdfcs())
@@ -1806,6 +1808,50 @@ fn super_adaptoid() -> CardDefinition {
                 .into(),
             }],
             text_box: "Super-Adaptoid's power is equal to the number of legendary creatures you control.\nWhenever Super-Adaptoid enters or attacks, choose another target creature. If that creature has haste and Super-Adaptoid doesn't, put a haste counter on Super-Adaptoid. Do the same for flying, first strike, double strike, deathtouch, indestructible, lifelink, menace, reach, trample, and vigilance.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+const CONNIVE_REMINDER: &str = "When this creature enters, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)";
+
+fn aim_scientists() -> CardDefinition {
+    CardDefinition {
+        key: "msh.a_i_m_scientists",
+        scryfall_id: "ab96b656-100e-491a-a8c9-94dbb9482c4d",
+        printed: PrintedCharacteristics {
+            name: "A.I.M. Scientists".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Scientist".into(), "Villain".into()],
+            power: Some(3),
+            toughness: Some(3),
+            abilities: vec![Ability::enters(Effect::connive(ObjectSelector::This))],
+            activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
+                ManaCost::parse("{2}"),
+                CardPredicate::basic_land(),
+            )],
+            text_box: format!("{CONNIVE_REMINDER}\nBasic landcycling {{2}} ({{2}}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)").into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn red_room_recruit() -> CardDefinition {
+    CardDefinition {
+        key: "msh.red_room_recruit",
+        scryfall_id: "f52a5ba3-a618-4f52-9d33-ba85345eb627",
+        printed: PrintedCharacteristics {
+            name: "Red Room Recruit".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Spy".into(), "Villain".into()],
+            power: Some(1),
+            toughness: Some(2),
+            abilities: vec![Ability::enters(Effect::connive(ObjectSelector::This))],
+            text_box: CONNIVE_REMINDER.into(),
             ..Default::default()
         },
         ..Default::default()

@@ -2763,3 +2763,25 @@ fn removing_wonder_man_takes_the_extra_power_up_activation_with_him() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!activations(&s));
 }
+
+/// Connive draws, then discards, and a +1/+1 counter follows only a nonland
+/// discard (CR 701.50a).
+#[test]
+fn connive_counts_only_nonland_discards() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{counters_of, hand, permanent_of},
+        play::enter_and_settle,
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+    for (discard, expected) in [("Gray Ogre", 1), ("Island", 0)] {
+        let mut s = five_color_unfunded_setup(&["Red Room Recruit", "Gray Ogre", "Island"]);
+        pin_top(&mut s, &[discard]);
+        let recruit = enter_and_settle(&mut s, "Red Room Recruit");
+        // The drawn card is the only card in hand, so it is discarded at once.
+        assert!(hand(&s, 0).is_empty());
+        let id = permanent_of(&s, recruit).expect("recruit on the battlefield");
+        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), expected, "{discard}");
+        s.assert_zone_size(0, ZoneType::Graveyard, 1);
+    }
+}
