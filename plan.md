@@ -137,7 +137,7 @@ Edited in place before Pass 1:
 
 ## Review targets
 
-**Pass 5 done in `73356ae0e8`.** Closed both `d5b3dd95b7` review targets: contested T2–5 and root-level GapMSE SE in the Value Lens CLI, with 128 parent roots and a two-combined-SE screen in the pre-registration. Verified with `uv run --no-sync python scripts/verify_plan.py run --base d5b3dd95b7bad294199a5b7ce0976838da10efdd` (241 passed, 66.492 s), Ruff, and the public API check. Cache re-score of the retained Gray Ogre CPU smoke reported 4/4 reads, overall GapMSE SE 0.0029, and no contested roots. The synthetic fixture verifies the T2/T5 boundaries, exclusion at T6, and the root SE. No production calibration or playing-strength results yet. Next: review `experiments/reports/state_reinjection.md` and quote the u400 parent before launching Step 0's 128-root lens.
+None open. Concept review pass 2 at `73356ae0e8` confirmed both `d5b3dd95b7` targets met: `contested before late (T2-5)` is a lens slice and the late-restarts bootstrapping prediction reads it; `SliceMetrics.gap_mse_se` is printed and the critic predictions are signed GapMSE differences with "within two combined standard errors" unresolved, on 128 parent roots. 9 lens and declaration tests pass. No production calibration or playing-strength results yet. Next: quote the u400 parent within the $1.50 cap, then run Step 0's 128-root lens on its raw checkpoint before launching the forks.
 
 ## Deferred findings
 
@@ -146,3 +146,4 @@ Edited in place before Pass 1:
 - `_capture_decisions` reads `slot_metadata` before the 5% probability draw. Measured 1.2% of bare stepping; reordering changes the capture RNG stream.
 - `signal="uniform"` with a custom `SnapshotScorer` falls through to the scored path. No caller combines them.
 - Three progress clocks exist (full turn; decision index over both seats in the lens; same-seat collected decision index in `fresh_critic_brier`). Docs name each; no unification proposed.
+- Arm-versus-control lens differences use an unpaired rule (`2·sqrt(SE_arm² + SE_control²)`) although every arm is scored on the same roots. Scaling the docs' illustrative slice error (about 37% at 15 roots) to ~30 contested roots puts two combined errors near 70% of control GapMSE, against predicted decreases of 10% and 19%, so the three critic predictions will likely read "unresolved". Reason deferred: a paired per-root comparison is new lens behavior, the frozen rule errs toward "unresolved" and never toward a false claim, H2H is the judge, and Step 0 prints the real slice errors at $0 before any fork is paid for. If taken later, add it to the report as a dated secondary analysis.

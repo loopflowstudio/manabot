@@ -65,3 +65,7 @@
 
 - Preserve the prior 10% GapRMSE effect size as a 19% GapMSE decrease in the matching late and midgame slices. Use a smaller 10% GapMSE decrease for the new pre-late transfer prediction. It is a prospective choice, not a conversion of fresh Brier or an estimate from a scored run.
 - Combine the two printed marginal errors in quadrature for the requested screen. Shared roots and scoring seeds mean this is not a paired confidence interval or a measure of seed-to-seed variation.
+
+## Compress
+
+Reuse the credit-assignment fork recipe's balanced training roster for the re-injection study. The shared probe loader keeps the held-out order TLA then FDN. Each CLI still owns its choice of deals and seeds.

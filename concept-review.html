@@ -849,8 +849,17 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <body>
 <main class="lf-page">
 <h1>MTG-788 built review: does each prediction read the thing its hypothesis names?</h1>
-<p><strong>Area:</strong> state re-injection training (<code>manabot/training/rollout/snapshots.py</code>, <code>updates/</code>), the value lens (<code>manabot/eval/value_lens.py</code>, <code>scripts/run_value_lens.py</code>) and the experiment that joins them (<code>experiments/state_reinjection.py</code> and its report), at <code data-no-check>d5b3dd95b7</code>. <strong>Setup served:</strong> one rented CUDA GPU for a u400 parent and four 200-update forks under a USD 6.50 cap, with the lens and held-out head-to-head on owned Apple Silicon.</p>
-<p><strong>Result:</strong> the training side matches the reviewed plan concept for concept. The mismatch is in the readout. The report freezes its predictions before any run, and two of them cannot be judged as written: the late-restarts bootstrapping prediction is measured inside the region the arm supervises directly, and the lens prints no uncertainty for the quantity three predictions compare. Both are cheap now and impossible after the freeze, so this pass returns <strong>iterate</strong> with two review targets. No <code>## Review targets</code> existed before this pass.</p>
+<p><strong>Area:</strong> state re-injection training (<code>manabot/training/rollout/snapshots.py</code>, <code>updates/</code>), the value lens (<code>manabot/eval/value_lens.py</code>, <code>scripts/run_value_lens.py</code>) and the experiment that joins them (<code>experiments/state_reinjection.py</code> and its report), at <code data-no-check>73356ae0e8</code>. <strong>Setup served:</strong> one rented CUDA GPU for a u400 parent and four 200-update forks under a USD 6.50 cap, with the lens and held-out head-to-head on owned Apple Silicon.</p>
+<p><strong>Result (pass 2, <code data-no-check>73356ae0e8</code>):</strong> both review targets from the previous pass are met, and the pass added no new concept beyond one lens slice and one field. The training side still matches the plan concept for concept. This pass returns <strong>advance</strong>. One new below-bar finding (the unpaired screening rule is weak for the predicted effect sizes) waits in <code>## Deferred findings</code>.</p>
+
+<h2>Review targets</h2>
+<table>
+<thead><tr><th>Target</th><th>Status</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>Read the late-restarts bootstrapping prediction before full turn 6</td><td><strong>Met</strong></td><td>Slice <code>contested before late (T2-5)</code> in <code>summarize_value_lens</code>; the report's opening paragraph names it; fresh Brier deciles 3–6 demoted to a secondary diagnostic described as overlapping the restart region. <code>tests/eval/test_value_lens.py</code> checks the T2/T5 bounds and exclusion at T6.</td></tr>
+<tr><td>Give the lens an uncertainty for the compared number</td><td><strong>Met</strong></td><td><code>SliceMetrics.gap_mse_se</code> (root-level, <code>n &gt;= 2</code>), printed by the CLI; predictions restated as signed GapMSE differences with "within two combined standard errors" unresolved; 128 parent roots. 9 lens and declaration tests pass at <code>HEAD</code>.</td></tr>
+</tbody>
+</table>
 
 <h2>Domain concepts against code concepts</h2>
 <table>
@@ -863,70 +872,48 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <tr><td>Which rows train the critic</td><td>One <code>trained</code> mask in <code>update_damped_iteration</code>; <code>critic_rows</code> derived from it for health and <code>source_selection</code></td><td>Better than before: <code>batch_health(actor_only=)</code> recomputed the count; it now receives it.</td></tr>
 <tr><td>Restart value targets</td><td><code>snapshot_value_lambda</code> spliced in <code>compute_batch_targets</code> for scalar and WDL</td><td>Aligned.</td></tr>
 <tr><td>A lens root</td><td><code>ValueLensRoot</code>: native replay, seat, progress, full turn, hand and creature counts</td><td>Aligned, with one gap: no life totals, so lens slices cannot apply an arm's <code>BoardFilter</code> (deferred).</td></tr>
-<tr><td>Where in a game a decision sits</td><td>Three clocks: full turn (filter, lens T-slices); decision index over both seats (lens deciles); same-seat collected decision index (<code>fresh_critic_brier</code> deciles)</td><td><strong>Mismatch.</strong> The late-restarts prediction crosses clocks. See below.</td></tr>
-<tr><td>How sure a lens number is</td><td>Nothing. <code>SliceMetrics</code> carries point estimates and <code>n</code></td><td><strong>Missing owner.</strong> See finding 2.</td></tr>
+<tr><td>Where in a game a decision sits</td><td>Three clocks: full turn (filter, lens T-slices); decision index over both seats (lens deciles); same-seat collected decision index (<code>fresh_critic_brier</code> deciles)</td><td>Three clocks remain, each named in docs. The prediction that crossed them now reads the full-turn clock (closed this pass).</td></tr>
+<tr><td>How sure a lens number is</td><td><code>SliceMetrics.gap_mse_se</code>, root-level</td><td>Aligned for one checkpoint. A difference between two checkpoints has no owner (finding 7, deferred).</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: the bootstrapping prediction is read where restarts supervise directly</h2>
-<p>The recorded hypothesis for <code>late-restarts</code> is that sharper late-game V "unlocks sharper midgame V via bootstrapping on the 80% fresh games". The arm captures roots at full turn 6 onward. Its prediction is read on fresh-game Brier in progress deciles 3–6:</p>
-<div class="lf-codeblock" data-path="experiments/reports/state_reinjection.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/reports/state_reinjection.md:3-10</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,110 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="3"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3</td><td class="lf-sign">+</td><td>Can targeted state restarts make the critic more accurate on contested boards</td></tr>
-<tr class="lf-add lf-code-row" data-line="4"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4</td><td class="lf-sign">+</td><td>and improve full-game play? We predict that at least one restart arm scores</td></tr>
-<tr class="lf-add lf-code-row" data-line="5"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5</td><td class="lf-sign">+</td><td>at least 55% against **each** fresh-only control, pooled over matched +100,</td></tr>
-<tr class="lf-add lf-code-row" data-line="6"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">6</td><td class="lf-sign">+</td><td>+150, and +200 checkpoints. For late restarts specifically, we predict at</td></tr>
-<tr class="lf-add lf-code-row" data-line="7"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">7</td><td class="lf-sign">+</td><td>least 10% lower contested late-game Value Lens GapRMSE at +200 and at least</td></tr>
-<tr class="lf-add lf-code-row" data-line="8"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">8</td><td class="lf-sign">+</td><td>5% lower fresh-game mid-progress Brier than the same-seed control. For</td></tr>
-<tr class="lf-add lf-code-row" data-line="9"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9</td><td class="lf-sign">+</td><td>midgame restarts, we predict at least 10% lower contested midgame GapRMSE</td></tr>
-<tr class="lf-add lf-code-row" data-line="10"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10</td><td class="lf-sign">+</td><td>than that control. The gap predictions use each policy&#39;s own continuation</td></tr>
+<h2>Biggest remaining mismatch: a paired design read with an unpaired rule</h2>
+<p>Every arm is scored on the same cached roots, yet the report compares two marginal standard errors as if the arms had separate roots:</p>
+<div class="lf-codeblock" data-path="experiments/reports/state_reinjection.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/reports/state_reinjection.md:68-79</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="68"><td class="lf-ln lf-ln-single">68</td><td>3. **Critic readout.** Re-score all forks on the cached parent roots to</td></tr>
+<tr class="lf-code-row" data-line="69"><td class="lf-ln lf-ln-single">69</td><td>   measure agreement with the parent&#39;s play. For arm-specific calibration</td></tr>
+<tr class="lf-code-row" data-line="70"><td class="lf-ln lf-ln-single">70</td><td>   use `score --self-rollouts`, which keeps the same roots and pilot</td></tr>
+<tr class="lf-code-row" data-line="71"><td class="lf-ln lf-ln-single">71</td><td>   membership but scores outcomes under each arm&#39;s policy. Subtract the</td></tr>
+<tr class="lf-code-row" data-line="72"><td class="lf-ln lf-ln-single">72</td><td>   same-seed control&#39;s signed GapMSE from the arm&#39;s. Read the difference</td></tr>
+<tr class="lf-code-row" data-line="73"><td class="lf-ln lf-ln-single">73</td><td>   against twice `sqrt(SE_arm² + SE_control²)`. This is a screening rule</td></tr>
+<tr class="lf-code-row" data-line="74"><td class="lf-ln lf-ln-single">74</td><td>   using the two marginal root-level errors, not a paired confidence</td></tr>
+<tr class="lf-code-row" data-line="75"><td class="lf-ln lf-ln-single">75</td><td>   interval or an estimate of variation across training seeds. If either</td></tr>
+<tr class="lf-code-row" data-line="76"><td class="lf-ln lf-ln-single">76</td><td>   error is unavailable, the difference is unresolved. A nonpositive</td></tr>
+<tr class="lf-code-row" data-line="77"><td class="lf-ln lf-ln-single">77</td><td>   control estimate cannot establish a relative reduction. A decrease</td></tr>
+<tr class="lf-code-row" data-line="78"><td class="lf-ln lf-ln-single">78</td><td>   before turn 6 with improved late calibration supports the bootstrapping</td></tr>
+<tr class="lf-code-row" data-line="79"><td class="lf-ln lf-ln-single">79</td><td>   hypothesis without isolating the mechanism.</td></tr>
 </tbody></table></div></div>
-<p>Progress is a fraction of one seat's collected decisions, not a turn:</p>
-<div class="lf-codeblock" data-path="manabot/training/updates/selection.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/updates/selection.py:182-188</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -118,6 +140,73 @@ def select_sources(</td></tr>
-<tr class="lf-add lf-code-row" data-line="182"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">182</td><td class="lf-sign">+</td><td>            ):</td></tr>
-<tr class="lf-add lf-code-row" data-line="183"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">183</td><td class="lf-sign">+</td><td>                continue</td></tr>
-<tr class="lf-add lf-code-row" data-line="184"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">184</td><td class="lf-sign">+</td><td>            predictions = np.clip((values[rows, column] + 1) / 2, 0, 1)</td></tr>
-<tr class="lf-add lf-code-row" data-line="185"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">185</td><td class="lf-sign">+</td><td>            errors = np.square(predictions - (reward + 1) / 2)</td></tr>
-<tr class="lf-add lf-code-row" data-line="186"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">186</td><td class="lf-sign">+</td><td>            progress = _DECILES * np.arange(errors.size) // max(1, errors.size - 1)</td></tr>
-<tr class="lf-add lf-code-row" data-line="187"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">187</td><td class="lf-sign">+</td><td>            deciles = np.minimum(progress, _DECILES - 1)</td></tr>
-<tr class="lf-add lf-code-row" data-line="188"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">188</td><td class="lf-sign">+</td><td>            rows_per_decile = np.bincount(deciles, minlength=_DECILES)</td></tr>
-</tbody></table></div></div>
-<p>Walk two games. One ends on full turn 8: turn 6 begins near 65% progress, so deciles 3–6 are mostly earlier turns. One ends on full turn 14: turn 6 begins near 35%, so deciles 4–6 are entirely turn 6 and later. The round 3 review measured late game as 46% of decisions, so on average deciles 5 and 6 sit inside the restart region. A fresh-game state at turn 9 is the same kind of state the arm restarts from; an improvement there is direct supervision generalising, which is what <code>midgame-restarts</code> also does in its own region. The measure moves under either mechanism, so it cannot support or refute bootstrapping.</p>
-<p>The lens already owns the right clock. It slices by full turn, but its only contested midgame slice overlaps the arm at turns 6 and 7:</p>
-<div class="lf-codeblock" data-path="manabot/eval/value_lens.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/value_lens.py:384-393</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,459 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="384"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">384</td><td class="lf-sign">+</td><td>    mid = (turns &gt;= 2) &amp; (turns &lt;= 7)</td></tr>
-<tr class="lf-add lf-code-row" data-line="385"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">385</td><td class="lf-sign">+</td><td>    masks = {</td></tr>
-<tr class="lf-add lf-code-row" data-line="386"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">386</td><td class="lf-sign">+</td><td>        &quot;overall&quot;: np.ones(len(results), dtype=bool),</td></tr>
-<tr class="lf-add lf-code-row" data-line="387"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">387</td><td class="lf-sign">+</td><td>        &quot;contested (15-85%)&quot;: contested,</td></tr>
-<tr class="lf-add lf-code-row" data-line="388"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">388</td><td class="lf-sign">+</td><td>        &quot;contested midgame (T2-7)&quot;: contested &amp; mid,</td></tr>
-<tr class="lf-add lf-code-row" data-line="389"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">389</td><td class="lf-sign">+</td><td>        &quot;contested late (T6+)&quot;: contested &amp; (turns &gt;= 6),</td></tr>
-<tr class="lf-add lf-code-row" data-line="390"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">390</td><td class="lf-sign">+</td><td>        &quot;T0-1&quot;: turns &lt;= 1,</td></tr>
-<tr class="lf-add lf-code-row" data-line="391"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">391</td><td class="lf-sign">+</td><td>        &quot;T2-4&quot;: (turns &gt;= 2) &amp; (turns &lt;= 4),</td></tr>
-<tr class="lf-add lf-code-row" data-line="392"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">392</td><td class="lf-sign">+</td><td>        &quot;T5-7&quot;: (turns &gt;= 5) &amp; (turns &lt;= 7),</td></tr>
-<tr class="lf-add lf-code-row" data-line="393"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">393</td><td class="lf-sign">+</td><td>        &quot;T8+&quot;: turns &gt;= 8,</td></tr>
-</tbody></table></div></div>
+<p>The docs' illustrative slice of 15 roots prints GapMSE 0.0441 with standard error 0.0164, about 37%. At 128 roots a contested slice of about 30 would sit near 26% (my scaling of the illustration, not a measurement), so two combined errors are roughly 70% of the control's GapMSE. The predicted decreases are 10% and 19%. Under the frozen rule the three critic predictions will almost certainly read "unresolved". That is honest, pre-declared, and conservative, and head-to-head stays the judge, so it does not block the launch.</p>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
 <p><strong>At HEAD</strong></p>
 <ul>
-<li>Late-restarts bootstrapping read: fresh Brier, deciles 3–6, mean over +151..+200</li>
-<li>Deciles 5–6 mostly at full turn 6+, inside the restart region</li>
-<li>Lens slices: contested T2–7, contested T6+</li>
+<li>Difference read against <code>2·sqrt(SE_arm² + SE_control²)</code></li>
+<li>Shared root difficulty counted as noise twice</li>
+<li>Step 0 prints the real slice errors before any fork is paid for</li>
 </ul>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>Proposed</strong></p>
+<p><strong>If the lens is used again</strong></p>
 <ul>
-<li>Late-restarts bootstrapping read: lens GapMSE on contested roots at full turns 2–5, strictly before the arm's filter</li>
-<li>New lens slice <code>contested before late (T2-5)</code>; one mask line and its test</li>
-<li>Decile 3–6 Brier stays as a secondary online series, described as overlapping the restart region</li>
+<li>Per-root difference of split-half products between two scorings of one root pack, with its own standard error</li>
+<li>Needs per-root products kept in the score output and a compare step</li>
+<li>Can be added to this report as a dated secondary analysis without changing the question</li>
 </ul>
 
   </div>
@@ -940,7 +927,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> Add the contested T2–5 lens slice and name it in the report's late-restarts prediction. It contradicts recorded direction (questions.md item 5) as built, and the report's opening paragraph freezes at the commit before the parent is scored. Cost: one mask, one test assertion, one report sentence, one docs row.</p>
+<p><strong>Closed in <code data-no-check>73356ae0e8</code>.</strong> <em>This work.</em> Add the contested T2–5 lens slice and name it in the report's late-restarts prediction. It contradicts recorded direction (questions.md item 5) as built, and the report's opening paragraph freezes at the commit before the parent is scored. Cost: one mask, one test assertion, one report sentence, one docs row.</p>
 </div>
   <div data-choice="f1" data-label="Read the late-restarts bootstrapping prediction before full turn 6">
     <button type="button" data-value="Fix here">Fix here</button>
@@ -955,7 +942,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> Three predictions are "at least 10% lower GapRMSE" on a contested slice. With 64 roots the docs example puts about 22 in contested midgame and 14 in contested late. Each root contributes one product <code>(pred − a)(pred − b)</code> whose halves have a rollout standard deviation near 0.125, so a slice of 20 roots resolves GapMSE to roughly ±40% and GapRMSE to roughly ±20% (my estimate from the estimator's form, not a measurement). A 10% move is inside that. GapRMSE also has an additive floor from the fixed hidden hand, so a ratio understates any real change.</p>
+<p><strong>Closed in <code data-no-check>73356ae0e8</code>.</strong> <em>This work.</em> Three predictions are "at least 10% lower GapRMSE" on a contested slice. With 64 roots the docs example puts about 22 in contested midgame and 14 in contested late. Each root contributes one product <code>(pred − a)(pred − b)</code> whose halves have a rollout standard deviation near 0.125, so a slice of 20 roots resolves GapMSE to roughly ±40% and GapRMSE to roughly ±20% (my estimate from the estimator's form, not a measurement). A 10% move is inside that. GapRMSE also has an additive floor from the fixed hidden hand, so a ratio understates any real change.</p>
 <p>Give the estimate its owner: a root-level standard error of GapMSE on <code>SliceMetrics</code>, printed beside it. State the critic predictions as GapMSE differences read against that error, with "inside two combined standard errors" reported as unresolved rather than refuted, and capture 128 roots (the top of the plan's own range; memory follows <code>--streams</code>, not root count). Cost: one field, one printed column, one synthetic test, one report paragraph.</p>
 </div>
   <div data-choice="f2" data-label="The lens gives no uncertainty for the number three predictions compare">
@@ -1026,12 +1013,28 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </div>
 
 
+<div class="lf-decision" data-decision-id="f7">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Arm-versus-control lens differences use an unpaired rule on paired roots</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>Separate outcome, deferred to ship-review.</em> See the section above. Reason deferred: a paired comparison is new lens behavior (retained per-root products and a compare step), the frozen rule errs toward "unresolved" rather than a false claim, and Step 0 reports the real slice errors at USD 0 before the forks launch. Cost if taken: one function, one CLI subcommand, one synthetic test.</p>
+</div>
+  <div data-choice="f7" data-label="Arm-versus-control lens differences use an unpaired rule on paired roots">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
 <h2>Open questions</h2>
 <ol>
-<li>None needs a person. Both fixes edit the report's pre-registration before any scored run, which the experiment guide allows; no public API, schema, wire format or engine code is touched.</li>
+<li>None needs a person. Both fixes edited the report's opening paragraph before any scored run, which the experiment guide allows; no public API, schema, wire format or engine code is touched.</li>
 </ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-788"},"directory":"/Users/jack/src/manabot.mtg-788-design-and-run","base":"2321cd6936e6a612eec97498215d9d2c72e9ce6d","head":"d5b3dd95b7","path":".lf/scratch/concept-review.html","build_id":"14ae922b38d10de5","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-788"},"directory":"/Users/jack/src/manabot.mtg-788-design-and-run","base":"2321cd6936e6a612eec97498215d9d2c72e9ce6d","head":"73356ae0e8","path":".lf/scratch/concept-review.html","build_id":"7685038f885b6b9a","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
