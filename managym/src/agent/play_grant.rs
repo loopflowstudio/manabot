@@ -43,9 +43,11 @@ impl CastPermissionData {
                 && game.is_face_down_in_exile(grant.object),
             play_lands: grant.terms.play_lands,
             pay_life: grant.terms.cost == PlayCost::PayLifeManaValue,
-            put_lore_counter_on_source: grant
-                .source
-                .is_some_and(|source| game.state.turn.put_lore_counter_on(caster, source)),
+            put_lore_counter_on_source: grant.terms.condition
+                == Some(crate::state::ability::Condition::PutLoreCounterOnSourceThisTurn)
+                && grant
+                    .source
+                    .is_some_and(|source| game.state.turn.put_lore_counter_on(caster, source)),
             until_your_next_end_step: grant.until == PlayDuration::UntilYourNextEndStep,
             condition: grant.terms.condition.as_ref().map(|condition| {
                 crate::agent::ability_description::condition_text("permanent", condition)

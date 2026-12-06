@@ -55,6 +55,7 @@ fn walk_values(
                     matches!(
                         key.as_str(),
                         "Arithmetic"
+                            | "Devotion"
                             | "Objects"
                             | "Player"
                             | "TurnHistory"
@@ -147,6 +148,14 @@ fn walk_values(
                     | "look" | "min" | "max" | "max_mana_value" | "exact_mana_value" | "x"
                     | "up_to" | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => {
                         (value_needs(field), "")
+                    }
+                    // Announcement binds only the controller and X, never the
+                    // source or a triggering event (`can_add_clause_target`).
+                    "total_mana_value_at_most" => {
+                        if value_needs(field).is_some_and(|needs| !needs.fits(ValueNeeds::FRAME)) {
+                            found.push(child);
+                        }
+                        continue;
                     }
                     "base_pt" if parent == "CreateToken" => {
                         if let Some(values) = field.as_array() {

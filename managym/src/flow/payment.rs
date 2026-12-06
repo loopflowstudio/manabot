@@ -972,7 +972,12 @@ impl Game {
 
     /// Whether `payment.player` can pay every remaining component after the
     /// front one (e.g. a composite ward's life component after its mana).
-    pub(crate) fn can_pay_remaining_tail(&self, payment: &PaymentProgress) -> bool {
+    pub(crate) fn can_pay_remaining_tail(
+        &self,
+        payment: &PaymentProgress,
+        resolving: &EffectFrame,
+    ) -> bool {
+        let source = payment.entry.or_else(|| resolving.source_ref());
         let mut discards = 0usize;
         for component in payment.owed.get(1..).unwrap_or(&[]) {
             match component {
@@ -988,7 +993,7 @@ impl Game {
                 } => {
                     let count = usize::from(*remaining);
                     if self
-                        .graveyard_exile_matches(payment.player, None, None, predicate)
+                        .graveyard_exile_matches(payment.player, source, None, predicate)
                         .take(count)
                         .count()
                         < count
@@ -1030,7 +1035,7 @@ impl Game {
             return Vec::new();
         };
         let (source, frame) = self.resolution_payment_frame(payment, resolving);
-        if !self.can_pay_remaining_tail(payment)
+        if !self.can_pay_remaining_tail(payment, resolving)
             || !self.can_pay_component(payment.player, source, &frame, component, &payment.receipt)
         {
             return Vec::new();
@@ -1047,7 +1052,7 @@ impl Game {
         branch: &[CostComponent],
     ) -> bool {
         let (source, frame) = self.resolution_payment_frame(payment, resolving);
-        self.can_pay_remaining_tail(payment)
+        self.can_pay_remaining_tail(payment, resolving)
             && branch.iter().all(|part| {
                 self.can_pay_component(payment.player, source, &frame, part, &payment.receipt)
             })

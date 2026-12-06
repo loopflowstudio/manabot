@@ -2924,7 +2924,7 @@ impl Game {
                     Modification::PreventDamageTo(permanents) => self.permanent_matches_predicate(
                         id,
                         permanents,
-                        Asker::if_present(damage_source),
+                        Asker::if_present(effect.source_object),
                     ),
                     _ => false,
                 })

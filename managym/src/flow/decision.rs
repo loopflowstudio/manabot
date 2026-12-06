@@ -2644,7 +2644,7 @@ impl Game {
                         focus: source_focus(),
                     });
                 }
-                let tail_payable = self.can_pay_remaining_tail(payment);
+                let tail_payable = self.can_pay_remaining_tail(payment, &suspended.frame);
                 let (cost, help) = match payment.owed.first() {
                     Some(CostComponent::Discard | CostComponent::DiscardMatching(_)) => {
                         let mut actions: Vec<_> = if tail_payable {
@@ -3530,6 +3530,8 @@ impl Game {
                 ) {
                     self.advance_resolution_payment(payment, suspended.frame);
                 } else {
+                    // Part of the cost is spent; the payer cannot back out.
+                    payment.committed = true;
                     self.continue_resolution(suspended.frame, Some(payment.decision()));
                 }
                 Ok(())
@@ -3560,7 +3562,7 @@ impl Game {
                     Some(CostComponent::Discard | CostComponent::DiscardMatching(_))
                 ) =>
             {
-                if !self.can_pay_remaining_tail(payment) {
+                if !self.can_pay_remaining_tail(payment, &suspended.frame) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("cannot pay remaining resolution cost".into()));
                 }
@@ -3580,7 +3582,7 @@ impl Game {
                 )
             }
             (Decision::Payment(payment), Action::WaterbendTap { permanent, .. }) => {
-                if !self.can_pay_remaining_tail(payment) {
+                if !self.can_pay_remaining_tail(payment, &suspended.frame) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("cannot pay remaining resolution cost".into()));
                 }
@@ -3598,7 +3600,7 @@ impl Game {
                 tapped
             }
             (Decision::Payment(payment), Action::PayCost { .. }) => {
-                if !self.can_pay_remaining_tail(payment) {
+                if !self.can_pay_remaining_tail(payment, &suspended.frame) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("cannot pay remaining resolution cost".into()));
                 }

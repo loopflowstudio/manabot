@@ -1105,7 +1105,6 @@ fn crystal_fragments() -> CardDefinition {
             text_box: back_text.into(),
             ..Default::default()
         })),
-        ..Default::default()
     }
 }
 
@@ -4903,10 +4902,22 @@ fn jecht_reluctant_guardian() -> CardDefinition {
                 Ability::chapter(2, beam()),
                 Ability::chapter(
                     3,
-                    vec![each_opponent(vec![
-                        Effect::sacrifice(CardPredicate::creature()),
-                        Effect::sacrifice(CardPredicate::creature()),
-                    ])],
+                    vec![each_opponent(vec![Effect::select_cards(
+                        ObjectSelector::each(
+                            Scope::controlled_by(Actor::You),
+                            CardPredicate::creature(),
+                        ),
+                        CardPredicate::creature(),
+                        2,
+                        2.into(),
+                        vec![Effect::Sacrifice {
+                            who: PlayerSelector::You,
+                            what: ObjectSelector::Selected,
+                            optional: false,
+                            exploit: false,
+                        }],
+                        vec![],
+                    )])],
                 ),
             ],
             back_text,
@@ -5069,10 +5080,14 @@ fn terra_magical_adept() -> CardDefinition {
                 Effect::CreateTokenCopy {
                     count: 1.into(),
                     of: ObjectSelector::Target(enchantment.clone()),
-                    exceptions: vec![CopyException::AddKeywords(Keywords::of(&[Keyword::Haste]))],
+                    exceptions: vec![],
                     tapped: false,
                     tapped_and_attacking: false,
                 },
+                Effect::indefinitely(
+                    ObjectSelector::CreatedThisWay,
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                ),
                 Effect::CreateDelayedTrigger {
                     x: None,
                     remember: Some(ObjectSelector::CreatedThisWay),

@@ -6858,6 +6858,39 @@ fn jecht_may_transform_after_combat_damage_into_braskas_final_aeon() {
     assert_eq!(left, 1, "two of three sacrificed");
 }
 
+/// Both creatures are sacrificed in one event (CR 701.17a), so a creature that
+/// dies with another still sees it die (CR 603.10a).
+#[test]
+fn braskas_final_aeon_sacrifices_two_creatures_simultaneously() {
+    let mut s = five_color_setup(&[
+        "Jecht, Reluctant Guardian",
+        "Sephiroth, Fabled SOLDIER",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let jecht = s.force_permanent_on_battlefield(0, "Jecht, Reluctant Guardian");
+    clear_summoning_sickness(&mut s, jecht);
+    let card = card_of(&s, jecht);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[jecht]);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let aeon = permanent_of(&s, card).expect("returned transformed");
+    let sephiroth = s.force_permanent_on_battlefield(1, "Sephiroth, Fabled SOLDIER");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let (mine, theirs) = (s.life(0), s.life(1));
+    reach_chapter(&mut s, aeon, 3);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[sephiroth].is_none());
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(
+        (s.life(0), s.life(1)),
+        (mine - 1, theirs + 1),
+        "Sephiroth saw the other creature die in the same event"
+    );
+}
+
 #[test]
 fn primal_odin_destroys_grants_a_lasting_lose_game_trigger_then_drains_both() {
     let mut s = five_color_setup(&["Summon: Primal Odin", "Gray Ogre", "Lightning Bolt"]);
@@ -7031,6 +7064,48 @@ fn esper_terra_copies_a_saga_with_chosen_lore_then_sacrifices_it_at_your_end_ste
     assert!(
         s.game().state.permanents[copy].is_none(),
         "sacrificed at your end step"
+    );
+}
+
+/// "It gains haste" is an effect on each new token, not a copy exception, so
+/// copying the token does not copy haste (CR 707.2, 707.9a).
+#[test]
+fn esper_terra_grants_haste_to_each_new_copy_as_an_effect() {
+    let mut s = five_color_setup(&[
+        "Terra, Magical Adept",
+        "Summon: Knights of Round",
+        "Lightning Bolt",
+    ]);
+    let original = s.force_permanent_on_battlefield(0, "Summon: Knights of Round");
+    let terra = awaken(&mut s, "Terra, Magical Adept", "RRGGGG");
+    assert!(s.choose_target(Target::Permanent(original)));
+    resolve_top(&mut s);
+    crate::support::play::choose_entry_value(&mut s, "0");
+    resolve_everything(&mut s);
+    let sagas = |s: &Scenario| -> Vec<PermanentId> {
+        battlefield_tokens(s, 0)
+            .into_iter()
+            .filter(|t| name_of(s, *t) == "Summon: Knights of Round")
+            .collect()
+    };
+    let first = sagas(&s);
+    assert_eq!(first.len(), 1);
+    assert!(keywords(&s, first[0]).has(Keyword::Haste));
+
+    reach_chapter(&mut s, terra, 2);
+    assert!(s.choose_target(Target::Permanent(first[0])));
+    resolve_top(&mut s);
+    crate::support::play::choose_entry_value(&mut s, "0");
+    resolve_everything(&mut s);
+    let all = sagas(&s);
+    let second = all
+        .iter()
+        .copied()
+        .find(|t| *t != first[0])
+        .expect("a copy of the token");
+    assert!(
+        keywords(&s, second).has(Keyword::Haste),
+        "chapter II gives the new token haste again"
     );
 }
 
@@ -7533,9 +7608,15 @@ fn serah_discounts_only_the_first_legendary_creature_spell_each_turn() {
         castable(&mut s, vincent),
         "{{2}}{{B}}{{B}} costs {{B}}{{B}}"
     );
-    s.set_player_mana_pool(0, "2");
-    assert!(!castable(&mut s, ogre) || true);
+    s.set_player_mana_pool(0, "2R");
+    assert!(castable(&mut s, ogre), "a nonlegendary creature pays full");
+    cast_card(&mut s, ogre);
+    resolve_everything(&mut s);
     s.set_player_mana_pool(0, "BB");
+    assert!(
+        castable(&mut s, vincent),
+        "a nonlegendary creature does not use the first-legendary discount"
+    );
     cast_card(&mut s, vincent);
     resolve_everything(&mut s);
     s.set_player_mana_pool(0, "BG");
@@ -7610,7 +7691,7 @@ fn ultimecia_pays_mana_and_eight_graveyard_cards_to_take_an_extra_turn() {
 
 #[test]
 fn ultimecia_cannot_pay_with_seven_graveyard_cards() {
-    let mut s = ultimecia_end_step(7);
+    let s = ultimecia_end_step(7);
     assert!(
         !s.action_space()
             .actions
