@@ -783,7 +783,11 @@ impl Projection<'_> {
             let role = match (paid.how, paid.toward) {
                 (
                     How::Tapped,
-                    Toward::Crew | Toward::Saddle | Toward::Printed | Toward::Station,
+                    Toward::Crew
+                    | Toward::Saddle
+                    | Toward::Printed
+                    | Toward::Station
+                    | Toward::Teamwork,
                 ) => answer(AnswerLabel::Tapped),
                 (How::Discarded, _) => answer(AnswerLabel::Discarded),
                 (How::Beheld, _) => answer(AnswerLabel::Beheld),

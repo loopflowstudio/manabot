@@ -28484,6 +28484,800 @@
       "B"
     ]
   },
+  "Abomination, Terrifying Titan": {
+    "name": "Abomination, Terrifying Titan",
+    "mana_cost": "{3}{R/G}",
+    "type_line": "Legendary Creature — Gamma Villain",
+    "power": "4",
+    "toughness": "4",
+    "keywords": [
+      "Power-up",
+      "Trample",
+      "Fight"
+    ],
+    "oracle_text": "Trample\nPower-up — {5}{R/G}{R/G}: Put a +1/+1 counter on Abomination. He fights up to one target creature an opponent controls. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn.)",
+    "colors": [
+      "G",
+      "R"
+    ]
+  },
+  "Aerial Doombot": {
+    "name": "Aerial Doombot",
+    "mana_cost": "{U}",
+    "type_line": "Artifact Creature — Robot Villain",
+    "power": "1",
+    "toughness": "1",
+    "keywords": [
+      "Flying",
+      "Power-up"
+    ],
+    "oracle_text": "Flying\nPower-up — {5}{U}: Put three +1/+1 counters on this creature. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)",
+    "colors": [
+      "U"
+    ]
+  },
+  "Agent Maria Hill": {
+    "name": "Agent Maria Hill",
+    "mana_cost": "{W}",
+    "type_line": "Legendary Creature — Human Spy Hero",
+    "power": "2",
+    "toughness": "1",
+    "keywords": [],
+    "oracle_text": "Whenever Agent Maria Hill becomes tapped to pay a teamwork cost, put a +1/+1 counter on her and draw a card.",
+    "colors": [
+      "W"
+    ]
+  },
+  "Atlantis Attacks": {
+    "name": "Atlantis Attacks",
+    "mana_cost": "{5}{U}{U}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Teamwork"
+    ],
+    "oracle_text": "Teamwork 4 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 4 or more.)\nChoose one. If this spell was cast using teamwork, choose both instead.\n• Target player creates a 6/5 blue Leviathan creature token with hexproof.\n• Return one or two target nonland permanents to their owners' hands.",
+    "colors": [
+      "U"
+    ]
+  },
+  "Bold Biochemist": {
+    "name": "Bold Biochemist",
+    "mana_cost": "{1}{U}",
+    "type_line": "Creature — Human Scientist",
+    "power": "1",
+    "toughness": "3",
+    "keywords": [
+      "Power-up"
+    ],
+    "oracle_text": "Power-up — {5}{U}: Put a +1/+1 counter on this creature and draw two cards. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)",
+    "colors": [
+      "U"
+    ]
+  },
+  "Brave Brawler": {
+    "name": "Brave Brawler",
+    "mana_cost": "{1}{W}",
+    "type_line": "Creature — Human Warrior Hero",
+    "power": "2",
+    "toughness": "1",
+    "keywords": [
+      "Power-up",
+      "Lifelink"
+    ],
+    "oracle_text": "Lifelink\nPower-up — {4}{W}: Put two +1/+1 counters on this creature. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)",
+    "colors": [
+      "W"
+    ]
+  },
+  "Captain Marvel, Earth's Protector": {
+    "name": "Captain Marvel, Earth's Protector",
+    "mana_cost": "{3}{W}{W}",
+    "type_line": "Legendary Creature — Human Kree Hero",
+    "power": "5",
+    "toughness": "4",
+    "keywords": [
+      "Flying",
+      "Power-up",
+      "Lifelink",
+      "Flash"
+    ],
+    "oracle_text": "Flash\nFlying, lifelink\nPower-up — {5}{W}{W}: Put a +1/+1 counter and an indestructible counter on Captain Marvel. (Activate each power-up ability only once. Reduce the cost by her mana cost if she entered this turn.)",
+    "colors": [
+      "W"
+    ]
+  },
+  "Cruel Alliance": {
+    "name": "Cruel Alliance",
+    "mana_cost": "{2}{B}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Teamwork"
+    ],
+    "oracle_text": "Teamwork 2 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 2 or more.)\nExile target creature with mana value 3 or less. If this spell was cast using teamwork, instead exile target creature and you gain 3 life.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Earth's Mightiest Heroes": {
+    "name": "Earth's Mightiest Heroes",
+    "mana_cost": "{4}{G}{G}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Teamwork"
+    ],
+    "oracle_text": "Teamwork 5 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 5 or more.)\nReveal the top eight cards of your library. You may put a creature card from among them onto the battlefield. If this spell was cast using teamwork, put any number of creature cards from among them onto the battlefield instead. Put the rest into your graveyard.",
+    "colors": [
+      "G"
+    ]
+  },
+  "Go Nuts!": {
+    "name": "Go Nuts!",
+    "mana_cost": "{G}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Fight",
+      "Teamwork"
+    ],
+    "oracle_text": "Teamwork 3 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 3 or more.)\nChoose one. If this spell was cast using teamwork, choose both instead.\n• Put a +1/+1 counter on target creature.\n• Target creature you control fights target creature an opponent controls.",
+    "colors": [
+      "G"
+    ]
+  },
+  "Helicarrier Strike": {
+    "name": "Helicarrier Strike",
+    "mana_cost": "{W}",
+    "type_line": "Instant",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Teamwork"
+    ],
+    "oracle_text": "Teamwork 2 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 2 or more.)\nHelicarrier Strike deals 2 damage to target attacking or blocking creature. If this spell was cast using teamwork, it deals 4 damage to that creature instead.",
+    "colors": [
+      "W"
+    ]
+  },
+  "Hercules, Prince of Power": {
+    "name": "Hercules, Prince of Power",
+    "mana_cost": "{2}{G}",
+    "type_line": "Legendary Creature — Demigod Warrior Hero",
+    "power": "3",
+    "toughness": "3",
+    "keywords": [
+      "Power-up"
+    ],
+    "oracle_text": "Power-up — {4}{G}: Put a +1/+1 counter on Hercules. He gains vigilance, indestructible, and haste until end of turn. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn.)",
+    "colors": [
+      "G"
+    ]
+  },
+  "HULK SMASH!": {
+    "name": "HULK SMASH!",
+    "mana_cost": "{1}{R}",
+    "type_line": "Instant",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Teamwork"
+    ],
+    "oracle_text": "Teamwork 4 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 4 or more.)\nChoose one. If this spell was cast using teamwork, choose both instead.\n• Destroy target noncreature artifact.\n• Target creature you control deals damage equal to its power to target creature an opponent controls.",
+    "colors": [
+      "R"
+    ]
+  },
+  "Hulk, Gamma Goliath": {
+    "name": "Hulk, Gamma Goliath",
+    "mana_cost": "{3}{R}{G}",
+    "type_line": "Legendary Creature — Gamma Berserker Hero",
+    "power": "6",
+    "toughness": "5",
+    "keywords": [
+      "Power-up",
+      "Reach",
+      "Trample"
+    ],
+    "oracle_text": "Reach, trample\nPower-up abilities of other creatures you control cost {3} less to activate.\nPower-up — {6}{R}{G}: Put five +1/+1 counters on Hulk. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn.)",
+    "colors": [
+      "G",
+      "R"
+    ]
+  },
+  "Human Torch, Johnny Storm": {
+    "name": "Human Torch, Johnny Storm",
+    "mana_cost": "{2}{R}",
+    "type_line": "Legendary Creature — Human Hero",
+    "power": "2",
+    "toughness": "2",
+    "keywords": [
+      "Flying",
+      "Power-up"
+    ],
+    "oracle_text": "Flying\nWhenever you draw a card, if you control another Hero, Human Torch deals 1 damage to target opponent.\nPower-up — {6}{R}: Put three +1/+1 counters on Human Torch. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn.)",
+    "colors": [
+      "R"
+    ]
+  },
+  "Kang the Conqueror": {
+    "name": "Kang the Conqueror",
+    "mana_cost": "{2}{U}{U}",
+    "type_line": "Legendary Creature — Human Villain",
+    "power": "4",
+    "toughness": "5",
+    "keywords": [
+      "Flying",
+      "Power-up"
+    ],
+    "oracle_text": "Flying\nPower-up — {5}{U}{U}{U}: Put a +1/+1 counter on Kang. Take an extra turn after this one. During that turn, power-up abilities can't be activated. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn.)",
+    "colors": [
+      "U"
+    ]
+  },
+  "Loki Laufeyson": {
+    "name": "Loki Laufeyson",
+    "mana_cost": "{1}{R}",
+    "type_line": "Legendary Creature — God Sorcerer Villain",
+    "power": "2",
+    "toughness": "1",
+    "keywords": [
+      "Power-up"
+    ],
+    "oracle_text": "{1}, {T}: When you next cast an instant or sorcery spell with mana value less than or equal to Loki's power this turn, copy that spell. You may choose new targets for the copy.\nPower-up — {4}{R}: Put two +1/+1 counters on Loki. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn.)",
+    "colors": [
+      "R"
+    ]
+  },
+  "Murdock's Crusade": {
+    "name": "Murdock's Crusade",
+    "mana_cost": "{1}{W}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Street Justice",
+      "Legal Justice",
+      "Teamwork"
+    ],
+    "oracle_text": "Teamwork 4 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 4 or more.)\nChoose one. If this spell was cast using teamwork, choose both instead.\n• Street Justice — Exile target creature with toughness 4 or greater.\n• Legal Justice — Exile target enchantment with mana value 4 or greater.",
+    "colors": [
+      "W"
+    ]
+  },
+  "Nick Fury, Agent of S.H.I.E.L.D.": {
+    "name": "Nick Fury, Agent of S.H.I.E.L.D.",
+    "mana_cost": "{W}",
+    "type_line": "Legendary Creature — Human Spy Hero",
+    "power": "2",
+    "toughness": "1",
+    "keywords": [
+      "Power-up",
+      "Transform"
+    ],
+    "oracle_text": "Power-up — {W}{U}{B}{R}{G}: Put two +1/+1 counters on Nick Fury, then look at the top seven cards of your library. You may put a Hero, Equipment, or Vehicle card from among them onto the battlefield. If it's a double-faced card, you may transform it. Put the rest on the bottom of your library in a random order. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn.)",
+    "colors": [
+      "W"
+    ]
+  },
+  "Ninja of the Hand": {
+    "name": "Ninja of the Hand",
+    "mana_cost": "{2}{B}",
+    "type_line": "Creature — Human Ninja Villain",
+    "power": "2",
+    "toughness": "2",
+    "keywords": [
+      "Power-up",
+      "Deathtouch"
+    ],
+    "oracle_text": "Deathtouch\nPower-up — {4}{B}: Each opponent discards a card. Put a +1/+1 counter on this creature. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)",
+    "colors": [
+      "B"
+    ]
+  },
+  "Pet Avengers": {
+    "name": "Pet Avengers",
+    "mana_cost": "{3}{G}",
+    "type_line": "Creature — Dragon Cat Dog Bird Frog Hero",
+    "power": "4",
+    "toughness": "4",
+    "keywords": [
+      "Power-up",
+      "Reach"
+    ],
+    "oracle_text": "Reach\nPower-up — {6}{G}: Put a +1/+1 counter on this creature and create a 3/2 white Hero creature token with vigilance. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)",
+    "colors": [
+      "G"
+    ]
+  },
+  "Repulsor Blast": {
+    "name": "Repulsor Blast",
+    "mana_cost": "{3}{R}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Teamwork"
+    ],
+    "oracle_text": "Teamwork 2 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 2 or more.)\nRepulsor Blast deals 5 damage to target creature. If this spell was cast using teamwork, it also deals 2 damage to that creature's controller.",
+    "colors": [
+      "R"
+    ]
+  },
+  "Serpent Specialist": {
+    "name": "Serpent Specialist",
+    "mana_cost": "{G}",
+    "type_line": "Creature — Human Snake Villain",
+    "power": "1",
+    "toughness": "1",
+    "keywords": [
+      "Power-up",
+      "Deathtouch"
+    ],
+    "oracle_text": "Deathtouch\nPower-up — {3}{G}: Put two +1/+1 counters on this creature. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)",
+    "colors": [
+      "G"
+    ]
+  },
+  "She-Hulk, Jade Defender": {
+    "name": "She-Hulk, Jade Defender",
+    "mana_cost": "{3}{G}",
+    "type_line": "Legendary Creature — Gamma Hero",
+    "power": "4",
+    "toughness": "4",
+    "keywords": [
+      "Power-up",
+      "Reach",
+      "Trample"
+    ],
+    "oracle_text": "Reach, trample\nPower-up — {4}{G}{G}: Destroy up to one target artifact or enchantment. Put a +1/+1 counter on She-Hulk. (Activate each power-up ability only once. Reduce the cost by her mana cost if she entered this turn.)",
+    "colors": [
+      "G"
+    ]
+  },
+  "Stature, Size Shifter": {
+    "name": "Stature, Size Shifter",
+    "mana_cost": "{U}",
+    "type_line": "Legendary Creature — Human Hero",
+    "power": "1",
+    "toughness": "1",
+    "keywords": [
+      "Power-up"
+    ],
+    "oracle_text": "Stature can't be blocked if her power is 1 or less.\nPower-up — {X}{U}{U}: Put X +1/+1 counters on Stature. (Activate each power-up ability only once. Reduce the cost by her mana cost if she entered this turn.)",
+    "colors": [
+      "U"
+    ]
+  },
+  "Team Tactics": {
+    "name": "Team Tactics",
+    "mana_cost": "{1}{R}",
+    "type_line": "Instant",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Teamwork"
+    ],
+    "oracle_text": "Teamwork 1 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 1 or more.)\nTarget creature gains double strike until end of turn. If this spell was cast using teamwork, that creature also gains trample until end of turn.",
+    "colors": [
+      "R"
+    ]
+  },
+  "Thanos, the Mad Titan": {
+    "name": "Thanos, the Mad Titan",
+    "mana_cost": "{R}{W}{B}",
+    "type_line": "Legendary Creature — Eternal Villain",
+    "power": "4",
+    "toughness": "4",
+    "keywords": [
+      "Deathtouch",
+      "Power-up",
+      "Lifelink"
+    ],
+    "oracle_text": "Deathtouch, lifelink\nPower-up — {C}{W}{U}{B}{R}{G}: Put two +1/+1 counters on Thanos. Choose odd or even. Destroy each other creature with mana value of the chosen quality. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn. Zero is even.)",
+    "colors": [
+      "B",
+      "R",
+      "W"
+    ]
+  },
+  "Too Evil to Stay Dead": {
+    "name": "Too Evil to Stay Dead",
+    "mana_cost": "{2}{B}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Teamwork"
+    ],
+    "oracle_text": "Teamwork 4 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 4 or more.)\nChoose target creature card in your graveyard with mana value 4 or less. If this spell was cast using teamwork, instead choose target creature card in your graveyard. Return the chosen card to the battlefield.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Ultron Drone": {
+    "name": "Ultron Drone",
+    "mana_cost": "{3}",
+    "type_line": "Artifact Creature — Robot Villain",
+    "power": "2",
+    "toughness": "3",
+    "keywords": [
+      "Power-up"
+    ],
+    "oracle_text": "Power-up — {6}: Put two +1/+1 counters on this creature and create a 2/2 colorless Robot Villain artifact creature token. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)",
+    "colors": []
+  },
+  "Unliving Legionnaire": {
+    "name": "Unliving Legionnaire",
+    "mana_cost": "{3}{B}",
+    "type_line": "Creature — Vampire Villain",
+    "power": "3",
+    "toughness": "2",
+    "keywords": [
+      "Flying",
+      "Power-up"
+    ],
+    "oracle_text": "Flying\nPower-up — {5}{B}{B}: Return up to one target creature card from your graveyard to your hand. Put two +1/+1 counters on this creature. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)",
+    "colors": [
+      "B"
+    ]
+  },
+  "Viv Vision, Teen Synthezoid": {
+    "name": "Viv Vision, Teen Synthezoid",
+    "mana_cost": "{3}",
+    "type_line": "Legendary Artifact Creature — Robot Hero",
+    "power": "2",
+    "toughness": "2",
+    "keywords": [
+      "Flying",
+      "Power-up",
+      "Cybernetic Senses"
+    ],
+    "oracle_text": "Flying\nCybernetic Senses — Whenever Viv Vision attacks, draw a card if her power is 4 or greater.\nPower-up — {7}: Put two +1/+1 counters on Viv Vision. (Activate each power-up ability only once. Reduce the cost by her mana cost if she entered this turn.)",
+    "colors": []
+  },
+  "Volcanic Villain": {
+    "name": "Volcanic Villain",
+    "mana_cost": "{2}{R}",
+    "type_line": "Creature — Elemental Villain",
+    "power": "3",
+    "toughness": "2",
+    "keywords": [
+      "Power-up",
+      "Haste"
+    ],
+    "oracle_text": "Haste\nPower-up — {5}{R}: Put two +1/+1 counters on this creature. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)",
+    "colors": [
+      "R"
+    ]
+  },
+  "We Say Thee Nay!": {
+    "name": "We Say Thee Nay!",
+    "mana_cost": "{1}{U}",
+    "type_line": "Instant — Arcane",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Teamwork"
+    ],
+    "oracle_text": "Teamwork 2 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 2 or more.)\nCounter target spell unless its controller pays {2}. Counter that spell unless its controller pays {4} instead if this spell was cast using teamwork.",
+    "colors": [
+      "U"
+    ]
+  },
+  "White Tiger, Ava Ayala": {
+    "name": "White Tiger, Ava Ayala",
+    "mana_cost": "{1}{G}",
+    "type_line": "Legendary Creature — Human Hero",
+    "power": "2",
+    "toughness": "2",
+    "keywords": [
+      "Power-up"
+    ],
+    "oracle_text": "Power-up — {5}{G}: Put a +1/+1 counter on White Tiger and create The Tiger God, a legendary 4/4 green Cat God creature token with \"The Tiger God can't be blocked by more than one creature.\" (Activate each power-up ability only once. Reduce the cost by her mana cost if she entered this turn.)",
+    "colors": [
+      "G"
+    ]
+  },
+  "Widow's Bite": {
+    "name": "Widow's Bite",
+    "mana_cost": "{1}{B}",
+    "type_line": "Instant",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Teamwork"
+    ],
+    "oracle_text": "Teamwork 3 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 3 or more.)\nChoose one. If this spell was cast using teamwork, choose both instead.\n• Target creature gains deathtouch until end of turn.\n• Target creature gets -2/-2 until end of turn.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Wonder Man, Hollywood Hero": {
+    "name": "Wonder Man, Hollywood Hero",
+    "mana_cost": "{3}{R}{R}",
+    "type_line": "Legendary Creature — Human Performer Hero",
+    "power": "4",
+    "toughness": "4",
+    "keywords": [
+      "Flying",
+      "Power-up"
+    ],
+    "oracle_text": "Flying\nEach power-up ability of permanents you control can be activated an additional time.\nPower-up — {5}{R}{R}: Put two +1/+1 counters on Wonder Man. (Activate each power-up ability only . . . once? Reduce the cost by his mana cost if he entered this turn.)",
+    "colors": [
+      "R"
+    ]
+  },
+  "A.I.M. Labs": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "A.I.M. Labs",
+    "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {U} or {B}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Alien Invasion": {
+    "colors": [
+      "G",
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}{R}{G}",
+    "name": "Alien Invasion",
+    "oracle_text": "At the beginning of combat on your turn, create a 1/1 red Alien creature token with haste and \"This token attacks each combat if able.\" Put a +1/+1 counter on it for each invasion counter on this enchantment, then put an invasion counter on this enchantment.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Asgardian Citadel": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Asgardian Citadel",
+    "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {R} or {W}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Avengers Hangar": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Avengers Hangar",
+    "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {W} or {U}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Birnin Zana Plaza": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Birnin Zana Plaza",
+    "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {G} or {W}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Black Panther, Hope Enduring": {
+    "colors": [
+      "U",
+      "W"
+    ],
+    "keywords": [
+      "Double strike",
+      "Flash"
+    ],
+    "mana_cost": "{4}{W}{U}",
+    "name": "Black Panther, Hope Enduring",
+    "oracle_text": "Flash\nDouble strike\nPrevent all damage that would be dealt to Black Panther.\nWhenever Black Panther deals combat damage to a player, draw a card.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Warrior Hero"
+  },
+  "Bruce Banner": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{U}",
+    "name": "Bruce Banner",
+    "oracle_text": "{X}{X}, {T}: Draw X cards. Activate only as a sorcery.\n{2}{R}{R}{G}{G}: Transform Bruce Banner. Activate only as a sorcery.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Human Scientist Hero"
+  },
+  "Captain America, Super-Soldier": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "First strike"
+    ],
+    "mana_cost": "{1}{W}{W}",
+    "name": "Captain America, Super-Soldier",
+    "oracle_text": "First strike\nCaptain America enters with a shield counter on him. (If he would be dealt damage or destroyed, remove a shield counter from him instead.)\nAs long as Captain America has a shield counter on him, you and other Heroes you control have hexproof.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Soldier Hero"
+  },
+  "Evil's Thrall": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Evil's Thrall",
+    "oracle_text": "Gain control of target creature until end of turn. If you control a Villain with greater mana value than that creature, gain control of that creature until the end of your next turn instead. Untap that creature. It gains haste until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Fisk Tower": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Fisk Tower",
+    "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {W} or {B}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Hell's Kitchen": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Hell's Kitchen",
+    "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {B} or {R}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Jennifer Walters": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Jennifer Walters",
+    "oracle_text": "Your opponents can't cast spells during your turn.\n{3}{G}{W}{W}: Transform Jennifer Walters. Activate only as a sorcery.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Advisor Hero"
+  },
+  "King T'Challa": {
+    "colors": [
+      "U",
+      "W"
+    ],
+    "keywords": [
+      "Flash"
+    ],
+    "mana_cost": "{1}{W}{U}",
+    "name": "King T'Challa",
+    "oracle_text": "Flash\nWhenever a player draws their second card each turn, you draw a card.\n{4}{W}{U}: Transform King T'Challa. Activate only as a sorcery.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Noble Hero"
+  },
+  "Los Diablos Missile Base": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Los Diablos Missile Base",
+    "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {R} or {G}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Pym Technologies": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Pym Technologies",
+    "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {G} or {U}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Stark Industries": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Stark Industries",
+    "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {U} or {R}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Subterranean Cavern": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Subterranean Cavern",
+    "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {B} or {G}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Super-Adaptoid": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{2}",
+    "name": "Super-Adaptoid",
+    "oracle_text": "Super-Adaptoid's power is equal to the number of legendary creatures you control.\nWhenever Super-Adaptoid enters or attacks, choose another target creature. If that creature has haste and Super-Adaptoid doesn't, put a haste counter on Super-Adaptoid. Do the same for flying, first strike, double strike, deathtouch, indestructible, lifelink, menace, reach, trample, and vigilance.",
+    "power": "*",
+    "toughness": "2",
+    "type_line": "Legendary Artifact Creature — Robot Villain"
+  },
+  "The Incredible Hulk": {
+    "colors": [
+      "G",
+      "R"
+    ],
+    "keywords": [
+      "Reach",
+      "Enrage",
+      "Trample"
+    ],
+    "mana_cost": "{2}{R}{R}{G}{G}",
+    "name": "The Incredible Hulk",
+    "oracle_text": "Reach, trample\nEnrage — Whenever The Incredible Hulk is dealt damage, put a +1/+1 counter on him. If he's attacking, untap him and there is an additional combat phase after this phase.",
+    "power": "8",
+    "toughness": "8",
+    "type_line": "Legendary Creature — Gamma Berserker Hero"
+  },
+  "The Invincible Iron Man": {
+    "colors": [
+      "R",
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Haste"
+    ],
+    "mana_cost": "{4}{U}{R}",
+    "name": "The Invincible Iron Man",
+    "oracle_text": "Flying, haste\nAt the beginning of combat on your turn, you may put an artifact card from your hand onto the battlefield. If it's an Equipment, attach it to The Invincible Iron Man.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Legendary Artifact Creature — Human Hero"
+  },
+  "The Sensational She-Hulk": {
+    "colors": [
+      "G",
+      "W"
+    ],
+    "keywords": [
+      "Reach",
+      "Trample"
+    ],
+    "mana_cost": "{3}{G}{W}{W}",
+    "name": "The Sensational She-Hulk",
+    "oracle_text": "Reach, trample\nYour opponents can't cast spells during your turn.\nWhenever a creature you control is dealt damage, you may have The Sensational She-Hulk deal that much damage to any target. Do this only once each turn.",
+    "power": "6",
+    "toughness": "6",
+    "type_line": "Legendary Creature — Gamma Hero"
+  },
+  "Tony Stark": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Tony Stark",
+    "oracle_text": "{1}, {T}: Look at the top four cards of your library. You may reveal an artifact card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\n{4}{U}{R}: Transform Tony Stark. Activate only as a sorcery.",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Artificer Hero"
+  },
   "Absolute Virtue": {
     "name": "Absolute Virtue",
     "mana_cost": "{6}{W}{U}",

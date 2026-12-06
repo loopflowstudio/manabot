@@ -5,7 +5,8 @@ use crate::state::ability::{TriggerEvent, TriggerProgram, TriggerRuleBody};
 use crate::state::permission::{LeaveStack, PlayCost, PlayDuration};
 
 use crate::cards::content_pack::default_content_pack;
-use crate::state::ability::Modes;
+use crate::state::ability::{Modes, WhenKicked};
+use crate::state::payment::Toward;
 use crate::state::{
     ability::{
         Ability, Actor, Aggregate, ArithmeticOp, AttachHost, AttackSize, BoundController, CastFrom,
@@ -169,9 +170,26 @@ fn modes_description(triggering: TriggerText, rule: &Modes) -> String {
         min,
         up_to,
         unchosen,
+        when_kicked,
     } = rule;
+    if let (Some(WhenKicked::Instead), [unkicked, kicked]) = (when_kicked, modes.as_slice()) {
+        return format!(
+            "{}. If this spell was cast using teamwork, instead {}",
+            effects_description_in(triggering, unkicked),
+            effects_description_in(triggering, kicked)
+        );
+    }
+    let kicked_rider = match when_kicked {
+        Some(WhenKicked::ChooseAll) => {
+            ". If this spell was cast using teamwork, choose all of them instead"
+        }
+        Some(WhenKicked::Instead) => {
+            ". If this spell was cast using teamwork, use the second instead"
+        }
+        None => "",
+    };
     format!(
-        "Choose {} — {}",
+        "Choose {} — {}{kicked_rider}",
         match (min, up_to, unchosen) {
             (min, Some(EffectValue::Fixed(max)), _) if *min > 0 && *min == *max as usize => {
                 format!("{min}")
@@ -372,8 +390,13 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::Prepared { condition } => {
             format!("{} (a prepared spell)", condition_description(condition, attached))
         }
-        TriggerCondition::BecomesTapped { subject } => {
-            format!("When {} becomes tapped", subject_description(subject, attached))
+        TriggerCondition::BecomesTapped { subject, toward } => {
+            let paying = match toward {
+                None => String::new(),
+                Some(Toward::Teamwork) => " to pay a teamwork cost".into(),
+                Some(other) => format!(" to pay a {} cost", format!("{other:?}").to_lowercase()),
+            };
+            format!("When {} becomes tapped{paying}", subject_description(subject, attached))
         }
         TriggerCondition::BecomesUntapped { subject } => {
             format!("When {} becomes untapped", subject_description(subject, attached))
@@ -1323,6 +1346,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                     "that doesn't share a land type with a land you control"
                 }
                 SourceRelation::ChosenParity => "with mana value of the chosen quality",
+                SourceRelation::ManaValueAtMostSourcePower => {
+                    "with mana value less than or equal to this permanent's power"
+                }
                 SourceRelation::NamesakeOfLegendaryYouControl => {
                     "with the same name as a legendary permanent you control"
                 }
@@ -1441,6 +1467,7 @@ pub(crate) fn counter_description(kind: CounterKind) -> &'static str {
         CounterKind::MinusOneMinusOne => "-1/-1",
         CounterKind::DoubleStrike => "double strike",
         CounterKind::Indestructible => "indestructible",
+        CounterKind::FirstStrike => "first strike",
         _ => kind.name(),
     }
 }
@@ -2827,7 +2854,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Amass { subtype, count, .. } => format!("Amass {subtype}s X, where X is {}", value_description(triggering, count)),
         ExileMeldPair { partner } => format!("Exile this and {partner}"),
         MeldExiled { result, .. } => format!("Meld them into {result}"),
-        TransformSource => "Transform this".into(),
+        Transform { what, may } => format!("{}ransform {}", if *may { "You may t" } else { "T" }, selector_description(triggering, what)),
         SetDayNight(DayNight::Day) => "It becomes day".into(),
         SetDayNight(DayNight::Night) => "It becomes night".into(),
         ControlPlayer { what, duration } => format!("You control {} during their next {}", selector_description(triggering, what), match duration {
@@ -3149,6 +3176,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         EffectDuration::Indefinite => "",
         EffectDuration::WhileYouControlSource => " for as long as you control this",
         EffectDuration::UntilYourNextTurn => " until your next turn",
+        EffectDuration::UntilEndOfYourNextTurn => " until the end of your next turn",
         EffectDuration::UntilSourceCastFromExile => " until the source card is cast from exile",
         EffectDuration::ControllersNextUntapStep => " during its controller's next untap step",
         EffectDuration::WhileSourceOnBattlefield => {
@@ -3368,6 +3396,9 @@ fn continuous_description_in(
         Modification::SkipsCombatPhasesNextTurn => {
             format!("{subject}: skip all combat phases of the next turn")
         }
+        Modification::CantActivatePowerUp => {
+            format!("{subject} can't activate power-up abilities{until}")
+        }
         Modification::LifeTotalCantChange => {
             format!("{subject}: life total can't change{until}")
         }
@@ -3484,6 +3515,22 @@ mod tests {
 
     /// Consign to Memory and Mind Twist read as printed, with X in the
     /// announced-value wording every X spell uses.
+    #[test]
+    fn teamwork_taps_and_kicked_mode_riders_read_as_printed() {
+        let tapped = TriggerCondition::BecomesTapped {
+            subject: TriggerSubject::This,
+            toward: Some(Toward::Teamwork),
+        };
+        assert!(condition_description(&tapped, "it").ends_with("to pay a teamwork cost"));
+        let both = Modes {
+            modes: vec![Vec::new(), Vec::new()],
+            when_kicked: Some(WhenKicked::ChooseAll),
+            ..Default::default()
+        };
+        assert!(modes_description(TriggerText::symbolic("spell"), &both)
+            .contains("If this spell was cast using teamwork, choose all of them instead"));
+    }
+
     #[test]
     fn stack_kind_targets_and_random_discard_read_as_printed() {
         let consign = Effect::Counter {

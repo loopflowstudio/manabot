@@ -583,6 +583,7 @@ impl Game {
         self.emit(GameEvent::PermanentTapped {
             permanent: permanent_id,
             for_mana,
+            toward: None,
         });
         true
     }

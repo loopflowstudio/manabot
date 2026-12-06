@@ -14,6 +14,8 @@ mod fin_faces;
 mod hob;
 #[path = "bench_states/hob_history.rs"]
 mod hob_history;
+#[path = "bench_states/msh.rs"]
+mod msh;
 #[path = "bench_states/spg.rs"]
 mod spg;
 #[path = "bench_states/vow.rs"]
@@ -188,6 +190,7 @@ fn states() -> impl Iterator<Item = (&'static str, &'static str)> {
     STATES
         .iter()
         .chain(spg::STATES)
+        .chain(msh::STATES)
         .chain(fin::STATES)
         .chain(fin_faces::STATES)
         .chain(fin_equipment::STATES)
@@ -316,6 +319,7 @@ struct Recipe {
 fn recipe(name: &str, size: usize) -> Recipe {
     let mut seats = [Seat::default(), Seat::default()];
     match name {
+        name if msh::contains(name) => msh::seats(name, size, &mut seats),
         name if hob::is_state(name) => hob::seats(name, size, &mut seats),
         name if hob_history::contains(name) => hob_history::seats(name, size, &mut seats),
         "disturb-offers" => {
@@ -1807,6 +1811,9 @@ fn build(recipe: &Recipe) -> Env {
     hob_history::prepare(recipe, &mut env);
     vow::prepare(recipe, &mut env);
     spg::prepare(recipe, &mut env);
+    if msh::contains(&recipe.state) {
+        msh::prepare(recipe, &mut env);
+    }
     if fin::contains(&recipe.state) {
         fin::prepare(recipe, &mut env);
     }
@@ -2133,6 +2140,9 @@ fn settle(mut env: Env) -> Env {
 }
 
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
+    if msh::contains(&recipe.state) {
+        return msh::checkpoints(root, recipe);
+    }
     if hob_history::contains(&recipe.state) {
         return hob_history::checkpoints(root, recipe);
     }
@@ -3100,6 +3110,15 @@ fn run(
         }
         let mut probe = root.fork().unwrap();
         let index = match (recipe.state.as_str(), checkpoint, layer) {
+            ("heroes-entry" | "heroes-entry-observers", "commit-entry", "step:choice") => {
+                actions(&mut probe).iter().position(|a| {
+                    if recipe.state == "heroes-entry" && recipe.size == 8 {
+                        matches!(a, Action::SelectCard { .. })
+                    } else {
+                        matches!(a, Action::Decline { .. })
+                    }
+                })
+            }
             ("elrond-mana-triggers-and-bee-wipe", "choose-x", "step:choice") => {
                 Some(hob_history::zenith_x(&mut probe, recipe.size))
             }
@@ -3372,6 +3391,7 @@ fn main() {
         }
         let sizes = match (name, &sizes) {
             (_, Some(given)) => given.clone(),
+            ("heroes-entry" | "shield-blockers", None) => vec![2, 4, 8],
             ("staff-prowess", None) => vec![1, 2, 4],
             ("getaway-barrel", None) => vec![4, 8, 13],
             ("lathril-elves", None) => vec![10, 11, 12],
@@ -3529,6 +3549,22 @@ mod tests {
             assert!(points.len() > 1, "{name} at {size}");
             for (label, env) in &points {
                 assert!(env.action_count().unwrap() > 1, "{name} {label} at {size}");
+            }
+        }
+    }
+
+    #[test]
+    fn msh_boards_reach_each_mechanic_at_size() {
+        for &(name, _) in msh::STATES {
+            let sizes: &[usize] = match name {
+                "heroes-entry" => &[1, 2, 4, 8],
+                "shield-blockers" => &[2, 4, 8],
+                _ => &[4, 8, 16],
+            };
+            for &size in sizes {
+                let recipe = recipe(name, size);
+                let points = checkpoints(&build(&recipe), &recipe);
+                assert!(points.len() >= 3, "{name} at {size}");
             }
         }
     }

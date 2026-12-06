@@ -1,5 +1,5 @@
 use crate::ability::{Modes, ObjectClause};
-use crate::cost_modification::CostModification;
+use crate::cost_modification::{ActivatedKind, CostModification};
 use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
 
 use super::{
@@ -643,6 +643,20 @@ impl ReplacementEffect {
             _ => false,
         }
     }
+
+    /// Whether this is a shield counter's damage prevention (CR 122.1c).
+    pub fn removes_shield_counter(&self) -> bool {
+        matches!(
+            self,
+            Self::ModifyDamage {
+                transform: DamageTransform::PreventAndRemoveCounters {
+                    kind: CounterKind::Shield,
+                    ..
+                },
+                ..
+            }
+        )
+    }
 }
 
 /// Which object a graveyard replacement applies to (CR 400.6).
@@ -1152,6 +1166,14 @@ fn is_mana_output(effect: &Effect) -> bool {
 }
 
 impl ActivatedAbilityDefinition {
+    /// Whether this is an ability of the given keyword kind.
+    pub fn is_kind(&self, kind: ActivatedKind) -> bool {
+        match kind {
+            ActivatedKind::Equip => self.equip,
+            ActivatedKind::PowerUp => self.restrictions.power_up,
+        }
+    }
+
     /// Cycling (CR 702.29a). Discard this card to draw a card.
     pub fn cycling(mana_cost: ManaCost) -> Self {
         Self::discard_from_hand(mana_cost, vec![Effect::draw_cards(1.into())])
@@ -1948,6 +1970,8 @@ pub enum StaticAbility {
     FirstCoinFlipWins,
     /// During your turn, reuse an exhaust ability if you have begun none this turn.
     ReuseExhaustOnceEachTurn,
+    /// You may activate each power-up ability of your permanents one more time (CR 702.193).
+    ExtraPowerUpActivation,
     HasChosenCreatureType,
     BeginOnBattlefield,
     /// "A deck can have any number of cards named [this card]." Functions
@@ -2043,9 +2067,13 @@ pub enum StaticAbility {
     /// This permanent's controller sees their opponents' hands (CR 402.3).
     OpponentsRevealHands,
     /// `who` can't cast spells that match `spells` after proposal choices (CR 601.3a).
+    /// `condition` ("during your turn") is read from the controller as each
+    /// cast is proposed.
     CantCast {
         who: crate::ability::Actor,
         spells: CardPredicate,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
     },
     SpendAnyManaToCast(CardPredicate),
     /// "Equipped creature has \"...\"": an activated ability the creature
@@ -2376,6 +2404,11 @@ pub enum AdditionalCost {
     /// Improvise (CR 702.126): each artifact its caster taps while casting
     /// it pays for {1}.
     Improvise,
+    /// Teamwork (CR 702.194): "As you cast this spell, you may tap any
+    /// number of untapped creatures you control with total power N or
+    /// more." Chosen like kicker, which marks the spell kicked ("if this
+    /// spell was cast using teamwork").
+    Teamwork(u8),
     /// Delve (CR 702.66): each card its caster exiles from their graveyard
     /// while casting it pays for {1}.
     Delve,
@@ -2856,6 +2889,8 @@ pub enum CastOption<'a> {
     ExileFromHand,
     /// Promise an opponent a gift (CR 702.174a).
     Gift(GiftKind),
+    /// Tap creatures with total power N or more (CR 702.194a).
+    Teamwork(u8),
 }
 
 impl CastOption<'_> {
@@ -2866,6 +2901,7 @@ impl CastOption<'_> {
             Self::Kicker => ("kicked", "kicker"),
             Self::FlashSurcharge(_) => ("cast as though it had flash", "flash surcharge"),
             Self::Bargain => ("bargained", "bargain"),
+            Self::Teamwork(_) => ("cast using teamwork", "teamwork"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),
             Self::AlternativeMana(_) | Self::ExileFromHand => {
                 ("cast for its alternative cost", "alternative cost")
@@ -2942,6 +2978,7 @@ impl PrintedCharacteristics {
             | AdditionalCost::Replicate(_)
             | AdditionalCost::Convoke
             | AdditionalCost::Improvise
+            | AdditionalCost::Teamwork(_)
             | AdditionalCost::Delve
             | AdditionalCost::Bargain
             | AdditionalCost::Gift(_)
@@ -2962,6 +2999,8 @@ impl PrintedCharacteristics {
             Some(CastOption::AlternativeMana(cost))
         } else if let Some(cost) = self.flash_surcharge() {
             Some(CastOption::FlashSurcharge(cost))
+        } else if let Some(power) = self.teamwork() {
+            Some(CastOption::Teamwork(power))
         } else if self.bargain() {
             Some(CastOption::Bargain)
         } else if let Some(gift) = self.gift() {
@@ -2982,6 +3021,14 @@ impl PrintedCharacteristics {
     pub fn gift(&self) -> Option<GiftKind> {
         self.additional_costs.iter().find_map(|cost| match cost {
             AdditionalCost::Gift(gift) => Some(*gift),
+            _ => None,
+        })
+    }
+
+    /// The total power teamwork asks (CR 702.194a).
+    pub fn teamwork(&self) -> Option<u8> {
+        self.additional_costs.iter().find_map(|cost| match cost {
+            AdditionalCost::Teamwork(power) => Some(*power),
             _ => None,
         })
     }

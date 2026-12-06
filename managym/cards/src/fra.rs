@@ -2879,6 +2879,7 @@ fn craftwork_crusher() -> CardDefinition {
                 min: 2,
                 up_to: Some(2.into()),
                 unchosen: false,
+                when_kicked: None,
             }))],
             text_box: text_box.into(),
             ..Default::default()
@@ -5613,6 +5614,7 @@ fn yuriko_hope_from_the_shadows() -> CardDefinition {
                 min: 0,
                 up_to: None,
                 unchosen: false,
+                when_kicked: None,
             }))],
             ..Default::default()
         },
@@ -7205,6 +7207,7 @@ fn fateshaper_aspirant() -> CardDefinition {
                 min: 1,
                 up_to: Some(1.into()),
                 unchosen: false,
+                when_kicked: None,
             }))],
             text_box: text_box.into(),
             ..Default::default()
@@ -7480,6 +7483,7 @@ fn divining_duelist() -> CardDefinition {
                 min: 1,
                 up_to: Some(1.into()),
                 unchosen: false,
+                when_kicked: None,
             }))],
             text_box: text_box.into(),
             ..Default::default()
@@ -8644,6 +8648,7 @@ fn archive_arbiter() -> CardDefinition {
                 min: 0,
                 up_to: None,
                 unchosen: false,
+                when_kicked: None,
             }))],
             text_box: text_box.into(),
             ..Default::default()

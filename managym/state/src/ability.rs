@@ -546,6 +546,10 @@ pub enum TriggerCondition {
     /// "Whenever [subject] becomes tapped."
     BecomesTapped {
         subject: TriggerSubject,
+        /// Only a tap paid toward this cost ("becomes tapped to pay a
+        /// teamwork cost"); `None` matches any tap.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        toward: Option<Toward>,
     },
     /// "Whenever [subject] becomes untapped": a tapped permanent untaps,
     /// in its untap step or otherwise; a stun counter removed instead
@@ -2621,9 +2625,33 @@ pub struct Modes {
     pub up_to: Option<EffectValue>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub unchosen: bool,
+    /// What a kicked cast (teamwork) does to the choice of bullets.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub when_kicked: Option<WhenKicked>,
+}
+
+/// How a kicked cast changes which bullets a spell chooses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum WhenKicked {
+    /// "If this spell was cast using teamwork, choose both instead": every
+    /// bullet is chosen.
+    ChooseAll,
+    /// "...instead [do the second thing]": an unkicked cast takes only the
+    /// first bullet and a kicked cast only the second.
+    Instead,
 }
 
 impl Modes {
+    /// The bullets chosen without a choice, when a kicked or unkicked cast
+    /// fixes them (`WhenKicked`).
+    pub fn fixed_for(&self, kicked: bool) -> Option<Vec<usize>> {
+        match (self.when_kicked?, kicked) {
+            (WhenKicked::ChooseAll, true) => Some((0..self.modes.len()).collect()),
+            (WhenKicked::ChooseAll, false) => None,
+            (WhenKicked::Instead, kicked) => Some(vec![usize::from(kicked)]),
+        }
+    }
+
     pub fn selected<'a, 'm>(
         &'a self,
         chosen: &'m [usize],
@@ -3093,10 +3121,14 @@ pub enum Effect {
         what: ObjectSelector,
         duration: PlayerControlDuration,
     },
-    /// "Transform [this]" (CR 701.27): the source permanent turns over and
+    /// "Transform [what]" (CR 701.27): each selected permanent turns over and
     /// stays the same object (CR 701.27a). Nothing happens to a permanent that
-    /// isn't a double-faced card (CR 701.27c).
-    TransformSource,
+    /// isn't a double-faced card (CR 701.27c). With `may`, the controller is
+    /// asked, and only when some selected permanent can transform.
+    Transform {
+        what: ObjectSelector,
+        may: bool,
+    },
     /// "It becomes day" / "It becomes night" (CR 732.2).
     SetDayNight(DayNight),
     ExileMeldPair {
@@ -4454,6 +4486,14 @@ impl Default for Effect {
 }
 
 impl Effect {
+    /// "Transform this" (CR 701.27).
+    pub fn transform_this() -> Self {
+        Self::Transform {
+            what: ObjectSelector::This,
+            may: false,
+        }
+    }
+
     pub fn draw_cards(count: EffectValue) -> Self {
         Self::DrawCards {
             who: PlayerSelector::You,
@@ -4927,7 +4967,7 @@ impl Effect {
             | Effect::Amass { .. }
             | Effect::ExileMeldPair { .. }
             | Effect::MeldExiled { .. }
-            | Effect::TransformSource
+            | Effect::Transform { .. }
             | Effect::SetDayNight(_)
             | Effect::TakeExtraTurn { .. }
             | Effect::WinGame

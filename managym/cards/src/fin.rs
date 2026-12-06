@@ -6,7 +6,7 @@ use managym_state::ability::{
     TriggerProgram, TurnCount,
 };
 use managym_state::card::{AdditionalTriggerEvent, AdditionalTriggers};
-use managym_state::cost_modification::{CostModification, CostSubject, CostTarget};
+use managym_state::cost_modification::{ActivatedKind, CostModification, CostSubject, CostTarget};
 use managym_state::payment::How;
 use managym_state::{
     ability::{
@@ -929,7 +929,7 @@ fn cecil() -> CardDefinition {
                             Effect::Untap {
                                 what: ObjectSelector::This,
                             },
-                            Effect::TransformSource,
+                            Effect::transform_this(),
                         ],
                         otherwise: vec![],
                     },
@@ -1315,7 +1315,7 @@ fn kefka_court_mage() -> CardDefinition {
                         player: PlayerSelector::EachOpponent,
                         effects: vec![Effect::sacrifice(CardPredicate::default())],
                     },
-                    Effect::TransformSource,
+                    Effect::transform_this(),
                 ],
                 ..Default::default()
             }],
@@ -1743,8 +1743,13 @@ fn firion_wild_rose_warrior() -> CardDefinition {
                         count: EffectValue::Fixed(1),
                         of: ObjectSelector::Triggering,
                         exceptions: vec![CopyException::GrantStatic(Box::new(
-                            CostModification::reduce(CostSubject::ThisActivated { equip: true }, 2)
-                                .into(),
+                            CostModification::reduce(
+                                CostSubject::ThisActivated {
+                                    ability: Some(ActivatedKind::Equip),
+                                },
+                                2,
+                            )
+                            .into(),
                         ))],
                         tapped: false,
                         tapped_and_attacking: false,
@@ -1885,7 +1890,7 @@ fn sidequest_play_blitzball() -> CardDefinition {
                         6,
                     )),
                     program: vec![
-                        Effect::TransformSource,
+                        Effect::transform_this(),
                         Effect::Attach {
                             attachment: ObjectSelector::This,
                             what: ObjectSelector::chosen(CardPredicate::creature()),
@@ -1963,7 +1968,7 @@ fn the_emperor_of_palamecia() -> CardDefinition {
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
                     Effect::If {
                         condition: Condition::at_least(counters(), 3),
-                        then: vec![Effect::TransformSource],
+                        then: vec![Effect::transform_this()],
                         otherwise: vec![],
                     },
                 ]
@@ -3339,6 +3344,7 @@ fn qutrub_forayer() -> CardDefinition {
                 min: 1,
                 up_to: Some(1.into()),
                 unchosen: false,
+                when_kicked: None,
             }))],
             text_box: text_box.into(),
             ..Default::default()
@@ -3749,6 +3755,7 @@ fn gaius_van_baelsar() -> CardDefinition {
                 min: 1,
                 up_to: Some(1.into()),
                 unchosen: false,
+                when_kicked: None,
             }))],
             text_box: text_box.into(),
             ..Default::default()
@@ -4169,6 +4176,7 @@ fn clash_of_the_eikons() -> CardDefinition {
                 min: 1,
                 up_to: Some(3.into()),
                 unchosen: false,
+                when_kicked: None,
             })],
             text_box: text_box.into(),
             ..Default::default()
@@ -4202,6 +4210,7 @@ fn coliseum_behemoth() -> CardDefinition {
                 min: 1,
                 up_to: Some(1.into()),
                 unchosen: false,
+                when_kicked: None,
             }))],
             text_box: text_box.into(),
             ..Default::default()
@@ -4677,7 +4686,7 @@ fn sephiroth_fabled_soldier() -> CardDefinition {
                         Effect::gain_life(1),
                         Effect::OnNthResolutionThisTurn {
                             n: 4,
-                            effect: Box::new(Effect::TransformSource),
+                            effect: Box::new(Effect::transform_this()),
                         },
                     ]
                     .into(),
@@ -4777,7 +4786,7 @@ fn zenos_yae_galvus() -> CardDefinition {
                         subject: TriggerSubject::ChosenBySource,
                     },
                     intervening_if: None,
-                    program: vec![Effect::TransformSource].into(),
+                    program: vec![Effect::transform_this()].into(),
                 },
             ],
             text_box: text_box.into(),
@@ -5515,7 +5524,7 @@ fn exdeath_void_warlock() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
                     intervening_if: Some(Condition::at_least(permanent_cards(), 6)),
-                    program: vec![Effect::TransformSource].into(),
+                    program: vec![Effect::transform_this()].into(),
                 },
             ],
             text_box: text_box.into(),
@@ -5571,7 +5580,7 @@ fn vincent_valentine() -> CardDefinition {
                 },
                 attack_trigger(vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::default()),
-                    if_paid: vec![Effect::TransformSource],
+                    if_paid: vec![Effect::transform_this()],
                     if_declined: Vec::new(),
                 }]),
             ],
@@ -5686,7 +5695,7 @@ fn balamb_garden_seed_academy() -> CardDefinition {
                         .count(),
                     )],
                     costs: vec![PaymentCost::source(How::Tapped)],
-                    effects: vec![Effect::TransformSource],
+                    effects: vec![Effect::transform_this()],
                     ..Default::default()
                 },
             ],
@@ -5745,7 +5754,7 @@ fn sidequest_catch_a_fish() -> CardDefinition {
                         Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
                         Effect::if_you_do(vec![
                             Effect::create_tokens("token.food", 1),
-                            Effect::TransformSource,
+                            Effect::transform_this(),
                         ]),
                     ],
                     vec![],
@@ -5813,7 +5822,7 @@ fn sidequest_card_collection() -> CardDefinition {
                         ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count(),
                         8,
                     )),
-                    program: vec![Effect::TransformSource].into(),
+                    program: vec![Effect::transform_this()].into(),
                 },
             ],
             text_box: text_box.into(),
@@ -5878,7 +5887,7 @@ fn sidequest_hunt_the_mark() -> CardDefinition {
                                 .count(),
                                 3,
                             ),
-                            then: vec![Effect::TransformSource],
+                            then: vec![Effect::transform_this()],
                             otherwise: Vec::new(),
                         },
                     ]
@@ -5937,7 +5946,7 @@ fn sidequest_raise_a_chocobo() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::FirstMain, Actor::You),
                     intervening_if: Some(Condition::at_least(birds().count(), 4)),
-                    program: vec![Effect::TransformSource].into(),
+                    program: vec![Effect::transform_this()].into(),
                 },
             ],
             text_box: text_box.into(),
@@ -5998,7 +6007,7 @@ fn enters_or_attacks() -> TriggerCondition {
 fn may_transform() -> Effect {
     Effect::OptionalPayment {
         cost: PaymentCost::Mana(ManaCost::default()),
-        if_paid: vec![Effect::TransformSource],
+        if_paid: vec![Effect::transform_this()],
         if_declined: Vec::new(),
     }
 }
@@ -6041,7 +6050,7 @@ fn venat_heart_of_hydaelyn() -> CardDefinition {
                         requirement: TargetRequirement::one(nonland.clone()),
                         effects: vec![Effect::exile(ObjectSelector::Target(nonland))],
                     },
-                    Effect::TransformSource,
+                    Effect::transform_this(),
                 ],
                 ..Default::default()
             }],
@@ -6180,7 +6189,7 @@ fn kuja_genome_sorcerer() -> CardDefinition {
                     },
                     Effect::If {
                         condition: Condition::at_least(wizards.count(), 4),
-                        then: vec![Effect::TransformSource],
+                        then: vec![Effect::transform_this()],
                         otherwise: Vec::new(),
                     },
                 ]
@@ -6293,7 +6302,7 @@ fn ultimecia_time_sorceress() -> CardDefinition {
                                 count: 8,
                             },
                         ]),
-                        if_paid: vec![Effect::TransformSource],
+                        if_paid: vec![Effect::transform_this()],
                         if_declined: Vec::new(),
                     }]
                     .into(),

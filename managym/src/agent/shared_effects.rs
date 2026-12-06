@@ -329,7 +329,8 @@ pub(super) fn duration_code(duration: &str) -> Option<i64> {
         "UntilSourceCastFromExile" => Some(5),
         "ControllersNextUntapStep" => Some(6),
         "WhileSourceOnBattlefield" => Some(7),
-        name if name.starts_with("WhileAffectedHasCounter(") => Some(8),
+        "UntilEndOfYourNextTurn" => Some(8),
+        name if name.starts_with("WhileAffectedHasCounter(") => Some(9),
         _ => None,
     }
 }

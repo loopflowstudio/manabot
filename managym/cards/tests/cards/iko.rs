@@ -164,7 +164,7 @@ fn fiend_artisan_can_tap_a_creature_for_mana_before_sacrificing_it() {
     activate(&mut s, source, 0);
     assert_eq!(s.game().state.stack_objects.len(), 1);
     assert!(s.game().state.events.iter().any(|event| matches!(event,
-        GameEvent::PermanentTapped { permanent, for_mana: true } if *permanent == elves
+        GameEvent::PermanentTapped { permanent, for_mana: true, .. } if *permanent == elves
     )));
     assert!(tapped(&s, source));
     assert_eq!(zone_of(&s, fodder), Some(ZoneType::Graveyard));

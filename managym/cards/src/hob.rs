@@ -4285,6 +4285,7 @@ fn pinecone_strike() -> CardDefinition {
             min: 1,
             up_to: Some(2.into()),
             unchosen: false,
+            when_kicked: None,
             modes: vec![
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(creature.clone()),
@@ -5145,6 +5146,7 @@ fn gollum_riddle_master() -> CardDefinition {
                     min: 0,
                     up_to: None,
                     unchosen: true,
+                    when_kicked: None,
                     modes: vec![
                         vec![plus_one_counter(ObjectSelector::This)],
                         vec![

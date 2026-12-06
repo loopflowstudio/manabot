@@ -193,6 +193,13 @@ impl CastChoices {
         let face = self.spell(card);
         let mana_value = self.mana_value(card, face);
         prohibitions.iter().any(|prohibition| {
+            if let (Some((condition, controller)), Some(source)) =
+                (&prohibition.when, prohibition.source)
+            {
+                if !game.check_source_condition(condition, *controller, source) {
+                    return false;
+                }
+            }
             game.with_predicate_source(
                 prohibition.source.map_or(Asker::Rules, Asker::Source),
                 &prohibition.spells,
@@ -1201,10 +1208,29 @@ impl Game {
             })
             .sum();
         let cost = self.unpriced_spell_cost_with(object, cast, extra)?;
+        // CR 702.194a: the creatures tapped for teamwork no longer make
+        // mana, so the mana is checked on every board a teamwork payment can
+        // leave.
+        let teamwork = cast
+            .spell(&self.state[object])
+            .teamwork()
+            .filter(|_| cast.kicked)
+            .map(i64::from);
+        if let Some(power) = teamwork {
+            if !self.any_teamwork_taps(player, power, &[], &mut |_| true) {
+                return None;
+            }
+        }
         let payable = |announced| {
             let priced = self.price_spell_cost(player, object, cast, targets, announced);
-            self.can_pay_priced_spell(player, object, cast, &priced, life, extra)
-                .then_some(priced)
+            let paid = match teamwork {
+                Some(power) => self.any_teamwork_taps(player, power, &[], &mut |taps| {
+                    self.with_teamwork_tapped(taps)
+                        .can_pay_priced_spell(player, object, cast, &priced, life, extra)
+                }),
+                None => self.can_pay_priced_spell(player, object, cast, &priced, life, extra),
+            };
+            paid.then_some(priced)
         };
         let hybrid = cast.hybrid.unwrap_or_default();
         let announce_pairs = self.price_depends_on_hybrid_colors(player, object, cast, &cost);
@@ -1213,6 +1239,72 @@ impl Game {
         } else {
             find_payable_hybrid(&cost, announce_pairs, hybrid, &mut HashSet::new(), &payable)
         }
+    }
+
+    pub(super) fn with_teamwork_tapped(&self, taps: &[PermanentId]) -> Game {
+        let mut board = self.clone();
+        for &id in taps {
+            board.state.tap(id);
+        }
+        board
+    }
+
+    /// Visit completing tap sets. Use free power first, then try the fewest
+    /// creatures of each mana profile that can cover the remaining power.
+    pub(super) fn any_teamwork_taps(
+        &self,
+        player: PlayerId,
+        owed: i64,
+        tapped: &[PermanentId],
+        test: &mut dyn FnMut(&[PermanentId]) -> bool,
+    ) -> bool {
+        if owed <= 0 {
+            return test(tapped);
+        }
+        let mut taps = tapped.to_vec();
+        let mut owed = owed;
+        let (kinds, mut plain) = self.split_teamwork_taps(player, tapped);
+        plain.sort_by_key(|(_, power)| std::cmp::Reverse(*power));
+        for (id, power) in plain {
+            if owed <= 0 {
+                break;
+            }
+            taps.push(id);
+            owed -= power;
+        }
+        Self::search_mana_taps(&kinds, 0, owed, &mut taps, test)
+    }
+
+    fn search_mana_taps(
+        kinds: &[(i64, Vec<PermanentId>)],
+        next: usize,
+        owed: i64,
+        taps: &mut Vec<PermanentId>,
+        test: &mut dyn FnMut(&[PermanentId]) -> bool,
+    ) -> bool {
+        if owed <= 0 {
+            return test(taps);
+        }
+        let Some((power, ids)) = kinds.get(next) else {
+            return false;
+        };
+        let base = taps.len();
+        let mut found = false;
+        for count in 0..=ids.len() {
+            if count > 0 {
+                taps.push(ids[count - 1]);
+            }
+            let left = owed - *power * count as i64;
+            if Self::search_mana_taps(kinds, next + 1, left, taps, test) {
+                found = true;
+                break;
+            }
+            if left <= 0 {
+                break;
+            }
+        }
+        taps.truncate(base);
+        found
     }
 
     fn can_pay_priced_spell(
@@ -1468,9 +1560,22 @@ impl Game {
         // CR 118.9a: a free cast cannot also take an alternative cost.
         let card = cast.spell(&self.state[object]);
         let alternative = self.alternative_cost_available(player, object, cast);
-        let optional = card.optional_cost().is_some() || card.bargain() || card.gift().is_some();
-        if (alternative || optional) && self.can_pay_cast(player, object, kicked) {
+        let optional = card.optional_cost().is_some()
+            || card.bargain()
+            || card.gift().is_some()
+            || card.teamwork().is_some();
+        let modes_possible = |cast| {
+            !matches!(
+                self.spell_mode_selection(player, object, cast, &[]),
+                ModeSelection::Impossible
+            )
+        };
+        if (alternative || optional)
+            && self.can_pay_cast(player, object, kicked)
+            && modes_possible(kicked)
+        {
             if self.can_pay_cast(player, object, cast)
+                && modes_possible(cast)
                 && self
                     .cast_with_available_targets(player, object, cast)
                     .is_some_and(|available| !available.kicked)
@@ -1523,6 +1628,15 @@ impl Game {
         mut cast: CastChoices,
     ) -> Option<CastChoices> {
         let spell = cast.spell(&self.state[object]);
+        if spell.teamwork().is_some()
+            && !cast.kicked
+            && matches!(
+                self.spell_mode_selection(player, object, cast, &[]),
+                ModeSelection::Impossible
+            )
+        {
+            cast.kicked = true;
+        }
         let requirements = spell.target_requirements();
         for index in 0..requirements.len() {
             if !self.clause_has_targets(player, object, cast, &requirements, index) {
@@ -1629,11 +1743,28 @@ impl Game {
         let Some(rule) = spell.spell_modes() else {
             return ModeSelection::Complete;
         };
-        self.mode_selection(player, rule, chosen, |mode| {
+        let mode_legal = |mode| {
             let requirements = spell.target_requirements_for_modes(&[mode]);
             (0..requirements.len())
                 .all(|index| self.clause_has_targets(player, object, cast, &requirements, index))
-        })
+        };
+        match rule.fixed_for(cast.kicked) {
+            Some(fixed) if chosen.is_empty() => {
+                if fixed.into_iter().all(mode_legal) {
+                    ModeSelection::Complete
+                } else {
+                    ModeSelection::Impossible
+                }
+            }
+            _ => self.mode_selection(player, rule, chosen, mode_legal),
+        }
+    }
+
+    /// The bullets a kicked or unkicked cast fixes without a choice.
+    fn fixed_spell_modes(&self, object: ObjectId, cast: CastChoices) -> Option<Vec<usize>> {
+        cast.spell(&self.state[object])
+            .spell_modes()?
+            .fixed_for(cast.kicked)
     }
 
     fn begin_mode_selection(
@@ -1693,6 +1824,10 @@ impl Game {
         cast: CastChoices,
         chosen_modes: Vec<usize>,
     ) -> Result<(), AgentError> {
+        let chosen_modes = match chosen_modes.is_empty() {
+            true => self.fixed_spell_modes(object, cast).unwrap_or(chosen_modes),
+            false => chosen_modes,
+        };
         match self.spell_mode_selection(player, object, cast, &chosen_modes) {
             ModeSelection::Impossible => Err(AgentError("no legal spell modes".into())),
             ModeSelection::Complete => self.advance_target_selection(SpellTargeting::new(
@@ -2109,11 +2244,7 @@ impl Game {
         if !self.can_pay_ability_counters(player, permanent_id, ability) {
             return Err(AgentError("cannot pay counter cost".into()));
         }
-        if permanent.activation_used(
-            ability_index,
-            ability,
-            ability.restrictions.exhaust && self.exhaust_reuse_available(player),
-        ) {
+        if permanent.activation_used(ability_index, ability, self.activation_limits(player)) {
             return Err(AgentError("ability was already activated".into()));
         }
         if ability.taps_source() && !self.permanent_can_tap(permanent_id) {

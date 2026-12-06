@@ -80,6 +80,27 @@ pub enum CounterKind {
     Hone,
     /// CR 122.1b keyword counter.
     Indestructible,
+    /// CR 122.1b keyword counter.
+    Haste,
+    /// CR 122.1b keyword counter.
+    Flying,
+    /// CR 122.1b keyword counter.
+    FirstStrike,
+    /// CR 122.1b keyword counter.
+    Deathtouch,
+    /// CR 122.1b keyword counter.
+    Lifelink,
+    /// CR 122.1b keyword counter.
+    Menace,
+    /// CR 122.1b keyword counter.
+    Reach,
+    /// CR 122.1b keyword counter.
+    Vigilance,
+    /// CR 122.1c: if the permanent would be dealt damage or destroyed, remove
+    /// one of these instead.
+    Shield,
+    /// No rules meaning of its own; Alien Invasion counts it.
+    Invasion,
     /// No rules meaning of its own; Ultima's effects last while a land has one.
     Blight,
 }
@@ -125,6 +146,16 @@ impl CounterKind {
             CounterKind::Time => "time",
             CounterKind::Hone => "hone",
             CounterKind::Indestructible => "indestructible",
+            CounterKind::Haste => "haste",
+            CounterKind::Flying => "flying",
+            CounterKind::FirstStrike => "first_strike",
+            CounterKind::Deathtouch => "deathtouch",
+            CounterKind::Lifelink => "lifelink",
+            CounterKind::Menace => "menace",
+            CounterKind::Reach => "reach",
+            CounterKind::Vigilance => "vigilance",
+            CounterKind::Shield => "shield",
+            CounterKind::Invasion => "invasion",
             CounterKind::Blight => "blight",
         }
     }
@@ -143,11 +174,26 @@ impl CounterKind {
             Self::DoubleStrike => Some(Keyword::DoubleStrike),
             Self::Trample => Some(Keyword::Trample),
             Self::Indestructible => Some(Keyword::Indestructible),
+            Self::Haste => Some(Keyword::Haste),
+            Self::Flying => Some(Keyword::Flying),
+            Self::FirstStrike => Some(Keyword::FirstStrike),
+            Self::Deathtouch => Some(Keyword::Deathtouch),
+            Self::Lifelink => Some(Keyword::Lifelink),
+            Self::Menace => Some(Keyword::Menace),
+            Self::Reach => Some(Keyword::Reach),
+            Self::Vigilance => Some(Keyword::Vigilance),
             _ => None,
         }
     }
 
-    pub const ALL: [CounterKind; 38] = [
+    /// The counter that grants `keyword` (CR 122.1b), if one exists.
+    pub fn keyword_counter(keyword: Keyword) -> Option<CounterKind> {
+        Self::ALL
+            .into_iter()
+            .find(|kind| kind.keyword() == Some(keyword))
+    }
+
+    pub const ALL: [CounterKind; 48] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -185,6 +231,16 @@ impl CounterKind {
         CounterKind::Time,
         CounterKind::Hone,
         CounterKind::Indestructible,
+        CounterKind::Haste,
+        CounterKind::Flying,
+        CounterKind::FirstStrike,
+        CounterKind::Deathtouch,
+        CounterKind::Lifelink,
+        CounterKind::Menace,
+        CounterKind::Reach,
+        CounterKind::Vigilance,
+        CounterKind::Shield,
+        CounterKind::Invasion,
         CounterKind::Blight,
     ];
 }
@@ -423,7 +479,8 @@ pub struct Permanent {
     pub attached_to: Option<AttachmentTarget>,
     /// Once-per-object abilities (indices into the effective activated
     /// abilities) this object has activated; a new object starts fresh
-    /// (CR 400.7).
+    /// (CR 400.7). Power-up indices repeat once per activation so
+    /// extra-activation grants (e.g. Wonder Man) can count uses.
     #[serde(rename = "exhausted", skip_serializing_if = "<[usize]>::is_empty")]
     pub spent_abilities: Box<[usize]>,
     /// "Once each turn" abilities this object has activated this turn,
@@ -476,22 +533,34 @@ impl Permanent {
         &self,
         index: usize,
         ability: &ActivatedAbilityDefinition,
-        reuse_exhaust: bool,
+        limits: ActivationLimits,
     ) -> bool {
+        let spent = self.spent_abilities.iter().filter(|&&i| i == index).count();
+        if ability.restrictions.power_up && limits.power_up_barred {
+            return true;
+        }
+        let allowed = if ability.restrictions.power_up {
+            1 + usize::from(limits.extra_power_up)
+        } else {
+            1
+        };
         (self.loyalty_activated_this_turn && ability.loyalty_cost().is_some())
             || ((ability.restrictions.once_only
                 || ability.restrictions.power_up
-                || (ability.restrictions.exhaust && !reuse_exhaust))
-                && self.spent_abilities.contains(&index))
+                || (ability.restrictions.exhaust && !limits.reuse_exhaust))
+                && spent >= allowed)
             || (ability.restrictions.once_each_turn && self.activated_this_turn.contains(&index))
     }
 
     /// Record an activation against the ability's use limits.
     pub fn record_activation(&mut self, index: usize, ability: &ActivatedAbilityDefinition) {
         self.loyalty_activated_this_turn |= ability.loyalty_cost().is_some();
-        if ability.restrictions.once_per_object() && !self.spent_abilities.contains(&index) {
+        if ability.restrictions.once_per_object()
+            && (ability.restrictions.power_up || !self.spent_abilities.contains(&index))
+        {
             let mut spent = std::mem::take(&mut self.spent_abilities).into_vec();
             spent.push(index);
+            spent.sort_unstable();
             self.spent_abilities = spent.into_boxed_slice();
         }
         if ability.restrictions.once_each_turn {
@@ -595,4 +664,15 @@ impl Permanent {
         self.activated_this_turn.clear();
         self.loyalty_activated_this_turn = false;
     }
+}
+
+/// Player-wide allowances that stretch per-object activation limits.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ActivationLimits {
+    /// An exhaust ability may be reused (Drafts "reuse exhaust" statics).
+    pub reuse_exhaust: bool,
+    /// Extra power-up activations per object (CR 702.193).
+    pub extra_power_up: u8,
+    /// Power-up abilities can't be activated at all.
+    pub power_up_barred: bool,
 }

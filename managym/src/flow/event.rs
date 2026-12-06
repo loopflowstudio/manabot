@@ -6,6 +6,7 @@ use crate::{
         ability::DayNight,
         card::CardDefId,
         game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
+        payment::Toward,
         permanent::CounterKind,
         zone::ZoneType,
     },
@@ -208,6 +209,9 @@ pub enum GameEvent {
     PermanentTapped {
         permanent: PermanentId,
         for_mana: bool,
+        /// The cost this tap paid, when it paid one (crew, saddle, teamwork).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        toward: Option<Toward>,
     },
     /// A permanent transitioned from tapped to untapped.
     PermanentUntapped {

@@ -2521,6 +2521,7 @@ impl Game {
                         &GameEvent::PermanentTapped {
                             permanent,
                             for_mana: true,
+                            toward: None,
                         },
                         &listeners,
                         |_| true,
@@ -3029,10 +3030,20 @@ impl Game {
                 )
             }),
             (
-                TriggerCondition::BecomesTapped { subject },
-                GameEvent::PermanentTapped { permanent, .. },
-            )
-            | (
+                TriggerCondition::BecomesTapped {
+                    subject,
+                    toward: wanted,
+                },
+                GameEvent::PermanentTapped {
+                    permanent, toward, ..
+                },
+            ) if wanted.is_none() || wanted == toward => self.subject_matches_permanent(
+                subject,
+                source_object,
+                source_controller,
+                *permanent,
+            ),
+            (
                 TriggerCondition::BecomesUntapped { subject },
                 GameEvent::PermanentUntapped { permanent },
             )
@@ -3041,6 +3052,7 @@ impl Game {
                 GameEvent::PermanentTapped {
                     permanent,
                     for_mana: true,
+                    ..
                 },
             ) => self.subject_matches_permanent(
                 subject,
