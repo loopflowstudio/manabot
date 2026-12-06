@@ -395,3 +395,6 @@ Concrete, checkable fixes from `card-review` Pass 1 (all must hold before advanc
 
 ## Pass 36
 - Coral Sword leaving before ETB resolves test committed (item 8). Starting Town opponent-turn test still needs a player-1 `play_land` helper. Next: item 10 Python text observation (needs rebuilt extension), items 11-12, item 6 tests.
+
+## Pass 37
+- Starting Town opponent-turn test + `play_land_as` helper committed. Remaining: item 10 Python text observation (needs rebuilt extension), items 11-12, item 6 tests, Stolen Uniform no-cleanup-window test.
