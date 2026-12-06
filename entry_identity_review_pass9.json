@@ -1,0 +1,8 @@
+{
+  "b36044bb7491": ["cards::fin::fin_noncreature_cast_triggers_resolve_before_and_without_the_spell", "The Wizard trigger resolves ahead of the triggering spell and still resolves if that spell leaves the stack."],
+  "426f3d75f96a": ["cards::fin::fin_noncreature_cast_triggers_resolve_before_and_without_the_spell", "The Emperor's cast trigger resolves ahead of the spell and still resolves if that spell leaves the stack."],
+  "429b33858117": ["cards::fin::fin_noncreature_cast_triggers_resolve_before_and_without_the_spell", "Vivi's cast trigger resolves ahead of the spell and still resolves if that spell leaves the stack."],
+  "e784ae14a272": ["cards::fin::ardyn_and_sin_copies_use_entry_replacements_and_triggers", "Copied as-enters and enters-with abilities apply on entry, and copied enters abilities trigger."],
+  "608ecf2f37a3": ["cards::hob::hob_flicker_leaves_combat_counters_abilities_and_attachments_behind", "Returned permanents are new objects outside combat without their old counters or granted abilities. Auras go to their owners' graveyards and Equipment becomes unattached."],
+  "5d4f327837d7": ["cards::hob::hob_flicker_leaves_combat_counters_abilities_and_attachments_behind", "Returned permanents are new objects outside combat without their old counters or granted abilities. Auras go to their owners' graveyards and Equipment becomes unattached."]
+}
