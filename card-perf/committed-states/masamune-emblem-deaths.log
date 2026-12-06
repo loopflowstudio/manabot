@@ -1,0 +1,2 @@
+    Finished `release` profile [optimized] target(s) in 0.05s
+     Running `managym/target/release/examples/bench_states masamune-emblem-deaths --sizes 4,8,16`

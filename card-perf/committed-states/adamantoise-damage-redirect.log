@@ -1,0 +1,2 @@
+    Finished `release` profile [optimized] target(s) in 0.04s
+     Running `managym/target/release/examples/bench_states adamantoise-damage-redirect --sizes 4,8,16`

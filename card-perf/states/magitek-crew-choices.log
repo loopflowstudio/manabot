@@ -1,0 +1,2 @@
+    Finished `release` profile [optimized] target(s) in 0.03s
+     Running `managym/target/release/examples/bench_states magitek-crew-choices --sizes 4,8,16`

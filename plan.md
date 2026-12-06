@@ -356,22 +356,17 @@ Add `managym/examples/bench_states/fin_equipment.rs` measuring sizes 4 / 8 / 16:
 
 ## Review targets
 
-**Decision Pass 2 (`iterate`, commit `820c2bcaba`):** Pass 53 closed both production-code targets from Decision Pass 1 (`b0c34300d6` wired all 5 missed `Target::ExiledCard` consumers + `cargo fmt` + fizzle test; `99c0b01fe7` fixed `ReplaceTokenCreation` & `AddTokens` `added` handling; `820c2bcaba` added Summoner's Grimoire's non-enchantment test). All Rust handoff checks are green on `820c2bcaba` (`cargo fmt --all -- --check`, `conformance_tests` 3/3, `semantic_conformance_tests` 23/23, `catalog scryfall::` 12/12, `oracle_rulings` 1/1, `mechanic_rulings` 2/2 with `fin job-select` 4/4/0/0/0, `state_edit` 25/25, `record_vocabulary`/`effect_execution`/`observability`, `fin` 315/315, `vow` 434/434, `fra` 306/306, `card_tests.py`, `public_api.py check`, `coverage.py report --set fin` with 0 missing in `attachments`/`replacements` and 0 `admitted_untested` for FIN 4). Close these two bounded targets so Decision Pass 3 can advance:
+**Decision Pass 3 (`advance`, commit `1869aa9b20`):** None — all Decision Pass 2 targets are closed and verified after syncing `main` (`55c0484b8f`):
 
-1. **Test the 7 remaining zero-coverage live code paths added in `MTG-714`** (no production edits expected unless a test exposes a bug):
-   - **Summoner's Grimoire enchantment `then` branch (`managym/cards/src/fin.rs:744-749`):** put `"Summon: Brynhildr"` (enchantment creature) from hand onto the battlefield -> enters **tapped and attacking**.
-   - **Absolute Virtue opponent damage prevention & SBA Curse falloff (`damage.rs:70`, `sba.rs:457`):** opponent's `Lightning Bolt` to controller is prevented, `Modification::DamageCantBePrevented` lets opponent's damage through (CR 615.12), and an already-attached opponent `Curse of Hospitality` goes to graveyard on SBA when Absolute Virtue enters.
-   - **Diamond Weapon combat damage prevention (`fin.rs:7186-7191`):** combat damage dealt to Diamond Weapon is prevented (`damage == 0`).
-   - **Ancient Adamantoise CR 615.12 survival (`RedirectToSource::prevents() == false`):** with `Modification::DamageCantBePrevented` active, damage aimed at controller still redirects to Ancient Adamantoise (Phase `restriction_does_not_block_durable_redirect_shields`).
-   - **The Masamune simultaneous wipe look-back & Layer 6 loss (`triggers.rs:2550-2555`, `fin.rs:6937-6947`):** `Day of Judgment` killing equipped Sephiroth + another creature triggers both dies trigger and emblem twice via look-back (`TeysaKarlovTest::test_DiesAtSameTimeAsOtherCreatures_TriggersAdditionalTime`); `Modification::LoseAllAbilities` on the equipped bearer (CR 613.1f) stops emblem doubling too.
-   - **Zack Fair 2-Equipment choice (`ZackFairTest::test_TwoEquip`, `resolution.rs:4794-4800`):** with 2 distinct Equipment attached to Zack, sacrificing Zack offers a live `SelectCards` choice to attach 1 while the other stays unattached.
-   - **Quina tapped Frog (CR 614.6, Wizards 2025-06-06 ruling) + `ReplaceTokenCreation` on `added` unit test (`99c0b01fe7`):**
-     - Remove/correct the erroneous CR 614.6 note in `.lf/scratch/questions.md` (Quina's 2025-06-06 ruling confirms: *"Anything else specified in the effect creating the token (such as tapped...) applies to both the original tokens and the Frog"*, which `proposed_event.rs:1360` already implements) and test Quina + Ancient Adamantoise dying -> 10 tapped Treasures + 1 **tapped** Frog.
-     - Add one unit test in `managym/src/flow/proposed_event.rs` verifying `ReplaceTokenCreation` transforms a matching `added` token without overwriting a non-matching primary `definition` (pinning `99c0b01fe7`).
-2. **Rebuild & atomically install the native Python extension + run Python cross-consumer tests:**
-   - Rebuild `managym/_managym*.so` (currently stale from `a510d05763`, predating Pass 53's `managym/src/` edits) and run `cargo fmt --all -- --check`, `fin`, `proposed_event` tests, and `uv run --no-sync python -m pytest tests/semantic/test_text_observation.py tests/model/test_input_scales.py tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py tests/env/test_named_observation_layout.py tests/env/test_observation_batch_archive.py tests/test_public_api_contract.py -q`.
+- **Zero-coverage live-branch tests (`820c2bcaba..0c05d0e05f`):** 9 commits added `summoners_grimoire_puts_an_enchantment_creature_in_tapped_and_attacking`, `absolute_virtue_knocks_an_opponents_curse_off_its_controller`, `diamond_weapon_takes_no_combat_damage`, `masamune_doubles_dies_triggers_when_a_wipe_kills_the_bearer_too`, `masamune_doubling_stops_when_the_bearer_loses_all_abilities`, `zack_fair_moves_only_the_chosen_equipment`, `quina_frog_enters_tapped_when_the_creation_makes_tokens_tapped` (with the CR 614.6 note corrected in `.lf/scratch/questions.md`), `adamantoise_keeps_redirected_damage_through_cleanup`, and `token_replacement_matches_added_tokens_and_keeps_a_non_matching_primary` in `managym/src/flow/proposed_event.rs`. No production concepts changed since Decision Pass 2, so `.lf/scratch/concept-review.page.html` is unchanged.
+- **Native extension & cross-consumer checks (all green on `1869aa9b20`):** `managym/_managym.cpython-313-darwin.so` rebuilt post-merge (`2026-12-06 03:42:46`); `cargo fmt --all -- --check` clean; `fin` 323/323, `proposed_event::` 16/16, `conformance_tests` 3/3, `semantic_conformance_tests` 23/23, `rules_tests mechanic_rulings` 2/2 (`fin job-select` 4/4/0/0/0), `catalog scryfall::` 12/12, `observability` 108/108; Python cross-consumer pytest 224/224 (`test_text_observation`, `test_input_scales`, `test_effect_vocabulary`, `test_admission`, `test_pinned_pilot`, `test_named_observation_layout`, `test_observation_batch_archive`, `test_public_api_contract`); `public_api.py check` clean; `card_tests.py` clean; `coverage.py report --set fin` 0 missing/untested for FIN 4; 0 FIN 4 rows remaining in `.lf/wave/coverage/review.jsonl`.
 
 ## Deferred findings
+
+- **Test-polish follow-ups from Decision Pass 3 (`compress` / `ship-review`):**
+  - `adamantoise_keeps_redirected_damage_through_cleanup` (`managym/cards/tests/cards/fin.rs:10683`) duplicates the cleanup assertion in `adamantoise_takes_damage_for_its_controller_and_keeps_it_through_cleanup`; replace or tighten it with `Modification::DamageCantBePrevented` to directly exercise CR 615.12 (`DamageTransform::RedirectToSource::prevents() == false`).
+  - `masamune_doubling_stops_when_the_bearer_loses_all_abilities` (`managym/cards/tests/cards/fin.rs:10540`) applies `Modification::LoseAllAbilities` to `masamune` (matching its doc comment) rather than `sephiroth` (matching its function name); align the name or also assert bearer ability loss.
+  - `Absolute Virtue`: targeting, SBA Curse falloff, and self-damage are tested; optionally add a dedicated opponent-Bolt-prevented + CR 615.12 override assertion (`damage.rs:70`).
 
 - **Secondary/duplicate card test scenarios moved out of blocking targets:** Lightning double Stagger (4x) & mid-combat lifelink, Stuck in Summoner's Sanctum artifact enchant & mana-activation rejection, The Wind Crystal CR 616.1 order with additive life gain, The Masamune non-death trigger firing once, Summoner's Grimoire decline, Zack Fair departed-Equipment filter, and two distinguishable Adamantoises CR 616.1 order choice.
 - **Player protection in `damage.rs::damage_is_prevented` (pre-existing mechanism):** Player protection (`ProtectionFromEverything` / `ProtectionFromOpponents`) runs in `commit_damage` instead of as a CR 616.1 prevention candidate in `damage_replacements` (unlike creature protection at `proposed_event.rs:3105`), so a player controlling both Absolute Virtue and Ancient Adamantoise cannot choose to prevent instead of redirect. Pre-existing design; track separately if needed.
@@ -415,3 +410,50 @@ Add `managym/examples/bench_states/fin_equipment.rs` measuring sizes 4 / 8 / 16:
 - Pass 51: extension rebuilt+installed; record-conformance + refresh_academy_fixtures committed; semantic_conformance_tests 23 pass; vow 434 pass; text_observation py 133 pass. Remaining: Darkness Crystal opponent-token-dies / Rest in Peace order / flicker-unlink tests, Draconic Visitor added-token test (fin.rs / vow Kaya), then cargo fmt --all and finish.
 - Pass 52: Darkness Crystal opponent-token + blink-unlink tests added (fin 313 green, fmt clean). Rest in Peace / Visitor-added tests skipped (see questions.md).
 - Pass 53: targets 1 and 2 done (ExiledCard wired through scene/decision_context/description/targeting/resolution + fizzle test; token replacement predicates inspect `added`, primary never overwritten when non-matching); Summoner's Grimoire test added; fmt clean; fin 315, vow 434, fra 306, conformance 3/3, semantic 23/23. Declined: tapped-Frog test (Quina's Frog is not tapped by the creator's "tapped" — plan text was wrong) and added-token ReplaceTokenCreation test (no card). Remaining target-3 tests are low-value duplicates of covered rules; extension rebuild + Python cross-consumer suites left to CI/review.
+
+## Card-perf verification
+
+Engine comparison on mini-heart.local (Apple M1, Darwin 24.5, rustc 1.96.1). Independent source archives of merge base `55c0484b8f` and branch `1869aa9b20` used the same locked workspace-default release builds of both examples, without the benchmark feature. Each binary ran directly under `/usr/bin/time -l`, one at a time, with `RAYON_NUM_THREADS=1`. Other work on the mini made wall time unsuitable for the routing threshold.
+
+| Workload | Base instructions | Branch instructions | Change | Base → branch wall time reported by example |
+|---|---:|---:|---:|---:|
+| bench_steps | 37,193,004,945 | 37,327,413,269 | +0.361% | 3.301 → 3.409 s |
+| bench_search | 709,869,995,778 | 720,933,514,851 | +1.559% | 60.956 → 71.739 s |
+
+Both builds played 115,786 steps in 512 uncapped games with digest `14678627282055845808`. All 120 Search-64 decisions had matching action counts, full BLAKE3 score digests and simulation counts (8,640 / 7,168 / 6,848, zero cap hits). Paired 64-bit search digests for seeds 1–3 were `15641904907352139763`, `10141666698545399321`, `398319304588649812`. Both comparisons are under the 2% instruction threshold. Raw timing and digest files are in `.lf/scratch/card-perf/`.
+
+The instrumented release harness completed all ten planned boards, all applicable layers and all three sizes (627 measurement rows and ten completed digests). Example command: `cargo run --locked --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml -- masamune-emblem-deaths --sizes 4,8,16`. Rows below are representative medians in milliseconds. Raw rows with deterministic counters, output sizes and digests are under `.lf/scratch/card-perf/states/`.
+
+| Board | Checkpoint / layer | 4 | 8 | 16 |
+|---|---|---:|---:|---:|
+| beatrix-equipment-attach | last Equipment / step:choice | 0.0250 | 0.0483 | 0.1121 |
+| quina-doubled-tokens | replacement order / step:choice | 0.0368 | 0.0473 | 0.0658 |
+| masamune-emblem-deaths | wipe / step:resolve | 0.0851 | 0.1622 | 0.7249 |
+| adamantoise-damage-redirect | combat damage / step:damage | 0.0320 | 0.0442 | 0.0806 |
+| ultima-blight-lands | blight target / search | 2.6801 | 6.8354 | 18.8341 |
+| zack-fair-equipment-lki | departed bearer's Equipment / search | 0.7246 | 2.1217 | 7.9411 |
+| cloud-equip-discount | equip target / search | 1.5638 | 5.3325 | 24.3307 |
+| magitek-crew-choices | excess crew / step:choice | 0.0071 | 0.0083 | 0.0118 |
+| darkness-crystal-exile | linked exile target / step:choice | 0.0174 | 0.0178 | 0.0184 |
+| machinist-arsenal-artifacts | priority / cold characteristics | 0.0022 | 0.0031 | 0.0040 |
+
+- Masamune has a rules-required output floor. N deaths × N emblems × two occurrences yielded exactly 32 / 128 / 512 triggers, with 24 / 80 / 288 trigger sources examined. Allocated bytes for the single wipe were 172,375 / 584,191 / 2,270,383. Keep every occurrence and legal ordering in any optimization.
+- Search cost grew faster than the number of choices on Cloud (20 / 36 / 68 simulations, 2.41 / 6.17 / 18.98 MB allocated), Zack's Equipment choice (16 / 32 / 64 simulations, 1.41 / 3.71 / 10.49 MB) and Ultima's target (28 / 44 / 76 simulations, 9.77 / 25.52 / 72.91 MB). The individual choices took 42,072 / 61,859 / 100,385 bytes for Cloud, 36,140 / 48,495 / 72,701 for Zack, and 98,627 / 173,407 / 322,967 for Ultima. Search varies both the number of simulations and their board size.
+- Beatrix offered N Equipment plus decline at the first pick, reaching the last pick sequentially. Quina resolved N entries and retained a choice among the tokens at the last entry. Adamantoise ended combat with exactly N damage. The Darkness Crystal offered N distinct linked exiled cards. The debug checkpoint test passed at every size.
+
+**Route: optimize.** Cloud's equip-target search is the first branch-specific measurement to profile. In the scratch control, replacing Cloud with Yargle, Glutton of Urborg keeps the same Hammers, other creatures, eight floating mana, response hands, number of legal targets and 20 / 36 / 68 simulations. Allocated bytes for that reply:
+
+| Equipment target | N=4 | N=8 | N=16 |
+|---|---:|---:|---:|
+| Yargle, base engine | 2,283,239 | 5,454,932 | 15,261,518 |
+| Yargle, branch engine | 2,167,359 | 5,241,756 | 14,865,830 |
+| Cloud, branch engine | 2,407,843 | 6,174,176 | 18,983,493 |
+| Additional bytes on Cloud versus branch Yargle | 240,484 | 932,420 | 4,117,663 |
+
+The additional traffic roughly quadruples with each size doubling. The ordinary-board growth already exists on the base. Cloud adds an additional 27.7% at size 16 over the branch control. Changing the creature changes rules and rollout trajectories; this isolates the expensive board, while attribution to a specific engine function still needs a profile. Reproduce on the committed `cloud-equip-discount` recipe at `8f8eb34678`, including `--allocations --layers search`. Preserve the full-price targets, discounted target and search scores.
+
+The Masamune control equips Colossus Hammer to the same transformed Sephiroth with N emblems and N deaths. It produces N² triggers on both revisions. Wipe allocations on the base were 100,038 / 315,342 / 1,148,334 bytes and on the branch 95,942 / 312,494 / 1,150,046. The actual Masamune produces twice the triggers and uses 1.97× the undoubled branch traffic at 16. This control attributes the quadratic output floor to the emblem-by-death rules interaction. The existing engine Task `eb2fc9` covers allocation when searching trigger orderings.
+
+The inherited ordinary-equip search cost is filed as Engine Wave Task `46145c` for the `engine-performance` graph. It is unstarted; this lf client only accepts a graph override at launch, so the intended graph is in its brief. The Task is saved locally. Linear sync failed because the hub requires protocol 17 and the installed client supports 10–15. The Cloud increment stays in MTG-714. Controls and allocation rows are retained under `.lf/scratch/card-perf/`.
+
+The final committed recipes were rerun on the mini. All 627 deterministic rows and all ten digests matched the first sweep exactly; timings from the second run are in `.lf/scratch/card-perf/committed-states/`. Rust formatting and the debug FIN checkpoint test passed. Only the two benchmark example files changed in commit `8f8eb34678`.

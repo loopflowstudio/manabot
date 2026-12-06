@@ -1,0 +1,2 @@
+    Finished `release` profile [optimized] target(s) in 0.34s
+     Running `managym/target/release/examples/bench_states quina-doubled-tokens --sizes 4,8,16`

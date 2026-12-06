@@ -11,3 +11,4 @@
 - Pass 59: Absolute Virtue/Curse falloff test committed (advance a step to run SBAs after a forced entry). Remaining: Masamune DoJ, Quina tapped Frog; then rebuild .so, pytest, review.jsonl.
 - Pass 60: Masamune DoJ look-back test committed. Remaining: Quina tapped Frog; then rebuild .so, pytest, review.jsonl.
 - Pass 61: Quina tapped Frog test committed. Remaining: rebuild .so, pytest, review.jsonl.
+- Card-perf uses the main merge base 55c0484b8f, the second parent of 1869aa9b20. Both release builds run on mini-heart.local with the same toolchain and one Rayon worker. For Masamune, N deaths includes the equipped bearer.
