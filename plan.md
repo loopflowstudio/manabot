@@ -252,3 +252,7 @@ Classified remaining 177 rulings (64 hashes; 3 out-of-scope: Ozolith x2, player 
 - **`Conciliator's Duelist` 0-target delayed trigger (`sos.rs:3097-3101`):** Choosing 0 targets on `up_to(1, ...)` registers a no-op end-step delayed trigger with empty `remembered` (matches existing `fdn.rs`/`hob.rs` cards; minor cross-set cleanup).
 - **Departed graveyard-card CDA power (`managym/src/flow/resolution.rs:898`):** `retained_base` fallback uses `printed.power.unwrap_or(0)` rather than contextual CDA power; irrelevant for `Reanimate` (`ManaValue`), note only for future cards reading power of departed `*/*` graveyard targets.
 - **`Effect::MoveCounters` vs. counter-prohibition statics (CR 122.5):** Managym currently models `ModifyCounters` replacements (where replacing placed count to 0 still removes counters per CR 122.5) and has no `Solemnity`-style prohibition static yet; add the check if a counter-prohibition static is introduced later.
+
+## Pass 3 (blockers 1 and 3 done)
+- Archive fallback strips CounterPutThisTurn; `counters_put_this_turn` added to .pyi, public_api.json, text-observation field table; mechanic ledger fixed (increment power-or-toughness, prepare n=12 tested). cargo check --features python and mechanic_rulings 2/2 pass.
+- Remaining: (2) record-conformance + semantic_conformance_tests; (4) six Oracle/mechanic witness gaps (sos.rs, oracle_rulings.jsonl); (5) .so rebuild/install, judge_qa_census, Academy fixtures, handoff checks, Handoff Verification Record. Also prepare n=1/n=13 witness alignment.
