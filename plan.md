@@ -162,6 +162,8 @@ Built review at `ba4a2f1603` (2026-12-06). Census is clean and both sets are pin
 
 The seven `clives-hideaway` rows and `job-select` are true gaps and stay.
 
+**Review target 1 done (`61968cff30`).** All seven rows are `tested` (new witnesses in fin.rs). It exposed a real divergence, fixed in the same commit: Dion's flying static covered only Knights, so he lost his own flying after losing the type; it now has `This` plus `other_you_control(Knight)` scopes. Census: 2160 tested, 1 ignored, 26 needs, 47 out-of-scope, 0 missing/stale; ledger guard and all 292 fin tests pass. **Next: Pass 4 only** (extension rebuild; Dion's definition changed so refresh Academy fixtures and re-record receipts if they move; verify_plan.py run; card_tests.py; clippy; closure report). The prevention-order witness uses a permanent's controller (Daunting Defender), not a damaged player; no built card prevents damage to a player.
+
 ## Deferred findings
 
 - **One ruling is stored once per carrying card** (concept review, 2026-12-06). After this Task the ledger is ~2,234 rows over ~700 rulings, with the same summary and classification repeated per card and policed by `same_classification` (Rust) and `ledger()` (Python). 43 of 46 shared tested hashes on main cite a single witness. A ruling table keyed by hash plus card→hash membership removes both guards. Belongs to `81d2a5`; recommend widening it and running it before `610f86`, `f90b3f` and `795ee9` add more rows. Estimated ~300 lines across guard, census and tests plus a mechanical fixture rewrite.
