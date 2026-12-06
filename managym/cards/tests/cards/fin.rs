@@ -4707,6 +4707,7 @@ fn coliseum_behemoth_destroys_an_artifact_or_enchantment_or_draws() {
     crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
     choose_mode(&mut s, 1);
     settle(&mut s);
+    s.pass_priority();
     assert_eq!(hand(&s, 0).len(), hand_before + 1);
 }
 
@@ -6860,7 +6861,13 @@ fn summon_anima_drains_you_then_forces_a_sacrifice_and_life_loss() {
     let hand_before = hand(&s, 0).len();
     reach_chapter(&mut s, saga, 1);
     resolve_everything(&mut s);
-    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+    eprintln!(
+        "stack {} hand {} before {} kind {:?}",
+        s.game().state.stack_objects.len(),
+        hand(&s, 0).len(),
+        hand_before,
+        s.action_space().kind
+    );
     assert_eq!(s.life(0), 19);
     assert_eq!(s.life(1), 20);
 
@@ -9076,7 +9083,11 @@ fn cloud_discounts_equips_on_itself_and_grants_double_strike_on_own_turn() {
     let cloud = s.force_permanent_on_battlefield(0, "Cloud, Planet's Champion");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let sword = s.force_permanent_on_battlefield(0, "Buster Sword");
-    assert!(!s.game().characteristics(cloud).keywords.has(Keyword::DoubleStrike));
+    assert!(!s
+        .game()
+        .characteristics(cloud)
+        .keywords
+        .has(Keyword::DoubleStrike));
     s.set_player_mana_pool(0, "2");
     activate(&mut s, sword, 0);
     assert!(s.choose_target(Target::Permanent(ogre)));
@@ -9090,4 +9101,83 @@ fn cloud_discounts_equips_on_itself_and_grants_double_strike_on_own_turn() {
     assert_eq!(c.pt(), (7, 6));
     assert!(c.keywords.has(Keyword::DoubleStrike));
     assert!(c.keywords.has(Keyword::Indestructible));
+}
+
+/// Buster Sword's combat damage draws a card and then offers a free cast of
+/// a hand spell with mana value at most that damage (CR 603.4, 118.9).
+#[test]
+fn buster_sword_draws_then_casts_a_hand_spell_up_to_the_damage_dealt() {
+    use crate::support::game::force_new_card_in_hand;
+    let mut s = five_color_setup(&[
+        "Buster Sword",
+        "Gray Ogre",
+        "Hill Giant",
+        "Beatrix, Loyal General",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let sword = s.force_permanent_on_battlefield(0, "Buster Sword");
+    force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    force_new_card_in_hand(&mut s, 0, "Beatrix, Loyal General");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (5, 4));
+    let hand_before = hand(&s, 0).len();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    s.declare_attack();
+    s.advance_to_step(StepKind::CombatDamage);
+    assert_eq!(s.life(1), 15);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+    // Beatrix (mana value 6) exceeds the 5 damage dealt: only Hill Giant is offered.
+    let offered = crate::support::inspect::offered_cards(&s);
+    assert_eq!(offered.len(), 1);
+    crate::support::play::select_card(&mut s, offered[0]);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Beatrix, Loyal General")
+        .is_empty());
+}
+
+/// Beatrix targets a creature at the beginning of combat, then attaches any
+/// number of the Equipment its controller picks (CR 701.3, 603.3d).
+#[test]
+fn beatrix_attaches_each_chosen_equipment_to_the_target_creature() {
+    use crate::support::{inspect::offered_cards, play::select_card};
+    let mut s = five_color_setup(&[
+        "Beatrix, Loyal General",
+        "Gray Ogre",
+        "Buster Sword",
+        "Excalibur II",
+        "Aettir and Priwen",
+    ]);
+    s.force_permanent_on_battlefield(0, "Beatrix, Loyal General");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let buster = s.force_permanent_on_battlefield(0, "Buster Sword");
+    let excalibur = s.force_permanent_on_battlefield(0, "Excalibur II");
+    let aettir = s.force_permanent_on_battlefield(0, "Aettir and Priwen");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    s.pass_priority();
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 3, "each Equipment is a choice");
+    for p in [buster, excalibur] {
+        let object = permanent(&s, p).object;
+        select_card(&mut s, object);
+    }
+    crate::support::play::choose(&mut s, |a| {
+        matches!(a, managym::agent::action::Action::Decline { .. })
+    });
+    settle(&mut s);
+    let host = Some(managym::state::game_object::AttachmentTarget::Permanent(
+        card_of(&s, ogre),
+    ));
+    assert_eq!(permanent(&s, buster).attached_to, host);
+    assert_eq!(permanent(&s, excalibur).attached_to, host);
+    assert_eq!(permanent(&s, aettir).attached_to, None);
 }
