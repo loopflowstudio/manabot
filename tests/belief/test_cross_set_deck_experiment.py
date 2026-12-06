@@ -1,8 +1,10 @@
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
+import torch
 
 from experiments import cross_set_deck_belief as e0
 from experiments.cross_set_deck_belief import (
@@ -23,12 +25,14 @@ from manabot.data import load_manifest
 import managym
 
 
-def test_jobs_bound_each_optimizer_seed_separately() -> None:
+def test_jobs_bound_each_target_and_optimizer_seed_separately() -> None:
     jobs = training_jobs(revision="main")
+    cases = [
+        *(("tla", seed, 2.5) for seed in SEEDS),
+        *((target, seed, 1.5) for target in ("fdn", "vow", "fra") for seed in (0, 1)),
+    ]
     assert [job.name for job in jobs] == [
-        *(f"e0-tla-s{seed}" for seed in SEEDS),
-        "e0-rotate-s0",
-        "e0-rotate-s1",
+        f"e0-{target}-s{seed}" for target, seed, _ in cases
     ]
     assert arm_names("tla") == (
         "format",
@@ -42,25 +46,26 @@ def test_jobs_bound_each_optimizer_seed_separately() -> None:
         "target-native",
     )
     assert all(
-        arm_names(target) == ("format", "b1-slot", "b2-slot", "target-native")
+        arm_names(target)
+        == ("format", "color-bridge", "b1-slot", "b2-slot", "target-native")
         for target in ("fdn", "vow", "fra")
     )
     manifest = load_manifest()
-    for job, seed in zip(jobs, (*SEEDS, 0, 1), strict=True):
+    for job, (target, seed, hours) in zip(jobs, cases, strict=True):
         plain = job.plain()
-        rotate = job.name.startswith("e0-rotate")
-        assert job.config.targets == (("fdn", "vow", "fra") if rotate else ("tla",))
+        assert job.config.targets == (target,)
         assert job.config.seeds == (seed,)
         assert job.config.milestones == (1000, 2000, 3000)
         assert job.config.perms == 8
         assert job.seeds == (0,)
         assert job.max_usd == Decimal("0.75")
-        assert job.max_hours == (2.0 if rotate else 1.8)
-        assert job.max_attempts == 2
+        assert job.max_hours == hours
+        assert job.max_attempts == 3
         assert job.config.threads == job.config.workers == 1
         assert job.config.device == "cuda"
         assert job.smoke is not None
         assert job.smoke.smoke and job.smoke.device == "cpu"
+        assert job.smoke.targets == (target,)
         assert job.smoke.milestones == (10, 20) and job.smoke.seeds == (seed,)
         assert plain.smoke is not None
         assert {var.name: var.value for var in plain.environment} == {
@@ -79,8 +84,102 @@ def test_jobs_bound_each_optimizer_seed_separately() -> None:
         "eval/held_out_nats/tla/format",
         "eval/held_out_nats/tla/color",
     )
-    # A rotation fits three targets in one run; their losses never share a chart.
-    assert panels[1].keys[0] == "eval/held_out_nats/fra/format"
+    assert panels[1].keys[:2] == (
+        "eval/held_out_nats/fra/format",
+        "eval/held_out_nats/fra/color-bridge",
+    )
+
+
+def test_partial_arm_replay_keeps_registered_checkpoint_bytes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = Config(targets=("fdn",), smoke=True, device="cpu")
+    monkeypatch.setenv("ETUDE_EXPERIMENT", "cross_set_deck_belief")
+    monkeypatch.setenv("ETUDE_RUN", "e0-fdn-s0@0")
+    monkeypatch.setenv("ETUDE_TRACK_DIR", str(tmp_path))
+    monkeypatch.delenv("ETUDE_OUT", raising=False)
+    saved: list[str] = []
+
+    def train_steps(trainer, *, steps, scheduler, **kwargs):
+        trainer.steps += steps
+        trainer.optimizer.step()
+        scheduler.step()
+        return {}
+
+    def save(model, path, **kwargs):
+        saved.append(path.name)
+        path.write_bytes(model)
+
+    monkeypatch.setattr(e0, "train_steps", train_steps)
+    monkeypatch.setattr(e0, "save_deck_hypothesizer", save)
+
+    def fit(attempt: bytes, milestones: tuple[int, ...]) -> Path:
+        trainer = SimpleNamespace(
+            steps=0,
+            model=attempt,
+            optimizer=torch.optim.SGD([torch.zeros(())], lr=0.01),
+            buffer=SimpleNamespace(num_games=1),
+        )
+        with e0.track(clocks=("fit_steps",), config=config, strict=True) as tracker:
+            paths = {
+                step: tracker.out / f"step-{step}.safetensors" for step in milestones
+            }
+            assert (
+                e0.fit_checkpoints(
+                    config,
+                    trainer,
+                    paths,
+                    arm="format",
+                    seed=0,
+                    target="fdn",
+                    tracker=tracker,
+                    progress=0,
+                )
+                == trainer.steps
+                == milestones[-1]
+            )
+            assert [record.at["fit_steps"] for record in tracker.checkpoints()] == list(
+                milestones
+            )
+            return tracker.out
+
+    out = fit(b"first attempt", (10,))
+    monkeypatch.setenv("ETUDE_ATTEMPT", "2")
+    assert fit(b"replayed weights differ", (10, 20)) == out
+    assert saved == ["step-10.safetensors", "step-20.safetensors"]
+    assert (out / "step-10.safetensors").read_bytes() == b"first attempt"
+    assert (out / "step-20.safetensors").read_bytes() == b"replayed weights differ"
+
+
+def test_rotation_reports_paired_slot_and_color_bridge_delta() -> None:
+    cards = format_cards(managym.format.Constructed(["Lightning Strike"], min_cards=40))
+    zero_reveal = e0.reveal_rows(
+        (DeckExample("pool", {"Mountain": 39, "Lightning Strike": 1}),), cards
+    )[0]
+
+    def score(nonbasic_loss: float) -> e0.OrderedDeckScores:
+        nonbasic = np.array([[nonbasic_loss]])
+        zeros = np.zeros_like(nonbasic)
+        draws = e0.DrawLossSplit(zeros, nonbasic)
+        return e0.OrderedDeckScores(nonbasic, nonbasic, draws, zeros, draws)
+
+    deltas = e0.contrasts(
+        {0: zero_reveal},
+        {
+            arm: {0: score(loss)}
+            for arm, loss in zip(
+                ("format", "color-bridge", "b2-slot"), (5.0, 3.0, 1.0), strict=True
+            )
+        },
+        cards,
+    )
+    paired = next(
+        row
+        for row in deltas
+        if (row["arm"], row["baseline"], row["seed"]) == ("b2-slot", "color-bridge", 0)
+    )
+    assert paired["delta"] == -0.05
+    assert paired["nonbasic_delta"] == -2.0
 
 
 def test_dev_selection_is_stable_disjoint_and_does_not_read_held_out(

@@ -78,13 +78,15 @@ the new bridge.
   arms. The native reference selects on its own dev. Ties favor the earlier
   step.
 - Reload only the selected checkpoint for the full target held-out split
-  with eight sampled orders. Rotation tests `format`, `b1-slot`, `b2-slot`,
-  and `target-native` on each of FDN, VOW, and FRA in turn. Uniform and the
-  target-trained EM (64) remain TLA references. Source dev supplies seen-set
-  likelihood and revealed-only diagnostics, not final held-out likelihood.
-- Compare each bridge to its matched unbridged arm and to `format`.
+  with eight sampled orders. Rotation tests `format`, `color-bridge`,
+  `b1-slot`, `b2-slot`, and `target-native` on each of FDN, VOW, and FRA.
+  Uniform and the target-trained EM (64) remain TLA references. Source dev
+  supplies seen-set likelihood and revealed-only diagnostics, not final held-out
+  likelihood.
+- Compare each bridge to `format` and to its unbridged arm when present.
   Expect a nonbasic gain if the readout's information transfers. Compare
-  `b2-slot` with `b1-slot` for the effect of factorization, and
+  `b2-slot` with `b1-slot` for the effect of factorization and with
+  `color-bridge` to test transfer beyond color alone. Compare
   `b2-slot-md50` with `b2-slot` for the effect of member dropout. Read
   these alongside the gap to native. Offline uniform reveals from trophy
   decks do not model the information revealed by live game decisions.
@@ -99,25 +101,35 @@ The smoke uses 48 synthetic train and 16 held-out decks per set, checkpoints
 at steps 10 and 20, and two sampled orders. It checks the workflow, not
 model quality or GPU runtime. To reuse results locally, pass `--out PATH`
 and rerun with the same config. A complete final-step checkpoint skips the
-fit, saved dev matrices are reused, and a missing dev matrix is rescored
-from its checkpoint. Use a fresh output directory for the mass-conserving
-bridge. To reproduce the original fits or load their single-scale B2-slot
-checkpoints, use their source revision.
+fit. An interrupted arm replays training from its seed to rebuild optimizer
+and scheduler state, keeping existing milestone files unchanged and registering
+only new ones. Saved dev matrices are reused, and a missing dev matrix is
+rescored from its checkpoint. Use a fresh output directory for the
+mass-conserving bridge. To reproduce the original fits or load their
+single-scale B2-slot checkpoints, use their source revision.
 
-Etude declares four `e0-tla-s0` through `e0-tla-s3` jobs (1.8 hours each)
-and two `e0-rotate-s0` through `e0-rotate-s1` jobs (2 hours each), with
-USD 0.75 and up to two attempts per job. Each job fits one optimizer seed
-with `workers=1`, `threads=1`, `OMP_NUM_THREADS=1`, and `MKL_NUM_THREADS=1`.
-Quote the checked-in revision for a slot on an already packed
-`colab-g4-s8` host with sufficient lease time. The 90-minute TLA target
-remains to be verified on that host.
+On 2026-12-06, the `cross_set_deck_belief_v3` runs from `4e08440369`
+motivated new job limits. `e0-rotate-s0@0` finished FDN but timed out
+while fitting VOW, then failed on retry when it overwrote a registered
+milestone. `e0-tla-s0@0` and `e0-tla-s1@0` each finished seven of nine arms
+under the old 1.8-hour limit, before full held-out scoring.
+
+Etude now declares four `e0-tla-s0` through `e0-tla-s3` jobs with 2.5 hours
+each and two jobs per rotation set (`e0-{fdn,vow,fra}-s0` and `-s1`) with
+1.5 hours each. Every job has one target, one optimizer seed, a USD 0.75
+limit, and up to three attempts. Keep `workers=1`, `threads=1`,
+`OMP_NUM_THREADS=1`, and `MKL_NUM_THREADS=1`. Quote the checked-in revision
+for slots on an already packed `colab-g4-s8` host with sufficient lease
+time. Single-attempt completion with the new limits still needs a GPU run.
+The ten job caps total USD 7.50. Etude stores the experiment spending
+ceiling separately from these job limits.
 
 ```sh
 uv run --extra artifacts python -m manabot.data fetch \
   experiments/data/{mtg540,vow,fra}/pools-v1/corpus.json \
   experiments/data/mtg409/pools-v2/corpus.json
 uv run etude launch experiments/cross_set_deck_belief.py --revision <COMMIT> \
-  --rent colab-g4-s8 --source r2://manabot/jobs --max-usd 4.50 --quote
+  --rent colab-g4-s8 --source r2://manabot/jobs --quote
 ```
 
 Etude retains milestone checkpoints, dev matrices under
