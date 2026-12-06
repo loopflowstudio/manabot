@@ -13,18 +13,20 @@ use managym_state::{
         TurnStep, Whose,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CardDefinition, CardType, CardTypes,
-        EntryChoiceKind, Keyword, Keywords, ManaAbility, MeldResultDefinition,
-        PrintedCharacteristics, ReplacementEffect, SacrificeCost, StaticAbility,
-        StaticKeywordGrant, StaticScope, TransformAction,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CardDefinition,
+        CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform, EntryChoiceKind,
+        Keyword, Keywords, ManaAbility, MeldResultDefinition, PrintedCharacteristics,
+        ReplacementEffect, SacrificeCost, StaticAbility, StaticContinuous, StaticKeywordGrant,
+        StaticScope, TransformAction,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction, SpendPredicate},
     permanent::CounterKind,
-    permission::{PlayDuration, PlayTerms},
+    permission::{PlayDuration, PlayScope, PlayTerms, StaticPlay},
     predicate::CardPredicate,
     zone::ZoneType,
 };
+use std::sync::Arc;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
@@ -64,6 +66,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         sidequest_card_collection(),
         sidequest_hunt_the_mark(),
         sidequest_raise_a_chocobo(),
+        venat_heart_of_hydaelyn(),
+        emet_selch_unsundered(),
+        kuja_genome_sorcerer(),
+        serah_farron(),
+        ultimecia_time_sorceress(),
         sidequest_play_blitzball(),
         the_emperor_of_palamecia(),
         the_fire_crystal(),
@@ -5144,7 +5151,8 @@ fn terra_magical_adept() -> CardDefinition {
 
 fn exdeath_void_warlock() -> CardDefinition {
     let text_box = "When Exdeath enters, you gain 3 life.\nAt the beginning of your end step, if there are six or more permanent cards in your graveyard, transform Exdeath.";
-    let back_text = "Trample\nNeo Exdeath's power is equal to the number of permanent cards in your graveyard.";
+    let back_text =
+        "Trample\nNeo Exdeath's power is equal to the number of permanent cards in your graveyard.";
     let permanent_cards =
         || ObjectSelector::graveyard(Actor::You, CardPredicate::permanent()).count();
     let creature = PrintedCharacteristics {
@@ -5216,8 +5224,7 @@ fn vincent_valentine() -> CardDefinition {
                     program: vec![Effect::put_counters(
                         ObjectSelector::This,
                         CounterKind::PlusOnePlusOne,
-                        ObjectSelector::Triggering
-                            .property(ObjectProperty::Power, Aggregate::Sum),
+                        ObjectSelector::Triggering.property(ObjectProperty::Power, Aggregate::Sum),
                     )]
                     .into(),
                 },
@@ -5332,24 +5339,27 @@ fn balamb_garden_seed_academy() -> CardDefinition {
             types: CardTypes::new([CardType::Land]),
             subtypes: subtypes(&["Town"]),
             replacement_effects: vec![ReplacementEffect::EntersTapped],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: tap_source(),
-                effects: vec![Effect::mana_choice(["G", "U"].map(Mana::parse))],
-                ..Default::default()
-            }, ActivatedAbilityDefinition {
-                mana_cost: ManaCost::parse("{5}{G}{U}"),
-                cost_modifications: vec![CostModification::reduce(
-                    CostSubject::This,
-                    ObjectSelector::each_other_you_control(CardPredicate {
-                        subtype: Some("Town".into()),
-                        ..Default::default()
-                    })
-                    .count(),
-                )],
-                costs: vec![PaymentCost::source(How::Tapped)],
-                effects: vec![Effect::TransformSource],
-                ..Default::default()
-            }],
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: tap_source(),
+                    effects: vec![Effect::mana_choice(["G", "U"].map(Mana::parse))],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{5}{G}{U}"),
+                    cost_modifications: vec![CostModification::reduce(
+                        CostSubject::This,
+                        ObjectSelector::each_other_you_control(CardPredicate {
+                            subtype: Some("Town".into()),
+                            ..Default::default()
+                        })
+                        .count(),
+                    )],
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::TransformSource],
+                    ..Default::default()
+                },
+            ],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -5637,6 +5647,353 @@ fn sidequest_raise_a_chocobo() -> CardDefinition {
             ],
             text_box: back_text.into(),
             ..Default::default()
+        })),
+    }
+}
+
+fn legendary_creature() -> CardPredicate {
+    CardPredicate {
+        supertype: Some("legendary".into()),
+        ..CardPredicate::creature()
+    }
+}
+
+fn enters_or_attacks() -> TriggerCondition {
+    TriggerCondition::AnyOf(vec![
+        TriggerCondition::EntersTheBattlefield {
+            subject: TriggerSubject::This,
+        },
+        TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+    ])
+}
+
+fn may_transform() -> Effect {
+    Effect::OptionalPayment {
+        cost: PaymentCost::Mana(ManaCost::default()),
+        if_paid: vec![Effect::TransformSource],
+        if_declined: Vec::new(),
+    }
+}
+
+fn venat_heart_of_hydaelyn() -> CardDefinition {
+    let text_box = "Whenever you cast a legendary spell, draw a card. This ability triggers only once each turn.\nHero's Sundering \u{2014} {7}, {T}: Exile target nonland permanent. Transform Venat. Activate only as a sorcery.";
+    let back_text = "Indestructible\nBlessing of Light \u{2014} At the beginning of combat on your turn, put a +1/+1 counter on another target creature you control. Until your next turn, it gains indestructible. If that creature is legendary, draw a card.";
+    let creature = PrintedCharacteristics {
+        supertypes: vec!["Legendary".into()],
+        types: CardTypes::new([CardType::Creature]),
+        ..Default::default()
+    };
+    let mine = TargetSpec::creature_you_control();
+    CardDefinition {
+        key: "fin.venat_heart_of_hydaelyn",
+        scryfall_id: "2625c00d-0a51-4481-bf36-cf13a2546242",
+        printed: PrintedCharacteristics {
+            name: "Venat, Heart of Hydaelyn".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}{W}")),
+            subtypes: subtypes(&["Elder", "Wizard"]),
+            power: Some(3),
+            toughness: Some(3),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::OnceEachTurn {
+                    condition: Box::new(TriggerCondition::casts(
+                        Actor::You,
+                        CardPredicate::supertype("legendary"),
+                    )),
+                },
+                intervening_if: None,
+                program: vec![Effect::draw_cards(1.into())].into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{7}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![
+                    Effect::TargetClause {
+                        requirement: TargetRequirement::one(nonland_permanent()),
+                        effects: vec![Effect::exile(ObjectSelector::Target(nonland_permanent()))],
+                    },
+                    Effect::TransformSource,
+                ],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..creature.clone()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Hydaelyn, the Mothercrystal".into(),
+            subtypes: subtypes(&["God"]),
+            power: Some(4),
+            toughness: Some(4),
+            color_override: Some(Colors::from_iter([Color::White])),
+            keywords: Keywords::of(&[Keyword::Indestructible]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                program: vec![Effect::another_target(mine.clone(), |spec| {
+                    let it = ObjectSelector::Target(spec);
+                    vec![
+                        Effect::put_counters(it.clone(), CounterKind::PlusOnePlusOne, 1),
+                        Effect::ApplyContinuous {
+                            affected: it,
+                            modification: Modification::AddKeywords(Keywords::of(&[
+                                Keyword::Indestructible,
+                            ])),
+                            duration: EffectDuration::UntilYourNextTurn,
+                        },
+                        Effect::If {
+                            condition: Condition::TargetMatches(CardPredicate::supertype(
+                                "legendary",
+                            )),
+                            then: vec![Effect::draw_cards(1.into())],
+                            otherwise: Vec::new(),
+                        },
+                    ]
+                })]
+                .into(),
+            }],
+            text_box: back_text.into(),
+            ..creature
+        })),
+    }
+}
+
+fn emet_selch_unsundered() -> CardDefinition {
+    let text_box = "Vigilance\nWhenever Emet-Selch enters or attacks, draw a card, then discard a card.\nAt the beginning of your upkeep, if there are fourteen or more cards in your graveyard, you may transform Emet-Selch.";
+    let back_text = "Vigilance\nEcho of the Lost \u{2014} During your turn, you may play cards from your graveyard.\nIf a card or token would be put into your graveyard from anywhere, exile it instead.";
+    let creature = PrintedCharacteristics {
+        supertypes: vec!["Legendary".into()],
+        types: CardTypes::new([CardType::Creature]),
+        keywords: Keywords::of(&[Keyword::Vigilance]),
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "fin.emet_selch_unsundered",
+        scryfall_id: "75cf4eb8-33e7-4dfc-b890-a7e3b5c1b9d5",
+        printed: PrintedCharacteristics {
+            name: "Emet-Selch, Unsundered".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}{B}")),
+            subtypes: subtypes(&["Elder", "Wizard"]),
+            power: Some(2),
+            toughness: Some(4),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: enters_or_attacks(),
+                    intervening_if: None,
+                    program: vec![Effect::draw_cards(1.into()), Effect::discard()].into(),
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                    intervening_if: Some(Condition::at_least(
+                        ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count(),
+                        14,
+                    )),
+                    program: vec![may_transform()].into(),
+                },
+            ],
+            text_box: text_box.into(),
+            ..creature.clone()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Hades, Sorcerer of Eld".into(),
+            subtypes: subtypes(&["Avatar"]),
+            power: Some(6),
+            toughness: Some(6),
+            color_override: Some(Colors::from_iter([Color::Blue, Color::Black])),
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                PlayScope::Zone {
+                    zone: ZoneType::Graveyard,
+                    owner: Actor::You,
+                },
+                PlayTerms {
+                    play_lands: true,
+                    own_turn_only: true,
+                    ..PlayTerms::default()
+                },
+            )))],
+            replacement_effects: vec![ReplacementEffect::GraveyardInstead {
+                what: managym_state::card::GraveyardMover::OwnedBy(Actor::You),
+                to: managym_state::card::Redirect::Exile,
+            }],
+            text_box: back_text.into(),
+            ..creature
+        })),
+    }
+}
+
+fn kuja_genome_sorcerer() -> CardDefinition {
+    let text_box = "At the beginning of your end step, create a tapped 0/1 black Wizard creature token with \"Whenever you cast a noncreature spell, this token deals 1 damage to each opponent.\" Then if you control four or more Wizards, transform Kuja.";
+    let back_text = "Flare Star \u{2014} If a Wizard you control would deal damage to a permanent or player, it deals double that damage instead.";
+    let creature = PrintedCharacteristics {
+        supertypes: vec!["Legendary".into()],
+        types: CardTypes::new([CardType::Creature]),
+        ..Default::default()
+    };
+    let wizards = ObjectSelector::each_you_control(CardPredicate::subtype("Wizard"));
+    CardDefinition {
+        key: "fin.kuja_genome_sorcerer",
+        scryfall_id: "008782d2-72b0-4554-b1ce-2db99969a4d8",
+        printed: PrintedCharacteristics {
+            name: "Kuja, Genome Sorcerer".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{R}")),
+            subtypes: subtypes(&["Human", "Mutant", "Wizard"]),
+            power: Some(3),
+            toughness: Some(4),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: None,
+                program: vec![
+                    Effect::CreateToken {
+                        token: "token.wizard_0_1_b".into(),
+                        count: 1.into(),
+                        tapped_and_attacking: false,
+                        tapped: true,
+                        base_pt: None,
+                    },
+                    Effect::If {
+                        condition: Condition::at_least(wizards.count(), 4),
+                        then: vec![Effect::TransformSource],
+                        otherwise: Vec::new(),
+                    },
+                ]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..creature.clone()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Trance Kuja, Fate Defied".into(),
+            subtypes: subtypes(&["Avatar", "Wizard"]),
+            power: Some(4),
+            toughness: Some(6),
+            color_override: Some(Colors::from_iter([Color::Black, Color::Red])),
+            replacement_effects: vec![ReplacementEffect::ModifyDamage {
+                source: DamageSource::matching(Actor::You, CardPredicate::subtype("Wizard")),
+                recipient: DamageRecipient::any(Actor::AnyPlayer),
+                combat: None,
+                transform: DamageTransform::Double,
+            }],
+            text_box: back_text.into(),
+            ..creature
+        })),
+    }
+}
+
+fn serah_farron() -> CardDefinition {
+    let discount = || {
+        CostModification::reduce(CostSubject::spells(legendary_creature()), 2).when(Condition::not(
+            Condition::CastThisTurn(legendary_creature()),
+        ))
+    };
+    let text_box = "The first legendary creature spell you cast each turn costs {2} less to cast.\nAt the beginning of combat on your turn, if you control two or more other legendary creatures, you may transform Serah Farron.";
+    let back_text = "The first legendary creature spell you cast each turn costs {2} less to cast.\nLegendary creatures you control get +2/+2.";
+    let legendary_types = |types: CardTypes| PrintedCharacteristics {
+        supertypes: vec!["Legendary".into()],
+        types,
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "fin.serah_farron",
+        scryfall_id: "62fa74c0-43ae-445c-8039-ca9d00e9709a",
+        printed: PrintedCharacteristics {
+            name: "Serah Farron".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}{W}")),
+            subtypes: subtypes(&["Human", "Citizen"]),
+            power: Some(2),
+            toughness: Some(2),
+            statics: vec![discount().into()],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: Some(Condition::at_least(
+                    ObjectSelector::each_other_you_control(legendary_creature()).count(),
+                    2,
+                )),
+                program: vec![may_transform()].into(),
+            }],
+            text_box: text_box.into(),
+            ..legendary_types(CardTypes::new([CardType::Creature]))
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Crystallized Serah".into(),
+            color_override: Some(Colors::from_iter([Color::Green, Color::White])),
+            statics: vec![
+                discount().into(),
+                StaticAbility::Continuous(StaticContinuous {
+                    scope: StaticScope::YouControl(legendary_creature()),
+                    condition: None,
+                    characteristic_defining: false,
+                    modifications: vec![Modification::pump(2, 2)],
+                }),
+            ],
+            text_box: back_text.into(),
+            ..legendary_types(CardTypes::new([CardType::Artifact]))
+        })),
+    }
+}
+
+fn ultimecia_time_sorceress() -> CardDefinition {
+    let text_box = "Whenever Ultimecia enters or attacks, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)\nAt the beginning of your end step, you may pay {4}{U}{U}{B}{B} and exile eight cards from your graveyard. If you do, transform Ultimecia.";
+    let back_text = "Menace (This creature can't be blocked except by two or more creatures.)\nTime Compression \u{2014} When this creature transforms into Ultimecia, Omnipotent, take an extra turn after this one.";
+    let creature = PrintedCharacteristics {
+        supertypes: vec!["Legendary".into()],
+        types: CardTypes::new([CardType::Creature]),
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "fin.ultimecia_time_sorceress",
+        scryfall_id: "2d6a2b68-5407-464e-a335-7866fd969c30",
+        printed: PrintedCharacteristics {
+            name: "Ultimecia, Time Sorceress".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}{B}")),
+            subtypes: subtypes(&["Human", "Warlock"]),
+            power: Some(4),
+            toughness: Some(5),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: enters_or_attacks(),
+                    intervening_if: None,
+                    program: vec![Effect::Surveil { count: 2 }].into(),
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                    intervening_if: None,
+                    program: vec![Effect::OptionalPayment {
+                        cost: PaymentCost::All(vec![
+                            PaymentCost::Mana(ManaCost::parse("{4}{U}{U}{B}{B}")),
+                            PaymentCost::ExileFromGraveyard {
+                                predicate: CardPredicate::default(),
+                                count: 8,
+                            },
+                        ]),
+                        if_paid: vec![Effect::TransformSource],
+                        if_declined: Vec::new(),
+                    }]
+                    .into(),
+                },
+            ],
+            text_box: text_box.into(),
+            ..creature.clone()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Ultimecia, Omnipotent".into(),
+            subtypes: subtypes(&["Nightmare", "Warlock"]),
+            power: Some(7),
+            toughness: Some(7),
+            color_override: Some(Colors::from_iter([Color::Blue, Color::Black])),
+            keywords: Keywords::of(&[Keyword::Menace]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Transforms {
+                    subject: TriggerSubject::This,
+                    into: Some(CardPredicate {
+                        named: Some("Ultimecia, Omnipotent".into()),
+                        ..Default::default()
+                    }),
+                    or_enters: false,
+                },
+                intervening_if: None,
+                program: vec![Effect::take_extra_turn()].into(),
+            }],
+            text_box: back_text.into(),
+            ..creature
         })),
     }
 }

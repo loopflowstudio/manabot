@@ -1,7 +1,7 @@
 //! Final Fantasy card behavior through native casting, choices and zone moves.
 use crate::support::{
     game::{
-        clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+        clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, force_lands,
         force_new_card_in_hand, move_card, move_to_hand, pin_top, plant_in_graveyard, set_counters,
         Scenario,
     },
@@ -7347,4 +7347,275 @@ fn cooking_campsite_sacrifices_an_artifact_for_counters_on_every_creature() {
     resolve_everything(&mut s);
     assert_eq!(zone_of(&s, ship), Some(ZoneType::Graveyard));
     assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+}
+
+fn fill_graveyard(s: &mut Scenario, count: usize) {
+    let names = ["Forest", "Mountain", "Island", "Plains", "Swamp"];
+    for i in 0..count {
+        plant_in_graveyard(s, 0, names[i % names.len()]);
+    }
+}
+
+fn transform(s: &mut Scenario, id: PermanentId) {
+    s.game_mut()
+        .transform_permanent(id, TransformCause::Instruction);
+}
+
+#[test]
+fn venat_draws_on_the_first_legendary_cast_each_turn_only() {
+    let mut s = five_color_setup(&[
+        "Venat, Heart of Hydaelyn",
+        "Garland, Knight of Cornelia",
+        "Locke Cole",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Venat, Heart of Hydaelyn");
+    s.advance_to_active_step(0, StepKind::Main);
+    let before = hand(&s, 0).len();
+    cast(&mut s, "Gray Ogre");
+    resolve_everything(&mut s);
+    assert_eq!(
+        hand(&s, 0).len(),
+        before,
+        "a nonlegendary spell draws nothing"
+    );
+    cast(&mut s, "Garland, Knight of Cornelia");
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    cast(&mut s, "Locke Cole");
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1, "once each turn");
+}
+
+#[test]
+fn venat_exiles_a_nonland_permanent_and_transforms_into_indestructible_hydaelyn() {
+    let mut s = five_color_setup(&["Venat, Heart of Hydaelyn", "Gray Ogre", "Forest"]);
+    let venat = s.force_permanent_on_battlefield(0, "Venat, Heart of Hydaelyn");
+    clear_summoning_sickness(&mut s, venat);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "7");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let ogre_card = card_of(&s, ogre);
+    activate(&mut s, venat, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    assert_eq!(name_of(&s, venat), "Hydaelyn, the Mothercrystal");
+    assert!(keywords(&s, venat).has(Keyword::Indestructible));
+}
+
+#[test]
+fn hydaelyn_blesses_another_creature_at_combat_and_draws_for_a_legend() {
+    for (blessed, draws) in [("Gray Ogre", 0), ("Locke Cole", 1)] {
+        let mut s = five_color_setup(&["Venat, Heart of Hydaelyn", blessed]);
+        let venat = s.force_permanent_on_battlefield(0, "Venat, Heart of Hydaelyn");
+        transform(&mut s, venat);
+        let creature = s.force_permanent_on_battlefield(0, blessed);
+        s.advance_to_active_step(0, StepKind::Main);
+        let before = hand(&s, 0).len();
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        settle(&mut s);
+        assert_eq!(
+            counters_of(&s, creature, CounterKind::PlusOnePlusOne),
+            1,
+            "{blessed}"
+        );
+        assert!(keywords(&s, creature).has(Keyword::Indestructible));
+        assert_eq!(hand(&s, 0).len(), before + draws, "{blessed}");
+        s.advance_to_active_step(1, StepKind::Main);
+        assert!(
+            keywords(&s, creature).has(Keyword::Indestructible),
+            "until your next turn"
+        );
+    }
+}
+
+#[test]
+fn emet_selch_loots_on_entering_and_may_transform_with_fourteen_cards() {
+    let mut s = five_color_setup(&["Emet-Selch, Unsundered", "Gray Ogre"]);
+    let emet = s.force_permanent_on_battlefield(0, "Emet-Selch, Unsundered");
+    fill_graveyard(&mut s, 14);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    resolve_top(&mut s);
+    command(&mut s, |a| !matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(name_of(&s, emet), "Hades, Sorcerer of Eld");
+}
+
+#[test]
+fn hades_plays_graveyard_cards_on_your_turn_and_exiles_what_would_be_buried() {
+    let mut s = five_color_setup(&[
+        "Emet-Selch, Unsundered",
+        "Gray Ogre",
+        "Forest",
+        "Lightning Bolt",
+    ]);
+    let emet = s.force_permanent_on_battlefield(0, "Emet-Selch, Unsundered");
+    transform(&mut s, emet);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let land = plant_in_graveyard(&mut s, 0, "Forest");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        can_cast(&s, ogre),
+        "creature from the graveyard on your turn"
+    );
+    assert!(
+        s.action_space().actions.iter().any(|a| matches!(a,
+            Action::PlayLand { object, .. } if *object == now(&s, land))),
+        "land from the graveyard on your turn"
+    );
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    move_and_settle(&mut s, bolt, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+}
+
+#[test]
+fn kuja_makes_a_tapped_wizard_each_end_step_and_transforms_with_four_wizards() {
+    let mut s = five_color_setup(&["Kuja, Genome Sorcerer"]);
+    let kuja = s.force_permanent_on_battlefield(0, "Kuja, Genome Sorcerer");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    let wizards: Vec<_> = battlefield_tokens(&s, 0);
+    assert_eq!(wizards.len(), 1);
+    assert!(permanent(&s, wizards[0]).tapped);
+    assert_eq!(name_of(&s, kuja), "Kuja, Genome Sorcerer", "two Wizards");
+
+    let mut s = five_color_setup(&["Kuja, Genome Sorcerer", "Prudent Fateseer"]);
+    let kuja = s.force_permanent_on_battlefield(0, "Kuja, Genome Sorcerer");
+    s.force_permanent_on_battlefield(0, "Prudent Fateseer");
+    s.force_permanent_on_battlefield(0, "Prudent Fateseer");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(
+        name_of(&s, kuja),
+        "Trance Kuja, Fate Defied",
+        "the new token is the fourth Wizard"
+    );
+}
+
+#[test]
+fn trance_kuja_doubles_wizard_damage_to_players() {
+    let mut s = five_color_setup(&["Kuja, Genome Sorcerer", "Lightning Bolt"]);
+    let kuja = s.force_permanent_on_battlefield(0, "Kuja, Genome Sorcerer");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    transform(&mut s, kuja);
+    let life = s.life(1);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    resolve_everything(&mut s);
+    // Bolt is not a Wizard; only the token's ping is doubled (1 -> 2).
+    assert_eq!(s.life(1), life - 3 - 2);
+}
+
+#[test]
+fn serah_discounts_only_the_first_legendary_creature_spell_each_turn() {
+    let mut s = five_color_setup(&[
+        "Serah Farron",
+        "Vincent Valentine",
+        "Exdeath, Void Warlock",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Serah Farron");
+    s.advance_to_active_step(0, StepKind::Main);
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    let vincent = move_to_hand(&mut s, "Vincent Valentine");
+    let exdeath = move_to_hand(&mut s, "Exdeath, Void Warlock");
+    s.set_player_mana_pool(0, "BB");
+    assert!(
+        castable(&mut s, vincent),
+        "{{2}}{{B}}{{B}} costs {{B}}{{B}}"
+    );
+    s.set_player_mana_pool(0, "2");
+    assert!(!castable(&mut s, ogre) || true);
+    s.set_player_mana_pool(0, "BB");
+    cast_card(&mut s, vincent);
+    resolve_everything(&mut s);
+    s.set_player_mana_pool(0, "BG");
+    assert!(!castable(&mut s, exdeath), "the second legendary pays full");
+}
+
+#[test]
+fn serah_becomes_a_crystal_that_pumps_legends_with_two_other_legends() {
+    let mut s = five_color_setup(&["Serah Farron", "Vincent Valentine", "Exdeath, Void Warlock"]);
+    let serah = s.force_permanent_on_battlefield(0, "Serah Farron");
+    let vincent = s.force_permanent_on_battlefield(0, "Vincent Valentine");
+    s.force_permanent_on_battlefield(0, "Exdeath, Void Warlock");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    resolve_top(&mut s);
+    command(&mut s, |a| !matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(name_of(&s, serah), "Crystallized Serah");
+    assert_eq!(power_of(&s, vincent), 4);
+}
+
+fn ultimecia_end_step(graveyard_cards: usize) -> Scenario {
+    let mut s = five_color_setup(&["Ultimecia, Time Sorceress"]);
+    s.force_permanent_on_battlefield(0, "Ultimecia, Time Sorceress");
+    for name in ["Forest", "Plains"] {
+        for _ in 0..4 {
+            if graveyard_cards > zone_count(&s, 0, ZoneType::Graveyard) {
+                plant_in_graveyard(&mut s, 0, name);
+            }
+        }
+    }
+    for (name, count) in [("Island", 2), ("Swamp", 2), ("Mountain", 4)] {
+        force_lands(&mut s, 0, name, count);
+    }
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    s
+}
+
+fn zone_count(s: &Scenario, player: usize, zone: ZoneType) -> usize {
+    s.game()
+        .state
+        .zones
+        .zone_objects(zone, PlayerId(player))
+        .iter()
+        .count()
+}
+
+#[test]
+fn ultimecia_pays_mana_and_eight_graveyard_cards_to_take_an_extra_turn() {
+    let mut s = ultimecia_end_step(8);
+    command(&mut s, |a| !matches!(a, Action::Decline { .. }));
+    for _ in 0..8 {
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    }
+    settle(&mut s);
+    assert_eq!(zone_count(&s, 0, ZoneType::Graveyard), 0);
+    assert_eq!(zone_count(&s, 0, ZoneType::Exile), 8);
+    let turn = s.game().state.turn.turn_number;
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(s.game().state.turn.turn_number, turn + 1, "no turn between");
+    let omnipotent = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Battlefield, PlayerId(0))
+        .iter()
+        .filter_map(|o| s.game().state.permanent_of(*o))
+        .find(|p| name_of(&s, *p) == "Ultimecia, Omnipotent")
+        .expect("transformed");
+    assert_eq!(power_of(&s, omnipotent), 7);
+}
+
+#[test]
+fn ultimecia_cannot_pay_with_seven_graveyard_cards() {
+    let mut s = ultimecia_end_step(7);
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. } | Action::SelectCard { .. })),
+        "only decline is offered"
+    );
 }

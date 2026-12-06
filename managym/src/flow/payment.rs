@@ -753,6 +753,9 @@ impl Game {
                 .filter(|&object| self.removable_kinds(object, *kind).next().is_some())
                 .collect(),
             CostComponent::Exile { what } => self.select(what, frame),
+            CostComponent::ExileFromGraveyard { predicate, .. } => self
+                .graveyard_exile_matches(player, source, None, predicate)
+                .collect(),
             CostComponent::Behold(predicate) => self.behold_candidates(player, source, predicate),
             CostComponent::Discard => self.discard_candidates(player, source).collect(),
             CostComponent::DiscardMatching(predicate) | CostComponent::Reveal(predicate) => self
@@ -889,6 +892,12 @@ impl Game {
                 receipt.contribute(object, How::Exiled, Toward::Printed);
                 true
             }
+            CostComponent::ExileFromGraveyard { remaining, .. } => {
+                let exiled = self.move_object(object, ZoneType::Exile);
+                receipt.contribute(exiled, How::Exiled, Toward::GraveyardExile);
+                *remaining -= 1;
+                *remaining == 0
+            }
             CostComponent::Reveal(_) => {
                 self.reveal_hand_cards(player, &[object]);
                 true
@@ -946,6 +955,11 @@ impl Game {
                     .sum::<u64>()
                     >= u64::from(*remaining)
             }
+            CostComponent::ExileFromGraveyard { remaining, .. } => {
+                self.cost_objects(player, source, frame, component, receipt)
+                    .len()
+                    >= usize::from(*remaining)
+            }
             CostComponent::Discard
             | CostComponent::DiscardMatching(_)
             | CostComponent::Reveal(_)
@@ -965,6 +979,20 @@ impl Game {
                 CostComponent::Discard | CostComponent::DiscardMatching(_) => discards += 1,
                 CostComponent::Mana { cost, .. } => {
                     if !self.can_pay_mana_cost(payment.player, cost) {
+                        return false;
+                    }
+                }
+                CostComponent::ExileFromGraveyard {
+                    predicate,
+                    remaining,
+                } => {
+                    let count = usize::from(*remaining);
+                    if self
+                        .graveyard_exile_matches(payment.player, None, None, predicate)
+                        .take(count)
+                        .count()
+                        < count
+                    {
                         return false;
                     }
                 }
