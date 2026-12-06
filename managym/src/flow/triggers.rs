@@ -2273,6 +2273,10 @@ impl Game {
         };
         let object = *object;
         let caster = *caster;
+        let spent = self
+            .spell_on_stack(object)
+            .map(|spell| spell.spent.clone())
+            .unwrap_or_default();
         let fired: Vec<_> = self.state[object]
             .abilities
             .iter()
@@ -2290,25 +2294,30 @@ impl Game {
                 }
                 let (_, once, _) = self.match_trigger_wrappers(condition, event, object, caster)?;
                 let key = AbilityKey::printed(object, self.state[object].definition_id, index);
+                let context = ability
+                    .trigger_rule()
+                    .reads(ContextRead::TriggeringObject)
+                    .then_some(Target::StackSpell(object));
                 if self.once_each_turn_spent(key)
                     || intervening_if.as_ref().is_some_and(|condition| {
-                        !self.check_intervening_if(condition, caster, object, None)
+                        !self.check_intervening_if(condition, caster, object, context)
                     })
                 {
                     return None;
                 }
-                Some((index, once.then_some(key)))
+                Some((index, once.then_some(key), context))
             })
             .collect();
         let source = AbilitySource::new(object, self.state.live(object));
-        for (index, key) in fired {
+        for (index, key, context) in fired {
             if let Some(key) = key {
                 self.spend_once_each_turn(key);
             }
             let id = self.next_trigger_id();
-            self.state
-                .pending_triggers_mut()
-                .push(PendingTrigger::new(id, caster, source, index));
+            let mut trigger = PendingTrigger::new(id, caster, source, index);
+            trigger.context = context;
+            trigger.spent = spent.clone();
+            self.state.pending_triggers_mut().push(trigger);
         }
         let Some(spell) = self.spell_on_stack(object) else {
             return;
