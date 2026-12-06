@@ -7619,3 +7619,162 @@ fn ultimecia_cannot_pay_with_seven_graveyard_cards() {
         "only decline is offered"
     );
 }
+
+fn tokens_named(s: &Scenario, name: &str) -> Vec<PermanentId> {
+    s.battlefield_permanents_named(0, &format!("{name} Token"))
+}
+
+#[test]
+fn rufus_makes_one_darkstar_and_none_while_you_control_one() {
+    let mut s = five_color_setup(&["Rufus Shinra"]);
+    let rufus = s.force_permanent_on_battlefield(0, "Rufus Shinra");
+    clear_summoning_sickness(&mut s, rufus);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, rufus);
+    resolve_everything(&mut s);
+    let dogs = s.battlefield_permanents_named(0, "Darkstar");
+    assert_eq!(dogs.len(), 1);
+    let face = s.game().characteristics(dogs[0]);
+    assert_eq!(face.pt(), (2, 2));
+    assert_eq!(
+        face.colors,
+        managym::state::mana::Colors::from_iter([Color::White, Color::Black])
+    );
+    // A second attack with Darkstar already out makes no second token.
+    s.advance_to_active_step(0, StepKind::End);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, rufus);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Darkstar").len(), 1);
+}
+
+#[test]
+fn rinoa_brings_angelo_and_pumps_another_creature_by_the_creature_count() {
+    let mut s = five_color_setup(&["Rinoa Heartilly", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let rinoa = enter_and_settle(&mut s, "Rinoa Heartilly");
+    resolve_everything(&mut s);
+    let rinoa = s.game().state.permanent_of(rinoa).unwrap();
+    let angelo = s.battlefield_permanents_named(0, "Angelo");
+    assert_eq!(angelo.len(), 1);
+    assert_eq!(s.game().characteristics(angelo[0]).pt(), (1, 1));
+    clear_summoning_sickness(&mut s, rinoa);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, rinoa);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    // Rinoa, Angelo and the Ogre: +3/+3.
+    assert_eq!(s.game().characteristics(ogre).pt(), (5, 5));
+}
+
+#[test]
+fn racetrack_birds_grow_on_later_lands_but_not_on_the_land_that_made_them() {
+    use crate::support::play::play_land;
+    let mut s = five_color_setup(&["Chocobo Racetrack"]);
+    s.force_permanent_on_battlefield(0, "Chocobo Racetrack");
+    play_land(&mut s, "Forest");
+    settle(&mut s);
+    resolve_everything(&mut s);
+    let birds = tokens_named(&s, "Bird");
+    assert_eq!(birds.len(), 1);
+    assert_eq!(s.game().characteristics(birds[0]).pt(), (2, 2));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    play_land(&mut s, "Island");
+    settle(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(tokens_named(&s, "Bird").len(), 2);
+    assert_eq!(s.game().characteristics(birds[0]).pt(), (3, 2));
+}
+
+#[test]
+fn gysahl_greens_makes_a_bird_and_flashes_back_once() {
+    let mut s = five_color_setup(&["Gysahl Greens"]);
+    let spell = cast(&mut s, "Gysahl Greens");
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(tokens_named(&s, "Bird").len(), 1);
+    let spell = now(&s, spell);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    s.set_player_mana_pool(0, "6G");
+    cast_card(&mut s, spell);
+    resolve_everything(&mut s);
+    assert_eq!(tokens_named(&s, "Bird").len(), 2);
+    assert_eq!(zone_of(&s, now(&s, spell)), Some(ZoneType::Exile));
+}
+
+#[test]
+fn choco_comet_deals_x_and_makes_a_bird() {
+    let mut s = five_color_setup(&["Choco-Comet"]);
+    cast(&mut s, "Choco-Comet");
+    choose_mode(&mut s, 3);
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.life(1), 17);
+    assert_eq!(tokens_named(&s, "Bird").len(), 1);
+}
+
+#[test]
+fn wizard_tokens_ping_on_noncreature_casts_and_circle_of_power_boosts_them() {
+    let mut s = five_color_setup(&["Mysidian Elder", "Circle of Power", "Lightning Bolt"]);
+    enter_and_settle(&mut s, "Mysidian Elder");
+    resolve_everything(&mut s);
+    let wizards = tokens_named(&s, "Wizard");
+    assert_eq!(wizards.len(), 1);
+    assert_eq!(s.game().characteristics(wizards[0]).pt(), (0, 1));
+    let hand_before = hand(&s, 0).len();
+    let life = s.life(0);
+    cast(&mut s, "Circle of Power");
+    spend_colorless(&mut s);
+    // The Wizard sees the cast and pings once.
+    resolve_everything(&mut s);
+    assert_eq!(s.life(1), 19);
+    assert_eq!(s.life(0), life - 2);
+    assert_eq!(hand(&s, 0).len(), hand_before + 2);
+    let wizards = tokens_named(&s, "Wizard");
+    assert_eq!(wizards.len(), 2, "the new token is boosted too");
+    for w in &wizards {
+        assert_eq!(s.game().characteristics(*w).pt(), (1, 1));
+        assert!(keywords(&s, *w).has(Keyword::Lifelink));
+    }
+    let elder = s.battlefield_permanents_named(0, "Mysidian Elder")[0];
+    assert!(keywords(&s, elder).has(Keyword::Lifelink));
+}
+
+#[test]
+fn ardyn_exiles_a_graveyard_creature_into_a_five_five_demon_copy_with_ardyns_keywords() {
+    let mut s = five_color_setup(&["Ardyn, the Usurper", "Hill Gigas"]);
+    s.force_permanent_on_battlefield(0, "Ardyn, the Usurper");
+    let card = plant_in_graveyard(&mut s, 0, "Hill Gigas");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(s.choose_target(Target::GraveyardCard(card)));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    let demons = battlefield_tokens(&s, 0);
+    assert_eq!(demons.len(), 1);
+    let face = s.game().characteristics(demons[0]);
+    assert_eq!(face.pt(), (5, 5));
+    assert_eq!(face.creature_types.listed(), vec!["Demon"]);
+    assert_eq!(
+        face.colors,
+        managym::state::mana::Colors::from_iter([Color::Black])
+    );
+    let kw = keywords(&s, demons[0]);
+    assert!(kw.has(Keyword::Menace) && kw.has(Keyword::Lifelink) && kw.has(Keyword::Haste));
+}
+
+#[test]
+fn ardyn_copies_the_front_face_of_an_exiled_transforming_creature() {
+    let mut s = five_color_setup(&["Ardyn, the Usurper", "Garland, Knight of Cornelia"]);
+    s.force_permanent_on_battlefield(0, "Ardyn, the Usurper");
+    let card = plant_in_graveyard(&mut s, 0, "Garland, Knight of Cornelia");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(s.choose_target(Target::GraveyardCard(card)));
+    resolve_everything(&mut s);
+    let copies = battlefield_tokens(&s, 0);
+    assert_eq!(copies.len(), 1);
+    assert_eq!(name_of(&s, copies[0]), "Garland, Knight of Cornelia");
+    assert_eq!(s.game().characteristics(copies[0]).pt(), (5, 5));
+}

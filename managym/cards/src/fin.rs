@@ -71,6 +71,14 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         kuja_genome_sorcerer(),
         serah_farron(),
         ultimecia_time_sorceress(),
+        ardyn_the_usurper(),
+        circle_of_power(),
+        choco_comet(),
+        mysidian_elder(),
+        chocobo_racetrack(),
+        gysahl_greens(),
+        rinoa_heartilly(),
+        rufus_shinra(),
         sidequest_play_blitzball(),
         the_emperor_of_palamecia(),
         the_fire_crystal(),
@@ -5996,4 +6004,247 @@ fn ultimecia_time_sorceress() -> CardDefinition {
             ..creature
         })),
     }
+}
+
+fn ardyn_the_usurper() -> CardDefinition {
+    let text_box = "Demons you control have menace, lifelink, and haste.\nStarscourge \u{2014} At the beginning of combat on your turn, exile up to one target creature card from a graveyard. If you exiled a card this way, create a token that's a copy of that card, except it's a 5/5 black Demon.";
+    let card = TargetSpec::graveyard_card(CardPredicate::creature());
+    typed_card(
+        "fin.ardyn_the_usurper",
+        "4627072e-9c72-4084-8021-690777342548",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Ardyn, the Usurper".into(),
+            mana_cost: Some(ManaCost::parse("{5}{B}{B}{B}")),
+            supertypes: vec!["Legendary".into()],
+            subtypes: subtypes(&["Elder", "Human", "Noble"]),
+            power: Some(4),
+            toughness: Some(4),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::YouControl(CardPredicate::subtype("Demon")),
+                None,
+                vec![Modification::AddKeywords(Keywords::of(&[
+                    Keyword::Menace,
+                    Keyword::Lifelink,
+                    Keyword::Haste,
+                ]))],
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        min: 0,
+                        ..TargetRequirement::one(card.clone())
+                    },
+                    effects: vec![
+                        Effect::exile(ObjectSelector::Target(card)),
+                        Effect::CreateTokenCopy {
+                            count: 1.into(),
+                            of: ObjectSelector::Moved,
+                            exceptions: vec![
+                                CopyException::SetBasePt {
+                                    power: Some(5.into()),
+                                    toughness: Some(5.into()),
+                                },
+                                CopyException::SetColors(Colors::from_iter([Color::Black])),
+                                CopyException::SetCreatureTypes(subtypes(&["Demon"])),
+                            ],
+                            tapped: false,
+                            tapped_and_attacking: false,
+                        },
+                    ],
+                }]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn circle_of_power() -> CardDefinition {
+    let text_box = "You draw two cards and you lose 2 life. Create a 0/1 black Wizard creature token with \"Whenever you cast a noncreature spell, this token deals 1 damage to each opponent.\"\nWizards you control get +1/+0 and gain lifelink until end of turn.";
+    let wizards = || ObjectSelector::each_you_control(CardPredicate::subtype("Wizard"));
+    typed_card(
+        "fin.circle_of_power",
+        "c969bd0f-f174-4e2f-b95c-c9ccd5d0b8ba",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "Circle of Power".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}")),
+            spell_effects: vec![
+                Effect::draw_cards(EffectValue::Fixed(2)),
+                Effect::LoseLife {
+                    player: PlayerSelector::You,
+                    amount: EffectValue::Fixed(2),
+                },
+                Effect::create_tokens("token.wizard_0_1_b", 1),
+                Effect::until_end_of_turn(wizards(), Modification::pump(1, 0)),
+                Effect::until_end_of_turn(
+                    wizards(),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])),
+                ),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn choco_comet() -> CardDefinition {
+    let text_box = "Choco-Comet deals X damage to any target.\nCreate a 2/2 green Bird creature token with \"Whenever a land you control enters, this token gets +1/+0 until end of turn.\"";
+    let target = TargetSpec::any_target();
+    typed_card(
+        "fin.choco_comet",
+        "8d8d3903-a7f4-4cd8-8d29-b4a173e4fbb2",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "Choco-Comet".into(),
+            mana_cost: Some(ManaCost::parse("{X}{R}{R}")),
+            spell_effects: vec![
+                Effect::TargetClause {
+                    requirement: TargetRequirement::one(target.clone()),
+                    effects: vec![Effect::deal_damage(
+                        EffectValue::X,
+                        ObjectSelector::Target(target),
+                    )],
+                },
+                Effect::create_tokens("token.bird_2_2_g_landfall", 1),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn mysidian_elder() -> CardDefinition {
+    let text_box = "When this creature enters, create a 0/1 black Wizard creature token with \"Whenever you cast a noncreature spell, this token deals 1 damage to each opponent.\"";
+    typed_card(
+        "fin.mysidian_elder",
+        "6bc39af4-be19-4889-b930-df7ebf7b9481",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Mysidian Elder".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            subtypes: subtypes(&["Human", "Wizard"]),
+            power: Some(1),
+            toughness: Some(3),
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.wizard_0_1_b",
+                1,
+            )])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn chocobo_racetrack() -> CardDefinition {
+    let text_box = "Landfall \u{2014} Whenever a land you control enters, create a 2/2 green Bird creature token with \"Whenever a land you control enters, this token gets +1/+0 until end of turn.\"";
+    typed_card(
+        "fin.chocobo_racetrack",
+        "1565813b-6912-42f4-bae0-22136a2d6a92",
+        [CardType::Artifact],
+        PrintedCharacteristics {
+            name: "Chocobo Racetrack".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}{G}")),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+                vec![Effect::create_tokens("token.bird_2_2_g_landfall", 1)],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn gysahl_greens() -> CardDefinition {
+    let text_box = "Create a 2/2 green Bird creature token with \"Whenever a land you control enters, this token gets +1/+0 until end of turn.\"\nFlashback {6}{G} (You may cast this card from your graveyard for its flashback cost. Then exile it.)";
+    typed_card(
+        "fin.gysahl_greens",
+        "020dee17-d85b-44c4-9faa-b1ef977956f4",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "Gysahl Greens".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            spell_effects: vec![Effect::create_tokens("token.bird_2_2_g_landfall", 1)],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{6}{G}"),
+                extra: Vec::new(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn rinoa_heartilly() -> CardDefinition {
+    let text_box = "When Rinoa Heartilly enters, create Angelo, a legendary 1/1 green and white Dog creature token.\nAngelo Cannon \u{2014} Whenever Rinoa Heartilly attacks, another target creature you control gets +1/+1 until end of turn for each creature you control.";
+    let other = TargetSpec::creature_you_control();
+    let creatures = ObjectSelector::each_you_control(CardPredicate::creature()).count();
+    typed_card(
+        "fin.rinoa_heartilly",
+        "ba79d293-bf42-48b6-a868-5249f4beeb76",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Rinoa Heartilly".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}{W}")),
+            supertypes: vec!["Legendary".into()],
+            subtypes: subtypes(&["Human", "Rebel", "Warlock"]),
+            power: Some(4),
+            toughness: Some(4),
+            abilities: vec![
+                Ability::enters(vec![Effect::create_tokens("token.angelo", 1)]),
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    program: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::another(other.clone()),
+                        effects: vec![Effect::until_end_of_turn(
+                            ObjectSelector::Target(other),
+                            Modification::ModifyPt {
+                                power: creatures.clone(),
+                                toughness: creatures,
+                            },
+                        )],
+                    }]
+                    .into(),
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn rufus_shinra() -> CardDefinition {
+    let text_box = "Whenever Rufus Shinra attacks, if you don't control a creature named Darkstar, create Darkstar, a legendary 2/2 white and black Dog creature token.";
+    let darkstar = CardPredicate {
+        named: Some("Darkstar".into()),
+        ..CardPredicate::creature()
+    };
+    typed_card(
+        "fin.rufus_shinra",
+        "f5fff00b-c9a0-4e90-abc0-349f8716c885",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Rufus Shinra".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}{B}")),
+            supertypes: vec!["Legendary".into()],
+            subtypes: subtypes(&["Human", "Noble"]),
+            power: Some(2),
+            toughness: Some(4),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: Some(Condition::not(Condition::at_least(
+                    ObjectSelector::each_you_control(darkstar).count(),
+                    1,
+                ))),
+                program: vec![Effect::create_tokens("token.darkstar", 1)].into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
 }
