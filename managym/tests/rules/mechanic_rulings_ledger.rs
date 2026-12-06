@@ -7,11 +7,23 @@ use super::ledger_guard::{
 };
 
 const LEDGER: &str = include_str!("../fixtures/mechanic_rulings.jsonl");
-const SETS: &[(&str, &str, usize)] = &[(
-    "vow",
-    "https://magic.wizards.com/en/news/feature/innistrad-crimson-vow-release-notes-2021-11-10",
-    54,
-)];
+const SETS: &[(&str, &str, usize)] = &[
+    (
+        "fdn",
+        "https://magic.wizards.com/en/news/feature/foundations-release-notes",
+        26,
+    ),
+    (
+        "tla",
+        "https://magic.wizards.com/en/news/feature/avatar-the-last-airbender-release-notes",
+        36,
+    ),
+    (
+        "vow",
+        "https://magic.wizards.com/en/news/feature/innistrad-crimson-vow-release-notes-2021-11-10",
+        54,
+    ),
+];
 
 #[derive(Deserialize)]
 struct Ruling {

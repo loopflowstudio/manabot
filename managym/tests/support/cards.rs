@@ -1097,3 +1097,162 @@ pub fn blocks_against(
     crate::play::attack_with(s, attacker);
     walk_block_declaration(s)
 }
+
+/// Flashback uses an alternative cost, accepts ordinary cost modifiers and
+/// replaces any move off the stack, not just the move on resolution.
+pub fn flashback_cast_and_departure(name: &str, price: &str, mana_value: u8) {
+    use crate::{
+        game::{five_color_unfunded_setup, move_from_library},
+        inspect::{now, top_spell, zone_of},
+        play::{cast_card, castable, settle},
+    };
+    use managym::state::{
+        game_object::Target, mana::Mana, permission::LeaveStack, player::ManaPayment,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        name,
+        "Thalia, Guardian of Thraben",
+        "Archmage of Runes",
+        "Counterspell",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let card = move_from_library(&mut s, 0, name, ZoneType::Graveyard);
+    let counter = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
+    s.set_player_mana_pool(0, price);
+    s.set_player_mana_pool(1, "UU");
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    assert!(!castable(&mut s, card), "the flashback cost is taxed");
+    s.force_permanent_on_battlefield(0, "Archmage of Runes");
+    cast_card(&mut s, card);
+    let spell = top_spell(&s);
+    assert_eq!(spell.cast_from, ZoneType::Graveyard);
+    assert_eq!(spell.leave_stack, LeaveStack::Exile);
+    assert_eq!(spell.spent.amounts(), Mana::parse(price).mana);
+    assert_eq!(
+        s.game().state[spell.object].mana_value_with_x(spell.x),
+        mana_value
+    );
+
+    let mut countered = s.clone();
+    // Thalia taxes the opponent's Counterspell too.
+    countered.set_player_mana_pool(1, "1UU");
+    countered.pass_priority();
+    cast_card(&mut countered, counter);
+    assert!(countered.choose_target(Target::StackSpell(now(&countered, card))));
+    settle(&mut countered);
+    assert_eq!(zone_of(&countered, counter), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&countered, card), Some(ZoneType::Exile));
+
+    let mut bounced = s.clone();
+    crate::game::move_card(&mut bounced, card, ZoneType::Hand);
+    assert_eq!(zone_of(&bounced, card), Some(ZoneType::Exile));
+
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+/// A resolving Saga mills a fresh flashback card. The active player gets
+/// priority first and can use it immediately, but only at the normal timing.
+pub fn flashback_after_mill(instant: &str, sorcery: &str) {
+    use crate::{
+        game::{five_color_setup, move_from_library, pin_top},
+        inspect::{can_cast, top_spell, zone_of},
+        play::{cast, cast_card, castable, settle, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Leaves from the Vine", instant, sorcery]);
+    s.force_permanent_on_battlefield(0, "Forest");
+    let top = pin_top(&mut s, &[instant, sorcery, "Island"]);
+    cast(&mut s, "Leaves from the Vine");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Graveyard));
+    assert!(can_cast(&s, top[0]));
+    assert!(can_cast(&s, top[1]));
+    cast_card(&mut s, top[0]);
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).cast_from, ZoneType::Graveyard);
+    assert!(!can_cast(&s, top[1]), "sorcery still needs an empty stack");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    let instant = move_from_library(&mut s, 0, instant, ZoneType::Graveyard);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "12BBRGU");
+    assert!(castable(&mut s, instant));
+    assert!(
+        !can_cast(&s, top[1]),
+        "sorcery still needs your own main phase"
+    );
+}
+
+/// A Food's subtype belongs to its artifact half. Either an artifact card
+/// or a token can pay a Food sacrifice, but the token cannot pay twice.
+pub fn food_subtype_and_sacrifice(s: &mut Scenario) {
+    use crate::{
+        game::{move_to_hand, until_end_of_turn},
+        inspect::{can_activate, offered_targets, permanent_named, zone_of},
+        play::{activate, cast_card, castable, pay_rest, select_card, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{effect::Modification, game_object::Target, zone::ZoneType},
+    };
+
+    let token = permanent_named(s, "Food Token");
+    let cookie = s.force_permanent_on_battlefield(0, "Solemn Simulacrum");
+    until_end_of_turn(s, cookie, Modification::AddSubtypes(vec!["Food".into()]));
+    for food in [token, cookie] {
+        let view = s.game().characteristics(food);
+        assert!(view.types.is_artifact() && view.has_subtype("Food"));
+        assert!(!view
+            .creature_types
+            .listed()
+            .iter()
+            .any(|name| name == "Food"));
+    }
+    let prey = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spell = move_to_hand(s, "Feed the Cycle");
+
+    let mut ate = s.clone();
+    // With only one black mana, the spell needs a Food. Eating the only
+    // Food spends it before the player can try to forage with it.
+    let cookie_card = crate::inspect::card_of(&ate, cookie);
+    crate::game::move_card(&mut ate, cookie_card, ZoneType::Exile);
+    ate.set_player_mana_pool(0, "3B");
+    assert!(castable(&mut ate, spell));
+    activate(&mut ate, token, 0);
+    spend_colorless(&mut ate);
+    assert!(!can_activate(&ate, token));
+    assert!(!castable(&mut ate, spell));
+    settle(&mut ate);
+    ate.assert_life(0, 23);
+
+    s.set_player_mana_pool(0, "1B");
+    cast_card(s, spell);
+    // Choose forage if the payment mode still needs to be specified.
+    if s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::ChooseMode { .. }))
+    {
+        crate::play::choose_mode(s, 0);
+    }
+    assert!(offered_targets(s).contains(&Target::Permanent(prey)));
+    assert!(s.choose_target(Target::Permanent(prey)));
+    let cookie_card = crate::inspect::card_of(s, cookie);
+    select_card(s, cookie_card);
+    pay_rest(s);
+    settle(s);
+    assert_eq!(zone_of(s, cookie_card), Some(ZoneType::Graveyard));
+    assert!(crate::inspect::permanent_of(s, crate::inspect::card_of(s, token)).is_some());
+}

@@ -29,6 +29,7 @@ fn mazes_end_enters_tapped_and_produces_colorless_after_untapping() {
     );
 }
 
+// Release notes: fdn/gates #1 (CR 205.3i)
 #[test]
 fn mazes_end_counts_distinct_gate_names_after_the_search() {
     let gates = [
