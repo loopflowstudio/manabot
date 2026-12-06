@@ -257,6 +257,7 @@ def test_worker_keeps_corpus_positions_and_records_the_selected_policy_target(
             **fingerprints,
             "backend": backend,
             "device": device,
+            "precision": expected_pair.precision,
         }
         assert checked == {
             *pools[match.config.first].human_build,
