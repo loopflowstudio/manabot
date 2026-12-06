@@ -8817,7 +8817,7 @@ fn suki_kyoshi_warrior() -> CardDefinition {
         scryfall_id: "3e311480-04f8-4b8f-938e-1cc6d06b9902",
         printed: PrintedCharacteristics {
             name: "Suki, Kyoshi Warrior".into(),
-            mana_cost: Some(ManaCost::parse("{2}{W}{G}")),
+            mana_cost: Some(ManaCost::parse("{2}{G/W}{G/W}")),
             types: CardTypes::new([CardType::Creature]),
             supertypes: vec!["legendary".into()],
             subtypes: vec!["Human".into(), "Warrior".into(), "Ally".into()],

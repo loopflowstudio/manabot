@@ -75,6 +75,7 @@ pub(crate) struct CastPrice {
 /// Equal prefixes price alike even when different pip choices produced them.
 fn find_payable_hybrid(
     cost: &ManaCost,
+    announce_pairs: bool,
     prefix: HybridAnnouncement,
     visited: &mut HashSet<HybridAnnouncement>,
     payable: &impl Fn(ManaCost) -> Option<ManaCost>,
@@ -82,14 +83,14 @@ fn find_payable_hybrid(
     if !visited.insert(prefix) {
         return None;
     }
-    if let Some(options) = cost.hybrid_options(prefix.count()) {
-        return options
-            .into_iter()
-            .find_map(|side| find_payable_hybrid(cost, prefix.choose(side), visited, payable));
+    if let Some(options) = cost.hybrid_options(prefix.count(), announce_pairs) {
+        return options.into_iter().find_map(|side| {
+            find_payable_hybrid(cost, announce_pairs, prefix.choose(side), visited, payable)
+        });
     }
     payable(
         cost.clone()
-            .with_announced_hybrid(prefix.count(), prefix.mana),
+            .with_announced_hybrid(prefix.count(), prefix.mana, announce_pairs),
     )
 }
 
@@ -849,7 +850,7 @@ impl Game {
             .unwrap_or_default()
     }
 
-    /// The obligations whose hybrid symbols the caster announces at CR 601.2b.
+    /// The mana obligation before hybrid choices that affect the total cost.
     pub(crate) fn unpriced_spell_cost(
         &self,
         object: ObjectId,
@@ -1232,10 +1233,11 @@ impl Game {
             paid.then_some(priced)
         };
         let hybrid = cast.hybrid.unwrap_or_default();
-        if cost.hybrid_options(0).is_none() {
+        let announce_pairs = self.price_depends_on_hybrid_colors(player, object, cast, &cost);
+        if cost.hybrid_options(0, announce_pairs).is_none() {
             payable(cost)
         } else {
-            find_payable_hybrid(&cost, hybrid, &mut HashSet::new(), &payable)
+            find_payable_hybrid(&cost, announce_pairs, hybrid, &mut HashSet::new(), &payable)
         }
     }
 
@@ -1794,7 +1796,7 @@ impl Game {
                 }
             }
         }
-        while self.hybrid_options(object, cast).is_some() {
+        while self.hybrid_options(player, object, cast).is_some() {
             match self.payable_hybrid_options(player, object, cast) {
                 [false, false] => return Err(AgentError("no payable hybrid cost".into())),
                 [true, true] => {
@@ -1807,7 +1809,7 @@ impl Game {
                 }
                 [_, second] => {
                     cast = self
-                        .cast_with_hybrid_side(object, cast, usize::from(second))
+                        .cast_with_hybrid_side(player, object, cast, usize::from(second))
                         .unwrap();
                 }
             }
@@ -1848,20 +1850,43 @@ impl Game {
 
     pub(crate) fn hybrid_options(
         &self,
+        player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
     ) -> Option<[(Color, u8); 2]> {
-        self.unpriced_spell_cost(object, cast)?
-            .hybrid_options(cast.hybrid.unwrap_or_default().count())
+        let cost = self.unpriced_spell_cost(object, cast)?;
+        let announce_pairs = self.price_depends_on_hybrid_colors(player, object, cast, &cost);
+        cost.hybrid_options(cast.hybrid.unwrap_or_default().count(), announce_pairs)
+    }
+
+    pub(crate) fn spell_cost_after_hybrid_choices(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Option<(ManaCost, bool)> {
+        let cost = self.unpriced_spell_cost(object, cast)?;
+        let prefix = cast.hybrid.unwrap_or_default();
+        let announce_pairs = self.price_depends_on_hybrid_colors(player, object, cast, &cost);
+        let complete = cost
+            .hybrid_options(prefix.count(), announce_pairs)
+            .is_none();
+        let cost = if prefix.count() == 0 {
+            cost
+        } else {
+            cost.with_announced_hybrid(prefix.count(), prefix.mana, announce_pairs)
+        };
+        Some((cost, complete))
     }
 
     pub(super) fn cast_with_hybrid_side(
         &self,
+        player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
         mode: usize,
     ) -> Option<CastChoices> {
-        let side = *self.hybrid_options(object, cast)?.get(mode)?;
+        let side = *self.hybrid_options(player, object, cast)?.get(mode)?;
         Some(CastChoices {
             hybrid: Some(cast.hybrid.unwrap_or_default().choose(side)),
             ..cast
@@ -1875,7 +1900,7 @@ impl Game {
         cast: CastChoices,
     ) -> [bool; 2] {
         [0, 1].map(|mode| {
-            self.cast_with_hybrid_side(object, cast, mode)
+            self.cast_with_hybrid_side(player, object, cast, mode)
                 .is_some_and(|next| self.can_pay_cast(player, object, next))
         })
     }
@@ -1894,7 +1919,7 @@ impl Game {
             return Err(AgentError("no hybrid announcement is pending".into()));
         };
         let Some(next) = self
-            .cast_with_hybrid_side(object, cast, mode)
+            .cast_with_hybrid_side(player, object, cast, mode)
             .filter(|&next| chooser == player && self.can_pay_cast(player, object, next))
         else {
             return Err(AgentError("illegal hybrid announcement".into()));

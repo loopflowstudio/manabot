@@ -7,7 +7,9 @@ use crate::{
     flow::{
         decision::{Decision, EffectFrame},
         game::Game,
-        payment::{CostComponent, CostPermissionContext, Help, PaymentProgress, TapPayment},
+        payment::{
+            CostComponent, CostPermissionContext, Help, PaymentProgress, TapPayment, TapPip,
+        },
     },
     state::{
         ability::{
@@ -1801,11 +1803,7 @@ fn convoke_tap_ends_the_mana_abilities_but_keeps_land_taps() {
         &mut game,
         Action::ChooseMode {
             player: PAYER,
-            mode: TapPayment {
-                toward: Toward::Convoke,
-                color: Color::Generic,
-            }
-            .mode(),
+            mode: TapPayment::fixed(Toward::Convoke, Color::Generic).mode(),
         },
     )
     .unwrap();
@@ -2103,4 +2101,73 @@ fn coupled_tile_and_kyoshi_count_creatures_before_sacrifice() {
         choose_mana(&mut game, "R");
         finish_payment(&mut game);
     }
+}
+
+/// Convoking a two-color hybrid pip offers the hybrid pair as a mode, reads
+/// cleanly through Scene admission, and removes that hybrid pip from the
+/// remaining mana cost.
+#[test]
+fn convoke_tap_pays_two_color_hybrid_pip() {
+    let mut game = payment_game(372, [("Mountain", 38), ("Gray Ogre", 2)]);
+    game.keep_opening_hands();
+    let creature = put(&mut game, "Gray Ogre");
+    let mountain = put(&mut game, "Mountain");
+    let _extra_mountain = put(&mut game, "Mountain");
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::parse("{1}{R/W}"));
+    game.state[spell].additional_costs = vec![AdditionalCost::Convoke];
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+
+    let tap_action = Action::WaterbendTap {
+        player: PAYER,
+        permanent: creature,
+    };
+    let tap_label = game
+        .action_description(&tap_action)
+        .expect("convoke tap has a label");
+    assert!(
+        tap_label.contains("{R/W}"),
+        "expected hybrid pip in tap offer label, got {tap_label:?}"
+    );
+    crate::scene::project(&game)
+        .and_then(crate::scene::Scene::admit)
+        .expect("scene admits hybrid convoke tap offer");
+
+    step_action(&mut game, tap_action).unwrap();
+    let hybrid_payment = TapPayment {
+        toward: Toward::Convoke,
+        pip: TapPip::Hybrid {
+            hybrid: [Color::Red, Color::White],
+        },
+    };
+    let mode_action = Action::ChooseMode {
+        player: PAYER,
+        mode: hybrid_payment.mode(),
+    };
+    let mode_label = game
+        .action_description(&mode_action)
+        .expect("hybrid convoke mode has a label");
+    assert!(
+        mode_label.contains("{R/W}"),
+        "expected hybrid pip in mode label, got {mode_label:?}"
+    );
+    crate::scene::project(&game)
+        .and_then(crate::scene::Scene::admit)
+        .expect("scene admits hybrid convoke mode choice");
+
+    step_action(&mut game, mode_action).unwrap();
+    let context = game.decision_context(PAYER).unwrap();
+    assert_eq!(
+        context
+            .mana_progress
+            .as_ref()
+            .map(|progress| progress.remaining.as_str()),
+        Some("{1}")
+    );
+
+    step_action(&mut game, tap(mountain)).unwrap();
+    finish_payment(&mut game);
+    assert_eq!(game.state.stack_objects.len(), 1);
+    assert!(game.state.permanents[creature].as_ref().unwrap().tapped);
 }

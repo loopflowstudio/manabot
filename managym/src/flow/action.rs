@@ -17,7 +17,7 @@ use crate::{
         cast_permission::PlayRoute,
         decision::Decision,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
-        payment::{CostComponent, Operation, Payment, TapPayment},
+        payment::{CostComponent, Operation, Payment, TapPayment, TapPip},
         statics::{CastProhibition, LayerBoard, PlayerPlayRules},
     },
     state::{
@@ -859,11 +859,14 @@ impl Game {
                         .get(mode)
                         .map(|parts| CostComponent::branch_label(parts));
                 }
-                if let Some(PendingChoice::AnnounceHybrid { object, cast, .. }) =
-                    self.pending_choice
+                if let Some(PendingChoice::AnnounceHybrid {
+                    player,
+                    object,
+                    cast,
+                }) = self.pending_choice
                 {
                     use crate::state::mana::Color;
-                    let options = self.hybrid_options(object, cast)?;
+                    let options = self.hybrid_options(player, object, cast)?;
                     let symbol = |(color, amount): (Color, u8)| {
                         if color == Color::Generic {
                             amount.to_string()
@@ -1881,11 +1884,18 @@ fn tap_payments_text(options: &[TapPayment]) -> String {
         if index > 0 {
             text.push_str(" or ");
         }
-        let symbol = match paid.color {
-            Color::Generic => "1",
-            color => color.symbol(),
-        };
-        text.push_str(&format!("{{{symbol}}}"));
+        match paid.pip {
+            TapPip::Fixed { color } => {
+                let symbol = match color {
+                    Color::Generic => "1",
+                    color => color.symbol(),
+                };
+                text.push_str(&format!("{{{symbol}}}"));
+            }
+            TapPip::Hybrid { hybrid: [a, b] } => {
+                text.push_str(&format!("{{{}/{}}}", a.symbol(), b.symbol()));
+            }
+        }
         if options
             .get(index + 1)
             .is_none_or(|next| next.toward != paid.toward)
