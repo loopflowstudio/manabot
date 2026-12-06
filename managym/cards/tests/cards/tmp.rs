@@ -223,3 +223,42 @@ fn lobotomy_uses_the_selected_nonbasic_cards_name() {
     assert_eq!(zone_of(&s, public_match), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, basic), Some(ZoneType::Hand));
 }
+
+/// "Artifacts and lands enter tapped" applies to every player's artifacts
+/// and lands, cards and tokens alike, and to nothing else: Eye of Ugin and
+/// the opponent's Island enter tapped, a Treasure token enters tapped,
+/// while Gray Ogre and a Saproling token enter untapped.
+#[test]
+fn root_maze_makes_every_artifact_and_land_enter_tapped() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{library_card, tapped},
+        play::{enter_and_settle, settle},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Root Maze", "Eye of Ugin", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Root Maze");
+    enter_and_settle(&mut s, "Eye of Ugin");
+    enter_and_settle(&mut s, "Gray Ogre");
+    let island = library_card(&s, 1, "Island");
+    move_card(&mut s, island, ZoneType::Battlefield);
+    let treasure = s
+        .game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    let saproling = s
+        .game_mut()
+        .create_token("token.saproling", PlayerId(0))
+        .unwrap();
+    settle(&mut s);
+
+    let eye = s.battlefield_permanents_named(0, "Eye of Ugin")[0];
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    let theirs = s.battlefield_permanents_named(1, "Island")[0];
+    assert!(tapped(&s, eye), "a land");
+    assert!(tapped(&s, theirs), "the opponent's land");
+    assert!(tapped(&s, treasure), "an artifact token");
+    assert!(!tapped(&s, ogre), "a creature");
+    assert!(!tapped(&s, saproling), "a creature token");
+}

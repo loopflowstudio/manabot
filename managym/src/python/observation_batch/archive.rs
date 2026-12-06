@@ -9,8 +9,8 @@ use crate::agent::{
     observation_extents::{joins, Join},
     observation_layout::{
         action, decision_member, decision_record, decision_reference, decision_reference_detail,
-        detail, effect, fact, history, member, name, permanent, relation, turn_state, ArrayLayout,
-        ObservationLayoutConfig, Storage,
+        detail, effect, fact, history, member, name, permanent, player, relation, turn_state,
+        ArrayLayout, ObservationLayoutConfig, Storage, ValueKind,
     },
     observation_limits::ObservationLimits,
 };
@@ -111,27 +111,144 @@ fn schema(layout: &ObservationLayout) -> String {
     format!("{:x}", digest.finalize())
 }
 
-fn prior_layout(
+fn truncate_columns(layout: &mut ObservationLayout, key: &str, width: usize) -> PyResult<()> {
+    let array = layout.arrays.get_mut(key).unwrap();
+    array.columns.truncate(width);
+    *array.shape.last_mut().unwrap() = Some(width);
+    *layout.packed.get_mut(key).unwrap() = PackedTableLayout::new(key, array)?;
+    Ok(())
+}
+
+fn earlier_archive_layout(
     layout: &ObservationLayout,
-    turn_width: usize,
-    permanent_width: usize,
+    writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
-    let mut saved = layout.clone();
-    for (key, width) in [
-        ("name_candidates", name::ARTIFACT_ONLY),
-        ("player_turn_state", turn_width),
-        ("agent_permanents", permanent_width),
-        ("opponent_permanents", permanent_width),
-    ] {
-        let array = saved.arrays.get_mut(key).unwrap();
-        array.columns.truncate(width);
-        *array.shape.last_mut().unwrap() = Some(width);
-        *saved.packed.get_mut(key).unwrap() = PackedTableLayout::new(key, array)?;
+    // Every earlier writer predates the additional end step player column,
+    // the combat phase and end step turn columns, crew relations and combat
+    // damage source facts.
+    let mut before_occurrences = layout.clone();
+    let relations = before_occurrences.arrays.get_mut("relations").unwrap();
+    relations.row_kinds.remove(&12);
+    let kind = &mut relations.columns[relation::KIND].value;
+    kind.kind = ValueKind::Category { size: 11 };
+    kind.range = "1..11; 0 padding";
+    let facts = before_occurrences.arrays.get_mut("facts").unwrap();
+    facts
+        .row_kinds
+        .remove(&(FactKind::CombatDamageSource as u8));
+    facts.row_kind_names.remove("combat_damage_source");
+    facts.columns[fact::KIND].value.kind = ValueKind::Category {
+        size: FactKind::ChosenParity as u16,
+    };
+    for key in ["agent_player", "opponent_player"] {
+        truncate_columns(&mut before_occurrences, key, player::ADDITIONAL_END_STEPS)?;
     }
+    truncate_columns(
+        &mut before_occurrences,
+        "player_turn_state",
+        turn_state::COMBAT_PHASES,
+    )?;
+    if writer_schema == schema(&before_occurrences) {
+        return Ok(before_occurrences);
+    }
+    // Every writer before that predates the enduring story player column, the
+    // equip activation and attack power turn columns and chosen parity facts.
+    let mut before_story = before_occurrences;
+    let facts = before_story.arrays.get_mut("facts").unwrap();
+    facts.row_kinds.remove(&(FactKind::ChosenParity as u8));
+    facts.row_kind_names.remove("chosen_parity");
+    for key in ["agent_player", "opponent_player"] {
+        truncate_columns(&mut before_story, key, player::ENDURING_STORY)?;
+    }
+    truncate_columns(
+        &mut before_story,
+        "player_turn_state",
+        turn_state::EQUIP_ABILITIES_ACTIVATED,
+    )?;
+    if writer_schema == schema(&before_story) {
+        return Ok(before_story);
+    }
+    let layout = &before_story;
+    // The two VOW batches each appended fields to a different table.
+    let mut before_combat_damage = layout.clone();
+    truncate_columns(
+        &mut before_combat_damage,
+        "player_turn_state",
+        turn_state::COMBAT_DAMAGE_TAKEN,
+    )?;
+    if writer_schema == schema(&before_combat_damage) {
+        return Ok(before_combat_damage);
+    }
+    let mut saved = layout.clone();
+    for key in ["agent_permanents", "opponent_permanents"] {
+        truncate_columns(&mut saved, key, permanent::ATTACHED_TO_ME)?;
+    }
+    if writer_schema == schema(&saved) {
+        return Ok(saved);
+    }
+    truncate_columns(
+        &mut saved,
+        "player_turn_state",
+        turn_state::COMBAT_DAMAGE_TAKEN,
+    )?;
+    if writer_schema == schema(&saved) {
+        return Ok(saved);
+    }
+    truncate_columns(
+        &mut saved,
+        "player_turn_state",
+        turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES,
+    )?;
+    if writer_schema == schema(&saved) {
+        return Ok(saved);
+    }
+    // Writers shipped day/night and proliferate independently. Try the
+    // day/night-only layout before removing day/night from the older layouts.
+    let mut before_proliferate = saved.clone();
+    truncate_columns(
+        &mut before_proliferate,
+        "player_turn_state",
+        turn_state::PROLIFERATED,
+    )?;
+    if writer_schema == schema(&before_proliferate) {
+        return Ok(before_proliferate);
+    }
+
+    for key in ["agent_player", "opponent_player"] {
+        truncate_columns(&mut saved, key, player::IS_DAY)?;
+    }
+    if writer_schema == schema(&saved) {
+        return Ok(saved);
+    }
+
+    truncate_columns(&mut saved, "player_turn_state", turn_state::PROLIFERATED)?;
+    if writer_schema == schema(&saved) {
+        return Ok(saved);
+    }
+
+    truncate_columns(&mut saved, "name_candidates", name::ARTIFACT_ONLY)?;
     let facts = saved.arrays.get_mut("facts").unwrap();
     facts.row_kinds.remove(&(FactKind::ChosenOpponent as u8));
     facts.row_kind_names.remove("chosen_opponent");
-    Ok(saved)
+    // Try the FRA layout, then the layout before turn history was extended.
+    for (turn_width, permanent_width) in [
+        (
+            turn_state::SPELLS_CAST_LAST_TURN,
+            permanent::DOUBLE_FACED_ORIENTATION,
+        ),
+        (turn_state::CARDS_DISCARDED, permanent::DEALT_COMBAT_DAMAGE),
+    ] {
+        truncate_columns(&mut saved, "player_turn_state", turn_width)?;
+        for key in ["agent_permanents", "opponent_permanents"] {
+            truncate_columns(&mut saved, key, permanent_width)?;
+        }
+        if writer_schema == schema(&saved) {
+            return Ok(saved);
+        }
+    }
+    Err(PyValueError::new_err(
+        "incompatible packed observation layout",
+    ))
 }
 
 pub(super) fn encode<'py>(
@@ -304,25 +421,7 @@ pub(super) fn decode(py: Python<'_>, bytes: &[u8]) -> PyResult<ObservationBatch>
     let saved = if header.schema == schema(&layout) {
         &layout
     } else {
-        let fra = prior_layout(
-            &layout,
-            turn_state::SPELLS_CAST_LAST_TURN,
-            permanent::DOUBLE_FACED_ORIENTATION,
-        )?;
-        legacy = if header.schema == schema(&fra) {
-            fra
-        } else {
-            let earlier = prior_layout(
-                &layout,
-                turn_state::CARDS_DISCARDED,
-                permanent::DEALT_COMBAT_DAMAGE,
-            )?;
-            require(
-                header.schema == schema(&earlier),
-                "incompatible packed observation layout",
-            )?;
-            earlier
-        };
+        legacy = earlier_archive_layout(&layout, &header.schema)?;
         &legacy
     };
     let mut input = &body[boundary + 1..];

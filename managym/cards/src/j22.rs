@@ -1,11 +1,13 @@
 //! Jumpstart 2022.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Effect, EffectValue, ObjectSelector, TargetSpec, TriggerCondition, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        Keyword, Keywords, PrintedCharacteristics,
     },
     effect::Modification,
     mana::ManaCost,
@@ -38,17 +40,18 @@ fn lita_mechanical_engineer() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                effects: vec![Effect::untap(ObjectSelector::each_other_you_control(
+                program: vec![Effect::untap(ObjectSelector::each_other_you_control(
                     CardPredicate {
                         card_type: Some(CardType::Creature),
                         card_types_any: vec![CardType::Artifact],
                         ..Default::default()
                     },
-                ))],
+                ))]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{W}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::create_tokens("token.zeppelin", 1)],
                 ..Default::default()
             }],
@@ -68,27 +71,21 @@ fn deadly_plot() -> CardDefinition {
             name: "Deadly Plot".into(),
             mana_cost: Some(ManaCost::parse("{3}{B}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::destroy(ObjectSelector::Target(
-                        TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                card_types_any: vec![CardType::Creature, CardType::Planeswalker],
-                                ..Default::default()
-                            },
-                        },
-                    ))],
-                    vec![Effect::put_onto_battlefield(
-                        ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
-                            predicate: CardPredicate {
-                                subtype: Some("Zombie".into()),
-                                ..CardPredicate::creature()
-                            },
-                        }),
-                        true,
-                    )],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::destroy(ObjectSelector::Target(
+                    TargetSpec::permanent(CardPredicate {
+                        card_types_any: vec![CardType::Creature, CardType::Planeswalker],
+                        ..Default::default()
+                    }),
+                ))],
+                vec![Effect::put_onto_battlefield(
+                    ObjectSelector::Target(TargetSpec::graveyard_card_you_own(CardPredicate {
+                        subtype: Some("Zombie".into()),
+                        ..CardPredicate::creature()
+                    })),
+                    true,
+                )],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -110,7 +107,10 @@ fn mild_mannered_librarian() -> CardDefinition {
             toughness: Some(1),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{G}"),
-                once_only: true,
+                restrictions: ActivationRestrictions {
+                    once_only: true,
+                    ..Default::default()
+                },
                 effects: vec![
                     // "Becomes a Werewolf" replaces its creature types (CR 205.1b).
                     Effect::indefinitely(
@@ -118,9 +118,7 @@ fn mild_mannered_librarian() -> CardDefinition {
                         Modification::SetCreatureTypes(vec!["Werewolf".into()]),
                     ),
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 2),
-                    Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    },
+                    Effect::draw_cards(EffectValue::Fixed(1)),
                 ],
                 ..Default::default()
             }],

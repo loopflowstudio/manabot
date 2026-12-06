@@ -22,8 +22,11 @@ import os
 from pathlib import Path
 import random
 import sys
-from typing import Protocol, TypeAlias
+from typing import TYPE_CHECKING, Protocol, TypeAlias, runtime_checkable
 import uuid
+
+import numpy as np
+from numpy.typing import NDArray
 
 import managym
 from managym.bots import BotDecision
@@ -35,6 +38,9 @@ from managym.search import (
     search_source_identity,
     search_unavailable,
 )
+
+if TYPE_CHECKING:
+    from managym._managym import _Scene
 
 JSONValue: TypeAlias = (
     None | bool | int | float | str | list["JSONValue"] | dict[str, "JSONValue"]
@@ -133,6 +139,7 @@ class PolicyView:
     # Ordered references cover every native choice. A proposal must echo binding.
     choices: tuple[str, ...]
     capture_json: str | None = None
+    _scene: _Scene | None = None
 
 
 @dataclass(frozen=True)
@@ -150,12 +157,6 @@ class PolicyDecision:
     value: ValueEstimate | None = None
 
 
-@dataclass(frozen=True)
-class PolicyEvaluation:
-    probabilities: tuple[float, ...]
-    value: ValueEstimate
-
-
 class PolicySession(Protocol):
     """Per-seat policy instance.
 
@@ -163,9 +164,10 @@ class PolicySession(Protocol):
     (initial reset, each committed command by either seat, and terminal
     ``game_over``), with ``view.choices`` populated only when this seat is
     acting and ``view.observation.recent_events`` carrying the last step's
-    public events. ``choose(view)`` proposes an action for the already-observed
-    pending decision and may be retried without another ``observe()`` call;
-    recurrent policies should update state in ``observe()`` only.
+    events as this seat may see them. ``choose(view)`` proposes an action for
+    the already-observed pending decision and may be retried without another
+    ``observe()`` call; recurrent policies should update state in
+    ``observe()`` only.
     """
 
     def observe(self, view: PolicyView) -> None: ...
@@ -173,9 +175,29 @@ class PolicySession(Protocol):
     def close(self) -> None: ...
 
 
+@runtime_checkable
 class SearchPolicySession(PolicySession, Protocol):
-    def evaluate(self, view: PolicyView) -> PolicyEvaluation: ...
-    def fork(self, *, seed: int) -> SearchPolicySession: ...
+    def observation_layout(self) -> managym.ObservationLayout: ...
+    def evaluate(
+        self, batch: managym.ObservationBatch
+    ) -> tuple[NDArray[np.floating], NDArray[np.floating]]: ...
+
+
+def encode_policy_observations(
+    observations: Sequence[managym.Observation],
+    layout: managym.ObservationLayout,
+    action_overflow: str = "error",
+) -> managym.ObservationBatch:
+    """Encode complete offers, widening the action axis when a chooser needs it."""
+    count = max(len(obs.action_space.actions) for obs in observations)
+    if count > layout.limits.actions:
+        capacities = layout.limits.as_dict() | {"actions": count}
+        layout = managym.ObservationLayout(
+            limits=managym.ObservationLimits(**capacities),
+            focus_objects=layout.focus_objects,
+            policy_history=layout.policy_history,
+        )
+    return managym.encode_observation_batch(observations, layout, action_overflow)
 
 
 class Policy(Protocol):
@@ -681,6 +703,11 @@ class PolicyRunner:
         view = replace(
             self.view(obs), capture_json=env.capture_decision(self.seat, 0).to_json()
         )
+        card_frames = getattr(self.session, "_scene_card_frames", None)
+        if card_frames is not None:
+            from managym._managym import _scene
+
+            view = replace(view, _scene=_scene(env, card_frames=card_frames))
         decision = self.session.choose(view)
         if decision.binding != view.binding:
             raise ValueError("Policy returned a stale decision binding.")

@@ -24,7 +24,7 @@ fn token_producer_imperious_perfect() {
 fn cr_701_20c_silvergill_can_reveal_an_already_revealed_card() {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand},
-        play::{cast, command, settle, spend_colorless},
+        play::{cast, choose, command, settle, spend_colorless},
     };
     use managym::{
         agent::{action::Action, observation::Observation},
@@ -55,18 +55,11 @@ fn cr_701_20c_silvergill_can_reveal_an_already_revealed_card() {
     assert_eq!(world.state[merfolk].definition_id, definition);
 
     let spell = cast(&mut s, "Silvergill Adept");
-    let choice = s.action_space();
-    assert!(choice
-        .actions
-        .iter()
-        .any(|a| matches!(a, Action::PayCost { .. })));
-    assert!(choice.actions.iter().all(
-        |a| !matches!(a, Action::SelectCard { object, .. } if *object == island || *object == spell)
-    ));
     let event_cursor = s.game().state.events.len();
-
     let mut mana = s.clone();
-    command(&mut mana, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut mana, |a| {
+        matches!(a, Action::ChooseMode { mode: 1, .. })
+    });
     spend_colorless(&mut mana);
     settle(&mut mana);
     assert!(mana
@@ -77,6 +70,10 @@ fn cr_701_20c_silvergill_can_reveal_an_already_revealed_card() {
         .skip(event_cursor)
         .all(|event| !matches!(event, GameEvent::CardRevealed { .. })));
 
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    assert!(s.action_space().actions.iter().all(
+        |a| !matches!(a, Action::SelectCard { object, .. } if *object == island || *object == spell)
+    ));
     let (mut replay, _) = command(
         &mut s,
         |a| matches!(a, Action::SelectCard { object, .. } if *object == merfolk),
@@ -132,4 +129,91 @@ fn silvergill_adept_adds_the_mana_branch_before_cost_reductions() {
     let zones = &s.game().state.zones;
     assert!(zones.contains(now(&s, spell), ZoneType::Graveyard, PlayerId(0)));
     assert_eq!(zones.size(ZoneType::Hand, PlayerId(0)), 1);
+}
+
+mod austere_command {
+    use crate::support::{
+        game::{five_color_setup, Scenario},
+        inspect::{card_of, zone_of},
+        play::{cast, choose_mode, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    /// Cast Austere Command choosing two bullets (indices from zero).
+    fn cast_choosing(s: &mut Scenario, first: usize, second: usize) {
+        cast(s, "Austere Command");
+        choose_mode(s, first);
+        choose_mode(s, second);
+        spend_colorless(s);
+        settle(s);
+    }
+
+    /// The chosen bullets are followed in printed order (CR 700.2, 608.2c):
+    /// destroying enchantments first exiles Necrodominance through its own
+    /// replacement, so the creatures the third bullet destroys afterward go
+    /// to the graveyard. Shivan Dragon (mana value 6) survives.
+    #[test]
+    fn destroys_in_printed_order() {
+        let mut s = five_color_setup(&[
+            "Austere Command",
+            "Necrodominance",
+            "Gray Ogre",
+            "Shivan Dragon",
+        ]);
+        let necro = s.force_permanent_on_battlefield(0, "Necrodominance");
+        let necro = card_of(&s, necro);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let mine = card_of(&s, mine);
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let theirs = card_of(&s, theirs);
+        s.force_permanent_on_battlefield(0, "Shivan Dragon");
+
+        cast_choosing(&mut s, 1, 2);
+        assert_eq!(zone_of(&s, necro), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
+        assert_eq!(s.battlefield_permanents_named(0, "Shivan Dragon").len(), 1);
+        let graveyard = s.game().state.zones.zone_objects(
+            ZoneType::Graveyard,
+            managym::state::game_object::PlayerId(0),
+        );
+        assert!(graveyard
+            .iter()
+            .any(|&object| s.game().state[object].name == "Austere Command"));
+    }
+
+    /// Banishing Light's exile ends as it leaves (CR 610.3c), so the
+    /// Shivan Dragon it held returns while Austere Command is still
+    /// resolving and the later "mana value 4 or greater" bullet destroys
+    /// it. Bullets that aren't chosen do nothing: Gray Ogre survives.
+    #[test]
+    fn a_creature_freed_by_an_earlier_bullet_meets_a_later_one() {
+        let mut s = five_color_setup(&[
+            "Austere Command",
+            "Banishing Light",
+            "Shivan Dragon",
+            "Gray Ogre",
+        ]);
+        let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+        let dragon = card_of(&s, dragon);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Banishing Light");
+        spend_colorless(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        let target = s.battlefield_permanents_named(1, "Shivan Dragon")[0];
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, dragon), Some(ZoneType::Exile));
+
+        cast_choosing(&mut s, 1, 3);
+        assert!(s
+            .battlefield_permanents_named(0, "Banishing Light")
+            .is_empty());
+        assert!(s
+            .battlefield_permanents_named(1, "Shivan Dragon")
+            .is_empty());
+        assert_eq!(zone_of(&s, dragon), Some(ZoneType::Graveyard));
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    }
 }

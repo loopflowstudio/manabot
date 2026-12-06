@@ -1,5 +1,7 @@
 use std::collections::BTreeSet;
 
+use crate::state::permission::{PlayDuration, PlayTerms};
+
 use super::{
     validate_edit_card, CardDestination, GameStateEdit, GameStateEdit::*, PermanentDestination::*,
     SourceZone,
@@ -620,6 +622,31 @@ fn automatic_source_still_moves_the_card_with_an_empty_library() {
 }
 
 #[test]
+fn quiet_removal_keeps_a_token_copys_mana_value() {
+    let mut game = game();
+    let ogre = put_on_board(&mut game, HERO, "Gray Ogre");
+    let values = game.copiable_values(game.permanent_object(ogre).unwrap());
+    let spirit = game.create_token("token.spirit", HERO).unwrap();
+    let object = game.permanent_object(spirit).unwrap();
+    game.apply_continuous(
+        None,
+        HERO,
+        [Affected::Object(object)],
+        Modification::Copy(values.into()),
+        EffectDuration::EndOfTurn,
+    );
+    assert_eq!(game.object_mana_value(object), 3);
+    game.edit_game_state(&[MovePermanent {
+        permanent: observed_id(&game, spirit),
+        to: Exile,
+    }])
+    .unwrap();
+    assert!(game.state.object(object).is_err());
+    assert!(game.state.effects.copy_on(object).is_none());
+    assert_eq!(game.object_mana_value(object), 3);
+}
+
+#[test]
 fn quiet_token_records_its_later_sacrifice_resolution() {
     use crate::state::mana::Mana;
 
@@ -726,12 +753,17 @@ fn quiet_move_preserves_exile_cards_and_defers_an_unattached_aura() {
     let mut game = game();
     let source = put_on_board(&mut game, HERO, "Gleaming Barrier");
     let host = game.permanent_object(source).unwrap();
-    let aura = put_on_board(&mut game, OPPONENT, "Pacifism");
+    // An Aura entering without being cast chooses its object (CR 303.4f), so
+    // this fixture places it quietly and attaches it by hand.
+    let aura = game
+        .scenario_force_battlefield(OPPONENT, "Pacifism", true)
+        .unwrap();
     let aura_card = game
         .state
         .card_of(game.permanent_object(aura).unwrap())
         .unwrap();
-    game.state.permanents[aura].as_mut().unwrap().attached_to = Some(host);
+    game.state.permanents[aura].as_mut().unwrap().attached_to =
+        Some(crate::state::game_object::AttachmentTarget::Permanent(host));
     let ogre = put_on_board(&mut game, OPPONENT, "Gray Ogre");
     let exiled = game.move_object(game.permanent_object(ogre).unwrap(), ZoneType::Exile);
     let ability_set = AbilitySet::Printed(game.state[host].definition_id);
@@ -863,7 +895,12 @@ fn quiet_exile_departure_ignores_a_grant_whose_source_left() {
     let source_object = game.permanent_object(source);
     game.state.cast_permissions.grants.push(PlayGrant {
         source: source_object,
-        ..PlayGrant::new(exiled, HERO)
+        ..PlayGrant::new(
+            exiled,
+            HERO,
+            PlayDuration::WhileControllingSource,
+            PlayTerms::default(),
+        )
     });
     let source = observed_id(&game, source);
     game.refresh_priority_actions(HERO);
@@ -905,6 +942,7 @@ fn quiet_exile_departure_skips_a_card_a_waiting_trigger_will_return() {
         effects: DelayedEffects::new(Vec::new()),
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::Never,
+        x: 0,
     });
     let plain = game.move_object(outside_battlefield(&game, HERO, name), ZoneType::Exile);
     game.refresh_priority_actions(HERO);
@@ -1215,4 +1253,57 @@ fn clear_hand_and_move_card_preserve_library_and_hand_invariants() {
         }])
         .is_err());
     assert_eq!(game.state.deterministic_hash(), before);
+}
+
+#[test]
+fn card_edits_move_a_known_library_card_to_hand_or_graveyard() {
+    let mut game = game();
+    let top = game.state.zones.top(ZoneType::Library, HERO).unwrap();
+    let card = game.state.card_of(top).unwrap();
+    let definition = game.state[top].definition_id;
+    let name = game.state[top].name.clone();
+    game.state
+        .known_library_mut(HERO)
+        .public
+        .insert(0, definition);
+    let mut to_hand = game.clone();
+    let edit = |to| MoveCard {
+        player: HERO.0,
+        name: name.clone(),
+        zone: Some(SourceZone::Library),
+        to,
+    };
+    // Request the marked card by leaving only one copy of its name in the
+    // library. The edit prefers unmarked copies when there is a choice.
+    let matching = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, HERO)
+        .iter()
+        .filter(|&&object| game.state[object].definition_id == definition)
+        .count();
+    for _ in 1..matching {
+        game.edit_game_state(&[edit(CardDestination::Graveyard)])
+            .unwrap();
+        to_hand
+            .edit_game_state(&[edit(CardDestination::Graveyard)])
+            .unwrap();
+    }
+    game.edit_game_state(&[edit(CardDestination::Graveyard)])
+        .unwrap();
+    to_hand
+        .edit_game_state(&[edit(CardDestination::Hand)])
+        .unwrap();
+    assert_eq!(
+        game.state.zones.zone_of(game.state.object_of(card)),
+        Some(ZoneType::Graveyard)
+    );
+    assert_eq!(
+        to_hand.state.zones.zone_of(to_hand.state.object_of(card)),
+        Some(ZoneType::Hand)
+    );
+    assert!(!game.state.players[HERO.0]
+        .known_hand
+        .contains_key(&definition));
+    assert_eq!(to_hand.state.players[HERO.0].known_hand[&definition], 1);
 }

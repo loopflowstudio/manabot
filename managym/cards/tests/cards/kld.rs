@@ -705,3 +705,73 @@ fn crew_reserves_each_same_named_contributor_by_exact_object() {
     }
     assert_ne!(phrases[0], phrases[1]);
 }
+
+/// The eighth Airship is absent from the count for Authority's replacement
+/// (CR 614.12), then present for its triggered ability (CR 603.6a).
+#[test]
+fn authority_checks_airship_type_before_entry_for_tap_and_after_entry_for_life() {
+    use crate::support::{
+        game::{deck, Scenario},
+        inspect::permanent_of,
+        play::enter_and_settle,
+    };
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+
+    for (others, enters_tapped, creature) in [(6, false, false), (7, false, true), (8, true, true)]
+    {
+        let deck = deck(&[
+            ("Swamp", 40),
+            ("Authority of the Consuls", 1),
+            ("Phoenix Fleet Airship", 12),
+        ]);
+        let mut s = Scenario::new(deck.clone(), deck, 7);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().scenario_clear_hand(PlayerId(0));
+        s.game_mut().scenario_clear_hand(PlayerId(1));
+        s.force_permanent_on_battlefield(1, "Authority of the Consuls");
+        for _ in 0..others {
+            s.force_permanent_on_battlefield(0, "Phoenix Fleet Airship");
+        }
+        let life = s.life(1);
+        let entered = enter_and_settle(&mut s, "Phoenix Fleet Airship");
+        let id = permanent_of(&s, entered).expect("the Airship entered");
+        assert_eq!(s.game().characteristics(id).types.is_creature(), creature);
+        assert_eq!(tapped(&s, id), enters_tapped);
+        assert_eq!(s.life(1), life + i32::from(creature));
+    }
+}
+
+/// Chandra's +1 may cast the exiled card's Adventure during resolution; the
+/// Adventure resolves into exile and Chandra deals no damage. Giant Killer
+/// stands in for Order of Midnight.
+#[test]
+fn chandra_casts_the_exiled_cards_adventure() {
+    use crate::support::{
+        game::{enter_battlefield, pin_top},
+        inspect::{now, permanent_of, zone_of},
+        play::{activate, choose, resolve_top},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{card::SpellProfile, game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Chandra, Torch of Defiance", "Giant Killer", "Craw Wurm"]);
+    let chandra = enter_battlefield(&mut s, "Chandra, Torch of Defiance");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let wurm_card = managym_test_support::inspect::card_of(&s, wurm);
+    let killer = pin_top(&mut s, &["Giant Killer"])[0];
+    s.set_player_mana_pool(0, "2W");
+    activate(&mut s, chandra, 0);
+    resolve_top(&mut s);
+    let killer = now(&s, killer);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::CastSpell { object, profile: SpellProfile::Adventure, .. } if *object == killer),
+    );
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    s.assert_life(1, 20);
+    assert_eq!(zone_of(&s, wurm_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, killer), Some(ZoneType::Exile));
+    assert!(permanent_of(&s, killer).is_none());
+}

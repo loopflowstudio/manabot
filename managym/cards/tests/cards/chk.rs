@@ -15,10 +15,11 @@ use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::turn::{AdditionalCombat, StepKind},
     state::{
-        ability::Effect,
+        ability::{Effect, PaymentCost},
         card::{ActivatedAbilityDefinition, CardType},
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::Mana,
+        payment::How,
         zone::ZoneType,
     },
 };
@@ -57,8 +58,14 @@ fn add_tap_ability(s: &mut Scenario, land: PermanentId, mana: &str, sacrifice: b
     let card = card_of(s, land);
     let abilities = &mut s.game_mut().state[card].activated_abilities;
     abilities.push(ActivatedAbilityDefinition {
-        tap_source: true,
-        sacrifice_source: sacrifice,
+        costs: if sacrifice {
+            vec![
+                PaymentCost::source(How::Tapped),
+                PaymentCost::source(How::Sacrificed),
+            ]
+        } else {
+            vec![PaymentCost::source(How::Tapped)]
+        },
         effects: vec![Effect::add_mana(Mana::parse(mana))],
         ..Default::default()
     });
@@ -233,7 +240,11 @@ fn time_stop_exiles_the_stack_during_opposing_combat() {
         .turn
         .additional_combats
         .push(AdditionalCombat { attackers: None });
-    s.game_mut().state.turn.extra_turns.push(PlayerId(0));
+    s.game_mut()
+        .state
+        .turn
+        .extra_turns
+        .push(managym::flow::turn::ExtraTurn::plain(PlayerId(0)));
     s.set_player_mana_pool(0, "1R");
     s.set_player_mana_pool(1, "4UU");
     let bolt = cast(&mut s, "Lightning Bolt");

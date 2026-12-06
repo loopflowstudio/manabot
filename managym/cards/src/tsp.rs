@@ -1,4 +1,6 @@
 //! Time Spiral.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{Ability, Actor, Effect, EffectValue, ObjectSelector, TargetSpec, TriggerCondition},
     card::{
@@ -26,9 +28,9 @@ fn cancel() -> CardDefinition {
             name: "Cancel".into(),
             mana_cost: Some(ManaCost::parse("{1}{U}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::CounterSpell {
-                what: ObjectSelector::Target(TargetSpec::Spell),
-                exile: false,
+            spell_effects: vec![Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::spell()),
+                exile_if: None,
             }],
             text_box: "Counter target spell.".into(),
             ..Default::default()
@@ -46,10 +48,11 @@ fn think_twice() -> CardDefinition {
             name: "Think Twice".into(),
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            statics: vec![StaticAbility::Flashback(ManaCost::parse("{2}{U}"))],
-            spell_effects: vec![Effect::DrawCards {
-                count: EffectValue::Fixed(1),
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{2}{U}"),
+                extra: Vec::new(),
             }],
+            spell_effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             text_box: rules_text.into(),
             ..Default::default()
         },
@@ -66,7 +69,7 @@ printed: PrintedCharacteristics {
 name: "Mystical Teachings".into(),
 mana_cost: Some(ManaCost::parse("{3}{U}")),
 types: CardTypes::new([CardType::Instant]),
-statics: vec![StaticAbility::Flashback(ManaCost::parse("{5}{B}"))],
+statics: vec![StaticAbility::Flashback { mana: ManaCost::parse("{5}{B}"), extra: Vec::new() }],
 spell_effects: vec![Effect::search_library(CardPredicate { any_of: vec![
 CardPredicate {card_type: Some(CardType::Instant), ..Default::default()},
 CardPredicate {keyword: Some(Keyword::Flash), ..Default::default()}
@@ -97,15 +100,14 @@ fn paradise_plume() -> CardDefinition {
                     CardPredicate::default().with_source(SourceRelation::ChosenColor),
                 ),
                 intervening_if: None,
-                effects: vec![Effect::Modal {
-                    modes: vec![vec![Effect::gain_life(1)], vec![]],
-                }],
+                program: vec![Effect::choose_one(vec![vec![Effect::gain_life(1)], vec![]])].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddOneColorManaValue {
                     amount: 1.into(),
                     chosen_color: true,
+                    restriction: None,
                     creature_purposes: vec![],
                 }],
                 ..Default::default()

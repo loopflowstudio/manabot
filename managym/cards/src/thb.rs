@@ -1,7 +1,7 @@
 //! Theros Beyond Death.
 use managym_state::ability::{
-    Ability, Actor, CompareOp, Condition, Effect, ObjectSelector, PlayerSelector, TargetSpec,
-    TriggerCondition, TriggerSubject, TurnStep,
+    Ability, Actor, CompareOp, Condition, Effect, ObjectSelector, PaymentCost, PlayerSelector,
+    TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
@@ -9,6 +9,7 @@ use managym_state::card::{
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
+use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 use managym_state::zone::ZoneType;
@@ -44,11 +45,12 @@ fn nessian_hornbeetle() -> CardDefinition {
                     CompareOp::Ge,
                     1,
                 )),
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
                     1,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -69,15 +71,15 @@ fn soul_guide_lantern() -> CardDefinition {
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
                 vec![Effect::exile(ObjectSelector::Target(
-                    TargetSpec::GraveyardCard {
-                        predicate: CardPredicate::default(),
-                    },
+                    TargetSpec::graveyard_card(CardPredicate::default()),
                 ))],
             )],
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
-                    sacrifice_source: true,
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
                     effects: vec![Effect::ForPlayer {
                         player: PlayerSelector::EachOpponent,
                         effects: vec![Effect::exile(ObjectSelector::Zone(ZoneType::Graveyard))],
@@ -85,10 +87,12 @@ fn soul_guide_lantern() -> CardDefinition {
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    tap_source: true,
-                    sacrifice_source: true,
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
                     mana_cost: ManaCost::parse("{1}"),
-                    effects: vec![Effect::DrawCards { count: 1.into() }],
+                    effects: vec![Effect::draw_cards(1.into())],
                     ..Default::default()
                 },
             ],

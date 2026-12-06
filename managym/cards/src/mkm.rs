@@ -5,6 +5,7 @@ use managym_state::{
         TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics, StaticAbility},
+    effect::{MaxHandSize, Modification},
     mana::ManaCost,
     permanent::CounterKind,
     predicate::CardPredicate,
@@ -25,16 +26,16 @@ fn proft_s_eidetic_memory() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Enchantment]),
             supertypes: vec!["Legendary".into()],
-            statics: vec![StaticAbility::NoMaximumHandSize],
+            statics: vec![StaticAbility::controller_has(Modification::MaxHandSize(
+                MaxHandSize::Unlimited,
+            ))],
             abilities: vec![
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
@@ -43,11 +44,14 @@ fn proft_s_eidetic_memory() -> CardDefinition {
                         TurnCount::CardsDrawn,
                         2,
                     )),
-                    effects: vec![Effect::put_counters(
-                        ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                    program: vec![Effect::put_counters(
+                        ObjectSelector::Target(TargetSpec::creature_you_control()),
                         CounterKind::PlusOnePlusOne,
-                        EffectValue::CardsDrawnMinus { subtract: 1 },
-                    )],
+                        EffectValue::this_turn_count(PlayerSelector::You, TurnCount::CardsDrawn)
+                            .minus(1)
+                            .non_negative(),
+                    )]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -66,21 +70,19 @@ fn make_your_move() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{W}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        any_of: vec![
-                            CardPredicate {
-                                card_types_any: vec![CardType::Artifact, CardType::Enchantment],
-                                ..Default::default()
-                            },
-                            CardPredicate {
-                                min_power: Some(4),
-                                ..CardPredicate::creature()
-                            },
-                        ],
-                        ..Default::default()
-                    },
-                },
+                TargetSpec::permanent(CardPredicate {
+                    any_of: vec![
+                        CardPredicate {
+                            card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+                            ..Default::default()
+                        },
+                        CardPredicate {
+                            min_power: Some(4),
+                            ..CardPredicate::creature()
+                        },
+                    ],
+                    ..Default::default()
+                }),
             ))],
             text_box: "Destroy target artifact, enchantment, or creature with power 4 or greater."
                 .into(),

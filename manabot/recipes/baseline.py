@@ -29,7 +29,6 @@ class BaselineConfig(SelfPlayRecipe):
     updates: int = Field(default=BASELINE_STEPS, ge=1)
     device: Literal["cpu", "mps", "cuda"] = "cuda"
     learning_seats: Literal["one", "both"] = "both"
-    padded_shapes: bool = False
 
 
 def settings(config: BaselineConfig) -> SelfPlay:
@@ -60,8 +59,6 @@ def settings(config: BaselineConfig) -> SelfPlay:
             iteration_schedule=IterationSchedule(steps=config.updates),
         ),
         device=config.device,
-        bucketed_shapes=config.device == "cuda" and not config.padded_shapes,
-        live_tokens=config.device == "cuda" and not config.padded_shapes,
         checkpoint_every=max(1, config.updates // 2),
     )
 
@@ -71,26 +68,17 @@ def report() -> Report:
 
 
 def train(config: BaselineConfig) -> None:
-    from manabot.backends import resolve
+    from manabot.backends.torch.runtime import admit_execution
 
-    # Resolve before opening the run: a missing framework leaves no failed run.
-    backend = resolve(config.backend)
     inputs = settings(config)
-    backend.runtime.admit_execution(inputs.device, live_tokens=inputs.live_tokens)
+    admit_execution(inputs.device)
     with track(clocks=CLOCKS, config=config) as run:
-        self_play(
-            inputs,
-            run,
-            updates=config.updates,
-            backend=backend,
-        )
+        self_play(inputs, run, updates=config.updates)
 
 
-def evaluate(
-    config: BaselineConfig, directory: Path, *, seed: int, seconds: float = 1680
-) -> "BaselineReport":
+def evaluate(config: BaselineConfig, directory: Path, *, seed: int) -> "BaselineReport":
     """Evaluate the initial and endpoint policies on the nightly paired-deal cohort."""
-    from manabot.backends import resolve
+    from manabot.backends.torch.checkpoint import BACKEND
     from manabot.verify.learning_regression import report_recipe
 
     return report_recipe(
@@ -99,6 +87,5 @@ def evaluate(
         seed=seed,
         updates=config.updates,
         deals=BASELINE_DEALS,
-        seconds=seconds,
-        backend=resolve(config.backend, precision="float32"),
+        backend=BACKEND,
     )

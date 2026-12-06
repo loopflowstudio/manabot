@@ -5,7 +5,7 @@ use crate::support::{
     inspect::{card_of, keywords, offered_cards, permanent},
     play::{cast, resolve_top, select_card, settle, spend_colorless},
 };
-use managym::state::{card::Keyword, game_object::Target};
+use managym::state::{card::Keyword, game_object::Target, stack_object::StackObject};
 
 #[test]
 fn cr_707_10e_frontline_heroism_chooses_one_of_two_created_soldiers() {
@@ -42,14 +42,20 @@ fn cr_707_10e_frontline_heroism_chooses_one_of_two_created_soldiers() {
         assert!(offered.contains(&card_of(&s, id)));
     }
     assert_eq!(offered.len(), 2);
-    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::Spell(_), StackObject::TriggeredAbility(_)]
+    ));
     for (chosen, other) in [(first, second), (second, first)] {
         let mut branch = s.clone();
         let choice = permanent(&branch, chosen).object;
         select_card(&mut branch, choice);
-        let stack = &branch.game().state.stack_objects;
-        assert_eq!(stack.len(), 2);
-        assert_eq!(stack[1].targets(), [Target::Permanent(chosen)]);
+        let [StackObject::Spell(_), StackObject::Spell(copy)] =
+            branch.game().state.stack_objects.as_slice()
+        else {
+            panic!("the spell and its copy remain after the trigger resolves")
+        };
+        assert_eq!(copy.targets, [Target::Permanent(chosen)]);
         resolve_top(&mut branch);
         assert_eq!(branch.game().characteristics(chosen).power, 3);
         assert_eq!(branch.game().characteristics(other).power, 1);

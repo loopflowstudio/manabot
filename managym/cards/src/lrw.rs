@@ -1,6 +1,8 @@
 //! Lorwyn.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
-    ability::{Ability, Effect, TriggerSubject},
+    ability::{Ability, Effect, Modes, ObjectSelector, Scope, TriggerSubject},
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
         PrintedCharacteristics, StaticAbility, StaticScope,
@@ -10,7 +12,7 @@ use managym_state::{
     predicate::CardPredicate,
 };
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![imperious_perfect(), silvergill_adept()]
+    vec![imperious_perfect(), silvergill_adept(), austere_command()]
 }
 
 fn imperious_perfect() -> CardDefinition {
@@ -32,7 +34,7 @@ fn imperious_perfect() -> CardDefinition {
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{G}"),
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::create_tokens("token.elf_warrior_1_1_g", 1)],
                 ..Default::default()
             }],
@@ -54,13 +56,53 @@ fn silvergill_adept() -> CardDefinition {
             subtypes: vec!["Merfolk".into(), "Wizard".into()],
             power: Some(2),
             toughness: Some(1),
-            additional_costs: vec![AdditionalCost::RevealOr {
-                predicate: CardPredicate::subtype("Merfolk"),
-                mana: ManaCost::parse("{3}"),
-            }],
-            abilities: vec![Ability::when_enters(TriggerSubject::This, vec![Effect::DrawCards { count: 1.into() }])],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+                PaymentCost::Reveal(CardPredicate::subtype("Merfolk")),
+                PaymentCost::Mana(ManaCost::parse("{3}")),
+            ]))],
+            abilities: vec![Ability::when_enters(TriggerSubject::This, vec![Effect::draw_cards(1.into())])],
             text_box: "As an additional cost to cast this spell, reveal a Merfolk card from your hand or pay {3}.
 When this creature enters, draw a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn austere_command() -> CardDefinition {
+    let text_box = "Choose two —\n• Destroy all artifacts.\n• Destroy all enchantments.\n• Destroy all creatures with mana value 3 or less.\n• Destroy all creatures with mana value 4 or greater.";
+    let destroy_all = |predicate: CardPredicate| {
+        vec![Effect::destroy(ObjectSelector::each(
+            Scope::BATTLEFIELD,
+            predicate,
+        ))]
+    };
+    CardDefinition {
+        key: "lrw.austere_command",
+        scryfall_id: "8ee73fe8-d52b-43bb-ab91-5545192be676",
+        printed: PrintedCharacteristics {
+            name: "Austere Command".into(),
+            mana_cost: Some(ManaCost::parse("{4}{W}{W}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            // Chosen modes resolve in printed order (CR 700.2d).
+            spell_effects: vec![Effect::Modal(Modes {
+                modes: vec![
+                    destroy_all(CardPredicate::card_type(CardType::Artifact)),
+                    destroy_all(CardPredicate::card_type(CardType::Enchantment)),
+                    destroy_all(CardPredicate {
+                        max_mana_value: Some(3),
+                        ..CardPredicate::creature()
+                    }),
+                    destroy_all(CardPredicate {
+                        min_mana_value: Some(4),
+                        ..CardPredicate::creature()
+                    }),
+                ],
+                min: 2,
+                up_to: Some(2.into()),
+                unchosen: false,
+            })],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

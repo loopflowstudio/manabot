@@ -16,19 +16,39 @@ from conformance.authored_match_parity import (
     _equal,
     _run_engine,
     _sha256,
-    _source_manifest,
 )
-from conformance.authored_match_receipt import _ledger, play_fixed_authored_match
+from conformance.authored_match_receipt import (
+    AUTHORITY_RECEIPT_PATH,
+    _ledger,
+    play_fixed_authored_match,
+)
+from conformance.authority_probe import ConformanceGameSession
 import managym
-from managym.academy.replay_index import CanonicalReplayV1, project_replay
-from managym.academy.server import GameSession
+from managym.academy.recording import Recording
 from managym.academy.trace import GameConfig
 
 MAX_COMMANDS = 10_000
 
 
 def source_identity():
-    files = {row["path"]: row for row in _source_manifest()["files"]}
+    paths = {
+        AUTHORITY_RECEIPT_PATH.relative_to(ROOT).as_posix(),
+        "content/semantic/current/setups.json",
+        "content/semantic/current/learning_schema.json",
+        "managym/Cargo.lock",
+        "managym/Cargo.toml",
+        "managym/state/Cargo.toml",
+        "managym/cards/Cargo.toml",
+        "scripts/verify-authored-match-parity",
+        "tests/academy/test_authored_match_parity.py",
+        "tests/model/test_world.py",
+        "tests/model/test_semantic_cards.py",
+        "tests/semantic/test_learn_contract.py",
+        "tests/academy/test_learn_setup.py",
+        "tests/academy/test_learn_evidence.py",
+        "pyproject.toml",
+        "uv.lock",
+    }
     for folder in (
         "conformance",
         "manabot/model",
@@ -38,24 +58,26 @@ def source_identity():
         "manabot/sim",
         "managym",
     ):
-        for path in (ROOT / folder).rglob("*.py"):
-            relative = path.relative_to(ROOT).as_posix()
-            files[relative] = {"path": relative, "sha256": _sha256(path.read_bytes())}
-    for relative in (
-        "content/semantic/current/learning_schema.json",
-        "tests/model/test_world.py",
-        "tests/model/test_semantic_cards.py",
-        "tests/semantic/test_learn_contract.py",
-        "tests/academy/test_learn_setup.py",
-        "tests/academy/test_learn_evidence.py",
-        "pyproject.toml",
-        "uv.lock",
-    ):
-        files[relative] = {
-            "path": relative,
-            "sha256": _sha256((ROOT / relative).read_bytes()),
-        }
-    rows = [files[key] for key in sorted(files)]
+        paths.update(
+            path.relative_to(ROOT).as_posix() for path in (ROOT / folder).rglob("*.py")
+        )
+    paths.update(
+        path.relative_to(ROOT).as_posix()
+        for folder in (
+            "src",
+            "state/src",
+            "cards/src",
+            "cards/sets",
+            "cards/shared",
+            "cards/tokens",
+        )
+        for path in (ROOT / "managym" / folder).rglob("*")
+        if path.suffix == ".rs" or path.name == "Cargo.toml"
+    )
+    rows = [
+        {"path": path, "sha256": _sha256((ROOT / path).read_bytes())}
+        for path in sorted(paths)
+    ]
     return {"files": rows, "sha256": _sha256(_canonical_bytes(rows))}
 
 
@@ -105,22 +127,11 @@ def verify_attempt(result):
     tape = result["tape"]
     if not 0 < len(tape) <= MAX_COMMANDS:
         raise ValueError("attempt violates registered Command cap")
-    replay = CanonicalReplayV1.model_validate(result["replay"])
-    _equal(
-        "persisted",
-        0,
-        "commands",
-        [row["command"] for row in tape],
-        [row.command.model_dump(mode="json") for row in replay.decisions],
-    )
-    for viewer in (0, 1):
-        projection = project_replay(replay, viewer)
-        for row in projection.decisions:
-            if row.frame.projection.opponent.hand:
-                raise ValueError("persisted replay exposed the opponent hand")
+    recording = Recording("learn", result["recording"])
+    commands = [event["decision"]["command"] for event in recording.payload["events"]]
+    _equal("persisted", 0, "commands", [row["command"] for row in tape], commands)
     replay_tape = [
-        {**row, "command": saved.command.model_dump(mode="json")}
-        for row, saved in zip(tape, replay.decisions, strict=True)
+        {**row, "command": command} for row, command in zip(tape, commands, strict=True)
     ]
     for surface, commands in (("headless", tape), ("replay", replay_tape)):
         actual, _ = _run_engine(surface, commands, config=config, decision_memory=True)
@@ -132,9 +143,8 @@ def verify_attempt(result):
 def attempt(seed, reverse):
     result = {"seed": seed, "reverse": reverse, "status": "failed", "tape": []}
     with TemporaryDirectory() as temporary:
-        session = GameSession(
+        session = ConformanceGameSession(
             Path(temporary),
-            capture_authority_evidence=True,
             id_factory=lambda kind: f"learn-{seed}-{int(reverse)}-{kind}",
         )
         try:
@@ -144,15 +154,13 @@ def attempt(seed, reverse):
             tape, _ = _ledger(session, {})
             result["tape"] = tape
             result["config"] = asdict(session.trace.config)
-            result["replay"] = session.canonical_replay().model_dump(mode="json")
-            result["checkpoints"] = [
-                _checkpoint(session._study_roots[0], "live", 0, [])
-            ]
+            result["recording"] = session.attempt_store.load(session.match_id)
+            result["checkpoints"] = [_checkpoint(session.checkpoints[0], "live", 0, [])]
             for ordinal, transition in enumerate(session.authority_transitions):
                 root = (
                     session.env
                     if ordinal + 1 == len(tape)
-                    else session._study_roots[ordinal + 1]
+                    else session.checkpoints[ordinal + 1]
                 )
                 result["checkpoints"].append(
                     _checkpoint(root, "live", ordinal + 1, transition.semantic_events)
@@ -164,8 +172,9 @@ def attempt(seed, reverse):
             result["error"] = f"{type(error).__name__}: {error}"
             if not result["tape"]:
                 result["partial_commands"] = [
-                    row.command.model_dump(mode="json")
-                    for row in session.canonical_decisions
+                    event.decision["command"]
+                    for event in session.trace.events
+                    if event.decision
                 ]
         finally:
             session.close(end_reason="evidence_complete")

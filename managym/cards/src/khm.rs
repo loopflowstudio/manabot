@@ -1,7 +1,7 @@
 //! Kaldheim.
 use managym_state::ability::{
-    Ability, Actor, Effect, EffectValue, ObjectSelector, Per, TargetRequirement, TargetSpec,
-    TriggerCondition, TriggerSubject, TurnStep,
+    Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, Per, TargetRequirement,
+    TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
@@ -9,6 +9,7 @@ use managym_state::card::{
 };
 use managym_state::effect::{EffectDuration, Modification};
 use managym_state::mana::ManaCost;
+use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 
@@ -29,17 +30,15 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 
 fn koma_cosmos_serpent() -> CardDefinition {
     let text_box = "This spell can't be countered.\nAt the beginning of each upkeep, create a 3/3 blue Serpent creature token named Koma's Coil.\nSacrifice another Serpent: Choose one —\n• Tap target permanent. Its activated abilities can't be activated this turn.\n• Koma gains indestructible until end of turn.";
-    let target = TargetSpec::Permanent {
-        predicate: CardPredicate::default(),
-    };
+    let target = TargetSpec::permanent(CardPredicate::default());
     // "Choose one" of an activated ability is chosen as it is activated
     // (CR 700.2a), so each mode is its own ability with the shared cost.
     let mode = |effects: Vec<Effect>| ActivatedAbilityDefinition {
-        sacrifice: Some(SacrificeCost {
+        costs: vec![PaymentCost::Sacrifice(SacrificeCost {
+            count: 1,
             predicate: CardPredicate::subtype("Serpent"),
             another: true,
-            or_mana: None,
-        }),
+        })],
         effects,
         ..Default::default()
     };
@@ -58,7 +57,7 @@ fn koma_cosmos_serpent() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::AnyPlayer),
-                effects: vec![Effect::create_tokens("token.komas_coil", 1)],
+                program: vec![Effect::create_tokens("token.komas_coil", 1)].into(),
             }],
             activated_abilities: vec![
                 mode(vec![
@@ -88,9 +87,7 @@ fn koma_cosmos_serpent() -> CardDefinition {
 
 fn immersturm_predator() -> CardDefinition {
     let text_box = "Flying\nWhenever this creature becomes tapped, exile up to one target card from a graveyard and put a +1/+1 counter on this creature.\nSacrifice another creature: This creature gains indestructible until end of turn. Tap it.";
-    let card = TargetSpec::GraveyardCard {
-        predicate: CardPredicate::default(),
-    };
+    let card = TargetSpec::graveyard_card(CardPredicate::default());
     CardDefinition {
         key: "khm.immersturm_predator",
         scryfall_id: "0d83d2d9-b9d0-47f5-989b-f2c726401ade",
@@ -107,20 +104,21 @@ fn immersturm_predator() -> CardDefinition {
                 condition: TriggerCondition::BecomesTapped {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::up_to(1, card.clone()),
                     effects: vec![
                         Effect::exile(ObjectSelector::Target(card)),
                         Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
                     ],
-                }],
+                }]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                sacrifice: Some(SacrificeCost {
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
+                    count: 1,
                     predicate: CardPredicate::creature(),
                     another: true,
-                    or_mana: None,
-                }),
+                })],
                 effects: vec![
                     Effect::ApplyContinuous {
                         affected: ObjectSelector::This,
@@ -151,11 +149,9 @@ fn seize_the_spoils() -> CardDefinition {
             name: "Seize the Spoils".into(),
             mana_cost: Some(ManaCost::parse("{2}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
-            additional_costs: vec![AdditionalCost::Discard],
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::Discard)],
             spell_effects: vec![
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(2),
-                },
+                Effect::draw_cards(EffectValue::Fixed(2)),
                 Effect::create_tokens("token.treasure", 1),
             ],
             text_box: text_box.into(),
@@ -185,10 +181,10 @@ fn fynn_the_fangbearer() -> CardDefinition {
                     to: Some(Actor::Opponent),
                     per: managym_state::ability::Per::Object,
                 },
-                effects: vec![Effect::GivePlayerCounters {
+                program: vec![Effect::GivePlayerCounters {
                     player: managym_state::ability::PlayerSelector::EachOpponent,
                     kind: managym_state::permanent::CounterKind::Poison, count: 2,
-                }],
+                }].into(),
             }],
             text_box: "Deathtouch (Any amount of damage this deals to a creature is enough to destroy it.)\nWhenever a creature you control with deathtouch deals combat damage to a player, that player gets two poison counters. (A player with ten or more poison counters loses the game.)".into(),
             ..Default::default()
@@ -208,12 +204,12 @@ fn snakeskin_veil() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::put_counters(
-                    ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                    ObjectSelector::Target(TargetSpec::creature_you_control()),
                     CounterKind::PlusOnePlusOne,
                     1,
                 ),
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                    ObjectSelector::Target(TargetSpec::creature_you_control()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
                 ),
             ],
@@ -276,7 +272,7 @@ fn goldvein_pick() -> CardDefinition {
                     per: Per::Object,
                 },
                 intervening_if: None,
-                effects: vec![Effect::create_tokens("token.treasure", 1)],
+                program: vec![Effect::create_tokens("token.treasure", 1)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -299,9 +295,9 @@ fn axgard_cavalry() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
                 )],
                 ..Default::default()
@@ -338,9 +334,7 @@ fn rune_of_flight() -> CardDefinition {
         predicate::CardPredicate,
     };
 
-    let permanent = TargetSpec::Permanent {
-        predicate: CardPredicate::default(),
-    };
+    let permanent = TargetSpec::permanent(CardPredicate::default());
     let add_flying = Modification::AddKeywords(Keywords::of(&[Keyword::Flying]));
     let equipped_has_flying =
         StaticAbility::continuous(StaticScope::Attached, None, vec![add_flying.clone()]);
@@ -355,7 +349,7 @@ fn rune_of_flight() -> CardDefinition {
             subtypes: vec!["Aura".into(), "Rune".into()],
             targeting: vec![TargetRequirement::one(permanent.clone())],
             spell_effects: vec![Effect::enchant(permanent)],
-            abilities: vec![Ability::enters(vec![Effect::DrawCards { count: 1.into() }])],
+            abilities: vec![Ability::enters(vec![Effect::draw_cards(1.into())])],
             statics: vec![
                 StaticAbility::continuous(
                     StaticScope::Attached,

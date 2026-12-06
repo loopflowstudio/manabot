@@ -3,26 +3,9 @@ requires: an updated experiment report and its run results
 produces: a recorded conclusion, or the specific missing portion to run
 action_style: conversational
 ---
-Review with a person what the experiment showed and whether it is done.
+Read `experiments/AGENTS.md` first. Walk a person through `experiments/reports/<name>.md` so they can make an informed adopt, reject, or iterate call, then record their decision.
 
-1. Read `experiments/reports/<name>.md` from the top as a reader. It must
-   answer its questions in plain words before tables, with provenance in a
-   closing appendix; a report opening with counts, ledgers or execution
-   status isn't done.
-2. Check that every claim matches the numbers, exploratory numbers aren't
-   presented as findings, a finding answers the question committed before its
-   runs, and its recommendation reads the result against the incumbent rather
-   than a pre-set bar. A merged PR, a complete schedule or a tiny update
-   doesn't show learning. An inconclusive result can finish an honest
-   experiment.
-3. Record what the person decided in their own words rather than turning a
-   casual reply into approval. When a finding changes what we know, update
-   the README and research program in the same delivery. If a needed judgment
-   is unavailable, record it in the report and stop.
+1. **Audit as a reader.** Plain-words answers precede tables, claims match numbers, exploratory runs aren't cited as findings, and findings answer their pre-committed question against the incumbent.
+2. **Record the decision and update defaults.** Capture the person's decision in their own words, update [experiments/ledger.tsv](../../experiments/ledger.tsv) (verdict, regime, report), wire verified wins into defaults/templates (`deferred` if unpromoted), and update research docs in the same PR if direction changes. Stop if a needed judgment is unavailable.
 
-When deciding whether to continue:
-
-- **Advance** when the question is answered and the report is ready.
-- **Iterate** only for a specific missing or fixable portion of the same
-  question within already-approved spending; a different question is a new
-  experiment.
+**Advance** when answered and ready; **Iterate** only for a specific missing or fixable piece of the same question within approved budget.

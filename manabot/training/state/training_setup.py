@@ -15,10 +15,16 @@ import numpy as np
 from pydantic import BaseModel, TypeAdapter
 from pydantic_core import to_jsonable_python
 
+from manabot.backends.torch import state
+from manabot.backends.torch.policy import ActorCritic
 from manabot.env.decision_memory import MEMORY_FIELDS
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig
 from manabot.model.world import input_columns
 from manabot.policy.readings import Readings, legacy_readings
+from manabot.scene.checkpoint import training_input
+from manabot.scene.input import program_vocabulary
+from manabot.scene.rows import SceneSpace
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import BatchClosure
 from manabot.training.rollout.matchups import Curriculum
@@ -26,10 +32,8 @@ from manabot.training.state.policy_sources import PolicyReferences
 from managym.disclosure import DecklistSampling
 
 if TYPE_CHECKING:
-    from manabot.env.observation import ObservationSpace
-    from manabot.policy.protocol import BackendPolicy
+    from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.training.loops.self_play import SelfPlay
-    from manabot.training.state.backend import PolicyBuffers
 
 
 Behavior = Literal["current-self", "ema-self", "random"]
@@ -53,6 +57,7 @@ class TrainingInputs(PolicyReferences):
 class PolicyInput(TypedDict):
     readings: dict[str, list[str]]
     buffers: dict[str, list[object]]
+    scene: NotRequired[str]
 
 
 class CollectionSettings(TypedDict):
@@ -60,6 +65,7 @@ class CollectionSettings(TypedDict):
     batch_closure: BatchClosure
     games_per_stream: int | None
     matchup_curriculum: Curriculum
+    deck_schedule: NotRequired[dict[str, object]]
 
 
 class AdmittedSetup(PolicyReferences):
@@ -105,18 +111,20 @@ def named_readings(readings: Readings) -> dict[str, list[str]]:
 
 def collection_settings(settings: SelfPlay) -> CollectionSettings:
     """Read the collector's procedure. The deck source is bound in setup.decks."""
-    return CollectionSettings(
+    collection = CollectionSettings(
         learning_seats=settings.learning_seats,
         batch_closure=settings.batch_closure,
         games_per_stream=settings.games_per_stream,
         matchup_curriculum=settings.matchup_curriculum,
     )
+    if settings.deck_schedule is not None:
+        collection["deck_schedule"] = settings.deck_schedule.model_dump(mode="json")
+    return collection
 
 
 def admitted_setup(
     settings: SelfPlay,
-    agent: BackendPolicy,
-    state: PolicyBuffers,
+    agent: ActorCritic | ScenePolicy,
     references: PolicyReferences | None,
 ) -> AdmittedSetup:
     decks = (
@@ -125,14 +133,21 @@ def admitted_setup(
         else settings.match
     )
     assert decks is not None
+    policy_input = PolicyInput(
+        readings=named_readings(agent.readings)
+        if isinstance(agent, ActorCritic)
+        else {},
+        buffers=buffer_digests(state.policy_buffers(agent)),
+    )
+    if settings.scene is not None:
+        policy_input["scene"] = training_input(
+            settings.scene, program_vocabulary(settings.scene.card_frames)
+        )
     return AdmittedSetup(
         decks=decks,
         behavior=settings.behavior,
         collection=collection_settings(settings),
-        policy_input=PolicyInput(
-            readings=named_readings(agent.readings),
-            buffers=buffer_digests(state.policy_buffers(agent)),
-        ),
+        policy_input=policy_input,
         pretrained=references["pretrained"] if references is not None else None,
         teacher=references["teacher"] if references is not None else None,
     )
@@ -153,13 +168,18 @@ def decode_inputs(value: dict[str, object]) -> AdmittedSetup | TrainingInputs:
     return TypeAdapter(TrainingInputs).validate_python(value)
 
 
+def differing_keys(
+    saved: Mapping[str, object], current: Mapping[str, object]
+) -> list[str]:
+    changed = {
+        key for key in saved.keys() & current.keys() if saved[key] != current[key]
+    }
+    return sorted(changed | (saved.keys() ^ current.keys()))
+
+
 def resume_buffers(saved: Mapping[str, object], built: Mapping[str, object]) -> None:
     """Refuse a resume whose lookup buffers (card and name tables) changed."""
-    differ = [
-        key
-        for key in sorted(saved.keys() | built.keys())
-        if key not in built or saved.get(key) != built[key]
-    ]
+    differ = differing_keys(saved, built)
     if differ:
         raise ValueError(
             f"learner.safetensors: incompatible buffer {', '.join(differ)}; "
@@ -169,13 +189,23 @@ def resume_buffers(saved: Mapping[str, object], built: Mapping[str, object]) -> 
 
 
 def resume_setup(
-    saved: AdmittedSetup | TrainingInputs,
+    saved: AdmittedSetup | TrainingInputs | None,
     current: AdmittedSetup,
-    space: ObservationSpace,
+    space: ObservationSpace | SceneSpace,
     *,
     # compatibility: remove in 0.4.0 (implicit training saves)
     legacy_match: MatchConfig | None = None,
 ) -> None:
+    saved_collection = saved.get("collection", {}) if saved is not None else {}
+    # Missing historical settings use recipe defaults, but no old run had a schedule.
+    for name, value in ({"deck_schedule": None} | saved_collection).items():
+        if value != current.get("collection", {}).get(name):
+            raise ValueError(
+                f"resumed collection setting {name} differs from the saved run"
+            )
+    # compatibility: remove in 0.4.0 (implicit training saves)
+    if saved is None:
+        return
     decks = current["decks"]
     if isinstance(decks, MatchConfig):
         previous = saved["decks"] if saved["decks"] is not None else legacy_match
@@ -195,17 +225,20 @@ def resume_setup(
             f"resumed behavior differs from the saved run "
             f"({saved['behavior']} -> {current['behavior']})"
         )
-    if "collection" in saved:
-        for name, value in saved["collection"].items():
-            if value != current["collection"].get(name):
-                raise ValueError(
-                    f"resumed collection setting {name} differs from the saved run"
-                )
+    current_input = current["policy_input"]
     if "policy_input" in saved:
         previous_input = saved["policy_input"]
-        current_input = current["policy_input"]
-        resume_readings(previous_input["readings"], current_input["readings"], space)
+        if previous_input.get("scene") != current_input.get("scene"):
+            raise ValueError(
+                "resumed Scene architecture or input differs from the saved run"
+            )
+        if isinstance(space, ObservationSpace):
+            resume_readings(
+                previous_input["readings"], current_input["readings"], space
+            )
         resume_buffers(previous_input["buffers"], current_input["buffers"])
+    elif isinstance(space, SceneSpace):
+        raise ValueError("resumed run carries no Scene input binding")
 
 
 def resume_readings(

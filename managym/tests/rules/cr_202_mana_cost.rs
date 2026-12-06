@@ -118,12 +118,14 @@ fn cr_202_3b_insectile_aberration_copying_ravager_keeps_its_physical_face() {
         Ability::Triggered {
             condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
             intervening_if: None,
-            effects: vec![Effect::BecomeCopy {
+            program: vec![Effect::BecomeCopy {
                 what: ObjectSelector::This,
-                of: ObjectSelector::Target(TargetSpec::Creature),
+                of: ObjectSelector::Target(TargetSpec::creature()),
                 exceptions: vec![],
                 retain_ability: false,
-            }],
+                duration: None,
+            }]
+            .into(),
         },
     );
     s.advance_to_active_step(0, StepKind::Main);
@@ -138,7 +140,8 @@ fn cr_202_3b_insectile_aberration_copying_ravager_keeps_its_physical_face() {
     assert_eq!(shown.back_face_up, Some(true));
     assert_eq!(shown.mana_value(), 0);
 
-    s.game_mut().transform_permanent(delver);
+    s.game_mut()
+        .transform_permanent(delver, managym::flow::zones::TransformCause::Instruction);
     assert_eq!(s.game().state[object].name, "Ravager of the Fells");
     let shown = observed(&s, delver);
     assert_eq!(shown.back_face_up, Some(false));

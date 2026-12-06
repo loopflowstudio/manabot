@@ -6,7 +6,7 @@
 use std::{collections::BTreeSet, sync::Arc};
 
 use crate::{
-    card::{CardType, Keyword, PrintedCharacteristics},
+    card::{CardType, CardTypes, Keyword, PrintedCharacteristics},
     game_object::ObjectKind,
     payment::{ManaOrigin, SpentMana},
     predicate::CardPredicate,
@@ -181,7 +181,13 @@ pub enum SpendPredicate {
     /// Activating an ability of a source with this subtype.
     ActivateSubtype(String),
     CastCreatureSubtype(String),
+    CastSpell(CardPredicate),
     ActivateCreatureSubtype(String),
+    /// Activating an ability of a source with this card type ("an ability
+    /// of an artifact source").
+    ActivateCardType(CardType),
+    /// Activating an equip ability (CR 702.6a), whatever its source.
+    ActivateEquip,
 }
 
 impl SpendPredicate {
@@ -191,7 +197,14 @@ impl SpendPredicate {
                 spell.0.types.is_creature() && spell.0.has_subtype(name)
             }
             (Self::ActivateCreatureSubtype(name), SpendingContext::Activate { source, .. }) => {
-                source.creature && source.has_subtype(name)
+                source.types.is_creature() && source.has_subtype(name)
+            }
+            (Self::ActivateCardType(kind), SpendingContext::Activate { source, .. }) => {
+                source.types.types.contains(kind)
+            }
+            (Self::ActivateEquip, SpendingContext::Activate { equip, .. }) => *equip,
+            (Self::CastSpell(predicate), SpendingContext::Cast { spell, .. }) => {
+                predicate.matches_printed_spell(&spell.0, ObjectKind::Card, None)
             }
             (Self::CastSubtype(name), SpendingContext::Cast { spell, .. }) => {
                 spell.0.has_subtype(name)
@@ -385,12 +398,23 @@ impl ManaRestriction {
         }
         for p in self.predicates() {
             match p {
+                SpendPredicate::CastSpell(predicate) => {
+                    let label = predicate.card_type.map_or("spell".to_string(), |kind| {
+                        format!("{} spells", format!("{kind:?}").to_lowercase())
+                    });
+                    parts.push(label);
+                }
                 SpendPredicate::CastCreatureSubtype(s) => {
                     parts.push(format!("{s} creature spells"))
                 }
                 SpendPredicate::ActivateCreatureSubtype(s) => {
                     parts.push(format!("abilities of {s} creature sources"))
                 }
+                SpendPredicate::ActivateCardType(kind) => parts.push(format!(
+                    "abilities of {} sources",
+                    format!("{kind:?}").to_lowercase()
+                )),
+                SpendPredicate::ActivateEquip => parts.push("equip abilities".into()),
                 _ => {}
             }
         }
@@ -552,19 +576,18 @@ impl ManaClass {
     }
 }
 
-/// An activation's source as its cost is priced: the subtypes the
-/// `ActivateSubtype` predicate reads. A snapshot shared by the cost's clones,
-/// witnesses and forks; it never follows the live object.
+/// An activation's source as its cost is priced: the card types and
+/// subtypes the activation predicates read. A snapshot shared by the cost's
+/// clones, witnesses and forks; it never follows the live object.
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct SpendingObject {
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub creature: bool,
+    pub types: CardTypes,
     /// Sorted and deduplicated.
     pub subtypes: Vec<String>,
     /// It has all creature types (CR 205.3m) beyond those listed.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub all_creature_types: bool,
-    /// A hash of `subtypes`, computed once: payment search hashes costs in
+    /// A hash of the types and subtypes, computed once: payment search hashes costs in
     /// every visited state.
     #[serde(skip)]
     digest: u64,
@@ -572,8 +595,8 @@ pub struct SpendingObject {
 
 impl PartialEq for SpendingObject {
     fn eq(&self, other: &Self) -> bool {
-        self.creature == other.creature
-            && self.digest == other.digest
+        self.digest == other.digest
+            && self.types == other.types
             && self.all_creature_types == other.all_creature_types
             && self.subtypes == other.subtypes
     }
@@ -591,7 +614,7 @@ impl SpendingObject {
     pub fn new<'a>(
         subtypes: impl IntoIterator<Item = &'a str>,
         all_creature_types: bool,
-        creature: bool,
+        types: &CardTypes,
     ) -> Arc<Self> {
         use std::hash::{Hash, Hasher};
         let mut subtypes = subtypes.into_iter().map(String::from).collect::<Vec<_>>();
@@ -600,9 +623,9 @@ impl SpendingObject {
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         subtypes.hash(&mut hasher);
         all_creature_types.hash(&mut hasher);
-        creature.hash(&mut hasher);
+        types.types.hash(&mut hasher);
         Arc::new(Self {
-            creature,
+            types: types.clone(),
             subtypes,
             all_creature_types,
             digest: hasher.finish(),
@@ -618,13 +641,18 @@ impl SpendingObject {
 
     /// Whether this snapshot names exactly these subtypes (in any order, with
     /// repeats), so a rebuilt view can keep sharing it without allocating.
-    pub fn describes(&self, subtypes: &[String], all_creature_types: bool, creature: bool) -> bool {
+    pub fn describes(
+        &self,
+        subtypes: &[String],
+        all_creature_types: bool,
+        types: &CardTypes,
+    ) -> bool {
         let distinct = subtypes
             .iter()
             .enumerate()
             .filter(|(i, name)| !subtypes[..*i].contains(name))
             .count();
-        creature == self.creature
+        *types == self.types
             && all_creature_types == self.all_creature_types
             && distinct == self.subtypes.len()
             && subtypes
@@ -688,6 +716,9 @@ pub enum SpendingContext {
     Activate {
         zone: ZoneType,
         source: Arc<SpendingObject>,
+        /// The ability is an equip ability (CR 702.6a).
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        equip: bool,
     },
 }
 
@@ -711,13 +742,26 @@ impl SpendingContext {
     pub fn ability<'a>(subtypes: impl IntoIterator<Item = &'a str>) -> Self {
         Self::Activate {
             zone: ZoneType::Battlefield,
-            source: SpendingObject::new(subtypes, false, false),
+            source: SpendingObject::new(subtypes, false, &CardTypes::default()),
+            equip: false,
         }
     }
 
     pub fn is_resolving(&self) -> bool {
         matches!(self, Self::Resolving)
     }
+}
+
+/// How freely a permission lets mana be spent on a cost (CR 609.4b).
+/// Ordered by freedom: any type also lets every color through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+pub enum ManaSpending {
+    /// "As though it were mana of any color": colored symbols take any mana;
+    /// {C} still takes only colorless.
+    AnyColor,
+    /// "As though it were mana of any type" / "mana of any type can be
+    /// spent": every symbol takes any mana.
+    AnyType,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
@@ -732,6 +776,9 @@ pub struct ManaCost {
     /// Omission keeps frozen ordinary-cost manifests byte-for-byte stable.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hybrid: Vec<[Color; 2]>,
+    /// Each {2/color} symbol has mana value two, regardless of the announcement.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub monocolored_hybrid: Option<Arc<Vec<Color>>>,
     /// Number of {X} symbols. X is 0 outside the stack (CR 202.3e), so it
     /// adds nothing to `mana_value` until [`ManaCost::with_x`] fixes it.
     #[serde(skip_serializing_if = "crate::is_zero")]
@@ -778,9 +825,15 @@ impl ManaCost {
                         "B" => Color::Black,
                         "R" => Color::Red,
                         "G" => Color::Green,
+                        "C" => Color::Colorless,
                         _ => panic!("unsupported hybrid mana symbol: {symbol}"),
                     };
-                    out.hybrid.push([color(left), color(right)]);
+                    if left == "2" {
+                        Arc::make_mut(out.monocolored_hybrid.get_or_insert_with(Default::default))
+                            .push(color(right));
+                    } else {
+                        out.hybrid.push([color(left), color(right)]);
+                    }
                 } else {
                     let part = Self::parse(&symbol);
                     for (slot, amount) in out.cost.iter_mut().zip(part.cost) {
@@ -820,9 +873,56 @@ impl ManaCost {
             out.cost[i] = out.cost[i].saturating_add(other.cost[i]);
         }
         out.hybrid.extend_from_slice(&other.hybrid);
+        if let Some(other) = &other.monocolored_hybrid {
+            if let Some(pips) = &mut out.monocolored_hybrid {
+                Arc::make_mut(pips).extend_from_slice(other);
+            } else {
+                out.monocolored_hybrid = Some(other.clone());
+            }
+        }
         out.x = out.x.saturating_add(other.x);
         out.update_mana_value();
         out
+    }
+
+    pub fn monocolored_hybrid(&self) -> &[Color] {
+        self.monocolored_hybrid
+            .as_deref()
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// The two concrete obligations for a symbol in announcement order.
+    pub fn hybrid_options(&self, index: usize) -> Option<[(Color, u8); 2]> {
+        if let Some(&[first, second]) = self.hybrid.get(index) {
+            return Some([(first, 1), (second, 1)]);
+        }
+        self.monocolored_hybrid()
+            .get(index - self.hybrid.len())
+            .map(|&color| [(color, 1), (Color::Generic, 2)])
+    }
+
+    /// Replace the announced hybrid symbols with their chosen obligations.
+    pub fn with_announced_hybrid(mut self, count: usize, mana: [u8; 7]) -> Self {
+        let paired = count.min(self.hybrid.len());
+        self.hybrid.drain(..paired);
+        let consumed = count - paired;
+        if consumed > 0 {
+            if consumed == self.monocolored_hybrid().len() {
+                self.monocolored_hybrid = None;
+            } else {
+                Arc::make_mut(
+                    self.monocolored_hybrid
+                        .as_mut()
+                        .expect("announced hybrid symbols"),
+                )
+                .drain(..consumed);
+            }
+        }
+        for (slot, amount) in self.cost.iter_mut().zip(mana) {
+            *slot = slot.saturating_add(amount);
+        }
+        self.update_mana_value();
+        self
     }
 
     /// This cost less `reduction` (CR 118.7b, 118.7c): each colored symbol removes
@@ -952,6 +1052,39 @@ impl ManaCost {
         }
     }
 
+    /// This cost when mana may be spent as though it were mana of any color
+    /// (CR 609.4b): every colored or hybrid symbol becomes one generic, while
+    /// {C} still needs colorless mana, which no color can pay. Keeps the
+    /// spending restriction and X.
+    pub fn pay_with_any_color(self) -> Self {
+        let colored = Color::COLORS
+            .iter()
+            .map(|&color| self.cost[color as usize])
+            .chain([
+                u8::try_from(self.hybrid.len()).unwrap_or(u8::MAX),
+                self.monocolored_hybrid
+                    .as_ref()
+                    .map_or(0, |pips| u8::try_from(pips.len()).unwrap_or(u8::MAX)),
+            ])
+            .fold(self.generic(), u8::saturating_add);
+        let mut out = Self {
+            purpose: self.purpose,
+            x: self.x,
+            ..Self::default().with_generic(colored)
+        };
+        out.cost[Color::Colorless as usize] = self.cost[Color::Colorless as usize];
+        out.update_mana_value();
+        out
+    }
+
+    /// This cost spent under `spending`.
+    pub fn spent_as(self, spending: ManaSpending) -> Self {
+        match spending {
+            ManaSpending::AnyColor => self.pay_with_any_color(),
+            ManaSpending::AnyType => self.pay_with_any_mana(),
+        }
+    }
+
     /// The generic component of the cost.
     pub fn generic(&self) -> u8 {
         self.cost[Color::Generic as usize]
@@ -970,8 +1103,13 @@ impl ManaCost {
             .cost
             .iter()
             .copied()
-            .sum::<u8>()
-            .saturating_add(self.hybrid.len() as u8);
+            .fold(0, u8::saturating_add)
+            .saturating_add(u8::try_from(self.hybrid.len()).unwrap_or(u8::MAX))
+            .saturating_add(
+                u8::try_from(self.monocolored_hybrid().len())
+                    .unwrap_or(u8::MAX)
+                    .saturating_mul(2),
+            );
     }
 
     /// Bitmask of `Color::bit` for every color in this mana cost (CR 202.2).
@@ -981,6 +1119,8 @@ impl ManaCost {
             .hybrid
             .iter()
             .flatten()
+            .chain(self.monocolored_hybrid())
+            .filter(|&&color| color != Color::Colorless)
             .fold(0u8, |mask, &color| mask | color.bit());
         for color in Color::COLORS {
             if self.cost[color as usize] > 0 {
@@ -1775,6 +1915,26 @@ impl From<Mana> for ManaPool {
 mod tests {
     use super::{Mana, ManaCost, ManaRestriction, SpendingContext};
     use crate::card::CardType;
+
+    /// CR 609.4b: "as though it were mana of any color" lets any mana pay a
+    /// colored or hybrid symbol, while {C} still takes colorless mana; "any
+    /// type" lets any mana pay every symbol. X and the purpose survive.
+    #[test]
+    fn any_color_spending_keeps_colorless_symbols() {
+        use super::ManaSpending;
+        let cost = ManaCost::parse("{X}{1}{C}{U}{R/G}");
+        let any_color = cost.clone().spent_as(ManaSpending::AnyColor);
+        assert_eq!(any_color, {
+            let mut expected = ManaCost::parse("{X}{3}{C}");
+            expected.purpose = cost.purpose.clone();
+            expected
+        });
+        let red = Mana::parse("RRRR");
+        assert!(!red.can_pay(&any_color.with_x(0)));
+        assert!(Mana::parse("RRRC").can_pay(&any_color.with_x(0)));
+        let any_type = cost.spent_as(ManaSpending::AnyType);
+        assert!(red.can_pay(&any_type.with_x(0)));
+    }
 
     /// A color holds at most 255 mana. Joining two pools or turning a pool
     /// red past that keeps one origin entry per unit of mana that remains.

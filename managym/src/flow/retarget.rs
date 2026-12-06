@@ -15,14 +15,20 @@
 //! targets until the last slot is decided; a pending copy joins the stack only then.
 //! The final assignment and its targeting events are published together.
 
+use std::{borrow::Cow, sync::Arc};
+
 use crate::{
     cards::content_pack::default_content_pack,
-    flow::{decision::Decision, game::Game, resolution::TargetingSource},
+    flow::{
+        decision::{Decision, EffectFrame},
+        game::Game,
+        resolution::TargetingSource,
+    },
     state::{
         ability::TargetRequirement,
         effect::CopyException,
         game_object::{Object, PlayerId, Target},
-        stack_object::StackObject,
+        stack_object::{CopiableSpell, StackObject},
     },
 };
 
@@ -64,7 +70,7 @@ fn serialize_copy_face<S: serde::Serializer>(
 /// A stack object's targets as a change of targets sees them.
 struct TargetChange<'a> {
     stacked: &'a StackObject,
-    requirements: Vec<TargetRequirement>,
+    requirements: Cow<'a, [TargetRequirement]>,
     /// The legal objects each slot could change to, other than its own
     /// target and the stack object itself.
     candidates: Vec<Vec<Target>>,
@@ -73,7 +79,10 @@ struct TargetChange<'a> {
 }
 
 impl Game {
-    fn retargeted_stack_object<'a>(&'a self, object: &'a Retargeted) -> Option<&'a StackObject> {
+    pub(crate) fn retargeted_stack_object<'a>(
+        &'a self,
+        object: &'a Retargeted,
+    ) -> Option<&'a StackObject> {
         match object {
             Retargeted::Stack(target) => {
                 Some(&self.state.stack_objects[self.stack_index_of(*target)?])
@@ -103,10 +112,14 @@ impl Game {
             |face| TargetingSource::printed(controller, face),
         );
         let fits = |target, requirement: &TargetRequirement| match face {
-            Some(face) => {
-                self.target_fits_pending_spell_clause(target, requirement, &targeting, face)
-            }
-            None => self.target_fits_clause(target, requirement, &targeting, source),
+            Some(face) => self.target_fits_pending_spell_clause(
+                target,
+                requirement,
+                &targeting,
+                face,
+                stacked.x(),
+            ),
+            None => self.target_fits_clause(target, requirement, &targeting, source, stacked.x()),
         };
         let original = stacked.targets();
         let candidates = original
@@ -117,7 +130,6 @@ impl Game {
                     .get(stacked.target_clause(slot))
                     .map_or_else(Vec::new, |requirement| {
                         self.target_candidates(&requirement.spec, controller)
-                            .into_iter()
                             .filter(|&target| {
                                 target != *current
                                     && Some(target) != live
@@ -342,8 +354,9 @@ impl Game {
         object: Target,
         controller: PlayerId,
         exceptions: &[CopyException],
+        departed: Option<&CopiableSpell>,
     ) -> Option<Decision> {
-        let copy = self.prepare_copy(object, controller, exceptions)?;
+        let copy = self.prepare_copy(object, controller, exceptions, departed)?;
         self.next_retarget(
             controller,
             Retargeted::Copy(Box::new(copy)),
@@ -361,9 +374,8 @@ impl Game {
         let slots = self.state.stack_objects[index].targets_mut();
         let targeted: Vec<Target> = targets
             .iter()
-            .zip(slots.iter())
-            .filter(|(new, old)| new != old)
-            .map(|(new, _)| *new)
+            .copied()
+            .filter(|target| matches!(target, Target::Permanent(_)) && !slots.contains(target))
             .collect();
         slots.copy_from_slice(&targets);
         self.emit_permanents_targeted(&targeted, object, controller);
@@ -375,9 +387,24 @@ impl Game {
         object: Target,
         controller: PlayerId,
     ) -> Option<Target> {
-        let copy = self.prepare_copy(object, controller, &[])?;
+        let copy = self.prepare_copy(object, controller, &[], None)?;
         let targets = copy.stacked.targets().to_vec();
         Some(self.publish_copy(copy, targets))
+    }
+
+    pub(crate) fn frame_departed_spell(&self, frame: &EffectFrame) -> Option<&Arc<CopiableSpell>> {
+        let context @ Target::StackSpell(_) = frame.context? else {
+            return None;
+        };
+        let id = frame.completion.resolving_ability()?;
+        let index = self.stack_index_of(Target::StackAbility(id))?;
+        let StackObject::TriggeredAbility(trigger) = &self.state.stack_objects[index] else {
+            return None;
+        };
+        if trigger.context != Some(context) {
+            return None;
+        }
+        trigger.departed_spell.as_ref()
     }
 
     fn prepare_copy(
@@ -385,6 +412,7 @@ impl Game {
         original: Target,
         controller: PlayerId,
         exceptions: &[CopyException],
+        departed: Option<&CopiableSpell>,
     ) -> Option<PendingCopy> {
         let (mut stacked, mut face) = match self.stack_index_of(original) {
             Some(index) => {
@@ -399,8 +427,7 @@ impl Game {
                 let Target::StackSpell(object) = original else {
                     return None;
                 };
-                let lki = self.state.spell_lki.get(&object)?;
-                let saved = lki.copiable.as_ref()?;
+                let saved = departed.filter(|copy| copy.spell.object == object)?;
                 let source = Object::from_copiable_values(
                     saved.spell.id,
                     saved.spell.controller,
@@ -416,11 +443,11 @@ impl Game {
                         .expect("copiable spell has a face")
                         .apply_copy_exceptions(exceptions);
                 }
+                // A copy retains prepare-spell identity (CR 723.3d), but
+                // it was never cast (CR 707.10) and does not inherit flashback's
+                // exit replacement (CR 702.34a).
                 spell.spent = spell.spent.without_mana();
-                // A stack copy was never cast using the original's permission.
-                spell.flashback = false;
-                spell.from_prepared = false;
-                spell.exile_instead_of_graveyard = false;
+                spell.leave_stack = crate::state::permission::LeaveStack::Normal;
                 spell.controller = controller;
             }
             StackObject::ActivatedAbility(ability) => ability.controller = controller,
@@ -439,10 +466,18 @@ impl Game {
                     face.expect("copiable spell has a face"),
                     id,
                     controller,
+                    crate::state::zone::ZoneType::Stack,
                 );
                 spell.id = id;
             }
-            StackObject::ActivatedAbility(ability) => ability.id = id,
+            StackObject::ActivatedAbility(ability) => {
+                if let Some(sink) = &mut self.ability_coverage {
+                    if let Some(key) = sink.abilities.get(&ability.id).copied() {
+                        sink.abilities.insert(id, key);
+                    }
+                }
+                ability.id = id;
+            }
             StackObject::TriggeredAbility(triggered) => triggered.id = id,
         }
         stacked.targets_mut().copy_from_slice(&targets);
@@ -459,9 +494,10 @@ impl Game {
         controller: PlayerId,
         exceptions: &[CopyException],
         targets: impl IntoIterator<Item = Target>,
+        departed: Option<&CopiableSpell>,
     ) {
         for target in targets {
-            let Some(copy) = self.prepare_copy(spell, controller, exceptions) else {
+            let Some(copy) = self.prepare_copy(spell, controller, exceptions, departed) else {
                 break;
             };
             let count = copy.stacked.targets().len();
@@ -477,11 +513,12 @@ impl Game {
         controller: PlayerId,
         exceptions: &[CopyException],
         candidates: impl IntoIterator<Item = Target>,
+        departed: Option<&CopiableSpell>,
     ) -> Vec<Target> {
         let Some(PendingCopy {
             stacked,
             face: Some(face),
-        }) = self.prepare_copy(spell, controller, exceptions)
+        }) = self.prepare_copy(spell, controller, exceptions, departed)
         else {
             return Vec::new();
         };
@@ -504,6 +541,7 @@ impl Game {
                                 requirement,
                                 &targeting,
                                 &face,
+                                stacked.x(),
                             ) && self.slot_rules_hold(&stacked, requirement, &assignment, slot)
                         })
                 })

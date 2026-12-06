@@ -1,4 +1,6 @@
 //! Kamigawa: Neon Dynasty.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::Effect,
     card::{
@@ -28,10 +30,11 @@ fn uncharted_haven() -> CardDefinition {
                 },
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddOneColorManaValue {
                     amount: 1.into(),
                     chosen_color: true,
+                    restriction: None,
                     creature_purposes: vec![],
                 }],
                 ..Default::default()
@@ -59,10 +62,11 @@ fn secluded_courtyard() -> CardDefinition {
                 mana: Mana::parse("C"),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddOneColorManaValue {
                     amount: 1.into(),
                     chosen_color: false,
+                    restriction: None,
                     creature_purposes: vec![
                         CreatureManaPurpose::Cast,
                         CreatureManaPurpose::Activate,

@@ -1,4 +1,6 @@
 //! Onslaught.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Effect, ObjectSelector, PlayerSelector, Scope, TargetSpec,
@@ -135,7 +137,7 @@ fn insurrection() -> CardDefinition {
 
 /// "All creatures": every creature on the battlefield.
 fn creatures() -> ObjectSelector {
-    ObjectSelector::each(Scope::Battlefield, CardPredicate::creature())
+    ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature())
 }
 
 fn arcanis_the_omnipotent() -> CardDefinition {
@@ -152,8 +154,8 @@ fn arcanis_the_omnipotent() -> CardDefinition {
             toughness: Some(4),
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
-                    effects: vec![Effect::DrawCards { count: 3.into() }],
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::draw_cards(3.into())],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {

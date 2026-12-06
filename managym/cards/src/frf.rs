@@ -1,12 +1,14 @@
 //! Fate Reforged.
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
         PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, Restriction, StaticAbility, StaticRestriction, StaticScope,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        Keyword, Keywords, PrintedCharacteristics, Restriction, StaticAbility, StaticRestriction,
+        StaticScope,
     },
     effect::{EffectDuration, Modification},
     mana::ManaCost,
@@ -42,19 +44,20 @@ fn flamewake_phoenix() -> CardDefinition {
                         Actor::You,
                     )),
                 },
-                intervening_if: Some(Condition::ControlsAtLeast {
-                    count: 1,
-                    distinct_names: false,
-                    predicate: CardPredicate {
+                intervening_if: Some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate {
                         min_power: Some(4),
                         ..CardPredicate::creature()
-                    },
-                }),
-                effects: vec![Effect::OptionalPayment {
+                    })
+                    .count(),
+                    1,
+                )),
+                program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::parse("{R}")),
                     if_paid: vec![Effect::put_onto_battlefield(ObjectSelector::This, false)],
                     if_declined: vec![],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -76,16 +79,17 @@ fn humble_defector() -> CardDefinition {
             power: Some(2),
             toughness: Some(1),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                own_turn_only: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
+                restrictions: ActivationRestrictions {
+                    own_turn_only: true,
+                    ..Default::default()
+                },
                 effects: vec![
-                    Effect::DrawCards {
-                        count: EffectValue::Fixed(2),
-                    },
+                    Effect::draw_cards(EffectValue::Fixed(2)),
                     Effect::TargetClause {
-                        requirement: TargetRequirement::one(TargetSpec::Opponent),
+                        requirement: TargetRequirement::one(TargetSpec::opponent()),
                         effects: vec![Effect::GainControl {
-                            player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
+                            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                             what: ObjectSelector::This,
                             duration: EffectDuration::Indefinite,
                         }],
@@ -109,22 +113,18 @@ fn valorous_stance() -> CardDefinition {
             name: "Valorous Stance".into(),
             mana_cost: Some(ManaCost::parse("{1}{W}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::Creature),
-                        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
-                    )],
-                    vec![Effect::destroy(ObjectSelector::Target(
-                        TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                min_toughness: Some(4),
-                                ..CardPredicate::creature()
-                            },
-                        },
-                    ))],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::creature()),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+                )],
+                vec![Effect::destroy(ObjectSelector::Target(
+                    TargetSpec::permanent(CardPredicate {
+                        min_toughness: Some(4),
+                        ..CardPredicate::creature()
+                    }),
+                ))],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },

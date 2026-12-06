@@ -1,18 +1,28 @@
 //! Printed objects and printed shapes used in more than one set file.
 
+use managym_state::payment::How;
+use managym_state::predicate::CardPredicate;
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, HistoryTurn,
-        ObjectSelector, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerSubject, TurnCount, TurnStep,
+        ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, TargetRequirement, TargetSpec,
+        TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, InsetSpell, LayerValue,
+        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryUnless, InsetSpell,
         PrintedCharacteristics, ReplacementEffect, StaticAbility,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
 };
+
+/// Threshold (CR 207.2c) checks the controller's graveyard.
+pub fn threshold() -> Condition {
+    Condition::at_least(
+        ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count(),
+        7,
+    )
+}
 
 /// A Gate of the ten-card cycle: enters tapped and taps for either of its
 /// guild's two colors. The Gatecrash five are filed in `gtc.rs`.
@@ -34,12 +44,50 @@ pub fn guildgate(
             types: CardTypes::new([CardType::Land]),
             subtypes: vec!["Gate".into()],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
                 ..Default::default()
             }],
             replacement_effects: vec![ReplacementEffect::EntersTapped],
-            text_box,
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// A slow land of the ten-card cycle: enters tapped unless its controller
+/// controls two or more other lands, and taps for either of its two colors.
+/// The Midnight Hunt five are filed in `mid.rs`, the Crimson Vow five in `vow.rs`.
+pub fn slow_land(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    colors: [&str; 2],
+) -> CardDefinition {
+    let [first, second] = colors;
+    let text_box = format!(
+        "This land enters tapped unless you control two or more other lands.\n{{T}}: Add {{{first}}} or {{{second}}}."
+    );
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            types: CardTypes::new([CardType::Land]),
+            replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
+                EntryUnless::Condition(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
+                        .count(),
+                    2,
+                )),
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -70,15 +118,15 @@ pub fn temple(
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::Scry { count: 1 }],
+                program: vec![Effect::Scry { count: 1 }].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
                 ..Default::default()
             }],
             replacement_effects: vec![ReplacementEffect::EntersTapped],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -95,9 +143,9 @@ pub fn lightning_bolt_printed() -> PrintedCharacteristics {
         types: CardTypes::new([CardType::Instant]),
         spell_effects: vec![Effect::deal_damage(
             3,
-            ObjectSelector::Target(TargetSpec::AnyTarget),
+            ObjectSelector::Target(TargetSpec::any_target()),
         )],
-        targeting: vec![TargetRequirement::one(TargetSpec::AnyTarget)],
+        targeting: vec![TargetRequirement::one(TargetSpec::any_target())],
         text_box: text_box.into(),
         ..Default::default()
     }
@@ -122,10 +170,13 @@ pub fn swords_to_plowshares_printed() -> PrintedCharacteristics {
         mana_cost: Some(ManaCost::parse("{W}")),
         types: CardTypes::new([CardType::Instant]),
         spell_effects: vec![
-            Effect::exile(ObjectSelector::Target(TargetSpec::Creature)),
+            Effect::exile(ObjectSelector::Target(TargetSpec::creature())),
             Effect::ForPlayer {
                 player: PlayerSelector::TargetController,
-                effects: vec![Effect::gain_life(EffectValue::TargetPower)],
+                effects: vec![Effect::gain_life(
+                    ObjectSelector::Target(TargetSpec::creature())
+                        .property(ObjectProperty::Power, Aggregate::Sum),
+                )],
             },
         ],
         text_box: "Exile target creature. Its controller gains life equal to its power.".into(),
@@ -135,14 +186,16 @@ pub fn swords_to_plowshares_printed() -> PrintedCharacteristics {
 
 /// Disa's named token uses the card's Oracle characteristics (CR 111.11).
 pub fn tarmogoyf_printed() -> PrintedCharacteristics {
+    let card_types = ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::default())
+        .property(ObjectProperty::CardTypes, Aggregate::Distinct);
     PrintedCharacteristics {
         name: "Tarmogoyf".into(),
         mana_cost: Some(ManaCost::parse("{1}{G}")),
         types: CardTypes::new([CardType::Creature]),
         subtypes: vec!["Lhurgoyf".into()],
         statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
-            power: Some(LayerValue::GraveyardCardTypes { offset: 0 }),
-            toughness: Some(LayerValue::GraveyardCardTypes { offset: 1 }),
+            power: Some(card_types.clone()),
+            toughness: Some(card_types.plus(1)),
         }])],
         text_box: "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.".into(),
         ..Default::default()
@@ -173,7 +226,7 @@ pub fn werewolf_upkeeps() -> [(Ability, &'static str); 2] {
             op,
             count,
         )),
-        effects: vec![Effect::TransformSource],
+        program: vec![Effect::TransformSource].into(),
     };
     [
         (

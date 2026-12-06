@@ -1,9 +1,19 @@
 //! Magic 2013.
+use std::sync::Arc;
+
+use managym_state::ability::Actor;
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
+use managym_state::permission::{PlayCost, PlayScope, PlayTerms, StaticPlay};
+use managym_state::zone::ZoneType;
 use managym_state::{
-    ability::{Effect, EffectValue, ObjectSelector, PlayerSelector, TargetRequirement, TargetSpec},
+    ability::{
+        Effect, EffectValue, ObjectSelector, PlayerQuantity, PlayerSelector, TargetRequirement,
+        TargetSpec,
+    },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        LayerCount, LayerValue, PrintedCharacteristics, StaticAbility,
+        PrintedCharacteristics, StaticAbility,
     },
     effect::Modification,
     mana::ManaCost,
@@ -37,9 +47,9 @@ fn ajani_caller_of_the_pride() -> CardDefinition {
                 loyalty(
                     1,
                     vec![Effect::TargetClause {
-                        requirement: TargetRequirement::up_to(1, TargetSpec::Creature),
+                        requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
                         effects: vec![Effect::put_counters(
-                            ObjectSelector::Target(TargetSpec::Creature),
+                            ObjectSelector::Target(TargetSpec::creature()),
                             CounterKind::PlusOnePlusOne,
                             1,
                         )],
@@ -48,7 +58,7 @@ fn ajani_caller_of_the_pride() -> CardDefinition {
                 loyalty(
                     -3,
                     vec![Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::Creature),
+                        ObjectSelector::Target(TargetSpec::creature()),
                         Modification::AddKeywords(Keywords::of(&[
                             Keyword::Flying,
                             Keyword::DoubleStrike,
@@ -59,7 +69,7 @@ fn ajani_caller_of_the_pride() -> CardDefinition {
                     -8,
                     vec![Effect::create_tokens(
                         "token.cat_2_2_w",
-                        EffectValue::LifeTotal(PlayerSelector::You),
+                        EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal),
                     )],
                 ),
             ],
@@ -72,7 +82,7 @@ fn ajani_caller_of_the_pride() -> CardDefinition {
 
 fn crusader_of_odric() -> CardDefinition {
     let text_box = "Crusader of Odric's power and toughness are each equal to the number of creatures you control.";
-    let count = LayerValue::count(LayerCount::YouControl(CardPredicate::creature()));
+    let count = ObjectSelector::each_you_control(CardPredicate::creature()).count();
     CardDefinition {
         key: "m13.crusader_of_odric",
         scryfall_id: "295096bb-1857-4224-bc7b-307b38cfd338",
@@ -106,7 +116,7 @@ fn krenko_mob_boss() -> CardDefinition {
             power: Some(3),
             toughness: Some(3),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::create_tokens(
                     "token.goblin_1_1_r",
                     ObjectSelector::each_you_control(CardPredicate::subtype("Goblin")).count(),
@@ -129,7 +139,16 @@ fn omniscience() -> CardDefinition {
             name: "Omniscience".into(),
             mana_cost: Some(ManaCost::parse("{7}{U}{U}{U}")),
             types: CardTypes::new([CardType::Enchantment]),
-            statics: vec![StaticAbility::CastFromHandWithoutManaCost],
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                PlayScope::Zone {
+                    zone: ZoneType::Hand,
+                    owner: Actor::You,
+                },
+                PlayTerms {
+                    cost: PlayCost::WithoutPayingManaCost,
+                    ..PlayTerms::default()
+                },
+            )))],
             text_box: rules_text.into(),
             ..Default::default()
         },

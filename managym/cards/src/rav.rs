@@ -3,8 +3,8 @@ use managym_state::{
     ability::{Actor, Effect, ObjectSelector, TargetSpec},
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
-        Keywords, LayerCount, LayerValue, ManaAbility, PrintedCharacteristics, ReplacementEffect,
-        StaticAbility, StaticScope,
+        Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, StaticAbility,
+        StaticScope,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost},
@@ -70,10 +70,7 @@ fn guardian_of_vitu_ghazi() -> CardDefinition {
 
 fn svogthos_the_restless_tomb() -> CardDefinition {
     let text_box = "{T}: Add {C}.\n{3}{B}{G}: Until end of turn, this land becomes a black and green Plant Zombie creature with \"This creature's power and toughness are each equal to the number of creature cards in your graveyard.\" It's still a land.";
-    let count = LayerValue::count(LayerCount::Graveyard {
-        who: Actor::You,
-        predicate: CardPredicate::creature(),
-    });
+    let count = ObjectSelector::graveyard(Actor::You, CardPredicate::creature()).count();
     CardDefinition {
         key: "rav.svogthos_the_restless_tomb",
         scryfall_id: "5cf3ba87-93a0-44db-83d9-92e23a677a62",
@@ -146,7 +143,7 @@ fn last_gasp() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
                 Modification::pump(-3, -3),
             )],
             text_box: "Target creature gets -3/-3 until end of turn.".into(),

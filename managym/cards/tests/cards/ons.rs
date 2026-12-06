@@ -202,3 +202,22 @@ fn cr_615_10_daunting_defender_prevents_damage_to_its_own_clerics() {
         assert_eq!(permanent(&s, id).damage, 2);
     }
 }
+
+/// Gratuitous Violence doubles combat damage a creature you control deals to
+/// a player.
+#[test]
+fn gratuitous_violence_doubles_combat_damage_to_a_player() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Gratuitous Violence", "Runeclaw Bear"]);
+    s.force_permanent_on_battlefield(0, "Gratuitous Violence");
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    clear_summoning_sickness(&mut s, bear);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, bear);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 16);
+}

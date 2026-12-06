@@ -42,3 +42,32 @@ fn cr_117_negative_nonactive_player_has_only_pass_priority() {
     s.assert_action_not_available(ActionType::PriorityCastSpell);
     s.assert_action_available(ActionType::PriorityPassPriority);
 }
+
+#[test]
+fn cr_117_3b_active_player_gets_priority_after_opponent_copies_a_spell() {
+    use crate::support::{
+        inspect::now,
+        play::{cast, cast_card, resolve_top},
+    };
+    use managym::state::stack_object::StackObject;
+
+    let mut s = response_priority_setup(&["Opt", "Fork"]);
+    let opt = cast(&mut s, "Opt");
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let fork = force_new_card_in_hand(&mut s, 1, "Fork");
+    cast_card(&mut s, fork);
+    resolve_top(&mut s);
+
+    let [StackObject::Spell(original), StackObject::Spell(copy)] =
+        s.game().state.stack_objects.as_slice()
+    else {
+        panic!("Opt and its copy should be on the stack");
+    };
+    assert_eq!(original.object, now(&s, opt));
+    assert_eq!(s.game().state[copy.object].name, "Opt");
+    assert_eq!(copy.controller, PlayerId(1));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+}

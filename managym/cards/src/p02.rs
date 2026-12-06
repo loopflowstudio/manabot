@@ -16,7 +16,7 @@ fn temporal_manipulation() -> CardDefinition {
             name: "Temporal Manipulation".into(),
             mana_cost: Some(ManaCost::parse("{3}{U}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::TakeExtraTurn],
+            spell_effects: vec![Effect::take_extra_turn()],
             text_box: "Take an extra turn after this one.".into(),
             ..Default::default()
         },

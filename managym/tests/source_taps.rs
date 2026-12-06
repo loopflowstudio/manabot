@@ -413,7 +413,9 @@ fn enchanted_and_animated_plains_keep_the_source_choice() {
     enchanted.state.permanents[aura]
         .as_mut()
         .unwrap()
-        .attached_to = Some(plains.object);
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
+        plains.object,
+    ));
     enchanted.scenario_refresh_priority().unwrap();
     cast(&mut enchanted);
     assert_eq!(payment_labels(&enchanted).len(), 3);
@@ -1329,7 +1331,7 @@ fn usable_priority_requires_a_spend_or_a_trigger_on_that_source() {
             subject: TriggerSubject::This,
         },
         intervening_if: None,
-        effects: vec![Effect::gain_life(1)],
+        program: vec![Effect::gain_life(1)].into(),
     });
     game.scenario_refresh_priority().unwrap();
     let offers = taps(&game);

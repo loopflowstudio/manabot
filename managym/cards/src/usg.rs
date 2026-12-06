@@ -3,8 +3,8 @@ use managym_state::{
     ability::{Actor, Effect, EffectValue, ObjectSelector, TargetRequirement, TargetSpec},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, DamageRecipient,
-        DamageSource, DamageTransform, Keyword, Keywords, LayerCount, LayerValue,
-        PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope,
+        DamageSource, DamageTransform, Keyword, Keywords, PrintedCharacteristics,
+        ReplacementEffect, StaticAbility, StaticScope,
     },
     effect::Modification,
     mana::ManaCost,
@@ -23,9 +23,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 }
 
 fn confiscate() -> CardDefinition {
-    let permanent = TargetSpec::Permanent {
-        predicate: CardPredicate::default(),
-    };
+    let permanent = TargetSpec::permanent(CardPredicate::default());
     CardDefinition {
         key: "usg.confiscate",
         scryfall_id: "7cba6d4a-58d0-42d6-b49b-65c72b86007f",
@@ -88,7 +86,7 @@ fn duress() -> CardDefinition {
         scryfall_id: "ca367f49-0f4a-4b7f-8104-851893fbcd8a",
         printed: PrintedCharacteristics {
             spell_effects: vec![Effect::RevealHandDiscardChosen {
-                target: TargetSpec::Opponent,
+                target: TargetSpec::opponent(),
                 predicate: CardPredicate {
                     none_of: vec![
                         CardPredicate::card_type(CardType::Land),
@@ -96,6 +94,7 @@ fn duress() -> CardDefinition {
                     ],
                     ..Default::default()
                 },
+                optional: false,
             }],
             name: "Duress".into(),
             types: CardTypes::new([CardType::Sorcery]),
@@ -109,7 +108,7 @@ fn duress() -> CardDefinition {
 
 fn blanchwood_armor() -> CardDefinition {
     let text_box = "Enchant creature\nEnchanted creature gets +1/+1 for each Forest you control.";
-    let bonus = LayerValue::count(LayerCount::YouControl(CardPredicate::subtype("Forest")));
+    let bonus = ObjectSelector::each_you_control(CardPredicate::subtype("Forest")).count();
     CardDefinition {
         key: "usg.blanchwood_armor",
         scryfall_id: "9b5f3776-74f4-4626-833b-e1b0921d3cbc",
@@ -126,8 +125,8 @@ fn blanchwood_armor() -> CardDefinition {
                     toughness: bonus,
                 }],
             )],
-            spell_effects: vec![Effect::enchant(TargetSpec::Creature)],
-            targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             text_box: text_box.into(),
             ..Default::default()
         },

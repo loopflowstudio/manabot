@@ -1,5 +1,6 @@
 //! Mirage.
 
+use managym_state::ability::{EffectValue, PlayerQuantity, PlayerSelector};
 use managym_state::{
     ability::{Effect, TargetSpec},
     card::{
@@ -35,15 +36,16 @@ fn quirion_elves() -> CardDefinition {
             }],
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![managym_state::ability::PaymentCost::source(managym_state::payment::How::Tapped)],
                     effects: vec![Effect::add_mana(Mana::parse("G"))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
-                    tap_source: true,
+                    costs: vec![managym_state::ability::PaymentCost::source(managym_state::payment::How::Tapped)],
                     effects: vec![Effect::AddOneColorManaValue {
                         amount: 1.into(),
                         chosen_color: true,
+                        restriction: None,
                         creature_purposes: vec![],
                     }],
                     ..Default::default()
@@ -65,7 +67,7 @@ fn pacifism() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{W}")),
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],
-            spell_effects: vec![Effect::enchant(TargetSpec::Creature)],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             statics: vec![StaticAbility::Restriction(StaticRestriction {
                 scope: StaticScope::Attached,
                 kind: Restriction::CantAttackOrBlock,
@@ -79,10 +81,7 @@ fn pacifism() -> CardDefinition {
 }
 
 fn maro() -> CardDefinition {
-    use managym_state::{
-        card::{LayerCount, LayerValue},
-        effect::Modification,
-    };
+    use managym_state::effect::Modification;
 
     CardDefinition {
         key: "mir.maro",
@@ -95,8 +94,14 @@ fn maro() -> CardDefinition {
             power: Some(0),
             toughness: Some(0),
             statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
-                power: Some(LayerValue::count(LayerCount::CardsInHand)),
-                toughness: Some(LayerValue::count(LayerCount::CardsInHand)),
+                power: Some(EffectValue::player(
+                    PlayerSelector::You,
+                    PlayerQuantity::CardsInHand,
+                )),
+                toughness: Some(EffectValue::player(
+                    PlayerSelector::You,
+                    PlayerQuantity::CardsInHand,
+                )),
             }])],
             text_box:
                 "Maro's power and toughness are each equal to the number of cards in your hand."

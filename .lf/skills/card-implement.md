@@ -3,41 +3,10 @@ extends: implement
 ---
 ## Card coverage
 
-**Build one planned slice per session.** Complete the next 30–50 minute
-cohort slice or the batched review fixes. Return `iterate` if slices remain.
-Build faithful cards and leave each touched rules owner clearer and simpler.
-Engine elegance and performance are goals of every slice. Claim a speedup
-only after measuring it.
+Read `managym/AGENTS.md` and `managym/cards/AGENTS.md` first.
 
-**Compose orthogonal, CR-faithful primitives.** Reshape cramped types before
-adding multi-axis variants, and model rules state directly. When a new card
-reuses an effect helper, check that its verb describes the action for every
-caller. If it only fits the original use, rename it across callers in this slice.
-When the slice adds to a split vocabulary or edits a cramped owner, unify it
-in this slice or plan a unification slice.
-Keep offers complete under `skip_trivial`, preserve replay/forks and viewer
-privacy, append (never reorder) v11 observation columns, leave frozen v9/v10
-inputs untouched, and retire removed enum/record tokens in
-`managym/src/cards/token_renames.rs` so `tests/model/test_pinned_pilot.py`
-stays at zero drift.
-
-**Test each changed shared mechanism.** Recreate the design note's cited
-interaction with managym's Rust fixtures and assert the expected rules outcome.
-
-**Finish the slice in `scratch/plan.md`.** Follow [card-batch](card-batch.md)
-for mechanisms or workloads discovered during implementation. Add each new
-design note under `## Shared mechanisms` and each new board that grows
-expensive under `## Stress shapes`. Link an affected mechanism to its shape.
-Collapse the finished slice to one line with its commit. Keep both sections
-intact through review and `card-perf`.
-
-**Update ledgers and defer branch-wide refreshes.** Update the set ledger
-(`fdn.jsonl`, `fra.jsonl`, etc.) for the cards built in this slice; mark cards
-waiting on another Task's authority pending rather than adding shortcuts. Run
-the slice's directed interaction tests alongside the affected card roots. Defer
-`scripts/refresh_academy_fixtures.py` and `scratch/tour.yaml` updates until
-the final build slice or review-fix pass.
-
-**Run handoff checks before review.** On the last build slice or review-fix pass,
-run the [card-batch handoff checks](../../docs/development.md#card-batch-handoff-checks)
-and record the results with the tested commit in `scratch/plan.md`.
+- **Leave the engine cleaner than you found it.** Build one coherent slice per turn (next cohort slice or batched review fixes), reshaping cramped types and unifying split vocabularies instead of adding card-specific hacks. Record blocked cards and their dependencies in the plan rather than faking missing authority.
+- **Tests check the rules, not our reading of them.** For each shared mechanism and batch card, reproduce the scenarios Phase, Forge, and XMage test for it alongside our own in the affected card test roots.
+- **Close covered obligations.** When a card is admitted and a directed test covers its review obligation, remove its Oracle ID row from `.lf/wave/coverage/review.jsonl`, keeping only `oracle_id` and `defects` for open bugs. Use the coverage report in [card-batch](card-batch.md) to identify the row.
+- **Keep rules and model contracts intact.** Complete offers under `skip_trivial`, exact replay/fork identity, strict viewer privacy, append-only v11 observations, untouched frozen v9/v10 inputs, and removed tokens retired in `managym/src/cards/token_renames.rs` (`tests/model/test_pinned_pilot.py` at zero drift).
+- **Keep `.lf/scratch/plan.md` useful downstream.** Keep `## Shared mechanisms` and `## Stress shapes` current through review and `card-perf`. Defer `scripts/refresh_academy_fixtures.py` and [handoff checks](../../docs/development.md#card-batch-handoff-checks) to the final slice or review-fix pass.

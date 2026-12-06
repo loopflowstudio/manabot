@@ -128,13 +128,15 @@ multiplier is exactly 1 throughout training.
 pooled board. The baseline and Elemental self-play recipes enable focus
 scoring. Checkpoints that omit `focus_film` use the additive head.
 
-On the constructed attack decision, the test trains on 100 combinations of
-power and toughness. It counts updates until the model assigns at least 90%
-probability to the correct choice on every board (“attack iff power is at
-least 3”). Across seeds 0, 1 and 2, the additive model took 102, 119 and 108
-updates. Enabling `focus_film` took 88, 90 and 81, and enabling both
-`focus_film` and `stream_norm` took 83, 91 and 80. The totals were 329, 259
-and 254 updates respectively for this supervised decision.
+The test teaches “attack iff power is at least 3” on all 100 combinations of
+power and toughness from 0 to 9. After 60 full-batch Adam updates with default
+attention QK normalization (`attention_qk_norm=True`), it measures mean
+negative log-likelihood across the boards. In a 60-seed sweep, the ratio to
+the additive head's loss averaged 0.577 with `focus_film` and 0.457 with both
+`focus_film` and `stream_norm` (sample standard deviations 0.043 and 0.040).
+Adding cards or observation columns can shift the initial weights for a given
+seed, so the test sums losses over three seeds and requires the two ratios
+to stay below 0.8 and 0.65, respectively.
 
 ### Estimating value
 
@@ -220,8 +222,9 @@ checkpoints write `stream_norm` explicitly; checkpoints saved before it existed
 omit the key and load as false, so stored checkpoints compute what they did.
 The field cannot be changed on a trained model, since it adds parameters and
 moves the norms. The `baseline` and Elemental self-play recipes set it; frozen
-recipes and experiment files are unchanged. [MLX](../manabot/backends/mlx.md#what-the-backend-covers)
-supports both `stream_norm` and `focus_film` with matching weights and outputs.
+recipes and experiment files are unchanged.
+[MLX Metal evaluation](../manabot/backends/mlx.md#supported-checkpoints-and-fallback)
+supports both `stream_norm` and `focus_film` with matching weights and logits.
 
 ### Attention stabilization
 
@@ -257,8 +260,9 @@ opt_out.model_dump()["attention_qk_norm"]                   # False
   output intact. This implementation uses the ungated projection.
   [Exclusive Self-Attention](https://arxiv.org/abs/2603.09078)
 
-Torch and MLX apply these operations in float32 and cast back on both padded
-and packed inputs. The switches affect only `GameObjectAttention`.
+Torch applies these operations in float32 and casts back on both padded and
+packed inputs; MLX Metal evaluation does the same on padded inputs. The switches
+affect only `GameObjectAttention`.
 `ModelConfig.model_dump()` and checkpoint `agent_hypers` serialize every
 active field explicitly (including defaults). Enabling either switch preserves
 parameter shapes and initialization draws and changes the checkpoint's
@@ -296,9 +300,9 @@ collection and learning. Preparation translates the integer gathers into the
 trimmed object table. Models with belief rows or `historical_mean` value
 aggregation keep the full object table. Logits retain the original action slots.
 
-Torch and MLX prepare decisions from the live spans of each selected stream. A
+Collection prepares decisions from the live spans of each selected stream. A
 masked step can leave several native batches represented in the same group.
-Both backends sample once in original group order, even when preparation splits
+Collection samples once in original group order, even when preparation splits
 it across execution chunks. The rollout retains the collection extents and
 shares immutable decision-memory prefixes (`RetainedMemory`). The learner
 checks the current rollout rows at admission and uses their collection extents
@@ -310,40 +314,37 @@ encodes the complete card catalog to keep the recurrent encoder's schedule
 fixed across learner batches. This adds work for small decks. Captured
 Elemental learner batches referenced 65 to 154 of 360 definitions, so the
 full schedule encoded 2.3 to 5.8 times as many catalog tokens. Torch learners
-on CPU and MPS and MLX learners encode only the referenced definitions in
+on CPU and MPS encode only the referenced definitions in
 both layouts. Inference uses the full catalog so it can cache the encoded
 programs across calls. Shared-effect routing, fact programs and legal-action
 selection keep their packed, data-dependent layouts.
 
-A loop's settings choose it, with
-[live-token attention](#live-token-attention). Both are plain `SelfPlay`
-fields that default to off, and a recipe turns them on for the device it runs
-on:
+A model carries no layout. Whoever prepares rows passes an
+`InferenceLayout` (`manabot.policy.inference`) to `prepare`,
+`prepare_admitted`, `check_observation` or an inference scope, so one loaded
+model can run any layout. `InferenceLayout.fastest(device, attention_on,
+rows=...)` is the one table of measured defaults, keyed by device (`"mlx"`
+names the MLX backend) and the rows expected per forward:
 
-```python
-from manabot.recipes.builders import gray_ogre_self_play
+| Device | One row (interactive play) | Batched |
+| --- | --- | --- |
+| CUDA | bucketed, live tokens | bucketed, live tokens |
+| CPU, MLX | unbucketed, used columns and facts | bucketed, used columns, padded facts |
+| MPS | unbucketed, bucketed columns, live fact rows | bucketed, bucketed columns, live fact rows |
 
-settings = gray_ogre_self_play(horizon=100).model_copy(
-    update={"device": "cuda", "bucketed_shapes": True, "live_tokens": True}
-)
-settings.bucketed_shapes, settings.live_tokens  # (True, True)
-```
-
-The baseline recipe does this when its `device` is `cuda` and
-`padded_shapes` is false; to compare the paths on CUDA, run it with
-`--config '{"device": "cuda", "padded_shapes": true}'`
-([run training](training.md#run-training)). Self-play checks `live_tokens`
-at run admission. Torch supports it on CUDA and MLX supports it on MPS and
-CPU. You can enable bucketed shapes explicitly on CPU or MPS.
-
-The loop's collection and learner policies use the settings' layout. Code
-that builds a policy outside a loop chooses it itself: `ActorCritic(...)`,
-`MLXActorCritic(...)`, `load_checkpoint(...)` and `backend.load_policy(...)`
-default both switches to off; pass `bucketed_shapes=True` or `live_tokens=True`
-to enable them.
-[Served evaluation](evaluation.md#shared-inference) accepts both switches and
-leaves them off: its batches are small, and the padded forward was the faster
-one there. Search players load their policies padded.
+Torch self-play prepares with the entry for its device and stream count
+(`manabot.training.loops.self_play.collection_layout`). Its collection session
+carries the layout, every `RolloutBatch` records it, and learners prepare the
+batch's rows under the same extents. `SelfPlay` has no layout setting. A
+saved setting that still names `bucketed_shapes` or `live_tokens` loads with
+them ignored. Each attempt records the collection layout as
+`collection_inference`. Fixed-weight evaluation, search and Academy open
+checkpoints through the evaluator, which binds the one-row entry unless the
+caller passes another layout ([evaluation](evaluation.md)). A prepare call
+without a layout uses the model device's one-row entry.
+`ActorCritic(..., bucketed_shapes=..., live_tokens=...)` and
+`load_checkpoint(..., bucketed_shapes=..., live_tokens=...)` still accept the
+old switches until 0.4.0, ignore them and warn.
 
 Bucketed shapes are 2.4× faster per learner step than padding to capacity at
 w160l8 and 2.6× at w384l8 on an L4. Collection over full tables was faster at
@@ -381,7 +382,7 @@ layers leave it. Permanent links, shared-effect membership and local facts join
 the table before packing; action focus slots and the critic read it after, so
 an action still scores against the post-attention embeddings of the objects it
 names. The catalog encoder, shared-effect routing, fact programs and the action
-head run as they do without the setting; with `bucketed_shapes=True` their axes
+head run as they do without the setting; under a bucketed layout their axes
 are still trimmed to buckets.
 
 On Torch, attention within each observation uses `scaled_dot_product_attention`
@@ -389,30 +390,18 @@ on jagged nested tensors. On CUDA that runs the fused variable-length kernels;
 on CPU it falls back to one attention call per observation, which is correct
 but slow: at w160l8 a 256-row collection forward took about 0.86 s against
 0.46 s padded on a laptop CPU
-([measurement](../experiments/reports/eval_forward_layout.md)). On MLX, every
-per-object layer runs on packed `[L, D]` tokens and, around
-`mx.fast.scaled_dot_product_attention` only, Q/K/V are compacted to
-`[B, H, max_live, d]` using the prepared batch and slot coordinates, for
-`O(B * max_live^2)` attention. A broadcast key mask excludes the shorter
-sequences' padding. Self-play admits `live_tokens` per backend in
-`backend.runtime.admit_execution` before opening a run, rather than in
-`SelfPlay` settings validation: Torch refuses `live_tokens=True` when
-`device != "cuda"` (`live tokens require CUDA on the torch backend`), while
-MLX accepts `live_tokens=True` on both `mps` and `cpu`.
+([measurement](../experiments/reports/eval_forward_layout.md)). The layout
+table enables live tokens on CUDA. MLX evaluation trims unused attention
+columns.
 
 For both collection and learning, `prepare` measures the live lengths on the
-host once per batch. Torch uses the flat object index and sequence offsets.
-MLX reuses the compact coordinates and key mask on each forward without a
-device readback.
+host once per batch and supplies the flat object index and sequence offsets
+without a device readback.
 
-The setting resolves, serializes and reaches policies exactly as
-[bucketed shapes](#bucketed-padding) do, and the two are independent: either
-may be on without the other. Code that builds a policy directly passes
-`ActorCritic(..., live_tokens=True)`, `MLXActorCritic(..., live_tokens=True)`,
-`load_checkpoint(..., live_tokens=True)` or
-`backend.load_policy(..., live_tokens=True)`, which allow it on CPU so tests
-and `.to("cuda")` callers can compare or move the layouts. Like
-bucketed shapes, it changes no model, checkpoint or input contract. Action
+Live tokens are part of the layout, independent of bucketing: an
+`InferenceLayout` with `attention="live_tokens"` selects them for inference,
+and learners pack live tokens when their rows' layout does. Like bucketed
+shapes, they change no model, checkpoint or input contract. Action
 probabilities, values, losses and gradients agree with the padded path to
 within 1e-5 on CPU; on CUDA they differ only by accumulation order, as bucketed
 shapes do. On an L4, live tokens over buckets make a learner step 1.45× faster than bucketed shapes
@@ -422,8 +411,8 @@ alone at w160l8 and 1.91× at w384l8, where it falls from 386 ms to 202 ms
 ### Inference column compaction
 
 On Torch CPU and MPS, rollout batches often leave most object slots empty
-across every row. Calling `policy.prepare(obs, inference=True)` selects the
-device's inference layout automatically.
+across every row. Calling `policy.prepare(obs, inference=True)` without a
+layout selects the device's one-row table entry.
 
 ```python
 from manabot.backends.torch.checkpoint import load_checkpoint
@@ -434,14 +423,14 @@ batch = policy.prepare(obs, inference=True)  # power-of-two attention_columns on
 logits, values = policy.evaluate(batch)      # original action coordinates, logits [B,A], values [B]
 ```
 
-Each Torch device maps `inference=True` to its host-preparation layout in
+The table's entries use these host-preparation routes in
 `manabot.policy.prepare.prepare`:
 
 | Device (`inference=True`) | Object attention layout | Fact layout |
 | --- | --- | --- |
-| CPU | `"used_columns"`: exact columns valid in at least one row | `"used_columns"` (or `"padded"` when `bucketed_shapes=True`) |
+| CPU | `"used_columns"`: exact columns valid in at least one row | `"used_columns"` (`"padded"` when bucketed) |
 | MPS | `"bucketed_columns"`: used columns padded with empty columns to the next power of two (minimum 8) | `"bucketed_live_rows"`: live facts padded to a power of two (minimum 64) |
-| CUDA | `"padded"` (or `"live_tokens"` when `live_tokens=True`) | `"padded"` |
+| CUDA | `"live_tokens"` | `"padded"` |
 
 On MPS, exact per-batch column counts change shape from step to step and trigger
 Metal graph recompiles. Padding the used object columns with empty (all-zero
@@ -455,17 +444,17 @@ in every row, so it is masked in softmax keys, zeroed after attention, and
 scattered back to its original object slot as zero before action scoring and
 value pooling.
 
-Column compaction composes with `bucketed_shapes=True` (further shrinking or
+Column compaction composes with bucketed layouts (further shrinking or
 collapsing the trimmed object table when fewer columns are used),
 `historical_mean`, `value_token` (which appends one token after column
 gathering, preserving the small shape count), `attention_readout` and explicit
 `BeliefRows`. When `attention_on` is false, no object columns are selected;
-when `live_tokens=True` and `attention_on` is true, live-token packing takes
+under a live-token layout with `attention_on` true, live-token packing takes
 precedence.
 
 Because dropping or reordering empty columns changes floating-point summation
 order, learner batches (`inference=False`) keep padded columns on Torch (unless
-`live_tokens=True`). Rollout collection, evaluation, search and rollout
+their layout packs live tokens). Rollout collection, evaluation, search and rollout
 bootstrapping (`next_observation`) use `inference=True`. Like bucketed padding
 and live-token attention, column compaction changes no `ModelConfig` field,
 checkpoint or policy input; float32 logits and values match the padded forward
@@ -506,7 +495,7 @@ can use an expanded card set on a later revision.
 | --- | --- |
 | Cards, tokens or names were added | Loads. Learned rows move to their keys' new positions. A row for a key the checkpoint never saw starts at the mean of its table's learned rows. |
 | A card it trained on is serialized differently (a renamed Rust type, a variant folded into another) | Loads. The model treats every serialization change as a respelling, including a change in the card’s rules. It reads the program stored in the checkpoint for every trained card. |
-| A token or record name the runtime emits was renamed | Loads when the [rename table](#the-rename-table) has the entry. Otherwise refused, naming the key. |
+| A token or record name the runtime emits was renamed, folded or removed | Loads when the [rename table](#the-rename-table) has the entry. Otherwise refused, naming the key. |
 | A column was appended to an input array | Loads. The model reads the columns it was trained on; the rest are dropped before it sees the array. |
 | A column it reads was removed, renamed or moved | Refused, naming the column. |
 | A row limit changed (`actions`, `events`, `facts`, `relations`, `effects`, `effect_details`, `effect_members`, or positive `decision_*` capacities) | Loads and runs under the run's limits. Omitted relation or effect limits in an older checkpoint take the runtime defaults (256/128/4096/2048); nothing in the file is rewritten. |
@@ -554,16 +543,23 @@ seated.
 
 ### The rename table
 
-Learned rows are keyed by the hash of a name: a Rust variant, structure, field
-or record name. Renaming one in the engine would leave the trained row
-unreachable, so [`managym/src/cards/token_renames.rs`](../managym/src/cards/token_renames.rs)
-lists every rename since the oldest supported checkpoint, beside the
-serializer that hashes the names. An entry has this form:
+The engine hashes names to identify learned rows. When it stops emitting a
+token or record name, add its old spelling and optional live successor to
+[the rename table](../managym/src/cards/token_renames.rs).
 
 ```rust
 (Field, "opponent_picks", Some("picks")),
+(Variant, "PlayWindow::ThisTurn", Some("PlayDuration::ThisTurn")),
 (Structure, "ManaUse", None),
 ```
+
+With `Some(new)`, the successor inherits the old vector unless the checkpoint
+learned both names. In that case the live successor keeps its own vector.
+Stored card programs always read their original vectors.
+
+Use `None` for a name that was removed or split. When several names fold into
+one, choose one predecessor to supply the successor's vector and mark the
+others `None`.
 
 A learned key that is neither in the running vocabulary nor in this table
 refuses the load:
@@ -581,8 +577,9 @@ in a temporary Git archive. Look up the family and packed key together:
 record_name 5779523629 execution/6/land choices remaining
 ```
 
-Add an entry in the change that renames the type. The
-[pinned pilots](development.md#pinned-pilots) fail a pull request that forgets.
+The Rust tests check that successors are live and unique. The checkpoint
+regressions catch missing entries for keys the tested policies learned.
+See [pinned pilots](development.md#pinned-pilots).
 
 ### Checkpoints written before keys were recorded
 
@@ -670,12 +667,14 @@ Each player's `turn_history.mana_spent_casting` totals the mana they paid to cas
 spells during the current turn, including spells later countered. Both viewers
 see the total in text and in that seat’s v11 `player_turn_state` row. The row
 also gives separate counts for life-gain events and life gained, creature deaths,
-and permanent and nonland departures under that player’s control. A spell on the
-stack shows its own actual mana expenditure in `stack.mana_spent`.
+permanent and nonland departures under that player’s control, and whether the
+player was dealt noncombat damage. A spell on the stack shows its actual mana
+expenditure in `stack.mana_spent`.
 
 Entry choices are public. A permanent's chosen opponent appears as a
 `chosen_opponent` fact with a viewer-relative player token, and the text
-observation names the seat. Protection from a chosen color appears under
+observation names the seat. A chosen odd or even (Gollum, Riddle Master) is a
+`chosen_parity` fact with a `Parity::Odd` or `Parity::Even` token. Protection from a chosen color appears under
 that color in `protection_from`. Arbiter of the Ideal's manifestation counter
 is a counter fact, and its entrant's added enchantment type is a shared
 continuous-effect record.
@@ -728,11 +727,47 @@ payment, a spell's costs and modes, and history contexts reach the row that
 holds the object's state. Unambiguous historical JSON is normalized to this
 observation shape before encoding.
 
-A continuation target on the stack joins that stack entry's row, including
-when several abilities came from the same permanent. Each ability's own
-continuation still links its source separately. A pending target change
-records the subject, selected targets in order, and the next inherited target
-in its execution references. A departed appearance has no live row join.
+During a suspended resolution, `obs.stack_objects` (the `stack` table) and
+`obs.continuation` retain the resolving entry (CR 608.2m/n). The v11 root
+resolution frame identifies it with `return: "finish spell"` and a `spell`
+reference, or `return: "finish ability"` and an `ability` reference. The
+entry and completion contribute to the exact state digest.
+
+Stack references address a specific occurrence, even when two abilities
+share a source or a nested spell sits above the resolving ability. Scene
+links the prompt to the resolving ability's stack entry, which links to its
+source. A pending target change records the subject, selected targets in order,
+and the next inherited target in its execution references. When an announced
+graveyard target leaves that zone, `Observation.stack_objects` omits the target.
+The v11 relation keeps the clause with `reference = 0`, and Scene binds the
+clause to an anonymous node.
+
+For a decision about its source, `action_space.focus` and source-backed
+`action.focus` name the source while the chooser can see it. A live resolution
+payment uses the permanent's `object_id`, and a face-down permanent uses its
+alias. If the source leaves view, focus names the innermost resolving ability
+or is empty when there is none. For example, when a sacrificed Food token's ability
+pauses for a choice, `action_focus` indexes the ability's stack row (CR 113.7a).
+
+Each replacement-order option focuses its own visible replacement source.
+Entry choices focus the visible entrant. Both yield empty focus when their
+respective object is hidden or absent. Player control uses the chooser's view
+for all of these references.
+
+Triggered ability continuation frames (`WAITING_TRIGGER`, `PLACING_TRIGGER`,
+`TRIGGERED_ABILITY` and `RESOLUTION`) populate `inherited_from` from the
+trigger or frame's own donor definition (never from `source_lki`, so a source's
+own printed triggers stay `None`). Waiting, placing and stacked frames
+project `trigger_damage` from the trigger's own event condition.
+`Permanent.ability_resolutions` reports per-turn counts for printed ability
+slots on that permanent's face, while
+`StackObject.ability_resolutions` reports the count for that stack entry's
+`AbilityKey` (printed face or acquired grant plus slot) and `0` for delayed or
+reflexive triggers. When waiting, placing, stacked, delayed or Scene trigger
+nodes emit an explicit program, they project `TriggerRuleBody`
+(`intervening_if` alongside `TriggerProgram`; condition-free non-modal bodies
+serialize as a bare effect sequence), while resolving `RESOLUTION` frames emit
+flat effect lists because modes and intervening "if" have settled.
 
 Turn-level state is always present in `player_turn_state` and
 `card_turn_state` (including life lost this turn, spells cast this turn,
@@ -745,7 +780,17 @@ caster's own turn. The `was_active_last_turn` flag marks the active seat of
 that turn. Both seats read zero on the opening turn and in v11 archives from
 before these turn-history columns. The `exhaust_abilities_activated` column
 counts each seat's exhaust announcements from the start of activation,
-including an ability whose cost is still being paid. The model appends each seat's
+including an ability whose cost is still being paid. The
+`equip_abilities_activated` column counts each seat's equip abilities (CR
+702.6a) put on the stack this turn; the first one may be free under Kíli the
+Resourceful. The `max_attack_batch_power` column holds the greatest total power
+a seat has declared as attackers at once this turn, so a policy can tell whether
+Desert Were-Worm's first 12-power attack has already happened. The
+`combat_phases` and `end_steps` columns count the combat phases and end steps
+begun during that seat's turn; skipped ones never begin (CR 500.11). With the
+`additional_end_steps` player column beside `additional_combats`, they show
+whether Genji Glove's and Y'shtola Rhul's first-of-turn conditions still
+hold. The model appends each seat's
 `player_turn_state` row to its player row and each `card_turn_state` value to
 its card row before embedding them.
 
@@ -842,9 +887,9 @@ when the evaluation layout changes.
 Raising the default `max_permanents_per_player` from 40 to 256 widens the full
 object table from 234 to 666 slots (`2 + 2·60 + 2·256 + 32`). Native encoding
 stores packed CSR rows and does not allocate by capacity, but the padded Python
-forward does: `SelfPlay.bucketed_shapes` defaults to `False`, and
+forward does: a policy built directly defaults to unbucketed shapes, and
 `ModelConfig.value_aggregation` defaults to `"historical_mean"`, which keeps
-object padding even when bucketed.
+object padding even when bucketed. Self-play always buckets.
 
 The table gives median milliseconds for preparation and forward, in
 **learner / inference** order. Both use one CPU thread, width 64, two
@@ -867,7 +912,7 @@ padding at the cost of rejecting boards that exceed it. For example,
 
 #### Memory cost of fact rows
 
-Native CSR observations store only live fact rows. With `live_tokens=True`,
+Native CSR observations store only live fact rows. Under a live-token layout,
 the padded fact bucket depends on the largest live count in the minibatch.
 The table gives saved tensor sizes for `w160l8` (5 heads of width 32) at 256
 rows. The target two-slot L4 allows 11 GiB per process. Measuring peak VRAM
@@ -930,10 +975,12 @@ v11 checkpoint trained before them does not read them.
 When several permissions apply to one play, its action row gives the selected
 base mana value (`has_route_cost`, `route_mana_value`) and the permanent
 type it spends (`quota_type`, zero for none). `play_route` names the
-permission itself (`play_route_code`: 1 hand, 2 free from hand, 3 library
-top, 4 printed flashback, 5 granted flashback, 6 grant, 7 graveyard type,
-8 exile counter, 9 the card's own graveyard permission such as Quilled
-Greatwurm's; zero for an ordinary hand play), so two routes with the
+permission itself (`play_route_code`: 1 hand, 2 static hand, 3 unlimited library
+top, 4 printed flashback, 5 graveyard static that exiles on leaving the stack,
+6 exact grant, 7 other graveyard static such as Muldrotha's, 8 exile counter,
+9 self-card graveyard permission such as Quilled Greatwurm's, 10 disturb,
+11 once-per-turn library top, 12 exiled with source or other exile static;
+zero for an ordinary hand play), so two routes with the
 same cost, such as Tinybones's stash and an exact grant, stay distinct. A
 resolution cast is authorized by its resolving instruction and names no
 route, even when the card also holds a priority permission. The
@@ -1242,7 +1289,7 @@ private facts; an opponent sees public facts only. The current policy input carr
 private, with coinciding positions represented once).
 
 The encoder writes definition joins and one-based positions. Prepared resolves definitions once and weights each by the
-reciprocal of its one-based position. Both Torch and MLX project this separate
+reciprocal of its one-based position. Both Torch and MLX Metal evaluation project this separate
 pooled vector, divided by 60, before adding it to hand and decklist knowledge,
 so a known top card and a known hand card have distinct representations. It is a minimal live
 read, with no measured claim about learning or an ability to infer joint
@@ -1271,7 +1318,7 @@ complete decision history, and no training benefit has been measured.
 ## Whole-game decision memory
 
 **Unreleased.** Whole-game native logs, shared immutable prefixes, and Torch
-and MLX encoders are implemented with bounded execution rows. Memory stays opt-in.
+encoders (plus MLX Metal evaluation forwards) are implemented with bounded execution rows. Memory stays opt-in.
 The [cost report](../experiments/opponent_memory.md) records the current
 suffix A40 calibration: control costs 1.105× incumbent time and GRU-K1 1.201×. These are exploratory cost measurements;
 matched training and paired strength evaluation have not run. These CUDA receipts
@@ -1367,7 +1414,7 @@ The LLM text observation lists every opponent record chronologically. Repeated
 historical references and rules descriptions appear once in alias tables; the
 aliases resolve snapshots at the choice, never today's objects. Paired life and
 hand values, and the two board rows, are ordered You/Opponent. Text representation
-`manabot-text-10` prints the first record's context in full, then only changed
+`manabot-text-11` prints the first record's context in full, then only changed
 turn, phase, step, life, hand, board and untapped-source values. Omitted context
 fields keep the previous record's value; `none` explicitly clears a reference
 group. Choices and responses apply only to their own record, including empty
@@ -1406,12 +1453,13 @@ width 64 and projects its final valid state to the selected summaries. Both
 return zero summaries for an empty history. Record embeddings use absolute
 ordinal and span features. The GRU reads their chronological order; the
 transformer adds a learned projection of prefix-relative recency (rank / 128)
-as a sequence position signal, outside the shared record embedding. Both the
-Torch and MLX backends support both decision-memory encoders (`gru` and
-`transformer`, 1 or 4 summaries) and control-trunk branching. During
-collection, both GRU encoders can reuse stable records for the same viewer
-prefix and native epoch. A restored branch can share record content while
-requiring a fresh recurrent state. The latest record is recomputed on every draw.
+as a sequence position signal, outside the shared record embedding. Torch
+supports both decision-memory encoders (`gru` and `transformer`, 1 or 4
+summaries) for training and inference, and MLX Metal evaluation supports both
+(including GRU fold). During Torch collection, the GRU encoder reuses stable
+records for the same viewer prefix and native epoch. A restored branch can share
+record content while requiring a fresh recurrent state. The latest record is
+recomputed on every draw.
 
 ### What a record means
 
@@ -1426,7 +1474,9 @@ span. A changed public context prevents coalescing.
 
 Each record contains its order and turn/step, decision kind, life totals, hand
 sizes, board summary, untapped mana-source snapshots, what the choice responded
-to and the public projection of the chosen action. Historical characteristics
+to and the public projection of the chosen action. When a player commits a
+choice during resolution, the record's `response` includes a reference to the
+source of the resolving ability or spell. Historical characteristics
 are snapshots; leaving and returning objects do not rewrite them. Private
 choices remain unavailable, including after a later reveal. Open or closed
 decklists follow the match's native disclosure setting; memory grants no extra

@@ -1,6 +1,7 @@
 //! Champions of Kamigawa.
+use managym_state::ability::{Aggregate, ObjectProperty};
 use managym_state::{
-    ability::{Actor, Condition, Effect, ObjectSelector, PlayerSelector, TargetSpec},
+    ability::{Actor, Condition, Effect, ObjectSelector, PaymentCost, PlayerSelector, TargetSpec},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryScope, Keyword,
         Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticKeywordGrant,
@@ -87,13 +88,16 @@ fn myojin_of_nights_reach() -> CardDefinition {
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
                 scope: StaticScope::This,
                 keywords: Keywords::of(&[Keyword::Indestructible]),
-                condition: Some(Condition::SourceCountersAtLeast {
-                    kind: CounterKind::Divinity,
-                    count: 1,
-                }),
+                condition: Some(Condition::at_least(
+                    ObjectSelector::This.property(
+                        ObjectProperty::Counters(CounterKind::Divinity),
+                        Aggregate::Sum,
+                    ),
+                    1,
+                )),
             })],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                remove_counters: Some((CounterKind::Divinity, 1)),
+                costs: vec![PaymentCost::remove_counters(CounterKind::Divinity, 1)],
                 effects: vec![Effect::DiscardHand {
                     who: PlayerSelector::EachOpponent,
                 }],
@@ -117,7 +121,7 @@ fn otherworldly_journey() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             subtypes: vec!["Arcane".into()],
             spell_effects: vec![
-                Effect::exile(ObjectSelector::Target(TargetSpec::Creature)),
+                Effect::exile(ObjectSelector::Target(TargetSpec::creature())),
                 Effect::at_next_end_step(
                     ObjectSelector::Moved,
                     vec![Effect::return_to_owner(

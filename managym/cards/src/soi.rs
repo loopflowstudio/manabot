@@ -1,4 +1,5 @@
 //! Shadows over Innistrad.
+use managym_state::ability::PlayerQuantity;
 use managym_state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope,
@@ -36,7 +37,7 @@ fn altered_ego() -> CardDefinition {
             statics: vec![StaticAbility::CantBeCountered],
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
                 on: managym_state::card::EntryCopyScope::This {
-                    scope: Scope::Battlefield,
+                    scope: Scope::BATTLEFIELD,
                     predicate: CardPredicate::creature(),
                 },
                 exceptions: vec![],
@@ -71,7 +72,7 @@ fn tireless_tracker() -> CardDefinition {
                             ..Default::default()
                         }),
                     },
-                    effects: vec![Effect::create_tokens("token.clue", 1)],
+                    program: vec![Effect::create_tokens("token.clue", 1)].into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -81,11 +82,12 @@ fn tireless_tracker() -> CardDefinition {
                             ..Default::default()
                         }),
                     },
-                    effects: vec![Effect::put_counters(
+                    program: vec![Effect::put_counters(
                         ObjectSelector::This,
                         CounterKind::PlusOnePlusOne,
                         1,
-                    )],
+                    )]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -111,16 +113,20 @@ fn fevered_visions() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
-                effects: vec![
-                    that_player(vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }]),
+                program: vec![
+                    that_player(vec![Effect::draw_cards(EffectValue::Fixed(1))]),
                     // It is the step's active player, so an opponent only off your turn.
                     Effect::If {
                         condition: Condition::YourTurn,
                         then: vec![],
                         otherwise: vec![that_player(vec![Effect::If {
-                            condition: Condition::CardsInHandAtLeast { count: 4 },
+                            condition: Condition::at_least(
+                                EffectValue::player(
+                                    PlayerSelector::You,
+                                    PlayerQuantity::CardsInHand,
+                                ),
+                                4,
+                            ),
                             then: vec![Effect::DealDamageToPlayer {
                                 by: None,
                                 player: PlayerSelector::You,
@@ -129,7 +135,8 @@ fn fevered_visions() -> CardDefinition {
                             otherwise: vec![],
                         }])],
                     },
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -162,14 +169,13 @@ fn crow_of_dark_tidings() -> CardDefinition {
                 ),
                 Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                    },
-                    effects: vec![Effect::MillCards {
+                    condition: TriggerCondition::dies(TriggerSubject::This),
+                    program: vec![Effect::MillCards {
                         count: EffectValue::Fixed(2),
                         target: None,
                         player: None,
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),

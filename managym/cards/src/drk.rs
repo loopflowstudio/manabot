@@ -25,7 +25,7 @@ fn ball_lightning() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
-                effects: vec![Effect::sacrifice_this()],
+                program: vec![Effect::sacrifice_this()].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

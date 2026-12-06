@@ -4,11 +4,12 @@ use managym_state::ability::{
     ObjectSelector, PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
-    CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
-    SpellCostReduction, StaticAbility,
+    CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, StaticAbility,
 };
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::effect::Modification;
 use managym_state::mana::{Color, Mana, ManaCost, ManaExpiry};
+use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -43,9 +44,10 @@ fn savage_ventmaw() -> CardDefinition {
                     TriggerSubject::This,
                     managym_state::ability::Per::Object,
                 ),
-                effects: vec![Effect::add_mana(
+                program: vec![Effect::add_mana(
                     Mana::parse("RRRGGG").with_expiry(ManaExpiry::EndOfTurn),
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -77,13 +79,11 @@ fn clone_legion() -> CardDefinition {
 
 fn rending_volley() -> CardDefinition {
     let text_box = "This spell can't be countered.\nRending Volley deals 4 damage to target white or blue creature.";
-    let white_or_blue_creature = TargetSpec::Permanent {
-        predicate: CardPredicate {
-            card_type: Some(CardType::Creature),
-            colors_any: vec![Color::White, Color::Blue],
-            ..Default::default()
-        },
-    };
+    let white_or_blue_creature = TargetSpec::permanent(CardPredicate {
+        card_type: Some(CardType::Creature),
+        colors_any: vec![Color::White, Color::Blue],
+        ..Default::default()
+    });
     CardDefinition {
         key: "dtk.rending_volley",
         scryfall_id: "8234090e-9df1-4915-90ef-8a4bc6212655",
@@ -115,12 +115,11 @@ fn dragonlords_servant() -> CardDefinition {
             subtypes: vec!["Goblin".into(), "Shaman".into()],
             power: Some(1),
             toughness: Some(3),
-            statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                first_on_own_turn: false,
-                predicate: CardPredicate::subtype("Dragon"),
-                condition: Condition::Always,
-                generic: EffectValue::Fixed(1),
-            })],
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate::subtype("Dragon")),
+                EffectValue::Fixed(1),
+            )
+            .into()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -149,10 +148,11 @@ fn surrak_the_hunt_caller() -> CardDefinition {
                     CompareOp::Ge,
                     8,
                 )),
-                effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                program: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::creature_you_control()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -166,7 +166,7 @@ fn inspiring_call() -> CardDefinition {
     let countered = || {
         ObjectSelector::each_you_control(CardPredicate {
             card_type: Some(CardType::Creature),
-            with_counter: true,
+            with_counter: Some(CounterKind::PlusOnePlusOne),
             ..Default::default()
         })
     };
@@ -178,9 +178,7 @@ fn inspiring_call() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{G}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
-                Effect::DrawCards {
-                    count: countered().count(),
-                },
+                Effect::draw_cards(countered().count()),
                 Effect::until_end_of_turn(
                     countered(),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
@@ -224,7 +222,7 @@ fn seismic_rupture() -> CardDefinition {
             spell_effects: vec![Effect::deal_damage(
                 2,
                 ObjectSelector::each(
-                    Scope::Battlefield,
+                    Scope::BATTLEFIELD,
                     CardPredicate::creature().and_not(CardPredicate::keyword(Keyword::Flying)),
                 ),
             )],

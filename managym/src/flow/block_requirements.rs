@@ -98,7 +98,6 @@ impl Game {
         remaining: &[PermanentId],
         respect_declines: bool,
     ) -> Vec<Option<PermanentId>> {
-        let _scan = self.board_scan();
         let board = self.layer_board();
         let combat = self.state.combat.as_ref().expect("declaring blockers");
         let attackers: Vec<_> = combat.attackers().collect();

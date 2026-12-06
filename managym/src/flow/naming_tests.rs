@@ -37,7 +37,6 @@ fn naming_game() -> Game {
     game.keep_opening_hands();
     game.run_frame(EffectFrame {
         targets: vec![ResolutionTarget {
-            share: 0,
             division: 0,
             target: Target::Player(PlayerId(1)),
             requirement: 0,
@@ -61,7 +60,6 @@ fn command(game: &Game, index: usize) -> Command {
         command_id: format!("name.{index}"),
         expected_revision: frame.revision,
         offer_id: frame.offers[index].id.0,
-        answers: vec![],
         object_preconditions: vec![],
     }
 }

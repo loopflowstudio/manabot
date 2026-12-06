@@ -1,11 +1,17 @@
 //! Dominaria.
+use std::sync::Arc;
+
+use managym_state::ability::{Actor, EffectValue, Scope};
+use managym_state::permission::{PlayLimit, PlayScope, PlayTerms, StaticPlay};
+use managym_state::zone::ZoneType;
 use managym_state::{
     ability::{
         Ability, Condition, Effect, ObjectSelector, TargetRequirement, TargetSpec, TriggerSubject,
     },
     card::{
-        AdditionalCost, CardDefinition, CardType, CardTypes, Keyword, Keywords, LayerCount,
-        LayerValue, PrintedCharacteristics, SourceQuality, StaticAbility, StaticScope,
+        AdditionalCost, CardDefinition, CardType, CardTypes, Keyword, Keywords,
+        PrintedCharacteristics, Restriction, SourceQuality, StaticAbility, StaticRestriction,
+        StaticScope,
     },
     effect::Modification,
     mana::{Color, ManaCost},
@@ -15,6 +21,7 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         tempest_djinn(),
+        tetsuko_umezawa_fugitive(),
         knight_of_malice(),
         knight_of_grace(),
         adamant_will(),
@@ -62,11 +69,11 @@ fn grow_from_the_ashes() -> CardDefinition {
 
 fn run_amok() -> CardDefinition {
     let text_box = "Target attacking creature gets +3/+3 and gains trample until end of turn.";
-    let attacking = || TargetSpec::Permanent {
-        predicate: CardPredicate {
+    let attacking = || {
+        TargetSpec::permanent(CardPredicate {
             attacking: true,
             ..CardPredicate::creature()
-        },
+        })
     };
     CardDefinition {
         key: "dom.run_amok",
@@ -106,7 +113,7 @@ fn tatyova_benthic_druid() -> CardDefinition {
                     card_type: Some(CardType::Land),
                     ..Default::default()
                 }),
-                vec![Effect::gain_life(1), Effect::DrawCards { count: 1.into() }],
+                vec![Effect::gain_life(1), Effect::draw_cards(1.into())],
             )],
             text_box:
                 "Landfall — Whenever a land you control enters, you gain 1 life and draw a card."
@@ -160,10 +167,11 @@ fn ghitu_lavarunner() -> CardDefinition {
             toughness: Some(2),
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
-                Some(Condition::GraveyardAtLeast {
-                    count: 2,
-                    predicate: CardPredicate::instant_or_sorcery(),
-                }),
+                Some(Condition::at_least(
+                    ObjectSelector::graveyard(Actor::You, CardPredicate::instant_or_sorcery())
+                        .count(),
+                    2,
+                )),
                 vec![
                     Modification::pump(1, 0),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
@@ -186,7 +194,7 @@ fn adamant_will() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{W}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: Effect::pump_and_grant_until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
                 2,
                 2,
                 Keyword::Indestructible,
@@ -211,7 +219,22 @@ fn muldrotha() -> CardDefinition {
             subtypes: vec!["Elemental".into(), "Avatar".into()],
             power: Some(6),
             toughness: Some(6),
-            statics: vec![managym_state::card::StaticAbility::PlayGraveyardByPermanentType],
+            statics: vec![managym_state::card::StaticAbility::PlayPermission(
+                Arc::new(StaticPlay {
+                    limit: PlayLimit::OncePerPermanentTypeEachTurn,
+                    ..StaticPlay::new(
+                        PlayScope::Zone {
+                            zone: ZoneType::Graveyard,
+                            owner: Actor::You,
+                        },
+                        PlayTerms {
+                            play_lands: true,
+                            own_turn_only: true,
+                            ..PlayTerms::default()
+                        },
+                    )
+                }),
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -236,13 +259,17 @@ fn knight_of_grace() -> CardDefinition {
                 StaticAbility::HexproofFrom(SourceQuality::Color(Color::Black)),
                 StaticAbility::continuous(
                     StaticScope::This,
-                    Some(Condition::BattlefieldAtLeast {
-                        count: 1,
-                        predicate: CardPredicate {
-                            colors_any: vec![Color::Black],
-                            ..Default::default()
-                        },
-                    }),
+                    Some(Condition::at_least(
+                        ObjectSelector::each(
+                            Scope::BATTLEFIELD,
+                            CardPredicate {
+                                colors_any: vec![Color::Black],
+                                ..Default::default()
+                            },
+                        )
+                        .count(),
+                        1,
+                    )),
                     vec![Modification::pump(1, 0)],
                 ),
             ],
@@ -270,13 +297,17 @@ fn knight_of_malice() -> CardDefinition {
                 StaticAbility::HexproofFrom(SourceQuality::Color(Color::White)),
                 StaticAbility::continuous(
                     StaticScope::This,
-                    Some(Condition::BattlefieldAtLeast {
-                        count: 1,
-                        predicate: CardPredicate {
-                            colors_any: vec![Color::White],
-                            ..Default::default()
-                        },
-                    }),
+                    Some(Condition::at_least(
+                        ObjectSelector::each(
+                            Scope::BATTLEFIELD,
+                            CardPredicate {
+                                colors_any: vec![Color::White],
+                                ..Default::default()
+                            },
+                        )
+                        .count(),
+                        1,
+                    )),
                     vec![Modification::pump(1, 0)],
                 ),
             ],
@@ -304,11 +335,12 @@ fn tempest_djinn() -> CardDefinition {
                 StaticScope::This,
                 None,
                 vec![Modification::ModifyPt {
-                    power: LayerValue::count(LayerCount::YouControl(CardPredicate {
+                    power: ObjectSelector::each_you_control(CardPredicate {
                         subtype: Some("Island".into()),
                         ..CardPredicate::basic_land()
-                    })),
-                    toughness: LayerValue::Fixed(0),
+                    })
+                    .count(),
+                    toughness: EffectValue::Fixed(0),
                 }],
             )],
             text_box: text_box.into(),
@@ -330,6 +362,43 @@ fn yargle_glutton_of_urborg() -> CardDefinition {
             subtypes: vec!["Frog".into(), "Spirit".into()],
             power: Some(9),
             toughness: Some(3),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn tetsuko_umezawa_fugitive() -> CardDefinition {
+    CardDefinition {
+        key: "dom.tetsuko_umezawa_fugitive",
+        scryfall_id: "16185c50-f7b8-4cea-a129-dfad8e9df781",
+        printed: PrintedCharacteristics {
+            name: "Tetsuko Umezawa, Fugitive".into(),
+            types: CardTypes::new([CardType::Creature]),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Rogue".into()],
+            power: Some(1),
+            toughness: Some(3),
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::YouControl(CardPredicate {
+                    any_of: vec![
+                        CardPredicate {
+                            max_power: Some(1),
+                            ..Default::default()
+                        },
+                        CardPredicate {
+                            max_toughness: Some(1),
+                            ..Default::default()
+                        },
+                    ],
+                    ..CardPredicate::creature()
+                }),
+                kind: Restriction::CantBeBlocked,
+                unless: None,
+            })],
+            text_box: "Creatures you control with power or toughness 1 or less can't be blocked."
+                .into(),
             ..Default::default()
         },
         ..Default::default()

@@ -2,7 +2,6 @@
 
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
 
 import pytest
 import torch
@@ -17,11 +16,9 @@ from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.infra.identity import file_sha256
-from manabot.sim.evaluation_records import audit_view, finalize_game, stored_game
 from manabot.sim.guidance import build_registered_player
-from manabot.sim.native_game import execute_game
 from manabot.sim.registration import PlayerRegistration, SearchSemantics
-from manabot.sim.replay import replay_games
+from manabot.sim.replay import verify_record
 from manabot.sim.search.branch import SELECTED_BRANCH_DRIVER_ID
 from manabot.sim.search.puct import (
     AgentLeafEvaluator,
@@ -29,6 +26,7 @@ from manabot.sim.search.puct import (
     puct_source_sha256,
 )
 from tests.fixtures.observation_rows import observation_arrays
+from tests.fixtures.registered_game import play_registered
 from tests.sim.test_local_update import small_match
 from tests.sim.test_mcts import _fresh_engine_and_observation
 
@@ -236,42 +234,12 @@ def test_registered_puct_completes_games_and_replays(tmp_path: Path) -> None:
         source_sha256=identity,
         player_spec={"kind": "random"},
     )
-    games: list[dict[str, Any]] = []  # Arena's persisted JSON boundary.
     for leg in range(2):
         registrations = [candidate, opponent] if leg == 0 else [opponent, candidate]
-        game: dict[str, Any] = dict(
-            match_id=f"puct-fixture-{leg}",
-            deal_seed=93,
-            leg=leg,
-            match_hypers=small_match().model_dump(),
-            seat_players=[p.player_id for p in registrations],
-            player_seeds={p.player_id: 7 for p in registrations},
-            decisions=[],
-            integrity=dict(
-                private_exposures=0, root_mutations=0, illegal_actions=0, truncations=0
-            ),
+        game = play_registered(
+            registrations, str(path), small_match(), deal_seed=93, player_seed=7
         )
-        messages: list[tuple[str, object]] = []
-        execute_game(
-            game,
-            registrations,
-            {candidate.player_id: str(path)},
-            1000,
-            messages.append,
-            backend_factory=lambda: TORCH_BACKEND,
-        )
-        assert game.get("terminated"), game.get("failure")
-        assert all(v == 0 for v in game["integrity"].values())
-        finalize_game(game)
-        record = stored_game(game)
-        projected = audit_view(record)["decisions"]
-        assert [
-            {
-                k: v
-                for k, v in row.items()
-                if k not in {"pre_state_digest", "post_state_digest"}
-            }
-            for row in projected
-        ] == game["decisions"]
-        games.append(record)
-    assert replay_games(games).passed
+        end = game.record.games[0].end
+        assert end is not None and end.status == "complete"
+        receipt, _ = verify_record(game.record, failed=False)
+        assert receipt.passed, receipt

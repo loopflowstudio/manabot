@@ -1,7 +1,12 @@
 //! Mirrodin.
 use managym_cards_shared::seething_song_printed;
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
-    ability::{Ability, Effect, EffectValue, ObjectSelector, TriggerCondition, TriggerSubject},
+    ability::{
+        Ability, Aggregate, Effect, ObjectProperty, ObjectSelector, TriggerCondition,
+        TriggerSubject,
+    },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
         PrintedCharacteristics, StaticAbility, StaticScope,
@@ -41,7 +46,7 @@ fn gilded_lotus() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{5}")),
             types: CardTypes::new([CardType::Artifact]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::mana_choice(
                     ["WWW", "UUU", "BBB", "RRR", "GGG"].map(Mana::parse),
                 )],
@@ -114,25 +119,23 @@ fn solemn_simulacrum() -> CardDefinition {
             abilities: vec![
                 Ability::when_enters(
                     TriggerSubject::This,
-                    vec![Effect::Modal {
-                        modes: vec![
-                            vec![Effect::search_library(
-                                CardPredicate::basic_land(),
-                                1.into(),
-                                vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
-                            )],
-                            vec![],
-                        ],
-                    }],
+                    vec![Effect::choose_one(vec![
+                        vec![Effect::search_library(
+                            CardPredicate::basic_land(),
+                            1.into(),
+                            vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                        )],
+                        vec![],
+                    ])],
                 ),
                 Ability::Triggered {
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::This),
                     intervening_if: None,
-                    effects: vec![Effect::Modal {
-                        modes: vec![vec![Effect::DrawCards { count: 1.into() }], vec![]],
-                    }],
+                    program: vec![Effect::choose_one(vec![
+                        vec![Effect::draw_cards(1.into())],
+                        vec![],
+                    ])]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -155,10 +158,10 @@ fn viridian_joiner() -> CardDefinition {
             toughness: Some(2),
 
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddMana {
                     mana: Mana::parse("G"),
-                    amount: EffectValue::SourcePower,
+                    amount: ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
                     until_end_of_combat: false,
                 }],
                 ..Default::default()

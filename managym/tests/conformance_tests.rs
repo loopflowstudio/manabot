@@ -25,9 +25,9 @@
 use std::collections::{BTreeSet, HashMap};
 
 use managym::cards::content_pack::{default_content_pack, DefinitionKind};
+use managym::state::ability::EffectValue;
 use managym::state::card::{
-    AdditionalCost, CardType, Keyword, LayerCount, LayerValue, PrintedCharacteristics,
-    StaticAbility,
+    AdditionalCost, CardType, Keyword, PrintedCharacteristics, StaticAbility,
 };
 use managym::state::mana::{Color, ManaCost};
 
@@ -92,6 +92,9 @@ fn render_mana_cost(cost: &ManaCost) -> String {
     }
     for pip in &cost.hybrid {
         out.push_str(&format!("{{{}/{}}}", pip[0].symbol(), pip[1].symbol()));
+    }
+    for color in cost.monocolored_hybrid() {
+        out.push_str(&format!("{{2/{}}}", color.symbol()));
     }
     out
 }
@@ -180,23 +183,29 @@ fn normalize_whitespace(text: &str) -> String {
         .join("\n")
 }
 
-fn scryfall_pt(value: Option<&String>) -> Option<String> {
-    value.map(|v| v.to_string())
-}
-
-fn engine_pt(printed: Option<i32>, cda: Option<&LayerValue>) -> Option<String> {
+/// Render the fixed offset of an additive CDA as part of its printed P/T.
+fn engine_pt(printed: Option<i32>, cda: Option<&EffectValue>) -> Option<String> {
     match cda {
-        Some(LayerValue::GraveyardCardTypes { offset }) if *offset != 0 => {
-            Some(format!("{offset}+*"))
+        Some(EffectValue::Arithmetic {
+            op: managym::state::ability::ArithmeticOp::Add,
+            left,
+            right,
+        }) => {
+            let offset: i32 = [left, right]
+                .into_iter()
+                .filter_map(|term| match term.as_ref() {
+                    EffectValue::Fixed(value) => Some(*value),
+                    _ => None,
+                })
+                .sum();
+            Some(if offset == 0 {
+                "*".to_owned()
+            } else {
+                format!("{offset}+*")
+            })
         }
-        Some(LayerValue::Count(count)) => match count.as_ref() {
-            LayerCount::ChosenPlayerControls { base, .. } if *base != 0 => {
-                Some(format!("{base}+*"))
-            }
-            _ => Some("*".to_string()),
-        },
-        Some(_) => Some("*".to_string()),
-        None => printed.map(|v| v.to_string()),
+        Some(_) => Some("*".to_owned()),
+        None => printed.map(|value| value.to_string()),
     }
 }
 
@@ -276,14 +285,14 @@ fn every_registered_real_card_matches_scryfall() {
         // Printed power/toughness ("*" = CDA).
         let cda = def.pt_cda();
         let power = engine_pt(def.power, cda.and_then(|(power, _)| power));
-        if power != scryfall_pt(fx.power.as_ref()) {
+        if power != fx.power {
             failures.push(format!(
                 "{name}: power {power:?} != Scryfall {:?}",
                 fx.power
             ));
         }
         let toughness = engine_pt(def.toughness, cda.and_then(|(_, toughness)| toughness));
-        if toughness != scryfall_pt(fx.toughness.as_ref()) {
+        if toughness != fx.toughness {
             failures.push(format!(
                 "{name}: toughness {toughness:?} != Scryfall {:?}",
                 fx.toughness
@@ -325,6 +334,8 @@ fn every_registered_real_card_matches_scryfall() {
             ("Lifelink", def.keywords.has(Keyword::Lifelink)),
             ("Defender", def.keywords.has(Keyword::Defender)),
             ("Menace", def.keywords.has(Keyword::Menace)),
+            ("Daybound", def.keywords.has(Keyword::Daybound)),
+            ("Nightbound", def.keywords.has(Keyword::Nightbound)),
             (
                 "Hexproof",
                 def.keywords.has(Keyword::Hexproof) || qualified_hexproof,

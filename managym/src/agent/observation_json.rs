@@ -14,6 +14,7 @@ use crate::{
     },
     flow::turn::{PhaseKind, StepKind},
     state::{
+        ability::DayNight,
         mana::{Color, ManaCost},
         zone::ZoneType,
     },
@@ -97,6 +98,9 @@ impl Serialize for TurnJson<'_> {
         map.serialize_entry("step", value.step.name())?;
         if value.creature_died_this_turn {
             map.serialize_entry("creature_died_this_turn", &true)?;
+        }
+        if let Some(day_night) = value.day_night {
+            map.serialize_entry("day_night", day_night.name())?;
         }
         if let Some(id) = value.last_turn_player_id {
             map.serialize_entry("last_turn_player_id", &id)?;
@@ -265,6 +269,14 @@ impl Serialize for ManaCostJson<'_> {
         if !value.hybrid.is_empty() {
             map.serialize_entry("hybrid", &HybridJson(&value.hybrid))?;
         }
+        if !value.monocolored_hybrid().is_empty() {
+            let colors: Vec<_> = value
+                .monocolored_hybrid()
+                .iter()
+                .map(|&color| color as u8)
+                .collect();
+            map.serialize_entry("monocolored_hybrid", &colors)?;
+        }
         map.serialize_entry("mana_value", &i32::from(value.mana_value))?;
         map.end()
     }
@@ -317,6 +329,9 @@ impl Serialize for CastPermissionJson<'_> {
         if value.own_turn_only {
             map.serialize_entry("own_turn_only", &true)?;
         }
+        if value.pay_life {
+            map.serialize_entry("pay_life", &true)?;
+        }
         if value.play_lands {
             map.serialize_entry("play_lands", &true)?;
         }
@@ -332,6 +347,9 @@ impl Serialize for CastPermissionJson<'_> {
         }
         if value.through_next_turn {
             map.serialize_entry("through_next_turn", &true)?;
+        }
+        if value.until_your_next_end_step {
+            map.serialize_entry("until_your_next_end_step", &true)?;
         }
         if value.waterbend {
             map.serialize_entry("waterbend", &true)?;
@@ -371,6 +389,12 @@ impl Serialize for StackObjectJson<'_> {
         }
         map.serialize_entry("controller_id", &value.controller_id)?;
         map.serialize_entry("description", &value.description)?;
+        if let Some(spell) = &value.spell {
+            let face_value = SpellData::face_mana_value(&spell.mana_cost, value.x);
+            if spell.effective_mana_value != face_value {
+                map.serialize_entry("effective_mana_value", &spell.effective_mana_value)?;
+            }
+        }
         if let Some(keywords) = &value.granted_keywords {
             map.serialize_entry("granted_keywords", &sorted_record(keywords))?;
         }
@@ -499,6 +523,15 @@ pub fn phase<'de, D: Deserializer<'de>>(de: D) -> Result<PhaseKind, D::Error> {
     TurnField::deserialize(de)?.decode(PhaseKind::from_name, PhaseKind::from_legacy_code)
 }
 
+pub fn day_night<'de, D: Deserializer<'de>>(de: D) -> Result<Option<DayNight>, D::Error> {
+    Option::<String>::deserialize(de)?
+        .map(|name| {
+            DayNight::from_name(&name)
+                .ok_or_else(|| serde::de::Error::custom(format!("unknown day_night {name:?}")))
+        })
+        .transpose()
+}
+
 pub fn step<'de, D: Deserializer<'de>>(de: D) -> Result<StepKind, D::Error> {
     TurnField::deserialize(de)?.decode(StepKind::from_name, StepKind::from_legacy_code)
 }
@@ -516,22 +549,20 @@ struct CardMana {
     mana_value: u8,
     #[serde(default)]
     hybrid: Vec<[u8; 2]>,
+    #[serde(default)]
+    monocolored_hybrid: Vec<u8>,
 }
 pub fn mana_cost<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ManaCost, D::Error> {
     let raw = CardMana::deserialize(deserializer)?;
     let mut cost = [0; 7];
     cost[..6].copy_from_slice(&raw.cost);
-    let colored = raw.cost.iter().map(|v| *v as usize).sum::<usize>() + raw.hybrid.len();
+    let colored = raw.cost.iter().map(|v| *v as usize).sum::<usize>()
+        + raw.hybrid.len()
+        + 2 * raw.monocolored_hybrid.len();
     cost[6] = usize::from(raw.mana_value)
         .checked_sub(colored)
         .ok_or_else(|| serde::de::Error::custom("invalid mana value"))? as u8;
-    let colors = [
-        Color::White,
-        Color::Blue,
-        Color::Black,
-        Color::Red,
-        Color::Green,
-    ];
+    let colors = Color::MANA_TYPES;
     let hybrid = raw
         .hybrid
         .into_iter()
@@ -546,7 +577,19 @@ pub fn mana_cost<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ManaCost,
             ])
         })
         .collect::<Result<_, D::Error>>()?;
+    let monocolored_hybrid: Vec<_> = raw
+        .monocolored_hybrid
+        .into_iter()
+        .map(|index| {
+            colors
+                .get(index as usize)
+                .copied()
+                .ok_or_else(|| serde::de::Error::custom("invalid hybrid color"))
+        })
+        .collect::<Result<_, D::Error>>()?;
     Ok(ManaCost {
+        monocolored_hybrid: (!monocolored_hybrid.is_empty())
+            .then(|| std::sync::Arc::new(monocolored_hybrid)),
         cost,
         mana_value: raw.mana_value,
         hybrid,
@@ -671,7 +714,7 @@ fn upgrade_historical(mut observation: Observation) -> Result<Observation, Strin
         };
         let slot = cards.iter().position(|c| c.id == id).unwrap();
         let card = cards.remove(slot);
-        object.spell = Some(SpellData::from_legacy_card(card));
+        object.spell = Some(SpellData::from_legacy_card(card, object.x));
     }
     Ok(observation)
 }
@@ -832,7 +875,7 @@ pub(super) struct WireCardData {
     pub id: i32,
     pub registry_key: i32,
     pub name: String,
-    pub text_box: String,
+    pub text_box: std::sync::Arc<str>,
     pub power: i32,
     pub toughness: i32,
     #[serde(default)]
@@ -944,15 +987,15 @@ pub(super) struct WirePermanentData {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub granted_firebending: i32,
     pub temp_subtypes: Vec<String>,
-    /// Effective keywords — printed keywords unioned with until-EOT grants
-    /// (Yip Yip! flying, Enter the Avatar State, ...): what the permanent can
-    /// actually do now. The battlefield card entry reads the same layered view.
+    /// Effective keywords after layered grants and removals. The battlefield
+    /// card entry reads the same layered view.
     pub keywords: KeywordData,
     /// Counters other than +1/+1 by kind (CR 122.1; `CounterKind` names in
     /// snake case), only the kinds present.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub counters: BTreeMap<String, i32>,
-    /// The permanent this Aura or Equipment is attached to (CR 301.5, 303.4).
+    /// The permanent or player this Aura or Equipment is attached to (CR 301.5,
+    /// 303.4); a player is named by its player id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attached_to: Option<i32>,
     /// Name and creature types set by an effect (Honest Work); absent while
@@ -990,6 +1033,8 @@ pub(super) struct WirePermanentData {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub damaged_permanents: Vec<i32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub crewed_vehicles: Vec<i32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ability_resolutions: Vec<(usize, u32)>,
     /// It was dealt damage this turn, whether or not that damage is still
     /// marked.
@@ -1026,6 +1071,9 @@ pub(super) struct WirePermanentData {
 pub(super) struct WireStackObjectData {
     #[serde(default)]
     pub x_symbols: u8,
+    /// Present when the rules give the spell a different value from its face cost plus X.
+    #[serde(default)]
+    pub effective_mana_value: Option<u8>,
     #[serde(default)]
     pub combat_damage_to_players: Vec<usize>,
     pub source_power: Option<i32>,
@@ -1152,6 +1200,7 @@ impl From<WirePermanentData> for PermanentData {
             face_down: w.face_down,
             combat_damage_to_players: w.combat_damage_to_players,
             damaged_permanents: w.damaged_permanents,
+            crewed_vehicles: w.crewed_vehicles,
             ability_resolutions: w.ability_resolutions,
             used_abilities: w.used_abilities,
             entered_this_turn: w.entered_this_turn,
@@ -1238,6 +1287,7 @@ impl Serialize for PermanentData {
             face_down: self.face_down,
             combat_damage_to_players: self.combat_damage_to_players.clone(),
             damaged_permanents: self.damaged_permanents.clone(),
+            crewed_vehicles: self.crewed_vehicles.clone(),
             ability_resolutions: self.ability_resolutions.clone(),
             used_abilities: self.used_abilities.clone(),
             entered_this_turn: self.entered_this_turn,
@@ -1279,9 +1329,13 @@ impl From<WireStackObjectData> for StackObjectData {
             flashback: w.flashback,
             spell: w.card.map(|mut card| {
                 card.characteristics.mana_cost.x = w.x_symbols;
+                let spell = SpellData::from_legacy_card(card, w.x);
                 SpellData {
                     cast_from_graveyard: w.cast_from_graveyard,
-                    ..SpellData::from_legacy_card(card)
+                    effective_mana_value: w
+                        .effective_mana_value
+                        .unwrap_or(spell.effective_mana_value),
+                    ..spell
                 }
             }),
         }
@@ -1290,7 +1344,7 @@ impl From<WireStackObjectData> for StackObjectData {
 
 impl SpellData {
     /// Schema 8 represents spell copies with the card record's token flag.
-    pub(crate) fn from_legacy_card(card: CardData) -> Self {
+    pub(crate) fn from_legacy_card(card: CardData, x: i32) -> Self {
         Self {
             object_id: card.id,
             owner_id: card.owner_id,
@@ -1298,6 +1352,7 @@ impl SpellData {
             is_copy: card.is_token,
             has_announced_x: card.x.is_some(),
             cast_from_graveyard: false,
+            effective_mana_value: Self::face_mana_value(&card.mana_cost, x),
             characteristics: card.characteristics,
         }
     }

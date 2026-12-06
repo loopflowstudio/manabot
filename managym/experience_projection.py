@@ -18,6 +18,7 @@ import json
 from typing import Any
 
 import managym
+from managym.decision_capture import KEYWORD_NAMES
 from managym.enums import (
     ActionEnum,
     ActionSpaceEnum,
@@ -29,25 +30,6 @@ from managym.experience import LegacyHeroObservation
 
 # The protocol-v1 projection labels seat 0 "Hero" and seat 1 "Villain".
 HERO_PLAYER_INDEX = 0
-# Native `Keywords` attributes in `KeywordData` declaration order.
-KEYWORD_NAMES = (
-    "flying",
-    "reach",
-    "haste",
-    "flash",
-    "vigilance",
-    "trample",
-    "first_strike",
-    "double_strike",
-    "deathtouch",
-    "lifelink",
-    "defender",
-    "menace",
-    "hexproof",
-    "indestructible",
-    "changeling",
-)
-
 ACTION_LABELS = {
     "PRIORITY_PLAY_LAND": "Play land",
     "PRIORITY_CAST_SPELL": "Cast spell",
@@ -95,6 +77,8 @@ def _serialize_cast_permission(permission: managym.CastPermission) -> dict[str, 
         "prepared",
         "face_down",
         "play_lands",
+        "pay_life",
+        "until_your_next_end_step",
     ):
         if getattr(permission, key):
             terms[key] = True
@@ -243,6 +227,7 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "keywords": _keywords(permanent.characteristics.keywords) or None,
         "combat_damage_to_players": list(permanent.combat_damage_to_players) or None,
         "damaged_permanents": list(permanent.damaged_permanents) or None,
+        "crewed_vehicles": list(permanent.crewed_vehicles) or None,
         "ability_resolutions": list(permanent.ability_resolutions) or None,
         "used_abilities": list(permanent.used_abilities) or None,
         "attacked_this_turn": bool(permanent.attacked_this_turn) or None,
@@ -280,8 +265,15 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "cards_from_library_to_graveyard": history.cards_from_library_to_graveyard,
         "scried": history.scried,
         "surveilled": history.surveilled,
+        "proliferated": history.proliferated,
+        "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
         "searched_library": history.searched_library,
         "noncombat_damage_taken": history.noncombat_damage_taken,
+        "combat_damage_taken": history.combat_damage_taken,
+        "equip_abilities_activated": history.equip_abilities_activated,
+        "max_attack_batch_power": history.max_attack_batch_power,
+        "combat_phases": history.combat_phases,
+        "end_steps": history.end_steps,
         "life_lost": history.life_lost,
     }
     return {key: value for key, value in values.items() if value}
@@ -471,12 +463,19 @@ def _serialize_player(
             else {}
         ),
         **(
+            {"additional_end_steps": player.additional_end_steps}
+            if player.additional_end_steps
+            else {}
+        ),
+        **(
             {"turn_history": turn_history}
             if (turn_history := _turn_history(player.turn_history))
             else {}
         ),
         **(
-            {"noncombat_damage_taken_last_turn": player.noncombat_damage_taken_last_turn}
+            {
+                "noncombat_damage_taken_last_turn": player.noncombat_damage_taken_last_turn
+            }
             if player.noncombat_damage_taken_last_turn
             else {}
         ),
@@ -485,8 +484,14 @@ def _serialize_player(
             if (spent := player.spent_graveyard_types)
             else {}
         ),
+        **(
+            {"combat_damage_sources": sources}
+            if (sources := player.combat_damage_sources)
+            else {}
+        ),
         **({"hexproof": True} if player.hexproof else {}),
         **({"no_maximum_hand_size": True} if player.no_maximum_hand_size else {}),
+        **({"enduring_story": True} if player.enduring_story else {}),
         **({"effects": _effects(player.effects)} if player.effects else {}),
         "hand": grouped_cards["HAND"],
         "graveyard": grouped_cards["GRAVEYARD"],
@@ -532,6 +537,9 @@ def serialize_observation(
             include_details=include_details,
         ),
     }
+    # Absent while it is neither day nor night, as in native observation JSON.
+    if obs.turn.day_night is not None:
+        data["turn"]["day_night"] = obs.turn.day_night
 
     # Native visibility already authorizes these cards. Carry them through the
     # existing chooser-inspection surface; opponent.hand remains redacted in
@@ -544,6 +552,7 @@ def serialize_observation(
     ]
     if inspected:
         data["agent"].setdefault("inspected", []).extend(inspected)
+    # Native projection supplies the viewer’s own copies and any public choices.
     data["agent"]["sideboard"] = [
         {
             "candidate_id": int(card.candidate_id),
@@ -574,7 +583,7 @@ def _definitions_known_to_viewer(observation: managym.Observation) -> set[int]:
 
 
 def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
-    """Current viewer projection for play, recorded decisions and Study roots.
+    """Current viewer projection for play and recorded decisions.
 
     The native fixed-viewer observation owns inspection visibility; the native
     continuation owns explanatory context. Default historical serialization is

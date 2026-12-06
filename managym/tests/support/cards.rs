@@ -4,6 +4,20 @@ use crate::game::Scenario;
 use managym::state::game_object::{ObjectId, PermanentId};
 use managym_engine as managym;
 
+/// Resolve Airbender Ascension's four-counter end-step trigger up to any entry choice.
+pub fn blink_with_ascension(s: &mut Scenario, target: PermanentId) {
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind},
+    };
+
+    let ascension = s.force_permanent_on_battlefield(0, "Airbender Ascension");
+    crate::game::set_counters(s, ascension, CounterKind::Quest, 4);
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(s.choose_target(Target::Permanent(target)));
+    crate::play::resolve_top(s);
+}
+
 /// Meld Graf Rats and Midnight Scavengers through the combat trigger.
 pub fn meld_chittering_host(s: &mut Scenario, owner: usize) -> (PermanentId, [ObjectId; 2]) {
     use crate::{inspect::card_of, play::settle};
@@ -1024,4 +1038,31 @@ pub fn assert_raid(s: &Scenario, attacker: Option<usize>) {
             attacker == Some(1 - viewer)
         );
     }
+}
+
+/// The source of each "can't block" restriction Academy shows on `id`
+/// (`None` for the creature's own), as viewer 0 sees it.
+pub fn cant_block_sources(s: &Scenario, id: PermanentId) -> Vec<Option<String>> {
+    use managym::experience::PermanentRestriction;
+    let key = s.game().state.permanents[id].as_ref().unwrap().id.0;
+    s.game()
+        .permanent_details(managym::state::game_object::PlayerId(0))[&key]
+        .restrictions
+        .iter()
+        .filter(|view| view.kind == PermanentRestriction::CantBlock)
+        .map(|view| view.source.clone())
+        .collect()
+}
+
+/// Player 0 attacks with `attacker`; walk player 1's block declaration and
+/// return each asked blocker with the attackers it was offered.
+pub fn blocks_against(
+    s: &mut Scenario,
+    attacker: PermanentId,
+) -> Vec<(PermanentId, Vec<PermanentId>)> {
+    use managym::flow::turn::StepKind;
+    crate::game::clear_summoning_sickness(s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    crate::play::attack_with(s, attacker);
+    walk_block_declaration(s)
 }

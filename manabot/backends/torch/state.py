@@ -7,8 +7,9 @@ directory and its metadata (`training/state/incidents.py`).
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 import random
-from typing import TYPE_CHECKING, Any, BinaryIO
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import torch
@@ -20,11 +21,10 @@ from manabot.backends.torch.checkpoint import (
 )
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.rl import NumericalError
 from manabot.env.decision_memory import MEMORY_FIELDS
 from manabot.env.memory_store import archive_memory
 from manabot.policy.checkpoint import canonical_name
-from manabot.policy.protocol import BackendPolicy
-from manabot.training.state.backend import IncidentCapture, NumericalIncident
 from manabot.training.state.optimizer import AdamState, admit_adam, admit_policy_arrays
 
 if TYPE_CHECKING:
@@ -32,19 +32,31 @@ if TYPE_CHECKING:
     from manabot.training.rollout.numerics import CollectionSession
 
 
-def parameter_shapes(agent: ActorCritic) -> dict[str, tuple[int, ...]]:
+@dataclass(frozen=True)
+class IncidentCapture:
+    evidence: dict[str, Tensor]
+    state: dict[str, object]
+    shapes: dict[str, object]
+    state_tensor_bytes: int
+    full_batch_captured: bool
+
+
+def parameter_shapes(agent: torch.nn.Module) -> dict[str, tuple[int, ...]]:
     return {
         canonical_name(name): tuple(p.shape) for name, p in agent.named_parameters()
     }
 
 
-def load_policy_arrays(agent: ActorCritic, arrays: Mapping[str, np.ndarray]) -> None:
+def load_policy_arrays(
+    agent: torch.nn.Module, arrays: Mapping[str, np.ndarray]
+) -> None:
     """Copy into the live parameters so the optimizer keeps its references."""
     admit_policy_arrays(arrays, parameter_shapes(agent))
     with torch.no_grad():
         for name, parameter in agent.named_parameters():
             parameter.copy_(torch.from_numpy(arrays[canonical_name(name)]))
-    agent.clear_cache()
+    if isinstance(agent, ActorCritic):
+        agent.clear_cache()
 
 
 def adam_state(learner: Learner, *, step: int) -> AdamState:
@@ -76,13 +88,12 @@ def capture_adam(
     return adam
 
 
-def load_adam(learner: Learner, adam: AdamState) -> int:
+def load_adam(learner: Learner, adam: AdamState) -> None:
     """Replace live Adam history while preserving optimizer groups and rate."""
     parameters = {
         canonical_name(name): p for name, p in learner.agent.named_parameters()
     }
     restore_adam(learner.optimizer, parameters, adam)
-    return 0
 
 
 def restore_adam(
@@ -118,10 +129,6 @@ def restore_adam(
     optimizer.state.update(entries)
 
 
-def save(value: object, stream: BinaryIO) -> None:
-    torch.save(value, stream)
-
-
 def _tensor_bytes(value: object) -> int:
     if isinstance(value, Tensor):
         return value.numel() * value.element_size()
@@ -133,11 +140,11 @@ def _tensor_bytes(value: object) -> int:
 
 
 def capture_incident(
-    error: NumericalIncident,
+    error: NumericalError,
     learner: Learner,
     collector: Collector,
     batch: RolloutBatch | None,
-    ema: BackendPolicy | None,
+    ema: torch.nn.Module | None,
     rng: np.random.Generator,
     *,
     evidence_bytes: int,

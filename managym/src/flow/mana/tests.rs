@@ -1,11 +1,14 @@
+use crate::state::ability::Modes;
 mod manual_payment;
 
 use super::{
-    tap_obligations, ManaActivation, ManaActivationKind, ManaSource, ManaUpfrontActivation,
-    Obligation, PaymentModel, PaymentSearch, PaymentSearchState, PaymentStep, SourcePolicy, Taps,
+    tap_obligations, ChosenObjects, ManaActivation, ManaActivationKind, ManaSource,
+    ManaUpfrontActivation, Obligation, PaymentModel, PaymentSearch, PaymentSearchState,
+    PaymentStep, SourcePolicy, Taps,
 };
 use crate::cards::content_pack::ContentPack;
 use crate::state::{
+    ability::PaymentCost,
     game_object::{ObjectId, PermanentId},
     mana::{Mana, ManaCost, ManaRestriction, ManaTypeSet, SpendEffect, SpendingContext},
     payment::How,
@@ -95,10 +98,9 @@ fn announced_payment_owes_life_after_mana_across_nested_callers() {
         .unwrap();
     let object = game.state.permanents[source].as_ref().unwrap().object;
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped), PaymentCost::Life(2)],
         mana_cost: ManaCost::parse("1"),
         waterbend: true,
-        tap_source: true,
-        life_cost: 2,
         ..Default::default()
     }];
     let operation = Operation::activation(
@@ -147,6 +149,7 @@ fn announced_payment_owes_life_after_mana_across_nested_callers() {
                     &game.layer_view(canyon).activated_abilities[0],
                 )),
                 tap_remaining: 0,
+                sacrifice_remaining: 0,
                 resume: Some(Box::new(announced)),
             },
         ] {
@@ -421,8 +424,7 @@ pub(in crate::flow::mana) fn tapping_ability(outputs: Vec<Mana>) -> ManaActivati
         kind: ManaActivationKind::Activated(0),
         automatic: true,
         tap_source: true,
-        tap_count: 0,
-        tap_candidates: Arc::new(Vec::new()),
+        chosen: None,
         limited: false,
         sacrifice_source: false,
         counter_cost: None,
@@ -455,6 +457,7 @@ pub(in crate::flow::mana) fn source(
         abilities,
         keyword: false,
         convoke_colors: ManaTypeSet::EMPTY,
+        owed: false,
         waterbend: false,
     }
 }
@@ -560,20 +563,21 @@ fn payment_cache_keeps_selected_taps_and_exact_mutations() {
         life: life_budget(3),
     };
     let obligations = vec![
-        Obligation::Tap {
+        Obligation::Choose(ChosenObjects {
+            how: How::Tapped,
             candidates: vec![PermanentId(0), PermanentId(1)].into(),
             remaining: 1,
-        },
+        }),
         pay("U"),
     ];
     // These queries have identical unmodified obligations and models.
     // Only the selected tap differs; one spends the sole blue producer.
     for _ in 0..2 {
         assert!(model
-            .plan_after_tap(Mana::default(), obligations.clone(), PermanentId(0))
+            .plan_after_choice(Mana::default(), obligations.clone(), PermanentId(0))
             .is_none());
         assert_eq!(
-            model.plan_after_tap(Mana::default(), obligations.clone(), PermanentId(1)),
+            model.plan_after_choice(Mana::default(), obligations.clone(), PermanentId(1)),
             Some(vec![PaymentStep::Fixed(PermanentId(0)), PaymentStep::Spend])
         );
     }
@@ -695,6 +699,7 @@ fn direct_payment_matches_the_search_on_fixed_sources() {
                             abilities: Vec::new(),
                             keyword: false,
                             convoke_colors: ManaTypeSet::EMPTY,
+                            owed: false,
                             waterbend: untapped && rng.gen_bool(0.4),
                         }
                     })
@@ -757,10 +762,11 @@ fn direct_payment_leaves_searched_sources_and_obligations_to_the_search() {
     assert!(model
         .direct(&waterbend(&cost, 1), SourcePolicy::FixedOnly)
         .is_none());
-    let counted = Obligation::Tap {
+    let counted = Obligation::Choose(ChosenObjects {
+        how: How::Tapped,
         candidates: vec![PermanentId(0)].into(),
         remaining: 1,
-    };
+    });
     assert!(model
         .direct(&[counted, pay("U")], SourcePolicy::All)
         .is_none());
@@ -958,6 +964,7 @@ fn payment_search_bounds_modal_and_restricted_bottlenecks() {
             fixed: None,
             keyword: false,
             convoke_colors: ManaTypeSet::EMPTY,
+            owed: false,
             waterbend: true,
             abilities: vec![tapping_ability(vec![
                 Mana::parse("U"),
@@ -995,7 +1002,8 @@ fn payment_search_bounds_counted_taps_competing_with_mana() {
         let state = search_state(
             &model,
             vec![
-                Obligation::Tap {
+                Obligation::Choose(ChosenObjects {
+                    how: How::Tapped,
                     candidates: model
                         .sources
                         .iter()
@@ -1003,7 +1011,7 @@ fn payment_search_bounds_counted_taps_competing_with_mana() {
                         .collect::<Vec<_>>()
                         .into(),
                     remaining: count / 2,
-                },
+                }),
                 pay(&(count / 2 + 1).to_string()),
             ],
         );
@@ -1046,10 +1054,11 @@ fn payment_search_preserves_witnesses_and_counted_tap_membership() {
     // spending it must not hide the successful branch spending land #1.
     let obligations = vec![
         pay("1"),
-        Obligation::Tap {
+        Obligation::Choose(ChosenObjects {
+            how: How::Tapped,
             candidates: vec![PermanentId(0)].into(),
             remaining: 1,
-        },
+        }),
         pay("U"),
     ];
     let state = search_state(&model, obligations);
@@ -1082,8 +1091,11 @@ fn payment_search_keeps_future_tap_membership_and_limited_uses() {
     let mut model = forests(4);
     let mut filter = tapping_ability(vec![Mana::parse("U")]);
     filter.cost = ManaCost::parse("1");
-    filter.tap_count = 1;
-    filter.tap_candidates = vec![PermanentId(0)].into();
+    filter.chosen = Some(ChosenObjects {
+        how: How::Tapped,
+        remaining: 1,
+        candidates: vec![PermanentId(0)].into(),
+    });
     Arc::make_mut(&mut model.sources).push(source(4, None, vec![filter]));
     let state = search_state(&model, vec![pay("U")]);
     let path = bounded_search(&model, state, SourcePolicy::All, 200, true).unwrap();
@@ -1122,13 +1134,16 @@ fn payment_search_bounds_repeat_activations_sharing_counted_taps() {
         }
         let mut counted = tapping_ability(vec![Mana::parse("U")]);
         counted.tap_source = false;
-        counted.tap_count = 2;
-        counted.tap_candidates = model
-            .sources
-            .iter()
-            .map(|source| source.permanent)
-            .collect::<Vec<_>>()
-            .into();
+        counted.chosen = Some(ChosenObjects {
+            how: How::Tapped,
+            remaining: 2,
+            candidates: model
+                .sources
+                .iter()
+                .map(|source| source.permanent)
+                .collect::<Vec<_>>()
+                .into(),
+        });
         for index in count..count + 2 {
             Arc::make_mut(&mut model.sources).push(source(index, None, vec![counted.clone()]));
         }
@@ -1158,6 +1173,7 @@ fn payment_bound_does_not_search_subsets_of_alternative_taps() {
             ],
             keyword: false,
             convoke_colors: ManaTypeSet::EMPTY,
+            owed: false,
             waterbend: true,
         })
         .collect();
@@ -1221,6 +1237,7 @@ fn payment_bound_keeps_non_tapping_production_after_a_tap() {
             abilities: vec![sacrifice],
             keyword: false,
             convoke_colors: ManaTypeSet::EMPTY,
+            owed: false,
             waterbend: true,
         }]),
         life: life_budget(20),
@@ -1307,6 +1324,30 @@ fn funded_final_payment_needs_no_unit_search() {
             bounded_search(&model, state, policy, 0, false),
             Some(vec![PaymentStep::Spend])
         );
+    }
+}
+
+#[test]
+fn whole_payment_can_draw_usable_and_net_mana_from_different_sources() {
+    // Only the filter makes usable blue. Only its restricted fuel adds net mana.
+    let mut fuel = source(0, None, vec![]);
+    fuel.fixed = Some(Mana::restricted_to(
+        ManaRestriction::only([], ["Ally"]),
+        [0, 0, 0, 0, 1, 0],
+    ));
+    let mut filter = tapping_ability(vec![Mana::parse("U")]);
+    filter.cost = ManaCost {
+        purpose: SpendingContext::ability(["Ally"]),
+        ..ManaCost::parse("1")
+    };
+    let filter = source(1, None, vec![filter]);
+    for sources in [vec![fuel.clone(), filter.clone()], vec![filter, fuel]] {
+        let model = PaymentModel {
+            sources: Arc::new(sources),
+            ..forests(0)
+        };
+        let state = search_state(&model, vec![pay("U")]);
+        assert!(bounded_search(&model, state, SourcePolicy::All, 32, true).is_some());
     }
 }
 
@@ -1501,10 +1542,11 @@ fn projected_output_bound_keeps_class_maxima_and_saturation() {
 fn forced_payment_transitions_keep_complete_witnesses() {
     let model = forests(1);
     let obligations = vec![
-        Obligation::Tap {
+        Obligation::Choose(ChosenObjects {
+            how: How::Tapped,
             candidates: vec![PermanentId(0)].into(),
             remaining: 0,
-        },
+        }),
         pay(""),
         Obligation::Output {
             choices: vec![Mana::parse("U")].into(),
@@ -1577,6 +1619,84 @@ fn modal_source(index: usize, outputs: &[&str], cost: &str) -> ManaSource {
     let mut ability = tapping_ability(outputs.iter().map(|text| Mana::parse(text)).collect());
     ability.cost = ManaCost::parse(cost);
     source(index, None, vec![ability])
+}
+
+#[test]
+fn per_cost_bound_needs_both_usable_units_and_matching_colors() {
+    let model = PaymentModel {
+        coupled: None,
+        cache: None,
+        sources: Arc::new(vec![
+            modal_source(0, &["U", "R"], ""),
+            source(1, Some("G"), vec![]),
+            source(2, Some("B"), vec![]),
+        ]),
+        life: life_budget(20),
+    };
+    let coverable = |cost: &str, present: usize| {
+        let cost = ManaCost::parse(cost);
+        let mut state = search_state(&model, vec![Obligation::mana(cost.clone())]);
+        state.resources.present[present..].fill(false);
+        model.cost_coverable(
+            &state,
+            &cost,
+            Taps::None,
+            &mut super::PurposeSupply::build(&model, &cost.purpose),
+        )
+    };
+    // The modal source contributes both colors to the bound, but only one unit.
+    assert!(coverable("U", 1));
+    assert!(!coverable("UR", 1));
+    // The second source supplies the total. Only the third supplies black.
+    assert!(!coverable("1B", 2));
+    assert!(coverable("1B", 3));
+
+    // The last source alone covers {1}. The witness still taps the first
+    // source and chooses its first mode.
+    assert_eq!(
+        model.plan(Mana::default(), vec![pay("1")], SourcePolicy::All),
+        Some(vec![
+            PaymentStep::Activate(PermanentId(0), 0),
+            PaymentStep::Spend,
+            PaymentStep::Output(0),
+            PaymentStep::Spend,
+        ])
+    );
+}
+
+#[test]
+fn free_taps_preserve_the_full_payment_witness() {
+    let model = PaymentModel {
+        coupled: None,
+        cache: None,
+        sources: Arc::new(vec![
+            modal_source(0, &["G", "U", "R"], ""),
+            modal_source(1, &["U", "R"], ""),
+            modal_source(2, &["BB"], "R"),
+        ]),
+        life: life_budget(20),
+    };
+    // A tapped source cannot activate twice in one search. Giving each
+    // free tap a one-use limit exercises the ordinary obligation path.
+    let mut reference = model.clone();
+    for source in &mut Arc::make_mut(&mut reference.sources)[..2] {
+        source.abilities[0].limited = true;
+    }
+    for obligations in [
+        vec![pay("1")],
+        vec![pay("R"), pay("U")],
+        vec![pay("BBU")],
+        vec![pay("RRR")],
+    ] {
+        let search = |model: &PaymentModel| {
+            model.witness(
+                search_state(model, obligations.clone()),
+                SourcePolicy::All,
+                &mut PaymentSearch::new(&obligations),
+            )
+        };
+        assert_eq!(search(&model), search(&reference), "{obligations:?}");
+    }
 }
 
 /// The same search without the color-set bound, as a reference.
@@ -1836,11 +1956,12 @@ fn registered_mana_activations_consume_finite_payment_resources() {
         match effect {
             Effect::AddMana { .. }
             | Effect::AddOneColorManaValue { .. }
-            | Effect::AddManaPerColor { .. } => true,
+            | Effect::AddManaPerColor { .. }
+            | Effect::AddManaCombination { .. } => true,
             Effect::If {
                 then, otherwise, ..
             } => then.iter().chain(otherwise).any(adds_mana),
-            Effect::Modal { modes } => modes.iter().flatten().any(adds_mana),
+            Effect::Modal(Modes { modes, .. }) => modes.iter().flatten().any(adds_mana),
             _ => false,
         }
     }
@@ -1864,7 +1985,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
             }
         }
         for ability in abilities {
-            let expected = ability.loyalty.is_none()
+            let expected = ability.loyalty_cost().is_none()
                 && ability.target_requirements().is_empty()
                 && ability.effects.iter().any(adds_mana);
             assert_eq!(ability.is_mana_ability(), expected, "{}", definition.name);
@@ -1873,7 +1994,10 @@ fn registered_mana_activations_consume_finite_payment_resources() {
             }
         }
     }
-    assert_eq!(suffixes, ["Tarnished Citadel", "The Great Henge"]);
+    assert_eq!(
+        suffixes,
+        ["Foreboding Statue", "Tarnished Citadel", "The Great Henge"]
+    );
 }
 
 #[test]
@@ -1957,7 +2081,12 @@ fn purpose_projected_groups_collapse_identically_usable_restrictions_and_preserv
         mascot.cost = ManaCost {
             purpose: SpendingContext::Activate {
                 zone: crate::state::zone::ZoneType::Battlefield,
-                source: crate::state::mana::SpendingObject::new([], true, true),
+                source: crate::state::mana::SpendingObject::new(
+                    [],
+                    true,
+                    &crate::state::card::CardTypes::new([crate::state::card::CardType::Creature]),
+                ),
+                equip: false,
             },
             ..ManaCost::parse("1")
         };
@@ -2182,11 +2311,10 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
     let operation = Operation::Spell(AnnouncedSpell {
         object: hunter_card,
         cast: Default::default(),
-        mode: None,
+        chosen_modes: Vec::new(),
         targets: vec![],
         target_req_indices: vec![],
         target_divisions: vec![],
-        target_shares: vec![],
     });
     let payment = Payment {
         owed: game.cost_components(player, &operation),
@@ -2235,7 +2363,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
     convoke_game.keep_opening_hands();
     convoke_game.scenario_clear_hand(player);
     let tap_for_c = ActivatedAbilityDefinition {
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![crate::state::ability::Effect::add_mana(Mana::parse("C"))],
         ..Default::default()
     };
@@ -2268,11 +2396,10 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
     let op = Operation::Spell(AnnouncedSpell {
         object: spell,
         cast: Default::default(),
-        mode: None,
+        chosen_modes: Vec::new(),
         targets: vec![],
         target_req_indices: vec![],
         target_divisions: vec![],
-        target_shares: vec![],
     });
     let pay = Payment {
         owed: convoke_game.cost_components(player, &op),
@@ -2361,11 +2488,10 @@ fn payable_fixed_sufficient_and_useful_taps_dedup_preserve_exact_semantics() {
     let op = Operation::Spell(AnnouncedSpell {
         object: hunter,
         cast: Default::default(),
-        mode: None,
+        chosen_modes: Vec::new(),
         targets: vec![],
         target_req_indices: vec![],
         target_divisions: vec![],
-        target_shares: vec![],
     });
     let payment = Payment {
         owed: game.cost_components(player, &op),
@@ -2399,8 +2525,7 @@ fn witness_sibling_pruning_matches_identity_search_on_duplicate_filters() {
         kind: ManaActivationKind::Activated(0),
         automatic: false,
         tap_source: true,
-        tap_count: 0,
-        tap_candidates: Arc::new(Vec::new()),
+        chosen: None,
         limited: false,
         sacrifice_source: false,
         counter_cost: None,

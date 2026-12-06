@@ -1,14 +1,17 @@
 //! Wilds of Eldraine.
+use managym_state::ability::PaymentCost;
 use managym_state::ability::{
     Ability, CompareOp, Condition, Effect, EffectValue, ObjectSelector, Per, PlayerSelector,
     TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
-    ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
-    Keywords, PrintedCharacteristics, SpellCostReduction, StaticAbility,
+    ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition, CardType,
+    CardTypes, Keyword, Keywords, PrintedCharacteristics,
 };
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::effect::Modification;
 use managym_state::mana::{Mana, ManaCost};
+use managym_state::payment::How;
 use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -24,11 +27,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 
 fn stroke_of_midnight() -> CardDefinition {
     let text_box = "Destroy target nonland permanent. Its controller creates a 1/1 white Human creature token.";
-    let nonland = || {
-        ObjectSelector::Target(TargetSpec::Permanent {
-            predicate: CardPredicate::nonland(),
-        })
-    };
+    let nonland = || ObjectSelector::Target(TargetSpec::permanent(CardPredicate::nonland()));
     CardDefinition {
         key: "woe.stroke_of_midnight",
         scryfall_id: "289ba7ec-e30e-436f-b8d4-c88b65ecd137",
@@ -65,7 +64,7 @@ fn scarecrow_guide() -> CardDefinition {
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Reach]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                once_each_turn: true,
+                restrictions: ActivationRestrictions::once_each_turn(),
                 mana_cost: ManaCost::parse("1"),
                 effects: vec![Effect::any_color_mana()],
                 ..Default::default()
@@ -79,7 +78,7 @@ fn scarecrow_guide() -> CardDefinition {
 
 fn archons_glory() -> CardDefinition {
     let text_box = "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nTarget creature gets +2/+2 until end of turn. If this spell was bargained, that creature also gains flying and lifelink until end of turn.";
-    let creature = || ObjectSelector::Target(TargetSpec::Creature);
+    let creature = || ObjectSelector::Target(TargetSpec::creature());
     CardDefinition {
         key: "woe.archons_glory",
         scryfall_id: "e71768e7-4ef7-4fb2-838b-eb3a7f662d38",
@@ -122,12 +121,11 @@ fn mocking_sprite() -> CardDefinition {
             power: Some(2),
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                first_on_own_turn: false,
-                predicate: CardPredicate::instant_or_sorcery(),
-                condition: Condition::Always,
-                generic: EffectValue::Fixed(1),
-            })],
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate::instant_or_sorcery()),
+                EffectValue::Fixed(1),
+            )
+            .into()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -166,13 +164,14 @@ fn ruby_daring_tracker() -> CardDefinition {
                     )),
                 },
                 intervening_if: None,
-                effects: vec![Effect::until_end_of_turn(
+                program: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::pump(2, 2),
-                )],
+                )]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::mana_choice(["R", "G"].map(Mana::parse))],
                 ..Default::default()
             }],
@@ -192,7 +191,7 @@ fn quick_study() -> CardDefinition {
             name: "Quick Study".into(),
             mana_cost: Some(ManaCost::parse("{2}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::DrawCards { count: 2.into() }],
+            spell_effects: vec![Effect::draw_cards(2.into())],
             text_box: text_box.into(),
             ..Default::default()
         },

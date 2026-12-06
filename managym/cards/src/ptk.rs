@@ -1,10 +1,13 @@
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Effect, ObjectSelector, PlayerSelector, TargetRequirement, TargetSpec,
         TriggerCondition, TriggerSubject,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, PrintedCharacteristics,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        PrintedCharacteristics,
     },
     effect::{EffectDuration, Modification},
     mana::ManaCost,
@@ -37,10 +40,11 @@ fn corrupt_court_official() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::Discard {
-                    what: ObjectSelector::Target(TargetSpec::Opponent),
+                program: vec![Effect::Discard {
+                    what: ObjectSelector::Target(TargetSpec::opponent()),
                     count: 1,
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -54,10 +58,10 @@ fn diaochan_artful_beauty() -> CardDefinition {
     let destroy = |opponent_chooses: bool| Effect::TargetClause {
         requirement: TargetRequirement {
             opponent_chooses,
-            ..TargetRequirement::one(TargetSpec::Creature)
+            ..TargetRequirement::one(TargetSpec::creature())
         },
         effects: vec![Effect::destroy(ObjectSelector::Target(
-            TargetSpec::Creature,
+            TargetSpec::creature(),
         ))],
     };
     CardDefinition {
@@ -72,9 +76,12 @@ fn diaochan_artful_beauty() -> CardDefinition {
             power: Some(1),
             toughness: Some(1),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                own_turn_only: true,
-                before_attackers: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
+                restrictions: ActivationRestrictions {
+                    own_turn_only: true,
+                    before_attackers: true,
+                    ..Default::default()
+                },
                 effects: vec![destroy(false), destroy(true)],
                 ..Default::default()
             }],
@@ -94,9 +101,9 @@ fn empty_city_ruse() -> CardDefinition {
             name: "Empty City Ruse".into(),
             mana_cost: Some(ManaCost::parse("{W}")),
             types: CardTypes::new([CardType::Sorcery]),
-            targeting: vec![TargetRequirement::one(TargetSpec::Opponent)],
+            targeting: vec![TargetRequirement::one(TargetSpec::opponent())],
             spell_effects: vec![Effect::ForPlayer {
-                player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
+                player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                 effects: vec![Effect::ApplyContinuous {
                     affected: ObjectSelector::You,
                     modification: Modification::SkipsCombatPhasesNextTurn,
@@ -119,9 +126,9 @@ fn taunting_challenge() -> CardDefinition {
             name: "Taunting Challenge".into(),
             mana_cost: Some(ManaCost::parse("{1}{G}{G}")),
             types: CardTypes::new([CardType::Sorcery]),
-            targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             spell_effects: vec![Effect::ApplyContinuous {
-                affected: ObjectSelector::Target(TargetSpec::Creature),
+                affected: ObjectSelector::Target(TargetSpec::creature()),
                 modification: Modification::MustBeBlockedByAllAble,
                 duration: EffectDuration::EndOfTurn,
             }],

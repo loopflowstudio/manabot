@@ -3,7 +3,7 @@ use crate::support::game::{
     five_color_setup, force_new_card_in_hand, move_card, plant_in_graveyard,
 };
 use crate::support::inspect::permanent_named;
-use crate::support::play::enter_and_settle;
+use crate::support::play::{bolt, enter_and_settle, settle};
 use managym::state::card::Keyword;
 use managym::state::game_object::PlayerId;
 use managym::state::zone::ZoneType;
@@ -161,4 +161,136 @@ fn cr_201_4a_dispossess_names_printed_artifacts() {
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     assert_eq!(zone_of(&s, now(&s, graveyard_ring)), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, now(&s, hand_ring)), Some(ZoneType::Exile));
+}
+
+/// Doomed Dissenter leaves a 2/2 black Zombie behind.
+#[test]
+fn doomed_dissenter_leaves_a_zombie() {
+    let mut s = five_color_setup(&["Doomed Dissenter", "Lightning Bolt"]);
+    let dissenter = s.force_permanent_on_battlefield(0, "Doomed Dissenter");
+    bolt(&mut s, dissenter);
+    settle(&mut s);
+    let zombies = s.battlefield_permanents_named(0, "Zombie Token");
+    assert_eq!(zombies.len(), 1);
+    assert_eq!(s.game().characteristics(zombies[0]).pt(), (2, 2));
+}
+
+/// Vizier lets its controller cast the top creature card only at that card's
+/// own timing: a flash creature, or one granted flash by a static ability, at
+/// instant speed; any other creature card waits for a main phase (XMage
+/// `VizierOfTheMenagerieTest` flash cases; Whirlwing Stormbrood's Dragon grant
+/// stands in for Yeva's green grant, Ambush Wolf for Skylasher).
+#[test]
+fn vizier_casts_the_top_creature_at_instant_speed_only_with_flash() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::can_cast,
+        play::cast_card,
+    };
+    use managym::flow::turn::StepKind;
+
+    for (top, grant, castable) in [
+        ("Shivan Dragon", true, true),
+        ("Gray Ogre", true, false),
+        ("Ambush Wolf", false, true),
+        ("Gray Ogre", false, false),
+    ] {
+        let mut s = five_color_unfunded_setup(&[
+            "Vizier of the Menagerie",
+            "Whirlwing Stormbrood",
+            "Shivan Dragon",
+            "Gray Ogre",
+            "Ambush Wolf",
+        ]);
+        s.force_permanent_on_battlefield(0, "Vizier of the Menagerie");
+        if grant {
+            s.force_permanent_on_battlefield(0, "Whirlwing Stormbrood");
+        }
+        let [card] = pin_top(&mut s, &[top]).try_into().unwrap();
+        s.set_player_mana_pool(0, "WWWWWW");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, card), "{top} at sorcery timing");
+        s.advance_to_step(StepKind::BeginningOfCombat);
+        s.set_player_mana_pool(0, "WWWWWW");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, card), castable, "{top}, grant={grant}");
+        if castable {
+            cast_card(&mut s, card);
+            settle(&mut s);
+            assert_eq!(s.battlefield_permanents_named(0, top).len(), 1);
+        }
+    }
+}
+
+/// Mana of any type pays for creature spells only, and only while Vizier is
+/// on the battlefield (XMage `testCanCastCreaturesWithAnyMana`,
+/// `testCantCastNonCreatureWithAnyMana`, `testCanCastNonCreatureWithCorrectMana`,
+/// `testOtherZones`; Raging Goblin and Lightning Bolt stand in for Bloodcrazed
+/// Goblin and Banners Raised).
+#[test]
+fn vizier_spends_any_mana_only_on_creature_spells_from_the_battlefield() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::can_cast,
+        play::cast_card,
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Vizier of the Menagerie",
+        "Raging Goblin",
+        "Lightning Bolt",
+        "Llanowar Elves",
+    ]);
+    // Vizier in hand, library and graveyard grants nothing.
+    let elves = move_to_hand(&mut s, "Llanowar Elves");
+    move_to_hand(&mut s, "Vizier of the Menagerie");
+    plant_in_graveyard(&mut s, 0, "Vizier of the Menagerie");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, elves));
+
+    s.force_permanent_on_battlefield(0, "Vizier of the Menagerie");
+    let goblin = move_to_hand(&mut s, "Raging Goblin");
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    s.set_player_mana_pool(0, "G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, goblin) && can_cast(&s, elves));
+    assert!(
+        !can_cast(&s, bolt),
+        "a noncreature spell needs its own color"
+    );
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, bolt));
+    s.set_player_mana_pool(0, "G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, goblin);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Raging Goblin").len(), 1);
+}
+
+/// Vizier of the Menagerie lets its controller cast the top creature card,
+/// but Dryad Arbor is a land and can't be cast (CR 305.9, 601.2), nor does
+/// the permission let it be played.
+#[test]
+fn vizier_cannot_cast_or_play_a_land_creature_from_the_top() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::{can_cast, has_action},
+    };
+    use managym::agent::action::Action;
+
+    for top in ["Dryad Arbor", "Gray Ogre"] {
+        let mut s =
+            five_color_unfunded_setup(&["Vizier of the Menagerie", "Dryad Arbor", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Vizier of the Menagerie");
+        let [card] = pin_top(&mut s, &[top]).try_into().unwrap();
+        s.set_player_mana_pool(0, "GGGGGG");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, card), top == "Gray Ogre", "{top}");
+        assert!(!has_action(
+            &s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == card)
+        ));
+    }
 }

@@ -50,13 +50,18 @@ def write_example_trace(path: Path) -> None:
 def _check_replay(url: str) -> None:
     parsed = urlparse(url)
     trace_id = parse_qs(parsed.query)["trace"][0]
-    with urlopen(
-        f"{parsed.scheme}://{parsed.netloc}/api/watch/{trace_id}/decisions/0",
-        timeout=15,
-    ) as response:
-        decision = json.load(response)
-    assert decision["count"] > 0
-    assert decision["decision"]["ordinal"] == 0
+    route = f"{parsed.scheme}://{parsed.netloc}/api/traces/{trace_id}"
+    with urlopen(f"{route}/recording", timeout=15) as response:
+        index = json.load(response)
+    key = next(
+        position["key"]
+        for position in index["positions"]
+        if position["kind"] == "choice"
+    )
+    with urlopen(f"{route}/positions/{key}", timeout=15) as response:
+        choice = json.load(response)
+    assert choice["event"] == 0
+    assert choice["decision"]["frame"]["offers"]
 
 
 def main() -> None:

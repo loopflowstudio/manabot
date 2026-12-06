@@ -472,6 +472,7 @@ impl Game {
             PermanentSacrificed {
                 object_id,
                 controller,
+                ..
             } => {
                 let Some(object) = self.named_object(*object_id, viewer, &mut labels) else {
                     return vec![];
@@ -488,10 +489,13 @@ impl Game {
                 player: seat(*player),
                 action: LookAction::Scry,
             },
+            Proliferated { .. } => return vec![],
+            CoinFlipped { .. } => return vec![],
             Surveilled { player } => Kind::Looked {
                 player: seat(*player),
                 action: LookAction::Surveil,
             },
+            DayNightChanged { to, .. } => Kind::DayNight { to: *to },
             TurnStarted {
                 player,
                 turn_number,
@@ -505,9 +509,8 @@ impl Game {
                 departed,
                 to,
                 controller,
-                discarded: _,
                 face_down: false,
-                visible: _,
+                ..
             } => {
                 if from.is_none() && *to == ZoneType::Battlefield {
                     if self.state[*object_id].kind() != ObjectKind::Token {

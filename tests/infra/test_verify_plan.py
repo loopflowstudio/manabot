@@ -17,6 +17,11 @@ from scripts import bench_card_rebuild, card_tests, verify_plan
 
 ROOT = Path(__file__).resolve().parents[2]
 SELECTOR = ".github/ci/select-tests.sh"
+VERIFIER_SCRIPTS = (
+    "scripts/verify_plan.py",
+    "scripts/build_managym_extension.py",
+    "scripts/card_tests.py",
+)
 ALL_GATE_JOBS = (
     "rust",
     "python_unit",
@@ -133,7 +138,6 @@ def test_unmapped_shared_inputs_select_both_fallbacks(
     ("path", "jobs"),
     (
         ("README.md", ()),
-        ("AGENTS.md", ()),
         (".lf/skills/implement.md", ()),
         ("docs/development.md", ()),
         ("scratch/plan.md", ()),
@@ -149,6 +153,43 @@ def test_unmapped_paths_with_no_local_checks(
     assert plan.gate_jobs == {path: jobs}
     assert plan.rust == plan.python == ()
     assert plan.cargo_metadata is plan.extension_command() is None
+
+
+@pytest.mark.parametrize(
+    "path",
+    (
+        "AGENTS.md",
+        "CLAUDE.md",
+        "managym/cards/tests/cards/AGENTS.md",
+        "manabot/training/CLAUDE.md",
+        "experiments/ledger.tsv",
+        "manabot/RESEARCH.md",
+    ),
+)
+def test_context_docs_select_a_pure_python_check(path: str) -> None:
+    plan = verify_plan.build_plan(ROOT, (path,))
+
+    assert plan.gate_jobs == {path: ("python_unit",)}
+    assert plan.python == ("tests/infra/test_context_docs.py",)
+    assert plan.rust == ()
+    assert plan.cargo_metadata is plan.extension_command() is None
+
+
+def test_context_docs_run_and_record_without_maturin(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test = "tests/infra/test_context_docs.py"
+    write_source(checkout, test, "def test_guide() -> None:\n    assert True\n")
+    verify_plan.git(checkout, "add", test)
+    commit(checkout)
+    write_source(checkout, "AGENTS.md", "# Guide\n")
+    monkeypatch.setattr(verify_plan, "which", lambda *args, **kwargs: None)
+
+    verify_plan.run(checkout, "HEAD")
+
+    result = json.loads((checkout / ".cache/verify-plan.json").read_text())
+    assert result["python_files"] == {test: "passed"}
+    assert len(result["commands"]) == 1
 
 
 @pytest.mark.parametrize(
@@ -424,7 +465,7 @@ def test_rust_workflow_runs_filtered_replay_and_publishes_fresh_junit(
         f'[profile.ci.junit]\npath = "{report_name}"\n',
     )
     gate = workflow_command("Rust tests")
-    for script in ("scripts/verify_plan.py", "scripts/card_tests.py"):
+    for script in VERIFIER_SCRIPTS:
         write_source(root, script, (ROOT / script).read_text())
 
     output = root / "github-output"
@@ -501,9 +542,8 @@ def test_benchmark_check_runs_selected_targets_and_requires_named_passes(
         script,
         verifier.replace("(FOOTPRINT_TEST,)", f"(FOOTPRINT_TEST, {second_required!r})"),
     )
-    write_source(
-        checkout, "scripts/card_tests.py", (ROOT / "scripts/card_tests.py").read_text()
-    )
+    for helper in VERIFIER_SCRIPTS[1:]:
+        write_source(checkout, helper, (ROOT / helper).read_text())
     verify_plan.git(checkout, "add", ".")
     commit(checkout)
     base = verify_plan.resolve_revision(checkout, "HEAD")
@@ -1692,6 +1732,23 @@ def test_card_printings_data_selects_catalog_without_a_python_build(
     assert plan.extension_command() is None
 
 
+@pytest.mark.parametrize(
+    ("path", "academy_tests"),
+    [
+        ("managym/cards/tests/cards/check_scryfall.py", ()),
+        ("managym/academy/card_faces.py", ("tests/academy/test_card_faces.py",)),
+    ],
+)
+def test_printed_face_checks_select_focused_python_tests(
+    path: str, academy_tests: tuple[str, ...]
+) -> None:
+    plan = verify_plan.build_plan(ROOT, (path,))
+    assert plan.python == (*academy_tests, "tests/infra/test_check_scryfall.py")
+    assert not plan.rust
+    assert plan.cargo_metadata is None
+    assert plan.extension_command() is not None
+
+
 @pytest.mark.parametrize("rust_passes", (False, True))
 def test_mixed_plan_checks_rust_before_building_the_extension(
     checkout: Path, monkeypatch: pytest.MonkeyPatch, rust_passes: bool
@@ -2335,8 +2392,7 @@ def test_inputs_changed_by_a_check_leave_no_receipt(
 def test_missing_python_tools_name_the_setup_before_any_build(
     checkout: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    (checkout / "scripts").mkdir()
-    (checkout / "scripts/verify_plan.py").touch()
+    write_source(checkout, "manabot/env/observation.py", "# Native consumer\n")
     empty_environment = tmp_path / "empty/bin"
     empty_environment.mkdir(parents=True)
     monkeypatch.setattr(sys, "executable", str(empty_environment / "python3"))

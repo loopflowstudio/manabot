@@ -77,7 +77,10 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
     case 'SCRY':
       return 'Scry: keep each card on top, or put it on the bottom';
     case 'LOOK_AND_SELECT':
-      return `Choose from the revealed cards${source ? ` (${source})` : ''}`;
+      // One family serves private looks, costs and public choices: say which.
+      if (context?.stage === 'private_inspection') return `Choose from the cards you looked at${source ? ` (${source})` : ''}`;
+      if (context?.stage === 'additional_cost') return `Choose what to pay${source ? ` for ${source}` : ''}`;
+      return `Choose from the offered cards${source ? ` (${source})` : ''}`;
     case 'MODAL':
       // Mid-payment, a modal choice is what a tap pays, not a mode of the spell.
       if (context?.stage === 'payment') return `Choose what the tap pays${source ? ` for ${source}` : ''}`;
@@ -86,7 +89,7 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
       if (context?.stage === 'assign_combat_damage') return 'Assign combat damage';
       if (context?.stage === 'choose_creature_type') return 'Choose a creature type';
       if (context?.stage === 'order_replacement') return 'Choose which replacement applies next';
-      if (context?.stage === 'target_shares') return `Divide among targets${source ? ` for ${source}` : ''}`;
+      if (context?.stage === 'divide') return `Divide among targets${source ? ` for ${source}` : ''}`;
       if (context?.stage === 'entry_choice') return `Choose as ${source ?? 'the permanent'} enters`;
       if (context?.stage === 'order_entry_choices') return 'Choose which entering permanent to decide next';
       if (context?.stage === 'partition_piles') return `Put each card into the face-up or face-down pile${source ? ` (${source})` : ''}`;

@@ -178,7 +178,12 @@ fn hypothesize_decklist_replaces_hidden_truth_at_every_root() {
         assert_same_game(branch.game.as_ref().unwrap(), other.game.as_ref().unwrap());
         assert!(branch.reset_setup.is_none() && other.reset_setup.is_none());
         assert!(branch.heuristics[1].is_none() && other.heuristics[1].is_none());
-        assert!(branch.heuristic_events.is_empty() && other.heuristic_events.is_empty());
+        for position in [&branch, &other] {
+            let view = position
+                .observation_for_player_with_events(viewer.0)
+                .unwrap();
+            assert!(view.recent_events.is_empty());
+        }
         assert_eq!(branch.seed(), seed);
         assert_eq!(other.seed(), seed);
         assert_eq!(branch.snapshot().unwrap().seed(), seed);
@@ -257,7 +262,6 @@ fn hypothesize_decklist_replaces_hidden_truth_at_every_root() {
                 command_id: "before-hypothesis".into(),
                 expected_revision: frame.revision,
                 offer_id: frame.offers[0].id.0,
-                answers: Vec::new(),
                 object_preconditions: Vec::new(),
             };
             assert!(matches!(
@@ -412,16 +416,17 @@ fn hypothesize_decklist_distinguishes_an_unlucky_seed_from_an_impossible_deal() 
     // in the seven hand slots to resume this already-completed selection.
     let mut frame = EffectFrame::new(
         viewer,
-        vec![Effect::Modal {
-            modes: vec![vec![], vec![Effect::gain_life(2)]],
-        }],
+        vec![Effect::choose_one(vec![vec![], vec![Effect::gain_life(2)]])],
     );
     frame.selected = giants;
-    frame.selected_from = Some(ZoneSelection {
-        owner,
-        zone: ZoneType::Hand,
-        predicate: CardPredicate::creature(),
-    });
+    frame.selected_from = Some(
+        ZoneSelection {
+            owner,
+            zone: ZoneType::Hand,
+            predicate: CardPredicate::creature(),
+        }
+        .into(),
+    );
     source.run_frame(frame);
     source.publish_action_space(source.suspended_decision_action_space().unwrap());
     assert_eq!(source.action_space().unwrap().player, Some(viewer));

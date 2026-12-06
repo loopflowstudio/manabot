@@ -1,5 +1,6 @@
 //! Academy reads effective battlefield abilities from the same layered objects
 //! as combat. Public permanent ids join these details to either viewer's rows.
+use crate::state::ability::TriggerProgram;
 use std::{collections::BTreeMap, sync::LazyLock};
 
 use crate::{
@@ -24,13 +25,53 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
     match cost {
         PaymentCost::Mana(cost) => cost_description(cost),
         PaymentCost::Life(n) => format!("Pay {n} life"),
-        PaymentCost::Discard => "Discard a card".into(),
-        PaymentCost::Waterbend { generic } => format!("Waterbend {{{generic}}}"),
-        PaymentCost::All(parts) => parts
+        PaymentCost::Reveal(_) => "Reveal a card".into(),
+        PaymentCost::Discard | PaymentCost::DiscardMatching(_) => "Discard a card".into(),
+        PaymentCost::Waterbend { .. } => {
+            format!("Waterbend {}", cost.waterbend_symbols().unwrap_or_default())
+        }
+        PaymentCost::Forage => "Forage".into(),
+        PaymentCost::ExileFromGraveyard { count, .. } => {
+            format!("Exile {count} cards from your graveyard")
+        }
+        PaymentCost::All(parts) | PaymentCost::AnyOf(parts) => parts
             .iter()
             .map(payment_cost_part)
             .collect::<Vec<_>>()
-            .join(", "),
+            .join(if matches!(cost, PaymentCost::AnyOf(_)) {
+                " or "
+            } else {
+                ", "
+            }),
+        PaymentCost::Sacrifice(cost) => format!("Sacrifice {} permanents", cost.count),
+        PaymentCost::RemoveCounters { count, kind, .. } => format!(
+            "Remove {count} {} counters",
+            kind.map(crate::agent::ability_description::counter_description)
+                .unwrap_or("any kind of")
+        ),
+        PaymentCost::Exile { .. } => "Exile a card".into(),
+        PaymentCost::Object { what, how } => format!(
+            "{} {}",
+            crate::agent::ability_description::paid_object_verb(*how),
+            crate::agent::ability_description::paid_object_name(what)
+        ),
+        PaymentCost::Behold(predicate) => format!(
+            "Behold {}",
+            crate::agent::ability_description::predicate_description(predicate, "a card")
+        ),
+        PaymentCost::Tap(cost, _) => format!(
+            "Tap {} untapped {}",
+            cost.count,
+            crate::agent::ability_description::predicate_description(&cost.predicate, "permanents")
+        ),
+        PaymentCost::TapPower { power, .. } => {
+            format!("Tap creatures with total power {power}")
+        }
+        PaymentCost::AddCounters { kind, count } => format!(
+            "Put {count} {} counters on this",
+            crate::agent::ability_description::counter_description(*kind)
+        ),
+        PaymentCost::Loyalty(cost) => cost.to_string(),
     }
 }
 
@@ -44,7 +85,7 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
     let Ability::Triggered {
         condition,
         intervening_if: None,
-        effects,
+        program: TriggerProgram::Effects(effects),
     } = ability
     else {
         return None;
@@ -73,19 +114,22 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
             }
             match amount {
                 EffectValue::Fixed(1) => Some(format!("Firebending {red}")),
-                EffectValue::SourcePower | EffectValue::BattlefieldMatching { .. } => {
-                    Some("Firebending X".into())
-                }
-                _ => None,
+                EffectValue::Fixed(_) => None,
+                _ => Some("Firebending X".into()),
             }
         }
-        [Effect::CounterUnlessPays { cost }]
-            if matches!(
-                condition,
-                TriggerCondition::BecomesTargeted {
-                    subject: TriggerSubject::This
-                }
-            ) =>
+        [Effect::CounterUnlessPays {
+            x: None,
+            cost,
+            exile_if: None,
+        }] if matches!(
+            condition,
+            TriggerCondition::BecomesTargeted {
+                subject: TriggerSubject::This,
+                by: crate::state::ability::Actor::Opponent,
+                spell: None,
+            }
+        ) =>
         {
             Some(match cost {
                 PaymentCost::Mana(cost) => format!("Ward {}", cost_description(cost)),
@@ -98,7 +142,6 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
 
 impl Game {
     pub fn permanent_details(&self, viewer: PlayerId) -> BTreeMap<u32, PermanentDetails> {
-        let _scan = self.board_scan();
         let sides = [viewer, PlayerId(1 - viewer.0)];
         let ids = sides
             .into_iter()
@@ -176,6 +219,16 @@ impl Game {
                         Restriction::AttacksEachCombat,
                         self.must_attack(id),
                     ),
+                    (
+                        PermanentRestriction::CantAttack,
+                        Restriction::CantAttack,
+                        self.has_restriction(id, Restriction::CantAttack),
+                    ),
+                    (
+                        PermanentRestriction::CantAttackAlone,
+                        Restriction::CantAttackAlone,
+                        self.has_restriction(id, Restriction::CantAttackAlone),
+                    ),
                 ]
                 .into_iter()
                 .filter(|(_, _, active)| *active)
@@ -195,7 +248,8 @@ impl Game {
                 (
                     permanent.id.0,
                     PermanentDetails {
-                        attacks_despite_defender: self.attacks_despite_defender(&view, controller),
+                        attacks_despite_defender: self
+                            .attacks_despite_defender(id, &view, controller),
                         keyword_abilities,
                         keyword_grants: (view.keywords != Keywords::default()).then(|| {
                             view.keyword_grants

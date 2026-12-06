@@ -29,9 +29,9 @@ from manabot.model.architecture import architecture_identity
 from manabot.policy.binding import packed
 from manabot.policy.prepare import RecordNamespace
 from manabot.policy.spans import batch_layout
-from manabot.verify.representation import kellan_upgrade_root
 import managym
 from tests.fixtures.observation_rows import observation_arrays
+from tests.fixtures.representation import kellan_upgrade_root
 from tests.model.checkpoint_fixture import read_checkpoint, write_checkpoint
 from tests.model.prepared_routes import (
     admit_record_rows,

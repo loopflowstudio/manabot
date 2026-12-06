@@ -1,8 +1,8 @@
 //! Marvel Super Heroes.
 use managym_state::{
     card::{
-        AdditionalCost, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, StaticAbility,
+        ActivationRestrictions, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
+        Keywords, PrintedCharacteristics, StaticAbility,
     },
     mana::ManaCost,
     predicate::CardPredicate,
@@ -62,7 +62,7 @@ fn quicksilver_brash_blur() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Haste]),
             statics: vec![StaticAbility::BeginOnBattlefield],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                power_up: true, mana_cost: ManaCost::parse("{4}{R}"),
+ restrictions: ActivationRestrictions { power_up: true, ..Default::default() }, mana_cost: ManaCost::parse("{4}{R}"),
                 effects: vec![Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne,1), Effect::put_counters(ObjectSelector::This,CounterKind::DoubleStrike,1)],
                 ..Default::default()
             }],
@@ -96,10 +96,11 @@ fn construct_a_cosmic_cube() -> CardDefinition {
                         who: Actor::You,
                         nth: Some(2),
                     },
-                    effects: vec![
+                    program: vec![
                         Effect::create_tokens("token.villain", 1),
                         Effect::put_counters(ObjectSelector::This, CounterKind::Plan, 1),
-                    ],
+                    ]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -107,15 +108,18 @@ fn construct_a_cosmic_cube() -> CardDefinition {
                         kind: CounterKind::Plan,
                         nth: 7,
                     },
-                    effects: vec![
+                    program: vec![
                         Effect::sacrifice_this(),
                         Effect::if_you_do(vec![Effect::WhenYouDo {
-                            effects: vec![Effect::ControlPlayer {
-                                what: ObjectSelector::Target(TargetSpec::Opponent),
+                            x: None,
+                            program: vec![Effect::ControlPlayer {
+                                what: ObjectSelector::Target(TargetSpec::opponent()),
                                 duration: PlayerControlDuration::NextTurn,
-                            }],
+                            }]
+                            .into(),
                         }]),
-                    ],
+                    ]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -136,7 +140,7 @@ fn monica_rambeau() -> CardDefinition {
     let noncreature_trigger = |effect| Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
         intervening_if: None,
-        effects: vec![effect],
+        program: vec![effect].into(),
     };
     let prowess = noncreature_trigger(Effect::until_end_of_turn(
         ObjectSelector::This,
@@ -157,7 +161,7 @@ fn monica_rambeau() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![prowess.clone()],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                sorcery_timing: true,
+                restrictions: ActivationRestrictions::sorcery(),
                 mana_cost: ManaCost::parse("{2}{R}{W}{W}"),
                 effects: vec![Effect::TransformSource],
                 ..Default::default()

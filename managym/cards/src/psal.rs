@@ -1,13 +1,14 @@
 //! Salvat 2005.
 use managym_state::{
     ability::{
-        Ability, DistinctSearchEnd, Effect, ObjectSelector, PaymentCost, Per, TargetRequirement,
+        Ability, Effect, EffectValue, ObjectSelector, PaymentCost, Per, TargetRequirement,
         TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
     effect::Modification,
     mana::ManaCost,
     predicate::CardPredicate,
+    zone::ZoneType,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -30,17 +31,18 @@ fn frenzied_goblin() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
-                effects: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(TargetSpec::Creature),
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::creature()),
                     effects: vec![Effect::OptionalPayment {
                         cost: PaymentCost::Mana(ManaCost::parse("{R}")),
                         if_paid: vec![Effect::until_end_of_turn(
-                            ObjectSelector::Target(TargetSpec::Creature),
+                            ObjectSelector::Target(TargetSpec::creature()),
                             Modification::CantBlock,
                         )],
                         if_declined: vec![],
                     }],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -58,11 +60,11 @@ fn three_dreams() -> CardDefinition {
             name: "Three Dreams".into(),
             mana_cost: Some(ManaCost::parse("{4}{W}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::SearchDistinctNames {
-                predicate: CardPredicate::subtype("Aura"),
-                count: 3,
-                end: DistinctSearchEnd::Hand,
-            }],
+            spell_effects: vec![Effect::search_distinct_names(
+                CardPredicate::subtype("Aura"),
+                EffectValue::Fixed(3),
+                vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Hand)],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },

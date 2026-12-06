@@ -1,6 +1,7 @@
 //! Constructed boards where one payment step changes the next step's rules.
 
 use super::{counter_replacement_mana_setup, only_card_in_main, payment_game, step_action};
+use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::{
     agent::action::Action,
     flow::{
@@ -9,16 +10,19 @@ use crate::{
         payment::{CostComponent, CostPermissionContext, Help, PaymentProgress, TapPayment},
     },
     state::{
-        ability::{Actor, Condition, Effect, EffectValue, PlayerSelector, TurnCount},
+        ability::{
+            Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
+            PaymentCost, PlayerSelector, TurnCount,
+        },
         card::{
-            ActivatedAbilityDefinition, AdditionalCost, CardType, DamageRecipient, DamageSource,
-            DamageTransform, Keyword, Keywords, ManaAbility, ReplacementEffect, StaticAbility,
-            StaticKeywordGrant, StaticScope, TapCost,
+            ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardType,
+            DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, ManaAbility,
+            ReplacementEffect, StaticAbility, StaticKeywordGrant, StaticScope,
         },
         effect::{EffectDuration, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::{Color, Mana, ManaCost},
-        payment::Toward,
+        payment::{How, Toward},
         permanent::CounterKind,
         player::ManaFloats,
         predicate::CardPredicate,
@@ -32,16 +36,16 @@ fn put(game: &mut Game, name: &str) -> PermanentId {
     game.scenario_force_battlefield(PAYER, name, true).unwrap()
 }
 
-fn put_forest_in_graveyard(game: &mut Game) -> ObjectId {
-    let forest = game
+fn put_in_graveyard(game: &mut Game, name: &str) -> ObjectId {
+    let card = game
         .state
         .zones
         .zone_objects(ZoneType::Library, PAYER)
         .iter()
         .copied()
-        .find(|&card| game.state[card].name == "Forest")
+        .find(|&card| game.state[card].name == name)
         .unwrap();
-    game.move_object(forest, ZoneType::Graveyard)
+    game.move_object(card, ZoneType::Graveyard)
 }
 
 fn activate(permanent: PermanentId, ability_index: usize) -> Action {
@@ -115,14 +119,14 @@ fn cast_offer(game: &Game, spell: ObjectId) -> Option<usize> {
 #[test]
 fn coupled_payer_replacement_requires_the_completing_order() {
     let output = Effect::If {
-        condition: Condition::ControlsAtLeast {
-            count: 1,
-            distinct_names: false,
-            predicate: CardPredicate {
+        condition: Condition::at_least(
+            ObjectSelector::each_you_control(CardPredicate {
                 min_power: Some(6),
                 ..CardPredicate::creature()
-            },
-        },
+            })
+            .count(),
+            1,
+        ),
         then: vec![Effect::add_mana(Mana::parse("GG"))],
         otherwise: vec![Effect::add_mana(Mana::parse("G"))],
     };
@@ -135,7 +139,7 @@ fn coupled_payer_replacement_requires_the_completing_order() {
         game.state[source]
             .activated_abilities
             .push(ActivatedAbilityDefinition {
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::gain_life(1)],
                 ..Default::default()
             });
@@ -209,7 +213,7 @@ fn coupled_opponent_replacement_requires_every_order_to_complete() {
     let reader = put(&mut game, "Gray Ogre");
     let damage_object = game.permanent_object(damage).unwrap();
     game.state[damage_object].activated_abilities = vec![ActivatedAbilityDefinition {
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![
             Effect::add_mana(Mana::parse("R")),
             Effect::DealDamageToPlayer {
@@ -234,16 +238,15 @@ fn coupled_opponent_replacement_requires_every_order_to_complete() {
     .collect();
     let reader_object = game.permanent_object(reader).unwrap();
     let green_for_damage = |amount| Effect::If {
-        condition: Condition::this_turn_at_least(
-            PlayerSelector::EachOpponent,
-            TurnCount::LifeLost,
+        condition: Condition::at_least(
+            EffectValue::this_turn_count(PlayerSelector::EachOpponent, TurnCount::LifeLost),
             amount,
         ),
         then: vec![Effect::add_mana(Mana::parse("GG"))],
         otherwise: vec![Effect::add_mana(Mana::parse("G"))],
     };
     game.state[reader_object].activated_abilities = vec![ActivatedAbilityDefinition {
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![green_for_damage(4)],
         ..Default::default()
     }];
@@ -296,8 +299,10 @@ fn coupled_delve_counts_only_sacrifices_that_reach_the_graveyard() {
         let source = put(&mut game, "Gray Ogre");
         let object = game.permanent_object(source).unwrap();
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-            tap_source: true,
-            sacrifice_source: true,
+            costs: vec![
+                PaymentCost::source(How::Tapped),
+                PaymentCost::source(How::Sacrificed),
+            ],
             effects: vec![Effect::add_mana(Mana::parse("G"))],
             ..Default::default()
         }];
@@ -352,17 +357,20 @@ fn coupled_mana_uses_haste_before_removing_its_counter() {
         .statics
         .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
             scope: StaticScope::This,
-            condition: Some(Condition::SourceCountersAtLeast { kind, count: 1 }),
+            condition: Some(Condition::at_least(
+                ObjectSelector::This.property(ObjectProperty::Counters(kind), Aggregate::Sum),
+                1,
+            )),
             keywords: Keywords::of(&[Keyword::Haste]),
         }));
     game.state[object].activated_abilities = vec![
         ActivatedAbilityDefinition {
-            tap_source: true,
+            costs: vec![PaymentCost::source(How::Tapped)],
             effects: vec![Effect::add_mana(Mana::parse("G"))],
             ..Default::default()
         },
         ActivatedAbilityDefinition {
-            remove_counters: Some((kind, 1)),
+            costs: vec![PaymentCost::remove_counters(kind, 1)],
             effects: vec![Effect::add_mana(Mana::parse("R"))],
             ..Default::default()
         },
@@ -389,18 +397,18 @@ fn coupled_counted_tap_reads_counters_removed_by_mana() {
     let kind = CounterKind::PlusOnePlusOne;
     game.state.change_counters(payer, kind, 1);
     game.state[counted_object].activated_abilities = vec![ActivatedAbilityDefinition {
-        tap_cost: Some(TapCost {
-            count: 1,
-            predicate: CardPredicate {
-                with_counter: true,
+        costs: vec![PaymentCost::tap(
+            CardPredicate {
+                with_counter: Some(CounterKind::PlusOnePlusOne),
                 ..CardPredicate::creature()
             },
-        }),
+            1,
+        )],
         effects: vec![Effect::add_mana(Mana::parse("G"))],
         ..Default::default()
     }];
     game.state[payer_object].activated_abilities = vec![ActivatedAbilityDefinition {
-        remove_counters: Some((kind, 1)),
+        costs: vec![PaymentCost::remove_counters(kind, 1)],
         effects: vec![Effect::add_mana(Mana::parse("R"))],
         ..Default::default()
     }];
@@ -449,26 +457,36 @@ fn check_counter_discount(tap_source: bool, life_cost: u32) {
     let kind = CounterKind::PlusOnePlusOne;
     game.state.change_counters(source, kind, 1);
     game.state[discount_object].activated_abilities.clear();
-    game.state[discount_object]
-        .statics
-        .push(StaticAbility::ActivatedAbilitiesCostLess {
-            predicate: CardPredicate {
-                with_counter: true,
+    game.state[discount_object].statics.push(
+        CostModification::reduce_with_floor(
+            CostSubject::activated(CardPredicate {
+                with_counter: Some(CounterKind::PlusOnePlusOne),
                 ..CardPredicate::creature()
-            },
-            generic: 1,
-        });
+            }),
+            1,
+            1,
+        )
+        .into(),
+    );
     game.state[source_object].activated_abilities = vec![
         ActivatedAbilityDefinition {
             mana_cost: ManaCost::parse("1R"),
-            tap_source,
-            once_only: !tap_source,
-            life_cost,
+            restrictions: ActivationRestrictions {
+                once_only: !tap_source,
+                ..Default::default()
+            },
+            costs: [
+                tap_source.then_some(PaymentCost::source(How::Tapped)),
+                (life_cost > 0).then_some(PaymentCost::Life(life_cost)),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
             effects: vec![Effect::add_mana(Mana::parse("GG"))],
             ..Default::default()
         },
         ActivatedAbilityDefinition {
-            remove_counters: Some((kind, 1)),
+            costs: vec![PaymentCost::remove_counters(kind, 1)],
             effects: vec![Effect::add_mana(Mana::parse("B"))],
             ..Default::default()
         },
@@ -488,6 +506,37 @@ fn check_counter_discount(tap_source: bool, life_cost: u32) {
 }
 
 #[test]
+fn per_permanent_fee_discount_uses_each_asking_source() {
+    let mut game = payment_game(361, [("Forest", 38), ("Gray Ogre", 2)]);
+    game.keep_opening_hands();
+    let forest = put(&mut game, "Forest");
+    let ogre = put(&mut game, "Gray Ogre");
+    put(&mut game, "Gray Ogre");
+    for id in [forest, ogre] {
+        let object = game.live_permanent(id).object;
+        game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("3"),
+            cost_modifications: vec![CostModification::reduce(
+                CostSubject::This,
+                ObjectSelector::each_you_control(CardPredicate::excluding(
+                    CardPredicate::namesake(),
+                ))
+                .count(),
+            )],
+            effects: vec![Effect::add_mana(Mana::parse("G"))],
+            ..Default::default()
+        }];
+    }
+    // Two permanents have a different name from the Forest, one from the Ogre.
+    let prices = [forest, ogre].map(|id| {
+        game.characteristics(id).activated_abilities[0]
+            .mana_cost
+            .mana_value
+    });
+    assert_eq!(prices, [1, 2]);
+}
+
+#[test]
 fn coupled_per_permanent_fee_discount_reads_tapped_lands() {
     let mut game = payment_game(361, [("Forest", 38), ("Gray Ogre", 2)]);
     game.keep_opening_hands();
@@ -496,12 +545,19 @@ fn coupled_per_permanent_fee_discount_reads_tapped_lands() {
     let object = game.permanent_object(source).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("2"),
-        once_only: true,
-        cost_reduction_per: Some(CardPredicate {
-            named: Some("Forest".into()),
-            tapped: true,
+        restrictions: ActivationRestrictions {
+            once_only: true,
             ..Default::default()
-        }),
+        },
+        cost_modifications: vec![CostModification::reduce(
+            CostSubject::This,
+            ObjectSelector::each_you_control(CardPredicate {
+                named: Some("Forest".into()),
+                tapped: true,
+                ..Default::default()
+            })
+            .count(),
+        )],
         effects: vec![Effect::add_mana(Mana::parse("GG"))],
         ..Default::default()
     }];
@@ -531,7 +587,7 @@ fn independent_druid_tap_reserves_its_other_mana_ability() {
     game.state[object]
         .activated_abilities
         .push(ActivatedAbilityDefinition {
-            tap_source: true,
+            costs: vec![PaymentCost::source(How::Tapped)],
             effects: vec![Effect::add_mana(Mana::parse("U"))],
             ..Default::default()
         });
@@ -566,15 +622,18 @@ fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
             game.state[druid_object].activated_abilities.clone();
         let object = game.live_permanent(reader).object;
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-            tap_source: true,
-            condition: needs_hexproof.then_some(Condition::ControlsAtLeast {
-                count: 1,
-                distinct_names: false,
-                predicate: CardPredicate {
-                    keyword: Some(Keyword::Hexproof),
-                    ..Default::default()
-                },
-            }),
+            costs: vec![PaymentCost::source(How::Tapped)],
+            restrictions: ActivationRestrictions {
+                condition: needs_hexproof.then_some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate {
+                        keyword: Some(Keyword::Hexproof),
+                        ..Default::default()
+                    })
+                    .count(),
+                    1,
+                )),
+                ..Default::default()
+            },
             effects: vec![Effect::add_mana(Mana::parse("CC"))],
             ..Default::default()
         }];
@@ -624,14 +683,14 @@ fn coupled_counted_tap_checks_the_post_tap_board() {
         vec![Modification::LoseAllAbilities],
     )];
     game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
-        mana_cost: ManaCost::parse("R"),
-        tap_cost: Some(TapCost {
-            predicate: CardPredicate {
+        costs: vec![PaymentCost::tap(
+            CardPredicate {
                 any_of: vec![named("Forest"), named("Island")],
                 ..Default::default()
             },
-            count: 1,
-        }),
+            1,
+        )],
+        mana_cost: ManaCost::parse("R"),
         effects: vec![Effect::gain_life(1)],
         ..Default::default()
     }];
@@ -678,12 +737,12 @@ fn coupled_resolution_payment_keeps_choice_taps_beside_pay() {
     let choice_object = game.permanent_object(choice).unwrap();
     game.state[choice_object].mana_abilities.clear();
     game.state[choice_object].activated_abilities = vec![ActivatedAbilityDefinition {
-        tap_source: true,
-        effects: vec![Effect::Modal {
-            modes: ["G", "R"]
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::choose_one(
+            ["G", "R"]
                 .map(|mana| vec![Effect::add_mana(Mana::parse(mana))])
                 .into(),
-        }],
+        )],
         ..Default::default()
     }];
     // A source with no native writes needs no coupled payment or reservations.
@@ -691,8 +750,13 @@ fn coupled_resolution_payment_keeps_choice_taps_beside_pay() {
     let mutator = put(&mut game, "Gray Ogre");
     let mutator_object = game.permanent_object(mutator).unwrap();
     game.state[mutator_object].activated_abilities = vec![ActivatedAbilityDefinition {
-        tap_source: true,
-        add_counters: Some((CounterKind::PlusOnePlusOne, 1)),
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::AddCounters {
+                kind: CounterKind::PlusOnePlusOne,
+                count: 1,
+            },
+        ],
         effects: vec![Effect::add_mana(Mana::parse("R"))],
         ..Default::default()
     }];
@@ -706,16 +770,52 @@ fn coupled_resolution_payment_keeps_choice_taps_beside_pay() {
 }
 
 #[test]
+fn coupled_upfront_fee_can_use_another_source_to_save_pooled_green() {
+    let mut game = payment_game(364, [("Mountain", 39), ("Gray Ogre", 1)]);
+    game.keep_opening_hands();
+    let mountain = put(&mut game, "Mountain");
+    let source = put(&mut game, "Gray Ogre");
+    let object = game.permanent_object(source).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("1"),
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::AddCounters {
+                kind: CounterKind::Charge,
+                count: 1,
+            },
+        ],
+        effects: vec![Effect::add_mana(Mana::parse("B"))],
+        ..Default::default()
+    }];
+    game.state.mana_pool_mut(PAYER).add(&Mana::parse("G"), None);
+    pay_during_resolution(&mut game, "BG", 0);
+
+    // The pool can pay {1}, but only the Mountain leaves {G} for the caller.
+    step_action(&mut game, activate(source, 0)).unwrap();
+    step_action(&mut game, Action::PayCost { player: PAYER }).unwrap();
+    choose_mana(&mut game, "B");
+    finish_payment(&mut game);
+    assert!(game.state.permanents[mountain].as_ref().unwrap().tapped);
+    assert_eq!(game.pooled_mana(PAYER).total(), 0);
+}
+
+#[test]
 fn coupled_upfront_spending_checks_life_and_source_presence() {
     let mut game = payment_game(364, [("Forest", 39), ("Gray Ogre", 1)]);
     game.keep_opening_hands();
     let source = put(&mut game, "Gray Ogre");
     let object = game.permanent_object(source).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::Life(2),
+            PaymentCost::AddCounters {
+                kind: CounterKind::PlusOnePlusOne,
+                count: 1,
+            },
+        ],
         mana_cost: ManaCost::parse("1"),
-        tap_source: true,
-        life_cost: 2,
-        add_counters: Some((CounterKind::PlusOnePlusOne, 1)),
         effects: vec![Effect::add_mana(Mana::parse("B"))],
         ..Default::default()
     }];
@@ -754,6 +854,85 @@ fn coupled_upfront_spending_checks_life_and_source_presence() {
 }
 
 #[test]
+fn delve_with_combat_and_cast_rules_uses_the_pure_solver() {
+    let mut game = payment_game(
+        365,
+        [
+            ("Forest", 36),
+            ("Teval, Arbiter of Virtue", 1),
+            ("Ovika, Enigma Goliath", 1),
+            ("Gray Ogre", 2),
+        ],
+    );
+    game.keep_opening_hands();
+    put(&mut game, "Teval, Arbiter of Virtue");
+    let ovika = put(&mut game, "Ovika, Enigma Goliath");
+    let mut spirits = EffectFrame::new(PAYER, vec![Effect::create_tokens("token.spirit", 1)]);
+    spirits.completion = crate::flow::decision::FrameCompletion::Continue;
+    game.run_frame(spirits);
+    for _ in 0..10 {
+        put(&mut game, "Forest");
+        put_in_graveyard(&mut game, "Forest");
+    }
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::parse("4R"));
+    game.scenario_refresh_priority().unwrap();
+    assert!(cast_offer(&game, spell).is_none());
+    assert_eq!(game.payment_cache.borrow().coupled.searches, 0);
+
+    game.state[spell].mana_cost = Some(ManaCost::parse("4G"));
+    game.scenario_refresh_priority().unwrap();
+    assert!(cast_offer(&game, spell).is_some());
+    assert_eq!(game.payment_cache.borrow().coupled.searches, 0);
+
+    let flash = StaticAbility::FlashIf(Condition::at_least(
+        ObjectSelector::Zone(ZoneType::Graveyard).count(),
+        1,
+    ));
+    let grant = StaticAbility::continuous(
+        StaticScope::This,
+        None,
+        vec![Modification::GrantStatic(Box::new(flash.clone()))],
+    );
+    let source = game.permanent_object(ovika).unwrap();
+    for ability in [flash.clone(), grant] {
+        game.state[source].statics.push(ability);
+        game.scenario_refresh_priority().unwrap();
+        assert!(game
+            .characteristics(ovika)
+            .static_abilities
+            .contains(&flash));
+        assert!(cast_offer(&game, spell).is_some());
+        assert_eq!(game.payment_cache.borrow().coupled.searches, 0);
+        game.state[source].statics.pop();
+    }
+}
+
+#[test]
+fn exile_arrival_updates_a_static_that_counts_exiled_cards() {
+    let mut game = payment_game(365, [("Forest", 39), ("Gray Ogre", 1)]);
+    game.keep_opening_hands();
+    let source = put(&mut game, "Gray Ogre");
+    let object = game.permanent_object(source).unwrap();
+    game.state[object]
+        .statics
+        .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+            scope: StaticScope::This,
+            condition: Some(Condition::at_least(
+                ObjectSelector::Zone(ZoneType::Exile).count(),
+                1,
+            )),
+            keywords: Keywords::of(&[Keyword::Flying]),
+        }));
+    let library = game.state.zones.zone_objects(ZoneType::Library, PAYER)[0];
+    assert!(!game.characteristics(source).keywords.has(Keyword::Flying));
+    let exile = game.move_object(library, ZoneType::Exile);
+    assert!(game.characteristics(source).keywords.has(Keyword::Flying));
+    game.move_object(exile, ZoneType::Library);
+    assert!(!game.characteristics(source).keywords.has(Keyword::Flying));
+}
+
+#[test]
 fn coupled_delve_waits_for_graveyard_reading_mana() {
     for needs_exile in [false, true] {
         let mut game = payment_game(365, [("Forest", 37), ("Mountain", 1), ("Gray Ogre", 2)]);
@@ -764,19 +943,19 @@ fn coupled_delve_waits_for_graveyard_reading_mana() {
         let source = put(&mut game, "Gray Ogre");
         let object = game.permanent_object(source).unwrap();
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-            tap_source: true,
+            costs: vec![PaymentCost::source(How::Tapped)],
             effects: vec![Effect::If {
-                condition: Condition::GraveyardAtLeast {
-                    count: 1,
-                    predicate: CardPredicate::default(),
-                },
+                condition: Condition::at_least(
+                    ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count(),
+                    1,
+                ),
                 then: vec![Effect::add_mana(Mana::parse("GG"))],
                 otherwise: vec![Effect::add_mana(Mana::parse("G"))],
             }],
             ..Default::default()
         }];
         let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
-        let graveyard = put_forest_in_graveyard(&mut game);
+        let graveyard = put_in_graveyard(&mut game, "Forest");
         game.state[spell].mana_cost = Some(ManaCost::parse("1GGG"));
         game.state[spell]
             .additional_costs
@@ -810,6 +989,192 @@ fn coupled_delve_waits_for_graveyard_reading_mana() {
     }
 }
 
+fn delve_board() -> (Game, PermanentId, PermanentId, ObjectId) {
+    let mut game = payment_game(
+        365,
+        [
+            ("Forest", 35),
+            ("Island", 8),
+            ("Swamp", 8),
+            ("Teval, Arbiter of Virtue", 1),
+            ("Theorix Metamage", 1),
+            ("Raucous Audience", 1),
+            ("Gray Ogre", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    let teval = put(&mut game, "Teval, Arbiter of Virtue");
+    let theorix = put(&mut game, "Theorix Metamage");
+    let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
+    for _ in 0..10 {
+        put(&mut game, "Forest");
+    }
+    // Move distinct printings so grouping by the card's name would still
+    // take extra branches on this count-only board.
+    for name in ["Island", "Swamp"] {
+        put_in_graveyard(&mut game, name);
+    }
+    for _ in 0..13 {
+        put_in_graveyard(&mut game, "Forest");
+    }
+    (game, teval, theorix, spell)
+}
+
+fn delve_payable(game: &Game, spell: ObjectId, cost: &ManaCost, improvise: bool) -> bool {
+    game.payable_with_help(
+        PAYER,
+        &Mana::default(),
+        cost,
+        CostPermissionContext::from_help(Help {
+            delve: Some(spell),
+            improvise,
+            ..Default::default()
+        }),
+    )
+}
+
+#[test]
+fn coupled_delve_groups_cards_that_only_count_toward_threshold() {
+    let (game, _, _, spell) = delve_board();
+    let cost = ManaCost::parse("4R");
+    let before = game.payment_cache.borrow().coupled.as_ref().clone();
+    assert!(!delve_payable(&game, spell, &cost, false));
+    let cache = game.payment_cache.borrow();
+    assert_eq!(cache.coupled.searches - before.searches, 1);
+    assert_eq!(
+        cache.coupled.states - before.states,
+        usize::from(cost.generic()) + 1
+    );
+}
+
+#[test]
+fn coupled_delve_keeps_audience_before_the_threshold_drops() {
+    let (mut game, teval, theorix, spell) = delve_board();
+    game.mana_floats[PAYER.0] = ManaFloats::All;
+    let audience = put(&mut game, "Raucous Audience");
+    let teval = game.permanent_object(teval).unwrap();
+    let theorix = game.permanent_object(theorix).unwrap();
+    game.state[teval].power = Some(3);
+    game.state[theorix].power = Some(3);
+    let StaticAbility::Continuous(threshold) = &mut game.state[theorix].statics[0] else {
+        panic!("expected Theorix's threshold static");
+    };
+    threshold.condition = Some(Condition::at_least(
+        ObjectSelector::Zone(ZoneType::Graveyard).count(),
+        15,
+    ));
+    let cost = ManaCost::parse("4R");
+    let before = game.payment_cache.borrow().coupled.states;
+    assert!(!delve_payable(&game, spell, &cost, false));
+    let visited = game.payment_cache.borrow().coupled.states - before;
+    assert!(
+        visited <= 5 * (usize::from(cost.generic()) + 1),
+        "{visited}"
+    );
+
+    let cards = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PAYER)
+        .to_vec();
+    let exile = |object| Action::SelectCard {
+        player: PAYER,
+        object,
+    };
+    game.state[spell].mana_cost = Some(ManaCost::parse("1GGGGGGGGGGGG"));
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+    assert!(cards.iter().all(|&card| !offer(&game, &exile(card))));
+
+    step_action(&mut game, activate(audience, 0)).unwrap();
+    choose_mana(&mut game, "GG");
+    let before = game.payment_cache.borrow().coupled.searches;
+    let payment = game.pending_payment(PAYER).unwrap();
+    assert_eq!(game.delve_payment_objects(PAYER, payment, None), cards);
+    assert_eq!(game.payment_cache.borrow().coupled.searches - before, 1);
+    step_action(&mut game, exile(cards[0])).unwrap();
+    finish_payment(&mut game);
+    assert_eq!(game.state.zones.size(ZoneType::Exile, PAYER), 1);
+}
+
+#[test]
+fn coupled_delve_keeps_the_only_creature_for_filtered_mana() {
+    let mut game = payment_game(365, [("Forest", 37), ("Swamp", 1), ("Gray Ogre", 2)]);
+    game.keep_opening_hands();
+    let source = put(&mut game, "Gray Ogre");
+    let object = game.permanent_object(source).unwrap();
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::If {
+            condition: Condition::at_least(
+                ObjectSelector::graveyard(Actor::You, CardPredicate::creature()).count(),
+                1,
+            ),
+            then: vec![Effect::add_mana(Mana::parse("G"))],
+            otherwise: vec![Effect::add_mana(Mana::parse("B"))],
+        }],
+        ..Default::default()
+    }];
+    let spell = only_card_in_main(&mut game, PAYER, "Swamp");
+    game.state[spell].types.types = [CardType::Sorcery].into();
+    game.state[spell].mana_cost = Some(ManaCost::parse("1G"));
+    game.state[spell].additional_costs = vec![AdditionalCost::Delve];
+    let creature = put_in_graveyard(&mut game, "Gray Ogre");
+    let forest = put_in_graveyard(&mut game, "Forest");
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(&game, spell).unwrap()).unwrap();
+    assert!(!offer(
+        &game,
+        &Action::SelectCard {
+            player: PAYER,
+            object: creature
+        }
+    ));
+    assert!(offer(
+        &game,
+        &Action::SelectCard {
+            player: PAYER,
+            object: forest
+        }
+    ));
+}
+
+#[test]
+fn coupled_improvise_groups_equivalent_lands_that_lose_artifact_type() {
+    let (mut game, _, theorix, spell) = delve_board();
+    let lands: Vec<_> = game
+        .iter_battlefield_permanents(PAYER)
+        .filter_map(|id| game.permanent_object(id))
+        .filter(|&object| game.state[object].name == "Forest")
+        .collect();
+    assert_eq!(lands.len(), 10);
+    for &land in &lands {
+        game.state[land].subtypes.clear();
+        game.state[land].mana_abilities.clear();
+    }
+    let theorix = game.permanent_object(theorix).unwrap();
+    game.state[theorix].statics.push(StaticAbility::continuous(
+        StaticScope::YouControl(CardPredicate {
+            card_type: Some(CardType::Land),
+            ..Default::default()
+        }),
+        Some(Condition::at_least(
+            ObjectSelector::Zone(ZoneType::Graveyard).count(),
+            15,
+        )),
+        vec![Modification::AddTypes(vec![CardType::Artifact])],
+    ));
+
+    let cost = ManaCost::parse("4R");
+    let before = game.payment_cache.borrow().coupled.states;
+    assert!(!delve_payable(&game, spell, &cost, true));
+    let visited = game.payment_cache.borrow().coupled.states - before;
+    assert!(
+        visited <= (lands.len() + 1) * (usize::from(cost.generic()) + 1),
+        "{visited}"
+    );
+}
+
 fn can_waterbend(game: &Game, generic: u8, pool: &str) -> bool {
     let permissions = CostPermissionContext::from_help(Help {
         waterbend: generic,
@@ -825,7 +1190,7 @@ fn can_waterbend(game: &Game, generic: u8, pool: &str) -> bool {
 
 fn grant_double_green_tap<V>() -> Modification<V> {
     Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::add_mana(Mana::parse("GG"))],
         ..Default::default()
     }))
@@ -858,11 +1223,11 @@ fn coupled_waterbend_shortfall_counts_a_dual_use_source_once() {
         Modification::DoesntUntap,
         EffectDuration::WhileYouControlSource,
     );
-    let states = game.payment_cache.borrow().coupled_states;
+    let states = game.payment_cache.borrow().coupled.states;
     assert!(!can_waterbend(&game, 5, ""));
-    assert_eq!(game.payment_cache.borrow().coupled_states, states);
+    assert_eq!(game.payment_cache.borrow().coupled.states, states);
     assert!(can_waterbend(&game, 5, "G"));
-    assert!(game.payment_cache.borrow().coupled_states > states);
+    assert!(game.payment_cache.borrow().coupled.states > states);
 
     // The untap restriction may coexist with a record that opens new supply.
     game.apply_continuous(
@@ -896,7 +1261,7 @@ fn coupled_help_tap_enables_the_mana_for_a_colored_pip() {
     for (help, helper_name, printed) in [
         (AdditionalCost::Improvise, "White Lotus Tile", "1G"),
         (
-            AdditionalCost::RequiredWaterbend(ManaCost::parse("1")),
+            AdditionalCost::Pay(PaymentCost::waterbend(1)),
             "White Lotus Tile",
             "G",
         ),
@@ -920,17 +1285,17 @@ fn coupled_help_tap_enables_the_mana_for_a_colored_pip() {
         let source_object = game.permanent_object(source).unwrap();
         game.state[source_object].mana_abilities.clear();
         game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
-            tap_source: true,
+            costs: vec![PaymentCost::source(How::Tapped)],
             effects: vec![Effect::If {
-                condition: Condition::ControlsAtLeast {
-                    count: 1,
-                    distinct_names: false,
-                    predicate: CardPredicate {
+                condition: Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate {
                         named: Some(helper_name.into()),
                         tapped: true,
                         ..Default::default()
-                    },
-                },
+                    })
+                    .count(),
+                    1,
+                ),
                 then: vec![Effect::add_mana(Mana::parse("G"))],
                 otherwise: vec![Effect::add_mana(Mana::parse("C"))],
             }],
@@ -964,7 +1329,7 @@ fn coupled_convoke_keeps_delve_for_a_later_sacrifice() {
     let mountain = put(&mut game, "Mountain");
     let object = game.permanent_object(creature).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-        sacrifice_source: true,
+        costs: vec![PaymentCost::source(How::Sacrificed)],
         effects: vec![Effect::add_mana(Mana::parse("R"))],
         ..Default::default()
     }];
@@ -1022,14 +1387,14 @@ fn coupled_improvise_must_tap_before_delve_removes_the_artifact_type() {
     game.state[object].mana_abilities.clear();
     game.state[object].statics = vec![StaticAbility::continuous(
         StaticScope::This,
-        Some(Condition::GraveyardAtLeast {
-            count: 1,
-            predicate: CardPredicate::default(),
-        }),
+        Some(Condition::at_least(
+            ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count(),
+            1,
+        )),
         vec![Modification::AddTypes(vec![CardType::Artifact])],
     )];
     let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
-    let graveyard = put_forest_in_graveyard(&mut game);
+    let graveyard = put_in_graveyard(&mut game, "Forest");
     game.state[spell].mana_cost = Some(ManaCost::parse("2GG"));
     game.state[spell].additional_costs = vec![AdditionalCost::Delve, AdditionalCost::Improvise];
     game.state
@@ -1076,8 +1441,10 @@ fn coupled_damage_prevention_is_needed_before_sacrifice() {
         transform: DamageTransform::PreventAll,
     }];
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-        tap_source: true,
-        sacrifice_source: true,
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::source(How::Sacrificed),
+        ],
         effects: vec![Effect::add_mana(Mana::parse("G"))],
         ..Default::default()
     }];
@@ -1106,7 +1473,7 @@ fn coupled_audience_needs_the_counter_until_its_tap() {
     game.state.change_counters(ogre, kind, 2);
     let object = game.permanent_object(ogre).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-        remove_counters: Some((kind, 1)),
+        costs: vec![PaymentCost::remove_counters(kind, 1)],
         effects: vec![Effect::add_mana(Mana::parse("R"))],
         ..Default::default()
     }];
@@ -1127,11 +1494,10 @@ fn coupled_sacrifice_history_counts_a_treasure_token() {
     let ogre = put(&mut game, "Gray Ogre");
     let object = game.permanent_object(ogre).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::If {
-            condition: Condition::this_turn_at_least(
-                PlayerSelector::You,
-                TurnCount::PermanentsSacrificed,
+            condition: Condition::at_least(
+                EffectValue::this_turn_count(PlayerSelector::You, TurnCount::PermanentsSacrificed),
                 1,
             ),
             then: vec![Effect::add_mana(Mana::parse("GG"))],
@@ -1166,8 +1532,10 @@ fn coupled_tile_and_kyoshi_count_creatures_before_sacrifice() {
         let sacrifice = put(&mut game, "Gray Ogre");
         let object = game.permanent_object(sacrifice).unwrap();
         game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-            tap_source: true,
-            sacrifice_source: true,
+            costs: vec![
+                PaymentCost::source(How::Tapped),
+                PaymentCost::source(How::Sacrificed),
+            ],
             effects: vec![Effect::add_mana(Mana::parse("R"))],
             ..Default::default()
         }];
@@ -1177,7 +1545,7 @@ fn coupled_tile_and_kyoshi_count_creatures_before_sacrifice() {
             put(&mut game, "Gray Ogre");
             ("GG", "GGR")
         } else {
-            game.transform_permanent(reader);
+            game.transform_permanent(reader, crate::flow::zones::TransformCause::Instruction);
             game.state
                 .change_counters(sacrifice, CounterKind::PlusOnePlusOne, 4);
             ("GGGGGG", "GGGGGGR")

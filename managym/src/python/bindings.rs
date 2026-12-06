@@ -56,6 +56,8 @@ use crate::{
     python::convert::info_dict_to_pydict,
     search_state::SearchStateWitness,
     state::{
+        ability::DayNight,
+        card::{Keyword, Keywords},
         deck::Deck,
         mana::ManaCost,
         permanent::CounterKind,
@@ -1017,7 +1019,11 @@ pub struct PyPlayer {
     #[pyo3(get, set)]
     pub additional_combats: u32,
     #[pyo3(get, set)]
+    pub additional_end_steps: u32,
+    #[pyo3(get, set)]
     pub no_maximum_hand_size: bool,
+    #[pyo3(get, set)]
+    pub enduring_story: bool,
     #[pyo3(get, set)]
     pub hexproof: bool,
     #[pyo3(get, set)]
@@ -1032,6 +1038,10 @@ pub struct PyPlayer {
     #[pyo3(get)]
     pub pooled_mana_classes: Vec<PyPooledManaClass>,
     spent_graveyard_types: Vec<(u32, crate::state::card::CardType)>,
+    /// Each source that dealt this player combat damage this turn, as it was
+    /// then: its shown definition's registry key and whether it was legendary.
+    #[pyo3(get)]
+    pub combat_damage_sources: Vec<(Option<i32>, bool)>,
     /// Player id whose next turn ends this player's hand-only casting.
     #[pyo3(get)]
     pub hand_only_until: Option<i32>,
@@ -1278,8 +1288,10 @@ impl From<PlayerData> for PyPlayer {
             spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             additional_combats: value.additional_combats,
+            additional_end_steps: value.additional_end_steps,
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
+            enduring_story: value.enduring_story,
             combat_mana: value.combat_mana,
             mana: value.mana,
             lesson_mana: value.lesson_mana,
@@ -1290,6 +1302,7 @@ impl From<PlayerData> for PyPlayer {
                 .map(Into::into)
                 .collect(),
             spent_graveyard_types: value.spent_graveyard_types,
+            combat_damage_sources: value.combat_damage_sources,
             hand_only_until: value.hand_only_until,
             effects: value.effects.into_iter().map(Into::into).collect(),
         }
@@ -1325,8 +1338,10 @@ impl From<PyPlayer> for PlayerData {
             spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             additional_combats: value.additional_combats,
+            additional_end_steps: value.additional_end_steps,
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
+            enduring_story: value.enduring_story,
             combat_mana: value.combat_mana,
             mana: value.mana,
             lesson_mana: value.lesson_mana,
@@ -1337,6 +1352,7 @@ impl From<PyPlayer> for PlayerData {
                 .map(Into::into)
                 .collect(),
             spent_graveyard_types: value.spent_graveyard_types,
+            combat_damage_sources: value.combat_damage_sources,
             hand_only_until: value.hand_only_until,
             effects: value.effects.into_iter().map(Into::into).collect(),
         }
@@ -1348,6 +1364,9 @@ impl From<PyPlayer> for PlayerData {
 pub struct PyTurn {
     #[pyo3(get, set)]
     pub creature_died_this_turn: bool,
+    /// Read and written as `"day"`, `"night"`, or None while it is neither
+    /// (CR 732.1).
+    pub day_night: Option<DayNight>,
     #[pyo3(get, set)]
     pub turn_number: i32,
     #[pyo3(get, set)]
@@ -1362,10 +1381,33 @@ pub struct PyTurn {
     pub last_turn_player_id: Option<i32>,
 }
 
+#[pymethods]
+impl PyTurn {
+    #[getter]
+    fn day_night(&self) -> Option<&'static str> {
+        self.day_night.map(DayNight::name)
+    }
+
+    #[setter]
+    fn set_day_night(&mut self, value: Option<String>) -> PyResult<()> {
+        self.day_night = value
+            .map(|name| {
+                DayNight::from_name(&name).ok_or_else(|| {
+                    PyValueError::new_err(format!(
+                        "day_night must be \"day\", \"night\" or None, not {name:?}"
+                    ))
+                })
+            })
+            .transpose()?;
+        Ok(())
+    }
+}
+
 impl From<TurnData> for PyTurn {
     fn from(value: TurnData) -> Self {
         Self {
             creature_died_this_turn: value.creature_died_this_turn,
+            day_night: value.day_night,
             turn_number: value.turn_number as i32,
             phase: value.phase.into(),
             step: value.step.into(),
@@ -1380,6 +1422,7 @@ impl From<PyTurn> for TurnData {
     fn from(value: PyTurn) -> Self {
         Self {
             creature_died_this_turn: value.creature_died_this_turn,
+            day_night: value.day_night,
             turn_number: value.turn_number.max(0) as u32,
             phase: value.phase.into(),
             step: value.step.into(),
@@ -1438,61 +1481,40 @@ impl From<CardTypeData> for PyCardTypes {
     }
 }
 
-#[pyclass(name = "Keywords")]
-#[derive(Clone)]
-pub struct PyKeywords {
-    #[pyo3(get, set)]
-    pub flying: bool,
-    #[pyo3(get, set)]
-    pub reach: bool,
-    #[pyo3(get, set)]
-    pub haste: bool,
-    #[pyo3(get, set)]
-    pub flash: bool,
-    #[pyo3(get, set)]
-    pub vigilance: bool,
-    #[pyo3(get, set)]
-    pub trample: bool,
-    #[pyo3(get, set)]
-    pub first_strike: bool,
-    #[pyo3(get, set)]
-    pub double_strike: bool,
-    #[pyo3(get, set)]
-    pub deathtouch: bool,
-    #[pyo3(get, set)]
-    pub lifelink: bool,
-    #[pyo3(get, set)]
-    pub defender: bool,
-    #[pyo3(get, set)]
-    pub menace: bool,
-    #[pyo3(get, set)]
-    pub hexproof: bool,
-    #[pyo3(get, set)]
-    pub indestructible: bool,
-    #[pyo3(get, set)]
-    pub changeling: bool,
-}
-
-impl From<KeywordData> for PyKeywords {
-    fn from(value: KeywordData) -> Self {
-        Self {
-            flying: value.flying,
-            reach: value.reach,
-            haste: value.haste,
-            flash: value.flash,
-            vigilance: value.vigilance,
-            trample: value.trample,
-            first_strike: value.first_strike,
-            double_strike: value.double_strike,
-            deathtouch: value.deathtouch,
-            lifelink: value.lifelink,
-            defender: value.defender,
-            menace: value.menace,
-            hexproof: value.hexproof,
-            indestructible: value.indestructible,
-            changeling: value.changeling,
+// One getter/setter per keyword, expanded from the keyword declaration.
+macro_rules! py_keywords {
+    ($( $(#[$meta:meta])* $variant:ident => $name:ident ),+ $(,)?) => {
+        #[pyclass(name = "Keywords")]
+        #[derive(Clone)]
+        pub struct PyKeywords {
+            $( $(#[$meta])* #[pyo3(get, set)] pub $name: bool, )+
         }
-    }
+
+        impl From<KeywordData> for PyKeywords {
+            fn from(value: KeywordData) -> Self {
+                Self { $( $name: value.has(Keyword::$variant), )+ }
+            }
+        }
+
+        impl From<PyKeywords> for KeywordData {
+            fn from(value: PyKeywords) -> Self {
+                let mut keywords = Keywords::default();
+                $( if value.$name { keywords.insert(Keyword::$variant); } )+
+                KeywordData(keywords)
+            }
+        }
+    };
+}
+crate::state::for_each_keyword!(py_keywords);
+
+/// Every keyword's serialized name in declaration order, and how many lead
+/// with fixed policy columns; the rest are open keyword facts.
+#[pyfunction]
+fn _keyword_names() -> (Vec<&'static str>, usize) {
+    (
+        Keyword::NAMES.to_vec(),
+        crate::agent::observation::KEYWORD_COUNT,
+    )
 }
 
 #[pyclass(name = "ManaCost")]
@@ -1500,6 +1522,8 @@ impl From<KeywordData> for PyKeywords {
 pub struct PyManaCost {
     #[pyo3(get)]
     pub hybrid: Vec<(u8, u8)>,
+    #[pyo3(get)]
+    pub monocolored_hybrid: Vec<u8>,
     #[pyo3(get, set)]
     pub cost: Vec<i32>,
     #[pyo3(get, set)]
@@ -1512,6 +1536,11 @@ pub struct PyManaCost {
 impl From<ManaCost> for PyManaCost {
     fn from(value: ManaCost) -> Self {
         Self {
+            monocolored_hybrid: value
+                .monocolored_hybrid()
+                .iter()
+                .map(|&color| color as u8)
+                .collect(),
             hybrid: value
                 .hybrid
                 .iter()
@@ -1536,8 +1565,8 @@ impl PyObservationCharacteristics {
         self.data.name.clone()
     }
     #[getter]
-    fn text_box(&self) -> String {
-        self.data.text_box.clone()
+    fn text_box(&self) -> &str {
+        &self.data.text_box
     }
     #[getter]
     fn power(&self) -> i32 {
@@ -1738,6 +1767,10 @@ pub struct PyCastPermission {
     #[pyo3(get)]
     pub play_lands: bool,
     #[pyo3(get)]
+    pub pay_life: bool,
+    #[pyo3(get)]
+    pub until_your_next_end_step: bool,
+    #[pyo3(get)]
     pub condition: Option<String>,
 }
 
@@ -1761,6 +1794,8 @@ impl From<CastPermissionData> for PyCastPermission {
             prepared: value.prepared,
             face_down: value.face_down,
             play_lands: value.play_lands,
+            pay_life: value.pay_life,
+            until_your_next_end_step: value.until_your_next_end_step,
             condition: value.condition,
         }
     }
@@ -1775,28 +1810,6 @@ impl From<CardData> for PyCard {
 impl From<PyCard> for CardData {
     fn from(value: PyCard) -> Self {
         value.data
-    }
-}
-
-impl From<PyKeywords> for KeywordData {
-    fn from(value: PyKeywords) -> Self {
-        Self {
-            flying: value.flying,
-            reach: value.reach,
-            haste: value.haste,
-            flash: value.flash,
-            vigilance: value.vigilance,
-            trample: value.trample,
-            first_strike: value.first_strike,
-            double_strike: value.double_strike,
-            deathtouch: value.deathtouch,
-            lifelink: value.lifelink,
-            defender: value.defender,
-            menace: value.menace,
-            hexproof: value.hexproof,
-            indestructible: value.indestructible,
-            changeling: value.changeling,
-        }
     }
 }
 
@@ -1991,6 +2004,11 @@ impl PyPermanent {
             EntryChoice::CreatureType(s) => format!("creature type {s}"),
             EntryChoice::CardName(s) => format!("card name {s}"),
             EntryChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
+            EntryChoice::Number(number) => format!("number {number}"),
+            EntryChoice::Parity(parity) => match parity {
+                crate::state::permanent::Parity::Odd => "odd".into(),
+                crate::state::permanent::Parity::Even => "even".into(),
+            },
         })
     }
     #[getter]
@@ -2084,6 +2102,10 @@ impl PyPermanent {
     #[getter]
     fn damaged_permanents(&self) -> Vec<i32> {
         self.data.damaged_permanents.clone()
+    }
+    #[getter]
+    fn crewed_vehicles(&self) -> Vec<i32> {
+        self.data.crewed_vehicles.clone()
     }
     #[getter]
     fn ability_resolutions(&self) -> Vec<(usize, u32)> {
@@ -2550,7 +2572,7 @@ impl PyStackObject {
     }
     #[setter]
     fn set_x(&mut self, value: i32) {
-        self.data.x = value;
+        self.data.set_x(value);
     }
     #[getter]
     fn granted_keywords(&self) -> Option<PyKeywords> {
@@ -2640,8 +2662,15 @@ pub struct PySideboardCard {
     pub registry_key: i32,
     #[pyo3(get)]
     pub name: String,
-    #[pyo3(get)]
-    pub text_box: String,
+    text_box: Arc<str>,
+}
+
+#[pymethods]
+impl PySideboardCard {
+    #[getter]
+    fn text_box(&self) -> &str {
+        &self.text_box
+    }
 }
 
 impl From<SideboardCardData> for PySideboardCard {
@@ -2882,6 +2911,17 @@ impl PyDecisionCapture {
         serde_json::to_string(&self.capture)
             .map_err(|error| PyRuntimeError::new_err(error.to_string()))
     }
+}
+
+#[pyfunction]
+#[pyo3(signature = (env, offer_limit=None, *, card_frames=false))]
+fn _scene(env: &PyEnv, offer_limit: Option<usize>, card_frames: bool) -> PyResult<crate::Scene> {
+    let env = env
+        .inner
+        .lock()
+        .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+    env.scene(offer_limit.unwrap_or(usize::MAX), card_frames)
+        .map_err(|error| map_agent_err(AgentError(error.to_string())))
 }
 
 #[pyclass(name = "Env")]
@@ -3401,7 +3441,6 @@ impl PySelectedBranchRuntime {
         };
         let submission = DecisionSubmission {
             offer_id: DecisionOptionId(command.offer_id.0),
-            answers: Vec::new(),
         };
         #[cfg(feature = "benchmark")]
         drop(validation_timer);
@@ -3522,6 +3561,20 @@ impl PySelectedBranchRuntime {
         }))
         .map_err(|error| PyRuntimeError::new_err(error.to_string()))
     }
+}
+
+#[pyfunction]
+fn _observation_for_player_with_events(
+    env: &PyEnv,
+    player_index: usize,
+) -> PyResult<PyObservation> {
+    let env = env
+        .inner
+        .lock()
+        .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+    env.observation_for_player_with_events(player_index)
+        .map(PyObservation::from)
+        .map_err(map_agent_err)
 }
 
 #[pymethods]
@@ -3891,6 +3944,14 @@ impl PyEnv {
             .lock()
             .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
         Ok(env.current_agent_index())
+    }
+
+    fn _acting_player_clocks(&self) -> PyResult<Option<[i64; 3]>> {
+        let env = self
+            .inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+        Ok(env.acting_player_clocks())
     }
 
     /// Detached authoritative hand contents, including hidden information.
@@ -4475,7 +4536,7 @@ impl PyEnv {
     //
     // FOR TEST AND MEASUREMENT HARNESSES ONLY — they mutate state directly,
     // bypassing the rules engine (no events, no triggers, no costs). Used by
-    // manabot/verify/competency.py to construct scored mid-game positions.
+    // manabot/env/target_practice.py to construct mid-game positions.
     // Priority injections need scenario_refresh() once. The naming fixture
     // instead requires a pending name decision and republishes it directly.
     // ------------------------------------------------------------------
@@ -4940,7 +5001,7 @@ fn token_definitions(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
         item.set_item("supertypes", &token.supertypes)?;
         item.set_item("subtypes", &token.subtypes)?;
         item.set_item("keywords", token.keywords.names())?;
-        item.set_item("text_box", &token.text_box)?;
+        item.set_item("text_box", token.text_box.as_ref())?;
         definitions.append(item)?;
     }
     Ok(definitions)
@@ -5222,6 +5283,14 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ObservationRead>()?;
     crate::python::vector_env_bindings::register_vector_env_bindings(m)?;
     super::policy_input_bindings::register(m)?;
+    // add_function also appends to __all__, which managym re-exports.
+    m.setattr("_Scene", py.get_type_bound::<crate::Scene>())?;
+    m.setattr("_scene", wrap_pyfunction!(_scene, m)?)?;
+    m.setattr("_keyword_names", wrap_pyfunction!(_keyword_names, m)?)?;
+    m.setattr(
+        "_observation_for_player_with_events",
+        wrap_pyfunction!(_observation_for_player_with_events, m)?,
+    )?;
     Ok(())
 }
 

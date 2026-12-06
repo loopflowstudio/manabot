@@ -1,7 +1,7 @@
 """Optional payments keep both continuations in policy input."""
 
+from manabot.policy.catalog import bind_policy_catalog
 from manabot.semantic.learning import TOKEN_KINDS, token_value
-from manabot.semantic.policy_catalog import bind_policy_catalog
 import managym
 
 

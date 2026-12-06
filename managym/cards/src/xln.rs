@@ -1,7 +1,8 @@
 //! Ixalan.
+use managym_state::ability::PaymentCost;
 use managym_state::ability::{
-    Ability, Condition, Effect, ObjectSelector, Scope, TargetRequirement, TargetSpec,
-    TriggerCondition, TriggerSubject,
+    Ability, Condition, Effect, ObjectSelector, PlayerSelector, Scope, TargetRequirement,
+    TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryChoiceKind, Keyword,
@@ -10,6 +11,7 @@ use managym_state::card::{
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
+use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::{CardPredicate, SourceRelation};
 
@@ -22,6 +24,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         dive_down(),
         rivers_rebuke(),
         bishops_soldier(),
+        crushing_canopy(),
+        settle_the_wreckage(),
     ]
 }
 
@@ -42,7 +46,7 @@ fn storm_fleet_spy() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: Some(Condition::AttackedThisTurn),
-                effects: vec![Effect::DrawCards { count: 1.into() }],
+                program: vec![Effect::draw_cards(1.into())].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -102,7 +106,7 @@ fn dive_down() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: Effect::pump_and_grant_until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                ObjectSelector::Target(TargetSpec::creature_you_control()),
                 0,
                 3,
                 Keyword::Hexproof,
@@ -129,11 +133,10 @@ fn pirate_s_cutlass() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::AttachSourceTo {
-                    what: ObjectSelector::Target(TargetSpec::PermanentYouControl {
-                        predicate: CardPredicate::subtype("Pirate"),
-                    }),
-                }],
+                program: vec![Effect::attach(ObjectSelector::Target(
+                    TargetSpec::permanent_you_control(CardPredicate::subtype("Pirate")),
+                ))]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
             statics: vec![StaticAbility::continuous(
@@ -177,12 +180,10 @@ fn sorcerous_spyglass() -> CardDefinition {
 }
 
 fn new_horizons() -> CardDefinition {
-    let land = TargetSpec::Permanent {
-        predicate: CardPredicate {
-            card_type: Some(CardType::Land),
-            ..Default::default()
-        },
-    };
+    let land = TargetSpec::permanent(CardPredicate {
+        card_type: Some(CardType::Land),
+        ..Default::default()
+    });
     let text_box = "Enchant land\nWhen this Aura enters, put a +1/+1 counter on target creature you control.\nEnchanted land has \"{T}: Add two mana of any one color.\"";
     CardDefinition {
         key: "xln.new_horizons",
@@ -197,20 +198,83 @@ fn new_horizons() -> CardDefinition {
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
                 vec![Effect::put_counters(
-                    ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                    ObjectSelector::Target(TargetSpec::creature_you_control()),
                     CounterKind::PlusOnePlusOne,
                     1,
                 )],
             )],
             statics: vec![StaticAbility::AttachedHas(ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddOneColorManaValue {
                     amount: 2.into(),
                     chosen_color: false,
+                    restriction: None,
                     creature_purposes: vec![],
                 }],
                 ..Default::default()
             })],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn crushing_canopy() -> CardDefinition {
+    let flying_creature = TargetSpec::permanent(CardPredicate {
+        keyword: Some(Keyword::Flying),
+        ..CardPredicate::creature()
+    });
+    let enchantment = TargetSpec::permanent(CardPredicate::card_type(CardType::Enchantment));
+    CardDefinition {
+        key: "xln.crushing_canopy",
+        scryfall_id: "a66b0e45-e585-44f3-8d2b-e887330ba138",
+        printed: PrintedCharacteristics {
+            name: "Crushing Canopy".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::destroy(ObjectSelector::Target(flying_creature))],
+                vec![Effect::destroy(ObjectSelector::Target(enchantment))],
+            ])],
+            text_box: "Choose one —\n• Destroy target creature with flying.\n• Destroy target enchantment.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn settle_the_wreckage() -> CardDefinition {
+    let text_box = "Exile all attacking creatures target player controls. That player may search their library for that many basic land cards, put those cards onto the battlefield tapped, then shuffle.";
+    CardDefinition {
+        key: "xln.settle_the_wreckage",
+        scryfall_id: "9cbd346e-098a-4cf6-a72f-468376fd2e8f",
+        printed: PrintedCharacteristics {
+            name: "Settle the Wreckage".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}{W}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![
+                Effect::exile(ObjectSelector::each(
+                    Scope::TargetPlayerControls,
+                    CardPredicate {
+                        attacking: true,
+                        ..CardPredicate::creature()
+                    },
+                )),
+                // "That many" counts every exiled creature, tokens included.
+                // Not searching leaves their library unshuffled.
+                Effect::ForPlayer {
+                    player: PlayerSelector::Target(Box::new(TargetSpec::player())),
+                    effects: vec![Effect::choose_one(vec![
+                        vec![Effect::search_library(
+                            CardPredicate::basic_land(),
+                            ObjectSelector::Moved.count(),
+                            vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                        )],
+                        vec![],
+                    ])],
+                },
+            ],
             text_box: text_box.into(),
             ..Default::default()
         },

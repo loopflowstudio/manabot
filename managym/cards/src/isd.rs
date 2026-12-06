@@ -8,8 +8,9 @@ use managym_state::ability::{
 use managym_state::card::{
     ActivatedAbilityDefinition, AdditionalCost, BlockRestriction, CardDefinition, CardType,
     CardTypes, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, Restriction,
-    SacrificeCost, SpellCostReduction, StaticAbility, StaticRestriction, StaticScope,
+    SacrificeCost, StaticAbility, StaticScope,
 };
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::effect::{EffectDuration, Modification};
 use managym_state::mana::{Color, ManaCost};
 use managym_state::permanent::CounterKind;
@@ -76,7 +77,7 @@ fn olivia_voldaren() -> CardDefinition {
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{1}{R}"),
-                    effects: vec![Effect::another_target(TargetSpec::Creature, |spec| {
+                    effects: vec![Effect::another_target(TargetSpec::creature(), |spec| {
                         let target = ObjectSelector::Target(spec);
                         vec![
                             Effect::deal_damage(1, target.clone()),
@@ -97,12 +98,10 @@ fn olivia_voldaren() -> CardDefinition {
                     mana_cost: ManaCost::parse("{3}{B}{B}"),
                     effects: vec![Effect::GainControl {
                         player: PlayerSelector::You,
-                        what: ObjectSelector::Target(TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                subtype: Some("Vampire".into()),
-                                ..Default::default()
-                            },
-                        }),
+                        what: ObjectSelector::Target(TargetSpec::permanent(CardPredicate {
+                            subtype: Some("Vampire".into()),
+                            ..Default::default()
+                        })),
                         duration: EffectDuration::WhileYouControlSource,
                     }],
                     ..Default::default()
@@ -135,13 +134,12 @@ fn mentor_of_the_meek() -> CardDefinition {
                         ..CardPredicate::creature()
                     }),
                 },
-                effects: vec![Effect::OptionalPayment {
+                program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::parse("{1}")),
-                    if_paid: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    if_paid: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     if_declined: vec![],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -181,12 +179,14 @@ fn blasphemous_act() -> CardDefinition {
             name: "Blasphemous Act".into(),
             mana_cost: Some(ManaCost::parse("{8}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
-            statics: vec![StaticAbility::CostsLessPerPermanentOnBattlefield(
-                CardPredicate::creature(),
-            )],
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
+                ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()).count(),
+            )
+            .into()],
             spell_effects: vec![Effect::deal_damage(
                 13,
-                ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()),
+                ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -236,11 +236,12 @@ fn stromkirk_noble() -> CardDefinition {
                     to: Some(Actor::AnyPlayer),
                     per: Per::Object,
                 },
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
                     1,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -262,11 +263,10 @@ fn vampire_interloper() -> CardDefinition {
             power: Some(2),
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::Restriction(StaticRestriction {
-                kind: Restriction::CantBlock,
-                scope: StaticScope::This,
-                unless: None,
-            })],
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBlock,
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -286,7 +286,7 @@ fn tribute_to_hunger() -> CardDefinition {
 
             spell_effects: vec![
                 Effect::ForPlayer {
-                    player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
+                    player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                     effects: vec![Effect::sacrifice(CardPredicate::creature())],
                 },
                 Effect::gain_life(
@@ -309,12 +309,12 @@ fn altar_s_reap() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Instant]),
 
-            additional_costs: vec![AdditionalCost::Sacrifice(Box::new(SacrificeCost {
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
+                count: 1,
                 predicate: CardPredicate::creature(),
                 another: false,
-                or_mana: None,
             }))],
-            spell_effects: vec![Effect::DrawCards { count: 2.into() }],
+            spell_effects: vec![Effect::draw_cards(2.into())],
             text_box:
                 "As an additional cost to cast this spell, sacrifice a creature.\nDraw two cards."
                     .into(),
@@ -335,12 +335,7 @@ fn heartless_summoning() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Enchantment]),
             statics: vec![
-                StaticAbility::SpellsCostLess(SpellCostReduction {
-                    first_on_own_turn: false,
-                    predicate: CardPredicate::creature(),
-                    condition: Condition::Always,
-                    generic: 2.into(),
-                }),
+                CostModification::reduce(CostSubject::spells(CardPredicate::creature()), 2).into(),
                 StaticAbility::continuous(
                     StaticScope::YouControl(CardPredicate::creature()),
                     None,
@@ -369,21 +364,18 @@ fn delver_of_secrets() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
-                effects: vec![Effect::SelectCards {
-                    from: top.clone(),
-                    predicate: CardPredicate::default(),
-                    max_mana_value: None,
-                    min: 0,
-                    max: 1.into(),
-                    effects: vec![
+                program: vec![Effect::select_cards(
+                    top.clone(),
+                    CardPredicate::default(),
+                    0,
+                    1.into(),
+                    vec![
                         Effect::Reveal { what: top },
                         Effect::If {
                             condition: Condition::compare(
-                                EffectValue::Objects {
-                                    of: Box::new(ObjectSelector::Selected),
-                                    predicate: Some(CardPredicate::instant_or_sorcery()),
-                                    in_zone: None,
-                                },
+                                ObjectSelector::Selected
+                                    .matching(CardPredicate::instant_or_sorcery())
+                                    .count(),
                                 CompareOp::Eq,
                                 1,
                             ),
@@ -391,8 +383,8 @@ fn delver_of_secrets() -> CardDefinition {
                             otherwise: vec![],
                         },
                     ],
-                    if_declined: vec![],
-                }],
+                    vec![],
+                )].into(),
             }],
             text_box: "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature.".into(),
             ..Default::default()
@@ -426,7 +418,7 @@ fn village_ironsmith() -> CardDefinition {
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::FirstStrike]),
             abilities: vec![front_upkeep],
-            text_box: format!("First strike\n{front_text}"),
+            text_box: format!("First strike\n{front_text}").into(),
             ..Default::default()
         },
         back_face: Some(Box::new(PrintedCharacteristics {
@@ -438,7 +430,7 @@ fn village_ironsmith() -> CardDefinition {
             color_override: Some([Color::Red].into()),
             keywords: Keywords::of(&[Keyword::FirstStrike]),
             abilities: vec![back_upkeep],
-            text_box: format!("First strike\n{back_text}"),
+            text_box: format!("First strike\n{back_text}").into(),
             ..Default::default()
         })),
         ..Default::default()
@@ -469,7 +461,7 @@ fn instigator_gang() -> CardDefinition {
             toughness: Some(3),
             statics: vec![boost_attackers(1)],
             abilities: vec![front_upkeep],
-            text_box: format!("Attacking creatures you control get +1/+0.\n{front_text}"),
+            text_box: format!("Attacking creatures you control get +1/+0.\n{front_text}").into(),
             ..Default::default()
         },
         back_face: Some(Box::new(PrintedCharacteristics {
@@ -482,7 +474,8 @@ fn instigator_gang() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Trample]),
             statics: vec![boost_attackers(3)],
             abilities: vec![back_upkeep],
-            text_box: format!("Trample\nAttacking creatures you control get +3/+0.\n{back_text}"),
+            text_box: format!("Trample\nAttacking creatures you control get +3/+0.\n{back_text}")
+                .into(),
             ..Default::default()
         })),
         ..Default::default()

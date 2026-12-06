@@ -10,7 +10,7 @@ use rand_chacha::ChaCha8Rng;
 use crate::{
     agent::action::{ActionSpace, ActionSpaceKind, AgentError},
     flow::{
-        decision::{Decision, FrameCompletion, ResolutionRef, SpendCompletion},
+        decision::{Decision, FrameCompletion, ResolutionRef, SelectionDomain, SpendCompletion},
         game::{Game, PendingChoice},
         selection_sampling::HiddenCommitments,
     },
@@ -107,8 +107,7 @@ impl Game {
                             fixed.extend(inspected);
                         }
                         let searched = match decision {
-                            Decision::SearchNamed { owner, .. }
-                            | Decision::SearchDistinctNames { player: owner, .. } => Some(*owner),
+                            Decision::SearchNamed { owner, .. } => Some(*owner),
                             Decision::SelectCards {
                                 from,
                                 candidates,
@@ -118,6 +117,7 @@ impl Game {
                                 fixed.extend(candidates);
                                 fixed.extend(selected);
                                 from.as_ref()
+                                    .and_then(SelectionDomain::whole_zone)
                                     .filter(|s| s.zone == ZoneType::Library)
                                     .map(|s| s.owner)
                             }
@@ -289,11 +289,9 @@ impl Game {
                                 | Decision::ManifestDread { .. }
                                 | Decision::PartitionPiles { .. }
                                 | Decision::Surveil { .. }
-                                | Decision::LookAndSelect { .. }
                                 | Decision::OrderLibrary { .. }
                                 | Decision::Learn { .. }
                                 | Decision::Discard { .. }
-                                | Decision::SearchDistinctNames { .. }
                                 | Decision::SearchNamed { .. }
                                 | Decision::CastDuringResolution { .. }
                         )
@@ -390,14 +388,6 @@ impl Game {
                     }
                     _ => {}
                 },
-                ResolutionRef::Decision(Decision::SearchDistinctNames {
-                    player, selected, ..
-                }) if private_choices && *player == opponent && !selected.is_empty() => {
-                    return Err(AgentError(
-                        "cannot sample after the opponent has selected distinct names in a private search"
-                            .into(),
-                    ));
-                }
                 ResolutionRef::Frame(frame) => {
                     let mut completion = &frame.completion;
                     while let FrameCompletion::StateBased { next } = completion {

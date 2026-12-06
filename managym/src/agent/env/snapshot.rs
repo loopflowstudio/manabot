@@ -19,6 +19,7 @@ use std::{collections::BTreeSet, sync::OnceLock};
 mod replay;
 
 /// A detached live position shareable by any number of restoring threads.
+#[derive(Debug)]
 pub struct GameSnapshot {
     digest: OnceLock<String>,
     state: TrackedState,
@@ -38,7 +39,7 @@ pub struct GameSnapshot {
     mana_floats: [ManaFloats; 2],
     mana_payment: [ManaPayment; 2],
     heuristics: [Option<Box<Heuristic>>; 2],
-    heuristic_events: Vec<EventData>,
+    last_step_events: Vec<GameEvent>,
     decision_events: bool,
     policies: [PlayerPolicy; 2],
     reset_seed: u64,
@@ -51,19 +52,20 @@ const _: fn() = || {
     assert_send_sync::<GameSnapshot>();
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum BranchMode {
     Exact { reseed: Option<u64> },
     ShuffleLibraries { seed: u64 },
     Determinize { viewer: usize, seed: u64 },
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct RestoreOptions {
     pub mode: BranchMode,
     pub enable_decision_memory: Option<bool>,
     pub forced_first_action: Option<usize>,
     pub game_state_edits: Option<Arc<[GameStateEdit]>>,
+    pub external_choosers: bool,
 }
 
 impl RestoreOptions {
@@ -73,6 +75,7 @@ impl RestoreOptions {
             enable_decision_memory: None,
             forced_first_action: None,
             game_state_edits: None,
+            external_choosers: false,
         }
     }
 }
@@ -133,7 +136,7 @@ impl Env {
             mana_floats: game.mana_floats,
             mana_payment: game.mana_payment,
             heuristics: self.heuristics.clone(),
-            heuristic_events: self.heuristic_events.clone(),
+            last_step_events: self.last_step_events.clone(),
             decision_events: self.decision_events,
             policies: self.player_policies,
             reset_seed: self.reset_seed,
@@ -181,6 +184,9 @@ impl GameSnapshot {
             None
         };
         let mut env = self.live_env();
+        if options.external_choosers {
+            env = env.with_player_policies([PlayerPolicy::Agent; 2]);
+        }
         if let Some(edits) = edits {
             env.apply_intervention(Intervention::GameStateEdits { edits })?;
         }
@@ -248,6 +254,7 @@ impl GameSnapshot {
             payment_cache: Default::default(),
             payment_sources: Default::default(),
             statistics: None,
+            ability_coverage: None,
             presentation: None,
             public_facts: None,
             card_capture: None,
@@ -258,7 +265,7 @@ impl GameSnapshot {
         Env {
             game: Some(game),
             heuristics: self.heuristics.clone(),
-            heuristic_events: self.heuristic_events.clone(),
+            last_step_events: self.last_step_events.clone(),
             decision_events: self.decision_events,
             player_policies: self.policies,
             provenance: self.provenance.clone(),
@@ -287,6 +294,18 @@ impl GameSnapshot {
         self.reset_seed
     }
 
+    pub fn skip_trivial(&self) -> bool {
+        self.skip_trivial
+    }
+
+    pub fn decision_memory_enabled(&self) -> bool {
+        self.memory_enabled
+    }
+
+    pub fn decision_memory_include_own(&self) -> bool {
+        self.include_own
+    }
+
     pub fn state_digest(&self) -> &str {
         self.digest.get_or_init(|| {
             state_digest(
@@ -307,10 +326,11 @@ impl GameSnapshot {
         include_own: bool,
     ) -> bool {
         self.skip_trivial == skip_trivial
-            && options
-                .enable_decision_memory
-                .unwrap_or(self.memory_enabled)
-                == (memory || include_own)
+            && (options.external_choosers
+                || options
+                    .enable_decision_memory
+                    .unwrap_or(self.memory_enabled)
+                    == (memory || include_own))
             && self.include_own == include_own
     }
 }
@@ -377,6 +397,9 @@ pub(super) fn state_digest(
     let canonical = serde_json::to_vec(&surface).expect("semantic differential surface serializes");
     blake3::hash(&canonical).to_hex().to_string()
 }
+
+#[cfg(test)]
+mod resolving_ability_tests;
 
 #[cfg(test)]
 mod tests {
@@ -493,7 +516,6 @@ mod tests {
             command_id: "boomerang-target".into(),
             expected_revision: frame.revision,
             offer_id: offer.id.0,
-            answers: vec![],
             object_preconditions: vec![candidate],
         };
         env.execute_semantic_command(&command).unwrap();
@@ -507,11 +529,25 @@ mod tests {
         let Some(PendingChoice::Pay { payment, .. }) = &mut altered.pending_choice else {
             unreachable!();
         };
-        let Operation::Activation { ability, .. } = &mut payment.operation else {
+        let Operation::Activation {
+            ability,
+            ability_index,
+            ..
+        } = &mut payment.operation
+        else {
             unreachable!();
         };
-        let grantor = ability.granted_by.unwrap().grantor;
-        assert!(ability.acquired.take().is_some());
+        let grant = ability.acquired.take().expect("announced attached grant");
+        let grantor = grant.attachment.unwrap().grantor;
+        let source = game.permanent_object(target).unwrap();
+        assert!(game.activation_catalog_program(
+            source,
+            game.state[source].definition_id,
+            None,
+            *ability_index,
+            Some(grant),
+            &ability.effects,
+        ));
         assert_ne!(altered.state_digest(), snapshot.state_digest());
         let raw = snapshot.to_replay_json().unwrap();
         let rebuilt = GameSnapshot::from_replay_json(&raw).unwrap();
@@ -538,7 +574,7 @@ mod tests {
                 panic!("the paid ability must reach the stack");
             };
             assert_eq!(ability.targets, [Target::Permanent(target)]);
-            assert_eq!(ability.granted_by.unwrap().grantor, grantor);
+            assert_eq!(ability.acquired, Some(grant));
         }
         assert_eq!(
             restored.state_digest().unwrap(),
@@ -728,7 +764,6 @@ mod card_history_tests {
                 command_id: format!("hellkite-{}-{index}", frame.revision),
                 expected_revision: frame.revision,
                 offer_id: frame.offers[index].id.0,
-                answers: vec![],
                 object_preconditions: vec![],
             }
         };
@@ -987,7 +1022,6 @@ mod card_history_tests {
             command_id: "return-giant".into(),
             expected_revision: frame.revision,
             offer_id: frame.offers[index].id.0,
-            answers: vec![],
             object_preconditions: vec![],
         };
         let snapshot = env.snapshot().unwrap();

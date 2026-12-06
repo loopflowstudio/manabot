@@ -3,21 +3,26 @@
 These are debugging artifacts, never admitted policies or process-recovery
 snapshots. Keep a separate directory per failure, at most 32 MiB of evidence and
 512 MiB of model/Adam/EMA state. No environment variables or arbitrary locals.
-The backend's `TrainingState` captures and serializes its framework tensors.
+
 """
+
+from __future__ import annotations
 
 import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
+import torch
 
+from manabot.backends.torch import state
 from manabot.model.world import checkpoint_source
-from manabot.policy.protocol import BackendPolicy
-from manabot.training.state.backend import NumericalIncident, TrainingState
-from manabot.training.updates.backend import Learner
 
 if TYPE_CHECKING:
+    from manabot.backends.torch.learner import Learner
+    from manabot.backends.torch.policy import ActorCritic
+    from manabot.backends.torch.rl import NumericalError
+    from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.training.loops.self_play import Counts
     from manabot.training.rollout.collection import Collector, RolloutBatch
 
@@ -28,9 +33,9 @@ MAX_ROWS = 16
 
 def save_incident(
     directory: Path,
-    error: NumericalIncident,
-    learner: Learner,
-    ema: BackendPolicy | None,
+    error: NumericalError,
+    learner: Learner[ActorCritic | ScenePolicy],
+    ema: ActorCritic | ScenePolicy | None,
     counts: "Counts",
     collector: "Collector",
     batch: "RolloutBatch | None",
@@ -38,18 +43,15 @@ def save_incident(
     *,
     out: Path,
     settings_digest: str,
-    backend: TrainingState,
-    framework: dict[str, str | None],
 ) -> list[Path]:
     """Write unique terminal evidence; propagate capture errors to caller notes.
 
     RNG is captured at failure, not reconstructed at collection time. Exact
     offending rows and the full current learner/Adam are enough to inspect or
     repeat a failing loss; this is NOT a promise to replay an entire iteration.
-    `framework` names the framework versions the source record carries.
     """
     directory.mkdir(mode=0o700, parents=True, exist_ok=False)
-    captured = backend.capture_incident(
+    captured = state.capture_incident(
         error,
         learner,
         collector,
@@ -59,9 +61,9 @@ def save_incident(
         evidence_bytes=EVIDENCE_BYTES,
         max_rows=MAX_ROWS,
     )
-    evidence_path = directory / f"tensors{captured.suffix}"
+    evidence_path = directory / "tensors.pt"
     with evidence_path.open("wb") as output:
-        backend.save(captured.evidence, output)
+        torch.save(captured.evidence, output)
     size = captured.state_tensor_bytes
     paths = [evidence_path]
     metadata = {
@@ -73,7 +75,7 @@ def save_incident(
         "stage": "self-play",
         "iteration": counts.updates + 1,
         "completed_updates": counts.updates,
-        "source": {**checkpoint_source(), **framework},
+        "source": {**checkpoint_source(), **state.framework()},
         "tensors": captured.shapes,
         "state_tensor_bytes": size,
         "state_limit_bytes": STATE_BYTES,
@@ -87,9 +89,9 @@ def save_incident(
         "recovery": "diagnostic only; no engine journal or collection-time RNG",
     }
     if size <= STATE_BYTES:
-        state_path = directory / f"state{captured.suffix}"
+        state_path = directory / "state.pt"
         with state_path.open("wb") as output:
-            backend.save(captured.state, output)
+            torch.save(captured.state, output)
         paths.append(state_path)
         metadata["state"] = "captured at failure (may itself be invalid)"
     else:

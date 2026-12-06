@@ -1,5 +1,7 @@
 //! Return to Ravnica.
 use managym_cards_shared::guildgate;
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Effect, ObjectSelector, PlayerSelector, TargetSpec, TriggerCondition,
@@ -45,7 +47,7 @@ fn desecration_demon() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::AnyPlayer),
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     Effect::ForPlayer {
                         player: PlayerSelector::EachOpponent,
                         effects: vec![Effect::may_sacrifice(CardPredicate::creature(), false)],
@@ -56,7 +58,8 @@ fn desecration_demon() -> CardDefinition {
                         },
                         Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
                     ]),
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -147,11 +150,12 @@ fn guttersnipe() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::instant_or_sorcery()),
                 intervening_if: None,
-                effects: vec![Effect::DealDamageToPlayer {
+                program: vec![Effect::DealDamageToPlayer {
                     by: None,
                     player: PlayerSelector::EachOpponent,
                     amount: 2.into(),
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -171,10 +175,10 @@ fn rogues_passage() -> CardDefinition {
                 mana: Mana::parse("C"),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{4}"),
                 effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::CantBeBlocked,
                 )],
                 ..Default::default()

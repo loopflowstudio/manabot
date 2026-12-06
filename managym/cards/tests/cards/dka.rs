@@ -101,7 +101,7 @@ fn drogskol_reaver_draws_once_in_each_damage_step() {
             assert_eq!(second.turn.step, StepKind::CombatDamage);
             let participant = second.agent_permanents.iter().find(|p| p.id == id).unwrap();
             assert!(participant.first_strike_participant);
-            assert!(!participant.keywords.double_strike);
+            assert!(!participant.keywords.has(Keyword::DoubleStrike));
             assert_eq!(changed.life(1), 17);
             let object = card_of(&removed, reaver);
             move_card(&mut removed, object, ZoneType::Graveyard);
@@ -196,7 +196,15 @@ fn cr_202_3b_huntmaster_retains_mana_value_on_its_back_face() {
     assert!(split_casts.choose_target(Target::Player(PlayerId(0))));
     settle(&mut split_casts);
     split_casts.advance_to_active_step(1, StepKind::Upkeep);
-    let casts = &split_casts.game().state.turn.casts.previous.as_ref().unwrap().casts;
+    let casts = &split_casts
+        .game()
+        .state
+        .turn
+        .casts
+        .previous
+        .as_ref()
+        .unwrap()
+        .casts;
     assert_eq!(casts.each_ref().map(Vec::len), [1, 1]);
     settle(&mut split_casts);
     assert_eq!(
@@ -300,9 +308,147 @@ fn cr_707_8a_afflicted_deserter_token_copies_both_faces_and_orientation() {
     let object = card_of(&s, token);
     assert!(!s.game().state[object].is_card());
     assert!(s.game().state[object].is_transformed());
-    s.game_mut().transform_permanent(token);
+    s.game_mut()
+        .transform_permanent(token, managym::flow::zones::TransformCause::Instruction);
     assert_eq!(card_of(&s, token), object);
     assert_eq!(s.game().state[object].name, "Afflicted Deserter");
-    s.game_mut().transform_permanent(token);
+    s.game_mut()
+        .transform_permanent(token, managym::flow::zones::TransformCause::Instruction);
     assert_eq!(s.game().state[object].name, "Werewolf Ransacker");
+}
+
+/// Thalia taxes every noncreature spell, its controller's included, and no
+/// creature spell.
+#[test]
+fn thalia_taxes_noncreature_spells_of_both_players() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::castable;
+    let mut s = five_color_setup(&["Thalia, Guardian of Thraben", "Lightning Bolt", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "R");
+    assert!(!castable(&mut s, bolt), "{{R}} plus Thalia's {{1}}");
+    s.set_player_mana_pool(0, "1R");
+    assert!(castable(&mut s, bolt));
+    s.set_player_mana_pool(0, "2R");
+    assert!(castable(&mut s, ogre), "creature spells are untaxed");
+    s.set_player_mana_pool(0, "1R");
+    assert!(!castable(&mut s, ogre));
+}
+
+/// Huntmaster cast on its controller's turn stays front face up through the
+/// next upkeep, transforms one upkeep later (killing a 2/2), and transforms
+/// back after its controller casts two spells.
+#[test]
+fn huntmaster_transforms_by_the_spells_cast_last_turn() {
+    use crate::support::{
+        inspect::offered_targets,
+        play::{spend_colorless, target_opponent},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Huntmaster of the Fells", "Lightning Bolt", "Runeclaw Bear"]);
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let bear_card = card_of(&s, bear);
+    let huntmaster = cast(&mut s, "Huntmaster of the Fells");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let huntmaster = crate::support::inspect::now(&s, huntmaster);
+    s.assert_life(0, 22);
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(s.game().state[huntmaster].name, "Huntmaster of the Fells");
+
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert_eq!(s.game().state[huntmaster].name, "Ravager of the Fells");
+    target_opponent(&mut s);
+    assert_eq!(offered_targets(&s), [Target::Permanent(bear)]);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    settle(&mut s);
+    s.assert_life(1, 18);
+    assert_eq!(
+        s.game().state.zones.zone_of(bear_card),
+        None,
+        "the Bear left the battlefield"
+    );
+
+    s.advance_to_active_step(0, StepKind::Main);
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        settle(&mut s);
+    }
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(s.game().state[huntmaster].name, "Huntmaster of the Fells");
+    assert_eq!(s.battlefield_permanents_named(0, "Wolf Token").len(), 2);
+    s.assert_life(0, 24);
+    s.assert_life(1, 12);
+}
+
+/// Werewolf Ransacker destroys an artifact token, which is put into a
+/// graveyard before it ceases to exist, so its controller takes 3 damage.
+#[test]
+fn werewolf_ransacker_damages_the_controller_of_a_destroyed_token() {
+    use crate::support::play::{choose_mode, enter_and_settle};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Afflicted Deserter", "Pia, Determined Rebuilder"]);
+    let deserter = s.force_permanent_on_battlefield(1, "Afflicted Deserter");
+    enter_and_settle(&mut s, "Pia, Determined Rebuilder");
+    let [thopter] = s.battlefield_permanents_named(0, "Thopter Token")[..] else {
+        panic!("Pia made one Thopter");
+    };
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let deserter_card = card_of(&s, deserter);
+    assert_eq!(s.game().state[deserter_card].name, "Werewolf Ransacker");
+    assert!(s.choose_target(Target::Permanent(thopter)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert!(s.game().state.permanents[thopter].is_none());
+    s.assert_life(0, 17);
+    s.assert_life(1, 20);
+}
+
+/// Two spells cast in one turn transform Werewolf Ransacker back at the next
+/// upkeep.
+#[test]
+fn werewolf_ransacker_transforms_back_after_two_spells() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::{cast_card, choose_mode};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Afflicted Deserter", "Rusted Sentinel", "Lightning Bolt"]);
+    let deserter = s.force_permanent_on_battlefield(0, "Afflicted Deserter");
+    let deserter_card = card_of(&s, deserter);
+    let sentinel = s.force_permanent_on_battlefield(1, "Rusted Sentinel");
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(sentinel)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    s.assert_life(1, 17);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    for _ in 0..2 {
+        let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        s.set_player_mana_pool(1, "R");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+    }
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(s.game().state[deserter_card].name, "Afflicted Deserter");
+    s.assert_life(0, 14);
 }

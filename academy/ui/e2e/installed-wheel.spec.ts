@@ -55,7 +55,8 @@ test('installed Academy plays and opens its recorded decisions', async ({ page }
   await page.getByRole('link', { name: 'Academy · Games', exact: true }).click();
   releaseArt();
   await expect.poll(() => artFinished).toBe(true);
-  await page.locator('a[aria-label^="Replay game"]').first().click();
+  const replay = page.getByTestId('game-history-replay').first();
+  await replay.click();
   await expect(page.getByTestId('game-board')).toBeVisible();
   const counter = page.getByTestId('position-counter');
   await expect(counter).toBeVisible();
@@ -63,6 +64,8 @@ test('installed Academy plays and opens its recorded decisions', async ({ page }
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(counter).toHaveText(new RegExp(`Position ${initialPosition + 1} / \\d+`));
   await page.getByRole('link', { name: 'Academy · Games', exact: true }).click();
+  // Let History render the fetched game before the full navigation to Watch.
+  await expect(replay).toBeVisible();
   // Play alone returns to the game in progress; the Watch address opens setup beside it.
   await page.goto('/?watch=1');
   await page.getByRole('button', { name: 'Watch Bot vs Bot', exact: true }).click();

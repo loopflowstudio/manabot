@@ -1,9 +1,11 @@
 //! Adventures in the Forgotten Realms.
 use managym_state::{
-    ability::{Ability, Effect, EffectValue, ObjectSelector, TargetSpec, TriggerSubject},
+    ability::{
+        Ability, Effect, EffectValue, ObjectSelector, PaymentCost, TargetSpec, TriggerSubject,
+    },
     card::{
-        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
-        PrintedCharacteristics, SacrificeCost,
+        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
+        CardType, CardTypes, PrintedCharacteristics, SacrificeCost,
     },
     effect::Modification,
     mana::ManaCost,
@@ -29,18 +31,16 @@ fn deadly_dispute() -> CardDefinition {
             name: "Deadly Dispute".into(),
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Instant]),
-            additional_costs: vec![AdditionalCost::Sacrifice(Box::new(SacrificeCost {
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
+                count: 1,
                 predicate: CardPredicate {
                     card_types_any: vec![CardType::Artifact, CardType::Creature],
                     ..Default::default()
                 },
                 another: false,
-                or_mana: None,
             }))],
             spell_effects: vec![
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(2),
-                },
+                Effect::draw_cards(EffectValue::Fixed(2)),
                 Effect::create_tokens("token.treasure", 1),
             ],
             text_box: text_box.into(),
@@ -61,18 +61,16 @@ fn power_word_kill() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        none_of: vec![
-                            CardPredicate::subtype("Angel"),
-                            CardPredicate::subtype("Demon"),
-                            CardPredicate::subtype("Devil"),
-                            CardPredicate::subtype("Dragon"),
-                        ],
-                        card_type: Some(CardType::Creature),
-                        ..Default::default()
-                    },
-                },
+                TargetSpec::permanent(CardPredicate {
+                    none_of: vec![
+                        CardPredicate::subtype("Angel"),
+                        CardPredicate::subtype("Demon"),
+                        CardPredicate::subtype("Devil"),
+                        CardPredicate::subtype("Dragon"),
+                    ],
+                    card_type: Some(CardType::Creature),
+                    ..Default::default()
+                }),
             ))],
             text_box: text_box.into(),
             ..Default::default()
@@ -122,17 +120,20 @@ fn minsc_beloved_ranger() -> CardDefinition {
             abilities: vec![Ability::enters(vec![Effect::create_tokens("token.boo", 1)])],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{X}"),
-                sorcery_timing: true,
+                restrictions: ActivationRestrictions {
+                    sorcery_timing: true,
+                    ..Default::default()
+                },
                 effects: vec![
                     Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                        ObjectSelector::Target(TargetSpec::creature_you_control()),
                         Modification::SetBasePt {
                             power: Some(EffectValue::X),
                             toughness: Some(EffectValue::X),
                         },
                     ),
                     Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                        ObjectSelector::Target(TargetSpec::creature_you_control()),
                         Modification::AddSubtypes(vec!["Giant".into()]),
                     ),
                 ],

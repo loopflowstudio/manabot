@@ -10,6 +10,8 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{de, Deserialize, Deserializer, Serialize};
 
+use crate::state::ability::DayNight;
+
 macro_rules! numeric_id {
     ($name:ident, $inner:ty) => {
         #[derive(
@@ -138,6 +140,7 @@ pub enum OfferVerb {
     Special,
 }
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
 pub enum CandidateValue {
@@ -147,6 +150,7 @@ pub enum CandidateValue {
     Boolean { value: bool },
 }
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Candidate {
@@ -159,6 +163,7 @@ pub struct Candidate {
     pub preview: RequiredNullable<String>,
 }
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct CandidateSource {
@@ -168,6 +173,7 @@ pub struct CandidateSource {
     pub initial: RequiredNullable<Vec<Candidate>>,
 }
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
 pub enum ChoiceStep {
@@ -232,6 +238,7 @@ pub struct InteractionOffer {
     pub focus: Vec<u32>,
 }
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields, tag = "kind", rename_all = "snake_case")]
 pub enum ChoiceAnswer {
@@ -375,6 +382,12 @@ pub struct LegacyCastPermissionView {
     /// A land face may be played with it ("you may play"); otherwise it casts spells only.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub play_lands: bool,
+    /// Casting a spell with it pays life equal to the spell's mana value rather than its mana cost.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pay_life: bool,
+    /// Ends as the permitted player's next end step begins.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub until_your_next_end_step: bool,
     /// What must hold for the player to use it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub condition: Option<String>,
@@ -452,6 +465,8 @@ pub enum PermanentRestriction {
     CantAttackOrBlock,
     DoesntUntap,
     MustAttack,
+    CantAttackAlone,
+    CantAttack,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, JsonSchema, Serialize)]
@@ -527,7 +542,7 @@ pub struct LegacyPermanentView {
     /// Counters other than +1/+1, by kind (`stun`, `fire`, `double_strike`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub counters: BTreeMap<String, u32>,
-    /// The permanent this Aura or Equipment is attached to.
+    /// The permanent or player this Aura or Equipment is attached to (CR 303.4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attached_to: Option<u32>,
     /// Creature types set by an effect (Honest Work); `name` is then the set name.
@@ -574,6 +589,8 @@ pub struct LegacyPermanentView {
     pub combat_damage_to_players: Vec<u8>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub damaged_permanents: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub crewed_vehicles: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ability_resolutions: Vec<(u32, u32)>,
     /// It was dealt damage this turn.
@@ -643,11 +660,18 @@ pub struct LegacyPlayerView {
     pub restricted_mana: Vec<LegacyRestrictedManaView>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spent_graveyard_types: Vec<(u32, String)>,
+    /// Each source that dealt this player combat damage this turn, as it was
+    /// then: its shown definition's registry key and whether it was legendary.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub combat_damage_sources: Vec<(Option<u32>, bool)>,
     /// Player id whose next turn ends this player's hand-only casting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hand_only_until: Option<u32>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_maximum_hand_size: bool,
+    /// The enduring story designation (CR 702.195a).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub enduring_story: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hexproof: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -702,6 +726,9 @@ pub struct LegacyPlayerView {
     /// Additional combat phases still to come this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_combats: u32,
+    /// Additional end steps still to come this turn.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub additional_end_steps: u32,
     /// Continuous effects on this player, in timestamp order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<ContinuousEffectView>,
@@ -714,11 +741,67 @@ pub struct LegacyPlayerView {
     pub battlefield: Vec<LegacyPermanentView>,
 }
 
+// The wire shape of `DayNight` in experience frames: `"day"` or `"night"`,
+// its observation name (CR 732.1). Schema only; serde goes through
+// `day_night_wire`.
+#[derive(JsonSchema)]
+#[schemars(inline)]
+#[serde(rename_all = "lowercase")]
+#[allow(dead_code)]
+enum DayNightWire {
+    Day,
+    Night,
+}
+
+/// Serde for [`DayNight`] by its observation name.
+mod day_night_wire {
+    use super::DayNight;
+    use serde::{de, Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(value: &DayNight, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(value.name())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<DayNight, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        DayNight::from_name(&name)
+            .ok_or_else(|| de::Error::custom(format!("unknown day_night {name:?}")))
+    }
+
+    pub mod option {
+        use super::DayNight;
+        use serde::{Deserializer, Serializer};
+
+        pub fn serialize<S: Serializer>(
+            value: &Option<DayNight>,
+            serializer: S,
+        ) -> Result<S::Ok, S::Error> {
+            match value {
+                Some(value) => super::serialize(value, serializer),
+                None => serializer.serialize_none(),
+            }
+        }
+
+        pub fn deserialize<'de, D: Deserializer<'de>>(
+            deserializer: D,
+        ) -> Result<Option<DayNight>, D::Error> {
+            crate::agent::observation_json::day_night(deserializer)
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct LegacyTurnView {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub creature_died_this_turn: bool,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "day_night_wire::option"
+    )]
+    #[schemars(with = "Option<DayNightWire>")]
+    pub day_night: Option<DayNight>,
     pub turn_number: u32,
     pub phase: String,
     pub step: String,
@@ -777,7 +860,7 @@ pub struct StackEntryView {
     /// The announced value of X, when one was announced above zero.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x: Option<u32>,
-    /// A spell cast from a prepared copy; its stack copies are not.
+    /// A prepare spell, including copies of a prepare spell.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_prepared: bool,
     /// A spell cast with flashback, exiled as it leaves the stack.
@@ -901,6 +984,9 @@ pub struct ScheduleView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub current_combat: Option<CombatView>,
     pub additional_combats: Vec<CombatView>,
+    /// Additional end steps to follow the current one (CR 500.8).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub additional_end_steps: u32,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
@@ -1125,7 +1211,7 @@ pub enum PresentationKind {
         player: PlayerId,
         action: LookAction,
     },
-    /// Permanents a player sacrificed (CR 701.17a).
+    /// Permanents a player sacrificed (CR 701.21a).
     Sacrificed {
         objects: Vec<ObjectRenderId>,
         player: PlayerId,
@@ -1145,6 +1231,12 @@ pub enum PresentationKind {
     /// Permanents or cards exiled face up (CR 406.1).
     Exiled {
         objects: Vec<ObjectRenderId>,
+    },
+    /// It became day or night (CR 732.2).
+    DayNight {
+        #[serde(with = "day_night_wire")]
+        #[schemars(with = "DayNightWire")]
+        to: DayNight,
     },
     /// Tokens created on the battlefield (CR 111.1).
     TokenCreated {

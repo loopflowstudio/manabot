@@ -133,9 +133,11 @@ impl Game {
             cost,
             permissions,
             self.payment_life_owed(player),
+            None,
         )
     }
 
+    /// A required set of sacrifices must leave the remaining cost payable.
     pub(in crate::flow) fn payable_with_help_and_life(
         &self,
         player: PlayerId,
@@ -143,17 +145,23 @@ impl Game {
         cost: &ManaCost,
         permissions: CostPermissionContext,
         life: u32,
+        sacrifice: Option<(&SacrificeCost, Asker<'_>)>,
     ) -> bool {
         let help = permissions.help.for_remaining_cost(cost);
         let mut model = self.payment_model_with_help(player, None, help);
         if let Some(permanent) = permissions.reserved_tap {
             model.reserve(SourceReservation::tap(permanent));
         }
-        model.payable(
-            pool.clone(),
-            self.cost_obligations(player, cost, permissions, life, model.coupled.is_some()),
-            SourcePolicy::All,
-        )
+        let obligations =
+            self.cost_obligations(player, cost, permissions, life, model.coupled.is_some());
+        if let Some((cost, asker)) = sacrifice {
+            let candidates = self.sacrifice_candidates(player, &cost.predicate, asker);
+            model.sacrifice_choice_exists(candidates, cost.count, |model| {
+                model.payable(pool.clone(), obligations.clone(), SourcePolicy::All)
+            })
+        } else {
+            model.payable(pool.clone(), obligations, SourcePolicy::All)
+        }
     }
 
     /// Graveyard cards whose exile leaves a payable announced cost.
@@ -178,16 +186,24 @@ impl Game {
         if let Some(coupled) = &model.coupled {
             let pool = self.pooled_mana(player);
             let obligations = self.payment_obligations_for(player, &model);
-            candidates.retain(|&object| {
-                coupled
-                    .plan(
-                        pool.clone(),
-                        obligations.clone(),
-                        SourcePolicy::All,
-                        Some(PaymentCandidate::DelveExile(object)),
-                    )
-                    .is_some()
-            });
+            let reads = self.with_layer_board(|board| board.arithmetic.reads.graveyard);
+            let mut payable = FastHashMap::default();
+            return reads
+                .payment_keys(self, &candidates)
+                .filter_map(|(object, key)| {
+                    let can_exile = *payable.entry(key).or_insert_with(|| {
+                        coupled
+                            .plan(
+                                pool.clone(),
+                                obligations.clone(),
+                                SourcePolicy::All,
+                                Some(PaymentCandidate::DelveExile(object)),
+                            )
+                            .is_some()
+                    });
+                    can_exile.then_some(object)
+                })
+                .collect();
         }
         candidates
     }
@@ -242,7 +258,6 @@ impl Game {
         permissions: CostPermissionContext,
         candidates: &[PermanentId],
     ) -> Vec<(PermanentId, Vec<TapPayment>)> {
-        let _scan = self.board_scan();
         let help = permissions.help.for_remaining_cost(cost);
         let model_for = |tapped: Option<PermanentId>| {
             let mut model = self.payment_model_with_help(player, None, help);

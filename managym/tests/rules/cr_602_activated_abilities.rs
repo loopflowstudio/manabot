@@ -1,3 +1,5 @@
+use managym::state::ability::PaymentCost;
+use managym::state::payment::How;
 use managym::{
     agent::{
         action::ActionType,
@@ -8,6 +10,97 @@ use managym::{
 };
 
 use crate::support::{game::*, inspect::pt_modifications};
+
+#[test]
+fn cr_601_2f_own_reduction_precedes_training_grounds_floor() {
+    use crate::support::{
+        inspect::top_activation,
+        play::{activate, offers_ability, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        permanent::CounterKind,
+    };
+
+    let mut s =
+        five_color_unfunded_setup(&["The Dominion Bracelet", "Gray Ogre", "Training Grounds"]);
+    let bracelet = s.force_permanent_on_battlefield(0, "The Dominion Bracelet");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Training Grounds");
+
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, bracelet, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 11);
+    assert_eq!(s.game().characteristics(ogre).power, 14);
+
+    // The Bracelet's {15} ability drops to {1} before Training Grounds
+    // sees it. Applying Training Grounds first would make it free.
+    assert!(!offers_ability(&mut s, ogre, 0));
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, ogre, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert_eq!(top_activation(&s).paid.total(), 1);
+}
+
+#[test]
+fn cr_601_2f_equip_target_reduction_follows_training_grounds_floor() {
+    use crate::support::{
+        inspect::{card_of, offered_targets, top_activation},
+        play::activate,
+    };
+    use managym::state::{card::CardType, game_object::Target};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Training Grounds",
+        "Goblin Plate Mail",
+        "Dwarven Mauler",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Training Grounds");
+    let equipment = s.force_permanent_on_battlefield(0, "Goblin Plate Mail");
+    let mauler = s.force_permanent_on_battlefield(0, "Dwarven Mauler");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let source = card_of(&s, equipment);
+    s.game_mut().state[source]
+        .types
+        .types
+        .insert(CardType::Creature);
+    s.game_mut().state[source].toughness = Some(1);
+
+    // Training Grounds leaves {2}. Only the Mauler removes the rest.
+    activate(&mut s, equipment, 0);
+    assert_eq!(offered_targets(&s), [Target::Permanent(mauler)]);
+    assert!(s.choose_target(Target::Permanent(mauler)));
+    assert_eq!(top_activation(&s).paid.total(), 0);
+}
+
+#[test]
+fn cr_601_2f_kili_offers_a_free_alternative_only_for_the_first_equip() {
+    use crate::support::{
+        inspect::{mode_labels, top_activation},
+        play::{activate, choose_mode, offers_ability, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_unfunded_setup(&["Kíli the Resourceful", "My Precious", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Kíli the Resourceful");
+    let precious = s.force_permanent_on_battlefield(0, "My Precious");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.players[0].enduring_story = true;
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, precious, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(mode_labels(&s), ["Pay {2}, Pay 2 life", "Pay {0}"]);
+    choose_mode(&mut s, 1);
+    let paid = &top_activation(&s).paid;
+    assert_eq!((paid.total(), paid.life()), (0, 0));
+    settle(&mut s);
+
+    s.set_player_mana_pool(0, "");
+    assert!(!offers_ability(&mut s, precious, 0));
+}
 
 fn setup_shivan_with_mountains(seed: u64, mountain_count: usize) -> Scenario {
     let mut s = Scenario::new(
@@ -241,7 +334,7 @@ fn activation_needs_as_many_legal_targets_as_its_clause_minimum() {
             requirement: TargetRequirement {
                 min: 2,
                 max: 2,
-                ..TargetRequirement::one(TargetSpec::CreatureYouControl)
+                ..TargetRequirement::one(TargetSpec::creature_you_control())
             },
             effects: Vec::new(),
         }],
@@ -253,6 +346,45 @@ fn activation_needs_as_many_legal_targets_as_its_clause_minimum() {
     );
     s.force_permanent_on_battlefield(0, "Hill Giant");
     assert!(offers_ability(&mut s, ogre, 0));
+}
+
+#[test]
+fn second_activation_clause_excludes_the_creature_chosen_first() {
+    use crate::support::{
+        inspect::{card_of, offered_targets},
+        play::activate,
+    };
+    use managym::state::{
+        ability::{Effect, TargetRelation, TargetRequirement, TargetSpec},
+        card::ActivatedAbilityDefinition,
+        game_object::Target,
+    };
+
+    let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let source = card_of(&s, ogre);
+    let creature = TargetRequirement::one(TargetSpec::creature());
+    s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
+        effects: [
+            creature.clone(),
+            TargetRequirement {
+                relation: Some(TargetRelation::DistinctFromEarlier),
+                ..creature
+            },
+        ]
+        .into_iter()
+        .map(|requirement| Effect::TargetClause {
+            requirement,
+            effects: vec![],
+        })
+        .collect(),
+        ..Default::default()
+    }];
+
+    activate(&mut s, ogre, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(offered_targets(&s), [Target::Permanent(giant)]);
 }
 
 #[test]
@@ -277,11 +409,13 @@ fn hand_activation_can_discard_its_source_to_pay_a_matching_cost() {
     force_new_card_in_hand(&mut s, 0, "Plains");
     s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
         zone: ActivationZone::Hand,
-        discard_card: Some(Box::new(CardPredicate {
-            supertype: Some("legendary".into()),
-            ..Default::default()
-        })),
-        effects: vec![Effect::DrawCards { count: 1.into() }],
+        costs: vec![managym::state::ability::PaymentCost::DiscardMatching(
+            Box::new(CardPredicate {
+                supertype: Some("legendary".into()),
+                ..Default::default()
+            }),
+        )],
+        effects: vec![Effect::draw_cards(1.into())],
         ..Default::default()
     }];
 
@@ -319,7 +453,7 @@ fn cr_602_1a_activation_pays_two_mana_and_taps_before_resolution() {
     object.mana_abilities.clear();
     object.activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("{2}"),
-        tap_source: true,
+        costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::gain_life(1)],
         ..Default::default()
     }];
@@ -349,7 +483,7 @@ fn cr_115_1a_a_cycling_trigger_targets_independently_of_its_sorcery() {
     use managym::{
         agent::action::ActionSpaceKind,
         state::{
-            ability::{Ability, Effect, ObjectSelector, TargetSpec, TriggerCondition},
+            ability::{Ability, Effect, ObjectSelector, PaymentCost, TargetSpec, TriggerCondition},
             card::{ActivatedAbilityDefinition, ActivationZone},
             effect::Modification,
             game_object::Target,
@@ -360,24 +494,25 @@ fn cr_115_1a_a_cycling_trigger_targets_independently_of_its_sorcery() {
     let mut s = five_color_setup(&["Day of Judgment", "Bear Cub"]);
     let sorcery = move_to_hand(&mut s, "Day of Judgment");
     let definition = &mut s.game_mut().state[sorcery];
-    definition.spell_effects = vec![Effect::DrawCards { count: 2.into() }];
+    definition.spell_effects = vec![Effect::draw_cards(2.into())];
     definition
         .activated_abilities
         .push(ActivatedAbilityDefinition {
             zone: ActivationZone::Hand,
-            discard_source: true,
+            costs: vec![PaymentCost::source(managym::state::payment::How::Discarded)],
             cycling: true,
             mana_cost: ManaCost::parse("{2}"),
-            effects: vec![Effect::DrawCards { count: 1.into() }],
+            effects: vec![Effect::draw_cards(1.into())],
             ..Default::default()
         });
     definition.abilities.push(Ability::Triggered {
         condition: TriggerCondition::YouCycleThis,
         intervening_if: None,
-        effects: vec![Effect::until_end_of_turn(
-            ObjectSelector::Target(TargetSpec::Creature),
+        program: vec![Effect::until_end_of_turn(
+            ObjectSelector::Target(TargetSpec::creature()),
             Modification::pump(-1, -1),
-        )],
+        )]
+        .into(),
     });
     let bear = s.force_permanent_on_battlefield(1, "Bear Cub");
     let mut cast = s.clone();

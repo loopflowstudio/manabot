@@ -7,18 +7,30 @@ Read when the change touches experiment launches or reports (`experiments/`).
   not word-split `$P`. Fetch only the files the figure code reads; whole
   evidence folders can exceed 1 GB. Redraw twice and compare digests, because a
   figure that changes bytes on every redraw also changes its manifest entry.
-  Render SVGs with `rsvg-convert -z 2 -b white` and look at them.
-  `fetch` skips files that already exist in the checkout ("already present"),
-  whatever the cache holds. In the authoring checkout, fetch in a `git worktree
-  add --detach /private/tmp/<x> HEAD` instead, running `uv run --project
-  <checkout>` there, then `cmp` its files with the checkout's. Recompute the
+  Render SVGs with `rsvg-convert -z 2 -b white` and look.
+  `fetch` skips files already in the checkout, so in the authoring checkout
+  fetch in a `git worktree add --detach /private/tmp/<x> HEAD` (`uv run
+  --project <checkout>`) and `cmp` with the checkout's files. Recompute the
   report's table cells from the fetched CSVs.
+- Offline fits (`experiments/cross_set_deck_belief.py`): run `--smoke` (~40 s,
+  1.1 GiB), then both jobs via `etude train` with `ETUDE_HOME`/`ETUDE_TRACK_DIR`
+  under `.runs/` and a `--config` of `targets`, `smoke`, `device: cpu`,
+  `workers: 1`; draw `etude report --source <track>`. For real corpora, script
+  it under `.runs/` (`PYTHONPATH=.`): `Config` at 2 steps and one seed, dev rows
+  and `Population.corpus` cut to 64 train decks, `run_fold` with a tracker stub
+  dumping tables (`allow_nan=False`). Uncut dev rows take 10+ min per CPU fit
+  (2.3 GiB).
 - Staged experiment launches (`etude launch ... --quote`): run each documented
   command verbatim under `doppler run -p etude -c prd -- doppler run -p manabot
   -c prd --preserve-env=RUNPOD_API_KEY --`; the locked client reads the launcher
   DB (2026-11-17). A quote prints the selected runs and the committed ceiling,
   then refuses or prices; confirm with `etude runs --experiment <name>` that
   nothing launched. `etude report` exits 1 until the experiment has a run.
+  If the locked SDK refuses with `launcher.sqlite needs etude >= 0.5.3`, quote
+  via `uv run --with 'etude-sdk[s3,eval]==0.5.3' --extra artifacts etude`.
+  `launch` has no `--max-usd` (use `etude limit set`); a server launch needs
+  `--source`. Check presets with `etude check` and the `ValueError` a
+  mismatched `Config(updates=…)` raises.
   An experiment-file edit while runs are launched must keep their resume
   identity: for each `etude.launch.client.default().standing(<experiment>)`
   record, call `read_training_jobs(Path(file), given)` with its
@@ -29,19 +41,19 @@ Read when the change touches experiment launches or reports (`experiments/`).
   `mini-heart.local:etude-eval/<study>/track/` into `.runs/`, then
   `ETUDE_TRACK_DIR=<copy> doppler run -p manabot -c prd -- uv run --extra
   reports --extra artifacts etude report experiments/<file>.py --source
-  r2://manabot/jobs/<experiment> --out <dir>` (about a minute). A stale local
+  r2://manabot/jobs/<experiment> --out <dir>` (~1 min). A stale local
   track renders a page of "names tournament …, which nothing holds" warnings
   with empty panels; that is missing data, not a broken report.
 - TLA trophy trials (`experiments/tla_trial_template.py`, `manabot/eval/tla_control.py`):
   copy the template to `experiments/<qa>.py`, `git add -N` it, then
   `etude check` and `ETUDE_HOME=.runs/... doppler run -p manabot -c prd --
-  uv run --extra artifacts etude smoke <file> --keep` (about 3.5 minutes). Smoke
+  uv run --extra artifacts etude smoke <file> --keep` (~3.5 min). Smoke
   plays only the heuristic family: its u1 checkpoints sit on no control grid.
   Smoke training builds the engine from the working-tree snapshot, while smoke
   eval imports the checkout's `managym/_managym*.so`. If that extension
   predates a merged Rust commit, eval fails in seconds with `unexplained
   record_token key …; it was written at revision <Etude working tree snapshot>`.
-  Rebuild the extension (AGENTS.md "Commands") and rerun. Check
+  Rebuild the extension (`managym/AGENTS.md` "Rust commands and bindings") and rerun. Check
   `out/policies/00000001-raw.safetensors` `hypers` and the
   `logit_z_loss_coefficient` metric to confirm the standing recipe trained.
   Run `uv run python -m pytest tests/eval/test_tla_control.py -k
@@ -53,10 +65,47 @@ Read when the change touches experiment launches or reports (`experiments/`).
   `--rent colab-l4-s2 --source r2://manabot/jobs --quote` under the nested
   doppler wrapper; without `--source` the launch refuses. Screenshot reports with
   headless Chrome (`--headless=new --window-size=1280,20000 --screenshot`); the
-  curves sit below one note per unplayed per-deal seating.
+  curves sit below one note per unplayed per-deal seating. `--keep` leaves the
+  store under `$TMPDIR/etude-smoke-*`; move it into `.runs/` and set
+  `ETUDE_HOME` to it for `etude eval|report --source <it>/track` (a rerun must
+  print `nothing to play`) and for the `docs/experiments.md` endpoint-readout
+  snippet. If the locked SDK reports `launcher.sqlite needs etude >= 0.5.3`
+  against the shared `~/.etude`, use the isolated smoke store. When comparing
+  scheduling and readout with a base revision, use the same smoke records and
+  trial declaration on both revisions. The heuristic `Code` records the
+  checkout commit, so compare that provenance field separately.
 - Hand belief (`experiments/hand_belief.py`): `live --games 64 --steps 50
   --device cpu --out .runs/<x>` takes about 110 s and must report 362/362
   exact roots and materialized hands; `demo --checkpoint <x>/opponent-hand-predictor.safetensors`
   takes 3 s. To check MLX, replace `experiments.hand_belief.load_hand_predictor`
   with the MLX loader before calling `demo(path, 7, "mps")`: the printed hands
   and scores must match Torch exactly.
+- Warm-start experiments declaring a remote checkpoint input
+  (`checkpoint_inputs_for(..., "pretrained")`, as in
+  `credit_assignment_forks.py` and `tla_turn_lambda.py`) cannot run `etude
+  smoke`. The local smoke machine has no storage, so it fails with
+  `input_undelivered` even when the smoke config ignores the input. Train
+  one arm locally instead: `ETUDE_HOME=.runs/<x> doppler run -p manabot -c
+  prd -- uv run --no-sync etude train experiments/<file>.py --job <arm>
+  --config '<smoke fields JSON, use_pretrained true>'`. Etude fetches the
+  parent from R2. One update with `{"device":"cpu","updates":1,
+  "checkpoint_every":1,"streams":2,"workers":1,"threads":1,"rows":64,
+  "use_pretrained":true}` took 25–28 s and peaked at 4.6–5.7 GB on CPU
+  (`fork-segment-070`, `fork-round-010`); a reused `ETUDE_HOME` cache skips
+  the fetch. Read `learning_rate`, `tau` and
+  `advantage_scale` from the track to check the parent-matched schedule.
+- Deck-schedule screens (`four_set_curriculum.py`, `tla_nested_curriculum.py`):
+  run each job with `ETUDE_TRACK_DIR=.runs/<x>/track uv run --no-sync etude
+  train <file> --job <arm> --seed <seed> --config
+  '{"device":"cpu","updates":1,"checkpoint_every":1,"streams":2,"workers":1,"threads":1,"rows":64}'`,
+  one at a time (4–6 GB peak, up to 4 minutes on a loaded laptop). Then `uv run
+  --extra artifacts --extra evaluation etude smoke <file> --step eval --step
+  report --source <track> --keep`: one E1 run takes 10–20 minutes (640
+  matches), all six E2 runs about 30. The smoke's one-game deals leave the
+  second seed's endpoint jobs `not smoked (no checkpoints)`; check real match
+  counts by lowering `eval_jobs` over `_curriculum_state` from
+  `tests/eval/test_experiment_files.py`. Open the kept report HTML and read
+  each chart's subtitle: it must say `plays.score`. A one-update smoke only
+  reaches stage 0; reach blends and resume with a small recipe built from
+  `tla_trophy.settings` and a narrow model, comparing `--until updates=2` then
+  `--resume --until updates=4` with an uninterrupted run, tensor for tensor.

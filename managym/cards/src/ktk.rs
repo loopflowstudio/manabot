@@ -1,4 +1,6 @@
 //! Khans of Tarkir.
+use managym_state::ability::PaymentCost;
+use managym_state::payment::How;
 use managym_state::{
     ability::{Ability, Effect, TriggerCondition, TriggerSubject},
     card::{
@@ -47,15 +49,15 @@ fn gain_land(
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::gain_life(1)],
+                program: vec![Effect::gain_life(1)].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
                 ..Default::default()
             }],
             replacement_effects: vec![ReplacementEffect::EntersTapped],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

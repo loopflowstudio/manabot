@@ -1,14 +1,17 @@
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerSubject, TurnStep,
+        Ability, Actor, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
+        ObjectSelector, PaymentCost, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
         PrintedCharacteristics, StaticAbility,
     },
-    effect::Modification,
+    effect::{CopyException, Modification},
     mana::{Mana, ManaCost},
+    payment::How,
     predicate::CardPredicate,
 };
 
@@ -22,6 +25,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         prophetic_prism(),
         training_grounds(),
         wall_of_omens(),
+        splinter_twin(),
     ]
 }
 
@@ -40,12 +44,10 @@ fn prophetic_prism() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
+                costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{1}"),
                 effects: vec![Effect::mana_choice(
                     ["W", "U", "B", "R", "G"].map(Mana::parse),
@@ -68,13 +70,12 @@ fn training_grounds() -> CardDefinition {
             name: "Training Grounds".into(),
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Enchantment]),
-            statics: vec![StaticAbility::ActivatedAbilitiesCostLess {
-                predicate: CardPredicate {
-                    card_type: Some(CardType::Creature),
-                    ..Default::default()
-                },
-                generic: 2,
-            }],
+            statics: vec![CostModification::reduce_with_floor(
+                CostSubject::activated(CardPredicate::creature()),
+                2,
+                1,
+            )
+            .into()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -91,8 +92,10 @@ fn evolving_wilds() -> CardDefinition {
             name: "Evolving Wilds".into(),
             types: CardTypes::new([CardType::Land]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                tap_source: true,
-                sacrifice_source: true,
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
                 effects: vec![Effect::search_library(
                     CardPredicate::basic_land(),
                     EffectValue::Fixed(1),
@@ -122,18 +125,17 @@ fn battle_rattle_shaman() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                 intervening_if: None,
-                effects: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(TargetSpec::Creature),
-                    effects: vec![Effect::Modal {
-                        modes: vec![
-                            vec![Effect::until_end_of_turn(
-                                ObjectSelector::Target(TargetSpec::Creature),
-                                Modification::pump(2, 0),
-                            )],
-                            vec![],
-                        ],
-                    }],
-                }],
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::creature()),
+                    effects: vec![Effect::choose_one(vec![
+                        vec![Effect::until_end_of_turn(
+                            ObjectSelector::Target(TargetSpec::creature()),
+                            Modification::pump(2, 0),
+                        )],
+                        vec![],
+                    ])],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -153,10 +155,10 @@ fn fleeting_distraction() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::pump(-1, 0),
                 ),
-                Effect::DrawCards { count: 1.into() },
+                Effect::draw_cards(1.into()),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -182,10 +184,8 @@ fn pelakka_wurm() -> CardDefinition {
                 Ability::when_enters(TriggerSubject::This, vec![Effect::gain_life(7)]),
                 Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                    },
-                    effects: vec![Effect::DrawCards { count: 1.into() }],
+                    condition: TriggerCondition::dies(TriggerSubject::This),
+                    program: vec![Effect::draw_cards(1.into())].into(),
                 },
             ],
             text_box: text_box.into(),
@@ -210,7 +210,7 @@ fn wildheart_invoker() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{8}"),
                 effects: Effect::pump_and_grant_until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     5,
                     5,
                     Keyword::Trample,
@@ -237,7 +237,47 @@ fn wall_of_omens() -> CardDefinition {
             power: Some(0),
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Defender]),
-            abilities: vec![Ability::enters(vec![Effect::DrawCards { count: 1.into() }])],
+            abilities: vec![Ability::enters(vec![Effect::draw_cards(1.into())])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn splinter_twin() -> CardDefinition {
+    let text_box = "Enchant creature\nEnchanted creature has \"{T}: Create a token that's a copy of this creature, except it has haste. Exile that token at the beginning of the next end step.\"";
+    CardDefinition {
+        key: "roe.splinter_twin",
+        scryfall_id: "2f8f22fb-7291-4517-9b15-e98501f2856b",
+        printed: PrintedCharacteristics {
+            name: "Splinter Twin".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}{R}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Aura".into()],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
+            statics: vec![StaticAbility::AttachedHas(ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![
+                    Effect::CreateTokenCopy {
+                        count: 1.into(),
+                        of: ObjectSelector::This,
+                        exceptions: vec![CopyException::AddKeywords(Keywords::of(&[
+                            Keyword::Haste,
+                        ]))],
+                        tapped_and_attacking: false,
+                    },
+                    Effect::CreateDelayedTrigger {
+                        x: None,
+                        remember: Some(ObjectSelector::CreatedThisWay),
+                        event: DelayedEvent::EndStep { your_turn: false },
+                        frequency: DelayedFrequency::Once,
+                        expiry: DelayedExpiry::Never,
+                        program: vec![Effect::exile(ObjectSelector::Remembered)].into(),
+                    },
+                ],
+                ..Default::default()
+            })],
             text_box: text_box.into(),
             ..Default::default()
         },

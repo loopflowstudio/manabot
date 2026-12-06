@@ -1,11 +1,12 @@
 //! Battle for Zendikar.
 use managym_state::{
-    ability::{Ability, Effect, EffectValue, ObjectSelector, TargetSpec},
+    ability::{Ability, Effect, EffectValue, ObjectSelector, PaymentCost, TargetSpec},
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
         ManaAbility, PrintedCharacteristics, SacrificeCost,
     },
     mana::{Mana, ManaCost},
+    payment::How,
     predicate::CardPredicate,
 };
 
@@ -33,14 +34,12 @@ fn felidar_cub() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                sacrifice_source: true,
+                costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::destroy(ObjectSelector::Target(
-                    TargetSpec::Permanent {
-                        predicate: CardPredicate {
-                            card_type: Some(CardType::Enchantment),
-                            ..Default::default()
-                        },
-                    },
+                    TargetSpec::permanent(CardPredicate {
+                        card_type: Some(CardType::Enchantment),
+                        ..Default::default()
+                    }),
                 ))],
                 ..Default::default()
             }],
@@ -65,11 +64,11 @@ fn hedron_archive() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}"),
-                tap_source: true,
-                sacrifice_source: true,
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(2),
-                }],
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                 ..Default::default()
             }],
             text_box: text_box.into(),
@@ -89,17 +88,15 @@ fn vampiric_rites() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{B}")),
             types: CardTypes::new([CardType::Enchantment]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                mana_cost: ManaCost::parse("{1}{B}"),
-                sacrifice: Some(SacrificeCost {
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
+                    count: 1,
                     predicate: CardPredicate::creature(),
                     another: false,
-                    or_mana: None,
-                }),
+                })],
+                mana_cost: ManaCost::parse("{1}{B}"),
                 effects: vec![
                     Effect::gain_life(1),
-                    Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    },
+                    Effect::draw_cards(EffectValue::Fixed(1)),
                 ],
                 ..Default::default()
             }],
@@ -120,7 +117,7 @@ fn sure_strike() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: Effect::pump_and_grant_until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
                 3,
                 0,
                 Keyword::FirstStrike,
@@ -143,7 +140,7 @@ fn stasis_snare() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             keywords: Keywords::of(&[Keyword::Flash]),
             abilities: vec![Ability::enters(vec![Effect::exile_until_source_leaves(
-                TargetSpec::CreatureOpponentControls,
+                TargetSpec::creature_opponent_controls(),
                 1,
             )])],
             text_box: text_box.into(),

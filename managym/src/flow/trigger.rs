@@ -5,17 +5,19 @@
 use std::sync::Arc;
 
 use crate::agent::continuation::ProgramProjection;
+use crate::flow::targeting::TargetAnnouncement;
 
 use crate::state::binding::ObjectBinding;
 
 use crate::state::{
-    ability::{Condition, DelayedExpiry, DelayedFrequency, Effect},
+    ability::{DelayedExpiry, DelayedFrequency, InlineTrigger, TriggerProgram, TriggerRuleBody},
     game_object::{AbilitySource, ObjectId, ObjectLki, PlayerId, Target},
     predicate::CardPredicate,
+    stack_object::CopiableSpell,
 };
 
 /// Stable occurrence identity; never a strategic ordering preference.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct TriggerId(pub u64);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -54,17 +56,15 @@ impl TriggerPlacement {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PendingTrigger {
-    /// An inline program granted by a continuous effect, without catalog identity.
+    /// An inline program without a catalog join.
     pub program: bool,
     pub triggering_amount: i32,
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
     pub remembered: Vec<ObjectBinding>,
     pub source_identity: AbilitySource,
-    pub targets: Vec<Target>,
-    pub target_req_indices: Vec<usize>,
-    pub requirement_index: usize,
-    /// Definition/controller/presentation facts for that exact source.
-    pub source_lki: Option<ObjectLki>,
+    pub targets: TargetAnnouncement,
+    /// Event-time facts shared by occurrences and forks of this exact source.
+    pub source_lki: Option<Arc<ObjectLki>>,
     pub ability_index: usize,
     pub controller: PlayerId,
     pub id: TriggerId,
@@ -72,6 +72,8 @@ pub struct PendingTrigger {
     /// Object from the triggering event that the ability's effects
     /// reference (e.g. the spell that targeted a warded permanent).
     pub context: Option<Target>,
+    /// Final copy choices when the triggering spell has already left.
+    pub departed_spell: Option<Arc<CopiableSpell>>,
     /// The player the triggering event names ("they": the caster of the
     /// triggering spell), separate from its context object.
     pub player: Option<PlayerId>,
@@ -92,12 +94,9 @@ pub struct PendingTrigger {
     /// distinguishes an "up to" ability that chose none from one not yet
     /// choosing.
     pub modes_chosen: bool,
-    /// Non-printed triggers (delayed, reflexive, granted, firebending) carry
-    /// their effects inline instead of referencing `Object::abilities`
-    /// (`ability_index` is unused when set).
-    pub inline_effects: Option<Vec<Effect>>,
-    /// CR 603.4 condition captured alongside an inline program.
-    pub intervening_if: Option<Box<Condition>>,
+    /// The complete rule when this is not a slot on the source's face.
+    pub inline: Option<Box<InlineTrigger>>,
+    pub inherited_from: Option<crate::state::card::CardDefId>,
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited this
     /// trigger, or `None` for printed / Layer-1 copied triggers.
     pub acquired: Option<crate::state::ability::GrantKey>,
@@ -118,32 +117,34 @@ pub struct DelayedTrigger {
     pub effects: DelayedEffects,
     pub frequency: DelayedFrequency,
     pub expiry: DelayedExpiry,
+    /// The X captured when the creating instruction resolved
+    /// (`Effect::CreateDelayedTrigger::x`); the fired ability's X.
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub x: i32,
 }
 
 /// A delayed trigger's instructions, fixed when it is created, with their
 /// learning tokens and text: every observation of the waiting trigger shows
 /// that program, so it is projected once rather than per observation. Forks
-/// share it. Serializes as the instruction list alone.
+/// share it. The cached projection is not serialized.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DelayedEffects(Arc<DelayedProgram>);
 
 #[derive(Debug, PartialEq, Eq)]
 struct DelayedProgram {
-    effects: Vec<Effect>,
+    body: TriggerRuleBody,
     projection: ProgramProjection,
 }
 
 impl DelayedEffects {
-    pub fn new(effects: Vec<Effect>) -> Self {
-        let projection = ProgramProjection::of(&effects);
-        Self(Arc::new(DelayedProgram {
-            effects,
-            projection,
-        }))
+    pub fn new(program: impl Into<TriggerProgram>) -> Self {
+        let body = TriggerRuleBody::new(program);
+        let projection = ProgramProjection::of_trigger(&body);
+        Self(Arc::new(DelayedProgram { body, projection }))
     }
 
-    pub fn effects(&self) -> &[Effect] {
-        &self.0.effects
+    pub fn body(&self) -> &TriggerRuleBody {
+        &self.0.body
     }
 
     pub(crate) fn projection(&self) -> &ProgramProjection {
@@ -153,7 +154,7 @@ impl DelayedEffects {
 
 impl serde::Serialize for DelayedEffects {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        self.0.effects.serialize(serializer)
+        self.0.body.serialize(serializer)
     }
 }
 
@@ -177,6 +178,7 @@ pub enum DelayedTriggerEvent {
     },
     /// "When you cast a [predicate] spell"; that spell is the context.
     YouCastSpell(Box<CardPredicate>),
+    TappedForMana(Box<CardPredicate>),
     /// "At the beginning of upkeep".
     Upkeep,
     /// Any ordinary [`TriggerCondition`], matched by the shared trigger matcher.
@@ -238,17 +240,16 @@ impl PendingTrigger {
             ability_index,
             source_lki: None,
             ordering_class: TriggerOrderingClass::Ordinary,
-            inline_effects: None,
-            intervening_if: None,
+            inline: None,
+            inherited_from: None,
             acquired: None,
             program: false,
             remembered: Vec::new(),
-            targets: Vec::new(),
-            target_req_indices: Vec::new(),
-            requirement_index: 0,
+            targets: TargetAnnouncement::default(),
             chosen_modes: Vec::new(),
             modes_chosen: false,
             context: None,
+            departed_spell: None,
             player: None,
             attacker: None,
             triggering_amount: 0,
@@ -256,15 +257,6 @@ impl PendingTrigger {
             x: 0,
             spent: Default::default(),
         }
-    }
-
-    /// Targets already committed to the requirement being filled.
-    pub(super) fn clause_targets(&self) -> impl Iterator<Item = Target> + Clone + '_ {
-        self.targets
-            .iter()
-            .zip(&self.target_req_indices)
-            .filter(|(_, index)| **index == self.requirement_index)
-            .map(|(target, _)| *target)
     }
 
     pub fn source_object(&self) -> ObjectId {
@@ -297,9 +289,12 @@ impl serde::Serialize for PendingTrigger {
             map.serialize_entry("remembered", &self.remembered)?;
         }
         map.serialize_entry("source_card", &self.source_identity.object())?;
-        map.serialize_entry("targets", &self.targets)?;
-        map.serialize_entry("target_req_indices", &self.target_req_indices)?;
-        map.serialize_entry("requirement_index", &self.requirement_index)?;
+        map.serialize_entry("targets", &self.targets.chosen)?;
+        map.serialize_entry("target_req_indices", &self.targets.clauses)?;
+        if !self.targets.divisions.is_empty() {
+            map.serialize_entry("target_divisions", &self.targets.divisions)?;
+        }
+        map.serialize_entry("requirement_index", &self.targets.clause)?;
         let source_ref = self.source_identity.reference();
         map.serialize_entry("source_ref", &crate::state::game_object::Exact(&source_ref))?;
         map.serialize_entry("source_lki", &self.source_lki)?;
@@ -308,6 +303,9 @@ impl serde::Serialize for PendingTrigger {
         map.serialize_entry("id", &self.id)?;
         map.serialize_entry("ordering_class", &self.ordering_class)?;
         map.serialize_entry("context", &self.context)?;
+        if let Some(spell) = &self.departed_spell {
+            map.serialize_entry("departed_spell", spell)?;
+        }
         if self.player.is_some() {
             map.serialize_entry("player", &self.player)?;
         }
@@ -332,9 +330,9 @@ impl serde::Serialize for PendingTrigger {
         if self.modes_chosen {
             map.serialize_entry("modes_chosen", &true)?;
         }
-        map.serialize_entry("inline_effects", &self.inline_effects)?;
-        if let Some(condition) = &self.intervening_if {
-            map.serialize_entry("intervening_if", condition)?;
+        map.serialize_entry("inline_effects", &self.inline)?;
+        if let Some(donor) = self.inherited_from {
+            map.serialize_entry("inherited_from", &donor)?;
         }
         if self.acquired.is_some() {
             map.serialize_entry("acquired", &self.acquired)?;

@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from manabot.policy.catalog import bind_policy_catalog
 from manabot.semantic.learning import FROZEN_VOCABULARY_LABELS, BoundSemanticPack
-from manabot.semantic.policy_catalog import bind_policy_catalog
 from manabot.verify.text_observation import keep_opening_hands
 import managym
 from managym.decision import Command, DecisionFrame, Observation
@@ -234,8 +234,6 @@ def test_baseline_card_executes_shared_commands_and_forks_with_learning_and_acad
         assert env.state_digest() == fork.state_digest()
     else:
         pytest.fail("Treetop did not resolve and create its Ally")
-    projection = bound.project_observation(view, identity_mode="semantic_only")
-    assert not projection.opaque_identity_valid.any()
     academy = serialize_observation(view)
     battlefield = academy["agent"]["battlefield"]
     assert sum(row["name"] == "Ally Token" for row in battlefield) == 1

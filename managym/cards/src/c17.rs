@@ -2,11 +2,11 @@
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, Effect, EffectValue, ObjectProperty, ObjectSelector,
-        TriggerCondition,
+        PaymentCost, TriggerCondition,
     },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics,
+        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        Keyword, Keywords, PrintedCharacteristics,
     },
     effect::{EffectDuration, Modification},
     mana::{Mana, ManaCost},
@@ -69,7 +69,7 @@ fn ramos_dragon_engine() -> CardDefinition {
                 intervening_if: None,
                 // The spell's colors as it is or last existed on the stack
                 // (CR 608.2h), so a countered spell still counts.
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
                     EffectValue::Property {
@@ -77,11 +77,12 @@ fn ramos_dragon_engine() -> CardDefinition {
                         property: ObjectProperty::Colors,
                         aggregate: Aggregate::Sum,
                     },
-                )],
+                )]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                remove_counters: Some((CounterKind::PlusOnePlusOne, 5)),
-                once_each_turn: true,
+                costs: vec![PaymentCost::remove_counters(CounterKind::PlusOnePlusOne, 5)],
+                restrictions: ActivationRestrictions::once_each_turn(),
                 effects: vec![Effect::AddMana {
                     mana: Mana::parse("WWUUBBRRGG"),
                     amount: EffectValue::Fixed(1),
