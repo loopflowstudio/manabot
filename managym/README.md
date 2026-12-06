@@ -701,8 +701,8 @@ stale ledger rows: 0
 ### Oracle rulings ledger
 
 The ledger records Wizards rulings attached to deck-entry cards in
-`managym_cards::catalog()`. VOW, FRA, HOB, and built FIN cards are closed,
-including reprints. TLA is partly classified and not yet closed.
+`managym_cards::catalog()`. VOW, FRA, HOB, TLA, and built FIN cards are closed,
+including reprints.
 Meld rulings appear on the component cards. General release-note rulings have
 their own ledger below. [Oracle rulings](tests/fixtures/oracle_rulings.jsonl) ·
 [Audited cards with zero rulings](tests/fixtures/oracle_rulings_none.txt) ·
@@ -750,7 +750,7 @@ Run both checks from the repository root.
 ```bash
 (cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci \
   --ignore-default-filter --test rules_tests -E 'test(oracle_rulings)' --test-threads 2)
-uv run --no-project python scripts/rulings_census.py --set vow --set fra --set hob --set fin
+uv run --no-project python scripts/rulings_census.py --set vow --set fra --set hob --set fin --set tla
 ```
 
 The offline guard checks row schema, identities, ordering, shared classifications,
