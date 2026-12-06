@@ -103,7 +103,12 @@ fn muldrotha_cannot_use_the_creature_allowance_for_dryad_arbor() {
 #[test]
 fn muldrotha_charges_a_multitype_spell_to_the_announced_type() {
     for kind in [CardType::Artifact, CardType::Creature] {
-        let mut s = muldrotha_setup(&["Scarecrow Guide", "Sol Ring", "Runeclaw Bear"]);
+        let mut s = muldrotha_setup(&[
+            "Scarecrow Guide",
+            "Solemn Simulacrum",
+            "Sol Ring",
+            "Runeclaw Bear",
+        ]);
         let dual = move_from_library(&mut s, 0, "Scarecrow Guide", ZoneType::Graveyard);
         let artifact = move_from_library(&mut s, 0, "Sol Ring", ZoneType::Graveyard);
         let creature = move_from_library(&mut s, 0, "Runeclaw Bear", ZoneType::Graveyard);
@@ -117,6 +122,13 @@ fn muldrotha_charges_a_multitype_spell_to_the_announced_type() {
         };
         assert!(!can_cast(&s, spent));
         assert!(can_cast(&s, available));
+        let mut both = s.clone();
+        let second = move_from_library(&mut both, 0, "Solemn Simulacrum", ZoneType::Graveyard);
+        cast_card(&mut both, second);
+        settle(&mut both);
+        assert!(permanent_of(&both, second).is_some());
+        assert!(!can_cast(&both, spent));
+        assert!(!can_cast(&both, available));
         cast_card(&mut s, available);
         settle(&mut s);
         assert!(!can_cast(&s, spent));
@@ -236,6 +248,73 @@ fn muldrotha_grants_no_casts_on_the_opponents_turn_even_with_flash() {
     cast_card(&mut s, wolf);
     settle(&mut s);
     assert!(permanent_of(&s, wolf).is_some());
+}
+
+#[test]
+fn muldrotha_keeps_land_limits_and_permanent_spell_timing() {
+    use crate::support::{inspect::can_play_land, play::play_land};
+
+    let mut s = muldrotha_setup(&["Chandra, Flameshaper"]);
+    let chandra = move_from_library(&mut s, 0, "Chandra, Flameshaper", ZoneType::Graveyard);
+    let swamp = move_from_library(&mut s, 0, "Swamp", ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_play_land(&s, swamp));
+    assert!(can_cast(&s, chandra));
+    play_land(&mut s, "Forest");
+    assert!(!can_play_land(&s, swamp));
+    s.advance_to_active_step(0, StepKind::End);
+    s.set_player_mana_pool(0, "5RR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, chandra));
+}
+
+#[test]
+fn muldrotha_allows_an_alternative_cost_and_can_be_sacrificed_to_the_spell() {
+    use crate::support::{
+        inspect::{card_of, top_spell},
+        play::select_card,
+    };
+    use managym::state::{ability::Condition, card::AdditionalCost, mana::ManaCost};
+
+    let mut s = muldrotha_setup(&["Arbiter of Woe", "Gray Ogre"]);
+    let muldrotha = s.battlefield_permanents_named(0, MULDROTHA)[0];
+    let source = card_of(&s, muldrotha);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let arbiter = move_from_library(&mut s, 0, "Arbiter of Woe", ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, arbiter));
+    // Fixture alternative cost on a catalog creature with a printed sacrifice.
+    s.game_mut().state[arbiter]
+        .additional_costs
+        .push(AdditionalCost::AlternativeMana {
+            cost: ManaCost::parse("{B}"),
+            condition: Condition::YourTurn,
+        });
+    cast_card(&mut s, arbiter);
+    select_card(&mut s, source);
+    assert_eq!(zone_of(&s, source), Some(ZoneType::Graveyard));
+    let spell = top_spell(&s);
+    assert_eq!(spell.cast_from, ZoneType::Graveyard);
+    assert_eq!(spell.spent.total(), 1);
+    settle(&mut s);
+    assert!(permanent_of(&s, arbiter).is_some());
+}
+
+#[test]
+fn muldrotha_can_cast_a_new_graveyard_arrival_before_the_opponent_gets_priority() {
+    use crate::support::play::bolt;
+
+    let mut s = muldrotha_setup(&["Gray Ogre", "Lightning Bolt", "Scavenging Ooze"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = crate::support::inspect::card_of(&s, ogre);
+    s.force_permanent_on_battlefield(1, "Scavenging Ooze");
+    bolt(&mut s, ogre);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    cast_card(&mut s, card);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Stack));
 }
 
 #[test]

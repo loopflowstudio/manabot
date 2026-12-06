@@ -323,6 +323,7 @@ fn omniscience_preserves_sacrifices_and_fixes_printed_x_at_zero() {
         "Deadly Dispute",
         "Gray Ogre",
         "Scavenger Regent",
+        "Path of Peril",
     ]);
     let omni = s.force_permanent_on_battlefield(0, "Omniscience");
     let dispute = move_from_library(&mut s, 0, "Deadly Dispute", ZoneType::Hand);
@@ -367,4 +368,70 @@ fn omniscience_preserves_sacrifices_and_fixes_printed_x_at_zero() {
     let spell = top_spell(&s);
     assert_eq!(spell.x, 0);
     assert_eq!(spell.spent.total(), 0);
+    crate::support::play::settle(&mut s);
+
+    let path = move_from_library(&mut s, 0, "Path of Peril", ZoneType::Hand);
+    s.set_player_mana_pool(0, "4WB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let free = |action: &Action| {
+        matches!(action,
+            Action::CastSpell { object, route: Some(PlayRoute::Static { kind: None, .. }), .. }
+                if *object == path
+        )
+    };
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .any(|action| matches!(action,
+            Action::CastSpell { object, profile: SpellProfile::Cleaved, route: None, .. }
+                if *object == path
+        )));
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .filter(|action| free(action))
+        .all(|action| matches!(
+            action,
+            Action::CastSpell {
+                profile: SpellProfile::Front,
+                ..
+            }
+        )));
+    choose(&mut s, free);
+    assert_eq!(top_spell(&s).spent.total(), 0);
+}
+
+#[test]
+fn omniscience_gives_its_caster_the_first_free_cast_but_keeps_normal_timing() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library, move_to_hand},
+        inspect::{can_cast, top_spell, zone_of},
+        play::{cast_card, resolve_top},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{player::ManaPayment, zone::ZoneType},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Omniscience", "Divination", "Disenchant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let omni = move_to_hand(&mut s, "Omniscience");
+    let sorcery = move_to_hand(&mut s, "Divination");
+    let removal = move_from_library(&mut s, 1, "Disenchant", ZoneType::Hand);
+    s.set_player_mana_pool(0, "7UUU");
+    s.set_player_mana_pool(1, "1W");
+    cast_card(&mut s, omni);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, omni), Some(ZoneType::Battlefield));
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    let mut opponent_priority = s.clone();
+    opponent_priority.pass_priority();
+    assert!(can_cast(&opponent_priority, removal));
+    let mut end_step = s.clone();
+    end_step.advance_to_active_step(0, StepKind::End);
+    assert!(!can_cast(&end_step, sorcery));
+    cast_card(&mut s, sorcery);
+    assert_eq!(top_spell(&s).spent.total(), 0);
 }

@@ -5830,6 +5830,11 @@ fn zul_ashur_grants_one_exact_zombie_for_the_turn() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, zombie));
     assert!(!can_cast(&s, other));
+    let mut end_step = s.clone();
+    end_step.advance_to_active_step(0, StepKind::End);
+    end_step.set_player_mana_pool(0, "1B");
+    end_step.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&end_step, zombie));
     assert_choice_contract(&s);
     let cast = |a: &Action| matches!(a, Action::CastSpell { object, .. } if *object == zombie);
     let mut resolved = fork_choosing(&s, cast);
@@ -6934,6 +6939,47 @@ fn redcap_makes_nonblocking_rats_and_trades_one_for_a_counter_and_a_card() {
     );
 }
 
+#[test]
+fn redcap_can_exile_a_card_after_its_source_leaves_without_waiving_timing_or_costs() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::{can_cast, can_play_land, zone_of},
+        play::{bolt, cast_card, pass_until, select_card},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
+
+    for pick in ["Gray Ogre", "Mountain"] {
+        let mut s =
+            five_color_unfunded_setup(&["Redcap Gutter-Dweller", "Gray Ogre", "Lightning Bolt"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2RR");
+        enter_and_settle(&mut s, "Redcap Gutter-Dweller");
+        let redcap = permanent_named(&s, "Redcap Gutter-Dweller");
+        let source = card_of(&s, redcap);
+        let rat = card_of(&s, s.battlefield_permanents_named(0, "Rat Token")[0]);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        let top = pin_top(&mut s, &[pick])[0];
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        bolt(&mut s, redcap);
+        assert_eq!(zone_of(&s, source), Some(ZoneType::Graveyard));
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, rat);
+        assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+        let playable = |s: &Scenario| can_cast(s, top) || can_play_land(s, top);
+        s.set_player_mana_pool(0, "2R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!playable(&s), "{pick} in upkeep");
+        s.advance_to_active_step(0, StepKind::Main);
+        assert_eq!(playable(&s), pick == "Mountain");
+        if pick == "Gray Ogre" {
+            s.set_player_mana_pool(0, "2R");
+            cast_card(&mut s, top);
+            assert_eq!(crate::support::inspect::top_spell(&s).spent.total(), 3);
+        }
+    }
+}
+
 /// Quilled Greatwurm's own graveyard permission removes six counters, of
 /// any kinds, from among its caster's creatures, asking for the kind only
 /// when a creature holds several. Muldrotha's creature permission and an
@@ -6995,6 +7041,14 @@ fn quilled_greatwurm_casts_from_the_graveyard_by_removing_six_counters() {
     };
     let offered = routes(&s);
     assert_eq!(offered.len(), 3, "{offered:?}");
+    let mut end_step = s.clone();
+    end_step.advance_to_active_step(0, StepKind::End);
+    end_step.set_player_mana_pool(0, "4GG");
+    end_step.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        routes(&end_step).is_empty(),
+        "no graveyard route changes timing"
+    );
     let obs = Observation::for_player(s.game(), PlayerId(0));
     let mut codes: Vec<u8> = obs
         .action_space
@@ -8865,6 +8919,66 @@ fn chandra_flameshaper_loyalty_abilities() {
 }
 
 #[test]
+fn chandra_flameshaper_exile_play_keeps_timing_and_costs() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, pin_top},
+        inspect::{can_cast, can_play_land, now, top_spell},
+        play::{cast_card, choose, pass_until, select_card, target_opponent},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::player::ManaPayment,
+    };
+
+    for pick in ["Gray Ogre", "Mountain"] {
+        let mut s = five_color_unfunded_setup(&[
+            "Chandra, Flameshaper",
+            "Gray Ogre",
+            "Bear Cub",
+            "Lightning Bolt",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let chandra = s.force_permanent_on_battlefield(0, "Chandra, Flameshaper");
+        let bolt = move_to_hand(&mut s, "Lightning Bolt");
+        let picked = pin_top(&mut s, &[pick, "Bear Cub", "Plains"])[0];
+        activate(&mut s, chandra, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, picked);
+        let playable = |s: &Scenario| can_cast(s, picked) || can_play_land(s, picked);
+        assert!(playable(&s));
+        let mut wait = s.clone();
+        wait.advance_to_active_step(0, StepKind::End);
+        wait.set_player_mana_pool(0, "2R");
+        wait.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!playable(&wait), "{pick} outside main");
+
+        cast_card(&mut s, bolt);
+        target_opponent(&mut s);
+        s.set_player_mana_pool(0, "2R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!playable(&s), "{pick} with a nonempty stack");
+        settle(&mut s);
+        assert!(playable(&s));
+        if pick == "Gray Ogre" {
+            s.set_player_mana_pool(0, "1R");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert!(!can_cast(&s, picked));
+            s.set_player_mana_pool(0, "2R");
+            cast_card(&mut s, picked);
+            assert_eq!(top_spell(&s).spent.total(), 3);
+            settle(&mut s);
+        } else {
+            let land = now(&s, picked);
+            choose(
+                &mut s,
+                |a| matches!(a, Action::PlayLand { object, .. } if *object == land),
+            );
+        }
+        assert!(permanent_of(&s, picked).is_some());
+    }
+}
+
+#[test]
 fn curator_of_destinies_keeps_the_split_private_and_resolves_either_pile() {
     use crate::support::{
         game::pin_top,
@@ -9251,7 +9365,7 @@ fn gutless_plunderer_raid_top_three_privacy_and_keep() {
 #[test]
 fn strongbox_raider_raid_exile_two_choose_one_through_next_turn() {
     use crate::support::game::{clear_summoning_sickness, five_color_setup, move_to_hand, pin_top};
-    use crate::support::inspect::{can_cast, offered_cards, zone_of};
+    use crate::support::inspect::{can_cast, can_play_land, offered_cards, zone_of};
     use crate::support::play::{
         attack_with, cast_card, pass_until, select_card, settle, spend_colorless,
     };
@@ -9259,7 +9373,7 @@ fn strongbox_raider_raid_exile_two_choose_one_through_next_turn() {
     use managym::flow::turn::StepKind;
     use managym::state::zone::ZoneType;
 
-    let mut s = five_color_setup(&["Strongbox Raider", "Gray Ogre", "Hill Giant", "Wind Drake"]);
+    let mut s = five_color_setup(&["Strongbox Raider", "Gray Ogre", "Hill Giant"]);
     let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, attacker);
     s.advance_to_step(StepKind::DeclareAttackers);
@@ -9267,7 +9381,7 @@ fn strongbox_raider_raid_exile_two_choose_one_through_next_turn() {
     s.advance_to_step(StepKind::PostcombatMain);
     s.set_player_mana_pool(0, "6RR");
 
-    let top = pin_top(&mut s, &["Hill Giant", "Wind Drake"]);
+    let top = pin_top(&mut s, &["Hill Giant", "Forest"]);
     let raider = move_to_hand(&mut s, "Strongbox Raider");
     cast_card(&mut s, raider);
     spend_colorless(&mut s);
@@ -9283,28 +9397,45 @@ fn strongbox_raider_raid_exile_two_choose_one_through_next_turn() {
         .into_iter()
         .find(|id| *id != chosen)
         .unwrap();
+    let mut land = s.clone();
+    select_card(&mut land, other);
+    assert!(can_play_land(&land, other));
+    assert!(!can_cast(&land, chosen));
+    land.advance_to_active_step(0, StepKind::End);
+    assert!(!can_play_land(&land, other));
+    land.advance_to_active_step(1, StepKind::Main);
+    land.advance_to_active_step(0, StepKind::Main);
+    assert!(can_play_land(&land, other));
     select_card(&mut s, chosen);
     settle(&mut s);
     assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
 
     // Chosen card is playable this turn; the other exiled card is not.
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, chosen));
     s.set_player_mana_pool(0, "4R");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, chosen));
-    assert!(!can_cast(&s, other));
+    assert!(!can_play_land(&s, other));
 
     // Survives into controller's next turn.
+    s.advance_to_active_step(0, StepKind::End);
+    s.set_player_mana_pool(0, "4R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, chosen));
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Main);
     s.set_player_mana_pool(0, "4R");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, chosen));
-    assert!(!can_cast(&s, other));
+    assert!(!can_play_land(&s, other));
 
     // Playing it resolves normally onto the battlefield.
     cast_card(&mut s, chosen);
     spend_colorless(&mut s);
+    assert_eq!(crate::support::inspect::top_spell(&s).spent.total(), 4);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
 }

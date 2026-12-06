@@ -242,6 +242,16 @@ fn etali_casts_exiled_spells_in_either_order_or_stops() {
             assert_eq!(zone_of(&s, dragon), Some(ZoneType::Graveyard));
             assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
             assert!(s.game().state.cast_caller.is_none());
+            s.advance_to_active_step(0, StepKind::PostcombatMain);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            for player in 0..2 {
+                crate::support::game::pin_library_top(&mut s, player, &["Forest"]);
+            }
+            attack_with(&mut s, etali);
+            s.pass_priority();
+            s.pass_priority();
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+            assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
         }
     }
 }
@@ -287,5 +297,151 @@ fn etali_offers_only_the_exiled_nonland_cards() {
         settle(&mut s);
         s.advance_to_active_step(0, StepKind::PostcombatMain);
         s.assert_life(1, if bolt { 20 - 6 - 3 } else { 20 - 6 });
+        // A fresh trigger doesn't offer any of the cards left in exile.
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        pin_library_top(&mut s, 0, &["Forest"]);
+        pin_library_top(&mut s, 1, &["Forest"]);
+        attack_with(&mut s, etali);
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(zone_of(&s, theirs), Some(ZoneType::Exile));
+    }
+}
+
+#[test]
+fn etali_casts_during_resolution_and_later_spells_can_target_earlier_spells() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, pin_library_top},
+        inspect::{can_cast, keywords, now, offered_cards, offered_targets, top_spell, zone_of},
+        play::{attack_with, choose, resolve_top, select_card},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    for (first, second) in [
+        ("Lightning Bolt", "Negate"),
+        ("Raging Goblin", "Unflinching Courage"),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Etali, Primal Storm", first, second]);
+        let etali = s.force_permanent_on_battlefield(0, "Etali, Primal Storm");
+        clear_summoning_sickness(&mut s, etali);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let earlier = pin_library_top(&mut s, 0, &[first])[0];
+        let later = pin_library_top(&mut s, 1, &[second])[0];
+        attack_with(&mut s, etali);
+        resolve_top(&mut s);
+        let mut declined = s.clone();
+        choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+        declined.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert_eq!(zone_of(&declined, earlier), Some(ZoneType::Exile));
+        assert!(!can_cast(&declined, earlier));
+        if second == "Negate" {
+            assert!(
+                !offered_cards(&s).contains(&now(&s, later)),
+                "Negate initially has no spell to target"
+            );
+        }
+        select_card(&mut s, earlier);
+        if first == "Lightning Bolt" {
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+        }
+        assert_eq!(s.current_step(), StepKind::DeclareAttackers);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let spell = now(&s, earlier);
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
+        select_card(&mut s, later);
+        if second == "Negate" {
+            assert_eq!(offered_targets(&s), [Target::StackSpell(spell)]);
+            assert!(s.choose_target(Target::StackSpell(spell)));
+            assert_eq!(top_spell(&s).spent.total(), 0);
+            resolve_top(&mut s);
+            assert_eq!(zone_of(&s, earlier), Some(ZoneType::Graveyard));
+            s.assert_life(1, 20);
+        } else {
+            assert!(!offered_targets(&s).contains(&Target::StackSpell(spell)));
+            assert_eq!(offered_targets(&s), [Target::Permanent(etali)]);
+            assert!(s.choose_target(Target::Permanent(etali)));
+            resolve_top(&mut s);
+            assert_eq!(zone_of(&s, earlier), Some(ZoneType::Stack));
+            resolve_top(&mut s);
+            let goblin = s.battlefield_permanents_named(0, first)[0];
+            assert!(keywords(&s, goblin).has(Keyword::Haste));
+            assert!(
+                !s.game().state.permanents[goblin]
+                    .as_ref()
+                    .unwrap()
+                    .attacking
+            );
+        }
+        assert_eq!(s.current_step(), StepKind::DeclareAttackers);
+    }
+}
+
+#[test]
+fn etali_free_casts_force_x_to_zero_and_keep_additional_costs() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, pin_library_top},
+        inspect::{card_of, now, offered_cards, top_spell, zone_of},
+        play::{attack_with, choose, resolve_top, select_card, target_opponent},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{card::SpellProfile, player::ManaPayment, zone::ZoneType},
+    };
+
+    for name in [
+        "Exsanguinate",
+        "Altar's Reap",
+        "Alchemist's Retrieval",
+        "Burst Lightning",
+    ] {
+        let mut s = five_color_unfunded_setup(&["Etali, Primal Storm", name, "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let etali = s.force_permanent_on_battlefield(0, "Etali, Primal Storm");
+        clear_summoning_sickness(&mut s, etali);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let sacrifice = card_of(&s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let card = pin_library_top(&mut s, 0, &[name])[0];
+        pin_library_top(&mut s, 1, &["Forest"]);
+        s.set_player_mana_pool(0, "8UBR");
+        attack_with(&mut s, etali);
+        resolve_top(&mut s);
+        assert_eq!(offered_cards(&s), [now(&s, card)]);
+        select_card(&mut s, card);
+        match name {
+            "Altar's Reap" => {
+                assert!(offered_cards(&s).contains(&sacrifice));
+                select_card(&mut s, sacrifice);
+                assert_eq!(zone_of(&s, sacrifice), Some(ZoneType::Graveyard));
+            }
+            "Alchemist's Retrieval" => {
+                assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+                assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+            }
+            "Burst Lightning" => {
+                choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+                target_opponent(&mut s);
+            }
+            _ => assert_eq!(s.action_space().kind, ActionSpaceKind::Priority),
+        }
+        let spell = top_spell(&s);
+        assert_eq!(spell.object, now(&s, card));
+        assert_eq!(spell.x, 0);
+        assert_eq!(spell.profile, SpellProfile::Front);
+        assert_eq!(
+            spell.spent.total(),
+            if name == "Burst Lightning" { 4 } else { 0 }
+        );
+        assert_eq!(spell.kicked, name == "Burst Lightning");
     }
 }
