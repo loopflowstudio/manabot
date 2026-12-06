@@ -2069,14 +2069,18 @@ impl Game {
                 None
             }
             Effect::PutCounters { on, kind, amount } => {
-                let change = |target, delta| ProposedEvent::CounterChange {
-                    provenance: crate::flow::proposed_event::CounterProvenance::new(
-                        crate::flow::proposed_event::EventCause::Effect,
-                    ),
-                    target,
-                    kind: *kind,
-                    delta,
-                    by: Some(frame.controller),
+                // CR 107.1b: a negative result is zero. Putting counters
+                // cannot become a removal through the signed event delta.
+                let put = |target, count| {
+                    (count > 0).then_some(ProposedEvent::CounterChange {
+                        provenance: crate::flow::proposed_event::CounterProvenance::new(
+                            crate::flow::proposed_event::EventCause::Effect,
+                        ),
+                        target,
+                        kind: *kind,
+                        delta: count,
+                        by: Some(frame.controller),
+                    })
                 };
                 let batch = if let Some(slots) = frame.slots(on) {
                     self.event_batch(
@@ -2085,7 +2089,7 @@ impl Game {
                             let Target::Permanent(id) = slot.target else {
                                 return None;
                             };
-                            Some(change(
+                            put(
                                 self.permanent_object(id)?,
                                 self.effect_value_in(
                                     amount,
@@ -2093,16 +2097,16 @@ impl Game {
                                     Some(slot),
                                     Asker::Frame(frame),
                                 ),
-                            ))
+                            )
                         }),
                     )
                 } else {
-                    let delta = self.effect_value(amount, frame);
+                    let count = self.effect_value(amount, frame);
                     self.event_batch(
                         EventBinding::None,
                         self.selected_permanents(on, frame)
                             .into_iter()
-                            .filter_map(|id| Some(change(self.permanent_object(id)?, delta))),
+                            .filter_map(|id| put(self.permanent_object(id)?, count)),
                     )
                 };
                 frame.batch = Some(batch);
