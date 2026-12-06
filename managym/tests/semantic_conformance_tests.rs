@@ -54,7 +54,7 @@ fn manifest() -> Manifest {
 
 fn evidence() -> Evidence {
     serde_json::from_slice(include_bytes!(
-        "../../conformance/semantic-kernel-w17-v6/evidence-fin-2-structured-choices-trigger-identity.json"
+        "../../conformance/semantic-kernel-w17-v6/evidence.json"
     ))
     .expect("pinned evidence")
 }
@@ -75,7 +75,7 @@ fn check_frozen_case(id: &str) {
     assert_eq!(
         blake3::hash(&bytes).to_hex().as_str(),
         expected.trace_sha256,
-        "{id}"
+        "{id} drifted; after an intended change, run ./scripts/record-conformance"
     );
     assert_eq!(
         case.final_checkpoint.state_hash, expected.final_state_hash,

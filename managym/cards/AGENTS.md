@@ -4,7 +4,7 @@
 
 - Define each card as one function in the set file of its *first* printing under `managym/cards/src/` (basics are `lea.*`).
 - Static abilities and additional costs are variants of `StaticAbility`/`AdditionalCost`, never new `PrintedCharacteristics` fields; new behavior is a rules-type variant plus a directed test in `managym/cards/tests/cards/<set>.rs`.
-- Adding a definition shifts name-ordered definition IDs; rebuild the extension and run `uv run --extra dev python scripts/refresh_academy_fixtures.py`.
+- Adding a definition shifts name-ordered definition IDs; rebuild the extension, run `uv run --extra dev python scripts/refresh_academy_fixtures.py`, and re-record the canonical conformance receipts in place with `./scripts/record-conformance` (never add suffixed copies).
 - Set a token's `scryfall_id` to its first token printing, or `None` only if never printed (e.g., Lita's Zeppelin).
 - CI checks printing IDs and token keys offline. To compare face structure and printed fields against exact printings, run `tests/cards/check_scryfall.py` outside CI. [Scryfall printing check](tests/cards/README.md#scryfall-printing-check)
 - Keep printing metadata outside card definitions and digests; after adding cards, rebuild and run `uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>`. In `scripts/cards/limited_sheets.py`, use whole-set booster membership only after verifying every card is in boosters. Select bonus sheets by set, release date, or printing-ID fixture.
