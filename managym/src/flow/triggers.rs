@@ -3201,11 +3201,26 @@ impl Game {
                     }
             }
             (
-                TriggerCondition::BeginningOf { step, whose },
+                TriggerCondition::BeginningOf {
+                    step,
+                    whose,
+                    attached_controller,
+                },
                 GameEvent::StepStarted { step: started },
             ) => {
                 turn_step(*started) == Some(*step)
-                    && whose.includes(source_controller, self.active_player())
+                    && if *attached_controller {
+                        self.lookup_current_permanent(source_object)
+                            .ok()
+                            .and_then(|id| self.attached_permanent(id))
+                            .is_some_and(|host| {
+                                self.state.permanents[host]
+                                    .as_ref()
+                                    .is_some_and(|p| p.controller == self.active_player())
+                            })
+                    } else {
+                        whose.includes(source_controller, self.active_player())
+                    }
             }
             (TriggerCondition::Performs { who, any_of }, _) => {
                 performed_action(event).is_some_and(|(player, action)| {

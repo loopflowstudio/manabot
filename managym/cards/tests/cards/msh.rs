@@ -3174,3 +3174,106 @@ fn copy_of_harnessed_mind_stone_must_be_harnessed_separately() {
     assert!(s.game().state.stack_objects.is_empty());
     assert!(s.game().state.pending_triggers.is_empty());
 }
+
+/// Cast a Wakandan Royal Guard beside a second Guard and a Gray Ogre and aim
+/// its entry trigger at `pick`; returns the counters on the aimed permanent.
+fn royal_guard_counters(pick: impl Fn(PermanentId, PermanentId, PermanentId) -> PermanentId) -> u32 {
+    use crate::support::{game::five_color_setup, play::{cast, spend_colorless}};
+    let mut s = five_color_setup(&["Wakandan Royal Guard", "Gray Ogre"]);
+    let other = s.force_permanent_on_battlefield(0, "Wakandan Royal Guard");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Wakandan Royal Guard");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let guards = s.battlefield_permanents_named(0, "Wakandan Royal Guard");
+    let this = *guards.iter().find(|&&g| g != other).expect("the new Guard");
+    let aimed = pick(this, other, ogre);
+    assert!(s.choose_target(Target::Permanent(aimed)));
+    settle(&mut s);
+    counter_count(&s, aimed, managym::state::permanent::CounterKind::PlusOnePlusOne)
+}
+
+/// Another Hero gets two counters; the Guard itself (CR 400.7: "another")
+/// and a non-Hero get one.
+#[test]
+fn wakandan_royal_guard_gives_another_hero_two_counters() {
+    assert_eq!(royal_guard_counters(|_, other, _| other), 2);
+    assert_eq!(royal_guard_counters(|this, _, _| this), 1);
+    assert_eq!(royal_guard_counters(|_, _, ogre| ogre), 1);
+}
+
+/// "Attacking alone" is read at announcement and again on resolution
+/// (CR 506.5, 608.2b): the pump and the life gain both need the target.
+#[test]
+fn crowd_of_true_believers_needs_an_attacker_that_is_alone() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{attack_with, attack_with_group, pass_until},
+    };
+    for second_attacker in [false, true] {
+        let mut s = five_color_setup(&["Crowd of True Believers", "Gray Ogre", "Hill Giant"]);
+        let crowd = s.force_permanent_on_battlefield(0, "Crowd of True Believers");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        for id in [crowd, ogre, giant] {
+            s.game_mut().state.permanents[id].as_mut().unwrap().summoning_sick = false;
+        }
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        if second_attacker {
+            attack_with_group(&mut s, &[ogre, giant]);
+        } else {
+            attack_with(&mut s, ogre);
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let legal = crate::support::inspect::can_activate(&s, crowd);
+        assert_eq!(legal, !second_attacker, "second_attacker={second_attacker}");
+    }
+}
+
+/// "At the beginning of the upkeep of enchanted creature's controller":
+/// the opponent's upkeep triggers it and the opponent draws, though the
+/// Aura's controller does not (CR 303.4, 603.2).
+#[test]
+fn super_intelligence_draws_for_the_enchanted_creatures_controller() {
+    use crate::support::game::five_color_setup;
+    let mut s = five_color_setup(&["Super Intelligence", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::cast(&mut s, "Super Intelligence");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    let hand = |s: &Table, p: usize| crate::support::inspect::hand(s, p).len();
+    let (mine, theirs) = (hand(&s, 0), hand(&s, 1));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1), theirs + 1, "the opponent draws at their upkeep");
+    assert_eq!(hand(&s, 0), mine);
+}
+
+/// A second creature entering attacking before resolution makes the target
+/// illegal (CR 608.2b): the whole ability does nothing, life gain included.
+#[test]
+fn crowd_of_true_believers_fizzles_when_another_creature_joins_the_attack() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, attack_with, pass_until},
+    };
+    use managym::flow::combat::AttackTarget;
+    let mut s = five_color_setup(&["Crowd of True Believers", "Gray Ogre"]);
+    let crowd = s.force_permanent_on_battlefield(0, "Crowd of True Believers");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for id in [crowd, ogre] {
+        s.game_mut().state.permanents[id].as_mut().unwrap().summoning_sick = false;
+    }
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, ogre);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, crowd, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.game_mut()
+        .create_token_attacking("token.soldier", PlayerId(0), AttackTarget::Player(PlayerId(1)))
+        .unwrap();
+    let life = s.life(0);
+    resolve_top(&mut s);
+    assert_eq!(s.life(0), life, "no life gained");
+    assert_eq!(s.game().state.pending_triggers.len(), 0);
+}

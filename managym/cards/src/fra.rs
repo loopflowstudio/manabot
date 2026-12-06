@@ -4222,7 +4222,7 @@ fn enlightened_confidant() -> CardDefinition {
             text_box: "Lifelink\nAt the beginning of your end step, if you gained life this turn, surveil 1. If you put a card with mana value less than or equal to the amount of life you gained this turn into your graveyard this way, put that card into your hand.".into(),
             keywords: Keywords::of(&[Keyword::Lifelink]),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::BeginningOf { step: TurnStep::End, whose: Actor::You },
+                condition: TriggerCondition::BeginningOf { step: TurnStep::End, whose: Actor::You, attached_controller: false },
                 intervening_if: Some(Condition::Compare {
                     left: Box::new(gained.clone()),
                     op: CompareOp::Gt,

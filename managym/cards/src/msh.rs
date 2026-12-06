@@ -36,6 +36,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         villainous_hideout(),
         swordsman_sharp_scoundrel(),
         the_mind_stone(),
+        crowd_of_true_believers(),
+        super_intelligence(),
+        wakandan_royal_guard(),
     ]
     .into_iter()
     .chain(hero_mdfcs())
@@ -2187,6 +2190,114 @@ fn the_mind_stone() -> CardDefinition {
                 vec![Modification::GrantTriggered(Box::new(infinity))],
             )],
             text_box: "Indestructible\n{T}: Add {W}.\n{5}{W}, {T}: Harness The Mind Stone. (Once harnessed, its \u{221e} ability is active.)\n\u{221e} \u{2014} At the beginning of your end step, exile up to one other target nonland permanent you control, then return that card to the battlefield under its owner's control.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn crowd_of_true_believers() -> CardDefinition {
+    let target = TargetSpec::from(ObjectClause::permanent_you_control(CardPredicate {
+        attacking_alone: true,
+        ..CardPredicate::creature()
+    }));
+    CardDefinition {
+        key: "msh.crowd_of_true_believers",
+        scryfall_id: "4b2fffb8-d538-4772-8fbc-9bec3b9c4d9c",
+        printed: PrintedCharacteristics {
+            name: "Crowd of True Believers".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Citizen".into()],
+            power: Some(1),
+            toughness: Some(2),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(target.clone()),
+                    effects: vec![
+                        Effect::until_end_of_turn(
+                            ObjectSelector::Target(target),
+                            Modification::pump(1, 0),
+                        ),
+                        Effect::gain_life(1),
+                    ],
+                }],
+                ..Default::default()
+            }],
+            text_box: "{T}: Target creature you control that's attacking alone gets +1/+0 until end of turn. You gain 1 life.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn super_intelligence() -> CardDefinition {
+    CardDefinition {
+        key: "msh.super_intelligence",
+        scryfall_id: "f26613a1-b4ad-4c7f-8dd9-8f82de995f0c",
+        printed: PrintedCharacteristics {
+            name: "Super Intelligence".into(),
+            mana_cost: Some(ManaCost::parse("{U}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Aura".into()],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::BeginningOf {
+                    step: managym_state::ability::TurnStep::Upkeep,
+                    whose: Actor::AnyPlayer,
+                    attached_controller: true,
+                },
+                intervening_if: None,
+                program: vec![Effect::ForPlayer {
+                    player: PlayerSelector::TriggeringPlayer,
+                    effects: vec![Effect::draw_cards(1.into())],
+                }]
+                .into(),
+            }],
+            text_box: "Enchant creature\nAt the beginning of the upkeep of enchanted creature's controller, that player draws a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn wakandan_royal_guard() -> CardDefinition {
+    let target = TargetSpec::creature();
+    CardDefinition {
+        key: "msh.wakandan_royal_guard",
+        scryfall_id: "9bf0b1e9-32b5-4591-8dd2-6b5f9768c72d",
+        printed: PrintedCharacteristics {
+            name: "Wakandan Royal Guard".into(),
+            mana_cost: Some(ManaCost::parse("{4}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Soldier".into(), "Hero".into()],
+            power: Some(4),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::This,
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(target.clone()),
+                    effects: vec![Effect::If {
+                        condition: Condition::AllOf(vec![
+                            Condition::TargetMatches(hero()),
+                            Condition::not(Condition::TargetIsSource),
+                        ]),
+                        then: vec![Effect::put_counters(
+                            ObjectSelector::Target(target.clone()),
+                            CounterKind::PlusOnePlusOne,
+                            2,
+                        )],
+                        otherwise: vec![Effect::put_counters(
+                            ObjectSelector::Target(target),
+                            CounterKind::PlusOnePlusOne,
+                            1,
+                        )],
+                    }],
+                }],
+            )],
+            text_box: "Vigilance\nWhen this creature enters, put a +1/+1 counter on target creature. If that creature is another Hero, put two +1/+1 counters on it instead.".into(),
             ..Default::default()
         },
         ..Default::default()

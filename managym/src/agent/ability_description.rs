@@ -499,8 +499,13 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             actor_possessive(*who),
             ordinal(*n)
         ),
-        TriggerCondition::BeginningOf { step, whose } => {
+        TriggerCondition::BeginningOf {
+            step,
+            whose,
+            attached_controller,
+        } => {
             let whose = match whose {
+                _ if *attached_controller => "enchanted creature's controller's",
                 Actor::You => "your",
                 Actor::Opponent => "each opponent's",
                 Actor::AnyPlayer => "each player's",
@@ -1108,6 +1113,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "that target is a {}",
             predicate_description(predicate, "permanent")
         ),
+        Condition::TargetIsSource => "that target is this permanent".into(),
         Condition::OwnsMeldPair { partner } => {
             format!("you own and control this and a creature named {partner}")
         }
@@ -1214,6 +1220,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         keyword,
         no_counters,
         in_combat,
+        attacking_alone,
         token,
         with_counter,
         attacking,
@@ -1394,6 +1401,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *attacking {
         terms.insert(0, "attacking".into());
+    }
+    if *attacking_alone {
+        terms.insert(0, "attacking alone".into());
     }
     if *in_combat {
         terms.insert(0, "attacking or blocking".into());

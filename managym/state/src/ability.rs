@@ -658,9 +658,16 @@ pub enum TriggerCondition {
     },
     /// "At the beginning of [whose] [step]": `whose` is asked of the active
     /// player, who is "that player".
+    ///
+    /// With `attached_controller`, "at the beginning of the [step] of
+    /// enchanted creature's controller" (CR 303.4): the active player must
+    /// control the permanent this source is attached to, and `whose` is
+    /// ignored.
     BeginningOf {
         step: TurnStep,
         whose: Actor,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        attached_controller: bool,
     },
     /// "Whenever [who] [does one of these keyword actions]": once per
     /// search (even one that finds nothing, CR 701.23), scry with a count
@@ -867,6 +874,9 @@ pub enum Condition {
     /// Resolution only: the frame's primary target is still a permanent and
     /// matches [predicate] ("if that creature is an Ally").
     TargetMatches(CardPredicate),
+    /// Resolution only: the frame's primary target is the ability's own
+    /// source object, not a later appearance of it (CR 400.7): "another".
+    TargetIsSource,
     /// Resolution only: the frame's primary target was dealt damage this
     /// turn, read from its last known information once it has left ("Exile
     /// target creature. If it was dealt damage this turn, ...").
@@ -958,7 +968,11 @@ impl TriggerCondition {
 
     /// "At the beginning of [whose] [step]".
     pub fn beginning_of(step: TurnStep, whose: Actor) -> Self {
-        TriggerCondition::BeginningOf { step, whose }
+        TriggerCondition::BeginningOf {
+            step,
+            whose,
+            attached_controller: false,
+        }
     }
 
     /// "Whenever [subject] attacks", whatever else attacks with it.
@@ -1192,6 +1206,7 @@ impl Condition {
             | Self::Moved
             | Self::WonFlip
             | Self::TargetControlledByYou => Needs::FRAME,
+            Self::TargetIsSource => Needs::FRAME.union(Needs::SOURCE),
             Self::AttachedToYours { attachment, host } => {
                 Needs::predicate(attachment).union(Needs::predicate(host))
             }

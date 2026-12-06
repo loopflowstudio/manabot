@@ -1925,6 +1925,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::Not(_) => "Condition::Not",
         Condition::Kicked => "Condition::Kicked",
         Condition::TargetMatches(_) => "Condition::TargetMatches",
+        Condition::TargetIsSource => "Condition::TargetIsSource",
         Condition::OwnsMeldPair { .. } => "Condition::OwnsMeldPair",
         Condition::TargetDealtDamageThisTurn => "Condition::TargetDealtDamageThisTurn",
         Condition::SourceMatches(_) => "Condition::SourceMatches",
@@ -2008,6 +2009,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::not(Condition::YourTurn),
         Condition::Kicked,
         Condition::TargetMatches(CardPredicate::creature()),
+        Condition::TargetIsSource,
         Condition::OwnsMeldPair {
             partner: "Fang, Fearless l'Cie".into(),
         },
@@ -2896,6 +2898,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         conditions.push(TriggerCondition::BeginningOf {
             step,
             whose: Actor::You,
+            attached_controller: false,
         });
         expected.push(format!("TurnStep::{step:?}"));
     }
