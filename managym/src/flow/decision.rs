@@ -2428,13 +2428,15 @@ impl Game {
                     continue;
                 }
                 frame.moved.extend(result.arrivals());
-                if let crate::flow::proposed_event::ProposedEvent::ZoneMove {
-                    object_id,
-                    from: Some(ZoneType::Battlefield),
-                    ..
-                } = pending.event
+                if let (
+                    ProposedEvent::ZoneMove {
+                        from: Some(ZoneType::Battlefield),
+                        ..
+                    },
+                    Some(departed),
+                ) = (&pending.event, result.departed)
                 {
-                    departures.push(RetainedDeparture::new(object_id));
+                    departures.push(RetainedDeparture::new(departed.id()));
                 }
             }
             frame.moved_from = departures.into();
@@ -2448,15 +2450,13 @@ impl Game {
             EventBinding::Countered { by, ref exiled } => {
                 frame.moved.clear();
                 for (event, result) in batch.events.iter().zip(results) {
-                    if let super::proposed_event::ProposedEvent::ZoneMove {
-                        object_id, to, ..
-                    } = event.event
+                    if let (ProposedEvent::ZoneMove { to, .. }, Some(departed)) =
+                        (&event.event, result.departed)
                     {
-                        if result.committed {
-                            self.emit(GameEvent::SpellCountered { object_id, by });
-                            if to == ZoneType::Exile && exiled.contains(&object_id) {
-                                frame.moved.extend(result.arrivals());
-                            }
+                        let object_id = departed.id();
+                        self.emit(GameEvent::SpellCountered { object_id, by });
+                        if *to == ZoneType::Exile && exiled.contains(&object_id) {
+                            frame.moved.extend(result.arrivals());
                         }
                     }
                 }
@@ -4952,7 +4952,8 @@ impl Game {
                 // Everyone can track a single top card moving to the bottom.
                 let bottom = self.state.zones.size(ZoneType::Library, player) - 1;
                 self.state.known_library_mut(player).move_top_to(bottom);
-                *object = self.place_in_library(player, *object, 0);
+                let appearance = self.latest_appearance(*object).expect("library top");
+                *object = self.place_in_library(player, appearance, 0).into_id();
                 self.assert_library_knowledge();
                 return;
             }
@@ -5117,7 +5118,13 @@ impl Game {
             if self.was_revealed_in_library(player, *object)
                 && self.library_from_top(player).nth(position) != Some(*object)
             {
-                *object = self.renew_library_appearance(player, *object);
+                let appearance = self
+                    .latest_appearance(*object)
+                    .expect("revealed library object");
+                *object = self
+                    .renew_library_appearance(player, appearance)
+                    .arrival
+                    .into_id();
             }
         }
         let knowledge = self.state.known_library_mut(player);
@@ -5203,7 +5210,13 @@ impl Game {
             if self.was_revealed_in_library(player, *object)
                 && (random || index_of(self, *object) != before)
             {
-                *object = self.renew_library_appearance(player, *object);
+                let appearance = self
+                    .latest_appearance(*object)
+                    .expect("revealed library object");
+                *object = self
+                    .renew_library_appearance(player, appearance)
+                    .arrival
+                    .into_id();
             }
         }
         self.state
@@ -5276,7 +5289,8 @@ impl Game {
         index: usize,
     ) -> ObjectId {
         self.forget_library_order(owner);
-        let object = self.place_in_library(owner, object, index);
+        let appearance = self.latest_appearance(object).expect("library object");
+        let object = self.place_in_library(owner, appearance, index).into_id();
         self.state.library_order_pins_mut(owner).insert(object);
         object
     }

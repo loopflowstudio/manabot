@@ -13,6 +13,7 @@ use crate::{
         decision::{Decision, EffectFrame, FrameCompletion},
         event::GameEvent,
         game::{CastChoices, Game},
+        identity::{DepartedObject, LatestAppearance, Transition},
         proposed_event::{
             EntryFace, EventBatch, EventBinding, EventResult, PendingEvent, ProposedEvent,
             ZoneEntry,
@@ -294,7 +295,8 @@ impl Game {
             // Sampling can deal a previously seen physical card to another
             // hidden zone without making a rules move.
             if self.state.zones.zone_of(object) == Some(ZoneType::Library) {
-                self.renew_library_appearance(player, object);
+                let appearance = self.latest_appearance(object).expect("library object");
+                let _ = self.renew_library_appearance(player, appearance);
             }
         }
         let state = &mut *self.state;
@@ -309,11 +311,11 @@ impl Game {
     pub(super) fn renew_library_appearance(
         &mut self,
         owner: PlayerId,
-        object: ObjectId,
-    ) -> ObjectId {
-        let renewed = self.state.renew_library_appearance(owner, object);
+        appearance: LatestAppearance,
+    ) -> Transition {
+        let renewed = self.state.renew_library_appearance(owner, appearance);
         let library = Some(ZoneType::Library);
-        self.capture_object_move(renewed, library, library, owner);
+        self.capture_object_move(renewed.arrival.id(), library, library, owner);
         renewed
     }
 
@@ -322,21 +324,22 @@ impl Game {
     pub(super) fn place_in_library(
         &mut self,
         owner: PlayerId,
-        object: ObjectId,
+        appearance: LatestAppearance,
         index: usize,
-    ) -> ObjectId {
+    ) -> LatestAppearance {
+        let object = appearance.id();
         let library = self.state.zones.zone_objects(ZoneType::Library, owner);
         let index = index.min(library.len() - 1);
         if library[index] == object {
-            return object;
+            return appearance;
         }
         self.state
             .zones
             .reposition(ZoneType::Library, owner, object, index);
         if self.was_revealed_in_library(owner, object) {
-            self.renew_library_appearance(owner, object)
+            self.renew_library_appearance(owner, appearance).arrival
         } else {
-            object
+            appearance
         }
     }
 
@@ -792,10 +795,12 @@ impl Game {
     }
 
     pub(super) fn remove_prepared_copy(&mut self, source: ObjectId) {
-        if let Some(copy) = self.prepared_copy(source) {
-            let owner = self.state[copy].owner;
-            self.state.zones.remove_object(copy);
-            self.capture_object_move(copy, Some(ZoneType::Exile), None, owner);
+        if let Some(copy) = self
+            .prepared_copy(source)
+            .and_then(|copy| self.latest_appearance(copy))
+        {
+            let owner = self.state[copy.id()].owner;
+            self.cease_object(copy, Some(ZoneType::Exile), owner);
         }
         self.state.cast_permissions.grants.retain(|grant| {
             !(grant.is_keyword(PlayKeyword::Prepared) && grant.source == Some(source))
@@ -1316,13 +1321,14 @@ impl Game {
     /// the initial appearance of an object entering its first zone.
     pub(crate) fn commit_zone_move(
         &mut self,
-        prior_object: ObjectId,
+        prior: LatestAppearance,
         old_zone: Option<ZoneType>,
         to_zone: ZoneType,
         mut entry: ZoneEntry,
         departing_lki: Option<ObjectLki>,
         followups: &mut Vec<ProposedEvent>,
     ) -> EventResult {
+        let prior_object = prior.id();
         // CR 111.8: a token that has left the battlefield can't move to
         // another zone; it waits where it is to cease to exist (CR 704.5d).
         if old_zone.is_some_and(|zone| zone != ZoneType::Battlefield)
@@ -1385,9 +1391,11 @@ impl Game {
             _ => None,
         };
 
-        let object_id = self
+        let transition = self
             .state
-            .mint_appearance(prior_object, holder, to_zone, entry.entry_copy);
+            .mint_appearance(prior, holder, to_zone, entry.entry_copy);
+        let departed = transition.departed;
+        let object_id = transition.arrival.into_id();
         // A front-face spell from hand already shows its cast profile.
         // mint_appearance recorded the hand change. A mutable object borrow
         // here would also invalidate every battlefield characteristic.
@@ -1511,7 +1519,7 @@ impl Game {
         self.capture_object_move(object_id, old_zone, Some(to_zone), event_controller);
         let event = GameEvent::CardMoved {
             object_id,
-            departed: old_zone.map(|_| prior_object),
+            departed: old_zone.and(departed).map(DepartedObject::id),
             from: old_zone,
             to: to_zone,
             controller: event_controller,
@@ -1534,15 +1542,21 @@ impl Game {
                 self.emit_counters_put(permanent, kind, count, count, holder, false);
             }
         }
-        if old_zone == Some(ZoneType::Battlefield) {
-            self.handle_leaves_battlefield(prior_object, to_zone, followups);
-        } else if old_zone == Some(ZoneType::Stack)
-            && self.state.effects.on(prior_object).next().is_some()
-        {
-            self.end_effects_on(prior_object);
+        if let Some(departed) = departed {
+            if old_zone == Some(ZoneType::Battlefield) {
+                self.handle_leaves_battlefield(departed, to_zone, followups);
+            } else if old_zone == Some(ZoneType::Stack)
+                && self.state.effects.on(departed.id()).next().is_some()
+            {
+                self.end_effects_on(departed.id());
+            }
         }
         let second = second.map(|second| {
-            let arrival = self.state.mint_appearance(second, owner, to_zone, false);
+            let arrival = self
+                .state
+                .mint_appearance(second, owner, to_zone, false)
+                .arrival
+                .into_id();
             if to_zone == ZoneType::Library {
                 self.state.library_order_pins_mut(owner).insert(arrival);
                 let definition = self.state[arrival].definition_id;
@@ -1576,6 +1590,7 @@ impl Game {
         EventResult {
             committed: true,
             moved: [Some(object_id), second],
+            departed,
             ..Default::default()
         }
     }
@@ -1780,13 +1795,13 @@ impl Game {
     /// Retire the battlefield row while preserving its exact identity for
     /// abilities that still refer to it. Return the other component of a meld
     /// so the caller can place both physical cards.
-    pub(super) fn retire_permanent(&mut self, mut lki: ObjectLki) -> Option<ObjectId> {
+    pub(super) fn retire_permanent(&mut self, mut lki: ObjectLki) -> Option<LatestAppearance> {
         let meld_partner = self.state.zones.separate_melded_card(lki.object);
         lki.meld_partner = meld_partner;
         self.state.object_to_permanent[lki.object.slot()] = None;
         self.state.permanents[lki.permanent] = None;
         self.record_object_lki(lki);
-        meld_partner
+        meld_partner.and_then(|partner| self.latest_appearance(partner))
     }
 
     /// Leave-the-battlefield bookkeeping: fire delayed triggers watching the
@@ -1794,10 +1809,11 @@ impl Game {
     /// (Jailer links — the exiled card returns immediately, no stack).
     fn handle_leaves_battlefield(
         &mut self,
-        departing_object: ObjectId,
+        departed: DepartedObject,
         to_zone: ZoneType,
         followups: &mut Vec<ProposedEvent>,
     ) {
+        let departing_object = departed.id();
         // Delayed triggers watching this object fire as it dies (or is
         // exiled, for earthbend) and are dropped otherwise: they watched this
         // battlefield stint only.
@@ -1811,7 +1827,7 @@ impl Game {
                     .into_iter()
                     .partition(watches);
             *self.state.delayed_triggers_mut() = kept;
-            let lki = self.object_lki(departing_object);
+            let lki = departed.lki(self);
             let departed = lki.map(|lki| Target::Permanent(lki.permanent));
             let player = lki.map(|lki| lki.controller);
             for trigger in watching {

@@ -21,6 +21,7 @@ use crate::{
         combat::{CombatState, DeclarationKind},
         decision::SuspendedResolution,
         event::{EventLedger, GameEvent},
+        identity::{LatestAppearance, Transition},
         knowledge::LibraryTopAnnouncement,
         payment::Payment,
         priority::PriorityState,
@@ -829,14 +830,15 @@ impl TrackedState {
     pub(super) fn renew_library_appearance(
         &mut self,
         owner: PlayerId,
-        object: ObjectId,
-    ) -> ObjectId {
+        appearance: LatestAppearance,
+    ) -> Transition {
+        let object = appearance.id();
         self.note_write();
         self.forget_library_appearance(owner, object);
         let renewed = self.state.zones.renew_library_appearance(owner, object);
         self.state.library_order_pins[owner.0].remove(&object);
         self.state.objects[object.slot()].id = self.state.id_gen.next_id();
-        renewed
+        Transition::minted(appearance, renewed)
     }
 
     pub(crate) fn priority_mut(&mut self) -> &mut PriorityState {
@@ -1307,11 +1309,12 @@ impl TrackedState {
     /// static attachments).
     pub(crate) fn mint_appearance(
         &mut self,
-        object: ObjectId,
+        appearance: LatestAppearance,
         holder: PlayerId,
         to_zone: ZoneType,
         entry_copy: bool,
-    ) -> ObjectId {
+    ) -> Transition {
+        let object = appearance.id();
         self.note_write();
         let from_zone = self.state.zones.zone_of(object);
         if from_zone == Some(ZoneType::Library) {
@@ -1337,9 +1340,11 @@ impl TrackedState {
         );
         self.state.object_counters.remove(&object);
         self.state.objects[object.slot()].mint_appearance(from_zone, to_zone, entry_copy);
-        self.state
+        let arrival = self
+            .state
             .zones
-            .move_object(&self.state.objects, object, holder, to_zone)
+            .move_object(&self.state.objects, object, holder, to_zone);
+        Transition::minted(appearance, arrival)
     }
 }
 

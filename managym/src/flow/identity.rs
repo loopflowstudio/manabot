@@ -4,7 +4,10 @@
 use crate::{
     agent::action::ActionSpace,
     cards::content_pack::default_content_pack,
-    flow::{event::ObjectEventRef, game::Game},
+    flow::{
+        event::ObjectEventRef,
+        game::{Game, GameState},
+    },
     state::{
         card::{CardDefId, ObjectDefinition},
         game_object::{
@@ -14,6 +17,77 @@ use crate::{
         zone::ZoneType,
     },
 };
+
+/// An appearance whose generation matched its slot when acquired. It may
+/// not be in a zone yet, and another move can retire it before it is used.
+#[derive(Debug)]
+#[repr(transparent)]
+pub(crate) struct LatestAppearance(ObjectId);
+
+impl LatestAppearance {
+    pub(crate) fn id(&self) -> ObjectId {
+        self.0
+    }
+
+    pub(crate) fn into_id(self) -> ObjectId {
+        self.0
+    }
+}
+
+/// The exact appearance that departed, for LKI queries and event references.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(transparent)]
+pub(crate) struct DepartedObject(ObjectId);
+
+const _: () = {
+    use std::mem::size_of;
+    assert!(size_of::<LatestAppearance>() == size_of::<ObjectId>());
+    assert!(size_of::<Option<DepartedObject>>() == size_of::<Option<ObjectId>>());
+
+    // Inference would be ambiguous if LatestAppearance also implemented Clone.
+    // This excludes Copy too, because Copy requires Clone.
+    trait Affine<Marker> {
+        const CHECK: () = ();
+    }
+    impl<T> Affine<()> for T {}
+    impl<T: Clone> Affine<u8> for T {}
+    <LatestAppearance as Affine<_>>::CHECK
+};
+
+impl DepartedObject {
+    pub(crate) fn id(self) -> ObjectId {
+        self.0
+    }
+
+    pub(crate) fn lki(self, game: &Game) -> Option<&ObjectLki> {
+        game.object_lki(self.0)
+    }
+}
+
+#[must_use]
+#[derive(Debug)]
+pub(crate) struct Transition {
+    pub(crate) departed: Option<DepartedObject>,
+    pub(crate) arrival: LatestAppearance,
+}
+
+impl Transition {
+    pub(super) fn minted(prior: LatestAppearance, arrival: ObjectId) -> Self {
+        let prior = prior.into_id();
+        Self {
+            departed: (prior != arrival).then_some(DepartedObject(prior)),
+            arrival: LatestAppearance(arrival),
+        }
+    }
+}
+
+impl GameState {
+    pub(crate) fn latest_appearance(&self, object: ObjectId) -> Option<LatestAppearance> {
+        self.zones
+            .is_latest(object)
+            .then_some(LatestAppearance(object))
+    }
+}
 
 /// How a face-down permanent showing no name is called in human labels.
 pub(crate) const FACE_DOWN_NAME: &str = "a face-down permanent";
@@ -27,6 +101,23 @@ pub(crate) struct ObservedIdentity {
 }
 
 impl Game {
+    pub(crate) fn latest_appearance(&self, object: ObjectId) -> Option<LatestAppearance> {
+        self.state.latest_appearance(object)
+    }
+
+    /// Remove an object without an arrival and keep physical-copy capture in sync.
+    pub(super) fn cease_object(
+        &mut self,
+        object: LatestAppearance,
+        from: Option<ZoneType>,
+        controller: PlayerId,
+    ) -> DepartedObject {
+        let object = object.into_id();
+        self.state.zones.remove_object(object);
+        self.capture_object_move(object, from, None, controller);
+        DepartedObject(object)
+    }
+
     /// The object a live battlefield permanent is.
     pub fn permanent_object(&self, permanent_id: PermanentId) -> Option<ObjectId> {
         let object = self.state.permanents.get(permanent_id.0)?.as_ref()?.object;

@@ -2853,11 +2853,10 @@ object the card is now and returns the one it becomes.
 
 #### Transition handles
 
-Inside `managym/src/flow/`, direct zone-moving and object-cessation helpers do
-not take a bare `ObjectId` or return an overloaded `ObjectId`. They consume a
-non-`Copy`, non-`Clone` `LatestAppearance` handle and return a `#[must_use]`
-`Transition` (`flow/identity.rs`, `pub(crate)`) that separates the departed
-appearance (read-only LKI) from the arrival (act on it):
+Inside `managym/src/flow/`, direct zone moves consume a non-`Copy`, non-`Clone`
+`LatestAppearance` and return a `#[must_use]` `Transition` when the move
+happens. The transition separates the departed appearance (read-only LKI)
+from the arrival (act on it):
 
 ```rust
 let handle = game.latest_appearance(ogre)?;
@@ -2874,7 +2873,8 @@ assert!(game.latest_appearance(ogre).is_none());
 let returned_id: ObjectId = returned.arrival.into_id();
 ```
 
-Three transparent `pub(crate)` wrappers over `ObjectId` carry these roles:
+Two `pub(crate)` handles wrap an `ObjectId`. A transition carries the handles
+for each side of a move:
 
 | Type | Trait bounds | Role |
 | --- | --- | --- |
@@ -2895,10 +2895,10 @@ Three transparent `pub(crate)` wrappers over `ObjectId` carry these roles:
   physical-copy capture in one call.
 - **Event batches** keep `ObjectId` in `ProposedEvent::ZoneMove` and
   `EventResult.moved` because batches are `Clone` and can suspend for
-  replacement choices. `commit_proposed_event` acquires `LatestAppearance` once
-  at `commit_zone_move` (returning an uncommitted `EventResult` with a
-  `debug_assert!` if stale), and `EventResult.departed: Option<DepartedObject>`
-  carries the retired appearance for death triggers and `moved_from` bindings.
+  replacement choices. The final freshness check acquires `LatestAppearance`
+  for `commit_zone_move`. A stale proposal produces an uncommitted result.
+  `EventResult.departed: Option<DepartedObject>` carries the retired appearance
+  for death triggers and `moved_from` bindings.
 - **Paid-object selectors** (`ObjectSelector::Paid(how)`) resolve through one
   shared helper across `select`, `GameValueEnv::property` and
   `Effect::BecomeCopy`: the paying appearance's battlefield LKI when present
@@ -2909,9 +2909,9 @@ Three transparent `pub(crate)` wrappers over `ObjectId` carry these roles:
   Because object ids still originate from `Copy` state (events, frames,
   targets, selections), a caller's original `ObjectId` binding stays in scope
   after a move and two handles can still be acquired for one appearance. These
-  types make move results un-droppable and separate departed LKI reads from
-  arrivals; they do not make stale `ObjectId` use statically impossible, so the
-  runtime `is_latest` checks remain in place.
+  types make the compiler flag accidentally ignored move results and separate
+  departed LKI reads from arrivals. The runtime `is_latest` checks remain in
+  place because the types cannot prevent every stale `ObjectId` use.
 
 #### Names
 

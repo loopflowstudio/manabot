@@ -11,6 +11,7 @@ use std::{cell::LazyCell, collections::VecDeque, sync::Arc};
 
 use super::{
     decision::{Decision, EffectFrame},
+    identity::{DepartedObject, LatestAppearance},
     layers::{EnteringPermanent, EntryMoment},
     statics::{Asker, Characteristics},
 };
@@ -1137,6 +1138,8 @@ pub(crate) struct EventResult {
     pub life_delta: i32,
     /// Destination appearances of this event, in draw order for library placement.
     pub moved: [Option<ObjectId>; 2],
+    /// The primary appearance retired by this event, if any.
+    pub departed: Option<DepartedObject>,
     pub excess_damage: Option<i32>,
     pub combat_damage: Option<(ObjectId, u32)>,
     pub combat_hit: Option<crate::flow::event::CombatPlayerHit>,
@@ -1783,10 +1786,29 @@ impl Game {
                     }
                 }
             }
-            if pending.prevented || !self.proposal_is_current(event) {
+            if pending.prevented {
                 results.push(EventResult::default());
                 continue;
             }
+            let appearance = match event {
+                ProposedEvent::ZoneMove {
+                    object_id,
+                    from,
+                    to,
+                    entry,
+                } => match self.current_zone_move(*object_id, *from, *to, entry) {
+                    Some(appearance) => Some(appearance),
+                    None => {
+                        results.push(EventResult::default());
+                        continue;
+                    }
+                },
+                _ if self.proposal_is_current(event) => None,
+                _ => {
+                    results.push(EventResult::default());
+                    continue;
+                }
+            };
             let death = match (&batch.binding, event) {
                 (
                     EventBinding::Deaths,
@@ -1883,22 +1905,18 @@ impl Game {
                 } if entry.discard.is_some() => Some(self.state.entry_object(*object_id).owner),
                 _ => None,
             };
-            let dying = match event {
-                ProposedEvent::ZoneMove { object_id, .. } => departing_lki
-                    .as_ref()
-                    .map(|lki| (*object_id, lki.controller)),
-                _ => None,
-            };
-            let mut result = self.commit_proposed_event(event, departing_lki, &mut followups);
-            if let Some((departed, controller)) = dying.filter(|_| result.committed) {
-                // CR 700.4: it died if it arrived in a graveyard.
+            let departure_controller = departing_lki.as_ref().map(|lki| lki.controller);
+            let mut result =
+                self.commit_proposed_event(event, appearance, departing_lki, &mut followups);
+            if let Some((departed, controller)) = result.departed.zip(departure_controller) {
+                // CR 700.4: a battlefield object dies if it arrives in a graveyard.
                 if let Some(arrival) = result
                     .arrivals()
                     .find(|&arrival| self.state.zones.zone_of(arrival) == Some(ZoneType::Graveyard))
                 {
                     deaths.push(crate::flow::event::Death {
                         arrival,
-                        departed,
+                        departed: departed.id(),
                         controller,
                     });
                 }
@@ -2642,24 +2660,33 @@ impl Game {
                 from,
                 to,
                 entry,
-            } => {
-                if self.state.objects.get(object_id.slot()).is_none()
-                    || self.state.zones.zone_of(*object_id) != *from
-                    || (*from == Some(*to)
-                        && !(*to == ZoneType::Library && entry.shuffle_library.is_some()))
-                    || *entry != entry.for_zone(*to)
-                {
-                    return false;
-                }
-                self.state.zones.is_latest(*object_id)
-                    && (*to != ZoneType::Battlefield
-                        || self.battlefield_entry_face(*object_id, entry).is_some())
-            }
+            } => self
+                .current_zone_move(*object_id, *from, *to, entry)
+                .is_some(),
             ProposedEvent::Draw { player, .. } => self.state.players.get(player.0).is_some(),
             ProposedEvent::Connive { controller, .. } => {
                 self.state.players.get(controller.0).is_some()
             }
         }
+    }
+
+    fn current_zone_move(
+        &self,
+        object: ObjectId,
+        from: Option<ZoneType>,
+        to: ZoneType,
+        entry: &ZoneEntry,
+    ) -> Option<LatestAppearance> {
+        if self.state.objects.get(object.slot()).is_none()
+            || self.state.zones.zone_of(object) != from
+            || (from == Some(to) && !(to == ZoneType::Library && entry.shuffle_library.is_some()))
+            || *entry != entry.for_zone(to)
+        {
+            return None;
+        }
+        let appearance = self.latest_appearance(object)?;
+        (to != ZoneType::Battlefield || self.battlefield_entry_face(object, entry).is_some())
+            .then_some(appearance)
     }
 
     /// A damage source is the current object, a departed one with last known
@@ -3883,6 +3910,7 @@ impl Game {
     fn commit_proposed_event(
         &mut self,
         event: &ProposedEvent,
+        appearance: Option<LatestAppearance>,
         lki: Option<ObjectLki>,
         followups: &mut Vec<ProposedEvent>,
     ) -> EventResult {
@@ -3917,10 +3945,10 @@ impl Game {
                 provenance,
             } => self.commit_counter_change(target, kind, delta, by, provenance.training),
             ProposedEvent::ZoneMove {
-                object_id,
                 from,
                 to,
                 ref entry,
+                ..
             } => {
                 if from == Some(to) {
                     debug_assert!(to == ZoneType::Library && entry.shuffle_library.is_some());
@@ -3929,8 +3957,12 @@ impl Game {
                         ..Default::default()
                     };
                 }
+                let Some(appearance) = appearance else {
+                    debug_assert!(false, "zone move must be validated before commit");
+                    return EventResult::default();
+                };
                 return self.commit_zone_move(
-                    object_id,
+                    appearance,
                     from,
                     to,
                     entry.for_zone(to),
@@ -4205,6 +4237,53 @@ mod tests {
             entry: ZoneEntry::default(),
         };
         assert!(serde_json::to_value(&proposal).unwrap()["ZoneMove"]["object"].is_null());
+    }
+
+    #[test]
+    fn zone_move_result_separates_battlefield_lki_from_arrival() {
+        let (mut game, permanent) = game_with_ogre();
+        let battlefield = game.permanent_object(permanent).unwrap();
+        let move_to_graveyard =
+            game.zone_move_proposal(battlefield, ZoneType::Graveyard, ZoneEntry::default());
+        let batch = game.event_batch(
+            EventBinding::None,
+            [move_to_graveyard.clone(), move_to_graveyard],
+        );
+        let results = game.complete_immediate_batch(batch);
+        let departed = results[0].departed.unwrap();
+        let arrival = results[0].arrivals().next().unwrap();
+        assert_eq!(departed.id(), battlefield);
+        let lki = departed.lki(&game).unwrap();
+        assert_eq!(lki.permanent, permanent);
+        assert_eq!(lki.from_zone, ZoneType::Battlefield);
+        assert_ne!(arrival, battlefield);
+        assert_eq!(game.state.zones.zone_of(arrival), Some(ZoneType::Graveyard));
+        assert!(game.latest_appearance(battlefield).is_none());
+        assert!(!results[1].committed);
+        assert!(results[1].departed.is_none());
+        assert!(results[1].arrivals().next().is_none());
+    }
+
+    #[test]
+    fn zone_move_result_has_no_departure_for_first_zone_entry_or_refused_move() {
+        let (mut game, _) = game_with_ogre();
+        let token = game
+            .prepare_token("token.spirit", PlayerId(0), None)
+            .unwrap();
+        let entry = game.zone_move_proposal(token, ZoneType::Hand, ZoneEntry::default());
+        let batch = game.event_batch(EventBinding::None, [entry]);
+        let results = game.complete_immediate_batch(batch);
+        assert!(results[0].committed);
+        assert!(results[0].departed.is_none());
+        assert_eq!(results[0].arrivals().next(), Some(token));
+
+        let exile = game.zone_move_proposal(token, ZoneType::Exile, ZoneEntry::default());
+        let batch = game.event_batch(EventBinding::None, [exile]);
+        let results = game.complete_immediate_batch(batch);
+        assert!(!results[0].committed);
+        assert!(results[0].departed.is_none());
+        assert!(results[0].arrivals().next().is_none());
+        assert_eq!(game.state.zones.zone_of(token), Some(ZoneType::Hand));
     }
 
     #[test]
