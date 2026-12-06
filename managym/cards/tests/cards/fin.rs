@@ -6491,3 +6491,167 @@ fn emperor_of_palamecia_grows_on_four_mana_spells_and_transforms_at_three_counte
         "four from Starfall, then 6 combat damage with its counters"
     );
 }
+
+/// Put the lore counter that makes `chapter` trigger, leaving the chapter on
+/// the stack.
+fn reach_chapter(s: &mut Scenario, saga: PermanentId, chapter: i32) {
+    set_counters(s, saga, CounterKind::Lore, chapter - 1);
+    cast_test_instant(
+        s,
+        0,
+        TargetSpec::permanent(CardPredicate::default()),
+        Target::Permanent(saga),
+        |on| Effect::put_counters(on, CounterKind::Lore, 1),
+    );
+}
+
+fn tap(s: &mut Scenario, permanent: PermanentId) {
+    s.game_mut().state.permanents[permanent]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+}
+
+#[test]
+fn choco_mog_pumps_only_the_other_creatures_every_chapter() {
+    let mut s = five_color_setup(&["Summon: Choco/Mog", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let saga = s.force_permanent_on_battlefield(0, "Summon: Choco/Mog");
+    let card = card_of(&s, saga);
+    for chapter in [1, 4] {
+        reach_chapter(&mut s, saga, chapter);
+        resolve_everything(&mut s);
+    }
+    assert_eq!(s.game().characteristics(ogre).power, 4, "+1/+0 twice");
+    assert!(permanent_of(&s, card).is_none(), "sacrificed after IV");
+}
+
+#[test]
+fn primal_garuda_hits_a_tapped_creature_then_lends_flying() {
+    let mut s = five_color_setup(&[
+        "Summon: Primal Garuda",
+        "Craw Wurm",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let saga = s.force_permanent_on_battlefield(0, "Summon: Primal Garuda");
+    let tapped = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let untapped = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    tap(&mut s, tapped);
+    reach_chapter(&mut s, saga, 1);
+    let mut probe = s.clone();
+    assert!(
+        !probe.choose_target(Target::Permanent(untapped)),
+        "untapped"
+    );
+    assert!(s.choose_target(Target::Permanent(tapped)));
+    resolve_top(&mut s);
+    assert!(
+        s.game().state.permanents[tapped].is_none(),
+        "4 damage kills it"
+    );
+
+    reach_chapter(&mut s, saga, 2);
+    let mut probe = s.clone();
+    assert!(!probe.choose_target(Target::Permanent(saga)), "another");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+}
+
+#[test]
+fn summon_shiva_stuns_then_draws_for_tapped_opposing_creatures() {
+    let mut s = five_color_setup(&["Summon: Shiva", "Craw Wurm", "Gray Ogre", "Lightning Bolt"]);
+    let saga = s.force_permanent_on_battlefield(0, "Summon: Shiva");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    reach_chapter(&mut s, saga, 1);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    resolve_top(&mut s);
+    assert!(permanent(&s, wurm).tapped);
+    assert_eq!(counters_of(&s, wurm, CounterKind::Stun), 1);
+
+    tap(&mut s, ogre);
+    let before = hand(&s, 0).len();
+    reach_chapter(&mut s, saga, 3);
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2, "Craw Wurm and Gray Ogre");
+}
+
+#[test]
+fn summon_anima_drains_you_then_forces_a_sacrifice_and_life_loss() {
+    let mut s = five_color_setup(&["Summon: Anima", "Gray Ogre", "Lightning Bolt"]);
+    let saga = s.force_permanent_on_battlefield(0, "Summon: Anima");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let hand_before = hand(&s, 0).len();
+    reach_chapter(&mut s, saga, 1);
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+    assert_eq!(s.life(0), 19);
+    assert_eq!(s.life(1), 20);
+
+    reach_chapter(&mut s, saga, 4);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[theirs].is_none());
+    assert_eq!(s.life(1), 17);
+    assert_eq!(s.life(0), 19, "Oblivion costs you nothing");
+}
+
+#[test]
+fn gf_ifrit_loots_then_adds_red() {
+    let mut s = five_color_setup(&["Summon: G.F. Ifrit", "Gray Ogre", "Lightning Bolt"]);
+    let saga = s.force_permanent_on_battlefield(0, "Summon: G.F. Ifrit");
+    let held = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let before = hand(&s, 0).len();
+    reach_chapter(&mut s, saga, 1);
+    resolve_top(&mut s);
+    select_card(&mut s, held);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, held)), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&s, 0).len(), before, "discarded one, drew one");
+
+    s.set_player_mana_pool(0, "");
+    reach_chapter(&mut s, saga, 3);
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+}
+
+#[test]
+fn esper_ramuh_counts_noncreature_nonland_cards_in_your_graveyard() {
+    let mut s = five_color_setup(&[
+        "Summon: Esper Ramuh",
+        "Lightning Bolt",
+        "Gray Ogre",
+        "Forest",
+        "Craw Wurm",
+    ]);
+    let saga = s.force_permanent_on_battlefield(0, "Summon: Esper Ramuh");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    for name in ["Lightning Bolt", "Gray Ogre", "Forest"] {
+        let card = force_new_card_in_hand(&mut s, 0, name);
+        move_card(&mut s, card, ZoneType::Graveyard);
+    }
+    reach_chapter(&mut s, saga, 1);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    resolve_top(&mut s);
+    // The Bolt that adds the lore counter counts too; the Ogre and Forest do not.
+    assert_eq!(damage_marked(&s, wurm), 2, "two Bolts");
+}
+
+#[test]
+fn fat_chocobo_makes_a_bird_then_gives_trample() {
+    let mut s = five_color_setup(&["Summon: Fat Chocobo", "Gray Ogre", "Lightning Bolt"]);
+    let saga = s.force_permanent_on_battlefield(0, "Summon: Fat Chocobo");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    reach_chapter(&mut s, saga, 1);
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_tokens(&s, 0).len(), 1);
+    assert!(!keywords(&s, ogre).has(Keyword::Trample));
+    reach_chapter(&mut s, saga, 2);
+    resolve_everything(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+    assert!(keywords(&s, saga).has(Keyword::Trample));
+}

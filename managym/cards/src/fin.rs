@@ -40,6 +40,13 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         firion_wild_rose_warrior(),
         sin_spiras_punishment(),
         summon_knights_of_round(),
+        summon_choco_mog(),
+        summon_primal_garuda(),
+        summon_shiva(),
+        summon_anima(),
+        summon_gf_ifrit(),
+        summon_esper_ramuh(),
+        summon_fat_chocobo(),
         sidequest_play_blitzball(),
         the_emperor_of_palamecia(),
         the_fire_crystal(),
@@ -4319,4 +4326,265 @@ fn zenos_yae_galvus() -> CardDefinition {
             ..creature
         })),
     }
+}
+
+const SAGA_ENTERS: &str = "(As this Saga enters and after your draw step, add a lore counter.";
+
+/// A "Summon:" Saga creature: its chapters through `last` make the whole
+/// reminder text, and the Saga is sacrificed after the final chapter.
+#[allow(clippy::too_many_arguments)]
+fn summon_saga(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    mana: &str,
+    subtype: &str,
+    (power, toughness): (i32, i32),
+    keywords: &[Keyword],
+    chapters: Vec<(Vec<u8>, Vec<Effect>)>,
+    text_box: &str,
+) -> CardDefinition {
+    let mut abilities = Vec::new();
+    for (numbers, effects) in chapters {
+        for number in numbers {
+            abilities.push(Ability::chapter(number, effects.clone()));
+        }
+    }
+    typed_card(
+        key,
+        scryfall_id,
+        [CardType::Enchantment, CardType::Creature],
+        PrintedCharacteristics {
+            name: name.into(),
+            mana_cost: Some(ManaCost::parse(mana)),
+            subtypes: subtypes(&["Saga", subtype]),
+            power: Some(power),
+            toughness: Some(toughness),
+            keywords: Keywords::of(keywords),
+            abilities,
+            text_box: format!("{SAGA_ENTERS} {text_box}").into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn summon_choco_mog() -> CardDefinition {
+    // Printed subtypes read "Saga Bird Moogle"; `summon_saga` adds one.
+    let mut card = summon_saga(
+        "fin.summon_choco_mog",
+        "00546117-018a-4286-bc20-b5446c5be56f",
+        "Summon: Choco/Mog",
+        "{2}{W}",
+        "Bird",
+        (3, 3),
+        &[],
+        vec![(
+            vec![1, 2, 3, 4],
+            vec![Effect::until_end_of_turn(
+                ObjectSelector::each_other_you_control(CardPredicate::creature()),
+                Modification::pump(1, 0),
+            )],
+        )],
+        "Sacrifice after IV.)\nI, II, III, IV \u{2014} Stampede! \u{2014} Other creatures you control get +1/+0 until end of turn.",
+    );
+    card.printed.subtypes.push("Moogle".into());
+    card
+}
+
+fn summon_primal_garuda() -> CardDefinition {
+    let tapped_foe = TargetSpec {
+        whose: Whose::controlled_by(Actor::Opponent),
+        ..TargetSpec::permanent(CardPredicate {
+            tapped: true,
+            ..CardPredicate::creature()
+        })
+    };
+    let ally = TargetSpec::creature_you_control();
+    summon_saga(
+        "fin.summon_primal_garuda",
+        "e44497a8-067e-454e-a9c0-684f03df55ff",
+        "Summon: Primal Garuda",
+        "{3}{W}",
+        "Harpy",
+        (3, 3),
+        &[Keyword::Flying],
+        vec![
+            (
+                vec![1],
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(tapped_foe.clone()),
+                    effects: vec![Effect::deal_damage(4, ObjectSelector::Target(tapped_foe))],
+                }],
+            ),
+            (
+                vec![2, 3],
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::another(ally.clone()),
+                    effects: Effect::pump_and_grant_until_end_of_turn(
+                        ObjectSelector::Target(ally),
+                        1,
+                        0,
+                        Keyword::Flying,
+                    ),
+                }],
+            ),
+        ],
+        "Sacrifice after III.)\nI \u{2014} Aerial Blast \u{2014} This creature deals 4 damage to target tapped creature an opponent controls.\nII, III \u{2014} Slipstream \u{2014} Another target creature you control gets +1/+0 and gains flying until end of turn.\nFlying",
+    )
+}
+
+fn summon_shiva() -> CardDefinition {
+    let foe = TargetSpec::creature_opponent_controls();
+    let tapped_foes = ObjectSelector::each(
+        Scope::controlled_by(Actor::Opponent),
+        CardPredicate {
+            tapped: true,
+            ..CardPredicate::creature()
+        },
+    );
+    summon_saga(
+        "fin.summon_shiva",
+        "a80511f8-7cb1-4974-afde-8a5cebe13ad7",
+        "Summon: Shiva",
+        "{3}{U}{U}",
+        "Elemental",
+        (4, 5),
+        &[],
+        vec![
+            (
+                vec![1, 2],
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(foe.clone()),
+                    effects: vec![
+                        Effect::tap(ObjectSelector::Target(foe.clone())),
+                        Effect::put_counters(ObjectSelector::Target(foe), CounterKind::Stun, 1),
+                    ],
+                }],
+            ),
+            (vec![3], vec![Effect::draw_cards(tapped_foes.count())]),
+        ],
+        "Sacrifice after III.)\nI, II \u{2014} Heavenly Strike \u{2014} Tap target creature an opponent controls. Put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nIII \u{2014} Diamond Dust \u{2014} Draw a card for each tapped creature your opponents control.",
+    )
+}
+
+fn summon_anima() -> CardDefinition {
+    summon_saga(
+        "fin.summon_anima",
+        "aa4f6703-21f8-4c29-ad5a-5afb54188ade",
+        "Summon: Anima",
+        "{4}{B}{B}",
+        "Horror",
+        (4, 4),
+        &[Keyword::Menace],
+        vec![
+            (
+                vec![1, 2, 3],
+                vec![
+                    Effect::draw_cards(1.into()),
+                    Effect::LoseLife {
+                        player: PlayerSelector::You,
+                        amount: 1.into(),
+                    },
+                ],
+            ),
+            (
+                vec![4],
+                vec![each_opponent(vec![
+                    Effect::sacrifice(CardPredicate::creature()),
+                    Effect::LoseLife {
+                        player: PlayerSelector::You,
+                        amount: 3.into(),
+                    },
+                ])],
+            ),
+        ],
+        "Sacrifice after IV.)\nI, II, III \u{2014} Pain \u{2014} You draw a card and you lose 1 life.\nIV \u{2014} Oblivion \u{2014} Each opponent sacrifices a creature of their choice and loses 3 life.\nMenace",
+    )
+}
+
+fn summon_gf_ifrit() -> CardDefinition {
+    summon_saga(
+        "fin.summon_gf_ifrit",
+        "c6c73092-5195-4bdc-b039-a699f6e297b2",
+        "Summon: G.F. Ifrit",
+        "{2}{R}",
+        "Demon",
+        (3, 2),
+        &[],
+        vec![
+            (vec![1, 2], vec![Effect::discard_draw(1, 1)]),
+            (vec![3, 4], vec![Effect::add_mana(Mana::parse("R"))]),
+        ],
+        "Sacrifice after IV.)\nI, II \u{2014} You may discard a card. If you do, draw a card.\nIII, IV \u{2014} Add {R}.",
+    )
+}
+
+fn summon_esper_ramuh() -> CardDefinition {
+    let foe = TargetSpec::creature_opponent_controls();
+    let spells = CardPredicate {
+        none_of: vec![
+            CardPredicate::creature(),
+            CardPredicate::card_type(CardType::Land),
+        ],
+        ..Default::default()
+    };
+    summon_saga(
+        "fin.summon_esper_ramuh",
+        "840659ee-1493-4190-a514-c2c9ae14e331",
+        "Summon: Esper Ramuh",
+        "{2}{R}{R}",
+        "Wizard",
+        (3, 3),
+        &[],
+        vec![
+            (
+                vec![1],
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(foe.clone()),
+                    effects: vec![Effect::deal_damage(
+                        ObjectSelector::Matching {
+                            of: Box::new(ObjectSelector::Zone(ZoneType::Graveyard)),
+                            predicate: spells,
+                        }
+                        .count(),
+                        ObjectSelector::Target(foe),
+                    )],
+                }],
+            ),
+            (
+                vec![2, 3],
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Wizard")),
+                    Modification::pump(1, 0),
+                )],
+            ),
+        ],
+        "Sacrifice after III.)\nI \u{2014} Judgment Bolt \u{2014} This creature deals damage equal to the number of noncreature, nonland cards in your graveyard to target creature an opponent controls.\nII, III \u{2014} Wizards you control get +1/+0 until end of turn.",
+    )
+}
+
+fn summon_fat_chocobo() -> CardDefinition {
+    summon_saga(
+        "fin.summon_fat_chocobo",
+        "32eb192b-de6b-4814-8077-628d343d014e",
+        "Summon: Fat Chocobo",
+        "{4}{G}",
+        "Bird",
+        (4, 4),
+        &[],
+        vec![
+            (
+                vec![1],
+                vec![Effect::create_tokens("token.bird_2_2_g_landfall", 1)],
+            ),
+            (
+                vec![2, 3, 4],
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::creature()),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+                )],
+            ),
+        ],
+        "Sacrifice after IV.)\nI \u{2014} Wark \u{2014} Create a 2/2 green Bird creature token with \"Whenever a land you control enters, this token gets +1/+0 until end of turn.\"\nII, III, IV \u{2014} Kerplunk \u{2014} Creatures you control gain trample until end of turn.",
+    )
 }
