@@ -5609,3 +5609,116 @@ fn mjolnir_doubles_only_the_equipped_creatures_combat_damage() {
     s.advance_to_step(StepKind::EndOfCombat);
     assert_eq!(s.life(1), 20 - 6 - 3);
 }
+
+/// Resolve the stack, choosing the first legal target whenever a trigger asks.
+fn resolve_plan_triggers(s: &mut Table, target: Target) {
+    for _ in 0..12 {
+        if s.choose_target(target) {
+            s.take_action_by_type(managym::agent::action::ActionType::DeclineChoice);
+            continue;
+        }
+        if s.game().state.stack_objects.is_empty() {
+            break;
+        }
+        resolve_top(s);
+    }
+}
+
+/// Claim the Kingdom: a land entering puts a +1/+1 counter on the target
+/// creature; the fourth plan counter sacrifices it and its reflexive trigger
+/// puts an indestructible counter on a creature.
+#[test]
+fn claim_the_kingdom_counts_up_then_makes_a_creature_indestructible() {
+    use crate::support::{game::set_counters, inspect::counters_of, play::move_and_settle};
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Claim the Kingdom", "Gray Ogre", "Forest"]);
+    let plan = s.force_permanent_on_battlefield(0, "Claim the Kingdom");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, plan, CounterKind::Plan, 2);
+    let forest = force_new_card_in_hand(&mut s, 0, "Forest");
+    move_and_settle(&mut s, forest, ZoneType::Battlefield);
+    resolve_plan_triggers(&mut s, Target::Permanent(ogre));
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, plan, CounterKind::Plan), 3);
+    assert_eq!(counters_of(&s, ogre, CounterKind::Indestructible), 0);
+
+    let forest = force_new_card_in_hand(&mut s, 0, "Forest");
+    move_and_settle(&mut s, forest, ZoneType::Battlefield);
+    resolve_plan_triggers(&mut s, Target::Permanent(ogre));
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(counters_of(&s, ogre, CounterKind::Indestructible), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Claim the Kingdom")
+        .is_empty());
+}
+
+/// Death to Our Enemies: each noncreature spell makes a tapped Treasure; the
+/// fourth counter sacrifices it and deals 7 damage to the chosen target.
+#[test]
+fn death_to_our_enemies_deals_seven_on_the_fourth_counter() {
+    use crate::support::{game::set_counters, play::spend_colorless};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Death to Our Enemies", "Lightning Bolt"]);
+    let plan = s.force_permanent_on_battlefield(0, "Death to Our Enemies");
+    set_counters(&mut s, plan, CounterKind::Plan, 3);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    resolve_plan_triggers(&mut s, Target::Player(PlayerId(1)));
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Death to Our Enemies")
+        .is_empty());
+    assert_eq!(s.life(1), 20 - 3 - 7);
+}
+
+/// Rewrite History: tapping two attackers loots once for the batch; the
+/// fourth counter returns an instant from the graveyard to hand.
+#[test]
+fn rewrite_history_loots_once_per_batch_then_returns_spells() {
+    use crate::support::{
+        game::{clear_summoning_sickness, set_counters},
+        inspect::hand,
+        play::{attack_with_group, move_and_settle},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&[
+        "Rewrite History",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    let plan = s.force_permanent_on_battlefield(0, "Rewrite History");
+    set_counters(&mut s, plan, CounterKind::Plan, 3);
+    let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let b = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let bolt = move_and_settle(&mut s, bolt, ZoneType::Graveyard);
+    clear_summoning_sickness(&mut s, a);
+    clear_summoning_sickness(&mut s, b);
+    let before = hand(&s, 0).len();
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[a, b]);
+    for _ in 0..12 {
+        if s.action_space().kind == ActionSpaceKind::Discard {
+            s.step_action(0);
+        } else if s.choose_target(Target::GraveyardCard(bolt)) {
+        } else if s.game().state.stack_objects.is_empty() {
+            break;
+        } else {
+            resolve_top(&mut s);
+        }
+    }
+    assert!(s
+        .battlefield_permanents_named(0, "Rewrite History")
+        .is_empty());
+    // One loot (draw then discard) nets no hand change; the Bolt came back.
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, bolt),
+        Some(ZoneType::Hand)
+    );
+}
