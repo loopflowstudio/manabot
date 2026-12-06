@@ -748,3 +748,11 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
 - `/ws/play` sends two `command_outcome` messages per accepted Command, the
   early commitment and the settled reply, with the same `update.receipt`;
   count Commands by `receipt.command_id`, not by messages.
+- What a policy is told (`observe`): serve two in-process factories with
+  `managym.academy.launch.serve(policies=…, discover=False)` that append each
+  `view.observation.recent_events` to a JSONL file. Watch starts over HTTP
+  (`POST /api/watch/setups/<64 hex>`, poll until `created`, then
+  `/api/watch/<id>/step`); in Play pick `policy` in `opponent-select`, then the
+  factory in `checkpoint-select`. Restarting the server on the same traces dir
+  and reopening the game re-observes every position into new sessions, which
+  should match the first log row for row.

@@ -838,3 +838,13 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   resolving Solstice, is skipped as trivial. Quench must end in the graveyard
   with Solstice in the graveyard (or exile after Flashback, with eight
   Mountains).
+- Viewer event redaction (`Observation::event_data`): pair seeded random games
+  on branch and merge-base release wheels (`maturin build --release` on a
+  `git archive` of the base, own `CARGO_TARGET_DIR`). Per decision compare
+  `state_digest()`, `toJSON()` without `recent_events`, and the event rows;
+  only the intended rows may differ. Check the waiting seat through
+  `managym._managym._observation_for_player_with_events`. A chooser who sees
+  an opponent's slot is usually controlling that seat (`decision_context_json`
+  says "chooses for Seat"). MTG-519: 800 games (random pool decks, authored
+  packs) in about a minute per engine. Hot clones keep the batch; a cold
+  `from_replay_json` restore starts empty.
