@@ -286,7 +286,11 @@ ORACLE_LEDGER = RustCheck(
     "managym",
     ("--test", "rules_tests"),
     "test(=rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid)",
-    {"rules_tests": ("rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid",)},
+    {
+        "managym::rules_tests": (
+            "rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid",
+        )
+    },
 )
 ORACLE_INPUTS = {
     "managym/cards/src/oracle_ids.tsv",
