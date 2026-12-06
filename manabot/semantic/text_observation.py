@@ -1402,6 +1402,7 @@ class _Renderer:
             "EndOfTurn": "until end of turn: ",
             "WhileYouControlSource": "while its source's controller controls it: ",
             "UntilYourNextTurn": "until its controller's next turn: ",
+            "UntilEndOfYourNextTurn": "until the end of its controller's next turn: ",
             "UntilSourceCastFromExile": "until its source card is cast from exile: ",
             "ControllersNextUntapStep": "through its controller's next untap step: ",
             "WhileSourceOnBattlefield": "while its source remains on the battlefield: ",

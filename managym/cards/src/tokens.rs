@@ -684,7 +684,7 @@ fn alien_1_1_r_haste() -> TokenDefinition {
     let base = face([CardType::Creature], &["Alien"], text_box);
     TokenDefinition {
         key: "token.alien_1_1_r_haste",
-        scryfall_id: None,
+        scryfall_id: Some("eca87cbb-5958-4775-93ce-b1d4c7ef3a99"),
         printed: PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Haste]),
             statics: vec![StaticAbility::Restriction(StaticRestriction {

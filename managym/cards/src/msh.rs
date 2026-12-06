@@ -904,15 +904,10 @@ fn bruce_banner() -> CardDefinition {
         program: vec![
             Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
             Effect::If {
-                condition: Condition::at_least(
-                    ObjectSelector::This
-                        .matching(CardPredicate {
-                            attacking: true,
-                            ..Default::default()
-                        })
-                        .count(),
-                    1,
-                ),
+                condition: Condition::SourceMatches(CardPredicate {
+                    attacking: true,
+                    ..Default::default()
+                }),
                 then: vec![
                     Effect::untap(ObjectSelector::This),
                     Effect::AdditionalCombatPhase { attackers: None },
@@ -975,7 +970,7 @@ fn tony_stark() -> CardDefinition {
         min: 0,
         max: 1.into(),
         effects: vec![
-            Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+            Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
             Effect::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom),
         ],
         if_declined: vec![Effect::put_in_library(
@@ -998,7 +993,7 @@ fn tony_stark() -> CardDefinition {
             effects: vec![
                 Effect::put_onto_battlefield(ObjectSelector::Selected, false),
                 Effect::Attach {
-                    attachment: ObjectSelector::Selected
+                    attachment: ObjectSelector::Moved
                         .matching(CardPredicate::subtype("Equipment")),
                     what: ObjectSelector::This,
                     optional: false,
