@@ -286,7 +286,11 @@ ORACLE_LEDGER = RustCheck(
     "managym",
     ("--test", "rules_tests"),
     "test(=rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid)",
-    {"rules_tests": ("rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid",)},
+    {
+        "managym::rules_tests": (
+            "rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid",
+        )
+    },
 )
 ORACLE_INPUTS = {
     "managym/cards/src/oracle_ids.tsv",
@@ -307,7 +311,10 @@ PYTHON_CHECKS = {
     "scripts/external_census.py": (EXTERNAL_CENSUS, RULINGS_CENSUS),
     "scripts/rulings_census.py": (RULINGS_CENSUS,),
     "managym/cards/tests/cards/check_scryfall.py": (SCRYFALL_CHECK,),
-    "managym/academy/card_faces.py": (SCRYFALL_CHECK, "tests/academy/test_card_faces.py"),
+    "managym/academy/card_faces.py": (
+        SCRYFALL_CHECK,
+        "tests/academy/test_card_faces.py",
+    ),
     "managym/src/python/bindings.rs": (VECTOR_SNAPSHOTS, GAME_SNAPSHOTS),
     "managym/src/python/layout_bindings.rs": OBSERVATION_PYTHON,
     "manabot/env/observation.py": ("tests/env/test_observation.py", NAMED_LAYOUT),

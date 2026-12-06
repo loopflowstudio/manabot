@@ -4906,8 +4906,7 @@ fn recruit_allows_responses_before_the_draw_and_after_the_soldier() {
     assert_eq!(s.game().state.stack_objects.len(), 1);
     let instructor = permanent_named(&s, "Patient Instructor");
 
-    assert_eq!(s.action_space().player, Some(PlayerId(0)));
-    s.pass_priority();
+    // The helper's pass places the trigger and hands priority to the opponent.
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     assert_eq!(hand(&s, 0).len(), 1, "recruit has not drawn yet");
     assert!(can_cast(&s, response));
