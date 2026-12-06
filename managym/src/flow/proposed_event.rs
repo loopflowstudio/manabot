@@ -621,11 +621,17 @@ impl ReplacementCandidate {
         }
     }
 
-    /// A replacement supplied by the rules, with an index outside printed text.
-    fn rule(source: ObjectId, definition_index: usize, effect: ReplacementEffect) -> Self {
+    /// Rule replacements share the source's identity space but come after its
+    /// effective replacement text. The offset distinguishes rules that can coexist.
+    fn rule(
+        source: ObjectId,
+        text: &[ReplacementEffect],
+        offset: usize,
+        effect: ReplacementEffect,
+    ) -> Self {
         Self {
             printed: false,
-            ..Self::printed(source, definition_index, effect)
+            ..Self::printed(source, text.len() + offset, effect)
         }
     }
 
@@ -1359,8 +1365,9 @@ impl Game {
         effect_controller: Option<PlayerId>,
     ) -> Option<MemberQuestion> {
         loop {
-            // A replaced draw has only its replacement instructions left (CR 614.6).
-            if pending.instead.is_some() {
+            // Nothing can replace a prevented event. A shielded destruction
+            // is not a graveyard move (CR 122.1c, 614.17).
+            if pending.prevented {
                 return None;
             }
             // Rebuilt each round: an applied replacement changes the entry.
@@ -2623,7 +2630,6 @@ impl Game {
             ));
         }
         let face = self.state.entry_object(object);
-        let first_rule = face.replacement_effects.len();
         let exile = ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::This,
             to: Redirect::Exile,
@@ -2633,7 +2639,8 @@ impl Game {
             if graveyard && entry.resolving_adventure.is_some() {
                 out.push(ReplacementCandidate::rule(
                     object,
-                    first_rule,
+                    &face.replacement_effects,
+                    0,
                     ReplacementEffect::AdventureExile,
                 ));
             }
@@ -2644,7 +2651,8 @@ impl Game {
             }) {
                 out.push(ReplacementCandidate::rule(
                     object,
-                    first_rule + 1,
+                    &face.replacement_effects,
+                    1,
                     exile.clone(),
                 ));
             }
@@ -2659,7 +2667,8 @@ impl Game {
             {
                 out.push(ReplacementCandidate::rule(
                     object,
-                    first_rule,
+                    &self.copiable_printed(object).replacement_effects,
+                    0,
                     exile.clone(),
                 ));
             }
@@ -3074,6 +3083,7 @@ impl Game {
         {
             out.push(ReplacementCandidate::rule(
                 object,
+                &self.copiable_printed(object).replacement_effects,
                 0,
                 ReplacementEffect::ModifyDamage {
                     source: DamageSource::any(Actor::AnyPlayer),
@@ -3197,7 +3207,8 @@ impl Game {
                 if let Some(count) = count {
                     entries.push(ReplacementCandidate::rule(
                         object,
-                        face.replacement_effects.len() + offset,
+                        &face.replacement_effects,
+                        offset,
                         ReplacementEffect::EntersWithCounters {
                             on: EntryScope::This,
                             kind,
