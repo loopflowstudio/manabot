@@ -10,8 +10,8 @@ use crate::support::{
         offered_cards, permanent, permanent_of, top_spell, zone_of,
     },
     play::{
-        activate, attack_with, attack_with_group, cast, cast_card, castable, choose, choose_mode,
-        command, enter_and_settle, flicker_permanent, move_and_settle, offers_ability,
+        activate, activate_card, attack_with, attack_with_group, cast, cast_card, castable, choose,
+        choose_mode, command, enter_and_settle, flicker_permanent, move_and_settle, offers_ability,
         resolve_everything, resolve_top, select_card, settle, spend_colorless, target_opponent,
     },
 };
@@ -7032,4 +7032,122 @@ fn esper_terra_copies_a_saga_with_chosen_lore_then_sacrifices_it_at_your_end_ste
         s.game().state.permanents[copy].is_none(),
         "sacrificed at your end step"
     );
+}
+
+fn power_of(s: &Scenario, id: PermanentId) -> i32 {
+    s.game().characteristics(id).power
+}
+
+#[test]
+fn exdeath_gains_three_and_transforms_with_six_permanent_cards() {
+    let mut s = five_color_setup(&["Exdeath, Void Warlock", "Lightning Bolt", "Gray Ogre"]);
+    let exdeath = s.force_permanent_on_battlefield(0, "Exdeath, Void Warlock");
+    for name in ["Forest", "Mountain", "Island", "Plains", "Swamp"] {
+        plant_in_graveyard(&mut s, 0, name);
+    }
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(
+        name_of(&s, exdeath),
+        "Exdeath, Void Warlock",
+        "five permanent cards"
+    );
+
+    s.advance_to_active_step(1, StepKind::Main);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(name_of(&s, exdeath), "Neo Exdeath, Dimension's End");
+    assert_eq!(power_of(&s, exdeath), 6, "the instant never counts");
+    plant_in_graveyard(&mut s, 0, "Forest");
+    assert_eq!(power_of(&s, exdeath), 7);
+}
+
+#[test]
+fn exdeath_enters_for_three_life() {
+    let mut s = five_color_setup(&["Exdeath, Void Warlock"]);
+    enter_and_settle(&mut s, "Exdeath, Void Warlock");
+    assert_eq!(s.life(0), 23);
+}
+
+#[test]
+fn vincent_grows_by_the_power_of_each_creature_an_opponent_loses() {
+    let mut s = five_color_setup(&["Vincent Valentine", "Gray Ogre", "Lightning Bolt"]);
+    let vincent = s.force_permanent_on_battlefield(0, "Vincent Valentine");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let (theirs, mine) = (card_of(&s, theirs), card_of(&s, mine));
+    move_and_settle(&mut s, mine, ZoneType::Graveyard);
+    assert_eq!(counters_of(&s, vincent, CounterKind::PlusOnePlusOne), 0);
+    move_and_settle(&mut s, theirs, ZoneType::Graveyard);
+    assert_eq!(counters_of(&s, vincent, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(power_of(&s, vincent), 4);
+}
+
+#[test]
+fn vincent_may_transform_when_attacking_and_galian_beast_returns_tapped() {
+    for transform in [false, true] {
+        let mut s = five_color_setup(&["Vincent Valentine"]);
+        let vincent = s.force_permanent_on_battlefield(0, "Vincent Valentine");
+        clear_summoning_sickness(&mut s, vincent);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, vincent);
+        resolve_top(&mut s);
+        if transform {
+            command(&mut s, |a| !matches!(a, Action::Decline { .. }));
+        } else {
+            command(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(
+            name_of(&s, vincent) == "Galian Beast",
+            transform,
+            "transform = {transform}"
+        );
+        if transform {
+            assert!(keywords(&s, vincent).has(Keyword::Lifelink));
+            let beast = card_of(&s, vincent);
+            move_and_settle(&mut s, beast, ZoneType::Graveyard);
+            let back = permanent_of(&s, beast).expect("returned to the battlefield");
+            assert_eq!(name_of(&s, back), "Vincent Valentine");
+            assert!(permanent(&s, back).tapped);
+        }
+    }
+}
+
+#[test]
+fn garland_returns_from_the_graveyard_as_flying_chaos_that_sinks_to_the_library() {
+    let mut s = five_color_setup(&["Garland, Knight of Cornelia"]);
+    let garland = plant_in_graveyard(&mut s, 0, "Garland, Knight of Cornelia");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, garland, 0);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let chaos = permanent_of(&s, garland).expect("returned to the battlefield");
+    assert_eq!(name_of(&s, chaos), "Chaos, the Endless");
+    assert_eq!(power_of(&s, chaos), 5);
+    let card = card_of(&s, chaos);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+    assert_eq!(library(&s, 0).first().copied(), Some(now(&s, card)));
+}
+
+#[test]
+fn balamb_garden_costs_one_less_per_other_town_and_flies_as_a_vehicle() {
+    let mut s = five_color_setup(&[
+        "Balamb Garden, SeeD Academy",
+        "Capital City",
+        "Gohn, Town of Ruin",
+    ]);
+    let garden = s.force_permanent_on_battlefield(0, "Balamb Garden, SeeD Academy");
+    s.force_permanent_on_battlefield(0, "Capital City");
+    s.force_permanent_on_battlefield(0, "Gohn, Town of Ruin");
+    s.set_player_mana_pool(0, "4GU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, garden, 1);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(name_of(&s, garden), "Balamb Garden, Airborne");
+    assert!(keywords(&s, garden).has(Keyword::Flying));
 }

@@ -13,7 +13,7 @@ use managym_state::{
         TurnStep, Whose,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CardDefinition, CardType, CardTypes,
         EntryChoiceKind, Keyword, Keywords, ManaAbility, MeldResultDefinition,
         PrintedCharacteristics, ReplacementEffect, SacrificeCost, StaticAbility,
         StaticKeywordGrant, StaticScope, TransformAction,
@@ -56,6 +56,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         summon_gf_cerberus(),
         summon_titan(),
         terra_magical_adept(),
+        exdeath_void_warlock(),
+        vincent_valentine(),
+        garland_knight_of_cornelia(),
+        balamb_garden_seed_academy(),
         sidequest_play_blitzball(),
         the_emperor_of_palamecia(),
         the_fire_crystal(),
@@ -5131,5 +5135,240 @@ fn terra_magical_adept() -> CardDefinition {
             ],
             back_text,
         )),
+    }
+}
+
+fn exdeath_void_warlock() -> CardDefinition {
+    let text_box = "When Exdeath enters, you gain 3 life.\nAt the beginning of your end step, if there are six or more permanent cards in your graveyard, transform Exdeath.";
+    let back_text = "Trample\nNeo Exdeath's power is equal to the number of permanent cards in your graveyard.";
+    let permanent_cards =
+        || ObjectSelector::graveyard(Actor::You, CardPredicate::permanent()).count();
+    let creature = PrintedCharacteristics {
+        supertypes: vec!["Legendary".into()],
+        types: CardTypes::new([CardType::Creature]),
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "fin.exdeath_void_warlock",
+        scryfall_id: "1b4bab87-4000-461d-8b58-d34928fee305",
+        printed: PrintedCharacteristics {
+            name: "Exdeath, Void Warlock".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}{G}")),
+            subtypes: subtypes(&["Spirit", "Warlock"]),
+            power: Some(3),
+            toughness: Some(3),
+            abilities: vec![
+                Ability::enters(vec![Effect::gain_life(3)]),
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                    intervening_if: Some(Condition::at_least(permanent_cards(), 6)),
+                    program: vec![Effect::TransformSource].into(),
+                },
+            ],
+            text_box: text_box.into(),
+            ..creature.clone()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Neo Exdeath, Dimension's End".into(),
+            subtypes: subtypes(&["Spirit", "Avatar"]),
+            toughness: Some(3),
+            color_override: Some(Colors::from_iter([Color::Black, Color::Green])),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
+                power: Some(permanent_cards()),
+                toughness: None,
+            }])],
+            text_box: back_text.into(),
+            ..creature
+        })),
+    }
+}
+
+fn vincent_valentine() -> CardDefinition {
+    let text_box = "Whenever a creature an opponent controls dies, put a number of +1/+1 counters on Vincent Valentine equal to that creature's power.\nWhenever Vincent Valentine attacks, you may transform it.";
+    let back_text = "Trample, lifelink\nWhen Galian Beast dies, return it to the battlefield tapped (front face up).";
+    let creature = PrintedCharacteristics {
+        supertypes: vec!["Legendary".into()],
+        types: CardTypes::new([CardType::Creature]),
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "fin.vincent_valentine",
+        scryfall_id: "028ef608-acfe-4e9d-90db-eca4411ba78a",
+        printed: PrintedCharacteristics {
+            name: "Vincent Valentine".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{B}")),
+            subtypes: subtypes(&["Assassin"]),
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::dies(TriggerSubject::matching(
+                        Actor::Opponent,
+                        CardPredicate::creature(),
+                        false,
+                    )),
+                    intervening_if: None,
+                    program: vec![Effect::put_counters(
+                        ObjectSelector::This,
+                        CounterKind::PlusOnePlusOne,
+                        ObjectSelector::Triggering
+                            .property(ObjectProperty::Power, Aggregate::Sum),
+                    )]
+                    .into(),
+                },
+                attack_trigger(vec![Effect::OptionalPayment {
+                    cost: PaymentCost::Mana(ManaCost::default()),
+                    if_paid: vec![Effect::TransformSource],
+                    if_declined: Vec::new(),
+                }]),
+            ],
+            text_box: text_box.into(),
+            ..creature.clone()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Galian Beast".into(),
+            subtypes: subtypes(&["Werewolf", "Beast"]),
+            power: Some(3),
+            toughness: Some(2),
+            color_override: Some(Colors::from_iter([Color::Black])),
+            keywords: Keywords::of(&[Keyword::Trample, Keyword::Lifelink]),
+            abilities: vec![dies_trigger(vec![Effect::Move {
+                unrevealed: false,
+                face_down: false,
+                library_end: None,
+                what: ObjectSelector::This,
+                to: ZoneType::Battlefield,
+                tapped: true,
+                transformed: false,
+                attacking: false,
+                under: None,
+                with_counter: None,
+                entry_modifications: Vec::new(),
+                linked: None,
+                attach_to: None,
+            }])],
+            text_box: back_text.into(),
+            ..creature
+        })),
+    }
+}
+
+fn garland_knight_of_cornelia() -> CardDefinition {
+    let text_box = "Whenever you cast a noncreature spell, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{3}{B}{B}{R}{R}: Return this card from your graveyard to the battlefield transformed. Activate only as a sorcery.";
+    let back_text = "Flying\nWhen Chaos dies, put it on the bottom of its owner's library.";
+    let creature = PrintedCharacteristics {
+        supertypes: vec!["Legendary".into()],
+        types: CardTypes::new([CardType::Creature]),
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "fin.garland_knight_of_cornelia",
+        scryfall_id: "dd463dbe-5f2c-4d4f-86f8-ad8ff407af62",
+        printed: PrintedCharacteristics {
+            name: "Garland, Knight of Cornelia".into(),
+            mana_cost: Some(ManaCost::parse("{B}{R}")),
+            subtypes: subtypes(&["Human", "Knight"]),
+            power: Some(3),
+            toughness: Some(2),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                intervening_if: None,
+                program: vec![Effect::Surveil { count: 1 }].into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{3}{B}{B}{R}{R}"),
+                zone: ActivationZone::Graveyard,
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![Effect::Move {
+                    unrevealed: false,
+                    face_down: false,
+                    library_end: None,
+                    what: ObjectSelector::This,
+                    to: ZoneType::Battlefield,
+                    tapped: false,
+                    transformed: true,
+                    attacking: false,
+                    under: None,
+                    with_counter: None,
+                    entry_modifications: Vec::new(),
+                    linked: None,
+                    attach_to: None,
+                }],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..creature.clone()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Chaos, the Endless".into(),
+            subtypes: subtypes(&["Demon"]),
+            power: Some(5),
+            toughness: Some(5),
+            color_override: Some(Colors::from_iter([Color::Black, Color::Red])),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![dies_trigger(vec![Effect::put_in_library(
+                ObjectSelector::This,
+                LibraryEnd::Bottom,
+            )])],
+            text_box: back_text.into(),
+            ..creature
+        })),
+    }
+}
+
+fn balamb_garden_seed_academy() -> CardDefinition {
+    let text_box = "This land enters tapped.\n{T}: Add {G} or {U}.\n{5}{G}{U}, {T}: Transform this land. This ability costs {1} less to activate for each other Town you control.";
+    let back_text = "Flying\nWhenever Balamb Garden attacks, draw a card.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)";
+    CardDefinition {
+        key: "fin.balamb_garden_seed_academy",
+        scryfall_id: "001e9f20-5b15-41cb-bf82-46172decc235",
+        printed: PrintedCharacteristics {
+            name: "Balamb Garden, SeeD Academy".into(),
+            types: CardTypes::new([CardType::Land]),
+            subtypes: subtypes(&["Town"]),
+            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: tap_source(),
+                effects: vec![Effect::mana_choice(["G", "U"].map(Mana::parse))],
+                ..Default::default()
+            }, ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{5}{G}{U}"),
+                cost_modifications: vec![CostModification::reduce(
+                    CostSubject::This,
+                    ObjectSelector::each_other_you_control(CardPredicate {
+                        subtype: Some("Town".into()),
+                        ..Default::default()
+                    })
+                    .count(),
+                )],
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::TransformSource],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Balamb Garden, Airborne".into(),
+            types: CardTypes::new([CardType::Artifact]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: subtypes(&["Vehicle"]),
+            power: Some(5),
+            toughness: Some(4),
+            color_override: Some(Colors::from_iter([Color::Green, Color::Blue])),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![attack_trigger(vec![Effect::draw_cards(1.into())])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::crew(1)],
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::BecomeCreature,
+                )],
+                ..Default::default()
+            }],
+            text_box: back_text.into(),
+            ..Default::default()
+        })),
     }
 }
