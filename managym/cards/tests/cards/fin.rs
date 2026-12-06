@@ -8978,3 +8978,55 @@ fn paladins_arms_grants_ward_to_the_hero() {
         }
     }
 }
+
+/// Lion Heart's enters trigger hits any target for 2; equipping gives +2/+1.
+#[test]
+fn lion_heart_shocks_on_entry_and_pumps_when_equipped() {
+    let mut s = five_color_setup(&["Lion Heart", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let before = s.life(1);
+    let heart = crate::support::play::enter_until_target(&mut s, "Lion Heart");
+    let _ = target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), before - 2);
+    let heart_perm = permanent_of(&s, now(&s, heart)).unwrap();
+    activate(&mut s, heart_perm, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 3));
+}
+
+/// Coral Sword attaches itself on entry and gives that creature first strike
+/// until end of turn; the +1/+0 stays.
+#[test]
+fn coral_sword_attaches_on_entry_and_grants_first_strike() {
+    let mut s = five_color_setup(&["Coral Sword", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::play::enter_until_target(&mut s, "Coral Sword");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let c = s.game().characteristics(ogre);
+    assert_eq!(c.pt(), (3, 2));
+    assert!(c.keywords.has(Keyword::FirstStrike));
+}
+
+/// Ultima Weapon's equipped creature gets +7/+7 and destroys an opponent's
+/// creature whenever it attacks.
+#[test]
+fn ultima_weapon_destroys_a_creature_when_equipped_creature_attacks() {
+    let mut s = five_color_setup(&["Ultima Weapon", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    let weapon = enter_and_settle(&mut s, "Ultima Weapon");
+    let weapon_perm = permanent_of(&s, now(&s, weapon)).unwrap();
+    activate(&mut s, weapon_perm, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (9, 9));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    s.declare_attack();
+    s.choose_target_named("Hill Giant");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+}

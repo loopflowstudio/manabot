@@ -100,6 +100,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         samurais_katana(),
         ninjas_blades(),
         quina_qu_gourmet(),
+        lion_heart(),
+        coral_sword(),
+        ultima_weapon(),
         summoners_grimoire(),
         white_mages_staff(),
         sages_nouliths(),
@@ -6579,4 +6582,75 @@ fn quina_qu_gourmet() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn equipment(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    legendary: bool,
+    text_box: &str,
+    equip: &str,
+) -> CardDefinition {
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            mana_cost: Some(ManaCost::parse(cost)),
+            types: CardTypes::new([CardType::Artifact]),
+            supertypes: if legendary { vec!["Legendary".into()] } else { vec![] },
+            subtypes: vec!["Equipment".into()],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse(equip))],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn attached_pump(power: i32, toughness: i32) -> StaticAbility {
+    StaticAbility::continuous(StaticScope::Attached, None, vec![Modification::pump(power, toughness)])
+}
+
+fn lion_heart() -> CardDefinition {
+    let mut card = equipment("fin.lion_heart", "04d327a3-1699-4556-b681-a957671ad142", "Lion Heart", "{4}", false,
+        "When this Equipment enters, it deals 2 damage to any target.\nEquipped creature gets +2/+1.\nEquip {2}", "{2}");
+    card.printed.abilities = vec![Ability::enters(vec![Effect::deal_damage(
+        2,
+        ObjectSelector::Target(TargetSpec::any_target()),
+    )])];
+    card.printed.statics = vec![attached_pump(2, 1)];
+    card
+}
+
+fn coral_sword() -> CardDefinition {
+    let mut card = equipment("fin.coral_sword", "13e81e32-7246-46b9-872e-cde77cedd197", "Coral Sword", "{R}", false,
+        "Flash\nWhen this Equipment enters, attach it to target creature you control. That creature gains first strike until end of turn.\nEquipped creature gets +1/+0.\nEquip {1}", "{1}");
+    card.printed.keywords = Keywords::of(&[Keyword::Flash]);
+    card.printed.abilities = vec![Ability::enters(vec![
+        Effect::attach(ObjectSelector::Target(TargetSpec::creature_you_control())),
+        Effect::until_end_of_turn(
+            ObjectSelector::Attached,
+            Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike])),
+        ),
+    ])];
+    card.printed.statics = vec![attached_pump(1, 0)];
+    card
+}
+
+fn ultima_weapon() -> CardDefinition {
+    let mut card = equipment("fin.ultima_weapon", "b9162d08-a6ba-4e6e-b82c-9b092bd781dd", "Ultima Weapon", "{7}", true,
+        "Whenever equipped creature attacks, destroy target creature an opponent controls.\nEquipped creature gets +7/+7.\nEquip {7}", "{7}");
+    card.printed.abilities = vec![Ability::Triggered {
+        condition: TriggerCondition::attacks(TriggerSubject::Attached, Per::Object),
+        intervening_if: None,
+        program: vec![Effect::destroy(ObjectSelector::Target(
+            TargetSpec::creature_opponent_controls(),
+        ))]
+        .into(),
+    }];
+    card.printed.statics = vec![attached_pump(7, 7)];
+    card
 }
