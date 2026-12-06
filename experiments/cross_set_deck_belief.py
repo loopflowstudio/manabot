@@ -91,7 +91,7 @@ CORPUS_PATHS = {
 SETS = tuple(CORPUS_PATHS)
 REVEAL_COUNTS = (0, 4, 8, 12, 16, 20, 28)
 SEEDS = (0, 1, 2, 3)
-ROTATION_ARMS = ("format", "b1-slot", "b2-slot", "target-native")
+ROTATION_ARMS = ("format", "color-bridge", "b1-slot", "b2-slot", "target-native")
 READOUTS = {
     "color": ArchetypeSettings(color=True),
     "color-bridge": ArchetypeSettings(color=True, bridge="color"),
@@ -728,6 +728,7 @@ def contrasts(
         ("b1-slot", "b1"),
         ("b2-slot", "b2"),
         ("b2-slot", "b1-slot"),
+        ("b2-slot", "color-bridge"),
         ("b2-slot-md50", "b2-slot"),
     ):
         compare(arm, baseline)
@@ -900,6 +901,10 @@ def fit_checkpoints(
             for name, value in chunk.items():
                 metrics[name] = metrics.get(name, 0.0) + value * count / n_steps
             progress += count
+        # Replay restores optimizer and scheduler state, not checkpoint bytes.
+        # Etude records files in the run output by reference.
+        if path.is_file():
+            continue
         save_deck_hypothesizer(
             trainer.model,
             path,
@@ -1197,10 +1202,10 @@ def training_jobs(revision: str | None = None) -> list[TrainingJob[Config]]:
     )
     return [
         TrainingJob(
-            name=f"{name}-s{seed}",
+            name=f"e0-{target}-s{seed}",
             train=train,
-            config=Config(targets=targets, seeds=(seed,)),
-            smoke=Config(targets=targets[:1], seeds=(seed,), smoke=True, device="cpu"),
+            config=Config(targets=(target,), seeds=(seed,)),
+            smoke=Config(targets=(target,), seeds=(seed,), smoke=True, device="cpu"),
             seeds=(0,),
             repo=str(ROOT),
             revision=revision,
@@ -1211,15 +1216,12 @@ def training_jobs(revision: str | None = None) -> list[TrainingJob[Config]]:
                 Variable(name=key, value="1")
                 for key in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")
             ),
-            max_hours=hours,
+            max_hours=2.5 if target == "tla" else 1.5,
             max_usd=Decimal("0.75"),
-            max_attempts=2,
+            max_attempts=3,
         )
-        for name, targets, hours, seeds in (
-            ("e0-tla", ("tla",), 1.8, SEEDS),
-            ("e0-rotate", ("fdn", "vow", "fra"), 2.0, SEEDS[:2]),
-        )
-        for seed in seeds
+        for target in ("tla", "fdn", "vow", "fra")
+        for seed in (SEEDS if target == "tla" else SEEDS[:2])
     ]
 
 
