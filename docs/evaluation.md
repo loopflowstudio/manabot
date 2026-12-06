@@ -846,9 +846,10 @@ Details: [card-evaluation.md at a74f31828](https://github.com/loopflowstudio/man
 
 Single-game Brier mixes critic error with future draws and policy sampling
 noise. `scripts/run_value_lens.py` (backed by the Torch-free library
-`manabot.eval.value_lens`) separates the two on held-out positions using
-independent split-half continuations, caches the root pack on disk, and
-re-scores candidate checkpoints on the exact same roots.
+`manabot.eval.value_lens`) separates the two on held-out mid-game decision
+states (each frozen starting point is a *root*) using independent split-half
+continuations, caches the root pack on disk, and re-scores candidate
+checkpoints on the exact same roots.
 
 Capture a root pack from a parent checkpoint, then re-score any candidate on
 the cached roots:
