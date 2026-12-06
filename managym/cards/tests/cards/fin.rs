@@ -424,7 +424,12 @@ fn cecil_trampling_over_a_lethal_blocker_leaves_one_damage_trigger() {
 
 #[test]
 fn fang_draws_and_loses_life_once_when_cards_leave_its_controllers_graveyard() {
-    let mut s = five_color_setup(&["Fang, Fearless l'Cie", "Gray Ogre", "Lightning Bolt"]);
+    let mut s = five_color_setup(&[
+        "Fang, Fearless l'Cie",
+        "Angel of Finality",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
     s.force_permanent_on_battlefield(0, "Fang, Fearless l'Cie");
     let opponent = plant_in_graveyard(&mut s, 1, "Mountain");
     let first = plant_in_graveyard(&mut s, 0, "Gray Ogre");
@@ -432,11 +437,21 @@ fn fang_draws_and_loses_life_once_when_cards_leave_its_controllers_graveyard() {
     let draw = library_top(&s, 0);
     move_card(&mut s, opponent, ZoneType::Exile);
     assert!(s.game().state.pending_triggers.is_empty());
-    move_card(&mut s, first, ZoneType::Exile);
-    move_card(&mut s, second, ZoneType::Exile);
-    resolve_everything(&mut s);
+    cast(&mut s, "Angel of Finality");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    resolve_top(&mut s);
+    for card in [first, second] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 1, "one Fang trigger");
+    settle(&mut s);
     s.assert_life(0, 19);
     assert_eq!(zone_of(&s, draw), Some(ZoneType::Hand));
+    let third = plant_in_graveyard(&mut s, 0, "Forest");
+    move_card(&mut s, third, ZoneType::Exile);
+    assert!(s.game().state.pending_triggers.is_empty());
 }
 
 #[test]
@@ -2038,6 +2053,86 @@ fn blitzball_ignores_noncombat_nonlegendary_and_controller_damage() {
     }));
 }
 
+#[test]
+fn hecteyes_and_malboro_resolve_discard_before_the_suffix() {
+    use crate::support::{
+        game::{clear_hand, pin_library_top, put_onto_battlefield},
+        play::pass_until,
+    };
+
+    for active in [0, 1] {
+        for source in ["Hecteyes", "Malboro"] {
+            let mut s = five_color_setup(&[source, "Gray Ogre", "Hill Giant"]);
+            s.advance_to_active_step(active, StepKind::Main);
+            clear_hand(&mut s, 1);
+            let kept = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+            let discarded = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+            let yours = force_new_card_in_hand(&mut s, 0, "Forest");
+            let top = pin_library_top(&mut s, 1, &["Plains", "Island", "Swamp", "Mountain"]);
+
+            put_onto_battlefield(&mut s, 0, source);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            pass_until(&mut s, ActionSpaceKind::Discard);
+            assert_eq!(s.action_space().player, Some(PlayerId(1)));
+            let offered = offered_cards(&s);
+            assert_eq!(offered.len(), 2);
+            assert!(offered.contains(&kept) && offered.contains(&discarded));
+            assert!(Observation::for_player(s.game(), PlayerId(0))
+                .opponent
+                .known_hand
+                .is_empty());
+            assert_eq!(zone_of(&s, discarded), Some(ZoneType::Hand));
+            assert_eq!(s.life(1), 20);
+            s.assert_zone_size(1, ZoneType::Exile, 0);
+
+            let event_count = s.game().state.events.len();
+            select_card(&mut s, discarded);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, discarded), Some(ZoneType::Graveyard));
+            assert_eq!(zone_of(&s, kept), Some(ZoneType::Hand));
+            assert_eq!(zone_of(&s, yours), Some(ZoneType::Hand));
+            assert_eq!(s.life(0), 20);
+            let order: Vec<_> = s
+                .game()
+                .state
+                .events
+                .iter()
+                .skip(event_count)
+                .filter_map(|event| match event {
+                    GameEvent::CardMoved {
+                        discarded: true, ..
+                    } => Some("discard"),
+                    GameEvent::LifeChanged {
+                        player: PlayerId(1),
+                        old: 20,
+                        new: 18,
+                        ..
+                    } => Some("lose life"),
+                    GameEvent::CardMoved {
+                        controller: PlayerId(1),
+                        from: Some(ZoneType::Library),
+                        to: ZoneType::Exile,
+                        ..
+                    } => Some("exile"),
+                    _ => None,
+                })
+                .collect();
+            if source == "Malboro" {
+                assert_eq!(order, ["discard", "lose life", "exile", "exile", "exile"]);
+                assert_eq!(s.life(1), 18);
+                for &card in &top[..3] {
+                    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+                }
+                assert_eq!(zone_of(&s, top[3]), Some(ZoneType::Library));
+            } else {
+                assert_eq!(order, ["discard"]);
+                assert_eq!(s.life(1), 20);
+                s.assert_zone_size(1, ZoneType::Exile, 0);
+            }
+        }
+    }
+}
+
 mod core_and_mana {
     use super::ready;
     use crate::support::{
@@ -2243,25 +2338,6 @@ mod core_and_mana {
         assert_eq!(counters_of(&s, giant, CounterKind::Stun), 0);
         assert_eq!(s.game().characteristics(giant).pt(), (4, 4));
         assert!(keywords(&s, giant).has(Keyword::Hexproof));
-    }
-
-    #[test]
-    fn hecteyes_and_malboro_make_each_opponent_discard() {
-        let mut s = five_color_setup(&["Hecteyes", "Malboro", "Gray Ogre", "Hill Giant"]);
-        s.force_card_in_hand(1, "Gray Ogre");
-        s.force_card_in_hand(1, "Hill Giant");
-        enter_and_settle(&mut s, "Hecteyes");
-        assert_eq!(s.zone_size(1, ZoneType::Hand), 1);
-        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
-
-        let library = s.zone_size(1, ZoneType::Library);
-        enter_and_settle(&mut s, "Malboro");
-        assert_eq!(s.zone_size(1, ZoneType::Hand), 0);
-        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 2);
-        assert_eq!(s.life(1), 18);
-        assert_eq!(s.zone_size(1, ZoneType::Exile), 3);
-        assert_eq!(s.zone_size(1, ZoneType::Library), library - 3);
-        assert_eq!(s.life(0), 20);
     }
 
     #[test]
@@ -3386,27 +3462,25 @@ fn the_gold_saucer_sacrifices_two_artifacts_to_draw() {
 
 /// Each player sacrifices half their non-God creatures, rounded down: the
 /// active player 2 of 5, then the opponent 1 of 3 (their God excluded).
-/// Neither choice is acted on until both are made, and each Zodiark counts
-/// every other creature sacrificed (XMage `ZodiarkUmbralGodEffect`, Forge
-/// `RepeatEach` with `HalfDown`).
+/// Neither choice is acted on until both are made (CR 101.4), and the
+/// sacrificed Sephiroth sees the opponent's creature die too (CR 603.10a).
 #[test]
 fn zodiark_sacrifices_half_rounded_down_per_player_simultaneously_and_grows_per_creature() {
-    use crate::support::play::{pass_until, select_card};
-    let creatures = [
-        "Llanowar Elves",
+    use crate::support::play::pass_until;
+    let mine = [
+        "Sephiroth, Fabled SOLDIER",
         "Savannah Lions",
         "Gray Ogre",
         "Hill Giant",
         "Craw Wurm",
     ];
+    let theirs = ["Llanowar Elves", "Savannah Lions", "Gray Ogre"];
     let mut names = vec!["Zodiark, Umbral God"];
-    names.extend(creatures);
+    names.extend(mine);
+    names.extend(theirs);
     let mut s = five_color_setup(&names);
-    let mine = creatures.map(|name| s.force_permanent_on_battlefield(0, name));
-    let theirs = creatures[..3]
-        .iter()
-        .map(|name| s.force_permanent_on_battlefield(1, name))
-        .collect::<Vec<_>>();
+    let mine = mine.map(|name| s.force_permanent_on_battlefield(0, name));
+    let theirs = theirs.map(|name| s.force_permanent_on_battlefield(1, name));
     let their_god = s.force_permanent_on_battlefield(1, "Zodiark, Umbral God");
     s.set_player_mana_pool(0, "BBBBB");
     cast(&mut s, "Zodiark, Umbral God");
@@ -3431,15 +3505,18 @@ fn zodiark_sacrifices_half_rounded_down_per_player_simultaneously_and_grows_per_
     let offered = offered_cards(&s);
     assert_eq!(offered.len(), 3, "their God is excluded");
     let object = card_of(&s, theirs[0]);
+    let life = (s.life(0), s.life(1));
     select_card(&mut s, object);
     settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (life.0 + 2, life.1 - 2));
 
     let alive = |s: &Scenario, ids: &[PermanentId]| {
         ids.iter()
             .filter(|&&id| s.game().state.permanents[id].is_some())
             .count()
     };
-    assert_eq!(alive(&s, &mine), 3);
+    assert_eq!(alive(&s, &mine[..2]), 0);
+    assert_eq!(alive(&s, &mine[2..]), 3);
     assert_eq!(alive(&s, &theirs), 2);
     let [zodiark] = s.battlefield_permanents_named(0, "Zodiark, Umbral God")[..] else {
         panic!("Zodiark is on the battlefield");
@@ -5309,6 +5386,23 @@ fn sephiroth_transforms_on_the_fourth_drain_and_keeps_an_emblem() {
     assert!(s.game().state.stack_objects.is_empty());
 }
 
+#[test]
+fn sephiroth_sees_four_creatures_die_with_him_but_cannot_transform() {
+    let mut s = five_color_setup(&["Sephiroth, Fabled SOLDIER", "Gray Ogre", "Day of Judgment"]);
+    let sephiroth = s.force_permanent_on_battlefield(0, "Sephiroth, Fabled SOLDIER");
+    let source = card_of(&s, sephiroth);
+    let ogres = [0, 1, 2, 3].map(|_| s.force_permanent_on_battlefield(1, "Gray Ogre"));
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(ogres
+        .iter()
+        .all(|&id| s.game().state.permanents[id].is_none()));
+    assert_eq!(zone_of(&s, source), Some(ZoneType::Graveyard));
+    assert_eq!((s.life(0), s.life(1)), (24, 16));
+    assert_eq!(emblem_count(&s), 0);
+}
+
 /// Only turning to the back face grants an emblem, and doing so again stacks
 /// a second one.
 #[test]
@@ -6781,11 +6875,22 @@ fn kefka_ruler_of_ruin_draws_the_life_opponents_lose_on_your_turn() {
     let mut s = five_color_setup(&["Kefka, Court Mage", "Gray Ogre", "Lightning Bolt"]);
     let kefka = s.force_permanent_on_battlefield(0, "Kefka, Court Mage");
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let ogre = card_of(&s, ogre);
+    let land = s.force_permanent_on_battlefield(1, "Forest");
+    let your_land = s.force_permanent_on_battlefield(0, "Forest");
+    let [ogre, land, your_land] = [ogre, land, your_land].map(|id| card_of(&s, id));
     activate(&mut s, kefka, 0);
     spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 2);
+    assert!(offered.contains(&ogre) && offered.contains(&land));
+    assert_eq!(name_of(&s, kefka), "Kefka, Court Mage");
+    select_card(&mut s, land);
     settle(&mut s);
-    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, your_land), Some(ZoneType::Battlefield));
     let source = s.game().permanent_object(kefka).unwrap();
     assert_eq!(s.game().state[source].name, "Kefka, Ruler of Ruin");
 
@@ -7531,7 +7636,12 @@ fn summon_leviathan_draws_once_per_attacking_sea_creature_only() {
 
 #[test]
 fn jecht_may_transform_after_combat_damage_into_braskas_final_aeon() {
-    let mut s = five_color_setup(&["Jecht, Reluctant Guardian", "Gray Ogre", "Lightning Bolt"]);
+    let mut s = five_color_setup(&[
+        "Jecht, Reluctant Guardian",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
     let jecht = s.force_permanent_on_battlefield(0, "Jecht, Reluctant Guardian");
     clear_summoning_sickness(&mut s, jecht);
     let card = card_of(&s, jecht);
@@ -7539,18 +7649,49 @@ fn jecht_may_transform_after_combat_damage_into_braskas_final_aeon() {
     attack_with_group(&mut s, &[jecht]);
     crate::support::play::pass_until(&mut s, ActionSpaceKind::PayOrNot);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    settle(&mut s);
     let aeon = permanent_of(&s, card).expect("returned transformed");
     assert_eq!(name_of(&s, aeon), "Braska's Final Aeon");
 
-    let ogres = [0, 1, 2].map(|_| s.force_permanent_on_battlefield(1, "Gray Ogre"));
-    force_new_card_in_hand(&mut s, 1, "Gray Ogre");
-    let mine = hand(&s, 0).len();
-    reach_chapter(&mut s, aeon, 1);
-    resolve_everything(&mut s);
-    assert_eq!(hand(&s, 1).len(), 0, "they discarded");
-    assert_eq!(hand(&s, 0).len(), mine + 1);
+    let kept = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    for chapter in [1, 2] {
+        let discard = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        if chapter == 2 {
+            reach_chapter(&mut s, aeon, 2);
+        }
+        let before = hand(&s, 0).len();
+        let start = s.game().state.events.len();
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        assert!(offered_cards(&s).contains(&discard));
+        assert!(offered_cards(&s).contains(&kept));
+        assert_eq!(hand(&s, 0).len(), before);
+        select_card(&mut s, discard);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, discard), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, kept), Some(ZoneType::Hand));
+        assert_eq!(hand(&s, 0).len(), before + 1);
+        let steps: Vec<_> = s
+            .game()
+            .state
+            .events
+            .iter()
+            .skip(start)
+            .filter_map(|event| match event {
+                GameEvent::CardMoved {
+                    discarded: true, ..
+                } => Some("discard"),
+                GameEvent::CardDrawn {
+                    player: PlayerId(0),
+                    ..
+                } => Some("draw"),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(steps, ["discard", "draw"]);
+    }
 
+    let ogres = [0, 1, 2].map(|_| s.force_permanent_on_battlefield(1, "Gray Ogre"));
     reach_chapter(&mut s, aeon, 3);
     resolve_everything(&mut s);
     let left = ogres
@@ -8348,6 +8489,48 @@ fn hades_leaves_an_opponents_graveyard_cards_alone() {
     let mine = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     move_and_settle(&mut s, mine, ZoneType::Graveyard);
     assert_eq!(zone_of(&s, mine), Some(ZoneType::Exile));
+}
+
+#[test]
+fn hades_exiles_lethal_damage_spell_but_not_the_spell_that_destroys_it() {
+    for destroy in [false, true] {
+        let mut s = five_color_setup(&[
+            "Emet-Selch, Unsundered",
+            "Fearsome Goblin Pair",
+            "Day of Judgment",
+            "Lightning Bolt",
+        ]);
+        let hades = s.force_permanent_on_battlefield(0, "Emet-Selch, Unsundered");
+        transform(&mut s, hades);
+        let source = card_of(&s, hades);
+        let pair = s.force_permanent_on_battlefield(0, "Fearsome Goblin Pair");
+        let goblins = card_of(&s, pair);
+        let spell = if destroy {
+            "Day of Judgment"
+        } else {
+            bolt(&mut s, hades);
+            assert_eq!(permanent(&s, hades).damage, 3);
+            "Lightning Bolt"
+        };
+        let spell = force_new_card_in_hand(&mut s, 0, spell);
+        cast_card(&mut s, spell);
+        if !destroy {
+            assert!(s.choose_target(Target::Permanent(hades)));
+        }
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, source), Some(ZoneType::Exile));
+        if destroy {
+            assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+            assert_eq!(zone_of(&s, goblins), Some(ZoneType::Exile));
+            assert!(s
+                .battlefield_permanents_named(0, "Goblin Army Token")
+                .is_empty());
+        } else {
+            assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+            assert_eq!(zone_of(&s, goblins), Some(ZoneType::Battlefield));
+        }
+    }
 }
 
 #[test]

@@ -3423,6 +3423,46 @@ fn rhovanion_rampager_amasses_its_last_known_power() {
     assert_eq!(army_counters(&s, 0), vec![4]);
 }
 
+#[test]
+fn rampager_and_tom_count_sacrificed_power_with_counters() {
+    use crate::support::{
+        game::{clear_summoning_sickness, set_counters},
+        inspect::{card_of, counters_of, hand, zone_of},
+        play::{attack_with, select_card, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    for name in ["Rhovanion Rampager", "Tom, Bert, and William"] {
+        let mut s = five_color_setup(&[name, "Gray Ogre", "Hill Giant"]);
+        let source = s.force_permanent_on_battlefield(0, name);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let food = card_of(&s, ogre);
+        let other = s.force_permanent_on_battlefield(0, "Hill Giant");
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 3);
+        if name == "Rhovanion Rampager" {
+            clear_summoning_sickness(&mut s, source);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, source);
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            select_card(&mut s, food);
+            settle(&mut s);
+            assert_eq!(counters_of(&s, source, CounterKind::PlusOnePlusOne), 5);
+        } else {
+            let held = hand(&s, 0).len();
+            activate(&mut s, source, 0);
+            select_card(&mut s, food);
+            spend_colorless(&mut s);
+            pass_until(&mut s, ActionSpaceKind::Discard);
+            assert_eq!(hand(&s, 0).len(), held + 5, "draw before discarding");
+            s.step_action(0);
+            settle(&mut s);
+            assert_eq!(hand(&s, 0).len(), held + 4);
+        }
+        assert_eq!(zone_of(&s, food), Some(ZoneType::Graveyard));
+        assert!(s.game().state.permanents[other].is_some());
+    }
+}
+
 /// Along the Crooked Way triggers once for each creature card that leaves
 /// its controller's graveyard in one event (CR 603.10a), never for
 /// noncreature cards or another player's graveyard.
@@ -3530,7 +3570,7 @@ fn head_of_the_hunt_simultaneous_wrath_and_competing_exile() {
 
     let names = [
         "Head of the Hunt",
-        "Gray Ogre",
+        "Fearsome Goblin Pair",
         "Day of Judgment",
         "Scorching Dragonfire",
     ];
@@ -3539,9 +3579,9 @@ fn head_of_the_hunt_simultaneous_wrath_and_competing_exile() {
     let mut s = five_color_setup(&names);
     let head = s.force_permanent_on_battlefield(0, "Head of the Hunt");
     let head = card_of(&s, head);
-    let ogres = [0, 1].map(|_| {
-        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        card_of(&s, ogre)
+    let pairs = [0, 1].map(|_| {
+        let pair = s.force_permanent_on_battlefield(1, "Fearsome Goblin Pair");
+        card_of(&s, pair)
     });
     cast(&mut s, "Day of Judgment");
     spend_colorless(&mut s);
@@ -3552,8 +3592,8 @@ fn head_of_the_hunt_simultaneous_wrath_and_competing_exile() {
         Some(ZoneType::Graveyard),
         "its own creature dies"
     );
-    for ogre in ogres {
-        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    for pair in pairs {
+        assert_eq!(zone_of(&s, pair), Some(ZoneType::Exile));
     }
     assert_eq!(
         s.game().state.stack_objects.len(),
@@ -3562,15 +3602,16 @@ fn head_of_the_hunt_simultaneous_wrath_and_competing_exile() {
     );
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Wolf Token").len(), 2);
+    assert!(army_counters(&s, 1).is_empty(), "neither Pair died");
 
     // A creature dealt damage by Scorching Dragonfire has two exile
     // replacements; its controller chooses which applies.
     let mut s = five_color_setup(&names);
     s.force_permanent_on_battlefield(0, "Head of the Hunt");
-    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let ogre_card = card_of(&s, ogre);
+    let pair = s.force_permanent_on_battlefield(1, "Fearsome Goblin Pair");
+    let pair_card = card_of(&s, pair);
     cast(&mut s, "Scorching Dragonfire");
-    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(pair)));
     spend_colorless(&mut s);
     resolve_top(&mut s);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
@@ -3583,14 +3624,56 @@ fn head_of_the_hunt_simultaneous_wrath_and_competing_exile() {
         let mut branch = s.clone();
         let index = labels.iter().position(|offered| offered == label).unwrap();
         branch.step_action(index);
-        assert_eq!(zone_of(&branch, ogre_card), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&branch, pair_card), Some(ZoneType::Exile));
         settle(&mut branch);
         assert_eq!(
             branch.battlefield_permanents_named(0, "Wolf Token").len(),
             wolves,
             "{label}"
         );
+        assert!(army_counters(&branch, 1).is_empty(), "the Pair did not die");
     }
+}
+
+#[test]
+fn head_of_the_hunt_ignores_creature_cards_discarded_or_milled() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_library_top},
+        inspect::zone_of,
+        play::{cast, resolve_top, select_card, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Head of the Hunt",
+        "Corrupt Court Official",
+        "The Master of Lake-town",
+        "Lightning Bolt",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    s.force_permanent_on_battlefield(0, "Head of the Hunt");
+    s.force_permanent_on_battlefield(0, "The Master of Lake-town");
+    let discarded = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let kept = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    cast(&mut s, "Corrupt Court Official");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    select_card(&mut s, discarded);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, kept), Some(ZoneType::Hand));
+
+    let milled = pin_library_top(&mut s, 1, &["Gray Ogre", "Gray Ogre", "Gray Ogre"]);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    for card in milled.into_iter().chain([discarded]) {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+    assert!(s.battlefield_permanents_named(0, "Wolf Token").is_empty());
 }
 
 /// Old Fat Spider Can't See Me: chapter I's hexproof and chapter II's
@@ -5946,6 +6029,62 @@ fn threshold_graveyards_pump_councillors_and_master_of_laketown_mills_and_draws(
     bolt(&mut s, master);
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), before + 2);
+}
+
+#[test]
+fn master_of_laketown_orders_combat_mill_and_death_draw() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::{card_of, hand, zone_of},
+        play::{attack_with_group, choose, resolve_top},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["The Master of Lake-town", "Gray Ogre", "Hill Giant"]);
+    let master = s.force_permanent_on_battlefield(0, "The Master of Lake-town");
+    let source = card_of(&s, master);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    for (player, count) in [(0, 6), (1, 4)] {
+        for _ in 0..count {
+            plant_in_graveyard(&mut s, player, "Plains");
+        }
+    }
+
+    for attacker in [master, ogre] {
+        clear_summoning_sickness(&mut s, attacker);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[master, ogre]);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    choose(&mut s, |action| {
+        matches!(action, Action::DeclareBlocker { blocker, attacker: Some(attacker), .. }
+            if *blocker == giant && *attacker == master)
+    });
+    pass_until(&mut s, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(s.action_space().actions.len(), 2);
+    assert_eq!(zone_of(&s, source), Some(ZoneType::Graveyard));
+    s.assert_life(1, 18);
+    s.assert_zone_size(0, ZoneType::Graveyard, 7);
+    s.assert_zone_size(1, ZoneType::Graveyard, 5);
+    let held = hand(&s, 0).len();
+
+    let mut drawn = [0, 1].map(|order| {
+        let mut branch = s.clone();
+        branch.step_action(order);
+        assert_eq!(branch.game().state.stack_objects.len(), 2);
+        resolve_top(&mut branch);
+        let mill_first = branch.zone_size(1, ZoneType::Graveyard) == 7;
+        assert_eq!(hand(&branch, 0).len(), held + usize::from(!mill_first));
+        resolve_top(&mut branch);
+        branch.assert_zone_size(1, ZoneType::Graveyard, 7);
+        let count = hand(&branch, 0).len() - held;
+        assert_eq!(count, if mill_first { 2 } else { 1 });
+        count
+    });
+    drawn.sort_unstable();
+    assert_eq!(drawn, [1, 2]);
 }
 
 /// Paying life is losing life (CR 119.4): Desolation Prowler's 2-life cost
@@ -8691,6 +8830,80 @@ fn bolg_declining_the_sacrifice_leaves_no_damage_trigger() {
     permanent_named(&s, "Bolg of the North");
     assert_eq!(permanent(&s, victim).damage, 0);
     assert!(army_counters(&s, 0).is_empty());
+}
+
+#[test]
+fn bolg_has_separate_response_windows_and_only_its_own_sacrifice_triggers_damage() {
+    use crate::support::{
+        inspect::{card_of, offered_cards, permanent, zone_of},
+        play::{cast, resolve_top, select_card, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Bolg of the North",
+        "Altar's Reap",
+        "Giant Growth",
+        "Gray Ogre",
+        "Fire Elemental",
+        "Savannah Lions",
+        "Hill Giant",
+    ]);
+    let unrelated = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let food = s.force_permanent_on_battlefield(0, "Fire Elemental");
+    let spare = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let unrelated = card_of(&s, unrelated);
+    let food = card_of(&s, food);
+    let spare_card = card_of(&s, spare);
+
+    let bolg = cast(&mut s, "Bolg of the North");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    let initial = s.game().state.stack_objects.last().unwrap().clone();
+    assert_eq!(
+        initial.source_object(),
+        crate::support::inspect::now(&s, bolg)
+    );
+    assert!(initial.targets().is_empty());
+    cast(&mut s, "Altar's Reap");
+    select_card(&mut s, unrelated);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, unrelated), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.stack_objects.as_slice(), &[initial]);
+    assert_eq!(permanent(&s, victim).damage, 0);
+
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 2);
+    assert!(offered.contains(&food) && offered.contains(&spare_card));
+    select_card(&mut s, food);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(zone_of(&s, food), Some(ZoneType::Graveyard));
+    assert!(s.choose_target(Target::Permanent(victim)));
+    let [damage] = s.game().state.stack_objects.as_slice() else {
+        panic!("only the reflexive trigger should remain");
+    };
+    assert_eq!(damage.targets(), &[Target::Permanent(victim)]);
+    assert_eq!(permanent(&s, victim).damage, 0);
+
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(victim)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(victim).pt(), (6, 6));
+    assert_eq!(permanent(&s, victim).damage, 0);
+    resolve_top(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(
+        permanent(&s, victim).damage,
+        5,
+        "exactly one damage trigger"
+    );
+    assert_eq!(zone_of(&s, spare_card), Some(ZoneType::Battlefield));
 }
 
 #[test]
