@@ -424,3 +424,66 @@ fn resolute_reinforcements_pending_token_is_counted_in_the_singular() {
 fn prayer_of_binding_exiles_its_target_until_it_leaves_and_binds_both_appearances() {
     crate::support::cards::assert_linked_exile_departure("Prayer of Binding", true, 2);
 }
+
+#[test]
+fn take_up_the_shield_adds_counter_lifelink_and_indestructible() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, pay_rest, resolve_top},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    let mut s = five_color_setup(&["Take Up the Shield", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Take Up the Shield");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    let chars = s.game().characteristics(ogre);
+    assert_eq!(chars.pt(), (3, 3));
+    assert!(chars.keywords.has(Keyword::Lifelink));
+    assert!(chars.keywords.has(Keyword::Indestructible));
+}
+
+#[test]
+fn take_up_the_shield_fizzles_when_its_only_target_is_gone() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::card_of,
+        play::{cast, pay_rest, resolve_top},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Take Up the Shield", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Take Up the Shield");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    let object = card_of(&s, ogre);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+/// The granted lifelink works: the creature's combat damage gains its
+/// controller that much life (CR 702.15b).
+#[test]
+fn take_up_the_shield_lifelink_gains_life_from_combat_damage() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, cast, pay_rest, resolve_top},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::Target};
+    let mut s = five_color_setup(&["Take Up the Shield", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Take Up the Shield");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    clear_summoning_sickness(&mut s, ogre);
+    let lives = [s.life(0), s.life(1)];
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.life(1), lives[1] - 3);
+    assert_eq!(s.life(0), lives[0] + 3);
+}

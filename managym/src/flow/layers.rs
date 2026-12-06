@@ -3252,6 +3252,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             match condition {
                 Condition::SourceTapped => return entry.permanent.tapped,
                 Condition::SourceUnprepared => return !entry.prepared,
+                Condition::SourceHarnessed => {
+                    return self.input.game().is_harnessed(source.object);
+                }
                 Condition::CastFrom { .. }
                 | Condition::SourceSaddled
                 | Condition::SourceDealtCombatDamage => return false,
@@ -4348,6 +4351,13 @@ impl DerivedStatus<'_> {
         }
     }
 
+    fn attacking_alone(&self) -> bool {
+        match self {
+            Self::Live { game, id, .. } => game.is_attacking_alone(*id),
+            Self::Entering { .. } | Self::Departed { .. } => false,
+        }
+    }
+
     fn entered_this_turn(&self) -> bool {
         match self {
             Self::Live { game, id, .. } => game
@@ -4406,6 +4416,7 @@ impl CharacteristicView<'_> {
                 && (!p.no_abilities || !self.derived.has_abilities(self.statics_present))
                 && (!p.no_counters || self.counters.is_empty())
                 && (!p.in_combat || self.derived.in_combat())
+                && (!p.attacking_alone || self.derived.attacking_alone())
                 && (!p.equipped || self.equipped.unwrap_or_else(|| self.derived.equipped()))
                 && p.with_counter
                     .is_none_or(|kind| self.counters.get(kind) > 0)
