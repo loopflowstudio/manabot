@@ -39,6 +39,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         crowd_of_true_believers(),
         super_intelligence(),
         wakandan_royal_guard(),
+        falcon_winged_wonder(),
+        dark_deed(),
+        hour_of_defeat(),
+        arc_reactor(),
     ]
     .into_iter()
     .chain(msh_01_cards())
@@ -2257,6 +2261,100 @@ fn super_intelligence() -> CardDefinition {
                 .into(),
             }],
             text_box: "Enchant creature\nAt the beginning of the upkeep of enchanted creature's controller, that player draws a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn falcon_winged_wonder() -> CardDefinition {
+    legendary_creature(
+        "msh.falcon_winged_wonder",
+        "8dc209ed-0d4c-4d0c-90e8-04cadc3d4c3d",
+        "Falcon, Winged Wonder",
+        "{4}{U}",
+        &["Human", "Hero"],
+        (3, 4),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![Effect::create_tokens("token.redwing", 1)])],
+            text_box: "Flying\nAvian Telepathy — When Falcon enters, create Redwing, a legendary 1/1 blue Bird Scout creature token with flying and \"Whenever Redwing attacks, surveil 1.\" (Look at the top card of your library. You may put it into your graveyard.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn instant_spell(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    text_box: &str,
+    spell_effects: Vec<Effect>,
+) -> CardDefinition {
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            mana_cost: Some(ManaCost::parse(cost)),
+            types: instant(),
+            spell_effects,
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn dark_deed() -> CardDefinition {
+    let creature = TargetSpec::creature();
+    instant_spell(
+        "msh.dark_deed",
+        "49e36cac-3999-40b3-91b3-85af4fded679",
+        "Dark Deed",
+        "{1}{B}",
+        "Target creature gets -4/-4 until end of turn.",
+        vec![on_target(
+            creature.clone(),
+            vec![Effect::until_end_of_turn(
+                ObjectSelector::Target(creature),
+                Modification::pump(-4, -4),
+            )],
+        )],
+    )
+}
+
+fn hour_of_defeat() -> CardDefinition {
+    let creature = TargetSpec::creature();
+    instant_spell(
+        "msh.hour_of_defeat",
+        "9e0034dd-396e-46af-b931-0daa25da4406",
+        "Hour of Defeat",
+        "{3}{B}",
+        "Destroy target creature. Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)",
+        vec![on_target(
+            creature.clone(),
+            vec![
+                Effect::destroy(ObjectSelector::Target(creature)),
+                Effect::Surveil { count: 1 },
+            ],
+        )],
+    )
+}
+
+fn arc_reactor() -> CardDefinition {
+    CardDefinition {
+        key: "msh.arc_reactor",
+        scryfall_id: "339acb17-4b8e-4836-9cc5-8a0a946ebc73",
+        printed: PrintedCharacteristics {
+            name: "Arc Reactor".into(),
+            mana_cost: Some(ManaCost::parse("{5}")),
+            types: CardTypes::new([CardType::Artifact]),
+            additional_costs: vec![AdditionalCost::Improvise],
+            mana_abilities: vec![ManaAbility { mana: Mana::parse("CCC") }],
+            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            text_box: "Improvise (Your artifacts can help cast this spell. Each artifact you tap after you're done activating mana abilities pays for {1}.)\nThis artifact enters tapped.\n{T}: Add {C}{C}{C}.".into(),
             ..Default::default()
         },
         ..Default::default()

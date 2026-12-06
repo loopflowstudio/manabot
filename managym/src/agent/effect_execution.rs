@@ -129,6 +129,8 @@ pub(crate) fn chosen_object_action(frame: &ContinuationFrame) -> ChosenObjectAct
 /// Keep this vocabulary beside the writer: fresh catalog policies reject unknown tokens.
 pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "X",
+    "connive",
+    "conniving creature",
     "ability",
     "activation source",
     "accepted instructions",

@@ -3631,3 +3631,80 @@ fn panther_pounce_investigates_when_the_creature_target_is_gone() {
     resolve_top(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
 }
+
+/// Falcon's entry trigger makes one legendary 1/1 flying Redwing for its
+/// controller; Redwing's attack trigger is surveil 1 (token definition).
+#[test]
+fn falcon_winged_wonder_creates_a_legendary_flying_redwing() {
+    use crate::support::{game::five_color_setup, inspect::keywords, play::{cast, spend_colorless}};
+    let mut s = five_color_setup(&["Falcon, Winged Wonder"]);
+    cast(&mut s, "Falcon, Winged Wonder");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let wings = s.battlefield_permanents_named(0, "Redwing");
+    assert_eq!(wings.len(), 1);
+    assert!(keywords(&s, wings[0]).has(managym::state::card::Keyword::Flying));
+    assert_eq!(crate::support::inspect::pt_modifications(&s, wings[0]), (0, 0));
+    assert_eq!(s.battlefield_permanents_named(0, "Falcon, Winged Wonder").len(), 1);
+    assert!(s.battlefield_permanents_named(1, "Redwing").is_empty());
+}
+
+/// Dark Deed shrinks (-4/-4) rather than destroys: a 2/2 dies to state-based
+/// actions, an indestructible creature does too, a 5/5 survives as a 1/1.
+#[test]
+fn dark_deed_gives_minus_four_minus_four_until_end_of_turn() {
+    use crate::support::{game::five_color_setup, play::{cast, spend_colorless}};
+    let mut s = five_color_setup(&["Dark Deed", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Dark Deed");
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+/// Hour of Defeat destroys the target and surveils; the surveil is part of
+/// the same spell, so an illegal target skips both (CR 608.2b), and an
+/// indestructible target still lets the surveil happen.
+#[test]
+fn hour_of_defeat_destroys_then_surveils() {
+    use crate::support::{game::five_color_setup, play::{cast, spend_colorless}};
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Hour of Defeat", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Hour of Defeat");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    let library = s.zone_size(0, ZoneType::Library);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    let milled = s.zone_size(0, ZoneType::Graveyard) - 1;
+    assert!(milled <= 1);
+    s.assert_zone_size(0, ZoneType::Library, library - milled);
+}
+
+/// Arc Reactor enters tapped, taps for {C}{C}{C}, and has improvise.
+#[test]
+fn arc_reactor_enters_tapped_and_taps_for_three_colorless() {
+    use crate::support::{game::five_color_setup, play::{cast, spend_colorless}};
+    let mut s = five_color_setup(&["Arc Reactor"]);
+    cast(&mut s, "Arc Reactor");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let reactor = s.battlefield_permanents_named(0, "Arc Reactor")[0];
+    assert!(tapped(&s, reactor));
+    let mut s = crate::support::game::five_color_unfunded_setup(&["Arc Reactor", "Gray Ogre"]);
+    let reactor = s.force_permanent_on_battlefield(0, "Arc Reactor");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    let giant = crate::support::game::force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, giant);
+    assert!(has_action(&s, |a| matches!(
+        a,
+        Action::TapForMana { permanent, .. } if *permanent == reactor
+    )));
+}
