@@ -743,9 +743,9 @@ activation resolve. The catalog key and `--seed` determine tie-breaking.
 The first game runs for up to `--max-commands` steps. If the cap is at least
 two and rated abilities remain unresolved, each unresolved ability's rules
 structure determines its staging and play needs, and the card earns shared
-follow-up games grouped by starting zone. Each follow-up has a zone-specific
-seed, runs within the command cap, and ends early once its wanted abilities
-have resolved.
+follow-up games grouped by starting zone, with a separate inset-spell game.
+Each follow-up has its own seed, runs within the command cap, and ends early
+once its wanted abilities have resolved.
 
 - **Battlefield.** The card starts ready. Its unresolved abilities determine
   what to stage: starting loyalty for planeswalkers, lore counters for Sagas
@@ -758,9 +758,14 @@ have resolved.
   such as Disturb or Flashback, including routes to a transformed back face.
 - **Hand.** Extra opposing mana and cheap spells create opportunities for
   counterspells, Ward and `as it enters` choices. Prerequisites such as raid
-  or entering spells are staged from the unresolved abilities' needs, and inset
-  spells (`Omen` and `Adventure`) are exercised without front-face abilities
-  crowding them out.
+  or entering spells are staged from the unresolved abilities' needs.
+- **Omen and Adventure.** The card starts in hand and the selector saves it
+  for the inset spell. The regular hand game can still cast the front face.
+
+Prepared spells follow the printed preparation route. Cards that enter prepared
+start in hand so entry can create the copy. Cards with a battlefield preparation
+ability can start ready on the battlefield and exercise that ability before
+casting the linked copy.
 
 Follow-ups for wanted mana abilities let both seats use mana abilities at
 priority without a pending payment. Mana sources with an `as it enters`

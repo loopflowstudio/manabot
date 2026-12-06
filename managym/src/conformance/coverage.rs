@@ -31,12 +31,12 @@ use crate::{
     state::{
         ability::{
             Ability, Actor, AttackSize, CompareOp, Condition, DayNight, Effect, EffectValue,
-            ObjectProperty, ObjectSelector, PaymentCost, PlayerQuantity, PlayerSelector,
-            TriggerCondition, TriggerSubject, TurnCount,
+            HistoryTurn, ObjectProperty, ObjectSelector, PaymentCost, PlayerQuantity,
+            PlayerSelector, TriggerCondition, TriggerSubject, TurnCount,
         },
         card::{
-            AbilityRating, ActivationZone, CardDefId, EntryChoiceKind, InsetSpell, Keyword,
-            LoyaltyCost, ReplacementEffect, SpellProfile, StaticAbility,
+            AbilityRating, ActivationZone, CardDefId, CardType, EntryChoiceKind, InsetSpell,
+            Keyword, LoyaltyCost, ReplacementEffect, SpellProfile, StaticAbility,
         },
         effect::Modification,
         game_object::{ObjectId, PlayerId, Target},
@@ -146,6 +146,7 @@ const SUPPORT_SPELLS: [&str; 3] = ["Three Tree Mascot", LIFEGAIN_SPELL, DISCARD_
 const OPPONENT_INTERACTION: [&str; 3] = [FRIENDLY_TARGET_SPELL, "Unsummon", "Lightning Bolt"];
 const SACRIFICE_OUTLET: &str = "Vampiric Rites";
 const SUPPORT_TOKENS: [&str; 4] = ["token.food", "token.clue", "token.blood", "token.treasure"];
+const SACRIFICE_CREATURE: &str = "token.bear_2_2_g";
 
 fn seat(
     edits: &mut Vec<GameStateEdit>,
@@ -228,6 +229,12 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
             let name = match need {
                 Need::Cast(prop) => prop.name(),
                 Need::CastChosenColor(who) if !who.is_opponent() => FRIENDLY_TARGET_SPELL,
+                Need::NonChangelingTarget => {
+                    if !battlefield.contains(&"Savannah Lions") {
+                        battlefield.extend(support(&["Savannah Lions"]));
+                    }
+                    continue;
+                }
                 _ => continue,
             };
             if !hand.contains(&name) {
@@ -246,6 +253,7 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
     let mut tapped_blockers = false;
     if let Some((ZoneType::Battlefield, wanted)) = followup {
         let mut fodder = false;
+        let mut creature_deaths = 0;
         let mut life = 20;
         let mut counters = BTreeMap::new();
         let mut first_lore = None;
@@ -270,6 +278,7 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
                 }
             }
             Need::Fodder => fodder = true,
+            Need::CreatureDeaths(count) => creature_deaths = creature_deaths.max(count),
             Need::TappedBlockers => tapped_blockers = true,
             _ => {}
         };
@@ -302,15 +311,21 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
         if life > 20 {
             edits.push(GameStateEdit::SetLife { player: 0, life });
         }
-        if fodder {
+        if fodder || creature_deaths > 0 {
             battlefield.extend(support(&[SACRIFICE_OUTLET]));
-            edits.extend(SUPPORT_TOKENS.map(|key| GameStateEdit::CreateToken {
-                key: key.into(),
-                controller: 0,
-                ready: true,
-                tapped: false,
-            }));
         }
+        edits.extend(
+            SUPPORT_TOKENS
+                .into_iter()
+                .filter(|_| fodder)
+                .chain((0..creature_deaths).map(|_| SACRIFICE_CREATURE))
+                .map(|key| GameStateEdit::CreateToken {
+                    key: key.into(),
+                    controller: 0,
+                    ready: true,
+                    tapped: false,
+                }),
+        );
     }
     let player = seat(
         &mut edits,
@@ -517,6 +532,9 @@ impl CastProp {
 enum Need {
     StartInHand,
     StartInGraveyard,
+    CastInset,
+    PrepareWith(CoverageKey),
+    NonChangelingTarget,
     Cast(CastProp),
     Raid,
     Combat,
@@ -527,6 +545,7 @@ enum Need {
     ExposeSource,
     SacrificeSource,
     Fodder,
+    CreatureDeaths(u32),
     TappedBlockers,
     LandEntry(Box<CardPredicate>),
     CounterAtLeast(CounterKind, i32),
@@ -539,6 +558,16 @@ enum Need {
 }
 
 type Exercise<'a> = BTreeMap<CoverageKey, &'a [Need]>;
+
+fn prepares_this(effect: &Effect) -> bool {
+    match effect {
+        Effect::Prepare { what } => *what == ObjectSelector::This,
+        Effect::If {
+            then, otherwise, ..
+        } => then.iter().chain(otherwise).any(prepares_this),
+        _ => false,
+    }
+}
 
 fn static_grants_mana(ability: &StaticAbility) -> bool {
     match ability {
@@ -568,6 +597,12 @@ fn threshold_need(condition: &Condition) -> Option<Need> {
         _ => return None,
     };
     match left.as_ref() {
+        EffectValue::TurnHistory {
+            who: PlayerSelector::You | PlayerSelector::EachPlayer,
+            count: TurnCount::CreaturesDied,
+            turn: HistoryTurn::ThisTurn,
+            ..
+        } if minimum > 0 && *op != CompareOp::Eq => Some(Need::CreatureDeaths(minimum as u32)),
         EffectValue::Player {
             who: PlayerSelector::You,
             quantity: PlayerQuantity::LifeTotal,
@@ -594,6 +629,57 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
     let CoverageKey(face, kind, index) = key;
     let printed = pack.definition(face).unwrap();
     let mut needs = Vec::new();
+    let spell = match kind {
+        AbilityKind::Spell => Some(printed.printed.as_ref()),
+        AbilityKind::Adventure | AbilityKind::Omen | AbilityKind::Prepared => {
+            let inset = printed.inset.as_ref().unwrap();
+            if kind != AbilityKind::Prepared {
+                needs.push(Need::CastInset);
+            } else if printed
+                .replacement_effects
+                .contains(&ReplacementEffect::EntersPrepared)
+            {
+                needs.push(Need::StartInHand);
+            } else {
+                for (kind, index) in
+                    printed
+                        .activated_abilities
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, ability)| ability.effects.iter().any(prepares_this))
+                        .map(|(index, _)| (AbilityKind::Activated, index))
+                        .chain(printed.abilities.iter().enumerate().filter_map(
+                            |(index, ability)| {
+                                ability
+                                    .trigger_rule()
+                                    .program
+                                    .all_effects()
+                                    .any(prepares_this)
+                                    .then_some((AbilityKind::Triggered, index))
+                            },
+                        ))
+                {
+                    let preparation = CoverageKey(face, kind, index);
+                    needs.push(Need::PrepareWith(preparation));
+                    needs.extend(self::needs(front, preparation));
+                }
+            }
+            Some(inset.characteristics().as_ref())
+        }
+        _ => None,
+    };
+    if spell.is_some_and(|spell| {
+        spell.target_requirements().iter().any(|target| {
+            let spec = &target.spec;
+            target.min > 0
+                && spec.targets_zone(ZoneType::Battlefield)
+                && (spec.whose.controlled_by.is_you() || spec.whose.owned_by.is_you())
+                && spec.predicate.card_type == Some(CardType::Creature)
+                && spec.predicate.none_of.iter().any(|p| p.subtype.is_some())
+        })
+    }) {
+        needs.push(Need::NonChangelingTarget);
+    }
     let floats = match kind {
         AbilityKind::Mana | AbilityKind::TriggeredMana => true,
         AbilityKind::Activated => printed.activated_abilities[index].is_mana_ability(),
@@ -855,9 +941,6 @@ fn followup_origin(front: CardDefId, key: CoverageKey, needs: &[Need]) -> ZoneTy
             }
             return ZoneType::Hand;
         }
-        AbilityKind::Adventure | AbilityKind::Omen | AbilityKind::Prepared => {
-            return ZoneType::Hand;
-        }
         _ => {}
     }
     if needs.contains(&Need::StartInGraveyard) {
@@ -867,6 +950,29 @@ fn followup_origin(front: CardDefId, key: CoverageKey, needs: &[Need]) -> ZoneTy
         ZoneType::Hand
     } else {
         ZoneType::Battlefield
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Followup {
+    From(ZoneType),
+    Inset,
+}
+
+impl Followup {
+    fn for_ability(front: CardDefId, key: CoverageKey, needs: &[Need]) -> Self {
+        if needs.contains(&Need::CastInset) {
+            Self::Inset
+        } else {
+            Self::From(followup_origin(front, key, needs))
+        }
+    }
+
+    fn origin(self) -> ZoneType {
+        match self {
+            Self::From(zone) => zone,
+            Self::Inset => ZoneType::Hand,
+        }
     }
 }
 
@@ -939,6 +1045,7 @@ fn choose(
     };
     let needs = |need| active_needs().any(|active| *active == need);
     let wants = |key| wanted.contains_key(&key) && unresolved(&key);
+    let prepares = |key| followup.is_some() && needs(Need::PrepareWith(key));
     let is_card = |object: ObjectId| {
         let row = &game.state[object];
         row.owner == PlayerId(0)
@@ -950,11 +1057,11 @@ fn choose(
     // buries it or removes its target.
     let waiting_for_stack = priority
         && (player || followup.is_some())
-        && game
-            .state
-            .stack_objects
-            .iter()
-            .any(|stack| coverage.stacked_key(stack).is_some_and(wants));
+        && game.state.stack_objects.iter().any(|stack| {
+            coverage
+                .stacked_key(stack)
+                .is_some_and(|key| wants(key) || prepares(key))
+        });
     let combat_decision = matches!(
         space.kind,
         ActionSpaceKind::DeclareAttacker | ActionSpaceKind::DeclareBlocker
@@ -1033,6 +1140,11 @@ fn choose(
             .is_some_and(|(back, _)| active().any(|key| key.0 == back));
     let wants_fodder =
         followup == Some(ZoneType::Battlefield) && priority && player && needs(Need::Fodder);
+    let wants_creature_deaths = followup == Some(ZoneType::Battlefield) && player && {
+        let deaths = game.state.turn.history[0].creatures_died;
+        active_needs().any(|need| matches!(need, Need::CreatureDeaths(count) if deaths < *count))
+    };
+    let wants_inset = followup.is_some() && needs(Need::CastInset);
     // A tapped source or summoning-sick creature may need another untap.
     // Keep the targeted props, but save steps on unrelated spells and combat.
     let wants_mana = followup.is_some() && needs(Need::FloatMana);
@@ -1065,10 +1177,11 @@ fn choose(
     let wants_opposing_mana = !player && followup.is_some() && active().any(granted_mana);
     let protect_source =
         followup.is_some() && !player && !wants_opposing_target && !needs(Need::ExposeSource);
+    let paying_sacrifice = matches!(&game.pending_choice, Some(PendingChoice::Pay { payment, .. })
+        if matches!(payment.owed.first(), Some(CostComponent::Sacrifice(..))));
     let sacrifice_source = followup == Some(ZoneType::Battlefield)
         && player
-        && matches!(&game.pending_choice, Some(PendingChoice::Pay { payment, .. })
-            if matches!(payment.owed.first(), Some(CostComponent::Sacrifice(..))))
+        && paying_sacrifice
         && needs(Need::SacrificeSource);
     let preferred_spell = [
         (CastProp::DiscardSource, wants_discard),
@@ -1112,6 +1225,12 @@ fn choose(
         if player && (!inset || !wants_main_face) && game.coverage_offer_matches(action, wants) {
             return 8;
         }
+        if player
+            && matches!(action, Action::ActivateAbility { .. })
+            && game.coverage_offer_matches(action, prepares)
+        {
+            return 7;
+        }
         if wants_opposing_mana
             && matches!(action, Action::ActivateAbility { .. })
             && game.coverage_offer_matches(action, granted_mana)
@@ -1136,7 +1255,9 @@ fn choose(
             | Action::TurnFaceUp { object, .. }
                 if player && is_card(object) =>
             {
-                if inset {
+                if wants_inset && !inset {
+                    -2
+                } else if inset {
                     4
                 } else {
                     6
@@ -1173,15 +1294,15 @@ fn choose(
             Action::CastSpell { .. }
                 if wants_opposing_cast && on_board.is_none() => -1,
             Action::CastSpell { .. } if !player => 3,
-            Action::ActivateAbility { permanent, .. } if wants_fodder => {
+            Action::ActivateAbility { permanent, .. } if wants_fodder || wants_creature_deaths => {
                 let Some(object) = game.permanent_object(permanent) else {
                     return 0;
                 };
                 let row = &game.state[object];
                 if row.name == SACRIFICE_OUTLET
-                    || pack
+                    || (wants_fodder && pack
                         .definition(row.definition_id)
-                        .is_some_and(|row| SUPPORT_TOKENS.contains(&row.key))
+                        .is_some_and(|row| SUPPORT_TOKENS.contains(&row.key)))
                 {
                     4
                 } else {
@@ -1242,6 +1363,10 @@ fn choose(
             }
             Action::SelectCard { object, .. }
                 if wants_discard && space.kind == ActionSpaceKind::Discard && is_card(object) => 5,
+            Action::SelectCard { object, .. }
+                if wants_creature_deaths && paying_sacrifice
+                    && pack.definition(game.state[object].definition_id)
+                        .is_some_and(|row| row.key == SACRIFICE_CREATURE) => 6,
             Action::SelectCard { object, .. } if sacrifice_source && is_card(object) => 5,
             Action::PayCost { .. } => 2,
             Action::DeclareAttacker {
@@ -1713,20 +1838,28 @@ fn coverage_with(
             .iter()
             .map(|(&key, needs)| (key, needs.as_slice()))
             .collect();
-        for (origin, salt) in [
+        for (followup, salt) in [
             (None, 0),
-            (Some(ZoneType::Battlefield), 0xc8d2_487a_5b56_cb29),
-            (Some(ZoneType::Graveyard), 0x8332_59ff_6187_c9f1),
-            (Some(ZoneType::Hand), 0xd1a9_96aa_45ab_201d),
+            (
+                Some(Followup::From(ZoneType::Battlefield)),
+                0xc8d2_487a_5b56_cb29,
+            ),
+            (
+                Some(Followup::From(ZoneType::Graveyard)),
+                0x8332_59ff_6187_c9f1,
+            ),
+            (Some(Followup::From(ZoneType::Hand)), 0xd1a9_96aa_45ab_201d),
+            (Some(Followup::Inset), 0x3f51_7eab_bae6_f80f),
         ] {
+            let origin = followup.map(Followup::origin);
             let followup_wanted;
-            let targets = if let Some(zone) = origin {
+            let targets = if let Some(followup) = followup {
                 if max_commands < 2 || wanted.is_empty() {
                     break;
                 }
                 followup_wanted = wanted
                     .iter()
-                    .filter(|&(&key, needs)| followup_origin(id, key, needs) == zone)
+                    .filter(|&(&key, needs)| Followup::for_ability(id, key, needs) == followup)
                     .map(|(&key, &needs)| (key, needs))
                     .collect::<Exercise<'_>>();
                 if followup_wanted.is_empty() {
@@ -1876,6 +2009,52 @@ mod tests {
                 "{card}: {:?}",
                 outcome.counts.get(&key),
             );
+        }
+    }
+
+    #[test]
+    fn coverage_resolves_inset_spells_and_their_preparation() {
+        let cards = [
+            ("tdm.dirgur_island_dragon", AbilityKind::Omen),
+            ("tdm.purging_stormbrood", AbilityKind::Omen),
+            ("tdm.runescale_stormbrood", AbilityKind::Omen),
+            ("tdm.scavenger_regent", AbilityKind::Omen),
+            ("hob.laketown_mariners", AbilityKind::Adventure),
+            ("fra.bloodline_recollector", AbilityKind::Prepared),
+            ("sos.harmonized_trio", AbilityKind::Prepared),
+            ("sos.skycoach_conductor", AbilityKind::Prepared),
+            ("sos.tam_observant_sequencer", AbilityKind::Prepared),
+        ];
+        let root = std::env::temp_dir().join(format!("coverage-insets-{}", std::process::id()));
+        let report = root.join("coverage.json");
+        let keys = cards.map(|(definition, _)| definition).join(",");
+        coverage(
+            CoverageScope::Cards(&keys),
+            24301,
+            128,
+            DEFAULT_CASE_TIMEOUT_MS,
+            &report,
+            &root,
+        )
+        .unwrap();
+        let report: serde_json::Value = super::super::load_json(&report).unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+        assert_eq!(report["failures"], serde_json::json!([]));
+        for (definition, kind) in cards {
+            let row = report["cards"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["definition"] == definition)
+                .unwrap();
+            let kind = serde_json::to_value(kind).unwrap();
+            let ability = row["abilities"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|ability| ability["kind"] == kind)
+                .unwrap();
+            assert_eq!(ability["status"], "resolved", "{definition}");
         }
     }
 
