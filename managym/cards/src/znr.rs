@@ -256,6 +256,7 @@ fn nullpriest_of_oblivion() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: Some(Condition::Kicked),
                 program: vec![Effect::put_onto_battlefield(

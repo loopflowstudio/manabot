@@ -593,6 +593,7 @@ fn vanille() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
+                        per: managym_state::ability::Per::Object,
                     },
                     intervening_if: None,
                     program: vec![
@@ -786,6 +787,7 @@ fn sazh_s_chocobo() -> CardDefinition {
                         card_type: Some(CardType::Land),
                         ..Default::default()
                     }),
+                    per: managym_state::ability::Per::Object,
                 },
                 program: vec![Effect::put_counters(
                     ObjectSelector::This,
@@ -1314,6 +1316,7 @@ fn firion_wild_rose_warrior() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::you_control(equipment),
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![
@@ -5579,6 +5582,7 @@ fn enters_or_attacks() -> TriggerCondition {
     TriggerCondition::AnyOf(vec![
         TriggerCondition::EntersTheBattlefield {
             subject: TriggerSubject::This,
+            per: managym_state::ability::Per::Object,
         },
         TriggerCondition::attacks(TriggerSubject::This, Per::Object),
     ])

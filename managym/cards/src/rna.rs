@@ -52,6 +52,7 @@ fn gate_colossus() -> CardDefinition {
                 condition: TriggerCondition::InGraveyard {
                     condition: Box::new(TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::you_control(CardPredicate::subtype("Gate")),
+                        per: managym_state::ability::Per::Object,
                     }),
                 },
                 intervening_if: None,
@@ -99,6 +100,7 @@ fn gateway_sneak() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::you_control(CardPredicate::subtype("Gate")),
+                        per: managym_state::ability::Per::Object,
                     },
                     intervening_if: None,
                     program: vec![Effect::until_end_of_turn(
@@ -140,6 +142,7 @@ fn archway_angel() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 // One gain of twice the Gates (CR 119.9), not one per Gate.

@@ -108,6 +108,7 @@ fn elemental_bond() -> CardDefinition {
                         min_power: Some(3),
                         ..CardPredicate::creature()
                     }),
+                    per: managym_state::ability::Per::Object,
                 },
                 program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             }],
@@ -195,6 +196,7 @@ fn dwynens_elite() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: Some(Condition::compare(
                     ObjectSelector::each_other_you_control(CardPredicate::subtype("Elf")).count(),
@@ -251,6 +253,7 @@ fn harbinger_of_the_tides() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::TargetClause {

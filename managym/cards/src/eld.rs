@@ -79,6 +79,7 @@ fn embercleave() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::attach(ObjectSelector::Target(
@@ -225,6 +226,7 @@ fn the_great_henge() -> CardDefinition {
                     subject: TriggerSubject::you_control(
                         CardPredicate::creature().and_not(CardPredicate::token()),
                     ),
+                    per: managym_state::ability::Per::Object,
                 },
                 program: vec![
                     Effect::put_counters(
@@ -262,6 +264,7 @@ fn wildborn_preserver() -> CardDefinition {
                     subject: TriggerSubject::another_you_control(
                         CardPredicate::creature().and_not(CardPredicate::subtype("Human")),
                     ),
+                    per: managym_state::ability::Per::Object,
                 },
                 program: vec![Effect::OptionalManaPaymentX {
                     if_paid: vec![Effect::WhenYouDo {
@@ -454,6 +457,7 @@ fn charming_prince() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: TriggerProgram::Modes(Modes {

@@ -152,6 +152,7 @@ fn bloodtithe_collector() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: opponent_lost_life(),
                 program: vec![Effect::ForPlayer {

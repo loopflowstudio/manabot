@@ -1682,6 +1682,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
             intervening_if: None,
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
+                per: managym_state::ability::Per::Object,
             },
             program: vec![Effect::gain_life(3)].into(),
         },

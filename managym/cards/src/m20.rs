@@ -77,6 +77,7 @@ fn agent_of_treachery() -> CardDefinition {
                     intervening_if: None,
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
+                        per: managym_state::ability::Per::Object,
                     },
                     program: vec![Effect::GainControl {
                         player: PlayerSelector::You,

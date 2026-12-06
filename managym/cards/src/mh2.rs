@@ -31,6 +31,7 @@ fn tireless_provisioner() -> CardDefinition {
                         card_type: Some(CardType::Land),
                         ..Default::default()
                     }),
+                    per: managym_state::ability::Per::Object,
                 },
                 program: vec![Effect::choose_one(vec![
                     vec![Effect::create_tokens("token.food", 1)],
@@ -91,6 +92,7 @@ fn carth_the_lion() -> CardDefinition {
             abilities: [
                 TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 TriggerCondition::dies(TriggerSubject::you_control(planeswalker.clone())),
             ]

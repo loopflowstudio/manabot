@@ -446,6 +446,7 @@ fn infinite_coursework() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![
@@ -757,6 +758,7 @@ fn semester_foreseer() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::Surveil { count: 1 }].into(),
@@ -1306,6 +1308,7 @@ fn inspired_tethermage() -> CardDefinition {
                         card_type: Some(CardType::Planeswalker),
                         ..Default::default()
                     }),
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::PutCounters {
@@ -3094,6 +3097,7 @@ fn massacre_girl_most_wanted() -> CardDefinition {
                         kind: DamageKind::Noncombat,
                         source: TriggerSubject::any(CardPredicate::default()),
                         to: DamageRecipientFilter::Player(Actor::Opponent),
+                        per: managym_state::ability::Per::Object,
                     },
                     intervening_if: None,
                     program: vec![Effect::put_counters(
@@ -4029,7 +4033,7 @@ fn null_summoner() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::WasCast {
-                    condition: Box::new(TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This }),
+                    condition: Box::new(TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This, per: managym_state::ability::Per::Object, }),
                 },
                 intervening_if: None,
                 program: vec![Effect::ExileLinked {
@@ -4101,7 +4105,7 @@ fn uldaros_theorix() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::WasCast {
-                    condition: Box::new(TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This }),
+                    condition: Box::new(TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This, per: managym_state::ability::Per::Object, }),
                 },
                 intervening_if: None,
                 program: vec![Effect::TargetClause {
@@ -4448,8 +4452,7 @@ fn hexhaven_invigorator() -> CardDefinition {
                 condition: TriggerCondition::DealsDamage {
                     kind: DamageKind::Any,
                     source: TriggerSubject::any(CardPredicate::default()),
-                    to: DamageRecipientFilter::This,
-                },
+                    to: DamageRecipientFilter::This, per: managym_state::ability::Per::Object, },
                 intervening_if: None,
                 program: vec![Effect::Modal(Modes {
                     modes: vec![vec![Effect::search_library(
@@ -6429,6 +6432,7 @@ fn roiling_canopy() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::you_control(forest),
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: Some(Condition::compare(other_forests.count(), CompareOp::Ge, 5)),
                 program: vec![Effect::until_end_of_turn(
@@ -6553,6 +6557,7 @@ fn mabel_valley_hero() -> CardDefinition {
                     subject: TriggerSubject::ThisOr(Box::new(TriggerSubject::another_you_control(
                         CardPredicate::creature(),
                     ))),
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::put_counters(
@@ -6669,6 +6674,7 @@ fn apex_witchstalker() -> CardDefinition {
                 condition: TriggerCondition::AnyOf(vec![
                     TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
+                        per: managym_state::ability::Per::Object,
                     },
                     TriggerCondition::dies(TriggerSubject::This),
                 ]),
@@ -6701,6 +6707,7 @@ fn master_of_barbs() -> CardDefinition {
                     kind: DamageKind::Noncombat,
                     source: TriggerSubject::any(CardPredicate::default()),
                     to: DamageRecipientFilter::Player(Actor::Opponent),
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::until_end_of_turn(
@@ -8214,6 +8221,7 @@ fn aerid_konstrari() -> CardDefinition {
                 condition: TriggerCondition::AnyOf(vec![
                     TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
+                        per: managym_state::ability::Per::Object,
                     },
                     TriggerCondition::dies(TriggerSubject::This),
                 ]),
@@ -9146,6 +9154,7 @@ fn vraska_the_cutting_glare() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: Some(Condition::at_least(
                     ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))

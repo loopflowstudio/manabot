@@ -164,6 +164,7 @@ fn gnarled_professor() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 program: vec![Effect::Learn].into(),
             }],
@@ -231,6 +232,7 @@ fn professor_of_symbology() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 program: vec![Effect::Learn].into(),
             }],
@@ -308,6 +310,7 @@ fn campus_guide() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 // "then shuffle and put that card on top": the shuffle
                 // precedes the placement, so the revealed card ends on top.

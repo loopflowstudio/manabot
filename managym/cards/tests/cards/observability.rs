@@ -1639,10 +1639,18 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
 
 fn trigger_witnesses() -> Vec<TriggerCondition> {
     let this = || TriggerSubject::This;
-    let enters = || Box::new(TriggerCondition::EntersTheBattlefield { subject: this() });
+    let enters = || {
+        Box::new(TriggerCondition::EntersTheBattlefield {
+            subject: this(),
+            per: managym_state::ability::Per::Object,
+        })
+    };
     vec![
         TriggerCondition::AnyOf(vec![
-            TriggerCondition::EntersTheBattlefield { subject: this() },
+            TriggerCondition::EntersTheBattlefield {
+                subject: this(),
+                per: managym_state::ability::Per::Object,
+            },
             TriggerCondition::dies(this()),
         ]),
         TriggerCondition::YouCycleThis,
@@ -1707,6 +1715,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             who: Actor::You,
             kind: Some(CounterKind::PlusOnePlusOne),
             subject: TriggerSubject::This,
+            per: managym_state::ability::Per::Object,
         },
         TriggerCondition::ActivatesAbility {
             who: Actor::You,
@@ -1743,6 +1752,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             whose: Actor::Opponent,
             predicate: CardPredicate::default(),
             except_from: Some(ZoneType::Battlefield),
+            per: managym_state::ability::Per::Object,
         },
         TriggerCondition::LeavesGraveyard {
             whose: Actor::You,
@@ -1760,16 +1770,19 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             kind: DamageKind::Noncombat,
             source: TriggerSubject::you_control(CardPredicate::default()),
             to: DamageRecipientFilter::Player(Actor::Opponent),
+            per: managym_state::ability::Per::Object,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Combat,
             source: TriggerSubject::you_control(CardPredicate::creature()),
             to: DamageRecipientFilter::Any,
+            per: managym_state::ability::Per::Object,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Combat,
             source: TriggerSubject::any(CardPredicate::creature()),
             to: DamageRecipientFilter::EnchantedPlayer,
+            per: managym_state::ability::Per::Object,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Any,
@@ -1778,6 +1791,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
                 subtype: Some("Vampire".into()),
                 ..Default::default()
             }))),
+            per: managym_state::ability::Per::Object,
         },
         TriggerCondition::PlaysExiledWithThis { who: Actor::You },
         TriggerCondition::PlaysLand {
@@ -1804,7 +1818,10 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::OnceEachTurn {
             condition: enters(),
         },
-        TriggerCondition::EntersTheBattlefield { subject: this() },
+        TriggerCondition::EntersTheBattlefield {
+            subject: this(),
+            per: managym_state::ability::Per::Object,
+        },
         TriggerCondition::dies(this()),
         TriggerCondition::attacks(this(), Per::Object),
         TriggerCondition::Blocks {
@@ -1821,6 +1838,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::BecomesTapped {
             subject: this(),
             toward: None,
+            per: managym_state::ability::Per::Object,
         },
         TriggerCondition::BecomesUntapped {
             subject: TriggerSubject::Attached,
@@ -1835,6 +1853,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             who: Actor::You,
             kind: None,
             subject: TriggerSubject::you_control(CardPredicate::creature()),
+            per: managym_state::ability::Per::Object,
         },
         TriggerCondition::LeavesTheBattlefield {
             subject: TriggerSubject::This,
@@ -7534,7 +7553,10 @@ fn self_entry_adds_to_the_learning_tokens_for_another_nontoken_cat() {
     let encode = |subject| {
         tokens_of(&ObjectDefinition::face(PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield { subject },
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject,
+                    per: managym_state::ability::Per::Object,
+                },
                 intervening_if: None,
                 program: vec![Effect::create_tokens("token.cat_1_1_w", 1)].into(),
             }],

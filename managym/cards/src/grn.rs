@@ -110,6 +110,7 @@ fn burglar_rat() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 program: vec![Effect::ForPlayer {
                     player: PlayerSelector::EachOpponent,
@@ -186,6 +187,7 @@ fn affectionate_indrik() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::select_cards(

@@ -108,8 +108,7 @@ fn bloomvine_regent() -> CardDefinition {
                 intervening_if: None,
                 // It is a Dragon itself: "this creature or another Dragon".
                 condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::you_control(CardPredicate::subtype("Dragon")),
-                },
+                    subject: TriggerSubject::you_control(CardPredicate::subtype("Dragon")), per: managym_state::ability::Per::Object, },
                 program: vec![Effect::gain_life(3)].into(),
             }],
             text_box: "Flying\nWhenever this creature or another Dragon you control enters, you gain 3 life.".into(),
@@ -137,6 +136,7 @@ fn twinmaw_stormbrood() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 program: vec![Effect::gain_life(5)].into(),
             }],
@@ -268,6 +268,7 @@ fn sagu_wildling() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::gain_life(3)].into(),
@@ -316,6 +317,7 @@ fn disruptive_stormbrood() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::TargetClause {
@@ -374,6 +376,7 @@ fn purging_stormbrood() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::TargetClause {
@@ -515,6 +518,7 @@ fn marang_river_regent() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::TargetClause {
@@ -669,6 +673,7 @@ fn feral_deathgorger() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::TargetClause {

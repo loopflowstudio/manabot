@@ -962,6 +962,7 @@ mod tests {
             Modification::GrantTriggered(Box::new(Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::MayCast(CastWindow {

@@ -69,6 +69,7 @@ fn tireless_tracker() -> CardDefinition {
                             card_type: Some(CardType::Land),
                             ..Default::default()
                         }),
+                        per: managym_state::ability::Per::Object,
                     },
                     program: vec![Effect::create_tokens("token.clue", 1)].into(),
                 },

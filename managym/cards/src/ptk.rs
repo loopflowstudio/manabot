@@ -39,6 +39,7 @@ fn corrupt_court_official() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 program: vec![Effect::Discard {
                     what: ObjectSelector::Target(TargetSpec::opponent()),

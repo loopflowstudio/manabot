@@ -31,7 +31,10 @@ impl Ability {
 
     pub fn when_enters(subject: TriggerSubject, effects: impl Into<TriggerProgram>) -> Self {
         Self::Triggered {
-            condition: TriggerCondition::EntersTheBattlefield { subject },
+            condition: TriggerCondition::EntersTheBattlefield {
+                subject,
+                per: crate::ability::Per::Object,
+            },
             intervening_if: None,
             program: effects.into(),
         }
@@ -474,6 +477,8 @@ pub enum TriggerCondition {
     /// "When [subject] enters the battlefield."
     EntersTheBattlefield {
         subject: TriggerSubject,
+        #[serde(skip_serializing_if = "Per::is_object")]
+        per: Per,
     },
     /// The subject turns to its other face (CR 701.27), optionally matching
     /// its resulting characteristics. Some abilities also trigger on entry.
@@ -553,6 +558,8 @@ pub enum TriggerCondition {
         /// teamwork cost"); `None` matches any tap.
         #[serde(skip_serializing_if = "Option::is_none")]
         toward: Option<Toward>,
+        #[serde(skip_serializing_if = "Per::is_object")]
+        per: Per,
     },
     /// "Whenever [subject] becomes untapped": a tapped permanent untaps,
     /// in its untap step or otherwise; a stun counter removed instead
@@ -607,6 +614,8 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "Option::is_none")]
         kind: Option<CounterKind>,
         subject: TriggerSubject,
+        #[serde(skip_serializing_if = "Per::is_object")]
+        per: Per,
     },
     /// "Whenever [who] casts a [predicate] spell" (CR 601.2i); with `nth`,
     /// only the Nth matching spell its caster cast this turn ("whenever
@@ -686,6 +695,8 @@ pub enum TriggerCondition {
         predicate: CardPredicate,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         except_from: Option<ZoneType>,
+        #[serde(skip_serializing_if = "Per::is_object")]
+        per: Per,
     },
     /// "Whenever a [predicate] card leaves [whose] graveyard" (`Per::Object`)
     /// or "whenever one or more [predicate] cards leave [whose] graveyard"
@@ -725,6 +736,8 @@ pub enum TriggerCondition {
         kind: DamageKind,
         source: TriggerSubject,
         to: DamageRecipientFilter,
+        #[serde(skip_serializing_if = "Per::is_object")]
+        per: Per,
     },
     /// "Whenever [subject] is dealt [kind] damage" (CR 120.3): once for each
     /// matching permanent dealt damage in one simultaneous damage event,

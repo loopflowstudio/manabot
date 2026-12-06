@@ -4228,6 +4228,7 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
         condition: crate::state::ability::TriggerCondition::BecomesTapped {
             subject: crate::state::ability::TriggerSubject::This,
             toward: None,
+            per: managym_state::ability::Per::Object,
         },
         program: vec![Effect::gain_life(9)].into(),
         intervening_if: None,

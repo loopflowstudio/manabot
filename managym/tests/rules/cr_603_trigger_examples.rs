@@ -107,6 +107,7 @@ fn cr_603_2e_entering_tapped_is_not_becoming_tapped() {
         TriggerCondition::BecomesTapped {
             subject: TriggerSubject::any(CardPredicate::default()),
             toward: None,
+            per: managym::state::ability::Per::Object,
         },
     );
     let land = play_land(&mut s, "Scoured Barrens");
@@ -166,6 +167,7 @@ fn cr_603_6b_entry_uses_continuous_types_and_abilities() {
         watcher,
         TriggerCondition::EntersTheBattlefield {
             subject: TriggerSubject::any(CardPredicate::creature()),
+            per: managym::state::ability::Per::Object,
         },
     );
     let source = card_of(&animate, watcher);
@@ -415,6 +417,7 @@ fn cr_603_6b_land_uses_type_granted_by_simultaneous_entrant() {
         watcher,
         TriggerCondition::EntersTheBattlefield {
             subject: TriggerSubject::any(CardPredicate::subtype("Forest")),
+            per: managym::state::ability::Per::Object,
         },
     );
     let island = plant_in_graveyard(&mut s, 0, "Island");
@@ -584,6 +587,7 @@ fn cr_603_6c_death_and_graveyard_arrival_use_different_trigger_snapshots() {
             whose: Actor::You,
             predicate: CardPredicate::creature(),
             except_from: None,
+            per: managym::state::ability::Per::Object,
         },
         10,
     );

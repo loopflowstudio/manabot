@@ -2697,7 +2697,7 @@ impl Game {
                 )
             }
             (
-                TriggerCondition::EntersTheBattlefield { subject }
+                TriggerCondition::EntersTheBattlefield { subject, .. }
                 | TriggerCondition::Dies {
                     subject,
                     per: Per::Object,
@@ -2872,6 +2872,7 @@ impl Game {
                 TriggerCondition::BecomesTapped {
                     subject,
                     toward: wanted,
+                    ..
                 },
                 GameEvent::PermanentTapped {
                     permanent, toward, ..
@@ -2998,7 +2999,9 @@ impl Game {
                     )
             }
             (
-                TriggerCondition::PutsCountersOn { who, kind, subject },
+                TriggerCondition::PutsCountersOn {
+                    who, kind, subject, ..
+                },
                 GameEvent::CountersPut {
                     permanent,
                     kind: put,
@@ -3102,7 +3105,9 @@ impl Game {
                     && nth.is_none_or(|n| n == *gain_ordinal)
             }
             (
-                TriggerCondition::DealsDamage { kind, source, to },
+                TriggerCondition::DealsDamage {
+                    kind, source, to, ..
+                },
                 GameEvent::DamageDealt {
                     source: Some(damage_source),
                     target,
@@ -3240,6 +3245,7 @@ impl Game {
                     whose,
                     predicate,
                     except_from,
+                    ..
                 },
                 GameEvent::CardMoved {
                     object_id: object,

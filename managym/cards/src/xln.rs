@@ -44,6 +44,7 @@ fn storm_fleet_spy() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: Some(Condition::AttackedThisTurn),
                 program: vec![Effect::draw_cards(1.into())].into(),
@@ -132,6 +133,7 @@ fn pirate_s_cutlass() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 program: vec![Effect::attach(ObjectSelector::Target(
                     TargetSpec::permanent_you_control(CardPredicate::subtype("Pirate")),

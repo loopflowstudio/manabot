@@ -64,6 +64,7 @@ fn intruder_alarm() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::another(CardPredicate::creature()),
+                    per: managym_state::ability::Per::Object,
                 },
                 program: vec![Effect::untap(
                     ObjectSelector::each(ObjectClause::creature()),

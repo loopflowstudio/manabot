@@ -59,6 +59,7 @@ fn man_o_war() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 program: vec![Effect::return_to_hand(ObjectSelector::Target(
                     TargetSpec::creature(),

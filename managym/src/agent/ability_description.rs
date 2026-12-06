@@ -227,6 +227,7 @@ fn bound_x(condition: &TriggerCondition) -> Option<&'static str> {
     match condition.leaf() {
         TriggerCondition::EntersTheBattlefield {
             subject: TriggerSubject::This,
+            ..
         } => Some("X"),
         TriggerCondition::PutsCountersOn { .. }
         | TriggerCondition::NthCounter { .. }
@@ -286,7 +287,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             "Whenever a player casts a {} that targets only this",
             predicate_description(predicate, "spell")
         ),
-        TriggerCondition::EntersTheBattlefield { subject } => format!(
+        TriggerCondition::EntersTheBattlefield { subject, .. } => format!(
             "When {} enters the battlefield",
             subject_description(subject, attached)
         ),
@@ -377,7 +378,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::Prepared { condition } => {
             format!("{} (a prepared spell)", condition_description(condition, attached))
         }
-        TriggerCondition::BecomesTapped { subject, toward } => {
+        TriggerCondition::BecomesTapped { subject, toward, .. } => {
             let paying = match toward {
                 None => String::new(),
                 Some(Toward::Teamwork) => " to pay a teamwork cost".into(),
@@ -425,7 +426,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 subject_description(subject, attached)
             )
         }
-        TriggerCondition::PutsCountersOn { who, kind, subject } => format!(
+        TriggerCondition::PutsCountersOn { who, kind, subject, .. } => format!(
             "Whenever {} one or more {}counters on {}",
             actor_does(*who, "put", "puts"),
             kind.map_or_else(String::new, |kind| format!("{} ", counter_description(kind))),
@@ -551,8 +552,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::PutIntoGraveyard {
             whose,
             predicate,
-            except_from,
-        } => format!(
+            except_from, .. } => format!(
             "Whenever a {} is put into {} from anywhere{}",
             predicate_description(predicate, "card"),
             match whose {
@@ -598,7 +598,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 ),
             }
         }
-        TriggerCondition::DealsDamage { kind, source, to } => {
+        TriggerCondition::DealsDamage { kind, source, to, .. } => {
             let kind = match kind {
                 DamageKind::Any => "",
                 DamageKind::Combat => "combat ",
@@ -3487,6 +3487,7 @@ mod tests {
         let tapped = TriggerCondition::BecomesTapped {
             subject: TriggerSubject::This,
             toward: Some(Toward::Teamwork),
+            per: managym_state::ability::Per::Object,
         };
         assert!(condition_description(&tapped, "it").ends_with("to pay a teamwork cost"));
         let both = Modes {
@@ -3804,6 +3805,7 @@ mod tests {
                     whose: Actor::Opponent,
                     predicate: CardPredicate::default(),
                     except_from: None,
+                    per: managym_state::ability::Per::Object,
                 },
                 "Whenever a card is put into an opponent's graveyard from anywhere",
             ),
@@ -3868,6 +3870,7 @@ mod tests {
                     who: Actor::Opponent,
                     kind: Some(CounterKind::PlusOnePlusOne),
                     subject: TriggerSubject::any(CardPredicate::creature()),
+                    per: managym_state::ability::Per::Object,
                 },
                 "Whenever an opponent puts one or more +1/+1 counters on a creature",
             ),
@@ -3879,6 +3882,7 @@ mod tests {
                         subtypes_any: vec!["Goblin".into(), "Orc".into()],
                         ..Default::default()
                     }),
+                    per: managym_state::ability::Per::Object,
                 },
                 "Whenever you put one or more counters on a (Goblin or Orc) permanent you control",
             ),

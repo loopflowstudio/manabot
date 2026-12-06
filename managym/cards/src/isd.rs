@@ -133,6 +133,7 @@ fn mentor_of_the_meek() -> CardDefinition {
                         max_power: Some(2),
                         ..CardPredicate::creature()
                     }),
+                    per: managym_state::ability::Per::Object,
                 },
                 program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::parse("{1}")),

@@ -44,6 +44,7 @@ fn venom_connoisseur() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::another_you_control(CardPredicate::creature()),
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![

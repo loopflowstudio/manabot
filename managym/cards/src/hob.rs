@@ -825,6 +825,7 @@ fn bilbo_baggins_burglar() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
@@ -1186,6 +1187,7 @@ fn thranduil_sindarin_liege() -> CardDefinition {
                         card_type: Some(CardType::Land),
                         ..Default::default()
                     }),
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::create_tokens("token.elf", 1)].into(),
@@ -1633,6 +1635,7 @@ fn last_light_of_durins_day() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::you_control(CardPredicate::subtype("Mountain")),
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![
@@ -4454,6 +4457,7 @@ fn silvan_reveler() -> CardDefinition {
                     condition: TriggerCondition::InGraveyard {
                         condition: Box::new(TriggerCondition::EntersTheBattlefield {
                             subject: TriggerSubject::you_control(land.clone()),
+                            per: managym_state::ability::Per::Object,
                         }),
                     },
                     intervening_if: None,
@@ -4588,6 +4592,7 @@ fn kili_the_resourceful() -> CardDefinition {
                             subtypes_any: vec!["Dwarf".into(), "Equipment".into()],
                             ..Default::default()
                         }),
+                        per: managym_state::ability::Per::Object,
                     }),
                 },
                 intervening_if: None,
@@ -4745,6 +4750,7 @@ fn the_great_goblin() -> CardDefinition {
                         who: Actor::You,
                         kind: None,
                         subject: TriggerSubject::you_control(goblin_orc_or_army()),
+                        per: managym_state::ability::Per::Object,
                     },
                     intervening_if: None,
                     program: vec![Effect::deal_damage(
@@ -4996,6 +5002,7 @@ fn woodland_weavemaster() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::another_you_control(CardPredicate::subtype("Elf")),
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::until_end_of_turn(
@@ -5097,6 +5104,7 @@ fn bifur_melodic_rider() -> CardDefinition {
                 condition: TriggerCondition::AnyOf(vec![
                     TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
+                        per: managym_state::ability::Per::Object,
                     },
                     TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 ]),
@@ -6582,6 +6590,7 @@ fn the_notary_hobbits() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: Some(Condition::SourceMatches(CardPredicate::nontoken())),
                 program: vec![Effect::CreateTokenCopy {

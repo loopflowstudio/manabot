@@ -34,6 +34,7 @@ fn proft_s_eidetic_memory() -> CardDefinition {
                     intervening_if: None,
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
+                        per: managym_state::ability::Per::Object,
                     },
                     program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
                 },

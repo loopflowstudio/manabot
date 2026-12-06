@@ -484,6 +484,7 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
         condition: TriggerCondition::OnceEachTurn {
             condition: Box::new(TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
+                per: managym::state::ability::Per::Object,
             }),
         },
         intervening_if: None,

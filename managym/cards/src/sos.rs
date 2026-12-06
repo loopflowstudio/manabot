@@ -629,6 +629,7 @@ fn jadzi_steward_of_fate() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![
@@ -981,6 +982,7 @@ fn tam_observant_sequencer() -> CardDefinition {
                         card_type: Some(CardType::Land),
                         ..Default::default()
                     }),
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::Prepare {
@@ -1021,6 +1023,7 @@ fn biblioplex_tomekeeper() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: TriggerProgram::Modes(Modes {
@@ -1057,7 +1060,7 @@ fn emeritus_of_truce() -> CardDefinition {
             toughness: Some(3),
             text_box: "When this creature enters, target player creates a 1/1 white and black Inkling creature token with flying. Then if an opponent controls more creatures than you, this creature becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)".into(),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This },
+                condition: TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This, per: managym_state::ability::Per::Object, },
                 intervening_if: None,
                 program: vec![
                     Effect::ForPlayer {

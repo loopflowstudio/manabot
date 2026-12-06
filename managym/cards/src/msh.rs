@@ -114,6 +114,7 @@ fn gain_land(
                 intervening_if: None,
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
+                    per: managym_state::ability::Per::Object,
                 },
                 program: vec![Effect::gain_life(1)].into(),
             }],
@@ -1294,8 +1295,7 @@ fn agent_maria_hill() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::BecomesTapped {
                     subject: TriggerSubject::This,
-                    toward: Some(Toward::Teamwork),
-                },
+                    toward: Some(Toward::Teamwork), per: managym_state::ability::Per::Object, },
                 program: vec![
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
                     Effect::draw_cards(1.into()),
@@ -1839,7 +1839,7 @@ fn super_adaptoid() -> CardDefinition {
             }])],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::AnyOf(vec![
-                    TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This },
+                    TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This, per: managym_state::ability::Per::Object, },
                     TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 ]),
                 intervening_if: None,
@@ -2839,8 +2839,7 @@ fn machinesmith_automaton() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Trample]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::another_you_control(artifact()),
-                },
+                    subject: TriggerSubject::another_you_control(artifact()), per: managym_state::ability::Per::Object, },
                 intervening_if: None,
                 program: vec![Effect::put_counters(
                     ObjectSelector::This,
@@ -3362,8 +3361,7 @@ fn the_unbeatable_squirrel_girl() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::AnyOf(vec![
                     TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
+                        subject: TriggerSubject::This, per: managym_state::ability::Per::Object, },
                     TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 ]),
                 intervening_if: None,
@@ -3435,8 +3433,7 @@ fn yellowjacket_heartless_marauder() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::another_you_control(CardPredicate::subtype("Villain")),
-                },
+                    subject: TriggerSubject::another_you_control(CardPredicate::subtype("Villain")), per: managym_state::ability::Per::Object, },
                 intervening_if: None,
                 program: vec![
                     Effect::until_end_of_turn(ObjectSelector::This, Modification::pump(1, 0)),
