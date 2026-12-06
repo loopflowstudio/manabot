@@ -5365,6 +5365,26 @@ fn iroh_tea_master() -> CardDefinition {
     let text_box = "When Iroh enters, create a Food token.\nAt the beginning of combat on your turn, you may have target opponent gain control of target permanent you control. When you do, create a 1/1 white Ally creature token. Put a +1/+1 counter on that token for each permanent you own that your opponents control.";
     let yours = || TargetSpec::permanent_you_control(CardPredicate::default());
 
+    let create_ally = Effect::WhenYouDo {
+        x: None,
+        program: vec![
+            Effect::create_tokens("token.ally", 1),
+            Effect::put_counters(
+                ObjectSelector::CreatedThisWay,
+                CounterKind::PlusOnePlusOne,
+                ObjectSelector::each(ObjectClause {
+                    whose: Whose {
+                        controlled_by: Actor::Opponent,
+                        owned_by: Actor::You,
+                    },
+                    ..ObjectClause::permanent(CardPredicate::default())
+                })
+                .count(),
+            ),
+        ]
+        .into(),
+    };
+
     CardDefinition {
         key: "tla.iroh_tea_master",
         scryfall_id: "d1f5e10d-0a89-4129-9717-a921f20d3616",
@@ -5377,13 +5397,7 @@ fn iroh_tea_master() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             abilities: vec![
-                Ability::Triggered {
-                    condition: TriggerCondition::EntersTheBattlefield {
-                        subject: TriggerSubject::This,
-                    },
-                    intervening_if: None,
-                    program: vec![Effect::create_tokens("token.food", 1)].into(),
-                },
+                Ability::enters(vec![Effect::create_tokens("token.food", 1)]),
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                     intervening_if: None,
@@ -5404,27 +5418,7 @@ fn iroh_tea_master() -> CardDefinition {
                                             what: ObjectSelector::Target(yours()),
                                             duration: EffectDuration::Indefinite,
                                         },
-                                        Effect::WhenYouDo {
-                                            x: None,
-                                            program: vec![
-                                                Effect::create_tokens("token.ally", 1),
-                                                Effect::put_counters(
-                                                    ObjectSelector::CreatedThisWay,
-                                                    CounterKind::PlusOnePlusOne,
-                                                    ObjectSelector::each(ObjectClause {
-                                                        whose: Whose {
-                                                            controlled_by: Actor::Opponent,
-                                                            owned_by: Actor::You,
-                                                        },
-                                                        ..ObjectClause::permanent(
-                                                            CardPredicate::default(),
-                                                        )
-                                                    })
-                                                    .count(),
-                                                ),
-                                            ]
-                                            .into(),
-                                        },
+                                        create_ally,
                                     ],
                                     if_declined: vec![],
                                 }],

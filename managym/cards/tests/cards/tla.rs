@@ -21468,10 +21468,10 @@ fn oracle_cast_costs_add_taxes_before_reductions_without_changing_mana_value() {
         },
     };
 
-    for (name, mana, value) in [
-        ("Allies at Last", "G", 3),
-        ("Serpent of the Pass", "UU", 7),
-        ("Swampsnare Trap", "2B", 3),
+    for (name, insufficient, mana, value) in [
+        ("Allies at Last", "3", "G", 3),
+        ("Serpent of the Pass", "3U", "UU", 7),
+        ("Swampsnare Trap", "1B", "2B", 3),
     ] {
         let mut s = five_color_unfunded_setup(&[
             name,
@@ -21507,14 +21507,7 @@ fn oracle_cast_costs_add_taxes_before_reductions_without_changing_mana_value() {
             _ => {}
         }
         let card = move_to_hand(&mut s, name);
-        s.set_player_mana_pool(
-            0,
-            match name {
-                "Allies at Last" => "3",
-                "Serpent of the Pass" => "3U",
-                _ => "1B",
-            },
-        );
+        s.set_player_mana_pool(0, insufficient);
         assert!(!castable(&mut s, card), "{name}: still owes mana");
         if name == "Serpent of the Pass" {
             let mut alternative = s.clone();
@@ -22574,65 +22567,62 @@ fn oracle_unblockable_effects_cannot_undo_an_existing_block() {
 fn oracle_second_draw_counts_earlier_draws_but_never_catches_up() {
     for arrives_after in [1, 2] {
         let mut s = five_color_setup(&["Knowledge Seeker", "Raven Eagle", "Tiger-Seal", "Wolfbat"]);
-        let mut sources = None;
-        for draw in 1..=4 {
+        for _ in 0..arrives_after {
             s.game_mut().draw_cards(PlayerId(0), 1);
             s.game_mut().scenario_refresh_priority().unwrap();
-            if draw <= arrives_after {
-                settle(&mut s);
-                assert_eq!(s.life(1), 20);
-            } else {
-                let (fox, tiger, bat) = sources.unwrap();
-                s.advance_until(
-                    |s| {
-                        s.action_space().kind == ActionSpaceKind::PayOrNot
-                            || (s.action_space().kind == ActionSpaceKind::Priority
-                                && s.game().state.pending_triggers.is_empty()
-                                && s.game().state.stack_objects.is_empty())
-                    },
-                    "second-draw triggers or Wolfbat payment".into(),
-                );
-                assert_eq!(
-                    s.action_space().kind == ActionSpaceKind::PayOrNot,
-                    draw == 2,
-                    "draw {draw}"
-                );
-                if draw == 2 {
-                    assert!(s.take_action_by_type(ActionType::PayCost));
-                }
-                settle(&mut s);
-                assert_eq!(counters(&s, fox), i32::from(arrives_after == 1));
-                assert_eq!(s.life(1), 20 - i32::from(arrives_after == 1));
-                assert_eq!(tapped(&s, tiger), draw != 2);
-                assert_eq!(
-                    zone_of(&s, bat),
-                    Some(if draw == 2 {
-                        ZoneType::Battlefield
-                    } else {
-                        ZoneType::Graveyard
-                    })
-                );
-                if draw == 2 {
-                    // A repeat trigger would have something observable to do.
-                    s.game_mut().state.permanents[tiger]
-                        .as_mut()
-                        .unwrap()
-                        .tapped = true;
-                    let returned = permanent_of(&s, bat).unwrap();
-                    set_counters(&mut s, returned, CounterKind::Finality, 0);
-                    move_card(&mut s, bat, ZoneType::Graveyard);
-                }
+            settle(&mut s);
+            s.assert_life(1, 20);
+        }
+
+        let fox = s.force_permanent_on_battlefield(0, "Knowledge Seeker");
+        s.force_permanent_on_battlefield(0, "Raven Eagle");
+        let tiger = s.force_permanent_on_battlefield(0, "Tiger-Seal");
+        s.game_mut().state.permanents[tiger]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        let bat = plant_in_graveyard(&mut s, 0, "Wolfbat");
+        for draw in (arrives_after + 1)..=4 {
+            s.game_mut().draw_cards(PlayerId(0), 1);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            s.advance_until(
+                |s| {
+                    s.action_space().kind == ActionSpaceKind::PayOrNot
+                        || (s.action_space().kind == ActionSpaceKind::Priority
+                            && s.game().state.pending_triggers.is_empty()
+                            && s.game().state.stack_objects.is_empty())
+                },
+                "second-draw triggers or Wolfbat payment".into(),
+            );
+            assert_eq!(
+                s.action_space().kind == ActionSpaceKind::PayOrNot,
+                draw == 2,
+                "draw {draw}"
+            );
+            if draw == 2 {
+                assert!(s.take_action_by_type(ActionType::PayCost));
             }
-            if draw == arrives_after {
-                let fox = s.force_permanent_on_battlefield(0, "Knowledge Seeker");
-                s.force_permanent_on_battlefield(0, "Raven Eagle");
-                let tiger = s.force_permanent_on_battlefield(0, "Tiger-Seal");
+            settle(&mut s);
+            assert_eq!(counters(&s, fox), i32::from(arrives_after == 1));
+            assert_eq!(s.life(1), 20 - i32::from(arrives_after == 1));
+            assert_eq!(tapped(&s, tiger), draw != 2);
+            assert_eq!(
+                zone_of(&s, bat),
+                Some(if draw == 2 {
+                    ZoneType::Battlefield
+                } else {
+                    ZoneType::Graveyard
+                })
+            );
+            if draw == 2 {
+                // A repeat trigger would have something observable to do.
                 s.game_mut().state.permanents[tiger]
                     .as_mut()
                     .unwrap()
                     .tapped = true;
-                let bat = plant_in_graveyard(&mut s, 0, "Wolfbat");
-                sources = Some((fox, tiger, bat));
+                let returned = permanent_of(&s, bat).unwrap();
+                set_counters(&mut s, returned, CounterKind::Finality, 0);
+                move_card(&mut s, bat, ZoneType::Graveyard);
             }
         }
     }
@@ -22640,44 +22630,41 @@ fn oracle_second_draw_counts_earlier_draws_but_never_catches_up() {
 
 #[test]
 fn oracle_hawk_and_unagi_count_draws_not_cards_put_into_hand() {
-    for unagi_arrives_after in [1, 2] {
-        let mut s = five_color_setup(&[
-            "Ancestral Recall",
-            "Master Piandao",
-            "Abandon Attachments",
-            "Messenger Hawk",
-            "The Unagi of Kyoshi Island",
-        ]);
-        let master = s.force_permanent_on_battlefield(0, "Master Piandao");
-        let hawk = s.force_permanent_on_battlefield(0, "Messenger Hawk");
-        let recall = force_new_card_in_hand(&mut s, 0, "Ancestral Recall");
-        let top = pin_top(
-            &mut s,
-            &["Abandon Attachments", "Forest", "Island", "Swamp"],
-        );
-        clear_summoning_sickness(&mut s, master);
-        declare_attackers(&mut s, &[master]);
-        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-        select_card(&mut s, top[0]);
-        settle(&mut s);
-        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
-        s.game_mut().draw_cards(PlayerId(0), 1);
-        settle(&mut s);
-        assert_eq!(
-            s.game().characteristics(hawk).power,
-            1,
-            "put into hand was not draw one"
-        );
-        s.game_mut().draw_cards(PlayerId(0), 1);
-        settle(&mut s);
-        let late_hawk = s.force_permanent_on_battlefield(0, "Messenger Hawk");
-        assert_eq!(s.game().characteristics(hawk).power, 3);
-        assert_eq!(
-            s.game().characteristics(late_hawk).power,
-            3,
-            "draws before entry count"
-        );
+    let mut s = five_color_setup(&[
+        "Messenger Hawk",
+        "Master Piandao",
+        "Abandon Attachments",
+        "The Unagi of Kyoshi Island",
+    ]);
+    s.force_permanent_on_battlefield(1, "The Unagi of Kyoshi Island");
+    let hawk = s.force_permanent_on_battlefield(0, "Messenger Hawk");
+    let master = s.force_permanent_on_battlefield(0, "Master Piandao");
+    clear_summoning_sickness(&mut s, master);
+    let top = pin_top(
+        &mut s,
+        &["Abandon Attachments", "Forest", "Island", "Swamp"],
+    );
+    let theirs = s.zone_size(1, ZoneType::Hand);
+    declare_attackers(&mut s, &[master]);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    resolve_until_priority(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Hand), theirs);
+    assert_eq!(s.game().characteristics(hawk).power, 1);
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    resolve_until_priority(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Hand), theirs + 2);
+    let late_hawk = s.force_permanent_on_battlefield(0, "Messenger Hawk");
+    for id in [hawk, late_hawk] {
+        assert_eq!(s.game().characteristics(id).power, 3);
+    }
 
+    for unagi_arrives_after in [1, 2] {
+        let mut s = five_color_setup(&["Ancestral Recall", "The Unagi of Kyoshi Island"]);
+        let recall = force_new_card_in_hand(&mut s, 0, "Ancestral Recall");
         s.game_mut().draw_cards(PlayerId(1), unagi_arrives_after);
         settle(&mut s);
         s.force_permanent_on_battlefield(0, "The Unagi of Kyoshi Island");
@@ -22700,31 +22687,6 @@ fn oracle_hawk_and_unagi_count_draws_not_cards_put_into_hand() {
             yours + if unagi_arrives_after == 1 { 2 } else { 0 }
         );
     }
-
-    let mut s = five_color_setup(&[
-        "Master Piandao",
-        "Abandon Attachments",
-        "The Unagi of Kyoshi Island",
-    ]);
-    s.force_permanent_on_battlefield(1, "The Unagi of Kyoshi Island");
-    let master = s.force_permanent_on_battlefield(0, "Master Piandao");
-    clear_summoning_sickness(&mut s, master);
-    let top = pin_top(
-        &mut s,
-        &["Abandon Attachments", "Forest", "Island", "Swamp"],
-    );
-    let theirs = s.zone_size(1, ZoneType::Hand);
-    declare_attackers(&mut s, &[master]);
-    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-    select_card(&mut s, top[0]);
-    settle(&mut s);
-    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
-    s.game_mut().draw_cards(PlayerId(0), 1);
-    resolve_until_priority(&mut s);
-    assert_eq!(s.zone_size(1, ZoneType::Hand), theirs);
-    s.game_mut().draw_cards(PlayerId(0), 1);
-    resolve_until_priority(&mut s);
-    assert_eq!(s.zone_size(1, ZoneType::Hand), theirs + 2);
 }
 
 #[test]
@@ -22829,35 +22791,29 @@ fn oracle_ty_lee_untap_lock_ends_permanently_on_losing_control() {
     }
 }
 
-fn brought_back_pair(s: &mut Scenario, a: PermanentId, b: PermanentId) -> (ObjectId, ObjectId) {
-    let (a, b) = (card_of(s, a), card_of(s, b));
-    let a = move_card(s, a, ZoneType::Graveyard);
-    let b = move_card(s, b, ZoneType::Graveyard);
-    cast(s, "Brought Back");
-    assert!(s.choose_target(Target::GraveyardCard(a)));
-    assert!(s.choose_target(Target::GraveyardCard(b)));
-    settle(s);
-    (a, b)
-}
-
 #[test]
 fn oracle_allies_see_the_other_allies_in_their_entry_batch() {
-    for name in ["Earth King's Lieutenant", "Katara, the Fearless"] {
-        let other = if name == "Earth King's Lieutenant" {
-            "Compassionate Healer"
-        } else {
-            "Kyoshi Warriors"
-        };
-        let mut s = five_color_setup(&["Brought Back", name, other]);
-        let a = s.force_permanent_on_battlefield(0, name);
-        let b = s.force_permanent_on_battlefield(0, other);
-        // Return the Warriors first. The Lieutenant still sees that entry,
-        // and Katara still doubles the Warriors' own trigger.
-        let (b, a) = brought_back_pair(&mut s, b, a);
-        assert_eq!(zone_of(&s, a), Some(ZoneType::Battlefield));
-        assert_eq!(zone_of(&s, b), Some(ZoneType::Battlefield));
-        if name == "Earth King's Lieutenant" {
-            for object in [a, b] {
+    for (source_name, other_name) in [
+        ("Earth King's Lieutenant", "Compassionate Healer"),
+        ("Katara, the Fearless", "Kyoshi Warriors"),
+    ] {
+        let mut s = five_color_setup(&["Brought Back", source_name, other_name]);
+        let [other, source] = [other_name, source_name].map(|name| {
+            let permanent = s.force_permanent_on_battlefield(0, name);
+            let object = card_of(&s, permanent);
+            move_card(&mut s, object, ZoneType::Graveyard)
+        });
+        cast(&mut s, "Brought Back");
+        // Return the other Ally first to exercise seeing the same entry batch.
+        for object in [other, source] {
+            assert!(s.choose_target(Target::GraveyardCard(object)));
+        }
+        settle(&mut s);
+        for object in [other, source] {
+            assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
+        }
+        if source_name == "Earth King's Lieutenant" {
+            for object in [other, source] {
                 assert_eq!(counters(&s, permanent_of(&s, object).unwrap()), 1);
             }
             assert!(s.battlefield_permanents_named(0, "Ally Token").is_empty());

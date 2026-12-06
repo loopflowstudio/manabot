@@ -4558,12 +4558,6 @@ impl Effect {
             || self.any_child_effect(Self::reads_resolution_count)
     }
 
-    /// Whether taking an option in this resolution also limits future triggers.
-    pub fn has_once_each_turn_option(&self) -> bool {
-        matches!(self, Self::MayOnceEachTurn { .. })
-            || self.any_child_effect(Self::has_once_each_turn_option)
-    }
-
     /// Whether this program can make a permanent a creature.
     pub fn may_become_creature(&self) -> bool {
         match self {
