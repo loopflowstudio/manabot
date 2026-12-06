@@ -9396,6 +9396,68 @@ fn cloud_discount_funds_only_cloud_as_an_equip_host() {
     assert_eq!(offers("2", false), Some(vec!["Ogre"]));
 }
 
+/// A target-priced Equip whose only reduction does not apply prices every
+/// host at the untargeted cost (CR 601.2f): no grantor still leaves hosts.
+#[test]
+fn cloud_discount_with_a_false_condition_prices_every_host_untargeted() {
+    use crate::support::inspect::{can_activate, card_of, offered_targets};
+    use managym::state::{
+        ability::Condition,
+        card::StaticAbility,
+        cost_modification::{CostModification, CostSubject, CostTarget},
+    };
+    let offers = |pool: &str| {
+        let mut s =
+            five_color_unfunded_setup(&["Cloud, Planet's Champion", "Gray Ogre", "Buster Sword"]);
+        let cloud = s.force_permanent_on_battlefield(0, "Cloud, Planet's Champion");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let sword = s.force_permanent_on_battlefield(0, "Buster Sword");
+        // Cloud is unequipped, so a discount conditioned on that never applies.
+        let object = card_of(&s, cloud);
+        s.game_mut().state[object].statics = vec![StaticAbility::from(
+            CostModification::reduce(CostSubject::equip(), 2)
+                .if_targets(CostTarget::This)
+                .when(Condition::SourceMatches(managym::state::predicate::CardPredicate {
+                    equipped: true,
+                    ..Default::default()
+                })),
+        )];
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if !can_activate(&s, sword) {
+            return None;
+        }
+        activate(&mut s, sword, 0);
+        Some(offered_targets(&s).len())
+    };
+    assert_eq!(offers("1"), None);
+    assert_eq!(offers("2"), Some(2));
+}
+
+/// An illegal grantor host earns nothing: the other hosts pay full price.
+#[test]
+fn cloud_discount_does_not_fund_a_host_cloud_cannot_be() {
+    use crate::support::inspect::{can_activate, card_of, offered_targets};
+    let offers = |pool: &str| {
+        let mut s =
+            five_color_unfunded_setup(&["Cloud, Planet's Champion", "Gray Ogre", "Buster Sword"]);
+        let cloud = s.force_permanent_on_battlefield(0, "Cloud, Planet's Champion");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let sword = s.force_permanent_on_battlefield(0, "Buster Sword");
+        let object = card_of(&s, cloud);
+        s.game_mut().state[object].keywords.insert(Keyword::Shroud);
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if !can_activate(&s, sword) {
+            return None;
+        }
+        activate(&mut s, sword, 0);
+        Some(offered_targets(&s) == [Target::Permanent(ogre)])
+    };
+    assert_eq!(offers("1"), None);
+    assert_eq!(offers("2"), Some(true));
+}
+
 /// Buster Sword's combat damage draws a card and then offers a free cast of
 /// a hand spell with mana value at most that damage (CR 603.4, 118.9).
 #[test]

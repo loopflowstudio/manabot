@@ -545,6 +545,8 @@ impl Game {
                 );
             }
         }
+        hosts.sort_unstable();
+        hosts.dedup();
         Some(hosts)
     }
 
