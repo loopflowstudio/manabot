@@ -1,0 +1,6 @@
+rulings snapshot: 2026-12-06T10:00:32.711+00:00
+scope: vow, fra, hob, fin (890 cards: 505 with 2234 rulings, 385 with none)
+ledger rows: 2015 tested, 0 ignored, 18 needs, 46 out-of-scope
+missing rulings: 155
+missing zero-ruling cards: 0
+stale rows: 0
