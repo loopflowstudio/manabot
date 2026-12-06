@@ -200,3 +200,4 @@ Baseline census (`uv run --no-project python scripts/rulings_census.py --set sos
 *(Populated by `card-implement` on the final slice and updated by any fix or `compress` pass.)*
 - Tested commit: _pending_
 5b pass 2 (no commit): re-ran Administrator test with an explicit ChooseTarget loop; ogre still 0 counters and the 'Gray Ogre offered' assertion never fired, so the death trigger never presents a target prompt (trigger not firing on LKI counters, or up_to target auto-skipped). Debug next: dump stack_objects + action_space after Downfall resolves; check intervening_if TriggeringHadCounters with change_counters-injected counters.
+5b pass 3 (committed): Administrator test passes. Prompt was always offered (ChooseTarget + Decline after Downfall resolves; needs two pass_priority then choose_target) — pass 2 failure was test sequencing, not the card. Remaining: directed tests for Duelist, Necroscribe, Snooping Page, Mascot; Slice 5b ledgers + handoff checks.
