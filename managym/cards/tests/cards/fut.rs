@@ -454,12 +454,27 @@ fn cr_113_12_petroglyphs_counts_abilities_and_not_continuous_effects() {
 #[test]
 fn cr_205_3c_dryad_arbor_has_distinct_land_and_creature_subtypes() {
     use crate::support::{
+        game::move_card,
         inspect::can_activate,
         play::{play_land, tap_for_mana},
     };
     use managym::state::{mana::Color, player::ManaFloats};
 
     let mut s = five_color_setup(&["Dryad Arbor"]);
+    let mut card = move_to_hand(&mut s, "Dryad Arbor");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, card));
+    for zone in [
+        ZoneType::Graveyard,
+        ZoneType::Exile,
+        ZoneType::Library,
+        ZoneType::Hand,
+    ] {
+        card = move_card(&mut s, card, zone);
+        let object = &s.game().state[card];
+        assert_eq!(object.colors(), [Color::Green].into());
+        assert!(object.mana_cost.is_none());
+    }
     s.game_mut().mana_floats[0] = ManaFloats::All;
     let arbor = play_land(&mut s, "Dryad Arbor");
     let view = s.game().characteristics(arbor);
@@ -468,11 +483,81 @@ fn cr_205_3c_dryad_arbor_has_distinct_land_and_creature_subtypes() {
     assert_eq!(view.creature_types.listed(), ["Dryad"]);
     assert_eq!(view.colors, [Color::Green].into());
     assert!(s.game().state.stack_objects.is_empty());
+    assert!(!s.game().can_play_land(PlayerId(0)));
     assert!(!can_activate(&s, arbor));
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Main);
     tap_for_mana(&mut s, arbor);
     assert!(crate::support::inspect::tapped(&s, arbor));
+}
+
+#[test]
+fn zhao_changes_dryad_arbors_land_subtype_without_changing_its_creature_type_or_color() {
+    use crate::support::{
+        game::set_counters,
+        play::{cast, play_land, spend_colorless},
+    };
+    use managym::state::{game_object::Target, mana::Color, permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Dryad Arbor", "Zhao, the Moon Slayer", "Serpentine Ambush"]);
+    let arbor = play_land(&mut s, "Dryad Arbor");
+    let zhao = s.force_permanent_on_battlefield(0, "Zhao, the Moon Slayer");
+    set_counters(&mut s, zhao, CounterKind::Conqueror, 1);
+    let view = s.game().characteristics(arbor);
+    assert!(view.is_land() && view.is_creature());
+    assert!(view.has_subtype("Mountain"));
+    assert!(!view.has_subtype("Forest"));
+    assert_eq!(view.creature_types.listed(), ["Dryad"]);
+    assert_eq!(view.colors, [Color::Green].into());
+
+    cast(&mut s, "Serpentine Ambush");
+    assert!(s.choose_target(Target::Permanent(arbor)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(arbor).colors, [Color::Blue].into());
+}
+
+#[test]
+#[ignore = "ef64bb: the next-creature flash permission applies only to casting spells"]
+fn scout_s_warning_allows_dryad_arbor_outside_main_with_a_land_play_remaining() {
+    use crate::support::play::{cast, play_land};
+    use managym::agent::action::Action;
+
+    for (active_player, already_played) in [(1, false), (0, true), (0, false)] {
+        let mut s = five_color_setup(&["Dryad Arbor", "Scout's Warning"]);
+        if already_played {
+            play_land(&mut s, "Forest");
+        }
+        let arbor = move_to_hand(&mut s, "Dryad Arbor");
+        let offers_arbor = |s: &Scenario| {
+            s.action_space()
+                .actions
+                .iter()
+                .any(|action| matches!(action, Action::PlayLand { object, .. } if *object == arbor))
+        };
+        s.advance_to_active_step(active_player, StepKind::End);
+        until_my_priority(&mut s);
+        assert!(!offers_arbor(&s));
+        s.set_player_mana_pool(0, "W");
+        cast(&mut s, "Scout's Warning");
+        settle(&mut s);
+        until_my_priority(&mut s);
+        assert_eq!(offers_arbor(&s), active_player == 0 && !already_played);
+        if active_player == 0 && !already_played {
+            let index = s
+                .action_space()
+                .actions
+                .iter()
+                .position(
+                    |action| matches!(action, Action::PlayLand { object, .. } if *object == arbor),
+                )
+                .unwrap();
+            s.step_action(index);
+            assert_eq!(s.battlefield_permanents_named(0, "Dryad Arbor").len(), 1);
+            assert!(s.game().state.stack_objects.is_empty());
+            assert!(!s.game().can_play_land(PlayerId(0)));
+        }
+    }
 }
 
 /// Vanilla creatures on both sides and vanilla tokens get the bonus (XMage

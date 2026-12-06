@@ -96,6 +96,93 @@ fn fetch_land_counts_the_found_land_and_triggers_tracker_twice() {
 }
 
 #[test]
+fn tireless_tracker_counts_both_clues_and_their_sacrifice_only_once_each() {
+    use crate::support::{
+        inspect::{card_of, counters, zone_of},
+        play::{cast, offers_ability, play_land, resolve_top},
+    };
+    use managym::state::{
+        card::CardType,
+        game_object::{ObjectKind, Target},
+        player::ManaPayment,
+        subtype::{subtype_category, SubtypeCategory},
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Tireless Tracker", "Copy Artifact", "Deadly Dispute"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let tracker = s.force_permanent_on_battlefield(0, "Tireless Tracker");
+    play_land(&mut s, "Forest");
+    settle(&mut s);
+    let clue = permanent_named(&s, "Clue Token");
+    assert_eq!(subtype_category("Clue"), Some(SubtypeCategory::Artifact));
+    assert!(s
+        .game()
+        .characteristics(clue)
+        .types
+        .types
+        .contains(&CardType::Artifact));
+
+    let copied = cast(&mut s, "Copy Artifact");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(clue)));
+    settle(&mut s);
+    let copy = permanent_of(&s, copied).unwrap();
+    assert_ne!(s.game().state[card_of(&s, copy)].kind(), ObjectKind::Token);
+    assert!(s.game().characteristics(copy).has_subtype("Clue"));
+
+    assert!(offers_ability(&mut s, copy, 0));
+    let copied_clue = card_of(&s, copy);
+    cast(&mut s, "Deadly Dispute");
+    select_card(&mut s, copied_clue);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, copied), Some(ZoneType::Graveyard));
+    assert!(!offers_ability(&mut s, copy, 0));
+    assert_eq!(
+        counters(&s, tracker),
+        1,
+        "a Clue sacrificed for a different cost"
+    );
+
+    activate_first(&mut s, clue);
+    settle(&mut s);
+    assert!(!offers_ability(&mut s, clue, 0));
+    assert_eq!(counters(&s, tracker), 2);
+}
+
+#[test]
+fn panther_pounce_does_not_investigate_if_all_its_targets_are_illegal() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::zone_of,
+        play::{cast, cast_card},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        player::ManaPayment,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Panther Pounce", "Gray Ogre", "Teferi's Protection"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let protection = force_new_card_in_hand(&mut s, 1, "Teferi's Protection");
+    let pounce = cast(&mut s, "Panther Pounce");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.set_player_mana_pool(1, "2W");
+    s.pass_priority();
+    cast_card(&mut s, protection);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, pounce), Some(ZoneType::Graveyard));
+    for player in [0, 1] {
+        assert!(s
+            .battlefield_permanents_named(player, "Clue Token")
+            .is_empty());
+    }
+}
+
+#[test]
 fn fevered_visions_draws_each_end_step_and_burns_an_opponent_with_four_cards() {
     use crate::support::play::resolve_everything;
     use managym::{
