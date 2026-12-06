@@ -2,7 +2,7 @@
 
 ## Outcome & demo
 
-Add minimal, backward-compatible `program_depth` and `mlp_mult` knobs to the private Torch Scene policy, run a 7-arm exploratory allocation sweep (6 modernized-Transformer `card_frames=False` Scene arms vs standing `v11 tla-v3 w384l8`) on the live shared Colab G4 Blackwell (`--rent colab-g4-s8`, USD 20 cap), score held-out TLA (`held_out_deal(0..63)`) and FDN zero-shot on top arms, and publish a reasoned best-guess architecture recommendation for a 4,000-update Transformer Scene frontier run in `experiments/reports/tla_scene_allocation.md` and `experiments/ledger.tsv`.
+Add minimal, backward-compatible `program_depth` and `mlp_mult` knobs to the private Torch Scene policy, run a 7-arm exploratory allocation sweep (6 modernized-Transformer `card_frames=False` Scene arms vs standing `v11 tla-v3 w384l8`) on one shared RunPod Blackwell (`--rent rp-pro6000-s8`, USD 50 total cap), score held-out TLA (`held_out_deal(0..63)`) and FDN zero-shot on top arms, and publish a reasoned best-guess architecture recommendation for a 4,000-update Transformer Scene frontier run in `experiments/reports/tla_scene_allocation.md` and `experiments/ledger.tsv`.
 
 **Headless acceptance check (Pass 1 — ready to queue before 1:00 PM PST on 2026-12-05):**
 ```sh
@@ -42,10 +42,10 @@ The stacked MTG-737 study establishes the rotary Transformer with `card_frames=F
 - **Shared settings across all 7 arms** (derive from the standing `tla_trophy.settings` once, including its learning object and deck source). Build validated Scene settings with the actual arm dimensions and `checkpoint_learner=False`. Copying an already-resolved v11 setting carries its `True` value into Scene, which fails validation at self-play entry. Set `combat_probe_every=0` in all seven job configs. The inherited default of 5 reads v11 layout columns on u5 and the one-update smoke cannot catch it. Compare the resolved settings before queueing.
   - Population: `tla_trophy.playable("train")` (7,859 closed-decklist TLA trophy pools), `inputs=(tla_trophy.corpus_input(),)`.
   - Schedule & learning: `DampedPolicyLearning(gradient="damped_policy", iteration_schedule=IterationSchedule(steps=4000, reference_steps=10_000), tau_scale=0.1, advantage_quantile=0.75, min_advantage=0.01, minibatch_rows=256, epochs=1, logit_z_loss=1e-4, ema=0.999)` — matches `tla-v3` LARGE so winners continue straight to u4000+.
-  - Rollout & checkpoints: `streams=256`, `transitions=64` (`1` on CPU smoke), `updates=400`, `checkpoint_every=50` in the candidate cohort, `checkpoint_weights="raw"`, `seed=40902`, `workers=1`, `threads=1`, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, `batch_closure="complete-games"`, `precision="bf16"` on CUDA (`"float32"` on CPU).
+  - Rollout & checkpoints: `streams=256`, `transitions=64` (`1` on CPU smoke), `updates=800`, `checkpoint_every=100` in the approved cohort, `checkpoint_weights="raw"`, `seed=40902`, `workers=1`, `threads=1`, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, `batch_closure="complete-games"`, `precision="bf16"` on CUDA (`"float32"` on CPU).
   - Row limits: `rows=256` for Scene (`collection_rows=256, bootstrap_rows=256, learner_rows=256`); `rows=512` for v11 (`bootstrap_rows=512, learner_rows=512, collection_rows=None`, delegating directly to `manabot.recipes.tla_trophy.settings`).
   - Error guards: `GameErrorPolicy(threshold=0.25, window=100, warmup=100, max_game_actions=40_000, recover_capacity=True, unreadable_threshold=0.01 if scene else 0)`.
-  - Budget & rental: one stored USD 20 ceiling for training **and** scoring. Candidate jobs have up to four attempts under a cumulative per-job cap, with a grouped `max_hours` of at most three hours. The 4,000-step learning schedule is unchanged.
+  - Budget & rental: one stored USD 50 ceiling for training **and** scoring. The seven jobs have up to four attempts, with 11.5 grouped hours and a cumulative USD 4.62 cap per arm. The 4,000-step learning schedule is unchanged.
 - **7 arms** (all Scene arms use `encoder="transformer"`, `card_frames=False`, and `validate_training_model` head-width alignment):
   1. `scene-w160l8-p2`: width=160, heads=5 (d=32), depth=8, program_depth=2, mlp_mult=None (FFN 800)
   2. `scene-w160l8-p6`: width=160, heads=5 (d=32), depth=8, program_depth=6, mlp_mult=None (FFN 800)
@@ -62,8 +62,8 @@ The stacked MTG-737 study establishes the rotary Transformer with `card_frames=F
   - `TLA_DEALS = tuple(held_out_deal(i, precision="bf16") for i in range(64))` (verified disjoint from training pools); `FDN_DEALS` = 64 frozen FDN deals in `bf16`. Set the pairing timeout to 300 seconds in both arenas, use two replay workers and select CUDA in the batch callback. Pass 300 seconds into the actual pairing (the shared converter sets 120), omit inherited CPU overrides, and fingerprint timeout, precision, writer/scorer inputs and corpus in the evaluation environment. A timeout is still possible. TLA positions use the unfiltered split; FDN uses the frozen filtered sequence. Check both through the batch callback. Certify the TLA panel against this roster before scoring.
   - Choose one stage per quote with `experiments/tla_scene_allocation_scoring.json` (absence selects the primary stage). Etude 0.5.3 otherwise groups compatible jobs and sums their reservations before checking the cap. Stages in priority order:
     1. `equal-time`: use positive-update raw receipts from the requested cohort. Select one checkpoint per arm at or below the minimum last active training time and print actual times, updates and undershoot. If an arm has no eligible trained save, mark the affected comparison unavailable. Preserve partial milestones from a capped run. Play all 7 arms vs `native-v4`, all 6 Scene arms vs `v11-w384l8-control`, and all 15 Scene-vs-Scene pairs (64 deals each).
-    2. `equal-update`: highest positive raw milestone in the intersection of all seven sets (u400 if all complete); plays the same 28 pairings (64 deals each; Etude deduplicates matches shared with `equal-time`).
-    3. `trajectory-native`: common milestones (`u100, u200, u300, u400`) vs `native-v4` on `held_out_deal(0..31)` (32 deals) to inspect scaling slopes toward u4000.
+    2. `equal-update`: highest positive raw milestone in the intersection of all seven sets (u800 if all complete); plays the same 28 pairings (64 deals each; Etude deduplicates matches shared with `equal-time`).
+    3. `trajectory-native`: common milestones (u100 through u800 every 100 updates) vs `native-v4` on `held_out_deal(0..31)` (32 deals) to inspect scaling slopes toward u4000.
     4. `fdn-top`: 64 frozen FDN deals on the 2–3 Scene finalists and v11 at their TLA equal-time raw checkpoint hashes, vs `native-v4` and pairwise H2H. Record the selection and rationale after TLA without changing the source identity of the already-played TLA environment (e.g. pin selection in a separate schedule input).
   - `report()`: core overview health panels first (`*ML` — losses, numerical stability counters, gradient norms, relative parameter change, behavior log-ratio, clip fraction), followed by grouped Scene per-module parameter and gradient norm panels (`transformer`, `program_norm`, `blocks`, `words`, `score`, `value`), plus `PERF`.
 
@@ -71,8 +71,8 @@ The stacked MTG-737 study establishes the rotary Transformer with `card_frames=F
 
 - **Development host memory**: keep local work to focused tests and a 2-stream, 16-row, 1-transition CPU smoke (measured peak RSS 8.23 GiB at u1 and 3.99 GiB on the u2 resume). No multi-worker local eval sweeps after the MacBook load incident. Full 256-stream training runs on rented Colab G4 Blackwell, which is also the first choice for scoring. If heavy CPU scoring is needed after training, use mini or one worker.
 - **Remote GPU memory & lease**: Colab G4 Blackwell (`colab-g4-s8-1fbbb017ce74`, 95 GiB VRAM, lease until `2026-12-06 13:43 UTC`). Projected total VRAM across all 6 Scene arms (~3–11 GiB each) + `v11-w384l8-control` (~7.3 GiB) + 1 existing G4 slot (~7.3 GiB) is ~44–57 GiB / 95 GiB (planning estimate). To fit a full 15h window on the named lease, startup and training must begin in time. Queue submission does not start the training clock.
-- **Rental procedure**: use Etude 0.5.3 with the project dependencies (e.g. `uv run --extra artifacts --extra evaluation --with etude-sdk==0.5.3 etude`). Confirm `limits` still shows the stored USD 20 ceiling for `tla_scene_allocation`. Use `launch experiments/tla_scene_allocation.py --rent rp-pro6000-s8 --source r2://manabot/jobs/tla_scene_allocation --quote --training-hours <hours>`. The selected Etude server requires the explicit experiment-scoped source. Use the same source and hours when submitting. Confirm the same host and actual deadlines for all seven runs.
-- **Candidate budget and placement.** Use a grouped `launch` on `rp-pro6000-s8` with the approved per-arm gate, never the solo-priced asynchronous `queue`. Quote up to three hours for all seven arms. Slotted caps include a 15-minute startup allowance at USD 2.75/hour and round up to cents. The three-hour cohort caps training at USD 8.96, leaving USD 4 for scoring only if the prior commitment is at most USD 7.04. Keep a fresh quote, verify actual placement and deadlines, and preserve all positive raw milestones even if an arm stops before u400.
+- **Rental procedure**: use Etude 0.5.3 with the project dependencies (e.g. `uv run --extra artifacts --extra evaluation --with etude-sdk==0.5.3 etude`). Confirm `limits` shows the stored USD 50 ceiling for `tla_scene_allocation`. Use `launch experiments/tla_scene_allocation.py --rent rp-pro6000-s8 --source r2://manabot/jobs/tla_scene_allocation --quote --training-hours <hours>`. The selected Etude server requires the explicit experiment-scoped source. Use the same source and hours when submitting. Confirm the same host and actual deadlines for all seven runs.
+- **Active budget and placement.** Launch all seven `-u800@40902` addresses together using grouped `etude launch` (never `queue`). The USD 32.34 combined job caps include 15 minutes for startup. With USD 9.16 already committed, the stored USD 50 ceiling leaves about USD 8.50 for TLA and FDN scoring. Verify actual worker deadlines before relying on throughput and keep every arm past u100.
 - The shared template can serve two G4s. Verify the machine ID and actual co-tenancy before treating results as same-host timing. Queue placement is a scheduler decision. Preserve the original exact-machine constraint and surface any split with the affected timings; do not move other runs. Compare warm windows at matched occupancy where available and distinguish wall time from collection + learning seconds.
 - **Security**: internal model/experiment code only; no auth, secrets, outbound services, or untrusted input changes (`lf security-review` not required).
 
@@ -112,27 +112,27 @@ u400 quote. Assumptions 22 and 23 remain unapproved. See the
 
 ## Review targets
 
-Built review at `3da93c6ca9`. The [review page](concept-review.html) records the evidence. The gate rule is built and passes on CPU. The grouped u400 declaration is in place and should stay unlaunched. The targets below replace both earlier targets.
+The December 6 approval supersedes the u400 fallback, USD 20 ceiling,
+six-arm primary readout, and gate approval hold. Use the unchanged
+`3441b5b637` gate on all seven new runs. No u100 pruning.
+The archived review at `3da93c6ca9` and the [review page](concept-review.html)
+are evidence about the earlier `-critic-fix` source, not the active study design.
 
-Live read at 07:04–07:06 UTC on December 6: the six `-critic-fix@40902` learners are running on `rp-pro6000-s8-963915a63b69`, attempt 2 of 4, at u61, u53, u50, u50, u36 (w384l8-p6-m4) and u73 (v11). Update counts continued across the attempt boundary, so attempts resume. Each run shows about USD 0.31, the grouped share. Pace is roughly 30–70 s/update. Estimate: attempt four ends near 08:25 UTC with every arm past u100. `limits` shows about USD 13.95 of USD 20 committed.
-
-1. **Score the cohort that trained.** `experiments/tla_scene_allocation_scoring.json` pins seven `-u400` addresses that were never launched.
-   - Read closure with `etude status` (it answers again). Keep every positive raw milestone. This cohort saves every 100 updates.
-   - Confirm the Blackwell is released when the last attempt ends. Idling to the 10:28 UTC rental deadline costs about USD 5.4. Terminate it only if no other Task holds a slot.
-   - Pin the six `-critic-fix@40902` addresses that have a trained milestone, without w384l8-p2-m4. Score `equal-time` first under the USD 4 reserve, then `equal-update` and `trajectory-native` if money remains.
-   - Launch scoring from `efec347c4326` plus a one-file roster pin, not from `HEAD`. `HEAD` merged main and its card world differs from the one these checkpoints bind.
-   - Report a six-arm partial screen. State that the w384 program-depth contrast (p2 vs p6) is unavailable, and give per-arm source, host, active time, undershoot and the settled bill.
-   Reading six arms instead of seven needs a person's agreement (assumption 26). The scoring spend is inside the approved ceiling.
-2. **Do not launch the seven-arm `-u400` rerun under USD 20.** It needs USD 8.96 plus USD 4 for scoring against about USD 10.5 left in the best case. At the observed pace three hours buys u150–u360, not u400. Six of its arms duplicate live learners. Keep the declaration only as a fallback if the live cohort delivers no trained milestone.
-3. **Done — a diagnostic cannot stop an arm.** `3441b5b637` reports an unavailable float32 reference and continues into the required BF16 comparisons. The CPU regression forces the reference forward to raise and verifies regrouped checks after Adam. The paid cohort does not use this change.
+1. Verify the seven `-u800` learners from the same source on one Blackwell,
+   with multi-hour attempt deadlines. Check setup and preserve every milestone.
+2. After admission, assess a separate zero-dollar six-checkpoint u100
+   early readout on `mini-r2` from `efec347c4326` plus a dedicated scorer.
+   Keep one checkpoint per EvalJob and keep those results out of the u800 roster.
+3. On closure, verify rental deletion and settled cost. Play TLA equal-time,
+   equal-update and trajectory, then FDN finalists, using the pinned u800 roster.
+   Report strengths, the sample sizes, timings, VRAM, checkpoint digests, and a
+   best-guess u4000 recommendation. Use one stage per quote.
 
 ## Deferred findings
 
 - `ValueProjection` in `manabot/backends/torch/scene_policy.py` changes a production forward to move a float32 summation-order difference from 1.43e-6 under a 1e-6 absolute limit. The six live learners were launched with it, so leave it until this cohort is read. Then restore `nn.Linear` and set the CPU limit at `1e-5`. The weight and bias keys are the same either way.
 - MTG-744 owns the same critic discrepancy for the GRU at w160l8 and is idle at sync with no PR. Its L4 receipts show single BF16 steps (0.00390625). Close it with the rounding explanation or fold it into target 1. The diff here does not touch the GRU path.
 - Etude's asynchronous `queue` bills grouped shares but sets each attempt's deadline at the solo price, so a cohort re-runs setup every 37 minutes. Attempts resume. Fix in Etude with a small PR.
-- The seventh arm, w384l8-p2-m4, is unbought. Decide after the six-arm equal-time table. If bought, train that one arm from the paid source plus the gate commit in a shared slot and compare at equal updates.
-- The `-u400` suffix and `SCREEN_UPDATES = 400` name an endpoint the three-hour window does not reach. Delete the declaration after the live six are scored, or rename it if a rerun is approved with a ceiling near USD 25.
 - The swapped-row gate test is synthetic (0.06 gap). The fixture's 0.048 minimum gap is measured, not asserted. Read the float32 print on the next real gate.
 - Independent training seeds require a separately budgeted replication. This screen estimates variation across held-out deals conditional on seed 40902. Defer replication until the observed strength and cost identify a comparison worth repeating.
 
@@ -152,3 +152,21 @@ Live read at 07:04–07:06 UTC on December 6: the six `-critic-fix@40902` learne
 9. **Done — replan** (`a809a0ed7a`, `f8ac73e11d`): all previously failed shapes passed on another source and the roundoff trace did not implicate the scalar GEMM or printing cache. The asynchronous queue priced deadlines at the solo rate.
 10. **Done — shared parity rule and u400 declaration** (`3da93c6ca9`, base `90a91ffab8`): eight allocation tests passed (setup and scoring selections in 44.00 s and 26.93 s, changed paid-grid rerun in 37.43 s), four directed CPU training parity checks passed in 9.19 s, and the public API, Etude declaration, Ruff and diff checks passed. Package boundaries passed 56 of 57 in 47.45 s; the checkout's stale native binary lacks Academy's `_observation_for_player_with_events` (already required at the starting commit). The full verifier/native rebuild remains deferred to CI. At 07:00 UTC the six passing `-critic-fix` jobs were unexpectedly on attempt two, with no positive raw milestone and about USD 13.95 still committed. The grouped three-hour quote failed. No rental or cap change. Read final milestones, lease deletion and settlement, then re-quote under USD 20 with USD 4 for scoring. The new GPU gate and any paid launch wait for assumption 22's approval.
 11. **Done — non-fatal reference diagnostic** (`3441b5b637`, base `38e521d774`): three directed CPU parity checks passed in 6.47 s and three directed package-boundary checks in 5.00 s. Public API, Ruff and diff checks passed. The verifier preview requires an unrelated native rebuild and five integration files, deferred to CI. At 07:12–07:13 UTC Etude still listed six `-critic-fix` learners in attempt 2/4 at u71/u61/u58/u58/u43/u90, with a stale-loop warning. R2 had only u0 for those addresses, the Blackwell lease was still active, and USD 13.95 was committed, not settled. On closure, check milestones, settlement and lease release. With assumption 26 approved, pin the trained roster and score `equal-time` from `efec347c4326` plus that one-file pin under the USD 4 reserve. No pin change, score or u400 launch.
+
+12. **Done — grouped u800 acceptance** (`90b35f24dd`, receipt `b2c0eef278`, pass base `3441b5b637`):
+    two directed allocation tests passed in 7.60 s and three package-boundary
+    checks in 1.47 s. Public API, offline Etude 0.5.3 declaration, Ruff and
+    diff checks passed. The requested verifier run stops before its native
+    rebuild because this checkout has no Maturin. Its broader integration
+    receipt is deferred to CI. Launch `4b5fd94be441` admitted all seven on
+    `rp-pro6000-s8-975f9fb2dd91`; each actual first worker deadline is 11.5 h
+    after setup begins, between 04:59:15 and 04:59:33 UTC on December 7.
+    Before 17:36:46 UTC all seven passed CUDA BF16 setup and entered training
+    on attempt one. R2 worker logs are authoritative while the launcher loop's
+    heartbeat is stale. The rental's independent timer is active.
+    USD 41.50 committed of USD 50, including USD 32.34 for the cohort.
+    Earlier `-critic-fix` rental deleted and billed USD 5.4372; six raw u100
+    receipts verified. The archived CUDA-only scorer is not runnable as-is
+    on the available, owned `mini-r2` lane. A separate mini scorer must use
+    the archived source, an explicit compatible device/precision, distinct
+    match identities, and one selected checkpoint per EvalJob.

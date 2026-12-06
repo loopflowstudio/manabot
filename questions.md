@@ -97,3 +97,11 @@
     visible in R2. Launcher update counters alone are not scoreable
     checkpoints. Assumption 26 still governs a partial screen.
 
+
+29. **Approved grouped u800 cohort (supersedes 22–28).** Use 11.5 hours,
+    the shorter approved window, to preserve about USD 8.50 for scoring after
+    prior commitments and the seven USD 4.62 caps. Keep all arms past u100
+    and keep the 4,000-step learning schedule unchanged. The new primary
+    scores only the seven fresh addresses. The earlier six u100 checkpoints
+    can supply a separate native-v4-only readout on their own source, if
+    `mini-r2` can run it without paid capacity or delaying the u800 launch.
