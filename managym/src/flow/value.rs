@@ -157,6 +157,18 @@ impl Game {
     }
 }
 
+pub(super) fn matches_mana_value(
+    exact: Option<i32>,
+    max: Option<i32>,
+    read: impl FnOnce() -> i32,
+) -> bool {
+    if exact.is_none() && max.is_none() {
+        return true;
+    }
+    let value = read();
+    exact.is_none_or(|exact| value == exact) && max.is_none_or(|max| value <= max)
+}
+
 /// A chain of Matching selectors filters one underlying selection.
 pub(super) fn selector_base(mut selector: &ObjectSelector) -> &ObjectSelector {
     while let ObjectSelector::Matching { of, .. } = selector {
@@ -201,8 +213,8 @@ pub(super) fn assert_read_availability(env: &impl ValueEnv, bindings: ValueNeeds
     use crate::agent::ability_description::value_tests::effect_value_witnesses;
 
     let each_with_bound = ObjectSelector::Each {
-        of: crate::state::ability::Scope::BATTLEFIELD,
-        predicate: CardPredicate::default(),
+        clause: crate::state::ability::ObjectClause::permanent(CardPredicate::default()),
+        controller: None,
         except: None,
         max_mana_value: Some(Box::new(ObjectSelector::Affected.count())),
         exact_mana_value: None,

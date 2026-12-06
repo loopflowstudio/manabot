@@ -1128,10 +1128,11 @@ fn threshold_need(condition: &Condition, printed: &PrintedCharacteristics) -> Op
         EffectValue::Objects { of, in_zone: None }
             if minimum == 1
                 && *op != CompareOp::Eq
-                && matches!(of.as_ref(),
-                ObjectSelector::ZoneMatching {
-                    except: None, zone: ZoneType::Exile, owner: Actor::You, predicate,
-                } if *predicate == CardPredicate::default()) =>
+                && of
+                    .as_each_zone_card(ZoneType::Exile)
+                    .is_some_and(|(owner, predicate)| {
+                        owner == Actor::You && predicate.is_default()
+                    }) =>
         {
             Some(Need::ExileGraveyard)
         }
@@ -1352,12 +1353,14 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
     };
     if spell.is_some_and(|spell| {
         spell.target_requirements().iter().any(|target| {
-            let spec = &target.spec;
             target.min > 0
-                && spec.targets_zone(ZoneType::Battlefield)
-                && (spec.whose.controlled_by.is_you() || spec.whose.owned_by.is_you())
-                && spec.predicate.card_type == Some(CardType::Creature)
-                && spec.predicate.none_of.iter().any(|p| p.subtype.is_some())
+                && target.spec.permanent_clause().is_some_and(|clause| {
+                    clause.branches_in(ZoneType::Battlefield).any(|branch| {
+                        (branch.whose.controlled_by.is_you() || branch.whose.owned_by.is_you())
+                            && branch.predicate.card_type == Some(CardType::Creature)
+                            && branch.predicate.none_of.iter().any(|p| p.subtype.is_some())
+                    })
+                })
         })
     }) {
         needs.push(Need::NonChangelingTarget);
@@ -1455,13 +1458,18 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
             ..
         } = ability;
         for target in ability.trigger_rule().target_requirements(None).iter() {
-            let spec = &target.spec;
-            if target.min > 0
-                && spec.targets_zone(ZoneType::Battlefield)
-                && spec.predicate == planeswalker
+            if target.min == 0 {
+                continue;
+            }
+            for branch in target
+                .spec
+                .permanent_clause()
+                .into_iter()
+                .flat_map(|clause| clause.branches_in(ZoneType::Battlefield))
+                .filter(|branch| branch.predicate == planeswalker)
             {
                 needs.push(Need::Planeswalker {
-                    who: if spec.whose.controlled_by.is_you() || spec.whose.owned_by.is_you() {
+                    who: if branch.whose.controlled_by.is_you() || branch.whose.owned_by.is_you() {
                         Actor::You
                     } else {
                         Actor::Opponent

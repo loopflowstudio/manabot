@@ -2354,22 +2354,20 @@ pub enum ObjectSelector {
     You,
     /// The next spell the resolving player casts, captured at commitment.
     NextSpellYouCast,
-    /// A permanent the resolving player controls matching [predicate],
-    /// chosen by them as the instruction resolves ("sacrifice a creature",
+    /// A permanent matching the clause, chosen by the resolving player ("sacrifice a creature",
     /// "tap a creature you control"); the instruction suspends on the choice
     /// (`Decision::ChooseObject`) and runs over it.
     Chosen {
-        predicate: CardPredicate,
+        clause: ObjectClause,
         #[serde(skip_serializing_if = "Option::is_none")]
         except: Option<Except>,
     },
-    /// Every battlefield permanent in `of` matching [predicate], fixed as
-    /// the instruction resolves ("each creature you control", "all other
-    /// creatures"); `max_mana_value` bounds the mana value as it resolves
-    /// ("with mana value X or less").
+    /// Every matching permanent or public-zone card, fixed as the instruction
+    /// resolves. A bound controller narrows battlefield matches only.
     Each {
-        of: Scope,
-        predicate: CardPredicate,
+        clause: ObjectClause,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        controller: Option<BoundController>,
         #[serde(skip_serializing_if = "Option::is_none")]
         except: Option<Except>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -2377,43 +2375,19 @@ pub enum ObjectSelector {
         #[serde(skip_serializing_if = "Option::is_none")]
         exact_mana_value: Option<Box<EffectValue>>,
     },
-    /// Every card matching [predicate] in a public card zone owned by
-    /// `owner`, fixed as the instruction resolves, in seat order ("all
-    /// creature cards from all graveyards"). Ranges over physical cards by
-    /// owner, unlike `Each`'s permanents by controller; a hidden zone is
-    /// `Zone`, whose selection keeps sampling provenance.
-    ZoneMatching {
-        #[serde(skip_serializing_if = "Option::is_none")]
-        except: Option<Except>,
-        zone: ZoneType,
-        owner: Actor,
-        predicate: CardPredicate,
-    },
     /// The object a continuous effect is modifying.
     Affected,
 }
 
-/// Whose battlefield permanents an [`ObjectSelector::Each`] ranges over.
+/// A player binding that further restricts the controller of an `Each` match.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum Scope {
-    /// Battlefield permanents with the specified owner and controller.
-    Permanents(Whose),
-    /// Permanents the frame's primary target player controls ("creatures
-    /// target player controls").
-    TargetPlayerControls,
-    /// Permanents controlled by the player named by the source’s linked entry choice,
-    /// or none when the object has made no entry choice.
-    ChosenPlayerControls,
-    /// Permanents controlled by a player the exact source hit in combat this turn.
+pub enum BoundController {
+    /// The frame's primary target player.
+    TargetPlayer,
+    /// The opponent named by the source's entry choice, if it made one.
+    ChosenPlayer,
+    /// Players the exact source hit in combat this turn.
     DamagedBySourceInCombat,
-}
-
-impl Scope {
-    pub const BATTLEFIELD: Self = Self::Permanents(Whose::ANY);
-
-    pub const fn controlled_by(actor: Actor) -> Self {
-        Self::Permanents(Whose::controlled_by(actor))
-    }
 }
 
 /// What a `Chosen` or `Each` selector leaves out.
@@ -2476,38 +2450,53 @@ impl ObjectSelector {
     /// Every [predicate] card in graveyards `owner` names ("cards in your
     /// graveyard", "in all graveyards").
     pub fn graveyard(owner: Actor, predicate: CardPredicate) -> Self {
-        Self::ZoneMatching {
-            except: None,
-            zone: ZoneType::Graveyard,
-            owner,
-            predicate,
-        }
+        Self::each(ObjectClause::graveyard_card_by(owner, predicate))
     }
 
     /// "Each [predicate] you control".
     pub fn each_you_control(predicate: CardPredicate) -> Self {
-        Self::each(Scope::controlled_by(Actor::You), predicate)
+        Self::each(ObjectClause::permanent_you_control(predicate))
     }
 
     /// Recognize the same unrestricted selection used by counts and thresholds.
     pub fn as_each_you_control(&self) -> Option<&CardPredicate> {
+        self.unrestricted_each_clause()?
+            .sole_battlefield_predicate(Whose::controlled_by(Actor::You))
+    }
+
+    pub fn as_each_zone_card(&self, zone: ZoneType) -> Option<(Actor, &CardPredicate)> {
+        self.unrestricted_each_clause()?
+            .sole_zone_owner_predicate(zone)
+    }
+
+    fn unrestricted_each_clause(&self) -> Option<&ObjectClause> {
         match self {
             Self::Each {
-                of,
-                predicate,
+                clause,
+                controller: None,
                 except: None,
                 max_mana_value: None,
                 exact_mana_value: None,
-            } if *of == Scope::controlled_by(Actor::You) => Some(predicate),
+            } => Some(clause),
             _ => None,
         }
     }
 
-    /// "Each [predicate]" on the battlefield.
-    pub fn each(of: Scope, predicate: CardPredicate) -> Self {
+    /// Every card object admitted by a battlefield or public card zone clause.
+    pub fn each(clause: ObjectClause) -> Self {
         Self::Each {
-            of,
-            predicate,
+            clause,
+            controller: None,
+            except: None,
+            max_mana_value: None,
+            exact_mana_value: None,
+        }
+    }
+
+    pub fn each_controlled_by(controller: BoundController, predicate: CardPredicate) -> Self {
+        Self::Each {
+            clause: ObjectClause::permanent(predicate),
+            controller: Some(controller),
             except: None,
             max_mana_value: None,
             exact_mana_value: None,
@@ -2517,8 +2506,8 @@ impl ObjectSelector {
     /// "Each other [predicate] you control".
     pub fn each_other_you_control(predicate: CardPredicate) -> Self {
         Self::Each {
-            of: Scope::controlled_by(Actor::You),
-            predicate,
+            clause: ObjectClause::permanent_you_control(predicate),
+            controller: None,
             except: Some(Except::This),
             max_mana_value: None,
             exact_mana_value: None,
@@ -2527,8 +2516,12 @@ impl ObjectSelector {
 
     /// "A [predicate] you control", chosen as the instruction resolves.
     pub fn chosen(predicate: CardPredicate) -> Self {
+        Self::chosen_matching(ObjectClause::permanent_you_control(predicate))
+    }
+
+    pub fn chosen_matching(clause: ObjectClause) -> Self {
         Self::Chosen {
-            predicate,
+            clause,
             except: None,
         }
     }
@@ -2536,7 +2529,7 @@ impl ObjectSelector {
     /// "Another [predicate] you control", chosen as the instruction resolves.
     pub fn another_chosen(predicate: CardPredicate) -> Self {
         Self::Chosen {
-            predicate,
+            clause: ObjectClause::permanent_you_control(predicate),
             except: Some(Except::This),
         }
     }
@@ -2550,7 +2543,7 @@ impl ObjectSelector {
                 equipment.target_spec().or_else(|| hosts.target_spec())
             }
             Self::Each {
-                of: Scope::TargetPlayerControls,
+                controller: Some(BoundController::TargetPlayer),
                 ..
             } => Some(&TARGET_PLAYER),
             Self::This
@@ -2579,8 +2572,7 @@ impl ObjectSelector {
             | Self::You
             | Self::NextSpellYouCast
             | Self::Chosen { .. }
-            | Self::Each { .. }
-            | Self::ZoneMatching { .. } => None,
+            | Self::Each { .. } => None,
         }
     }
 
@@ -3621,7 +3613,7 @@ impl Modification<EffectValue> {
     }
 }
 
-/// The target spec of [`Scope::TargetPlayerControls`].
+/// The target spec of [`BoundController::TargetPlayer`].
 static TARGET_PLAYER: LazyLock<TargetSpec> = LazyLock::new(TargetSpec::player);
 
 /// Which kind of ability on the stack a target names (CR 113.3b-c).
@@ -3631,41 +3623,27 @@ pub enum StackAbilityKind {
     Triggered,
 }
 
-/// The admissible players, objects and stack abilities of one targeting clause.
+/// The characteristics and zone of a card object, independent of targeting.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
-pub struct TargetSpec {
-    /// Which players may be targeted.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub players: Option<Actor>,
-    /// Zones whose permanents, cards and spells may be targeted. Stack names spells.
+pub struct ObjectClause {
     #[serde(skip_serializing_if = "ZoneSet::is_empty")]
     pub zones: ZoneSet,
-    /// Owner and controller relative to the source's controller.
+    /// Owner and controller relative to the reader's "you".
     #[serde(skip_serializing_if = "Whose::is_any")]
     pub whose: Whose,
-    /// Include activated and triggered abilities on the stack.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub abilities: bool,
-    /// Restrict the abilities in this clause to one kind.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ability_kind: Option<StackAbilityKind>,
-    /// Require a stack object with exactly one target.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub single_target: bool,
     /// Exclude spells cast from their owner's hand.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub not_cast_from_owners_hand: bool,
-    /// Characteristics of the permanent, card or spell.
     #[serde(skip_serializing_if = "CardPredicate::is_default")]
     pub predicate: CardPredicate,
-    /// Flat alternatives whose conditions differ by target kind.
+    /// Flat alternatives whose conditions differ by object.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub any_of: Vec<TargetSpec>,
+    pub any_of: Vec<Self>,
 }
 
-impl TargetSpec {
-    pub fn objects(zones: ZoneSet, predicate: CardPredicate) -> Self {
+impl ObjectClause {
+    pub fn new(zones: ZoneSet, predicate: CardPredicate) -> Self {
         Self {
             zones,
             predicate,
@@ -3674,7 +3652,7 @@ impl TargetSpec {
     }
 
     pub fn permanent(predicate: CardPredicate) -> Self {
-        Self::objects(ZoneSet::single(ZoneType::Battlefield), predicate)
+        Self::new(ZoneSet::single(ZoneType::Battlefield), predicate)
     }
 
     pub fn permanent_you_control(predicate: CardPredicate) -> Self {
@@ -3691,13 +3669,6 @@ impl TargetSpec {
         }
     }
 
-    pub fn permanent_you_own(predicate: CardPredicate) -> Self {
-        Self {
-            whose: Whose::owned_by(Actor::You),
-            ..Self::permanent(predicate)
-        }
-    }
-
     pub fn creature() -> Self {
         Self::permanent(CardPredicate::creature())
     }
@@ -3710,26 +3681,238 @@ impl TargetSpec {
         Self::permanent_opponent_controls(CardPredicate::creature())
     }
 
+    pub fn graveyard_card_by(owner: Actor, predicate: CardPredicate) -> Self {
+        Self {
+            whose: Whose::owned_by(owner),
+            ..Self::new(ZoneSet::single(ZoneType::Graveyard), predicate)
+        }
+    }
+
+    pub fn graveyard_card_you_own(predicate: CardPredicate) -> Self {
+        Self::graveyard_card_by(Actor::You, predicate)
+    }
+
+    pub fn spell_matching(predicate: CardPredicate) -> Self {
+        Self::new(ZoneSet::single(ZoneType::Stack), predicate)
+    }
+
+    pub fn any_of(branches: Vec<Self>) -> Self {
+        assert!(
+            branches.iter().all(|branch| branch.any_of.is_empty()),
+            "object alternatives must be flat"
+        );
+        Self {
+            any_of: branches,
+            ..Self::default()
+        }
+    }
+
+    pub fn branches(&self) -> impl Iterator<Item = &Self> {
+        std::iter::once(self).chain(&self.any_of)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.branches().all(|branch| branch.zones.is_empty())
+    }
+
+    pub fn only_battlefield(&self) -> bool {
+        self.branches().all(|branch| {
+            branch.zones.is_empty() || branch.zones == ZoneSet::single(ZoneType::Battlefield)
+        })
+    }
+
+    /// Zone admission for this branch alone, ignoring its alternatives.
+    pub fn branch_admits_zone(&self, zone: ZoneType) -> bool {
+        self.zones.contains(zone)
+            && (matches!(zone, ZoneType::Battlefield | ZoneType::Stack)
+                || self.whose.controlled_by.is_any())
+    }
+
+    pub fn branches_in(&self, zone: ZoneType) -> impl Iterator<Item = &Self> {
+        self.branches()
+            .filter(move |branch| branch.branch_admits_zone(zone))
+    }
+
+    pub fn accepts_zone(&self, zone: ZoneType) -> bool {
+        self.branches_in(zone).next().is_some()
+    }
+
+    pub fn battlefield_seats(&self, you: PlayerId) -> impl Iterator<Item = PlayerId> + '_ {
+        [PlayerId(0), PlayerId(1)].into_iter().filter(move |&seat| {
+            self.branches_in(ZoneType::Battlefield)
+                .any(|branch| branch.whose.controlled_by.includes(you, seat))
+        })
+    }
+
+    pub fn permanent_predicates(
+        &self,
+        you: PlayerId,
+        controller: PlayerId,
+        owner: PlayerId,
+    ) -> impl Iterator<Item = &CardPredicate> {
+        self.branches_in(ZoneType::Battlefield)
+            .filter(move |branch| branch.whose.matches(you, controller, || Some(owner)))
+            .map(|branch| &branch.predicate)
+    }
+
+    pub fn public_zone_seats(
+        &self,
+        you: PlayerId,
+    ) -> impl Iterator<Item = (ZoneType, PlayerId)> + '_ {
+        [ZoneType::Graveyard, ZoneType::Exile]
+            .into_iter()
+            .flat_map(move |zone| {
+                [PlayerId(0), PlayerId(1)]
+                    .into_iter()
+                    .filter(move |&owner| self.zone_predicates(zone, you, owner).next().is_some())
+                    .map(move |owner| (zone, owner))
+            })
+    }
+
+    pub fn zone_predicates(
+        &self,
+        zone: ZoneType,
+        you: PlayerId,
+        owner: PlayerId,
+    ) -> impl Iterator<Item = &CardPredicate> {
+        self.branches()
+            .filter(move |branch| {
+                branch.zones.contains(zone)
+                    && branch.whose.controlled_by.is_any()
+                    && branch.whose.matches_owner(you, || Some(owner))
+            })
+            .map(|branch| &branch.predicate)
+    }
+
+    pub const BATCH_ZONES: [ZoneType; 3] =
+        [ZoneType::Battlefield, ZoneType::Graveyard, ZoneType::Exile];
+
+    pub fn only_batch_zones(&self) -> bool {
+        self.branches().all(|branch| {
+            branch
+                .zones
+                .iter()
+                .all(|zone| Self::BATCH_ZONES.contains(&zone))
+        })
+    }
+
+    pub fn sole_battlefield_predicate(&self, whose: Whose) -> Option<&CardPredicate> {
+        (self.zones == ZoneSet::single(ZoneType::Battlefield)
+            && self.any_of.is_empty()
+            && self.whose == whose)
+            .then_some(&self.predicate)
+    }
+
+    pub fn sole_zone_owner_predicate(&self, zone: ZoneType) -> Option<(Actor, &CardPredicate)> {
+        (self.zones == ZoneSet::single(zone)
+            && self.any_of.is_empty()
+            && self.whose.controlled_by.is_any())
+        .then_some((self.whose.owned_by, &self.predicate))
+    }
+
+    pub fn spell_predicates(
+        &self,
+        you: PlayerId,
+        controller: PlayerId,
+        owner: PlayerId,
+        cast_from_owners_hand: Option<bool>,
+    ) -> impl Iterator<Item = &CardPredicate> {
+        self.branches_in(ZoneType::Stack)
+            .filter(move |branch| {
+                branch.whose.matches(you, controller, || Some(owner))
+                    && !(branch.not_cast_from_owners_hand && cast_from_owners_hand == Some(true))
+            })
+            .map(|branch| &branch.predicate)
+    }
+
+    fn needs(&self) -> ValueNeeds {
+        self.branches()
+            .map(|branch| ValueNeeds::predicate(&branch.predicate))
+            .fold(ValueNeeds::default(), ValueNeeds::union)
+    }
+}
+
+/// A stack ability has a controller but no owner (CR 112.2).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct AbilityTarget {
+    #[serde(skip_serializing_if = "Actor::is_any")]
+    pub controller: Actor,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<StackAbilityKind>,
+}
+
+/// The admissible players, objects and stack abilities of one targeting clause.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct TargetSpec {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub players: Option<Actor>,
+    #[serde(skip_serializing_if = "ObjectClause::is_empty")]
+    pub objects: ObjectClause,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub abilities: Option<AbilityTarget>,
+    /// Require a stack object with exactly one target.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub single_target: bool,
+}
+
+impl From<ObjectClause> for TargetSpec {
+    fn from(objects: ObjectClause) -> Self {
+        Self {
+            objects,
+            ..Self::default()
+        }
+    }
+}
+
+impl TargetSpec {
+    pub fn permanent(predicate: CardPredicate) -> Self {
+        ObjectClause::permanent(predicate).into()
+    }
+
+    pub fn permanent_you_control(predicate: CardPredicate) -> Self {
+        ObjectClause::permanent_you_control(predicate).into()
+    }
+
+    pub fn permanent_opponent_controls(predicate: CardPredicate) -> Self {
+        ObjectClause::permanent_opponent_controls(predicate).into()
+    }
+
+    pub fn permanent_you_own(predicate: CardPredicate) -> Self {
+        ObjectClause {
+            whose: Whose::owned_by(Actor::You),
+            ..ObjectClause::permanent(predicate)
+        }
+        .into()
+    }
+
+    pub fn creature() -> Self {
+        ObjectClause::creature().into()
+    }
+
+    pub fn creature_you_control() -> Self {
+        ObjectClause::creature_you_control().into()
+    }
+
+    pub fn creature_opponent_controls() -> Self {
+        ObjectClause::creature_opponent_controls().into()
+    }
+
     pub fn land_you_control() -> Self {
         Self::permanent_you_control(CardPredicate::card_type(CardType::Land))
     }
 
     pub fn graveyard_card(predicate: CardPredicate) -> Self {
-        Self::objects(ZoneSet::single(ZoneType::Graveyard), predicate)
+        ObjectClause::graveyard_card_by(Actor::AnyPlayer, predicate).into()
     }
 
     pub fn graveyard_card_you_own(predicate: CardPredicate) -> Self {
-        Self {
-            whose: Whose::owned_by(Actor::You),
-            ..Self::graveyard_card(predicate)
-        }
+        ObjectClause::graveyard_card_you_own(predicate).into()
     }
 
     pub fn graveyard_card_opponent_owns(predicate: CardPredicate) -> Self {
-        Self {
-            whose: Whose::owned_by(Actor::Opponent),
-            ..Self::graveyard_card(predicate)
-        }
+        ObjectClause::graveyard_card_by(Actor::Opponent, predicate).into()
     }
 
     pub fn player() -> Self {
@@ -3776,26 +3959,29 @@ impl TargetSpec {
     }
 
     pub fn spell_matching(predicate: CardPredicate) -> Self {
-        Self::objects(ZoneSet::single(ZoneType::Stack), predicate)
+        ObjectClause::spell_matching(predicate).into()
     }
 
     pub fn ability() -> Self {
         Self {
-            abilities: true,
+            abilities: Some(AbilityTarget::default()),
             ..Self::default()
         }
     }
 
     pub fn ability_matching(kind: StackAbilityKind) -> Self {
         Self {
-            ability_kind: Some(kind),
-            ..Self::ability()
+            abilities: Some(AbilityTarget {
+                kind: Some(kind),
+                ..AbilityTarget::default()
+            }),
+            ..Self::default()
         }
     }
 
     pub fn spell_or_ability() -> Self {
         Self {
-            abilities: true,
+            abilities: Some(AbilityTarget::default()),
             ..Self::spell()
         }
     }
@@ -3808,86 +3994,57 @@ impl TargetSpec {
     }
 
     pub fn spell_or_permanent(predicate: CardPredicate) -> Self {
-        Self::objects(
+        ObjectClause::new(
             ZoneSet::of(&[ZoneType::Stack, ZoneType::Battlefield]),
             predicate,
         )
+        .into()
     }
 
     pub fn permanent_or_graveyard_card(predicate: CardPredicate) -> Self {
-        Self::objects(
+        ObjectClause::new(
             ZoneSet::of(&[ZoneType::Battlefield, ZoneType::Graveyard]),
             predicate,
         )
+        .into()
     }
 
     pub fn creature_or_spell() -> Self {
-        Self::any_of(vec![Self::creature(), Self::spell()])
+        ObjectClause::any_of(vec![
+            ObjectClause::creature(),
+            ObjectClause::spell_matching(CardPredicate::default()),
+        ])
+        .into()
     }
 
-    pub fn any_of(branches: Vec<Self>) -> Self {
-        assert!(
-            branches.iter().all(|branch| branch.any_of.is_empty()),
-            "target alternatives must be flat"
-        );
-        Self {
-            any_of: branches,
-            ..Self::default()
-        }
-    }
-
-    pub fn branches(&self) -> impl Iterator<Item = &Self> {
-        std::iter::once(self).chain(&self.any_of)
-    }
-
-    /// The player selector of this branch.
     pub fn player_selector(&self) -> Option<Actor> {
         self.players.filter(|_| !self.single_target)
     }
 
     pub fn accepts_players(&self) -> bool {
-        self.branches()
-            .any(|branch| branch.player_selector().is_some())
+        self.player_selector().is_some()
     }
 
     pub fn matches_player(&self, you: PlayerId, player: PlayerId) -> bool {
-        self.branches()
-            .filter_map(Self::player_selector)
-            .any(|actor| actor.includes(you, player))
+        self.player_selector()
+            .is_some_and(|actor| actor.includes(you, player))
     }
 
-    /// Whether this branch can target an object in the zone. Stack names spells.
-    pub fn targets_zone(&self, zone: ZoneType) -> bool {
-        self.zones.contains(zone)
-            && (zone == ZoneType::Stack || !self.single_target)
-            && (zone != ZoneType::Graveyard || self.whose.controlled_by.is_any())
+    fn object_clause(&self, zone: ZoneType) -> Option<&ObjectClause> {
+        (zone == ZoneType::Stack || !self.single_target).then_some(&self.objects)
     }
 
     pub fn accepts_zone(&self, zone: ZoneType) -> bool {
-        self.branches().any(|branch| branch.targets_zone(zone))
-    }
-
-    /// Whether this branch can target stack abilities, which have no owner.
-    pub fn targets_abilities(&self) -> bool {
-        self.abilities && self.whose.owned_by.is_any()
+        self.object_clause(zone)
+            .is_some_and(|clause| clause.accepts_zone(zone))
     }
 
     pub fn accepts_abilities(&self) -> bool {
-        self.branches().any(Self::targets_abilities)
+        self.abilities.is_some()
     }
 
-    pub fn permanent_predicates(
-        &self,
-        you: PlayerId,
-        controller: PlayerId,
-        owner: PlayerId,
-    ) -> impl Iterator<Item = &CardPredicate> {
-        self.branches()
-            .filter(move |branch| {
-                branch.targets_zone(ZoneType::Battlefield)
-                    && branch.whose.matches(you, controller, || Some(owner))
-            })
-            .map(|branch| &branch.predicate)
+    pub fn permanent_clause(&self) -> Option<&ObjectClause> {
+        self.object_clause(ZoneType::Battlefield)
     }
 
     pub fn graveyard_predicates(
@@ -3895,12 +4052,9 @@ impl TargetSpec {
         you: PlayerId,
         owner: PlayerId,
     ) -> impl Iterator<Item = &CardPredicate> {
-        self.branches()
-            .filter(move |branch| {
-                branch.targets_zone(ZoneType::Graveyard)
-                    && branch.whose.matches_owner(you, || Some(owner))
-            })
-            .map(|branch| &branch.predicate)
+        self.object_clause(ZoneType::Graveyard)
+            .into_iter()
+            .flat_map(move |clause| clause.zone_predicates(ZoneType::Graveyard, you, owner))
     }
 
     pub fn spell_predicates(
@@ -3911,14 +4065,12 @@ impl TargetSpec {
         targets: usize,
         cast_from_owners_hand: Option<bool>,
     ) -> impl Iterator<Item = &CardPredicate> {
-        self.branches()
-            .filter(move |branch| {
-                branch.targets_zone(ZoneType::Stack)
-                    && branch.matches_stack_target_count(targets)
-                    && branch.whose.matches(you, controller, || Some(owner))
-                    && !(branch.not_cast_from_owners_hand && cast_from_owners_hand == Some(true))
+        self.matches_stack_target_count(targets)
+            .then_some(&self.objects)
+            .into_iter()
+            .flat_map(move |clause| {
+                clause.spell_predicates(you, controller, owner, cast_from_owners_hand)
             })
-            .map(|branch| &branch.predicate)
     }
 
     pub fn admits_ability(
@@ -3928,12 +4080,11 @@ impl TargetSpec {
         kind: StackAbilityKind,
         targets: usize,
     ) -> bool {
-        self.branches().any(|branch| {
-            branch.targets_abilities()
-                && branch.ability_kind.is_none_or(|required| required == kind)
-                && branch.matches_stack_target_count(targets)
-                && branch.whose.controlled_by.includes(you, controller)
-        })
+        self.matches_stack_target_count(targets)
+            && self.abilities.is_some_and(|ability| {
+                ability.kind.is_none_or(|required| required == kind)
+                    && ability.controller.includes(you, controller)
+            })
     }
 
     fn matches_stack_target_count(&self, targets: usize) -> bool {
@@ -3942,18 +4093,22 @@ impl TargetSpec {
 
     /// The shared actor across target kinds, preferring control for objects.
     pub fn preferred_actor(&self) -> Option<Actor> {
-        let mut actors = self.branches().flat_map(|branch| {
-            let object_side = if branch.whose.controlled_by.is_any() {
-                branch.whose.owned_by
-            } else {
-                branch.whose.controlled_by
-            };
-            let has_objects = branch.zones.iter().any(|zone| branch.targets_zone(zone))
-                || branch.targets_abilities();
-            [branch.player_selector(), has_objects.then_some(object_side)]
-                .into_iter()
-                .flatten()
+        let object_actors = self.objects.branches().filter_map(|branch| {
+            branch
+                .zones
+                .iter()
+                .any(|zone| self.object_clause(zone).is_some() && branch.branch_admits_zone(zone))
+                .then_some(if branch.whose.controlled_by.is_any() {
+                    branch.whose.owned_by
+                } else {
+                    branch.whose.controlled_by
+                })
         });
+        let mut actors = self
+            .player_selector()
+            .into_iter()
+            .chain(object_actors)
+            .chain(self.abilities.map(|ability| ability.controller));
         let actor = actors.next()?;
         (!actor.is_any() && actors.all(|other| other == actor)).then_some(actor)
     }
@@ -4097,43 +4252,33 @@ impl ObjectSelector {
             Self::CanEquip { equipment, hosts } => {
                 Needs::FRAME.union(equipment.needs()).union(hosts.needs())
             }
-            Self::ZoneMatching {
-                except, predicate, ..
-            } => {
-                let needs = exclusion(except).union(Needs::predicate(predicate));
-                if matches!(except, Some(Except::Matching { .. })) {
-                    needs.union(Needs::FRAME)
-                } else {
-                    needs
-                }
-            }
             Self::Each {
-                of,
+                clause,
+                controller,
                 except,
-                predicate,
                 exact_mana_value,
                 max_mana_value,
             } => {
-                let scope = match of {
-                    Scope::Permanents(_) | Scope::ChosenPlayerControls => Needs::default(),
-                    Scope::TargetPlayerControls => Needs::FRAME,
-                    Scope::DamagedBySourceInCombat => Needs::FRAME.union(Needs::SOURCE),
+                let binding = match controller {
+                    None | Some(BoundController::ChosenPlayer) => Needs::default(),
+                    Some(BoundController::TargetPlayer) => Needs::FRAME,
+                    Some(BoundController::DamagedBySourceInCombat) => {
+                        Needs::FRAME.union(Needs::SOURCE)
+                    }
                 };
                 [exact_mana_value, max_mana_value]
                     .into_iter()
                     .flatten()
                     .map(|value| value.needs())
                     .fold(
-                        scope
-                            .union(exclusion(except))
-                            .union(Needs::predicate(predicate)),
+                        binding.union(exclusion(except)).union(clause.needs()),
                         Needs::union,
                     )
             }
             Self::LibraryTop(count) => Needs::FRAME.union(count.needs()),
-            Self::Chosen { predicate, except } => Needs::FRAME
-                .union(exclusion(except))
-                .union(Needs::predicate(predicate)),
+            Self::Chosen { clause, except } => {
+                Needs::FRAME.union(exclusion(except)).union(clause.needs())
+            }
             Self::ExiledWithSource => Needs::FRAME.union(Needs::SOURCE),
             Self::Target(_)
             | Self::ClauseTarget(_)
@@ -4535,16 +4680,16 @@ impl Effect {
 
     /// The choice a `Chosen` selector asks of the resolving player, if the
     /// verb has one; an optional `Sacrifice` or `Attach` lets them decline.
-    pub fn chosen(&self) -> Option<(&CardPredicate, Option<&Except>, bool)> {
-        let (predicate, except) = self.find_selector(|selector| match selector {
-            ObjectSelector::Chosen { predicate, except } => Some((predicate, except.as_ref())),
+    pub fn chosen(&self) -> Option<(&ObjectClause, Option<&Except>, bool)> {
+        let (clause, except) = self.find_selector(|selector| match selector {
+            ObjectSelector::Chosen { clause, except } => Some((clause, except.as_ref())),
             _ => None,
         })?;
         let optional = matches!(
             self,
             Effect::Sacrifice { optional: true, .. } | Effect::Attach { optional: true, .. }
         );
-        Some((predicate, except, optional))
+        Some((clause, except, optional))
     }
 
     pub fn choose_one(modes: Vec<Vec<Effect>>) -> Self {
@@ -4876,7 +5021,7 @@ impl Effect {
         }];
         effects.extend(then);
         Effect::EachPlayerChooses {
-            from: ObjectSelector::each(Scope::BATTLEFIELD, predicate),
+            from: ObjectSelector::each(ObjectClause::permanent(predicate)),
             own: true,
             starting_with_you: false,
             per_chooser: false,
@@ -4917,7 +5062,7 @@ impl Effect {
         Effect::Sacrifice {
             who: PlayerSelector::You,
             what: ObjectSelector::Chosen {
-                predicate,
+                clause: ObjectClause::permanent_you_control(predicate),
                 except: another.then_some(Except::This),
             },
             optional: true,

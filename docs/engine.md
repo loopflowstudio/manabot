@@ -1392,7 +1392,7 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   (`PutsCounters { who, kind, on }`). Object events name a `TriggerSubject`
   instead. `TriggerSubject::matching(Actor::Opponent, CardPredicate::creature(), false)`
   matches a creature an opponent controls. The subject uses the same
-  `Whose` restriction as targeting and battlefield selectors.
+  `Whose` restriction as `ObjectClause` and static/entry scopes.
   Object events include
   `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`,
   `Blocks { subject, attacker }`, `BecomesBlocked { subject, by }`,
@@ -1497,11 +1497,11 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   ```
 
   - **Object reads.** `selector.count()` (`EffectValue::Objects`) counts the
-    objects an `ObjectSelector` names (`Each`, `ZoneMatching`, `Zone`,
-    `Matching`, etc.). Use `Scope::Permanents(Whose { owned_by: Actor::You,
-    controlled_by: Actor::Opponent })` for permanents you own that an opponent
-    controls. `Moved.count()` counts committed
-    moves. A filtered `Moved` count and a `Moved` property read both consider
+    objects an `ObjectSelector` names (`Each`, `Zone`, `Matching`, etc.).
+    To count permanents you own that an opponent controls, give the battlefield
+    clause `Whose { owned_by: Actor::You, controlled_by: Actor::Opponent }`.
+    [Object clauses](#object-clauses)
+    `Moved.count()` counts committed moves. A filtered `Moved` count and a `Moved` property read both consider
     battlefield departures using last known information and other live
     arrivals using their current characteristics. A sacrificed token can
     count even after it ceases to exist, and a departing card and its successor
@@ -1664,51 +1664,72 @@ game.object_matches_predicate(candidate, &CardPredicate::creature(), Asker::Rule
   `any_of` and `none_of`, before matching. A missing required source triggers a
   debug assertion and fails the entire predicate in release builds.
 
-### Targets
+### Object clauses
 
-A [`TargetSpec`](../managym/state/src/ability.rs) selects players, objects in
-a [`ZoneSet`](../managym/state/src/zone.rs), or abilities on the stack. The
-default spec matches nothing. Zones serialize in declaration order. Use a
-constructor for a common wording, such as
-`creature_you_control()`, `opponent()` or `spell_matching(predicate)`.
-
-Use one spec when the same predicate applies across zones. The clause's
-`Whose` specifies the owner and controller relative to the source's
-controller. Both default to `Actor::AnyPlayer`. Trigger subjects,
-`Scope::Permanents`, static scopes and entry scopes use the same restriction.
-For example, this clause includes
-a creature you own even after an opponent takes control of it.
+An [`ObjectClause`](../managym/state/src/ability.rs) selects card objects by
+zone, owner, controller, and `CardPredicate`. An empty clause matches nothing.
+The same clause can describe four instructions.
 
 ```rust
-let owned_creature = TargetSpec {
-    zones: ZoneSet::of(&[ZoneType::Battlefield, ZoneType::Graveyard]),
-    whose: Whose::owned_by(Actor::You),
-    predicate: CardPredicate::creature(),
-    ..Default::default()
-};
+let creature = ObjectClause::creature_opponent_controls();
+let target = ObjectSelector::Target(creature.clone().into());
+let chosen = ObjectSelector::chosen_matching(creature.clone());
+let each = ObjectSelector::each(creature.clone());
+let copy_model = EntryCopyScope::This(creature);
 ```
 
-Use flat alternatives when the conditions differ. Graveyard cards have no
-controller (CR 109.4), so “target creature you control or creature card in
-your graveyard” needs two branches. The constructor rejects nested alternatives.
+Only `target` checks hexproof, shroud, and protection from targeting. Choosing
+a creature, affecting each creature, or choosing a copy model can include an
+opponent's hexproof creature. Only targeting can trigger ward.
+
+`Whose` defaults to any owner and controller. It reads “you” as the source's
+controller for targets, the acting frame's controller for choices and batches,
+and the entering permanent's controller for copy models. A single branch can
+admit several zones. Use flat alternatives when the restrictions differ, as
+when a graveyard card has an owner but no controller (CR 109.4).
 
 ```rust
-let controlled_or_graveyard = TargetSpec::any_of(vec![
-    TargetSpec::creature_you_control(),
-    TargetSpec::graveyard_card_you_own(CardPredicate::creature()),
+let controlled_or_graveyard = ObjectClause::any_of(vec![
+    ObjectClause::creature_you_control(),
+    ObjectClause::graveyard_card_you_own(CardPredicate::creature()),
 ]);
 ```
 
-The engine enumerates three object zones today. Offers visit players and
-graveyards in seat order, then the stack newest first, then permanents in
-battlefield order. An object matching two branches is offered once.
-`ZoneType::Stack` admits spells. Set `abilities` to include activated and
-triggered abilities, which have a controller and no owner.
-`single_target` restricts the clause to stack objects with exactly one target.
+`Chosen` and `EntryCopyScope::This` use battlefield clauses. The
+`chosen(predicate)` and `another_chosen(predicate)` constructors select among
+permanents you control. `Each` can also visit graveyards and exile.
+`ObjectSelector::graveyard(owner, predicate)` selects each matching card in
+those graveyards. A `BoundController` narrows the battlefield matches to
+permanents controlled by the target player, the chosen player, or a player
+dealt combat damage by the source this turn. Cards in graveyards and exile
+have no controller and cannot match that restriction.
+[Catalog zone checks](../managym/cards/tests/cards/definitions.rs)
 
-Targeting restrictions apply when offering and rechecking targets.
-`ObjectSelector::Chosen` and `ObjectSelector::Each` can still select
-permanents with hexproof or protection from the source.
+### Targets
+
+A [`TargetSpec`](../managym/state/src/ability.rs) can admit players, card
+objects, and stack abilities. An `AbilityTarget` specifies a controller and
+optional ability kind. `single_target` admits only spells or abilities with
+exactly one target. For example, Consign to Memory can counter either a
+triggered ability or a colorless spell.
+
+```rust
+let consign = TargetSpec {
+    objects: ObjectClause::spell_matching(CardPredicate::colorless()),
+    ..TargetSpec::ability_matching(StackAbilityKind::Triggered)
+};
+```
+
+Offers visit players and graveyards in seat order, then the stack newest first,
+then permanents in battlefield order. An object matching several branches is
+offered once. `not_cast_from_owners_hand` restricts the spell's casting origin.
+
+The engine checks hexproof (CR 702.11), shroud (CR 702.18), and protection
+from targeting (CR 702.16b) at announcement, on retargeting, and when
+rechecking targets on resolution (CR 608.2b). Ward triggers when an opponent's
+spell or ability targets the permanent (CR 702.21). An Aura entering without being cast can attach
+to a hexproof or shrouded permanent. Protection still restricts what can
+enchant it (CR 303.4, 702.16c).
 
 `TargetRequirement` sets the count, dynamic bounds, division, and relations to
 earlier clauses. A minimum of zero offers a decline. Alesha's reanimation
@@ -1822,7 +1843,11 @@ Attachment, spell and combat relations have their own variants.
 
 Entry replacements check the entering object's prospective controller and
 characteristics (CR 614.12). With `EntryScope::This` the source modifies its
-own entry. With `EntryScope::Matching` or `EntryCopyScope::Matching`, the
+own entry; with `EntryCopyScope::This(clause)` it chooses a battlefield model
+matching that [`ObjectClause`](#object-clauses) without targeting (for example,
+Copy Artifact uses
+`EntryCopyScope::This(ObjectClause::permanent(CardPredicate::card_type(CardType::Artifact)))`).
+With `EntryScope::Matching` or `EntryCopyScope::Matching`, the
 source is already on the battlefield. Conditions and counts read “you” as
 the replacement source's controller.
 

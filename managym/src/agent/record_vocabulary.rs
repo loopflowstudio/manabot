@@ -265,9 +265,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         state::{
             ability::{
-                Ability, AbilityOrigin, Actor, Condition, DamageKind, DamageRecipientFilter,
-                DayNight, Effect, EffectValue, EffectiveTrigger, KeywordAction, LibraryEnd,
-                ObjectSelector, PaymentCost, Scope, TriggerCondition, TriggerSubject, Whose,
+                Ability, AbilityOrigin, AbilityTarget, Actor, BoundController, Condition,
+                DamageKind, DamageRecipientFilter, DayNight, Effect, EffectValue, EffectiveTrigger,
+                KeywordAction, LibraryEnd, ObjectClause, ObjectSelector, PaymentCost,
+                StackAbilityKind, TargetSpec, TriggerCondition, TriggerSubject, Whose,
             },
             binding::ZoneSelection,
             card::{
@@ -410,8 +411,30 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Matching { whose, predicate: predicate() },
     );
     witnesses!(out, EntryCopyScope;
-        This { scope: Scope::TargetPlayerControls, predicate: creature() },
+        This(ObjectClause::creature()),
         Matching { whose, predicate: predicate() },
+    );
+    witnesses!(out, BoundController; TargetPlayer, ChosenPlayer, DamagedBySourceInCombat);
+    witnesses!(out, StackAbilityKind; Activated, Triggered);
+    register_rules(
+        out,
+        &ObjectSelector::Target(TargetSpec {
+            objects: ObjectClause::any_of(vec![ObjectClause {
+                not_cast_from_owners_hand: true,
+                ..ObjectClause::spell_matching(creature())
+            }]),
+            abilities: Some(AbilityTarget {
+                controller: Actor::Opponent,
+                kind: Some(StackAbilityKind::Triggered),
+            }),
+            single_target: true,
+            ..Default::default()
+        }),
+    );
+    register_rules(out, &ObjectSelector::chosen(creature()));
+    register_rules(
+        out,
+        &ObjectSelector::each_controlled_by(BoundController::TargetPlayer, creature()),
     );
     witnesses!(out, ManaRestriction;
         Only(SpendPredicates::new(BTreeSet::from([lesson]))),
@@ -626,7 +649,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         AddTokens { predicate: creature(), token: "token.spirit".into(), count: 1 },
         ReplaceTokenCreation { predicate: creature(), token: "token.spirit".into() },
         EntersAsCopy {
-            on: EntryCopyScope::This { scope: Scope::TargetPlayerControls, predicate: creature() },
+            on: EntryCopyScope::This(ObjectClause::creature()),
             exceptions: vec![CopyException::Nonlegendary],
             additional_counters: Some((counter, EffectValue::Fixed(1))),
         },
@@ -901,6 +924,19 @@ fn register_definition_rules(definition: &serde_json::Value, out: &mut Vocabular
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shroud_fact_shares_the_keyword_token() {
+        let key = (TokenKind::Variant as u16, name_value("Keyword::shroud"));
+        let fact = RecordName {
+            namespace: RecordNamespace::Token,
+            name: "shroud".into(),
+            value: name_value("shroud"),
+            token: Some(key),
+        };
+        assert!(record_names().contains(&fact));
+        assert!(PROGRAM_VOCABULARY.contains(&key));
+    }
 
     #[test]
     fn play_grant_conditions_are_found_at_any_depth() {

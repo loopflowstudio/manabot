@@ -35,7 +35,7 @@ use managym::{
         permanent::CounterKind,
         player::ManaFloats,
         predicate::CardPredicate,
-        zone::{ZoneSet, ZoneType},
+        zone::ZoneType,
     },
 };
 
@@ -5608,7 +5608,7 @@ fn a_new_zenos_forgets_the_creature_chosen_before() {
 fn sephiroth_entering_transformed_gets_no_emblem() {
     let mut s = five_color_setup(&["Sephiroth, Fabled SOLDIER", "Lightning Bolt"]);
     let card = plant_in_graveyard(&mut s, 0, "Sephiroth, Fabled SOLDIER");
-    let spec = TargetSpec::objects(ZoneSet::single(ZoneType::Graveyard), Default::default());
+    let spec = TargetSpec::graveyard_card(Default::default());
     let mut enter = Effect::move_to(ObjectSelector::Target(spec.clone()), ZoneType::Battlefield);
     let Effect::Move { transformed, .. } = &mut enter else {
         unreachable!("a zone move")

@@ -1,4 +1,4 @@
-use crate::ability::Modes;
+use crate::ability::{Modes, ObjectClause};
 use crate::cost_modification::CostModification;
 use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
 
@@ -261,6 +261,8 @@ macro_rules! for_each_keyword {
             /// artifacts, legendaries and/or Sagas, they have an enduring
             /// story for the rest of the game.
             Storied => storied,
+            /// CR 702.18 — Can't be the target of spells or abilities.
+            Shroud => shroud,
         }
     };
 }
@@ -696,10 +698,7 @@ impl EntryScope {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum EntryCopyScope {
     /// This permanent may copy a matching model chosen by its controller.
-    This {
-        scope: crate::ability::Scope,
-        predicate: CardPredicate,
-    },
+    This(ObjectClause),
     /// Matching permanents enter as copies of this battlefield source.
     Matching {
         #[serde(skip_serializing_if = "Whose::is_any")]

@@ -1810,7 +1810,7 @@ impl<'a> ReferenceCensus<'a> {
             }
             Decision::ChooseObject {
                 player: _,
-                predicate: _,
+                clause: _,
                 excluded,
                 optional: _,
                 effect: _,

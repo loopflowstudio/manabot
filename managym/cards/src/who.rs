@@ -1,12 +1,11 @@
 //! Doctor Who.
-use managym_state::ability::Scope;
+use managym_state::ability::ObjectClause;
 use managym_state::card::{
     CardDefinition, CardType, CardTypes, EntryCopyScope, PrintedCharacteristics, ReplacementEffect,
     StaticAbility,
 };
 use managym_state::effect::CopyException;
 use managym_state::mana::ManaCost;
-use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![flesh_duplicate()]
@@ -25,10 +24,7 @@ fn flesh_duplicate() -> CardDefinition {
             power: Some(0),
             toughness: Some(0),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                on: EntryCopyScope::This {
-                    scope: Scope::BATTLEFIELD,
-                    predicate: CardPredicate::creature(),
-                },
+                on: EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: vec![CopyException::GrantStaticIfAbsent(Box::new(
                     StaticAbility::Vanishing(3),
                 ))],

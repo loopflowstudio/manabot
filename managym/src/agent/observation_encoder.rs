@@ -1838,9 +1838,8 @@ mod tests {
                 proposed_event::{EventBinding, ZoneEntry},
             },
             state::{
-                ability::Scope,
+                ability::ObjectClause,
                 card::{EntryCopyScope, ReplacementEffect},
-                predicate::CardPredicate,
             },
         };
         let mut game = focus_game();
@@ -1850,10 +1849,7 @@ mod tests {
         let token = game.prepare_token("token.food", player, None).unwrap();
         game.state.entry_object_mut(token).replacement_effects =
             vec![ReplacementEffect::EntersAsCopy {
-                on: EntryCopyScope::This {
-                    scope: Scope::BATTLEFIELD,
-                    predicate: CardPredicate::creature(),
-                },
+                on: EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: Vec::new(),
                 additional_counters: None,
             }];
