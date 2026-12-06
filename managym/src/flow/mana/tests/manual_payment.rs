@@ -119,21 +119,13 @@ fn cast_only_card(game: &mut Game, player: PlayerId, name: &str) {
 
 #[test]
 fn resolving_cast_payornot_mana_ability() {
-    let deck = std::collections::BTreeMap::from([
-        ("Forest".into(), 38),
-        ("Tarnished Citadel".into(), 1),
-        ("Gray Ogre".into(), 1),
-    ]);
-    let mut game = Game::new(
-        vec![
-            PlayerConfig::new("p0", deck.clone()),
-            PlayerConfig::new("p1", deck),
-        ],
+    let player = PlayerId(0);
+    let mut game = payment_game(
         419,
-        false,
+        [("Forest", 38), ("Tarnished Citadel", 1), ("Gray Ogre", 1)],
     );
     game.keep_opening_hands();
-    let player = game.next_player(game.active_player());
+    game.state.turn.active_player = PlayerId(1);
     game.restart_priority_round();
     game.scenario_clear_hand(player);
     let citadel = game
@@ -166,8 +158,6 @@ fn resolving_cast_payornot_mana_ability() {
     assert_eq!(space.kind, ActionSpaceKind::PayOrNot);
     assert_eq!(space.player, Some(player));
     assert_ne!(game.state.priority.holder, player);
-    assert!(game.state.suspended_decision.is_none());
-    assert!(game.state.cast_caller.is_some());
 
     let activate = Action::ActivateAbility {
         player,

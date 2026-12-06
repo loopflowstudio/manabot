@@ -1650,9 +1650,7 @@ impl Game {
                 ability_index,
             } => {
                 if self.state.suspended_decision.is_some()
-                    || self
-                        .paying()
-                        .is_some_and(|(_, payment, _)| payment.paying_mana())
+                    || matches!(self.paying(), Some((_, _, CostComponent::Mana { .. })))
                 {
                     self.activate_mana_ability(*player, *permanent, *ability_index)
                 } else {
