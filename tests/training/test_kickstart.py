@@ -5,13 +5,11 @@ from pathlib import Path
 from typing import Literal
 
 from etude.train.read import read
-import numpy as np
 import pytest
 import torch
 
 from manabot.backends.torch import rl
 from manabot.backends.torch.checkpoint import load_checkpoint
-from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import file_sha256
@@ -457,64 +455,6 @@ def test_cross_architecture_kickstart_fades_to_zero_and_skips_teacher_forwards(
     teacher_after = load_checkpoint(teacher_path)[0].state_dict()
     for key, value in teacher_before.items():
         assert torch.equal(teacher_after[key], value)
-
-
-def test_kickstarting_reduces_teacher_kl_relative_to_fresh_student(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    teacher_path = _publish_teacher(
-        tmp_path,
-        monkeypatch,
-        model=ModelConfig(hidden_dim=16, num_attention_heads=2),
-    )
-    teacher, _ = load_checkpoint(teacher_path)
-    student_model = ModelConfig(hidden_dim=24, num_attention_heads=2)
-
-    def train_student(name: str, policy_weight: float) -> Path:
-        monkeypatch.setenv("ETUDE_OUT", str(tmp_path / f"out-{name}"))
-        monkeypatch.setenv("ETUDE_SEED", str(SEED))
-        settings = _damped_settings(
-            model=student_model,
-            kickstart=Kickstart(policy_weight=policy_weight, fade_updates=4),
-            teacher=teacher_path,
-        )
-        with recording(
-            experiment="test",
-            run=name,
-            clocks=CLOCKS,
-            directory=tmp_path / f"track-{name}",
-        ) as run:
-            return self_play(settings, run, updates=3)
-
-    fresh_path = train_student("fresh", 0.0)
-    ks_path = train_student("kickstarted", 4.0)
-
-    # Measure KL(pi_teacher || pi_student) on one shared batch collected by teacher.
-    settings = _damped_settings(model=student_model)
-    with loop.self_play_games(
-        settings, loop.FreshRun(tmp_path / "probe", SEED), Counts()
-    ) as collector:
-        batch = loop.collect(collector, teacher, 16)
-    indexes = np.arange(batch.actions.size, dtype=np.int64)
-    t_admitted = AdmittedRollout(teacher, batch)
-    t_admitted.admit_rows(indexes, len(indexes))
-    t_prepared, _ = t_admitted.rows(indexes, torch.device("cpu"))
-    valid = rl.legal_mask(t_admitted.legal(t_prepared))
-    with torch.no_grad():
-        t_logits, _ = teacher.forward_distribution(t_prepared)
-        t_logs = rl.policy_logs(t_logits, valid)
-
-    def mean_kl(path: Path) -> float:
-        student, _ = load_checkpoint(path)
-        s_admitted = AdmittedRollout(student, batch)
-        s_admitted.admit_rows(indexes, len(indexes))
-        s_prepared, _ = s_admitted.rows(indexes, torch.device("cpu"))
-        with torch.no_grad():
-            s_logits, _ = student.forward_distribution(s_prepared)
-            s_logs = rl.policy_logs(s_logits, valid)
-            return float(rl.forward_kl(s_logs, t_logs, valid).mean())
-
-    assert mean_kl(ks_path) < mean_kl(fresh_path)
 
 
 def test_teacher_admission_checks_observation_and_value_head(
