@@ -10440,6 +10440,33 @@ fn masamune_doubles_a_dies_trigger_of_the_equipped_creature() {
     assert_eq!(s.life(1), 17);
 }
 
+/// A wipe that destroys the equipped creature along with the others still
+/// doubles its dies triggers: the grant is looked back at (CR 603.10a).
+#[test]
+fn masamune_doubles_dies_triggers_when_a_wipe_kills_the_bearer_too() {
+    let mut s = five_color_setup(&[
+        "Sephiroth, Fabled SOLDIER",
+        "The Masamune",
+        "Gray Ogre",
+        "Day of Judgment",
+    ]);
+    let sephiroth = s.force_permanent_on_battlefield(0, "Sephiroth, Fabled SOLDIER");
+    let masamune = s.force_permanent_on_battlefield(0, "The Masamune");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    attach_masamune(&mut s, masamune, sephiroth);
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        target_opponent(&mut s);
+    }
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Sephiroth, Fabled SOLDIER")
+        .is_empty());
+    assert_eq!(s.life(1), 18);
+}
+
 /// The Masamune gives first strike and must-be-blocked only while the
 /// equipped creature is attacking.
 #[test]
