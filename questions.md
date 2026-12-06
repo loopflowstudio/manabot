@@ -69,3 +69,8 @@
 ## Compress
 
 Reuse the credit-assignment fork recipe's balanced training roster for the re-injection study. The shared probe loader keeps the held-out order TLA then FDN. Each CLI still owns its choice of deals and seeds.
+
+## QA pass (2026-12-05)
+
+- Chosen: `capture` refuses to replace an existing `root-pack.json` (no `--force`). Delete the file or pick another `--out-dir`.
+- Open, not changed (pre-registered report): on a 32-root lens of `tla_fdn_champion/w384l8@65501`, scaling slice SEs to 128 roots puts two combined errors at or above the whole control GapMSE for contested late (about 0.034 vs 0.013) and contested midgame (about 0.020 vs 0.018). The three critic predictions would stay unresolved even if an arm removed all of the gap. Rough (5 and 9 roots; a different parent from the planned one). Options before Step 0: more roots, or a dated paired per-root secondary analysis.
