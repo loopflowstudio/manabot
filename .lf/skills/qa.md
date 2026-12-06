@@ -3,8 +3,6 @@ extends: builtin
 ---
 ## In this repository
 
-Keep runs, builds, and `ETUDE_HOME` under ignored `.runs/`; never induce load ([TESTING.md](../../TESTING.md)). Build the native extension once after Rust edits.
-
-When `MATCH_STATE_HASH_VERSION` changes, run `uv run --extra dev python scripts/refresh_academy_fixtures.py` and verify [conformance fixtures](../../conformance/README.md) before recording new digests.
-
-When updating `.lf/qa/<surface>.md`, edit existing `##` sections in place with current commands only — never append per-Task diaries or `.runs/` script paths, and stay within the byte cap in `tests/infra/test_context_docs.py`.
+- Keep runs, builds, and `ETUDE_HOME` under ignored `.runs/`; never induce load ([TESTING.md](../../TESTING.md)). Build the native extension once after Rust edits.
+- When `MATCH_STATE_HASH_VERSION` changes, run `uv run --extra dev python scripts/refresh_academy_fixtures.py` and verify [conformance fixtures](../../conformance/README.md) before recording new digests.
+- When updating `.lf/qa/<surface>.md`, edit existing `##` sections in place with current commands only — never append per-Task diaries or `.runs/` script paths, and stay within the byte cap in `tests/infra/test_context_docs.py`.

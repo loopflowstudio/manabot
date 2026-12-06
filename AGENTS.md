@@ -8,7 +8,7 @@
 - Before working under `managym/`, read `managym/AGENTS.md`.
 - Before working under `managym/cards/`, read `managym/cards/AGENTS.md`.
 
-Also read `academy/AGENTS.md` before working under `managym/academy/`. Read every guide covering your path (including parent dirs); package READMEs explain how subsystems work, while `AGENTS.md` states current constraints without decision history.
+Also read `academy/AGENTS.md` before working under `managym/academy/`. Read every guide covering your path (including parent dirs); package READMEs explain how subsystems work, while `AGENTS.md` states current constraints without decision history. Before grepping large `docs/` or `experiments/reports/`, run `uv run --no-sync python scripts/repo_index.py search "<topic>"` (or `list`) for `use_when` triggers and canonical files.
 
 ## Defaults and enforcement
 
