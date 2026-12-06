@@ -761,19 +761,18 @@ fn twin_setup() -> Scenario {
         "Gray Ogre",
         "Consign to Memory",
         "Flesh Duplicate",
-        "Lightning Bolt",
-        "Clone",
     ])
 }
 
 /// Cast Splinter Twin from player 0's hand onto `creature`.
-fn enchant_twin(s: &mut Scenario, creature: PermanentId) {
+fn enchant_twin(s: &mut Scenario, creature: PermanentId) -> ObjectId {
     let twin = cast(s, "Splinter Twin");
     assert!(s.choose_target(Target::Permanent(creature)));
     settle(s);
-    let twin = crate::support::inspect::permanent_of(s, twin).unwrap();
+    let aura = crate::support::inspect::permanent_of(s, twin).unwrap();
     let enchanted = permanent(s, creature).object;
-    assert_eq!(permanent(s, twin).attached_object(), Some(enchanted));
+    assert_eq!(permanent(s, aura).attached_object(), Some(enchanted));
+    twin
 }
 
 /// Player 0's tokens named `name`.
@@ -835,21 +834,24 @@ fn twin_copies_the_enchanted_creature_until_the_next_end_step() {
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), vec![ogre]);
 }
 
-/// The ability copies the creature as it last existed (CR 707.4,
-/// 113.7a) when the creature dies in response.
+/// CR 113.7a, 707.4: the ability uses the dead Clone's last copiable values.
 #[test]
-fn twin_copies_last_known_information_after_the_creature_dies() {
-    let mut s = twin_setup();
-    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let copy = crate::support::play::cast_clone_as(&mut s, ogre);
-    let copy = crate::support::inspect::permanent_of(&s, copy).unwrap();
+fn splinter_twin_copies_a_creature_killed_in_response() {
+    use crate::support::{inspect::permanent_of, play::cast_clone_as};
+
+    let mut s = five_color_setup(&["Splinter Twin", "Runeclaw Bear", "Clone", "Lightning Bolt"]);
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let clone = cast_clone_as(&mut s, bear);
+    let copy = permanent_of(&s, clone).unwrap();
     clear_summoning_sickness(&mut s, copy);
-    enchant_twin(&mut s, copy);
+    let twin = enchant_twin(&mut s, copy);
     activate(&mut s, copy, 0);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
     bolt(&mut s, copy);
-    assert!(s.game().state.permanents[copy].is_none());
+    assert_eq!(zone_of(&s, clone), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, twin), Some(ZoneType::Graveyard));
     settle(&mut s);
-    assert_eq!(twin_tokens(&s, "Gray Ogre").len(), 1);
+    assert_eq!(twin_tokens(&s, "Runeclaw Bear").len(), 1);
 }
 
 /// An opponent's enchanted creature gives its controller the ability.
@@ -1089,34 +1091,6 @@ fn twin_token_uses_zero_for_x() {
     };
     assert_eq!(observed(&s, copy).mana_value(), 1);
     assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
-}
-
-/// CR 113.7a: Splinter Twin's granted ability resolves after its source dies
-/// in response, copying the creature's last known information.
-#[test]
-fn splinter_twin_copies_a_creature_killed_in_response() {
-    use crate::support::{
-        game::clear_summoning_sickness,
-        inspect::card_of,
-        play::{activate, bolt, spend_colorless},
-    };
-    use managym::state::game_object::Target;
-
-    let mut s = five_color_setup(&["Splinter Twin", "Runeclaw Bear", "Lightning Bolt"]);
-    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
-    let bear_card = card_of(&s, bear);
-    clear_summoning_sickness(&mut s, bear);
-    let twin = cast(&mut s, "Splinter Twin");
-    assert!(s.choose_target(Target::Permanent(bear)));
-    spend_colorless(&mut s);
-    settle(&mut s);
-    activate(&mut s, bear, 0);
-    assert_eq!(s.game().state.stack_objects.len(), 1);
-    bolt(&mut s, bear);
-    settle(&mut s);
-    assert_eq!(zone_of(&s, bear_card), Some(ZoneType::Graveyard));
-    assert_eq!(zone_of(&s, twin), Some(ZoneType::Graveyard));
-    assert_eq!(s.battlefield_permanents_named(0, "Runeclaw Bear").len(), 1);
 }
 
 #[test]

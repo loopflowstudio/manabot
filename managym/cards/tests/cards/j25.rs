@@ -69,8 +69,6 @@ fn cr_707_10e_frontline_heroism_chooses_one_of_two_created_soldiers() {
 
 #[test]
 fn frontline_heroism_still_makes_a_soldier_when_the_original_is_countered() {
-    use crate::support::{game::force_new_card_in_hand, play::cast_card};
-
     let mut s = five_color_setup(&[
         "Frontline Heroism",
         "Moment of Triumph",
@@ -79,18 +77,14 @@ fn frontline_heroism_still_makes_a_soldier_when_the_original_is_countered() {
     ]);
     s.force_permanent_on_battlefield(0, "Frontline Heroism");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    cast(&mut s, "Moment of Triumph");
+    let spell = cast(&mut s, "Moment of Triumph");
     assert!(s.choose_target(Target::Permanent(ogre)));
-    let [spell, StackObject::TriggeredAbility(_)] = s.game().state.stack_objects.as_slice() else {
-        panic!("Heroism's trigger must be above the spell");
-    };
-    let original = spell.as_target();
-    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::Spell(_), StackObject::TriggeredAbility(_)]
+    ));
     s.set_player_mana_pool(1, "UU");
-    s.pass_priority();
-    cast_card(&mut s, counter);
-    assert!(s.choose_target(original));
-    resolve_top(&mut s);
+    crate::counter_pending_spell(&mut s, spell, 1);
     assert!(matches!(
         s.game().state.stack_objects.as_slice(),
         [StackObject::TriggeredAbility(_)]

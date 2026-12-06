@@ -1109,12 +1109,7 @@ fn abigale_prepares_before_a_creature_spell_resolves_even_if_countered() {
     assert!(is_prepared(&not_countered, abigale));
     assert_eq!(zone_of(&not_countered, ogre), Some(ZoneType::Stack));
 
-    s.pass_priority();
-    let counter = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
-    cast_card(&mut s, counter);
-    assert!(s.choose_target(Target::StackSpell(ogre)));
-    resolve_top(&mut s);
-    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    crate::counter_pending_spell(&mut s, ogre, 1);
     assert!(!is_prepared(&s, abigale));
     resolve_top(&mut s);
     assert!(is_prepared(&s, abigale));
@@ -1165,13 +1160,8 @@ fn emeritus_of_conflict_counts_casts_and_prepares_above_a_countered_third_spell(
 
     let mut s = response_priority_setup(&["Emeritus of Conflict", "Gray Ogre", "Counterspell"]);
     s.game_mut().skip_trivial = false;
-    let counter = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
     let first = cast(&mut s, "Gray Ogre");
-    s.pass_priority();
-    cast_card(&mut s, counter);
-    assert!(s.choose_target(Target::StackSpell(first)));
-    settle(&mut s);
-    assert_eq!(zone_of(&s, first), Some(ZoneType::Graveyard));
+    crate::counter_pending_spell(&mut s, first, 1);
 
     let mut enters_third = s.clone();
     cast(&mut enters_third, "Gray Ogre");
@@ -1192,12 +1182,8 @@ fn emeritus_of_conflict_counts_casts_and_prepares_above_a_countered_third_spell(
     assert!(is_prepared(&not_countered, emeritus));
     assert_eq!(zone_of(&not_countered, third), Some(ZoneType::Stack));
 
-    s.pass_priority();
-    let counter = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
-    cast_card(&mut s, counter);
-    assert!(s.choose_target(Target::StackSpell(third)));
+    crate::counter_pending_spell(&mut s, third, 1);
     settle(&mut s);
-    assert_eq!(zone_of(&s, third), Some(ZoneType::Graveyard));
     assert!(is_prepared(&s, emeritus));
 }
 

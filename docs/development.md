@@ -550,17 +550,10 @@ uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or e
 uv run --extra dev pytest tests/model/test_input_scales.py -q
 ```
 
-Every built card in the catalog must appear in `oracle_rulings.jsonl` or
-`oracle_rulings_none.txt`; `cargo test --test rules_tests oracle_rulings`
-enforces that offline across all sets. Omit `--set <set>` on
-`scripts/rulings_census.py` when a change spans multiple sets or touches
-non-set cards. Include the census's tested, out-of-scope, blocked (`needs`),
-and ignored bug-witness counts (plus any divergences fixed or filed) in the PR
-description. Pin a set's deduplicated ruling count in `CLOSED_SETS` in
-`managym/tests/rules/oracle_rulings_ledger.rs` once the set itself closes
-(leaving in-flight and partial sets unpinned until they close), and update a
-pinned count when adding cards to a closed set or when a live census confirms
-a ruling change.
+For a cross-set change, omit `--set` to audit the whole catalog. Report the
+snapshot, status counts, ignored witnesses, and divergences fixed or filed in
+the PR. When a set closes, pin its verified ruling count in `CLOSED_SETS`.
+Update the pin when new cards or upstream rulings change the count.
 [Oracle rulings ledger](../managym/README.md#oracle-rulings-ledger)
 
 When Python edit surfaces also changed, run:

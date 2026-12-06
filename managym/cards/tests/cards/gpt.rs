@@ -46,12 +46,7 @@ fn shattering_spree_replicated_twice_destroys_three_artifacts() {
 
 #[test]
 fn shattering_spree_replicates_even_after_the_original_is_countered() {
-    use crate::support::{
-        game::move_from_library,
-        inspect::{now, zone_of},
-        play::cast_card,
-    };
-    use managym::state::{player::ManaPayment, zone::ZoneType};
+    use managym::state::player::ManaPayment;
 
     let mut s = five_color_setup(&[
         "Shattering Spree",
@@ -61,15 +56,11 @@ fn shattering_spree_replicates_even_after_the_original_is_countered() {
     s.game_mut().mana_payment = [ManaPayment::Auto; 2];
     let first = s.force_permanent_on_battlefield(1, "Sundial of the Infinite");
     let second = s.force_permanent_on_battlefield(1, "Sundial of the Infinite");
-    let counter = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
     let spree = cast(&mut s, "Shattering Spree");
     choose_mode(&mut s, 1);
     assert!(s.choose_target(Target::Permanent(first)));
-    s.pass_priority();
-    cast_card(&mut s, counter);
-    assert!(s.choose_target(Target::StackSpell(now(&s, spree))));
+    crate::counter_pending_spell(&mut s, spree, 1);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert_eq!(zone_of(&s, spree), Some(ZoneType::Graveyard));
     assert!(s.choose_target(Target::Permanent(second)));
     settle(&mut s);
     assert_eq!(

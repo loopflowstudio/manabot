@@ -774,23 +774,15 @@ stale rows: 0
 ```
 
 The offline guard checks row schema, identities, ordering, shared classifications,
-test references, the Oracle ID map, and catalog-wide membership: every built card
-in `managym_cards::catalog()` must appear in exactly one of the two ruling
-fixtures, regardless of set. For each set in `CLOSED_SETS` it also checks the
-pinned deduplicated ruling count so a deleted row cannot slip past offline CI.
+test references, and the Oracle ID map. It requires every catalog card to appear
+in exactly one ruling fixture and verifies the pinned counts for closed sets.
 [Ledger guard](tests/rules/oracle_rulings_ledger.rs) ·
 [Oracle ID map](cards/src/oracle_ids.tsv)
 
-The census fetches a fresh Scryfall rulings snapshot, or reads a local JSONL
-or gzip file with `--rulings <path>`. Omit `--set` to verify the whole catalog,
-or repeat `--set` to scope a card batch or set audit. An audit is clean when
-missing rulings, missing zero-ruling cards, and stale rows all reach zero (a
-changed date or a `needs` card now in the catalog counts as stale). When a full
-set closes, pin its verified ruling count in `CLOSED_SETS` — leaving in-flight
-and partial sets unpinned until they close — and update a pinned count when
-adding cards to a closed set or when a live census confirms an upstream ruling
-change. Report the snapshot, status counts, ignored witnesses, and fixed or
-filed divergences in the PR.
+The census fetches a fresh Scryfall snapshot. Use `--rulings <path>` for local
+JSONL or gzip and repeat `--set` to scope an audit to specific sets. A changed
+publication date or a `needs` card now in the catalog counts as stale. In-flight
+and partial sets stay unpinned until they close.
 
 ### Release-note mechanic rulings ledger
 

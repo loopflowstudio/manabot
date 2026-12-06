@@ -60,31 +60,29 @@ impl Game {
         duration: EffectDuration,
     ) {
         // CR 611.2b: the effect cannot start if its duration has already ended.
-        let source_object = if duration == EffectDuration::WhileYouControlSource {
-            let Some(source) = source_object.filter(|source| {
-                self.lookup_current_permanent(*source)
-                    .ok()
-                    .filter(|id| !self.is_phased_out(*id))
-                    .and_then(|id| self.state.permanents[id].as_ref())
-                    .is_some_and(|permanent| permanent.controller == controller)
-            }) else {
-                return;
-            };
-            Some(source)
-        } else if duration == EffectDuration::WhileSourceOnBattlefield {
-            let Some(source) = source_object.filter(|source| {
-                self.lookup_current_permanent(*source)
-                    .is_ok_and(|id| !self.is_phased_out(id))
-            }) else {
-                return;
-            };
-            Some(source)
-        } else if duration == EffectDuration::UntilSourceCastFromExile {
-            source_object
-        } else if matches!(modification, Modification::MultiplyTokens(_)) {
-            source_object.or(source)
-        } else {
-            None
+        let present_permanent = |object| {
+            self.lookup_current_permanent(object)
+                .ok()
+                .filter(|&id| !self.is_phased_out(id))
+                .map(|id| self.live_permanent(id))
+        };
+        let source_object = match duration {
+            EffectDuration::WhileYouControlSource | EffectDuration::WhileSourceOnBattlefield => {
+                let Some(permanent) = source_object.and_then(present_permanent) else {
+                    return;
+                };
+                if duration == EffectDuration::WhileYouControlSource
+                    && permanent.controller != controller
+                {
+                    return;
+                }
+                source_object
+            }
+            EffectDuration::UntilSourceCastFromExile => source_object,
+            _ if matches!(modification, Modification::MultiplyTokens(_)) => {
+                source_object.or(source)
+            }
+            _ => None,
         };
         let affected: Vec<Affected> = match duration {
             // CR 611.2b: an effect bound to a counter never starts on an
@@ -92,11 +90,7 @@ impl Game {
             EffectDuration::WhileAffectedHasCounter(kind) => affected
                 .into_iter()
                 .filter(|affected| match *affected {
-                    Affected::Object(object) => self
-                        .lookup_current_permanent(object)
-                        .ok()
-                        .filter(|id| !self.is_phased_out(*id))
-                        .and_then(|id| self.state.permanents[id].as_ref())
+                    Affected::Object(object) => present_permanent(object)
                         .is_some_and(|permanent| permanent.counter_count(kind) > 0),
                     _ => false,
                 })
