@@ -3,7 +3,7 @@
 use crate::support::{
     game::{five_color_unfunded_setup, force_new_card_in_hand},
     inspect::{can_cast, card_of, has_action, tapped, top_spell},
-    play::{cast_card, choose, choose_mode, settle},
+    play::{cast_card, choose, choose_mode, resolve_top, settle},
 };
 use managym::{
     agent::action::Action,
@@ -696,4 +696,72 @@ fn atlantis_attacks_with_teamwork_makes_a_leviathan_and_bounces() {
     let leviathans = s.battlefield_permanents_named(0, "Leviathan Token");
     assert_eq!(leviathans.len(), 1);
     assert_eq!(s.game().characteristics(leviathans[0]).pt(), (6, 5));
+}
+
+#[test]
+fn earths_mightiest_heroes_puts_one_creature_or_any_number_with_teamwork() {
+    use crate::support::game::pin_library_top;
+    use managym::state::zone::ZoneType;
+    let top = [
+        "Gray Ogre",
+        "Gray Ogre",
+        "Hill Giant",
+        "Gray Ogre",
+        "Forest",
+        "Forest",
+        "Forest",
+        "Forest",
+    ];
+    let names = [
+        "Earth's Mightiest Heroes",
+        "Hill Giant",
+        "Gray Ogre",
+        "Forest",
+    ];
+    let mut s = five_color_unfunded_setup(&names);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let before = s.snapshot();
+    let creatures = |s: &Table| {
+        ["Gray Ogre", "Hill Giant"]
+            .iter()
+            .map(|name| s.battlefield_permanents_named(0, name).len())
+            .sum::<usize>()
+    };
+    // Teamwork: every creature card among the top eight may come in.
+    pin_library_top(&mut s, 0, &top);
+    hand_card(&mut s, "Earth's Mightiest Heroes", "4GG");
+    let (giant_object, ogre_object) = (card_of(&s, giant), card_of(&s, ogre));
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    for object in [giant_object, ogre_object] {
+        choose(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object: o, .. } if *o == object),
+        );
+    }
+    resolve_top(&mut s);
+    for _ in 0..4 {
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    }
+    settle(&mut s);
+    assert_eq!(creatures(&s), 6, "all four creature cards entered");
+    assert_eq!(
+        s.zone_size(0, ZoneType::Graveyard),
+        5,
+        "the four Forests and the spell"
+    );
+    // Without teamwork, only one creature card may enter.
+    s.restore(&before);
+    pin_library_top(&mut s, 0, &top);
+    hand_card(&mut s, "Earth's Mightiest Heroes", "4GG");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(creatures(&s), 3);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Graveyard),
+        8,
+        "seven revealed cards and the spell"
+    );
 }
