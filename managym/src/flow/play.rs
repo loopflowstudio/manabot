@@ -523,7 +523,7 @@ impl Game {
         self.functioning_object_statics(object).any(|ability| {
             matches!(ability, StaticAbility::Prohibit {
                 who, what: ProhibitedAction::CastSource, condition,
-            } if who.includes(player, player) && self.check_static_condition(condition, player))
+            } if who.includes(player, player) && self.check_source_condition(condition, player, object))
         })
     }
 

@@ -3856,7 +3856,16 @@ fn proft_sinister_mastermind() -> CardDefinition {
             statics: vec![StaticAbility::Prohibit {
                 who: Actor::You,
                 what: ProhibitedAction::CastSource,
-                condition: Condition::not(threshold()),
+                condition: Condition::not(Condition::at_least(
+                    ObjectSelector::ZoneMatching {
+                        except: Some(Except::This),
+                        zone: ZoneType::Graveyard,
+                        owner: Actor::You,
+                        predicate: CardPredicate::default(),
+                    }
+                    .count(),
+                    7,
+                )),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
