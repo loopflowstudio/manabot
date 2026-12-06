@@ -1,18 +1,11 @@
 Read when the change touches experiment launches or reports (`experiments/`).
 
-- Experiment reports and figures: arrive as a new reader with
-  `MANABOT_DATA_CACHE` set to an empty directory, then `doppler run --project
-  manabot --config prd -- uv run --extra artifacts python -m manabot.data fetch
-  <paths>`. In zsh, pass a path list as an array (`"${P[@]}"`), since zsh does
-  not word-split `$P`. Fetch only the files the figure code reads; whole
-  evidence folders can exceed 1 GB. Redraw twice and compare digests, because a
-  figure that changes bytes on every redraw also changes its manifest entry.
-  Render SVGs with `rsvg-convert -z 2 -b white` and look at them.
-  `fetch` skips files that already exist in the checkout ("already present"),
-  whatever the cache holds. In the authoring checkout, fetch in a `git worktree
-  add --detach /private/tmp/<x> HEAD` instead, running `uv run --project
-  <checkout>` there, then `cmp` its files with the checkout's. Recompute the
-  report's table cells from the fetched CSVs.
+- Experiment reports and figures: from a clean checkout and empty
+  `MANABOT_DATA_CACHE`, run `doppler run -p manabot -c prd -- uv run --extra
+  artifacts python -m manabot.data fetch <paths>`. Fetch skips existing files.
+  Fetch only inputs the figure code reads (evidence directories can exceed
+  1 GB). Recompute table cells from the fetched CSVs, redraw twice and compare
+  digests, and inspect SVGs with `rsvg-convert -z 2 -b white`.
 - Offline fit experiments (`experiments/cross_set_deck_belief.py`): run
   `--smoke` (about 40 s, 1.1 GiB), then both jobs through `etude train` with
   `ETUDE_HOME` and `ETUDE_TRACK_DIR` under `.runs/` and a `--config` setting
@@ -23,18 +16,15 @@ Read when the change touches experiment launches or reports (`experiments/`).
   unscored), and call `run_fold` with a tracker stub that JSON-dumps every table
   with `allow_nan=False`. Uncut dev rows alone take over ten minutes a fit on
   CPU. Peak is 2.3 GiB.
-- Staged experiment launches (`etude launch ... --quote`): run each documented
-  command verbatim under `doppler run -p etude -c prd -- doppler run -p manabot
-  -c prd --preserve-env=RUNPOD_API_KEY --`; the locked client reads the launcher
-  DB (2026-11-17). A quote prints the selected runs and the committed ceiling,
-  then refuses or prices; confirm with `etude runs --experiment <name>` that
-  nothing launched. `etude report` exits 1 until the experiment has a run.
-  With the locked etude-sdk 0.5.1 a quote against `~/.etude` refuses at once
-  with `launcher.sqlite needs etude >= 0.5.3`; quote with `uv run --with
-  'etude-sdk[s3,eval]==0.5.3' --extra artifacts etude` instead. Run documented
-  commands verbatim first: `launch` has no `--max-usd` (use `etude limit set`)
-  and a server launch needs `--source`. Check presets with `etude check` and the `ValueError` a
-  mismatched `Config(updates=…)` raises instead.
+- Staged experiment launches: run the documented `etude launch ... --quote`
+  under `doppler run -p etude -c prd -- doppler run -p manabot -c prd
+  --preserve-env=RUNPOD_API_KEY --`. Check the selected runs and cost ceiling,
+  then use `etude runs --experiment <name>` to confirm nothing launched.
+  If `launcher.sqlite` requires a newer client than the lock, quote with
+  `uv run --with 'etude-sdk[s3,eval]==0.5.3' --extra artifacts etude`. Set the
+  budget with `etude limit set` and pass `--source` for a server launch.
+  Check presets with `etude check` and confirm a mismatched `Config(updates=…)`
+  raises `ValueError`.
   An experiment-file edit while runs are launched must keep their resume
   identity: for each `etude.launch.client.default().standing(<experiment>)`
   record, call `read_training_jobs(Path(file), given)` with its
