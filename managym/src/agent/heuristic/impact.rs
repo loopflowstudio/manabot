@@ -15,7 +15,9 @@ use crate::{
     },
     flow::turn::StepKind,
     state::{
-        ability::{Actor, EffectValue, ObjectSelector, Scope, StackAbilityKind, TargetSpec},
+        ability::{
+            Actor, BoundController, EffectValue, ObjectSelector, StackAbilityKind, TargetSpec,
+        },
         card::{CardType, Keyword, LoyaltyCost},
         game_object::PlayerId,
         mana::ManaCost,
@@ -480,20 +482,24 @@ impl EffectContext<'_, '_> {
         let harmful = effects.polarity == Polarity::Harmful
             || effects.damage.present()
             || effects.removal.is_some();
+        let you = PlayerId(board.raw.agent.id as usize);
         [true, false]
             .into_iter()
-            .filter(|&own| match sweep.scope {
-                Scope::Permanents(whose) if whose.owned_by.is_any() => match whose.controlled_by {
-                    Actor::You => own,
-                    Actor::Opponent => !own,
-                    Actor::AnyPlayer => true,
-                },
-                Scope::TargetPlayerControls => target_ours == own,
+            .filter(|&own| match sweep.controller {
+                None => true,
+                Some(BoundController::TargetPlayer) => target_ours == own,
                 _ => false,
             })
             .flat_map(|own| board.permanents(own))
             .filter(|p| {
-                predicate(p, sweep.predicate)
+                sweep
+                    .clause
+                    .permanent_predicates(
+                        you,
+                        PlayerId(p.controller_id as usize),
+                        PlayerId(p.owner_id as usize),
+                    )
+                    .any(|filter| predicate(p, filter))
                     && match sweep.max_mana_value {
                         Some(EffectValue::X) => i32::from(p.mana_value()) <= self.x,
                         Some(EffectValue::Fixed(n)) => i32::from(p.mana_value()) <= *n,
@@ -800,15 +806,9 @@ impl EffectContext<'_, '_> {
     fn counter_tax_x(&self, effects: &Effects) -> i32 {
         match effects.counter_tax_x {
             Some(EffectValue::Objects { of, in_zone: None })
-                if matches!(
-                    of.as_ref(),
-                    ObjectSelector::ZoneMatching {
-                        zone: ZoneType::Graveyard,
-                        owner: Actor::You,
-                        predicate,
-                        ..
-                    } if *predicate == CardPredicate::default()
-                ) =>
+                if matches!(of.as_ref(), ObjectSelector::Each { clause, controller: None, .. }
+                    if clause.sole_zone_owner_predicate(ZoneType::Graveyard)
+                        .is_some_and(|(owner, predicate)| owner == Actor::You && predicate.is_default())) =>
             {
                 self.board.raw.agent.zone_counts[ZoneType::Graveyard as usize]
             }

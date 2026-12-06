@@ -9,9 +9,9 @@ use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Condition, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency,
-        Effect, EffectValue, Except, LibraryEnd, ObjectSelector, PaymentCost, Per, PlayerSelector,
-        Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnOccurrence,
-        TurnStep,
+        Effect, EffectValue, Except, LibraryEnd, ObjectClause, ObjectSelector, PaymentCost, Per,
+        PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+        TurnOccurrence, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CardDefinition,
@@ -529,11 +529,11 @@ fn cecil() -> CardDefinition {
                 intervening_if: None,
                 program: vec![Effect::until_end_of_turn(
                     ObjectSelector::Each {
-                        of: Scope::BATTLEFIELD,
-                        predicate: CardPredicate {
+                        clause: ObjectClause::permanent(CardPredicate {
                             attacking: true,
                             ..CardPredicate::creature()
-                        },
+                        }),
+                        controller: None,
                         except: Some(Except::This),
                         max_mana_value: None,
                         exact_mana_value: None,
@@ -1057,10 +1057,9 @@ fn summon_fenrir() -> CardDefinition {
                         Condition::compare(
                             greatest(yours()),
                             CompareOp::Ge,
-                            greatest(ObjectSelector::each(
-                                Scope::BATTLEFIELD,
+                            greatest(ObjectSelector::each(ObjectClause::permanent(
                                 CardPredicate::creature(),
-                            )),
+                            ))),
                         ),
                     ]),
                     then: vec![Effect::draw_cards(1.into())],
@@ -1136,8 +1135,7 @@ fn crystal_fragments() -> CardDefinition {
                 (
                     &[3],
                     vec![Effect::tap(ObjectSelector::each(
-                        Scope::controlled_by(Actor::Opponent),
-                        CardPredicate::creature(),
+                        ObjectClause::creature_opponent_controls(),
                     ))],
                 ),
             ]),
@@ -1791,13 +1789,12 @@ fn ultima() -> CardDefinition {
             name: "Ultima".into(),
             mana_cost: Some(ManaCost::parse("{3}{W}{W}")),
             spell_effects: vec![
-                Effect::destroy(ObjectSelector::each(
-                    Scope::BATTLEFIELD,
+                Effect::destroy(ObjectSelector::each(ObjectClause::permanent(
                     CardPredicate {
                         card_types_any: vec![CardType::Artifact, CardType::Creature],
                         ..Default::default()
                     },
-                )),
+                ))),
                 Effect::EndTheTurn,
             ],
             text_box: text_box.into(),
@@ -2692,7 +2689,7 @@ fn the_gold_saucer() -> CardDefinition {
 fn zodiark_umbral_god() -> CardDefinition {
     let text_box = "Indestructible\nWhen Zodiark enters, each player sacrifices half the non-God creatures they control of their choice, rounded down.\nWhenever a player sacrifices another creature, put a +1/+1 counter on Zodiark.";
     let non_god = CardPredicate::creature().and_not(CardPredicate::subtype("God"));
-    let half = ObjectSelector::each(Scope::controlled_by(Actor::You), non_god.clone())
+    let half = ObjectSelector::each(ObjectClause::permanent_you_control(non_god.clone()))
         .count()
         .div_down(2);
     CardDefinition {
@@ -2709,7 +2706,7 @@ fn zodiark_umbral_god() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Indestructible]),
             abilities: vec![
                 Ability::enters(vec![Effect::EachPlayerChooses {
-                    from: ObjectSelector::each(Scope::BATTLEFIELD, non_god),
+                    from: ObjectSelector::each(ObjectClause::permanent(non_god)),
                     own: true,
                     starting_with_you: false,
                     per_chooser: true,
@@ -3385,7 +3382,7 @@ fn poison_the_waters() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             spell_effects: vec![Effect::choose_one(vec![
                 vec![Effect::until_end_of_turn(
-                    ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
+                    ObjectSelector::each(ObjectClause::creature()),
                     Modification::pump(-1, -1),
                 )],
                 vec![Effect::RevealHandDiscardChosen {
@@ -4308,8 +4305,8 @@ fn zenos_yae_galvus() -> CardDefinition {
     let shrink = || {
         Effect::until_end_of_turn(
             ObjectSelector::Each {
-                of: Scope::BATTLEFIELD,
-                predicate: CardPredicate::creature(),
+                clause: ObjectClause::creature(),
+                controller: None,
                 except: Some(Except::Remembered),
                 max_mana_value: None,
                 exact_mana_value: None,
@@ -4337,10 +4334,9 @@ fn zenos_yae_galvus() -> CardDefinition {
                         what: ObjectSelector::This,
                     },
                     Effect::select_cards(
-                        ObjectSelector::each(
-                            Scope::controlled_by(Actor::Opponent),
+                        ObjectSelector::each(ObjectClause::permanent_opponent_controls(
                             CardPredicate::creature(),
-                        ),
+                        )),
                         CardPredicate::default(),
                         1,
                         1.into(),
@@ -4449,13 +4445,11 @@ fn summon_primal_garuda() -> CardDefinition {
 
 fn summon_shiva() -> CardDefinition {
     let foe = TargetSpec::creature_opponent_controls();
-    let tapped_foes = ObjectSelector::each(
-        Scope::controlled_by(Actor::Opponent),
-        CardPredicate {
+    let tapped_foes =
+        ObjectSelector::each(ObjectClause::permanent_opponent_controls(CardPredicate {
             tapped: true,
             ..CardPredicate::creature()
-        },
-    );
+        }));
     summon_saga(
         "fin.summon_shiva",
         "a80511f8-7cb1-4974-afde-8a5cebe13ad7",
@@ -4705,8 +4699,7 @@ fn jill_shivas_dominant() -> CardDefinition {
         )],
     }];
     let mut cold_snap = vec![Effect::tap(ObjectSelector::each(
-        Scope::controlled_by(Actor::Opponent),
-        CardPredicate::card_type(CardType::Land),
+        ObjectClause::permanent_opponent_controls(CardPredicate::card_type(CardType::Land)),
     ))];
     cold_snap.extend(exile_and_return_front_face_up());
     CardDefinition {
@@ -4773,10 +4766,7 @@ fn summon_leviathan() -> CardDefinition {
         [
             (
                 &[1],
-                vec![Effect::return_to_hand(ObjectSelector::each(
-                    Scope::BATTLEFIELD,
-                    CardPredicate::creature().and_not(sea()),
-                ))],
+                vec![Effect::return_to_hand(ObjectSelector::each(ObjectClause::permanent(CardPredicate::creature().and_not(sea()))))],
             ),
             (&[2, 3], watch()),
         ],
@@ -4839,10 +4829,9 @@ fn jecht_reluctant_guardian() -> CardDefinition {
                 (
                     &[3],
                     vec![each_opponent(vec![Effect::select_cards(
-                        ObjectSelector::each(
-                            Scope::controlled_by(Actor::You),
+                        ObjectSelector::each(ObjectClause::permanent_you_control(
                             CardPredicate::creature(),
-                        ),
+                        )),
                         CardPredicate::creature(),
                         2,
                         2.into(),

@@ -1,7 +1,7 @@
 //! Kaladesh.
 use managym_state::ability::{
-    Ability, Actor, Aggregate, Condition, Effect, ObjectProperty, ObjectSelector, PaymentCost,
-    Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+    Ability, Actor, Aggregate, Condition, Effect, ObjectClause, ObjectProperty, ObjectSelector,
+    PaymentCost, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::card::{
@@ -93,10 +93,9 @@ fn fumigate() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             text_box: text_box.into(),
             spell_effects: vec![
-                Effect::destroy(ObjectSelector::each(
-                    Scope::BATTLEFIELD,
+                Effect::destroy(ObjectSelector::each(ObjectClause::permanent(
                     CardPredicate::creature(),
-                )),
+                ))),
                 Effect::gain_life(ObjectSelector::Moved.count()),
             ],
             ..Default::default()

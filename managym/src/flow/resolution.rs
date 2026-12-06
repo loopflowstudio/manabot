@@ -28,11 +28,11 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Ability, Aggregate, AttachHost, CastFrom, CastManaValue,
-            CastWindow, CompareOp, Condition, CopyTargets, DelayedEvent, DelayedExpiry,
-            DelayedFrequency, Effect, EffectValue, Except, LibraryEnd, LinkedChooser, LinkedExile,
-            Modes, ObjectProperty, ObjectSelector, PlayerSelector, PropertyValue, Scope,
-            TargetRequirement, TargetSpec, TargetsTogether, TriggerRule, ValueNeeds,
+            effect_target_requirements, Ability, Aggregate, AttachHost, BoundController, CastFrom,
+            CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, DelayedEvent,
+            DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, LibraryEnd,
+            LinkedChooser, LinkedExile, Modes, ObjectProperty, ObjectSelector, PlayerSelector,
+            PropertyValue, TargetRequirement, TargetSpec, TargetsTogether, TriggerRule, ValueNeeds,
         },
         binding::ZoneSelection,
         card::{
@@ -403,18 +403,35 @@ impl<'a> GameValueEnv<'a> {
                     .for_each(|object| visit(object, None));
             }
             ObjectSelector::Each {
-                of,
-                predicate,
+                clause,
+                controller: bound,
                 except,
                 max_mana_value,
                 exact_mana_value,
             } => {
+                debug_assert!(clause.only_batch_zones());
                 let controller = self.controller;
-                let (source, target) = match of {
-                    Scope::Permanents(_) | Scope::ChosenPlayerControls => (self.source, None),
-                    Scope::TargetPlayerControls | Scope::DamagedBySourceInCombat => {
-                        let frame = frame?;
-                        (frame.source(), game.present_primary_target(frame))
+                let seats = match bound {
+                    None => [true; 2],
+                    Some(BoundController::TargetPlayer) => {
+                        let target = game.present_primary_target(frame?);
+                        [PlayerId(0), PlayerId(1)].map(|seat| target == Some(Target::Player(seat)))
+                    }
+                    Some(BoundController::ChosenPlayer) => {
+                        let chosen = self
+                            .source
+                            .and_then(|source| game.state.permanent_of(source))
+                            .and_then(|id| game.live_permanent(id).chosen_opponent());
+                        [PlayerId(0), PlayerId(1)].map(|seat| chosen == Some(seat))
+                    }
+                    Some(BoundController::DamagedBySourceInCombat) => {
+                        let mut seats = [false; 2];
+                        if let Some(source) = frame?.source() {
+                            for seat in game.state.turn.combat_players(source) {
+                                seats[seat.0] = true;
+                            }
+                        }
+                        seats
                     }
                 };
                 let except = except.as_ref();
@@ -440,36 +457,55 @@ impl<'a> GameValueEnv<'a> {
                 let max = max_mana_value
                     .as_ref()
                     .map(|value| evaluate_value(self, value));
-                let mut permanents = game
-                    .permanents_in_scope(*of, controller, source, target)
-                    .peekable();
-                if permanents.peek().is_none() {
-                    return Some(());
-                }
-                for (id, view) in game.layer_views(permanents) {
-                    let permanent = game.live_permanent(id);
-                    let object = permanent.object;
-                    if excluded_triggering == Some(object)
+                let is_excluded = |object| {
+                    excluded_triggering == Some(object)
                         || (matches!(except, Some(Except::This)) && self.source == Some(object))
                         || excluded
                             .as_ref()
                             .is_some_and(|ids| ids.clone().any(|id| id == object))
+                };
+                let permanents = clause
+                    .battlefield_seats(controller)
+                    .filter(|seat| seats[seat.0])
+                    .flat_map(|seat| game.iter_battlefield_permanents(seat));
+                let mut board = None;
+                for id in permanents {
+                    let permanent = game.live_permanent(id);
+                    let object = permanent.object;
+                    if is_excluded(object)
                         || matches!(except, Some(Except::Matching { whose, predicate })
-                                if whose.matches(controller, permanent.controller, || Some(game.state[object].owner))
-                                    && self.matches(object, predicate))
+                            if whose.matches(controller, permanent.controller, || Some(game.state[object].owner))
+                                && self.matches(object, predicate))
                     {
                         continue;
                     }
-                    let matches = if predicate.reads_source() {
-                        self.matches(object, predicate)
-                    } else {
-                        super::layers::matches_view(game, id, predicate, &view, None)
-                    };
-                    if matches
-                        && exact.is_none_or(|value| game.permanent_mana_value(id) == value)
-                        && max.is_none_or(|value| game.permanent_mana_value(id) <= value)
-                    {
-                        visit(object, Some((id, &view)));
+                    let board = board.get_or_insert_with(|| game.layer_board());
+                    if let Some(view) = board.get(id) {
+                        if game.permanent_matches_clause_on_board(
+                            id, clause, controller, self.asker, board,
+                        ) && super::value::matches_mana_value(exact, max, || {
+                            game.permanent_mana_value(id)
+                        }) {
+                            visit(object, Some((id, view)));
+                        }
+                    }
+                }
+
+                if bound.is_none() {
+                    for (zone, owner) in clause.public_zone_seats(controller) {
+                        for card in game.state.zone_cards(zone, owner) {
+                            let object = game.state.object_of(card);
+                            if !is_excluded(object)
+                                && clause
+                                    .zone_predicates(zone, controller, owner)
+                                    .any(|predicate| self.matches(object, predicate))
+                                && super::value::matches_mana_value(exact, max, || {
+                                    i32::from(game.object_mana_value(object))
+                                })
+                            {
+                                visit(object, None);
+                            }
+                        }
                     }
                 }
             }
@@ -481,35 +517,6 @@ impl<'a> GameValueEnv<'a> {
                     .copied()
                     .filter(|object| game.state.card_of(*object).is_some())
                     .for_each(|object| visit(object, None));
-            }
-            ObjectSelector::ZoneMatching {
-                zone,
-                owner,
-                predicate,
-                except,
-            } => {
-                debug_assert!(matches!(zone, ZoneType::Graveyard | ZoneType::Exile));
-                let except = except.as_ref();
-                if frame.is_none() && !matches!(except, None | Some(Except::This)) {
-                    return None;
-                }
-                let excluded = frame.map(|frame| game.excluded_objects(except, frame));
-                for player in [PlayerId(0), PlayerId(1)] {
-                    if !owner.includes(self.controller, player) {
-                        continue;
-                    }
-                    for card in game.state.zone_cards(*zone, player) {
-                        let object = game.state.object_of(card);
-                        if !(matches!(except, Some(Except::This)) && self.source == Some(object))
-                            && !excluded
-                                .as_ref()
-                                .is_some_and(|ids| ids.clone().any(|id| id == object))
-                            && self.matches(object, predicate)
-                        {
-                            visit(object, None);
-                        }
-                    }
-                }
             }
             _ => game
                 .select(base, frame?)
@@ -660,13 +667,7 @@ impl ValueEnv for GameValueEnv<'_> {
                     self.asker,
                 ) as i32);
             }
-            if let ObjectSelector::ZoneMatching {
-                zone: ZoneType::Graveyard,
-                owner,
-                predicate,
-                except: None,
-            } = of
-            {
+            if let Some((owner, predicate)) = of.as_each_zone_card(ZoneType::Graveyard) {
                 return Some(
                     [PlayerId(0), PlayerId(1)]
                         .into_iter()
@@ -1916,9 +1917,7 @@ impl Game {
         };
         let searches_zone = matches!(
             from,
-            ObjectSelector::Zone(_)
-                | ObjectSelector::TargetPlayersZone { .. }
-                | ObjectSelector::ZoneMatching { .. }
+            ObjectSelector::Zone(_) | ObjectSelector::TargetPlayersZone { .. }
         );
         if searches_zone || pool.is_empty() || !pool.iter().all(in_library) {
             return None;
@@ -2588,7 +2587,6 @@ impl Game {
                     from,
                     ObjectSelector::Zone(_)
                         | ObjectSelector::TargetPlayersZone { .. }
-                        | ObjectSelector::ZoneMatching { .. }
                         | ObjectSelector::CardsThisWay
                         | ObjectSelector::LibraryTop(_)
                 );
@@ -4811,7 +4809,7 @@ impl Game {
                     .into_iter()
                     .collect()
             }
-            ObjectSelector::Each { .. } | ObjectSelector::ZoneMatching { .. } => {
+            ObjectSelector::Each { .. } => {
                 let mut objects = Vec::new();
                 let answered = GameValueEnv::resolving(self, frame)
                     .for_each_object(what, |object, _| objects.push(object));
@@ -4835,55 +4833,6 @@ impl Game {
             Some(Target::GraveyardCard(object)) => self.state.live(object).into_iter().collect(),
             _ => Vec::new(),
         }
-    }
-
-    /// Walk eligible controllers in seat order, then check ownership on each
-    /// permanent. A control change can put an owner's card on either battlefield.
-    pub(super) fn permanents_in_scope(
-        &self,
-        scope: Scope,
-        controller: PlayerId,
-        source: Option<ObjectId>,
-        target: Option<Target>,
-    ) -> impl Iterator<Item = PermanentId> + '_ {
-        let seats = match scope {
-            Scope::Permanents(whose) => [PlayerId(0), PlayerId(1)].map(|seat| {
-                whose
-                    .controlled_by
-                    .includes(controller, seat)
-                    .then_some(seat)
-            }),
-            Scope::TargetPlayerControls => match target {
-                Some(Target::Player(player)) => [Some(player), None],
-                _ => [None, None],
-            },
-            Scope::ChosenPlayerControls => {
-                let chosen = source
-                    .and_then(|source| self.state.permanent_of(source))
-                    .and_then(|id| match self.live_permanent(id).chosen.as_deref() {
-                        Some(crate::state::permanent::EntryChoice::Opponent(player)) => {
-                            Some(*player)
-                        }
-                        _ => None,
-                    });
-                [chosen, None]
-            }
-            Scope::DamagedBySourceInCombat => {
-                let hit =
-                    source.map_or_else(Vec::new, |source| self.state.turn.combat_players(source));
-                [hit.first().copied(), hit.get(1).copied()]
-            }
-        };
-        seats
-            .into_iter()
-            .flatten()
-            .flat_map(|player| self.iter_battlefield_permanents(player))
-            .filter(move |&id| match scope {
-                Scope::Permanents(whose) => whose.matches_owner(controller, || {
-                    Some(self.state[self.live_permanent(id).object].owner)
-                }),
-                _ => true,
-            })
     }
 
     /// Exact objects excluded by a selector, before the next instruction changes its results.

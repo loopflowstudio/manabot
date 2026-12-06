@@ -189,11 +189,7 @@ fn chosen_and_each_reach_creatures_with_targeting_protection() {
         inspect::{card_of, counters, offered_targets, permanent},
         play::{cast, resolve_top},
     };
-    use managym::state::{
-        ability::{Actor, Scope},
-        game_object::Target,
-        permanent::CounterKind,
-    };
+    use managym::state::{ability::ObjectClause, game_object::Target, permanent::CounterKind};
 
     let mut s = five_color_setup(&["Gray Ogre", "Progenitus", "Lightning Bolt"]);
     let own = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -215,7 +211,7 @@ fn chosen_and_each_reach_creatures_with_targeting_protection() {
     resolve_top(&mut s);
 
     let source = card_of(&s, own);
-    let each = ObjectSelector::each(Scope::controlled_by(Actor::You), CardPredicate::creature());
+    let each = ObjectSelector::each(ObjectClause::creature_you_control());
     queue_effects(
         &mut s,
         source,
@@ -477,7 +473,7 @@ fn cr_608_2j_a_white_black_creature_is_black_and_not_nonblack() {
         play::{cast_card, settle, spend_colorless},
     };
     use managym::state::{
-        ability::{Effect, ObjectSelector, Scope},
+        ability::{Effect, ObjectClause, ObjectSelector},
         effect::Modification,
         mana::Color,
         predicate::CardPredicate,
@@ -510,8 +506,7 @@ fn cr_608_2j_a_white_black_creature_is_black_and_not_nonblack() {
     ] {
         let mut branch = s.clone();
         branch.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::each(
-            Scope::BATTLEFIELD,
-            predicate,
+            ObjectClause::permanent(predicate),
         ))];
         cast_card(&mut branch, spell);
         spend_colorless(&mut branch);

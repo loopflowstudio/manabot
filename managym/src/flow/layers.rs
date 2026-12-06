@@ -14,9 +14,9 @@ use crate::{
     },
     state::{
         ability::{
-            Ability, AbilityOrigin, Actor, Aggregate, Condition, Effect, EffectValue,
-            EffectiveTrigger, Except, GrantKey, ObjectProperty, ObjectSelector, PlayerQuantity,
-            PlayerSelector, PropertyValue, Scope, ValueNeeds, Whose,
+            Ability, AbilityOrigin, Actor, Aggregate, BoundController, Condition, Effect,
+            EffectValue, EffectiveTrigger, Except, GrantKey, ObjectProperty, ObjectSelector,
+            PlayerQuantity, PlayerSelector, PropertyValue, ValueNeeds, Whose,
         },
         card::{
             AbilityGrant, ActivatedAbilityDefinition, ActivationZone, AttachedGrant, CardType,
@@ -887,19 +887,6 @@ impl ReadSet {
             ObjectSelector::Zone(zone) | ObjectSelector::TargetPlayersZone { zone, .. } => {
                 self.zone(*zone)
             }
-            ObjectSelector::ZoneMatching {
-                zone,
-                predicate,
-                except,
-                ..
-            } => {
-                let changes_on_delve = self.zone(*zone);
-                self.selector_predicate(predicate, changes_on_delve);
-                if let Some(Except::Matching { predicate, .. }) = except {
-                    self.selector_predicate(predicate, changes_on_delve);
-                }
-                changes_on_delve
-            }
             ObjectSelector::ExiledWithSource => {
                 self.zone(ZoneType::Exile);
                 false
@@ -913,26 +900,39 @@ impl ReadSet {
                 false
             }
             ObjectSelector::Each {
-                of,
-                predicate,
+                clause,
+                controller,
                 except,
                 exact_mana_value,
                 max_mana_value,
-                ..
             } => {
-                if !matches!(of, Scope::Permanents(whose) if whose.controlled_by.is_any())
-                    || matches!(except, Some(Except::Matching { whose, .. }) if !whose.controlled_by.is_any())
-                {
-                    self.fields |= CONTROL;
+                let mut changes_on_delve = false;
+                for branch in clause.branches() {
+                    if branch.admits_zone(ZoneType::Battlefield) {
+                        if controller.is_some() || !branch.whose.controlled_by.is_any() {
+                            self.fields |= CONTROL;
+                        }
+                        self.predicate(&branch.predicate);
+                    }
+                    if controller.is_none() {
+                        for zone in [ZoneType::Graveyard, ZoneType::Exile] {
+                            if branch.admits_zone(zone) {
+                                changes_on_delve |= self.zone(zone);
+                                self.selector_predicate(&branch.predicate, true);
+                            }
+                        }
+                    }
                 }
-                self.predicate(predicate);
-                if let Some(Except::Matching { predicate, .. }) = except {
+                if let Some(Except::Matching { whose, predicate }) = except {
+                    if !whose.controlled_by.is_any() {
+                        self.fields |= CONTROL;
+                    }
                     self.predicate(predicate);
                 }
                 for bound in [exact_mana_value, max_mana_value].into_iter().flatten() {
                     self.value(bound);
                 }
-                false
+                changes_on_delve
             }
             _ => false,
         }
@@ -1242,9 +1242,8 @@ impl SourcePlan {
                 Some(Condition::Compare { left, right, .. }) => {
                     matches!(right.as_ref(), EffectValue::Fixed(_))
                         && matches!(left.as_ref(), EffectValue::Objects { of, in_zone: None }
-                            if matches!(of.as_ref(), ObjectSelector::ZoneMatching {
-                                zone: ZoneType::Graveyard, predicate, except: None, ..
-                            } if predicate.sole_subtype().is_some()))
+                            if of.as_each_zone_card(ZoneType::Graveyard)
+                                .is_some_and(|(_, predicate)| predicate.sole_subtype().is_some()))
                 }
                 _ => false,
             }
@@ -1255,17 +1254,11 @@ fn counts_by_card_type(value: &EffectValue) -> bool {
     let EffectValue::Objects { of, in_zone: None } = value else {
         return false;
     };
-    let predicate = if let ObjectSelector::ZoneMatching {
-        zone: ZoneType::Graveyard,
-        predicate,
-        except: None,
-        owner: _,
-    } = of.as_ref()
-    {
-        predicate
-    } else if let Some(predicate) = of.as_each_you_control() {
-        predicate
-    } else {
+    let Some(predicate) = of
+        .as_each_zone_card(ZoneType::Graveyard)
+        .map(|(_, predicate)| predicate)
+        .or_else(|| of.as_each_you_control())
+    else {
         return false;
     };
     // Compare the whole predicate so a new field cannot silently qualify.
@@ -2544,52 +2537,78 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                     .for_each(|id| visit(eval.input.permanent(id).object, Some(id)));
             }
             ObjectSelector::Each {
-                of,
-                predicate,
+                clause,
+                controller: bound,
                 except,
                 exact_mana_value,
                 max_mana_value,
             } => {
-                if !matches!(of, Scope::Permanents(_) | Scope::ChosenPlayerControls)
-                    || !matches!(except, None | Some(Except::This | Except::Matching { .. }))
-                {
+                debug_assert!(clause.only_batch_zones());
+                let chosen = match bound {
+                    None => None,
+                    Some(BoundController::ChosenPlayer) => {
+                        let chosen = self
+                            .source
+                            .and_then(|source| source.permanent)
+                            .and_then(|id| eval.input.permanent(id).chosen_opponent());
+                        let Some(chosen) = chosen else {
+                            return Some(());
+                        };
+                        Some(chosen)
+                    }
+                    _ => return None,
+                };
+                if !matches!(except, None | Some(Except::This | Except::Matching { .. })) {
                     return None;
                 }
                 let exact = exact_mana_value.as_ref().map(|n| evaluate_value(self, n));
                 let max = max_mana_value.as_ref().map(|n| evaluate_value(self, n));
-                let chosen = self
-                    .source
-                    .and_then(|source| source.permanent)
-                    .and_then(
-                        |source| match eval.input.permanent(source).chosen.as_deref() {
-                            Some(EntryChoice::Opponent(player)) => Some(*player),
-                            _ => None,
-                        },
-                    );
-                for &id in eval.live {
-                    let player = eval.controller(id);
-                    let object = eval.input.permanent(id).object;
-                    let in_scope = match of {
-                        Scope::Permanents(whose) => {
-                            whose.matches(controller, player, || Some(eval.input.record(id).owner))
+                let is_source =
+                    |object| source == Some(object) && matches!(except, Some(Except::This));
+                if clause.accepts_zone(ZoneType::Battlefield) {
+                    for &id in eval.live {
+                        if !eval.input.phased_in(id) {
+                            continue;
                         }
-                        Scope::ChosenPlayerControls => chosen == Some(player),
-                        _ => unreachable!(),
-                    };
-                    if in_scope
-                        && eval.input.phased_in(id)
-                        && !(source == Some(object) && matches!(except, Some(Except::This)))
-                        && !matches!(
-                            except,
-                            Some(Except::Matching { whose, predicate: excluded })
-                                if whose.matches(controller, player, || Some(eval.input.record(id).owner))
-                                    && eval.matches(id, excluded, self.source)
-                        )
-                        && eval.matches(id, predicate, self.source)
-                        && exact.is_none_or(|n| eval.input.mana_value(id) == n)
-                        && max.is_none_or(|n| eval.input.mana_value(id) <= n)
-                    {
-                        visit(object, Some(id));
+                        let player = eval.controller(id);
+                        if chosen.is_some_and(|chosen| chosen != player) {
+                            continue;
+                        }
+                        let object = eval.input.permanent(id).object;
+                        let owner = eval.input.record(id).owner;
+                        if !is_source(object)
+                            && !matches!(except, Some(Except::Matching { whose, predicate: excluded })
+                                if whose.matches(controller, player, || Some(owner))
+                                    && eval.matches(id, excluded, self.source))
+                            && clause
+                                .permanent_predicates(controller, player, owner)
+                                .any(|predicate| eval.matches(id, predicate, self.source))
+                            && super::value::matches_mana_value(exact, max, || {
+                                eval.input.mana_value(id)
+                            })
+                        {
+                            visit(object, Some(id));
+                        }
+                    }
+                }
+                if bound.is_none() {
+                    for (zone, owner) in clause.public_zone_seats(controller) {
+                        for card in game.state.zone_cards(zone, owner) {
+                            if eval.input.departed_zone(zone, card) {
+                                continue;
+                            }
+                            let object = game.state.object_of(card);
+                            if !is_source(object)
+                                && clause
+                                    .zone_predicates(zone, controller, owner)
+                                    .any(|predicate| self.card_matcher(predicate)(object))
+                                && super::value::matches_mana_value(exact, max, || {
+                                    i32::from(game.object_mana_value(object))
+                                })
+                            {
+                                visit(object, None);
+                            }
+                        }
                     }
                 }
             }
@@ -2599,34 +2618,6 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                     .filter(|&card| !eval.input.departed_zone(*zone, card))
                     .map(|card| game.state.object_of(card))
                     .for_each(|object| visit(object, None));
-            }
-            ObjectSelector::ZoneMatching {
-                zone,
-                owner,
-                predicate,
-                except,
-            } => {
-                debug_assert!(matches!(zone, ZoneType::Graveyard | ZoneType::Exile));
-                if !matches!(except, None | Some(Except::This)) {
-                    return None;
-                }
-                let matches = self.card_matcher(predicate);
-                for seat in [PlayerId(0), PlayerId(1)] {
-                    if !owner.includes(controller, seat) {
-                        continue;
-                    }
-                    for card in game.state.zone_cards(*zone, seat) {
-                        if eval.input.departed_zone(*zone, card) {
-                            continue;
-                        }
-                        let object = game.state.object_of(card);
-                        if !(source == Some(object) && matches!(except, Some(Except::This)))
-                            && matches(object)
-                        {
-                            visit(object, None);
-                        }
-                    }
-                }
             }
             _ => return None,
         }

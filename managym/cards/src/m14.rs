@@ -9,7 +9,6 @@ use managym_state::card::{
 use managym_state::mana::{Color, ManaCost};
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
-use managym_state::zone::ZoneType;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
@@ -111,12 +110,7 @@ fn rise_of_the_dark_realms() -> CardDefinition {
             // One move of every card: the creatures enter together and see
             // each other enter (CR 603.6a).
             spell_effects: vec![Effect::put_onto_battlefield(
-                ObjectSelector::ZoneMatching {
-                    except: None,
-                    zone: ZoneType::Graveyard,
-                    owner: Actor::AnyPlayer,
-                    predicate: CardPredicate::creature(),
-                },
+                ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::creature()),
                 false,
             )],
             text_box: text_box.into(),

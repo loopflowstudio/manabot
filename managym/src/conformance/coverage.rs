@@ -1128,10 +1128,11 @@ fn threshold_need(condition: &Condition, printed: &PrintedCharacteristics) -> Op
         EffectValue::Objects { of, in_zone: None }
             if minimum == 1
                 && *op != CompareOp::Eq
-                && matches!(of.as_ref(),
-                ObjectSelector::ZoneMatching {
-                    except: None, zone: ZoneType::Exile, owner: Actor::You, predicate,
-                } if *predicate == CardPredicate::default()) =>
+                && of
+                    .as_each_zone_card(ZoneType::Exile)
+                    .is_some_and(|(owner, predicate)| {
+                        owner == Actor::You && predicate.is_default()
+                    }) =>
         {
             Some(Need::ExileGraveyard)
         }

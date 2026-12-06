@@ -32,7 +32,7 @@ use managym::{
     },
     state::{
         ability::{
-            Ability, Actor, DayNight, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope,
+            Ability, Actor, DayNight, Effect, EffectValue, ObjectSelector, PlayerSelector,
             TargetRequirement, TargetSpec, TriggerCondition, TurnStep,
         },
         card::{

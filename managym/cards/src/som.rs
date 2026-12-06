@@ -4,7 +4,7 @@ use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope,
+        Ability, Actor, BoundController, Effect, EffectValue, ObjectSelector, PlayerSelector,
         TriggerCondition,
     },
     card::{
@@ -121,8 +121,8 @@ fn steel_hellkite() -> CardDefinition {
                     mana_cost: ManaCost::parse("{X}"),
                     restrictions: ActivationRestrictions::once_each_turn(),
                     effects: vec![Effect::destroy(ObjectSelector::Each {
-                        of: Scope::DamagedBySourceInCombat,
-                        predicate: CardPredicate::nonland(),
+                        clause: ObjectClause::permanent(CardPredicate::nonland()),
+                        controller: Some(BoundController::DamagedBySourceInCombat),
                         except: None,
                         max_mana_value: None,
                         exact_mana_value: Some(Box::new(EffectValue::X)),

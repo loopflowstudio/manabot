@@ -20,7 +20,7 @@ use crate::{
     state::{
         ability::{
             AbilityKey, Aggregate, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-            EffectValue, InlineTrigger, LibraryEnd, ObjectProperty, ObjectSelector,
+            EffectValue, InlineTrigger, LibraryEnd, ObjectClause, ObjectProperty, ObjectSelector,
             TargetRequirement, TargetSpec, TriggerEvent, TriggerProgram, ValueNeeds,
         },
         card::{ActivatedAbilityDefinition, CardType, EntryScope, Keyword, Keywords},
@@ -952,7 +952,7 @@ fn counter_uses_every_legal_slot_in_the_named_clause() {
 
 #[test]
 fn except_target_excludes_the_whole_active_legal_clause_only() {
-    use crate::state::ability::{Except, Scope};
+    use crate::state::ability::Except;
     let player = PlayerId(0);
     let (mut game, first, second) = fixture(player);
     let protected = game
@@ -973,8 +973,8 @@ fn except_target_excludes_the_whole_active_legal_clause_only() {
                 effects: vec![Effect::deal_damage(
                     1,
                     ObjectSelector::Each {
-                        of: Scope::BATTLEFIELD,
-                        predicate: CardPredicate::creature(),
+                        clause: ObjectClause::permanent(CardPredicate::creature()),
+                        controller: None,
                         except: Some(Except::Target),
                         max_mana_value: None,
                         exact_mana_value: None,
@@ -3513,8 +3513,6 @@ fn library_keyword_completion_handles_empty_libraries_and_zero_counts() {
 
 #[test]
 fn destruction_count_survives_a_child_returning_one_of_the_destroyed_creatures() {
-    use crate::state::ability::Scope;
-
     let player = PlayerId(0);
     let (mut game, first, _) = fixture(player);
     let victim = game.permanent_object(first).unwrap();
@@ -3523,10 +3521,9 @@ fn destruction_count_survives_a_child_returning_one_of_the_destroyed_creatures()
         Entry::Spell,
         player,
         vec![
-            Effect::destroy(ObjectSelector::each(
-                Scope::BATTLEFIELD,
+            Effect::destroy(ObjectSelector::each(ObjectClause::permanent(
                 CardPredicate::creature(),
-            )),
+            ))),
             Effect::SelectCards {
                 may: false,
                 distinct_names: false,
@@ -3560,7 +3557,7 @@ fn destruction_count_survives_a_child_returning_one_of_the_destroyed_creatures()
 
 #[test]
 fn gain_control_binds_only_permanents_that_changed_controller() {
-    use crate::state::ability::{PlayerSelector, Scope};
+    use crate::state::ability::PlayerSelector;
 
     let player = PlayerId(0);
     let (mut game, first, second) = fixture(player);
@@ -3574,7 +3571,7 @@ fn gain_control_binds_only_permanents_that_changed_controller() {
         vec![
             Effect::GainControl {
                 player: PlayerSelector::You,
-                what: ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
+                what: ObjectSelector::each(ObjectClause::permanent(CardPredicate::creature())),
                 duration: EffectDuration::Indefinite,
             },
             Effect::put_counters(ObjectSelector::Moved, CounterKind::PlusOnePlusOne, 1),
@@ -3869,13 +3866,11 @@ fn retained_batch_counter_order_is_affected_players_choice_and_commits_once() {
             vec![
                 Effect::put_counters(
                     ObjectSelector::Each {
-                        of: crate::state::ability::Scope::controlled_by(
-                            crate::state::ability::Actor::Opponent,
-                        ),
-                        predicate: CardPredicate {
+                        clause: ObjectClause::permanent_opponent_controls(CardPredicate {
                             card_type: Some(CardType::Creature),
                             ..Default::default()
-                        },
+                        }),
+                        controller: None,
                         except: None,
                         max_mana_value: None,
                         exact_mana_value: None,

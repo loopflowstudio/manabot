@@ -8,13 +8,14 @@ use crate::cards::content_pack::default_content_pack;
 use crate::state::ability::Modes;
 use crate::state::{
     ability::{
-        Ability, Actor, Aggregate, ArithmeticOp, AttachHost, AttackSize, CastFrom, CastManaValue,
-        CastWindow, CompareOp, Condition, CopyTargets, DamageKind, DamageRecipientFilter, DayNight,
-        DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, EntryCounters, Except,
-        HistoryTurn, KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty,
-        ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
-        SpellTargetQuantifier, StackAbilityKind, TargetRequirement, TargetSpec, TargetsTogether,
-        TriggerCondition, TriggerRule, TriggerSubject, TurnCount, TurnOccurrence, TurnStep, Whose,
+        Ability, Actor, Aggregate, ArithmeticOp, AttachHost, AttackSize, BoundController, CastFrom,
+        CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, DamageKind,
+        DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
+        EffectValue, EntryCounters, Except, HistoryTurn, KeywordAction, LibraryEnd, LinkedChooser,
+        LinkedExile, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per,
+        PlayerQuantity, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier, StackAbilityKind,
+        TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerRule,
+        TriggerSubject, TurnCount, TurnOccurrence, TurnStep, Whose,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
@@ -1742,71 +1743,87 @@ fn describe_selector(
             format!("{article} {choices}")
         }
         ObjectSelector::Each {
-            of,
-            predicate,
+            clause,
+            controller,
             except,
             max_mana_value,
             exact_mana_value,
-        } => format!(
-            "{each}{}{}{}{}",
-            if except.is_some() { "other " } else { "" },
-            predicate_description(
-                predicate,
-                if collection {
-                    "permanents"
-                } else {
-                    "permanent"
-                }
-            ),
-            match max_mana_value {
-                Some(value) => format!(
+        } => {
+            let mana = match (max_mana_value, exact_mana_value) {
+                (Some(value), _) => format!(
                     " with mana value {} or less",
                     value_description(triggering, value)
                 ),
-                None => exact_mana_value
-                    .as_ref()
-                    .map(|value| format!(
-                        " with mana value {}",
-                        value_description(triggering, value)
-                    ))
-                    .unwrap_or_default(),
-            },
-            match of {
-                Scope::Permanents(whose) => whose_description(*whose, true),
-                Scope::DamagedBySourceInCombat =>
-                    " controlled by a player dealt combat damage by this source this turn".into(),
-                Scope::ChosenPlayerControls => " the chosen player controls".into(),
-                Scope::TargetPlayerControls => " target player controls".into(),
-            }
-        ),
-        ObjectSelector::ZoneMatching {
-            except,
-            zone,
-            owner,
-            predicate,
-        } => {
-            let zone = format!("{zone:?}").to_lowercase();
-            format!(
-                "{each}{} in {}{}",
-                predicate_description(predicate, if collection { "cards" } else { "card" }),
-                match owner {
-                    Actor::You => format!("your {zone}"),
-                    Actor::Opponent => format!("your opponents' {zone}s"),
-                    Actor::AnyPlayer => format!("all {zone}s"),
-                },
-                match except {
-                    Some(Except::Moved) => " except the cards just moved".to_string(),
-                    Some(Except::This) => " except this card".to_string(),
-                    Some(Except::Triggering) => format!(" except that {}", triggering.noun),
-                    Some(Except::Target) => " except the target".to_string(),
-                    Some(Except::CreatedThisWay) => " except the tokens just created".to_string(),
-                    Some(Except::Remembered) => " except the remembered cards".to_string(),
-                    Some(Except::Matching { predicate, .. }) => {
-                        format!(" except {}", predicate_description(predicate, "cards"))
-                    }
-                    None => String::new(),
+                (None, Some(value)) => {
+                    format!(" with mana value {}", value_description(triggering, value))
                 }
-            )
+                _ => String::new(),
+            };
+            let bound = match controller {
+                None => "",
+                Some(BoundController::DamagedBySourceInCombat) => {
+                    " controlled by a player dealt combat damage by this source this turn"
+                }
+                Some(BoundController::ChosenPlayer) => " the chosen player controls",
+                Some(BoundController::TargetPlayer) => " target player controls",
+            };
+            let choices = clause
+                .branches()
+                .flat_map(|branch| {
+                    ObjectClause::BATCH_ZONES
+                        .into_iter()
+                        .filter_map(|zone| {
+                            if !branch.admits_zone(zone)
+                                || (controller.is_some() && zone != ZoneType::Battlefield)
+                            {
+                                return None;
+                            }
+                            let predicate = &branch.predicate;
+                            if zone == ZoneType::Battlefield {
+                                let other = if except.is_some() { "other " } else { "" };
+                                let noun = predicate_description(
+                                    predicate,
+                                    if collection {
+                                        "permanents"
+                                    } else {
+                                        "permanent"
+                                    },
+                                );
+                                let whose = whose_description(branch.whose, true);
+                                return Some(format!("{other}{noun}{mana}{whose}{bound}"));
+                            }
+                            let zone = format!("{zone:?}").to_lowercase();
+                            let location = match branch.whose.owned_by {
+                                Actor::You => format!("your {zone}"),
+                                Actor::Opponent => format!("your opponents' {zone}s"),
+                                Actor::AnyPlayer => format!("all {zone}s"),
+                            };
+                            let noun = predicate_description(
+                                predicate,
+                                if collection { "cards" } else { "card" },
+                            );
+                            let excluded = match except {
+                                Some(Except::Moved) => " except the cards just moved".to_string(),
+                                Some(Except::This) => " except this card".to_string(),
+                                Some(Except::Triggering) => {
+                                    format!(" except that {}", triggering.noun)
+                                }
+                                Some(Except::Target) => " except the target".to_string(),
+                                Some(Except::CreatedThisWay) => {
+                                    " except the tokens just created".to_string()
+                                }
+                                Some(Except::Remembered) => {
+                                    " except the remembered cards".to_string()
+                                }
+                                Some(Except::Matching { .. }) | None => String::new(),
+                            };
+                            Some(format!("{noun}{mana} in {location}{excluded}"))
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
+                .join(" or ");
+            format!("{each}{choices}")
         }
     }
 }
@@ -2736,7 +2753,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Discard { what: ObjectSelector::Selected, .. } => "Discard the chosen cards".into(),
         Discard { what, count } => format!("{} discards {count} card{}", selector_subject(triggering, what), if *count == 1 { "" } else { "s" }),
         Destroy { what } => format!("Destroy {}",selector_description(triggering, what)),
-        Airbend { what: what @ ObjectSelector::Each { .. } } => format!("Airbend {}. Their owners may cast them from exile for {{2}}", selector_description(triggering, what)),
+        Airbend { what: what @ ObjectSelector::Each { clause, .. } } if clause.accepts_zone(ZoneType::Battlefield) => format!("Airbend {}. Their owners may cast them from exile for {{2}}", selector_description(triggering, what)),
         Airbend { what } => format!("Airbend {}. Its owner may cast it from exile for {{2}}",selector_description(triggering, what)),
         GrantPlay { what, until, terms } => {
             let window = match until {
@@ -3027,7 +3044,7 @@ fn copy_description(
         )
     };
     let mut text = match of {
-        ObjectSelector::Each { .. } => {
+        ObjectSelector::Each { clause, .. } if clause.accepts_zone(ZoneType::Battlefield) => {
             format!(
                 "For {}, create {tokens} of it",
                 selector_description(triggering, of)

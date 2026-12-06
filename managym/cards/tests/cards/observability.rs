@@ -77,13 +77,13 @@ use managym::{
     },
     state::{
         ability::{
-            Ability, Actor, Aggregate, AttackSize, CastFrom, CastManaValue, CastWindow, Condition,
-            DamageKind, DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry,
-            DelayedFrequency, Effect, EffectValue, Except, KeywordAction, LinkedChooser,
-            LinkedExile, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity,
-            PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier, TargetRelation,
-            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnOccurrence,
-            TurnStep, Whose,
+            Ability, Actor, Aggregate, AttackSize, BoundController, CastFrom, CastManaValue,
+            CastWindow, Condition, DamageKind, DamageRecipientFilter, DayNight, DelayedEvent,
+            DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, KeywordAction,
+            LinkedChooser, LinkedExile, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost,
+            Per, PlayerQuantity, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier,
+            TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+            TurnOccurrence, TurnStep, Whose,
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, AdditionalTriggers,
@@ -130,14 +130,15 @@ enum Seen {
 }
 
 /// Evergreen keywords have fixed columns. Changeling, split second,
-/// daybound, nightbound and storied use keyword facts.
+/// daybound, nightbound, storied and shroud use keyword facts.
 fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
     Some(match keyword {
         Keyword::Changeling
         | Keyword::SplitSecond
         | Keyword::Daybound
         | Keyword::Nightbound
-        | Keyword::Storied => return None,
+        | Keyword::Storied
+        | Keyword::Shroud => return None,
         Keyword::Flying => (card::FLYING, permanent::FLYING),
         Keyword::Reach => (card::REACH, permanent::REACH),
         Keyword::Haste => (card::HASTE, permanent::HASTE),
@@ -623,7 +624,6 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::NextSpellYouCast => "ObjectSelector::NextSpellYouCast",
         ObjectSelector::Chosen { .. } => "ObjectSelector::Chosen",
         ObjectSelector::Each { .. } => "ObjectSelector::Each",
-        ObjectSelector::ZoneMatching { .. } => "ObjectSelector::ZoneMatching",
     }
 }
 
@@ -673,29 +673,14 @@ fn selector_witnesses() -> [ObjectSelector; 34] {
         ObjectSelector::NextSpellYouCast,
         ObjectSelector::another_chosen(CardPredicate::creature()),
         ObjectSelector::Each {
-            of: Scope::controlled_by(Actor::You),
-            predicate: CardPredicate::creature(),
+            clause: ObjectClause::creature_you_control(),
+            controller: None,
             except: None,
             max_mana_value: Some(Box::new(EffectValue::X)),
             exact_mana_value: None,
         },
-        ObjectSelector::ZoneMatching {
-            except: None,
-            zone: ZoneType::Graveyard,
-            owner: Actor::AnyPlayer,
-            predicate: CardPredicate::creature(),
-        },
+        ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::creature()),
     ]
-}
-
-/// The token each `Scope` of an `Each` selector contributes; no wildcard.
-fn scope_token(scope: Scope) -> &'static str {
-    match scope {
-        Scope::Permanents(_) => "Scope::Permanents",
-        Scope::DamagedBySourceInCombat => "Scope::DamagedBySourceInCombat",
-        Scope::TargetPlayerControls => "Scope::TargetPlayerControls",
-        Scope::ChosenPlayerControls => "Scope::ChosenPlayerControls",
-    }
 }
 
 /// The token each `Except` contributes; no wildcard.
@@ -1357,8 +1342,8 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Simultaneously { effects: draw() },
         Effect::Airbend {
             what: ObjectSelector::Each {
-                of: Scope::BATTLEFIELD,
-                predicate: CardPredicate::creature(),
+                clause: ObjectClause::creature(),
+                controller: None,
                 except: Some(Except::Target),
                 max_mana_value: None,
                 exact_mana_value: None,
@@ -1469,7 +1454,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::RestoreController(PlayerId(0)),
         Effect::EachPlayerChooses {
-            from: ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
+            from: ObjectSelector::each(ObjectClause::creature()),
             own: true,
             starting_with_you: true,
             per_chooser: false,
@@ -3163,21 +3148,37 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         assert!(tokens_of(&spell(vec![effect])).contains(&(TokenKind::Variant, name_value(&name))));
         assert!(duration_code(duration) > 0.0);
     }
-    let scopes = [
-        Scope::controlled_by(Actor::You),
-        Scope::controlled_by(Actor::Opponent),
-        Scope::BATTLEFIELD,
-        Scope::TargetPlayerControls,
-        Scope::ChosenPlayerControls,
-        Scope::DamagedBySourceInCombat,
-        Scope::Permanents(Whose {
-            controlled_by: Actor::Opponent,
-            owned_by: Actor::You,
-        }),
-        Scope::Permanents(Whose {
-            controlled_by: Actor::You,
-            owned_by: Actor::Opponent,
-        }),
+    let clauses = [
+        ObjectClause::creature_you_control(),
+        ObjectClause::creature_opponent_controls(),
+        ObjectClause::creature(),
+        ObjectClause::creature(),
+        ObjectClause::creature(),
+        ObjectClause::creature(),
+        ObjectClause {
+            whose: Whose {
+                controlled_by: Actor::Opponent,
+                owned_by: Actor::You,
+            },
+            ..ObjectClause::creature()
+        },
+        ObjectClause {
+            whose: Whose {
+                controlled_by: Actor::You,
+                owned_by: Actor::Opponent,
+            },
+            ..ObjectClause::creature()
+        },
+    ];
+    let controllers = [
+        None,
+        None,
+        None,
+        Some(BoundController::TargetPlayer),
+        Some(BoundController::ChosenPlayer),
+        Some(BoundController::DamagedBySourceInCombat),
+        None,
+        None,
     ];
     let excepts = [
         None,
@@ -3195,10 +3196,10 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
             }),
         }),
     ];
-    for (scope, except) in scopes.into_iter().cycle().zip(excepts) {
+    for ((clause, controller), except) in clauses.into_iter().zip(controllers).zip(excepts) {
         let affected = ObjectSelector::Each {
-            of: scope,
-            predicate: CardPredicate::creature(),
+            clause,
+            controller,
             except: except.clone(),
             max_mana_value: None,
             exact_mana_value: None,
@@ -3209,11 +3210,14 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
             duration: EffectDuration::EndOfTurn,
         };
         let tokens = tokens_of(&spell(vec![effect]));
-        let name = scope_token(scope);
-        assert!(
-            tokens.contains(&(TokenKind::Variant, name_value(name))),
-            "{name}"
-        );
+        assert!(tokens.contains(&(TokenKind::Structure, name_value("ObjectClause"))));
+        if let Some(controller) = controller {
+            let name = format!("BoundController::{controller:?}");
+            assert!(
+                tokens.contains(&(TokenKind::Variant, name_value(&name))),
+                "{name}"
+            );
+        }
         if let Some(except) = except.as_ref() {
             let name = except_token(except);
             assert!(
@@ -7450,7 +7454,6 @@ fn lunar_insight_catalog_tokens_describe_its_draw_amount() {
         "ObjectProperty::ManaValue",
         "Aggregate::Distinct",
         "ObjectSelector::Each",
-        "Scope::Permanents",
         "CardType::Land",
     ] {
         assert!(
@@ -7869,7 +7872,6 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
                 "EntryScope::Matching",
                 "EffectValue::Objects",
                 "ObjectSelector::Each",
-                "Scope::Permanents",
             ][..],
         ),
         (
@@ -7879,7 +7881,6 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
                 "ObjectProperty::Power",
                 "Aggregate::Max",
                 "ObjectSelector::Each",
-                "Scope::Permanents",
             ][..],
         ),
         (

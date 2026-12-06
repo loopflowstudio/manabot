@@ -1,10 +1,7 @@
 //! Commander Legends.
 use managym_state::ability::{CastFrom, CastWindow, ObjectClause, TurnCount};
 use managym_state::{
-    ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope,
-        TriggerCondition,
-    },
+    ability::{Ability, Effect, EffectValue, ObjectSelector, PlayerSelector, TriggerCondition},
     card::{
         CardDefinition, CardType, CardTypes, PrintedCharacteristics, ReplacementEffect,
         StateBasedAction, StaticAbility, StaticScope,
@@ -67,13 +64,10 @@ fn volcanic_torrent() -> CardDefinition {
             }],
             spell_effects: vec![Effect::deal_damage(
                 EffectValue::this_turn_count(PlayerSelector::You, TurnCount::SpellsCast),
-                ObjectSelector::each(
-                    Scope::controlled_by(Actor::Opponent),
-                    CardPredicate {
-                        card_types_any: vec![CardType::Creature, CardType::Planeswalker],
-                        ..Default::default()
-                    },
-                ),
+                ObjectSelector::each(ObjectClause::permanent_opponent_controls(CardPredicate {
+                    card_types_any: vec![CardType::Creature, CardType::Planeswalker],
+                    ..Default::default()
+                })),
             )],
             text_box: text_box.into(),
             ..Default::default()
