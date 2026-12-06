@@ -3994,3 +3994,19 @@ fn scolding_administrator_death_puts_its_counters_on_a_chosen_creature() {
     settle(&mut s);
     assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
 }
+
+#[test]
+fn inkling_mascot_gains_flying_when_its_controller_casts_a_creature_targeting_spell() {
+    use crate::support::{game::move_to_hand, inspect::keywords};
+
+    let mut s = response_priority_setup(&["Inkling Mascot", "Runeclaw Bear", "Lightning Bolt"]);
+    let mascot = s.force_permanent_on_battlefield(0, "Inkling Mascot");
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    assert!(!keywords(&s, mascot).has(Keyword::Flying));
+
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    settle(&mut s);
+    assert!(keywords(&s, mascot).has(Keyword::Flying));
+}
