@@ -6677,6 +6677,34 @@ fn flopsie_counters_your_team_and_limits_big_attackers_to_one_blocker() {
 }
 
 #[test]
+fn flopsie_does_not_undo_a_double_block_when_power_grows_afterward() {
+    let mut s =
+        five_color_unfunded_setup(&["Flopsie, Bumi's Buddy", "Gray Ogre", "Llanowar Elves"]);
+    let flopsie = s.force_permanent_on_battlefield(0, "Flopsie, Bumi's Buddy");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    }
+    clear_summoning_sickness(&mut s, flopsie);
+    clear_summoning_sickness(&mut s, ogre);
+
+    declare_attackers(&mut s, &[ogre]);
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+        "blockers".into(),
+    );
+    choose(&mut s, |a| is_block_of(a, ogre));
+    assert!(may_block(&s, ogre), "a power-3 attacker can be double-blocked");
+    choose(&mut s, |a| is_block_of(a, ogre));
+    add_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let blockers = s.game().state.combat.as_ref().map(|c| {
+        c.attacker_to_blockers.get(&ogre).map_or(0, Vec::len)
+    });
+    assert_eq!(blockers, Some(2), "the block is not undone by later power growth");
+}
+
+#[test]
 fn the_boulder_earthbends_for_each_four_power_creature_on_attack() {
     let mut s = five_color_unfunded_setup(&["The Boulder, Ready to Rumble", "Gray Ogre"]);
     let boulder = s.force_permanent_on_battlefield(0, "The Boulder, Ready to Rumble");
