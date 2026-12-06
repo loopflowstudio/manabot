@@ -2873,8 +2873,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                     PlayCost::PayLifeManaValue => format!("{spending}. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost"),
                     _ => spending.into(),
                 };
-                let spending = if terms.enters_with.is_some() {
-                    format!("{spending}. A permanent cast this way enters with a finality counter on it")
+                let spending = if let Some(entry) = &terms.enters_with {
+                    format!(
+                        "{spending}. A permanent cast this way enters with a {} counter on it",
+                        counter_description(*entry)
+                    )
                 } else {
                     spending
                 };

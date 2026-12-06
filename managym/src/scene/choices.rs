@@ -271,7 +271,11 @@ impl<'game> Projection<'game> {
                         self.context.push((answer(AnswerLabel::From), card));
                     }
                 }
-                ZoneType::Exile
+                if matches!(offer.cards, OfferedCards::Objects(_)) {
+                    ZoneType::Graveyard
+                } else {
+                    ZoneType::Exile
+                }
             }
             OfferedCards::LibraryTop(object) => {
                 self.inspected_cards(node, std::slice::from_ref(object))?;
@@ -327,6 +331,11 @@ impl<'game> Projection<'game> {
                 let fixed = (!cast.free
                     && !game.cast_needs_x_announcement(*object, cast)
                     && !game.spell_priced_by_targets(*object, cast)
+                    && (cast.tiered_mode.is_some()
+                        || cast
+                            .spell(&game.state[*object])
+                            .spell_modes()
+                            .is_none_or(|modes| modes.costs.is_empty()))
                     && game.spell_cost_branches(*object, cast).len() <= 1
                     && game.hybrid_options(player, *object, cast).is_none())
                 .then(|| game.fixed_cast_cost_choices(player, *object, cast))

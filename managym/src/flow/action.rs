@@ -964,7 +964,13 @@ impl Game {
                             .is_some_and(|cost| cost.mana_value > 0)
                         || spell
                             .payment_costs()
-                            .any(crate::state::ability::PaymentCost::may_spend_mana);
+                            .any(crate::state::ability::PaymentCost::may_spend_mana)
+                        || spell
+                            .kicker_payment()
+                            .is_some_and(crate::state::ability::PaymentCost::may_spend_mana)
+                        || spell.spell_modes().is_some_and(|modes| {
+                            modes.costs.iter().any(|cost| cost.mana_value > 0)
+                        });
                 }
             }
             actions.push(action);
