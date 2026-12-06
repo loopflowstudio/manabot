@@ -127,7 +127,7 @@
 
 - **Slice 8 (done: `b314a6171`):** Rebuilt & atomically installed native extension (`scripts/build_managym_extension.py`), refreshed `oracle_ids.tsv` (+54), `reprints.tsv` (+16), `boosters.tsv` (+48), and `managym/tests/fixtures/scryfall_cards.json` (+54 / 2199 printings) from live Scryfall `default-cards.jsonl.gz`, removed all 54 admitted Oracle IDs from `.lf/wave/coverage/review.jsonl`, added 80 WotC rulings (76 `tested`, 4 `out-of-scope`, 0 `needs`, 0 ignored) to `oracle_rulings.jsonl` + 18 zero-ruling keys to `oracle_rulings_none.txt`, updated `CLOSED_SETS` `fin: 615 -> 695` in `oracle_rulings_ledger.rs`, re-recorded conformance & authored-match parity receipts in place (`./scripts/record-conformance`), and refreshed all 5 Academy fixtures (`scripts/refresh_academy_fixtures.py`).
 
-### Card-batch handoff check record (tested commit: `04cda1b29`)
+### Card-batch handoff check record (tested commit: `90b2cde1a`)
 
 - `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog scryfall:: -- --test-threads=2)` — **PASS** (15/15)
 - `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog definitions:: -- --test-threads=2)` — **PASS** (20/20)
@@ -137,26 +137,21 @@
 - `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test rules_tests oracle_rulings -- --test-threads=2)` — **PASS** (1/1)
 - `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test rules_tests mechanic_rulings -- --nocapture --test-threads=2)` — **PASS** (2/2)
 - `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib state_edit -- --test-threads=2)` — **PASS** (25/25)
-- `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test conformance_tests -- --test-threads=2)` — **PASS** (5/5)
-- `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test semantic_conformance_tests -- --test-threads=2)` — **PASS** (24/24)
-- `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test authored_match_tests -- --test-threads=2)` — **PASS** (2/2)
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib flow::mana -- --test-threads=2)` — **PASS** (152/152)
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib flow::resolution -- --test-threads=2)` — **PASS** (147/147)
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test conformance_tests --test semantic_conformance_tests --test authored_match_tests -- --test-threads=2)` — **PASS** (5/5, 24/24, 2/2)
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo check -p managym --features python)` — **PASS**
 - `uv run --no-project python scripts/rulings_census.py --set fin` — **PASS** (261 cards: 179 with 829 rulings, 82 with none; ledger rows: 774 tested, 0 ignored, 13 needs, 42 out-of-scope; 0 missing, 0 stale)
 - `uv run python scripts/cards/coverage.py report --set fin` — **PASS** (254/305 Standard, 252/357 Limited collation; Problems: None)
 - `uv run python scripts/public_api.py check` — **PASS**
-- `uv run --extra dev pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py tests/training/test_pack_collation.py tests/model/test_input_scales.py tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py tests/model/test_record_coverage.py tests/academy/test_academy_drift_gates.py tests/academy/test_authored_match_parity.py tests/academy/test_authored_match_authority.py tests/infra/test_conformance_inventory.py -q` — **PASS**
+- `uv run --extra dev pytest tests/academy/test_choice_navigation.py tests/academy/test_learn_setup.py tests/academy/test_decision_surface.py tests/academy/test_academy_drift_gates.py tests/academy/test_authored_match_parity.py tests/academy/test_authored_match_authority.py tests/training/test_pack_collation.py tests/infra/test_card_coverage_audit.py tests/infra/test_check_scryfall.py tests/infra/test_conformance_inventory.py tests/model/test_input_scales.py tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py tests/model/test_record_coverage.py -q` — **PASS** (188/188)
 - `uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q` — **PASS** (18/18)
-- `uv run --extra dev pytest tests/academy/test_choice_navigation.py tests/academy/test_learn_setup.py tests/academy/test_decision_surface.py -q` — **FAIL** (13 failures: all 5 Academy fixtures still pin pre-merge `7d8bb28d0` digests instead of post-merge `c72975389` / `04cda1b29` digests)
 
 ---
 
 ## Review targets
 
-1. **Rebuild native extension and refresh all 5 Academy fixtures after merging `8af1d3e97`:**
-   - Merging `8af1d3e97` (`c72975389`) changed 4 catalog definitions (`m21.rs`, `tla.rs`, `vow.rs`), moving the combined catalog `content_digest` to `6497fff55d771521f99dcb428b559dd1795a976dc9bf00fd4a8606d756bcf028` and Academy `manifest_digest` to `bca4c2d2a4d7f17792a3fc68923c868a67e9b6d69236d83d97cb80f15fd76fda`. `conformance/` receipts were updated, but all 5 files under `managym/academy/fixtures/` still carry pre-merge `7d8bb28d0` digests (`eea338cb...` / `720370ef...`), failing 13 tests across `test_choice_navigation.py` (5), `test_learn_setup.py` (5), and `test_decision_surface.py` (3). Also `04cda1b29` updated `managym/cards/src/boosters.tsv` after the local `.so` was last built.
-   - Run:
-     - `uv run python scripts/build_managym_extension.py`
-     - `uv run --extra dev python scripts/refresh_academy_fixtures.py`
-     - Verify `uv run --extra dev pytest tests/academy/test_choice_navigation.py tests/academy/test_learn_setup.py tests/academy/test_decision_surface.py tests/academy/test_academy_drift_gates.py tests/academy/test_authored_match_parity.py tests/training/test_pack_collation.py tests/infra/test_card_coverage_audit.py -q` all pass.
+All review targets met on `90b2cde1a` (native extension rebuilt and all 5 Academy fixtures refreshed against post-merge catalog digests; all 13 previously failing Academy tests plus full cross-consumer and Rust handoff suites pass). None remaining.
 
 ---
 
@@ -196,3 +191,46 @@ Boards from this cohort that `card-perf` should bound and measure for trigger, l
 7. **Jumbo Cactuar (+9999) & Tifa Lockhart (repeated power doubling)**
    - **Step:** Combat damage / repeated landfall triggers + policy observation encoding.
    - **Growth axis:** Extreme power magnitudes (`10,000+` and `2^k` doubling) exercising saturating `i32` arithmetic and signed-log / numeric observation scaling (`tests/model/test_input_scales.py`).
+
+---
+
+## Card-perf results (tested commit: `90b2cde1a` vs branch base `0d51f8883`)
+
+**Route: `optimize`** — branch-base `bench_steps` and `bench_search` have **no regression** (-0.06% and -0.17% retired instructions, identical digests), and 5 of 7 FIN 5 stress shapes scale linearly, but **2 new-card boards scale superlinearly** (`ether-mana-search` and `cid-artificer-layers`), both with clear, targeted fixes.
+
+### 1. Uninstrumented release `bench_steps` & `bench_search` vs branch base
+
+Measured on the same Apple Silicon macOS host (8 cores, 16 GiB RAM) with `/usr/bin/time -l` retired instructions and isolated release builds (no `--features benchmark`).
+
+| Workload | Base (`0d51f8883`) | HEAD (`90b2cde1a`) | Delta | Digest match |
+|---|---:|---:|---:|---|
+| `bench_steps` retired instr (ABBA mean, 2×512 games, 113,735 steps) | `35,970,011,659` (`35.991B` / `35.949B`) | `35,948,028,155` (`35.968B` / `35.928B`) | **-0.06%** | Yes (`4384023519714133525`) |
+| `bench_steps` throughput / max RSS | `31,791` steps/s (`44.8 MB`) | `32,051` steps/s (`45.0 MB`) | +0.82% | — |
+| `bench_search` retired instr (3 seeds × 40 decisions, 22,016 sims) | `806,811,749,169` | `805,436,818,729` | **-0.17%** | Yes (all 3 seeds & BLAKE3) |
+| `bench_search` wall total / worst / cycles / max RSS | `73.306 s` / `1.589 s` / `220.07B` / `44.8 MB` | `74.109 s` / `1.612 s` / `222.23B` / `45.1 MB` | +1.10% wall / +0.98% cyc | Seeds: `5846306511490100383`, `6849724801651806960`, `874563612510166907` |
+
+### 2. Stress shapes (`managym/examples/bench_states/fin_history.rs`)
+
+All 7 boards added in `managym/examples/bench_states/fin_history.rs` and measured with `bench_states` (`--release --features benchmark`) across sizes `4, 8, 16` (plus `32, 64` on the two superlinear boards):
+
+#### Superlinear boards (to fix in `optimize`)
+
+1. **`ether-mana-search` — `O(N^2)` bytes & time via unnecessary `CoupledSearch` forks (introduced by this branch)**
+   - `priority / actions`: `0.114 / 0.166 / 0.319 / 0.653 ms` (`N=4,8,16,32`); allocated bytes `397 KB / 688 KB (x1.74) / 1,374 KB (x2.00) / 3,152 KB (x2.29)`; `coupled_forks: 16 / 24 / 40 / 72`; `boards: 6 / 10 / 18 / 34`.
+   - `delayed-triggers / actions`: allocated bytes `183 KB / 344 KB (x1.88) / 767 KB (x2.23) / 2,031 KB (x2.65)`; `coupled_forks: 8 / 12 / 20 / 36`.
+   - `priority / search` (4 worlds × 1 rollout × 4 steps): `16.75 / 29.82 / 75.77 ms` (`x1.78 / x2.54`); allocated bytes `58.4 / 111.8 / 246.2 MB` (`x1.91 / x2.20`); `coupled_forks: 2,130 / 3,517 / 6,253`.
+   - **Root cause:** This branch allowed `Effect::CreateDelayedTrigger` in `ActivatedAbilityDefinition::is_mana_suffix_effect()` (`managym/state/src/card.rs`), while `Game::mana_suffix_life_delta()` (`managym/src/flow/mana.rs:3934`) returns `None` for `[Effect::CreateDelayedTrigger { .. }]`. That sets `facts.unverified_suffix = true` (`mana.rs:4075`) and forces `upfront_mutates()` (`managym/src/flow/mana/coupled.rs:452`) to return `true`, sending every Ether activation through `CoupledSearch` with full `Game` clones (`O(N)` forks × `O(N)` clone size = `O(N^2)`).
+   - **Targeted fix:** `Effect::CreateDelayedTrigger` does not mutate life, permanents, counters, or mana supply during payment (it only registers a delayed trigger that fires after a spell finishes casting), and `Ether` already remains non-automatic (`automatic = false`, priority float offered, never auto-tapped silently) via `source_departure.is_some()` and `mana_activation_has_side_effects()`. Classifying `[Effect::CreateDelayedTrigger { .. }]` as a verified non-mutating suffix (`Some(0)` life delta in `mana_suffix_life_delta`, or equivalent predicate in `mana.rs` / `coupled.rs`) eliminates all `coupled_forks` on Ether boards while keeping `automatic = false` and exact priority-float / cast-payment semantics.
+
+2. **`cid-artificer-layers` — `O(N^2)` in `LayerBoard` rebuilds**
+   - `priority / characteristics` (`N=4,8,16,32,64`): `0.006 / 0.011 (x1.89) / 0.028 (x2.61) / 0.085 (x3.08) / 0.303 ms (x3.56)` (same quadratic curve on `after-cycle`, `after-land`, and `triggers`).
+   - **Root cause:** `Cid, Timeless Artificer`'s anthem applies `Modification::ModifyPt { power: artificers, toughness: artificers }` across all controlled Artifact creatures and Heroes, where `artificers = count(battlefield Artificers) + count(graveyard Artificers)`. In `managym/src/flow/layers.rs:3073-3082` (`push_target`) and `2455-2490` (`push_target_instructions`), `evaluate_value` is called for both `power` and `toughness` **inside the per-target loop**, rescanning both the battlefield and the graveyard twice per affected permanent (`2 * N_targets * (N_board + N_graveyard) = O(N^2)`) even though neither `EffectValue` reads `ObjectSelector::Affected`.
+   - **Targeted fix:** When a `SourcePlan`'s `ModifyPt` / `SetBasePt` `EffectValue` does not read `ObjectSelector::Affected`, evaluate it once per plan before iterating targets (and reuse when `power == toughness`), reducing `cid-artificer-layers` `characteristics` and `triggers` to `O(N)`.
+
+#### Linear boards (clean across `N = 4, 8, 16`)
+
+- **`cloud-equipment-triggers`:** `damage / step:damage` `0.022 / 0.035 / 0.051 ms`, `47k / 83k / 155k B` (x1.87), `triggers_found: 8 / 16 / 32`; `resolution / step:resolve` (Day of Judgment LKI) `0.028 / 0.031 / 0.041 ms`, `37k / 46k / 64k B` (x1.40), `boards: 3`; `characteristics` `0.002 / 0.002 / 0.003 / 0.005 ms` (4..32). (`order-triggers / search` `0.302 / 0.811 / 2.599 ms`, `0.76 / 1.95 / 5.69 MB` is inherent flat-MC `2N` trigger-order offers × board size.)
+- **`fin-live-count-statics`:** `characteristics` `0.006 / 0.007 / 0.010 / 0.016 ms` (4..32); `actions` `0.008 / 0.010 / 0.016 / 0.028 ms` (4..32); `priority / search` `4.64 / 6.67 / 13.48 MB` (x2.02).
+- **`bartz-bird-damage`:** `resolution / step:resolve` `0.023 / 0.029 / 0.044 ms`, `63k / 107k / 202k B` (x1.89), `allocations: 112 / 157 / 243`; `priority / search` `0.579 / 0.678 / 0.804 ms`, `1.14 / 1.48 / 2.26 MB` (x1.53).
+- **`aerith-minwu-lifelink`:** `damage / step:damage` `110k / 189k / 360k B` (x1.90), `trigger_sources: 24 / 40 / 72`, `triggers_found: 12 / 20 / 36`; `priority / search` `496k / 653k / 1,047k B` (x1.60). (`order-triggers / search` `0.369 / 0.680 / 1.660 ms`, `1.18 / 2.73 / 7.17 MB` is inherent `2(N+2)` trigger-order offers × board size.)
+- **`cactuar-tifa-power`:** `damage / observe` `0.015 / 0.019 / 0.029 ms` (`25k / 37k / 63k B`); `damage / step:damage` `0.016 / 0.017 / 0.025 ms` (`27k / 38k / 60k B`); `damage / search` `0.455 / 0.501 / 0.624 ms` (`792k / 825k / 893k B`) at `10,000` and `65,536` power.
