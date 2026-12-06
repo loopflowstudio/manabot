@@ -3213,7 +3213,6 @@ fn flash_attach_equipment(
             ..Default::default()
         },
     );
-    card.printed.keywords = Keywords::of(&[Keyword::Flash]);
     card
 }
 
