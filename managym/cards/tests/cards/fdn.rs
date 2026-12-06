@@ -750,22 +750,26 @@ fn claws_out_costs_less_per_cat_and_pumps_its_casters_creatures() {
 }
 
 #[test]
-fn cat_collectors_food_creates_a_cat_only_on_its_controllers_first_gain() {
-    use crate::support::play::command;
-    use managym::agent::action::Action;
+fn late_cat_collector_waits_for_the_next_turn_and_only_makes_one_cat_per_gain() {
+    let mut s = crate::support::game::combat_priority_setup(&["Cat Collector"]);
+    eat_food(&mut s);
+    enter_and_settle(&mut s, "Cat Collector");
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    eat_food(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Cat Token").is_empty());
 
-    let mut s = five_color_setup(&["Cat Collector"]);
+    s.advance_to_active_step(1, StepKind::Main);
+    // Player 0 gains life on the opponent's turn.
+    s.advance_until(
+        |s| s.action_space().player == Some(PlayerId(0)),
+        "Cat Collector's controller has priority during the opponent's turn".into(),
+    );
+    eat_food(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Cat Token").is_empty());
+
+    s.advance_to_active_step(0, StepKind::Main);
     for _ in 0..2 {
-        enter_and_settle(&mut s, "Cat Collector");
-        let food = permanent_named(&s, "Food Token");
-        let before = s.life(0);
-        command(
-            &mut s,
-            |action| matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == food),
-        );
-        spend_colorless(&mut s);
-        settle(&mut s);
-        assert_eq!(s.life(0), before + 3);
+        eat_food(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Cat Token").len(), 1);
     }
 }
@@ -852,7 +856,7 @@ fn felling_blow_reads_power_after_the_counter_and_keeps_both_targets_bound() {
     use crate::support::{
         game::force_new_card_in_hand,
         inspect::{permanent, top_spell},
-        play::cast_card,
+        play::{cast_card, castable},
     };
     use managym::{
         flow::event::{DamageTarget, GameEvent},
@@ -861,10 +865,17 @@ fn felling_blow_reads_power_after_the_counter_and_keeps_both_targets_bound() {
 
     let mut s = five_color_setup(&["Felling Blow", "Gray Ogre", "Steel Hellkite"]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let spell = force_new_card_in_hand(&mut s, 0, "Felling Blow");
+    let mut only_opponent = s.clone();
+    only_opponent.force_permanent_on_battlefield(1, "Steel Hellkite");
+    assert!(
+        !castable(&mut only_opponent, spell),
+        "missing your creature"
+    );
     let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!castable(&mut s, spell), "missing opposing creature");
     let victim = s.force_permanent_on_battlefield(1, "Steel Hellkite");
     let object = card_of(&s, source);
-    let spell = force_new_card_in_hand(&mut s, 0, "Felling Blow");
     cast_card(&mut s, spell);
     s.choose_target_named("Gray Ogre");
     s.choose_target_named("Steel Hellkite");
@@ -2169,6 +2180,10 @@ fn power_batch_ashroot_and_partners_read_live_or_departed_source() {
             let view = s.game().characteristics(ogre);
             assert_eq!(view.pt(), (2 + power, 2 + power));
             assert!(view.keywords.has(keyword));
+            if name == "Ashroot Animist" && !blink {
+                set_counters(&mut s, source, CounterKind::PlusOnePlusOne, increase + 1);
+                assert_eq!(s.game().characteristics(ogre).pt(), (2 + power, 2 + power));
+            }
             assert_eq!(
                 counters(&s, ogre),
                 if keyword == Keyword::Haste { power } else { 0 }
@@ -2460,9 +2475,14 @@ fn eat_food(s: &mut crate::support::game::Scenario) {
     use crate::support::play::command;
     use managym::agent::action::Action;
     let food = s
-        .game_mut()
-        .create_token("token.food", PlayerId(0))
-        .unwrap();
+        .battlefield_permanents_named(0, "Food Token")
+        .first()
+        .copied()
+        .unwrap_or_else(|| {
+            s.game_mut()
+                .create_token("token.food", PlayerId(0))
+                .unwrap()
+        });
     if s.game().state.players[0].mana_pool.total() < 2 {
         s.set_player_mana_pool(0, "2");
     }
@@ -2825,6 +2845,11 @@ fn needletooth_pack_counts_this_turns_deaths_at_its_end_step() {
             settle(&mut s);
         }
         s.advance_to_active_step(0, StepKind::End);
+        assert_eq!(
+            s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget,
+            counted,
+            "{when}"
+        );
         settle(&mut s);
         assert_eq!(counters(&s, pack), if counted { 2 } else { 0 }, "{when}");
     }
@@ -4274,7 +4299,7 @@ fn rite_of_the_dragoncaller_makes_a_dragon_after_refute_counters_boltwave() {
     use crate::support::{
         game::move_from_library,
         inspect::{now, zone_of},
-        play::cast_card,
+        play::{cast_card, resolve_top},
     };
     use managym::state::player::ManaPayment;
 
@@ -4284,6 +4309,16 @@ fn rite_of_the_dragoncaller_makes_a_dragon_after_refute_counters_boltwave() {
     let refute = move_from_library(&mut s, 1, "Refute", ZoneType::Hand);
     let wave = cast(&mut s, "Boltwave");
     assert_eq!(s.game().state.stack_objects.len(), 2);
+
+    let mut no_response = s.clone();
+    resolve_top(&mut no_response);
+    assert_eq!(zone_of(&no_response, wave), Some(ZoneType::Stack));
+    assert_eq!(
+        no_response
+            .battlefield_permanents_named(0, "Dragon Token")
+            .len(),
+        1
+    );
 
     s.pass_priority();
     cast_card(&mut s, refute);
@@ -4802,6 +4837,11 @@ fn foundations_5e_joust_through() {
     assert_eq!(in_combat.len(), 1, "only the blocking Ogre");
     let card = card_of(&s, in_combat[0]);
     assert!(s.choose_target(Target::Permanent(in_combat[0])));
+    let mut illegal = s.clone();
+    move_card(&mut illegal, card, ZoneType::Hand);
+    settle(&mut illegal);
+    illegal.assert_life(0, 20);
+
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     assert_eq!(s.life(0), 21);
@@ -4825,6 +4865,10 @@ fn foundations_5e_preposterous_proportions() {
     assert!(keywords(&s, ogre).has(Keyword::Vigilance));
     assert_eq!(s.game().characteristics(theirs).pt(), (2, 2));
     assert!(!keywords(&s, theirs).has(Keyword::Vigilance));
+    let late = enter_and_settle(&mut s, "Gray Ogre");
+    let late = permanent_of(&s, late).unwrap();
+    assert_eq!(s.game().characteristics(late).pt(), (2, 2));
+    assert!(!keywords(&s, late).has(Keyword::Vigilance));
     s.advance_to_active_step(1, StepKind::Main);
     assert_eq!(s.game().characteristics(giant).pt(), (3, 3));
     assert!(!keywords(&s, giant).has(Keyword::Vigilance));
@@ -5152,7 +5196,7 @@ fn foundations_5f_elementalist_adept() {
 /// the other still gets its counter.
 #[test]
 fn foundations_5f_felidar_savior() {
-    use crate::support::inspect::counters;
+    use crate::support::inspect::{counters, offered_targets};
     use crate::support::play::{choose, enter_until_target, settle};
     use managym::agent::action::Action;
     use managym::state::game_object::Target;
@@ -5177,6 +5221,9 @@ fn foundations_5f_felidar_savior() {
         let mut fork = s.clone();
         for ogre in ogres.iter().take(chosen) {
             assert!(fork.choose_target(Target::Permanent(*ogre)));
+            if ogre == &ogres[0] {
+                assert!(!offered_targets(&fork).contains(&Target::Permanent(*ogre)));
+            }
         }
         if chosen < 2 {
             choose(&mut fork, |a| matches!(a, Action::Decline { .. }));
@@ -5741,6 +5788,16 @@ fn foundations_5g_grappling_kraken() {
     assert!(tapped(&s, ogre));
     assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 1);
 
+    let mut already_tapped = s.clone();
+    already_tapped.advance_to_active_step(1, StepKind::Main);
+    already_tapped.advance_to_active_step(0, StepKind::Main);
+    assert!(tapped(&already_tapped, ogre));
+    play_land(&mut already_tapped, "Island");
+    assert!(already_tapped.choose_target(Target::Permanent(ogre)));
+    settle(&mut already_tapped);
+    assert!(tapped(&already_tapped, ogre));
+    assert_eq!(counters_of(&already_tapped, ogre, CounterKind::Stun), 1);
+
     // An effect's untap removes the stun counter instead.
     let mut effect = s.clone();
     effect.set_player_mana_pool(0, "3R");
@@ -5831,6 +5888,11 @@ fn zul_ashur_grants_one_exact_zombie_for_the_turn() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, zombie));
     assert!(!can_cast(&s, other));
+    let mut end_step = s.clone();
+    end_step.advance_to_active_step(0, StepKind::End);
+    end_step.set_player_mana_pool(0, "1B");
+    end_step.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&end_step, zombie));
     assert_choice_contract(&s);
     let cast = |a: &Action| matches!(a, Action::CastSpell { object, .. } if *object == zombie);
     let mut resolved = fork_choosing(&s, cast);
@@ -6935,6 +6997,47 @@ fn redcap_makes_nonblocking_rats_and_trades_one_for_a_counter_and_a_card() {
     );
 }
 
+#[test]
+fn redcap_can_exile_a_card_after_its_source_leaves_without_waiving_timing_or_costs() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::{can_cast, can_play_land, zone_of},
+        play::{bolt, cast_card, pass_until, select_card},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
+
+    for pick in ["Gray Ogre", "Mountain"] {
+        let mut s =
+            five_color_unfunded_setup(&["Redcap Gutter-Dweller", "Gray Ogre", "Lightning Bolt"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2RR");
+        enter_and_settle(&mut s, "Redcap Gutter-Dweller");
+        let redcap = permanent_named(&s, "Redcap Gutter-Dweller");
+        let source = card_of(&s, redcap);
+        let rat = card_of(&s, s.battlefield_permanents_named(0, "Rat Token")[0]);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        let top = pin_top(&mut s, &[pick])[0];
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        bolt(&mut s, redcap);
+        assert_eq!(zone_of(&s, source), Some(ZoneType::Graveyard));
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, rat);
+        assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+        let playable = |s: &Scenario| can_cast(s, top) || can_play_land(s, top);
+        s.set_player_mana_pool(0, "2R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!playable(&s), "{pick} in upkeep");
+        s.advance_to_active_step(0, StepKind::Main);
+        assert_eq!(playable(&s), pick == "Mountain");
+        if pick == "Gray Ogre" {
+            s.set_player_mana_pool(0, "2R");
+            cast_card(&mut s, top);
+            assert_eq!(crate::support::inspect::top_spell(&s).spent.total(), 3);
+        }
+    }
+}
+
 /// Quilled Greatwurm's own graveyard permission removes six counters, of
 /// any kinds, from among its caster's creatures, asking for the kind only
 /// when a creature holds several. Muldrotha's creature permission and an
@@ -6996,6 +7099,14 @@ fn quilled_greatwurm_casts_from_the_graveyard_by_removing_six_counters() {
     };
     let offered = routes(&s);
     assert_eq!(offered.len(), 3, "{offered:?}");
+    let mut end_step = s.clone();
+    end_step.advance_to_active_step(0, StepKind::End);
+    end_step.set_player_mana_pool(0, "4GG");
+    end_step.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        routes(&end_step).is_empty(),
+        "no graveyard route changes timing"
+    );
     let obs = Observation::for_player(s.game(), PlayerId(0));
     let mut codes: Vec<u8> = obs
         .action_space
@@ -8601,8 +8712,15 @@ fn soulstone_sanctuary_stays_animated_and_attacks_from_the_next_turn() {
     let mut s = five_color_setup(&["Soulstone Sanctuary"]);
     let object = enter_and_settle(&mut s, "Soulstone Sanctuary");
     let sanctuary = permanent_of(&s, object).unwrap();
+    s.allow_priority_floats();
+    assert!(crate::support::cards::offers_tap_for_mana(
+        &mut s, sanctuary
+    ));
     activate(&mut s, sanctuary, 0);
     settle(&mut s);
+    assert!(!crate::support::cards::offers_tap_for_mana(
+        &mut s, sanctuary
+    ));
     let offered = |s: &Scenario| {
         s.action_space().actions.iter().any(
             |action| matches!(action, Action::DeclareAttacker { permanent, .. } if *permanent == sanctuary),
@@ -8690,6 +8808,13 @@ fn chandra_flameshaper_loyalty_abilities() {
         .insert(3, fourth_def);
     s.set_player_mana_pool(0, "0");
     activate(&mut s, chandra, 0);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(
+        crate::support::inspect::top_activation(&s).source_object(),
+        card_of(&s, chandra)
+    );
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
     assert_eq!(
@@ -8860,6 +8985,66 @@ fn chandra_flameshaper_loyalty_abilities() {
 }
 
 #[test]
+fn chandra_flameshaper_exile_play_keeps_timing_and_costs() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, pin_top},
+        inspect::{can_cast, can_play_land, now, top_spell},
+        play::{cast_card, choose, pass_until, select_card, target_opponent},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::player::ManaPayment,
+    };
+
+    for pick in ["Gray Ogre", "Mountain"] {
+        let mut s = five_color_unfunded_setup(&[
+            "Chandra, Flameshaper",
+            "Gray Ogre",
+            "Bear Cub",
+            "Lightning Bolt",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let chandra = s.force_permanent_on_battlefield(0, "Chandra, Flameshaper");
+        let bolt = move_to_hand(&mut s, "Lightning Bolt");
+        let picked = pin_top(&mut s, &[pick, "Bear Cub", "Plains"])[0];
+        activate(&mut s, chandra, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, picked);
+        let playable = |s: &Scenario| can_cast(s, picked) || can_play_land(s, picked);
+        assert!(playable(&s));
+        let mut wait = s.clone();
+        wait.advance_to_active_step(0, StepKind::End);
+        wait.set_player_mana_pool(0, "2R");
+        wait.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!playable(&wait), "{pick} outside main");
+
+        cast_card(&mut s, bolt);
+        target_opponent(&mut s);
+        s.set_player_mana_pool(0, "2R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!playable(&s), "{pick} with a nonempty stack");
+        settle(&mut s);
+        assert!(playable(&s));
+        if pick == "Gray Ogre" {
+            s.set_player_mana_pool(0, "1R");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert!(!can_cast(&s, picked));
+            s.set_player_mana_pool(0, "2R");
+            cast_card(&mut s, picked);
+            assert_eq!(top_spell(&s).spent.total(), 3);
+            settle(&mut s);
+        } else {
+            let land = now(&s, picked);
+            choose(
+                &mut s,
+                |a| matches!(a, Action::PlayLand { object, .. } if *object == land),
+            );
+        }
+        assert!(permanent_of(&s, picked).is_some());
+    }
+}
+
+#[test]
 fn curator_of_destinies_keeps_the_split_private_and_resolves_either_pile() {
     use crate::support::{
         game::pin_top,
@@ -8949,6 +9134,80 @@ fn curator_of_destinies_keeps_the_split_private_and_resolves_either_pile() {
             let known: u32 = s.game().state.players[0].known_hand.values().sum();
             assert_eq!(known as usize, if mode == 0 { up } else { 0 });
         }
+    }
+}
+
+#[test]
+fn curator_of_destinies_survives_refute_but_refute_still_loots() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{library_top, now, offered_cards, zone_of},
+        play::{pass_until, select_card},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&["Curator of Destinies", "Refute"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let held = move_to_hand(&mut s, "Forest");
+    let curator = cast(&mut s, "Curator of Destinies");
+    cast(&mut s, "Refute");
+    assert!(s.choose_target(Target::StackSpell(curator)));
+    let drawn = library_top(&s, 0);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    let discard = now(&s, drawn);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 2);
+    assert!(offered.contains(&now(&s, held)) && offered.contains(&discard));
+    select_card(&mut s, discard);
+    assert_eq!(zone_of(&s, drawn), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, held), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, curator), Some(ZoneType::Stack));
+}
+
+#[test]
+fn herald_of_eternal_dawn_does_not_waive_life_payment() {
+    use crate::support::{
+        game::response_priority_setup,
+        inspect::zone_of,
+        play::{choose, pass_until},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+
+    for life in [6, 7] {
+        let mut s = response_priority_setup(&[
+            "Herald of Eternal Dawn",
+            "Sire of Seven Deaths",
+            "Lightning Bolt",
+        ]);
+        s.game_mut().skip_trivial = false;
+        s.force_permanent_on_battlefield(0, "Herald of Eternal Dawn");
+        let sire = s.force_permanent_on_battlefield(1, "Sire of Seven Deaths");
+        s.game_mut().state.players[0].life = life;
+        let bolt = cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(sire)));
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        assert_eq!(
+            s.action_space()
+                .actions
+                .iter()
+                .any(|action| matches!(action, Action::PayCost { .. })),
+            life == 7,
+        );
+        choose(&mut s, |action| {
+            if life == 7 {
+                matches!(action, Action::PayCost { .. })
+            } else {
+                matches!(action, Action::Decline { .. })
+            }
+        });
+        settle(&mut s);
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+        assert_eq!(
+            s.game().state.permanents[sire].as_ref().unwrap().damage,
+            if life == 7 { 3 } else { 0 }
+        );
+        s.assert_life(0, if life == 7 { 0 } else { 6 });
+        assert!(!s.game().is_game_over());
     }
 }
 
@@ -9172,7 +9431,7 @@ fn gutless_plunderer_raid_top_three_privacy_and_keep() {
 #[test]
 fn strongbox_raider_raid_exile_two_choose_one_through_next_turn() {
     use crate::support::game::{clear_summoning_sickness, five_color_setup, move_to_hand, pin_top};
-    use crate::support::inspect::{can_cast, offered_cards, zone_of};
+    use crate::support::inspect::{can_cast, can_play_land, offered_cards, zone_of};
     use crate::support::play::{
         attack_with, cast_card, pass_until, select_card, settle, spend_colorless,
     };
@@ -9180,7 +9439,7 @@ fn strongbox_raider_raid_exile_two_choose_one_through_next_turn() {
     use managym::flow::turn::StepKind;
     use managym::state::zone::ZoneType;
 
-    let mut s = five_color_setup(&["Strongbox Raider", "Gray Ogre", "Hill Giant", "Wind Drake"]);
+    let mut s = five_color_setup(&["Strongbox Raider", "Gray Ogre", "Hill Giant"]);
     let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, attacker);
     s.advance_to_step(StepKind::DeclareAttackers);
@@ -9188,7 +9447,7 @@ fn strongbox_raider_raid_exile_two_choose_one_through_next_turn() {
     s.advance_to_step(StepKind::PostcombatMain);
     s.set_player_mana_pool(0, "6RR");
 
-    let top = pin_top(&mut s, &["Hill Giant", "Wind Drake"]);
+    let top = pin_top(&mut s, &["Hill Giant", "Forest"]);
     let raider = move_to_hand(&mut s, "Strongbox Raider");
     cast_card(&mut s, raider);
     spend_colorless(&mut s);
@@ -9204,28 +9463,45 @@ fn strongbox_raider_raid_exile_two_choose_one_through_next_turn() {
         .into_iter()
         .find(|id| *id != chosen)
         .unwrap();
+    let mut land = s.clone();
+    select_card(&mut land, other);
+    assert!(can_play_land(&land, other));
+    assert!(!can_cast(&land, chosen));
+    land.advance_to_active_step(0, StepKind::End);
+    assert!(!can_play_land(&land, other));
+    land.advance_to_active_step(1, StepKind::Main);
+    land.advance_to_active_step(0, StepKind::Main);
+    assert!(can_play_land(&land, other));
     select_card(&mut s, chosen);
     settle(&mut s);
     assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
 
     // Chosen card is playable this turn; the other exiled card is not.
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, chosen));
     s.set_player_mana_pool(0, "4R");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, chosen));
-    assert!(!can_cast(&s, other));
+    assert!(!can_play_land(&s, other));
 
     // Survives into controller's next turn.
+    s.advance_to_active_step(0, StepKind::End);
+    s.set_player_mana_pool(0, "4R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, chosen));
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Main);
     s.set_player_mana_pool(0, "4R");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, chosen));
-    assert!(!can_cast(&s, other));
+    assert!(!can_play_land(&s, other));
 
     // Playing it resolves normally onto the battlefield.
     cast_card(&mut s, chosen);
     spend_colorless(&mut s);
+    assert_eq!(crate::support::inspect::top_spell(&s).spent.total(), 4);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
 }
@@ -9246,7 +9522,12 @@ fn zimone_paradox_sculptor_adds_combat_counters_and_doubles_each_counter_kind() 
         },
     };
 
-    let mut s = five_color_setup(&["Zimone, Paradox Sculptor", "Gray Ogre", "Mazemind Tome"]);
+    let mut s = five_color_setup(&[
+        "Zimone, Paradox Sculptor",
+        "Gray Ogre",
+        "Mazemind Tome",
+        "Doubling Season",
+    ]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     let zimone = s.force_permanent_on_battlefield(0, "Zimone, Paradox Sculptor");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -9267,13 +9548,19 @@ fn zimone_paradox_sculptor_adds_combat_counters_and_doubles_each_counter_kind() 
     // Activated ability doubles every kind of counter on up to two creatures/artifacts.
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     s.set_player_mana_pool(0, "GU");
-    activate(&mut s, zimone, 0);
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    assert!(s.choose_target(Target::Permanent(tome)));
-    settle(&mut s);
-    assert_eq!(counters_of(&s, ogre, PlusOnePlusOne), 4);
-    assert_eq!(counters_of(&s, tome, Page), 2);
-    assert_eq!(counters(&s, zimone), 1);
+    for (replacement, ogre_total, tome_total) in [(false, 4, 2), (true, 6, 3)] {
+        let mut branch = s.clone();
+        if replacement {
+            branch.force_permanent_on_battlefield(0, "Doubling Season");
+        }
+        activate(&mut branch, zimone, 0);
+        assert!(branch.choose_target(Target::Permanent(ogre)));
+        assert!(branch.choose_target(Target::Permanent(tome)));
+        settle(&mut branch);
+        assert_eq!(counters_of(&branch, ogre, PlusOnePlusOne), ogre_total);
+        assert_eq!(counters_of(&branch, tome, Page), tome_total);
+        assert_eq!(counters(&branch, zimone), 1);
+    }
 }
 
 #[test]
@@ -9400,7 +9687,7 @@ fn cephalid_inkmage_surveils_three_and_gains_unblockable_at_threshold() {
 #[test]
 fn inspiration_from_beyond_mills_three_returns_instant_or_sorcery_and_flashes_back() {
     use crate::support::{
-        game::pin_top,
+        game::{pin_top, plant_in_graveyard},
         inspect::{can_cast, now, offered_cards, zone_of},
         play::{cast, cast_card, pass_until, select_card},
     };
@@ -9413,14 +9700,19 @@ fn inspiration_from_beyond_mills_three_returns_instant_or_sorcery_and_flashes_ba
         "Gray Ogre",
     ]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let old = plant_in_graveyard(&mut s, 0, "Giant Growth");
     let top = pin_top(&mut s, &["Lightning Bolt", "Gray Ogre", "Island"]);
     let spell = cast(&mut s, "Inspiration from Beyond");
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     let bolt = now(&s, top[0]);
-    assert_eq!(offered_cards(&s), vec![bolt]);
-    select_card(&mut s, bolt);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 2);
+    assert!(offered.contains(&bolt) && offered.contains(&old));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
+    select_card(&mut s, old);
     settle(&mut s);
-    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, old), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
 
     // Flashback from graveyard exiles Inspiration from Beyond after resolution.
@@ -9593,6 +9885,11 @@ fn perforating_artist_raid_offers_discard_or_nonland_sacrifice_or_loses_three() 
     s.advance_to_active_step(0, StepKind::End);
     pass_until(&mut s, ActionSpaceKind::Discard);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let caster_view = s.game().semantic_observation(PlayerId(0)).unwrap();
+    assert!(
+        caster_view.decision.is_none(),
+        "discard choice stays private"
+    );
     let mut discard = s.clone();
     select_card(&mut discard, opp_hand);
     settle(&mut discard);
@@ -10185,4 +10482,1305 @@ fn kaitos_ninja_hits_a_player_and_adds_loyalty() {
     s.advance_to_step(StepKind::End);
     assert_eq!(s.life(1), life - 2);
     assert_eq!(counters_of(&s, kaito, CounterKind::Loyalty), 3);
+}
+
+#[test]
+fn electroduplicate_copies_values_and_replays_entry_with_its_exceptions() {
+    crate::support::cards::check_creature_token_copy("Electroduplicate", true);
+}
+
+#[test]
+fn chandra_flameshaper_copies_values_and_replays_entry_with_its_exceptions() {
+    crate::support::cards::check_creature_token_copy("Chandra, Flameshaper", true);
+
+    use crate::support::play::activate;
+    use managym::state::game_object::Target;
+    let name = "Cultivator's Caravan";
+    let mut s = five_color_setup(&["Chandra, Flameshaper", name, "Shivan Dragon"]);
+    let chandra = crate::support::game::enter_battlefield(&mut s, "Chandra, Flameshaper");
+    let caravan = s.force_permanent_on_battlefield(0, name);
+    s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    activate(&mut s, caravan, 1);
+    settle(&mut s);
+    assert!(s.game().characteristics(caravan).types.is_creature());
+
+    activate(&mut s, chandra, 1);
+    assert!(s.choose_target(Target::Permanent(caravan)));
+    settle(&mut s);
+    let copy = s
+        .battlefield_permanents_named(0, name)
+        .into_iter()
+        .find(|id| *id != caravan)
+        .unwrap();
+    let values = s.game().characteristics(copy);
+    assert!(values.has_subtype("Vehicle"));
+    assert!(!values.types.is_creature(), "crew is not a copiable value");
+    assert!(values.keywords.has(Keyword::Haste));
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, name), [caravan]);
+}
+
+#[test]
+fn crackling_cyclops_grows_even_when_its_spell_is_countered() {
+    use crate::support::{game::response_priority_setup, play::resolve_top};
+    let mut s = response_priority_setup(&["Crackling Cyclops", "Lightning Bolt", "Counterspell"]);
+    let cyclops = s.force_permanent_on_battlefield(0, "Crackling Cyclops");
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    assert_eq!(s.game().characteristics(cyclops).power, 0);
+
+    let mut uncaught = s.clone();
+    resolve_top(&mut uncaught);
+    assert_eq!(uncaught.game().characteristics(cyclops).power, 3);
+    uncaught.assert_life(1, 20);
+
+    crate::counter_pending_spell(&mut s, bolt, 1);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(cyclops).power, 3);
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn homunculus_horde_reads_live_copiable_values_or_last_known_values_after_leaving() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card, response_priority_setup},
+        inspect::card_of,
+        play::{cast_card, resolve_top},
+    };
+
+    let mut s = response_priority_setup(&["Homunculus Horde", "Quick Study", "Hill Giant"]);
+    let horde = s.force_permanent_on_battlefield(0, "Homunculus Horde");
+    let source = card_of(&s, horde);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let original = s.game().state[card_of(&s, giant)].clone();
+    let draw = force_new_card_in_hand(&mut s, 0, "Quick Study");
+    cast_card(&mut s, draw);
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+
+    for (copy, leaves, expected) in [
+        (false, true, "Homunculus Horde"),
+        (true, false, "Hill Giant"),
+        (true, true, "Hill Giant"),
+    ] {
+        let mut branch = s.clone();
+        if copy {
+            branch.game_mut().state[source].become_copy_of(&original, &[]);
+        }
+        if leaves {
+            move_card(&mut branch, source, ZoneType::Graveyard);
+        }
+        settle(&mut branch);
+        assert_eq!(
+            branch.battlefield_permanents_named(0, expected).len(),
+            if copy { 2 + usize::from(!leaves) } else { 1 }
+        );
+    }
+}
+
+#[test]
+fn creature_listeners_see_each_other_entrant_in_their_own_entry_batch() {
+    use crate::support::inspect::counters;
+
+    // Each listener enters in the same batch as the other two creatures.
+    for name in [
+        "Arahbo, the First Fang",
+        "Beast-Kin Ranger",
+        "Dazzling Angel",
+        "Hinterland Sanctifier",
+        "Skyknight Squire",
+    ] {
+        let mut s = five_color_setup(&["Genesis Wave", name, "Felidar Cub"]);
+        crate::resolve_genesis_wave_into(&mut s, &[name, "Felidar Cub", "Felidar Cub"], 3);
+        let listener = permanent_named(&s, name);
+        match name {
+            "Arahbo, the First Fang" => {
+                assert_eq!(s.battlefield_permanents_named(0, "Cat Token").len(), 3);
+            }
+            "Beast-Kin Ranger" => assert_eq!(s.game().characteristics(listener).pt(), (5, 3)),
+            "Skyknight Squire" => assert_eq!(counters(&s, listener), 2),
+            _ => s.assert_life(0, 22),
+        }
+    }
+}
+
+#[test]
+fn mossborn_hydra_sees_both_lands_enter_and_doubling_is_counter_placement() {
+    use crate::support::inspect::counters;
+
+    for with_doubler in [false, true] {
+        let mut s = five_color_setup(&["Genesis Wave", "Mossborn Hydra", "Doubling Season"]);
+        if with_doubler {
+            s.force_permanent_on_battlefield(0, "Doubling Season");
+        }
+        crate::resolve_genesis_wave_into(&mut s, &["Mossborn Hydra", "Forest", "Plains"], 3);
+        // With Season: enter with two counters, add four, then add twelve.
+        assert_eq!(
+            counters(&s, permanent_named(&s, "Mossborn Hydra")),
+            if with_doubler { 18 } else { 4 }
+        );
+    }
+}
+
+#[test]
+fn spinner_of_souls_counts_other_nontoken_deaths_in_its_own_batch() {
+    use crate::support::{
+        inspect::{hand, zone_of},
+        play::{choose_mode, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&["Spinner of Souls", "Fumigate", "Gray Ogre"]);
+    let spinner = s.force_permanent_on_battlefield(0, "Spinner of Souls");
+    let source = card_of(&s, spinner);
+    for player in [0, 0, 1] {
+        s.force_permanent_on_battlefield(player, "Gray Ogre");
+    }
+    s.game_mut()
+        .create_token("token.soldier", PlayerId(0))
+        .unwrap();
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast(&mut s, "Fumigate");
+    s.advance_until(
+        |s| s.game().state.stack_objects.len() == 2,
+        "two triggers from the departed Spinner".into(),
+    );
+    assert_eq!(zone_of(&s, source), Some(ZoneType::Graveyard));
+    assert!(s
+        .game()
+        .state
+        .stack_objects
+        .iter()
+        .all(|entry| entry.source_object() == source));
+    let before = hand(&s, 0);
+    for _ in 0..2 {
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+    }
+    settle(&mut s);
+    assert_eq!(
+        hand(&s, 0),
+        before,
+        "the two optional triggers can be declined"
+    );
+}
+
+#[test]
+fn cackling_prowler_only_triggers_at_end_step_if_a_creature_died() {
+    use crate::support::{inspect::counters, play::bolt};
+
+    let mut s = five_color_setup(&["Cackling Prowler", "Savannah Lions", "Lightning Bolt"]);
+    let prowler = s.force_permanent_on_battlefield(0, "Cackling Prowler");
+    let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+    let mut quiet = s.clone();
+    quiet.advance_to_active_step(0, StepKind::End);
+    assert!(quiet.game().state.stack_objects.is_empty());
+    assert_eq!(counters(&quiet, prowler), 0);
+
+    bolt(&mut s, lions);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    assert_eq!(counters(&s, prowler), 1);
+}
+
+#[test]
+fn kiora_rechecks_threshold_before_creating_the_scion() {
+    use crate::support::{game::clear_summoning_sickness, play::pass_until};
+    use managym::agent::action::{ActionSpaceKind, ActionType};
+
+    for (cards, exiled) in [(6, false), (7, false), (7, true)] {
+        let mut s = five_color_setup(&["Kiora, the Rising Tide"]);
+        let kiora = s.force_permanent_on_battlefield(0, "Kiora, the Rising Tide");
+        graveyard_of(&mut s, 0, cards);
+        clear_summoning_sickness(&mut s, kiora);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, kiora);
+        assert_eq!(s.game().state.stack_objects.len(), usize::from(cards == 7));
+        if exiled {
+            let card = s
+                .game()
+                .state
+                .zones
+                .zone_objects(ZoneType::Graveyard, PlayerId(0))[0];
+            move_card(&mut s, card, ZoneType::Exile);
+        }
+        if cards == 7 && !exiled {
+            pass_until(&mut s, ActionSpaceKind::PayOrNot);
+            assert!(s.take_action_by_type(ActionType::PayCost));
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Scion of the Deep").len(),
+            usize::from(cards == 7 && !exiled),
+        );
+    }
+}
+
+#[test]
+fn exemplar_and_panda_count_whole_gains_not_the_amount() {
+    use crate::support::{
+        game::clear_summoning_sickness, inspect::counters, play::attack_with_group,
+    };
+
+    let mut s = five_color_setup(&[
+        "Exemplar of Light",
+        "Fiendish Panda",
+        "Dazzling Angel",
+        "Apothecary Stomper",
+        "Ancestor Dragon",
+        "Gray Ogre",
+    ]);
+    let exemplar = s.force_permanent_on_battlefield(0, "Exemplar of Light");
+    let panda = s.force_permanent_on_battlefield(0, "Fiendish Panda");
+    enter_and_settle(&mut s, "Dazzling Angel");
+    let stomper = crate::support::inspect::library_card(&s, 0, "Apothecary Stomper");
+    move_card(&mut s, stomper, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+    crate::support::play::choose_mode(&mut s, 1);
+    settle(&mut s);
+    s.assert_life(0, 25);
+    for listener in [exemplar, panda] {
+        assert_eq!(
+            counters(&s, listener),
+            2,
+            "one from 1 life, one from 4 life"
+        );
+    }
+    s.force_permanent_on_battlefield(0, "Ancestor Dragon");
+    let attackers = [
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+    ];
+    for attacker in attackers {
+        clear_summoning_sickness(&mut s, attacker);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &attackers);
+    settle(&mut s);
+    s.assert_life(0, 27);
+    for listener in [exemplar, panda] {
+        assert_eq!(counters(&s, listener), 3, "two attackers, one gain");
+    }
+}
+
+#[test]
+fn exemplar_and_panda_cannot_grow_out_of_lethal_damage_from_the_gaining_event() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::zone_of,
+        play::{cast_card, choose_mode},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&["Exemplar of Light", "Fiendish Panda", "Slagstorm"]);
+    let exemplar = s.force_permanent_on_battlefield(0, "Exemplar of Light");
+    let panda = s.force_permanent_on_battlefield(0, "Fiendish Panda");
+    let listeners = [card_of(&s, exemplar), card_of(&s, panda)];
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let slagstorm = force_new_card_in_hand(&mut s, 0, "Slagstorm");
+    s.game_mut().state[slagstorm]
+        .keywords
+        .insert(Keyword::Lifelink);
+    cast_card(&mut s, slagstorm);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    s.assert_life(0, 26);
+    for listener in listeners {
+        assert_eq!(zone_of(&s, listener), Some(ZoneType::Graveyard));
+    }
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        0,
+        "Exemplar never receives a counter"
+    );
+}
+
+#[test]
+fn conqueror_triggers_on_a_life_payment_but_cannot_save_its_controller_from_simultaneous_damage() {
+    use crate::support::{
+        game::{force_new_card_in_hand, response_priority_setup},
+        play::{cast_card, choose_mode, resolve_top, target_opponent},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = response_priority_setup(&[
+        "Bloodthirsty Conqueror",
+        "Sunbaked Canyon",
+        "Slagstorm",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Bloodthirsty Conqueror");
+    let canyon = s.force_permanent_on_battlefield(1, "Sunbaked Canyon");
+    s.pass_priority();
+    activate(&mut s, canyon, 0);
+    settle(&mut s);
+    s.assert_life(1, 19);
+    s.assert_life(0, 21);
+
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "1RRRR");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 16);
+    s.assert_life(0, 24);
+
+    s.game_mut().scenario_set_life(PlayerId(0), 3);
+    let storm = force_new_card_in_hand(&mut s, 0, "Slagstorm");
+    cast_card(&mut s, storm);
+    choose_mode(&mut s, 1);
+    resolve_top(&mut s);
+    s.assert_life(1, 13);
+    s.assert_game_over();
+    s.assert_winner(1);
+}
+
+#[test]
+fn second_draw_listeners_can_enter_after_the_first_draw() {
+    use crate::support::{game::force_new_card_in_hand, inspect::counters, play::cast_card};
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&[
+        "Erudite Wizard",
+        "Mischievous Mystic",
+        "Homunculus Horde",
+        "Opt",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let opt = force_new_card_in_hand(&mut s, 0, "Opt");
+    cast_card(&mut s, opt);
+    settle(&mut s);
+
+    let wizard = s.force_permanent_on_battlefield(0, "Erudite Wizard");
+    s.force_permanent_on_battlefield(0, "Mischievous Mystic");
+    s.force_permanent_on_battlefield(0, "Homunculus Horde");
+    assert_eq!(counters(&s, wizard), 0);
+    assert_eq!(s.battlefield_permanents_named(0, "Faerie Token").len(), 0);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Homunculus Horde").len(),
+        1
+    );
+    let opt = force_new_card_in_hand(&mut s, 0, "Opt");
+    cast_card(&mut s, opt);
+    settle(&mut s);
+    assert_eq!(counters(&s, wizard), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Faerie Token").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Homunculus Horde").len(),
+        2
+    );
+}
+
+#[test]
+fn homunculus_tokens_ignore_noncopiable_changes_and_can_copy_themselves() {
+    use crate::support::{
+        game::{force_new_card_in_hand, set_counters},
+        inspect::{counters, tapped},
+        play::cast_card,
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&["Homunculus Horde", "Quick Study", "Eagle's Rescue"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let horde = s.force_permanent_on_battlefield(0, "Homunculus Horde");
+    s.game_mut().state.permanents[horde]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    set_counters(&mut s, horde, CounterKind::PlusOnePlusOne, 2);
+    until_end_of_turn(&mut s, horde, Modification::pump(3, 3));
+    let aura = force_new_card_in_hand(&mut s, 0, "Eagle's Rescue");
+    cast_card(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(horde)));
+    settle(&mut s);
+    let study = force_new_card_in_hand(&mut s, 0, "Quick Study");
+    cast_card(&mut s, study);
+    settle(&mut s);
+    let token = s
+        .battlefield_permanents_named(0, "Homunculus Horde")
+        .into_iter()
+        .find(|&id| id != horde)
+        .unwrap();
+    assert!(tapped(&s, horde));
+    assert_eq!(s.game().characteristics(horde).pt(), (9, 9));
+    assert!(keywords(&s, horde).has(Keyword::Flying));
+    assert!(!tapped(&s, token));
+    assert!(!keywords(&s, token).has(Keyword::Flying));
+    assert_eq!(counters(&s, token), 0);
+    assert_eq!(s.game().characteristics(token).pt(), (2, 2));
+
+    let original = card_of(&s, horde);
+    move_card(&mut s, original, ZoneType::Exile);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "2U");
+    let study = force_new_card_in_hand(&mut s, 0, "Quick Study");
+    cast_card(&mut s, study);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Homunculus Horde").len(),
+        2
+    );
+}
+
+#[test]
+fn cast_triggers_stay_above_the_cast_and_survive_countering_it() {
+    use crate::support::{
+        game::{force_new_card_in_hand, set_counters},
+        inspect::{hand, now, zone_of},
+        play::{cast_card, resolve_top},
+    };
+    use managym::state::{player::ManaPayment, stack_object::StackObject};
+
+    for name in [
+        "Archmage of Runes",
+        "Firespitter Whelp",
+        "Kaito, Cunning Infiltrator",
+    ] {
+        let mut s = five_color_setup(&[name, "Day of Judgment", "Counterspell"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let source = s.force_permanent_on_battlefield(0, name);
+        let kaito = name == "Kaito, Cunning Infiltrator";
+        if kaito {
+            set_counters(&mut s, source, CounterKind::Loyalty, 9);
+            activate(&mut s, source, 2);
+            settle(&mut s);
+        }
+        let spell = force_new_card_in_hand(&mut s, 0, "Day of Judgment");
+        let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+        let archmage = name == "Archmage of Runes";
+        if archmage {
+            use crate::support::{inspect::top_spell, play::castable};
+            s.set_player_mana_pool(0, "2W");
+            assert!(
+                !castable(&mut s, spell),
+                "the second white mana is still required"
+            );
+            s.set_player_mana_pool(0, "1WW");
+            assert!(
+                castable(&mut s, spell),
+                "only the generic mana was discounted"
+            );
+            cast_card(&mut s, spell);
+            assert_eq!(top_spell(&s).spent.total(), 3);
+            let stack = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+            assert_eq!(
+                stack
+                    .stack_objects
+                    .iter()
+                    .find_map(|entry| entry.effective_mana_value()),
+                Some(4),
+            );
+        } else {
+            cast_card(&mut s, spell);
+        }
+        assert!(matches!(
+            s.game().state.stack_objects.as_slice(),
+            [StackObject::Spell(_), StackObject::TriggeredAbility(_)]
+        ));
+
+        let mut no_response = s.clone();
+        resolve_top(&mut no_response);
+        assert_eq!(zone_of(&no_response, spell), Some(ZoneType::Stack));
+        if archmage {
+            assert_eq!(hand(&no_response, 0).len(), 1);
+        } else if kaito {
+            assert_eq!(
+                no_response
+                    .battlefield_permanents_named(0, "Ninja Token")
+                    .len(),
+                1
+            );
+        } else {
+            no_response.assert_life(1, 19);
+        }
+
+        s.pass_priority();
+        cast_card(&mut s, counter);
+        assert!(s.choose_target(Target::StackSpell(now(&s, spell))));
+        s.advance_until(
+            |s| zone_of(s, spell) == Some(ZoneType::Graveyard),
+            "Counterspell countered Day of Judgment".into(),
+        );
+        settle(&mut s);
+        if archmage {
+            assert_eq!(hand(&s, 0).len(), 1);
+        } else if kaito {
+            assert_eq!(s.battlefield_permanents_named(0, "Ninja Token").len(), 2);
+        } else {
+            s.assert_life(1, 19);
+        }
+    }
+}
+
+/// CR 509.1b, 509.1h: changing blocker restrictions or gaining evasion
+/// after declarations does not undo a legal block.
+#[test]
+fn armor_squire_and_sower_do_not_undo_declared_blocks() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, set_counters},
+        play::pass_until,
+    };
+    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
+
+    for name in ["Gray Ogre", "Skyknight Squire", "Sower of Chaos"] {
+        let mut s = combat_priority_setup(&[name, "Celestial Armor", "Hill Giant"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        let attacker = s.force_permanent_on_battlefield(0, name);
+        let blocker = s.force_permanent_on_battlefield(1, "Hill Giant");
+        if name == "Skyknight Squire" {
+            set_counters(&mut s, attacker, CounterKind::PlusOnePlusOne, 2);
+        }
+        clear_summoning_sickness(&mut s, attacker);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, attacker);
+        s.advance_to_step(StepKind::DeclareBlockers);
+        s.declare_block();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        match name {
+            "Gray Ogre" => {
+                s.set_player_mana_pool(0, "2W");
+                cast(&mut s, "Celestial Armor");
+                pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+                assert!(s.choose_target(Target::Permanent(attacker)));
+            }
+            "Skyknight Squire" => {
+                enter_and_settle(&mut s, "Hill Giant");
+            }
+            "Sower of Chaos" => {
+                s.set_player_mana_pool(0, "2R");
+                activate(&mut s, attacker, 0);
+                assert!(s.choose_target(Target::Permanent(blocker)));
+            }
+            _ => unreachable!(),
+        }
+        settle(&mut s);
+        if name == "Sower of Chaos" {
+            assert!(s.game().cant_block(blocker));
+        } else {
+            assert!(keywords(&s, attacker).has(Keyword::Flying), "{name}");
+        }
+        s.advance_to_step(StepKind::EndOfCombat);
+        s.assert_life(1, 20);
+        assert!(s.game().state.permanents[blocker].is_none(), "{name}");
+    }
+}
+
+#[test]
+fn celestial_armor_hexproof_stops_a_targeted_bounce() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::zone_of,
+        play::{cast_card, pass_until},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
+
+    let mut s = five_color_setup(&["Celestial Armor", "Unsummon", "Gray Ogre"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let creature = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre = card_of(&s, creature);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "U");
+    let bounce = force_new_card_in_hand(&mut s, 1, "Unsummon");
+    cast_card(&mut s, bounce);
+    assert!(s.choose_target(Target::Permanent(creature)));
+    s.pass_priority();
+    s.set_player_mana_pool(0, "2W");
+    cast(&mut s, "Celestial Armor");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(creature)));
+    settle(&mut s);
+    assert!(keywords(&s, creature).has(Keyword::Hexproof));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn marked_damage_becomes_lethal_when_a_toughness_bonus_ends() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{permanent, zone_of},
+        play::cast_card,
+    };
+    use managym::state::player::ManaPayment;
+
+    for (name, damage_spell, damage) in [
+        ("Billowing Shriekmass", "Lightning Bolt", 3),
+        ("Dreadwing Scavenger", "Sorin's Thirst", 2),
+        ("Courageous Goblin", "Sorin's Thirst", 2),
+    ] {
+        let mut s = five_color_setup(&[
+            name,
+            damage_spell,
+            "Dropkick Bomber",
+            "Ambush Wolf",
+            "Unsummon",
+        ]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let recipient = s.force_permanent_on_battlefield(0, name);
+        let card = card_of(&s, recipient);
+        let bomber = if name == "Courageous Goblin" {
+            Some(s.force_permanent_on_battlefield(0, "Dropkick Bomber"))
+        } else {
+            graveyard_of(&mut s, 0, 7);
+            None
+        };
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "2URGBB");
+        let hit = force_new_card_in_hand(&mut s, 1, damage_spell);
+        cast_card(&mut s, hit);
+        assert!(s.choose_target(Target::Permanent(recipient)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, recipient).damage, damage);
+        assert_eq!(s.game().characteristics(recipient).pt().1, damage + 1);
+        if let Some(bomber) = bomber {
+            let bounce = force_new_card_in_hand(&mut s, 1, "Unsummon");
+            cast_card(&mut s, bounce);
+            assert!(s.choose_target(Target::Permanent(bomber)));
+            settle(&mut s);
+        } else {
+            let wolf = force_new_card_in_hand(&mut s, 1, "Ambush Wolf");
+            cast_card(&mut s, wolf);
+            crate::support::play::pass_until(
+                &mut s,
+                managym::agent::action::ActionSpaceKind::ChooseTarget,
+            );
+            let target = crate::support::inspect::offered_targets(&s)[0];
+            assert!(s.choose_target(target));
+            settle(&mut s);
+            s.assert_zone_size(0, ZoneType::Graveyard, 7); // six plus the creature
+        }
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard), "{name}");
+    }
+}
+
+#[test]
+fn barricade_prevents_a_simultaneous_hit_that_kills_it() {
+    use crate::support::inspect::{permanent, zone_of};
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&[
+        "Crystal Barricade",
+        "Gray Ogre",
+        "Pyroclasm",
+        "Lightning Bolt",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let wall = s.force_permanent_on_battlefield(1, "Crystal Barricade");
+    let wall_card = card_of(&s, wall);
+    let defended = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let exposed = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let exposed_card = card_of(&s, exposed);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(wall)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, wall).damage, 3);
+    cast(&mut s, "Pyroclasm");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, wall_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, exposed_card), Some(ZoneType::Graveyard));
+    assert_eq!(permanent(&s, defended).damage, 0);
+}
+
+#[test]
+fn twinflame_doubles_each_assigned_amount_without_changing_the_source() {
+    use crate::support::game::{clear_summoning_sickness, combat_priority_setup};
+    use managym::flow::event::{DamageTarget, GameEvent};
+
+    let mut s = combat_priority_setup(&["Twinflame Tyrant", "Bramble Wurm", "Gray Ogre"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Bramble Wurm");
+    let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Twinflame Tyrant");
+    let source = card_of(&s, attacker);
+    clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    s.advance_to_step(StepKind::DeclareBlockers);
+    s.declare_block();
+    s.drain_events();
+    crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+    crate::support::play::choose_mode(&mut s, 2);
+    s.advance_to_step(StepKind::EndOfCombat);
+    let hits: Vec<_> = s
+        .drain_events()
+        .into_iter()
+        .filter_map(|event| match event {
+            GameEvent::DamageDealt {
+                source: Some(id),
+                target,
+                amount,
+                combat: true,
+            } if id == source => Some((target, amount)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(hits.len(), 2, "{hits:?}");
+    assert!(hits.contains(&(DamageTarget::Permanent(blocker), 4)));
+    assert!(hits.contains(&(DamageTarget::Player(PlayerId(1)), 10)));
+}
+
+#[test]
+fn inspiring_paladin_reads_first_strike_at_the_first_damage_step() {
+    use crate::support::game::{clear_summoning_sickness, combat_priority_setup, set_counters};
+    use crate::support::play::attack_with_group;
+
+    let mut s = combat_priority_setup(&["Inspiring Paladin", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Inspiring Paladin");
+    let loses = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let gains = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, loses, CounterKind::PlusOnePlusOne, 1);
+    for id in [loses, gains] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[loses, gains]);
+    s.advance_to_step(StepKind::CombatDamage);
+    s.assert_life(1, 17);
+    set_counters(&mut s, loses, CounterKind::PlusOnePlusOne, 0);
+    set_counters(&mut s, gains, CounterKind::PlusOnePlusOne, 1);
+    assert!(!keywords(&s, loses).has(Keyword::FirstStrike));
+    assert!(keywords(&s, gains).has(Keyword::FirstStrike));
+    s.advance_to_step(StepKind::EndOfCombat);
+    s.assert_life(1, 14);
+}
+
+#[test]
+fn fiery_annihilation_exiles_a_survivor_when_it_is_later_sacrificed() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{permanent, zone_of},
+        play::cast_card,
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&["Fiery Annihilation", "Craw Wurm", "Fling"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    until_end_of_turn(&mut s, wurm, Modification::pump(0, 2));
+    let card = card_of(&s, wurm);
+    cast(&mut s, "Fiery Annihilation");
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, wurm).damage, 5);
+    let fling = force_new_card_in_hand(&mut s, 1, "Fling");
+    s.pass_priority();
+    cast_card(&mut s, fling);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    s.assert_life(0, 14);
+}
+
+#[test]
+fn goblin_negotiation_with_deathtouch_counts_every_point_after_one_as_excess() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::zone_of,
+        play::{cast_card, choose_mode},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&["Goblin Negotiation", "Craw Wurm"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let card = card_of(&s, wurm);
+    let spell = move_to_hand(&mut s, "Goblin Negotiation");
+    s.game_mut().state[spell]
+        .keywords
+        .insert(Keyword::Deathtouch);
+    s.set_player_mana_pool(0, "2RR");
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 1);
+}
+
+#[test]
+fn high_fae_flash_does_not_change_equip_timing() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{can_activate, can_cast},
+    };
+    let mut s = five_color_setup(&["High Fae Trickster", "Leyline Axe", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "High Fae Trickster");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let axe = s.force_permanent_on_battlefield(0, "Leyline Axe");
+    let spell = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, axe));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(0, "5RW");
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert!(can_cast(&s, spell));
+    assert!(!can_activate(&s, axe));
+}
+
+#[test]
+fn kaito_can_loot_without_a_target_but_not_with_an_illegal_target() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_top},
+        inspect::{counters_of, hand, now, zone_of},
+        play::{cast_card, choose, pass_until, select_card},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::player::ManaPayment,
+    };
+    let mut s = five_color_setup(&["Kaito, Cunning Infiltrator", "Unsummon", "Gray Ogre"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let kaito = enter_and_settle(&mut s, "Kaito, Cunning Infiltrator");
+    let kaito = permanent_of(&s, kaito).unwrap();
+    let [top] = pin_top(&mut s, &["Gray Ogre"]).try_into().unwrap();
+    let bounce = force_new_card_in_hand(&mut s, 1, "Unsummon");
+    activate(&mut s, kaito, 0);
+    let mut no_target = s.clone();
+    choose(&mut no_target, |a| matches!(a, Action::Decline { .. }));
+    pass_until(&mut no_target, ActionSpaceKind::Discard);
+    assert!(hand(&no_target, 0).contains(&now(&no_target, top)));
+    let discard = now(&no_target, top);
+    select_card(&mut no_target, discard);
+    settle(&mut no_target);
+    assert_eq!(zone_of(&no_target, top), Some(ZoneType::Graveyard));
+
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(counters_of(&s, kaito, CounterKind::Loyalty), 4);
+    s.pass_priority();
+    cast_card(&mut s, bounce);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Library));
+    assert_eq!(counters_of(&s, kaito, CounterKind::Loyalty), 4);
+}
+
+#[test]
+fn refute_loots_only_if_its_stack_target_remains_legal() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_library_top},
+        inspect::{hand, now, zone_of},
+        play::{cast_card, pass_until, resolve_top, select_card},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
+
+    for name in ["Koma, World-Eater", "Gray Ogre"] {
+        let mut s = five_color_setup(&[name, "Refute", "Counterspell"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let top = pin_library_top(&mut s, 1, &["Island"])[0];
+        let refute = force_new_card_in_hand(&mut s, 1, "Refute");
+        let counter = force_new_card_in_hand(&mut s, 0, "Counterspell");
+        let original = cast(&mut s, name);
+        let target = Target::StackSpell(now(&s, original));
+        s.pass_priority();
+        cast_card(&mut s, refute);
+        assert!(s.choose_target(target));
+        if name == "Koma, World-Eater" {
+            pass_until(&mut s, ActionSpaceKind::Discard);
+            let drawn = now(&s, top);
+            assert!(hand(&s, 1).contains(&drawn));
+            select_card(&mut s, drawn);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, original), Some(ZoneType::Battlefield));
+            assert_eq!(zone_of(&s, top), Some(ZoneType::Graveyard));
+        } else {
+            s.pass_priority();
+            cast_card(&mut s, counter);
+            assert!(s.choose_target(target));
+            resolve_top(&mut s);
+            assert_eq!(zone_of(&s, original), Some(ZoneType::Graveyard));
+            settle(&mut s);
+            assert_eq!(zone_of(&s, top), Some(ZoneType::Library));
+        }
+    }
+}
+
+#[test]
+fn armasaur_guide_keeps_its_trigger_after_the_attackers_leave() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::counters,
+        play::{attack_with_group, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&["Armasaur Guide", "Gray Ogre"]);
+    let guide = s.force_permanent_on_battlefield(0, "Armasaur Guide");
+    let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let b = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let target = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for id in [guide, a, b] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[guide, a, b]);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(target)));
+    for id in [guide, a, b] {
+        let obj = card_of(&s, id);
+        move_card(&mut s, obj, ZoneType::Exile);
+    }
+    settle(&mut s);
+    assert_eq!(counters(&s, target), 1);
+}
+
+#[test]
+fn kellans_base_setting_obeys_timestamps_but_other_pt_layers_still_apply() {
+    use crate::support::game::set_counters;
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&["Kellan, Planar Trailblazer"]);
+    let k = s.force_permanent_on_battlefield(0, "Kellan, Planar Trailblazer");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "2R");
+    let view = |s: &Scenario| s.game().characteristics(k);
+    activate(&mut s, k, 1);
+    settle(&mut s);
+    assert!(
+        view(&s).has_subtype("Scout"),
+        "the second ability is legal but did nothing"
+    );
+    s.set_player_mana_pool(0, "1R");
+    activate(&mut s, k, 0);
+    settle(&mut s);
+    assert!(view(&s).has_subtype("Detective"));
+    assert!(!view(&s).has_subtype("Scout"));
+    s.set_player_mana_pool(0, "2R");
+    activate(&mut s, k, 1);
+    until_end_of_turn(
+        &mut s,
+        k,
+        Modification::SetCreatureTypes(vec!["Citizen".into()]),
+    );
+    settle(&mut s);
+    assert!(view(&s).has_subtype("Citizen"), "checks type on resolution");
+    assert!(!view(&s).keywords.has(Keyword::DoubleStrike));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(
+        view(&s).has_subtype("Detective"),
+        "the first upgrade did not expire"
+    );
+    s.set_player_mana_pool(0, "3R");
+    until_end_of_turn(
+        &mut s,
+        k,
+        Modification::SetBasePt {
+            power: Some(4),
+            toughness: Some(5),
+        },
+    );
+    until_end_of_turn(&mut s, k, Modification::SwitchPt);
+    until_end_of_turn(&mut s, k, Modification::pump(0, 2));
+    set_counters(&mut s, k, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(view(&s).pt(), (8, 5));
+    activate(&mut s, k, 1);
+    settle(&mut s);
+    assert!(view(&s).has_subtype("Rogue") && !view(&s).has_subtype("Detective"));
+    assert_eq!(view(&s).pt(), (5, 4));
+    until_end_of_turn(
+        &mut s,
+        k,
+        Modification::SetBasePt {
+            power: Some(6),
+            toughness: Some(8),
+        },
+    );
+    assert_eq!(view(&s).pt(), (11, 7));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(view(&s).has_subtype("Rogue"));
+    assert_eq!(view(&s).pt(), (4, 3));
+}
+
+#[test]
+fn twinflame_and_partial_prevention_are_ordered_by_the_damaged_controller() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::permanent,
+        play::{choose_mode, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Twinflame Tyrant",
+        "Fanatical Firebrand",
+        "Daunting Defender",
+        "Joined Researchers",
+    ]);
+    s.force_permanent_on_battlefield(0, "Twinflame Tyrant");
+    let firebrand = s.force_permanent_on_battlefield(0, "Fanatical Firebrand");
+    let recipient = s.force_permanent_on_battlefield(1, "Joined Researchers");
+    s.force_permanent_on_battlefield(1, "Daunting Defender");
+    activate(&mut s, firebrand, 0);
+    assert!(s.choose_target(Target::Permanent(recipient)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(s.action_space().actions.len(), 2);
+    let mut outcomes = [0, 0];
+    for (order, damage) in outcomes.iter_mut().enumerate() {
+        let mut branch = s.clone();
+        choose_mode(&mut branch, order);
+        settle(&mut branch);
+        *damage = permanent(&branch, recipient).damage;
+    }
+    outcomes.sort_unstable();
+    assert_eq!(outcomes, [0, 1]);
+}
+
+#[test]
+fn wildwood_scourge_counts_as_mana_value_one_for_native_fdn_effects() {
+    use crate::support::{
+        game::{clear_summoning_sickness, pin_top, plant_in_graveyard},
+        inspect::{offered_cards, offered_targets, zone_of},
+        play::{pass_until, play_land, resolve_top},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
+
+    let new_game = |extra| {
+        let mut s = five_color_setup(&[extra, "Wildwood Scourge"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s
+    };
+    let mut loot = new_game("Loot, Exuberant Explorer");
+    let source = loot.force_permanent_on_battlefield(0, "Loot, Exuberant Explorer");
+    clear_summoning_sickness(&mut loot, source);
+    let top = pin_top(
+        &mut loot,
+        &[
+            "Wildwood Scourge",
+            "Forest",
+            "Forest",
+            "Forest",
+            "Forest",
+            "Plains",
+        ],
+    );
+    activate(&mut loot, source, 0);
+    resolve_top(&mut loot);
+    assert!(offered_cards(&loot).is_empty(), "no lands, mana value 1");
+    settle(&mut loot);
+    loot.advance_to_active_step(1, StepKind::Main);
+    loot.advance_to_active_step(0, StepKind::Main);
+    loot.set_player_mana_pool(0, "4GG");
+    play_land(&mut loot, "Island");
+    let pinned = pin_top(
+        &mut loot,
+        &[
+            "Wildwood Scourge",
+            "Forest",
+            "Forest",
+            "Forest",
+            "Forest",
+            "Plains",
+        ],
+    );
+    assert_eq!(pinned[0], top[0]);
+    activate(&mut loot, source, 0);
+    pass_until(&mut loot, ActionSpaceKind::LookAndSelect);
+    assert_eq!(offered_cards(&loot), [pinned[0]]);
+
+    let mut alesha = new_game("Alesha, Who Laughs at Fate");
+    let source = alesha.force_permanent_on_battlefield(0, "Alesha, Who Laughs at Fate");
+    clear_summoning_sickness(&mut alesha, source);
+    let creature = plant_in_graveyard(&mut alesha, 0, "Wildwood Scourge");
+    alesha.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut alesha, source);
+    settle(&mut alesha);
+    alesha.advance_to_active_step(0, StepKind::End);
+    pass_until(&mut alesha, ActionSpaceKind::ChooseTarget);
+    assert_eq!(offered_targets(&alesha), [Target::GraveyardCard(creature)]);
+    assert!(alesha.choose_target(Target::GraveyardCard(creature)));
+    settle(&mut alesha);
+
+    let mut raise = five_color_setup(&["Raise the Past", "Wildwood Scourge", "Dazzling Angel"]);
+    raise.game_mut().mana_payment[0] = ManaPayment::Auto;
+    raise.force_permanent_on_battlefield(0, "Dazzling Angel");
+    let scourge = plant_in_graveyard(&mut raise, 0, "Wildwood Scourge");
+    cast(&mut raise, "Raise the Past");
+    settle(&mut raise);
+    raise.assert_life(0, 21); // Angel saw Scourge enter before it died as a 0/0.
+    assert_eq!(zone_of(&raise, scourge), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn loot_adds_a_land_play_on_top_of_rites_of_flourishing() {
+    use crate::support::{game::move_to_hand, inspect::can_play_land, play::play_land};
+    let mut s = five_color_setup(&["Loot, Exuberant Explorer", "Rites of Flourishing"]);
+    s.force_permanent_on_battlefield(0, "Loot, Exuberant Explorer");
+    s.force_permanent_on_battlefield(1, "Rites of Flourishing");
+    for name in ["Forest", "Island", "Swamp"] {
+        play_land(&mut s, name);
+    }
+    let fourth = move_to_hand(&mut s, "Mountain");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_play_land(&s, fourth));
+}
+
+#[test]
+fn midnight_snack_counts_a_response_gain_but_not_a_later_gain() {
+    use crate::support::play::{resolve_top, target_opponent};
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&["Midnight Snack"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let snack = s.force_permanent_on_battlefield(0, "Midnight Snack");
+    let first = s
+        .game_mut()
+        .create_token("token.food", PlayerId(0))
+        .unwrap();
+    let last = s
+        .game_mut()
+        .create_token("token.food", PlayerId(0))
+        .unwrap();
+    activate(&mut s, snack, 0);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        target_opponent(&mut s);
+    }
+    activate(&mut s, first, 0);
+    resolve_top(&mut s);
+    s.assert_life(1, 20);
+    resolve_top(&mut s);
+    s.assert_life(1, 17);
+    activate(&mut s, last, 0);
+    settle(&mut s);
+    s.assert_life(0, 26);
+    s.assert_life(1, 17);
+}
+
+#[test]
+fn alesha_does_not_return_a_target_that_outgrows_her_power() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::zone_of,
+        play::pass_until,
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&["Alesha, Who Laughs at Fate", "Gray Ogre"]);
+    let alesha = s.force_permanent_on_battlefield(0, "Alesha, Who Laughs at Fate");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, alesha);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, alesha);
+    settle(&mut s);
+    s.advance_to_step(StepKind::End);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    until_end_of_turn(&mut s, alesha, Modification::pump(-1, 0));
+    assert_eq!(s.game().characteristics(alesha).pt().0, 2);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn gutless_plunderer_looks_at_only_the_two_remaining_cards() {
+    use crate::support::{
+        game::{clear_summoning_sickness, pin_top},
+        inspect::{library, library_top, offered_cards, zone_of},
+        play::{pass_until, select_card},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
+
+    let mut s = five_color_setup(&["Gutless Plunderer", "Gray Ogre", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    s.advance_to_step(StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "2B");
+    let spell = crate::support::game::move_to_hand(&mut s, "Gutless Plunderer");
+    let top = pin_top(&mut s, &["Gray Ogre", "Hill Giant"]);
+    for card in library(&s, 0) {
+        if !top.contains(&card) {
+            move_card(&mut s, card, ZoneType::Exile);
+        }
+    }
+    crate::support::play::cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 2);
+    assert!(top.iter().all(|card| offered.contains(card)));
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    assert_eq!(library_top(&s, 0), top[1]);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn harvester_copies_entry_choices_and_exiles_nightmare_copies_from_another_spell() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_from_library},
+        inspect::{counters, now},
+        play::{choose_entry_value, pass_until},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
+
+    let mut s = five_color_setup(&[
+        "Abyssal Harvester",
+        "Adaptive Automaton",
+        "Mossborn Hydra",
+        "Helpful Hunter",
+        "Electroduplicate",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let harvester = s.force_permanent_on_battlefield(0, "Abyssal Harvester");
+    clear_summoning_sickness(&mut s, harvester);
+    let automaton = move_from_library(&mut s, 0, "Adaptive Automaton", ZoneType::Graveyard);
+    activate(&mut s, harvester, 0);
+    assert!(s.choose_target(Target::GraveyardCard(automaton)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_entry_value(&mut s, "Cat");
+    settle(&mut s);
+    let original = s.battlefield_permanents_named(0, "Adaptive Automaton")[0];
+    assert!(s.game().characteristics(original).has_subtype("Cat"));
+    assert!(s.game().characteristics(original).has_subtype("Nightmare"));
+
+    // Use a second Harvester so Electroduplicate's token has not expired.
+    let second = s.force_permanent_on_battlefield(0, "Abyssal Harvester");
+    clear_summoning_sickness(&mut s, second);
+    cast(&mut s, "Electroduplicate");
+    assert!(s.choose_target(Target::Permanent(original)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_entry_value(&mut s, "Elf");
+    settle(&mut s);
+    let duplicate = s
+        .battlefield_permanents_named(0, "Adaptive Automaton")
+        .into_iter()
+        .find(|&id| id != original)
+        .unwrap();
+    assert!(s.game().characteristics(duplicate).has_subtype("Nightmare"));
+    assert!(s.game().characteristics(duplicate).has_subtype("Elf"));
+
+    let mut entry_trigger = s.clone();
+    let hunter = move_from_library(&mut entry_trigger, 0, "Helpful Hunter", ZoneType::Graveyard);
+    activate(&mut entry_trigger, second, 0);
+    assert!(entry_trigger.choose_target(Target::GraveyardCard(hunter)));
+    let hand_before = crate::support::inspect::hand(&entry_trigger, 0).len();
+    settle(&mut entry_trigger);
+    assert_eq!(
+        crate::support::inspect::hand(&entry_trigger, 0).len(),
+        hand_before + 1
+    );
+
+    let hydra = move_from_library(&mut s, 0, "Mossborn Hydra", ZoneType::Graveyard);
+    activate(&mut s, second, 0);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, hydra))));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Adaptive Automaton")
+        .is_empty());
+    let copy = s.battlefield_permanents_named(0, "Mossborn Hydra")[0];
+    assert_eq!(counters(&s, copy), 1);
 }

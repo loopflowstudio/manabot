@@ -6139,7 +6139,7 @@ fn fleeting_spirit() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     costs: vec![PaymentCost::Discard],
                     effects: vec![
-                        Effect::exile(ObjectSelector::This),
+                        Effect::exile(ObjectSelector::ExactSource),
                         Effect::at_next_end_step(
                             ObjectSelector::Moved,
                             vec![Effect::return_to_owner(
@@ -8789,7 +8789,7 @@ fn boarded_window() -> CardDefinition {
                     4,
                 )),
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
-                program: vec![Effect::exile(ObjectSelector::This)].into(),
+                program: vec![Effect::exile(ObjectSelector::ExactSource)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

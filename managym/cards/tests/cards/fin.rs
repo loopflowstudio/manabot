@@ -13480,6 +13480,68 @@ fn sandworm_lets_the_controller_search_even_when_the_land_survives() {
     assert!(s.game().state.permanents[mountain].is_some(), "survived");
 }
 
+#[test]
+fn uncharted_voyage_lets_the_meld_owner_order_both_cards_privately() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::library,
+        play::{choose_mode, pass_until},
+    };
+    use managym::{
+        agent::{action::ActionSpaceKind, observation::Observation},
+        state::target::Target,
+    };
+
+    let mut s = form_ragnarok(&["Uncharted Voyage"]);
+    let (meld, _, parts) = ragnarok_parts(&s);
+    let owner = PlayerId(0);
+    let caster = PlayerId(1);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "3U");
+    let spell = force_new_card_in_hand(&mut s, 1, "Uncharted Voyage");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(meld)));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(owner));
+    let before = library(&s, 0);
+    for (end, insert) in [(0, before.len()), (1, 0)] {
+        let mut placement = s.clone();
+        choose_mode(&mut placement, end);
+        assert_eq!(placement.action_space().player, Some(owner));
+        assert!(placement
+            .game()
+            .semantic_observation(caster)
+            .unwrap()
+            .decision
+            .is_none());
+        for (first, mut env, command) in restored_meld_orders(&placement) {
+            let mut resolved = placement.clone();
+            env.fixture_game_mut()
+                .execute_semantic_command(&command)
+                .unwrap();
+            *resolved.game_mut() = env.fixture_game_mut().clone();
+            let state = &resolved.game().state;
+            let mut expected = before.clone();
+            expected.splice(
+                insert..insert,
+                [parts[1 - first], parts[first]].map(|card| state.object_of(card)),
+            );
+            assert_eq!(library(&resolved, 0), expected);
+            let view = Observation::for_player(resolved.game(), caster);
+            let offset = before.len() - insert;
+            for position in offset..offset + 2 {
+                assert!(!view.opponent.known_library.contains_key(&(position as u32)));
+            }
+            assert_eq!(
+                resolved.action_space().player,
+                Some(caster),
+                "surveil after placement"
+            );
+        }
+    }
+}
+
 /// Gilgamesh putting a Job select Equipment onto the battlefield queues both
 /// its reflexive attach trigger and the Equipment's Job select trigger to order.
 #[test]

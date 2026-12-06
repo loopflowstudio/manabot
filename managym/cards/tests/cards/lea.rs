@@ -1089,6 +1089,81 @@ fn disenchant_destroys_an_artifact_or_enchantment_but_not_a_creature() {
     );
 }
 
+#[test]
+fn disenchant_destroys_its_target_even_if_it_switches_types() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{card::CardType, effect::Modification};
+    for (start, finish) in [
+        ("Sol Ring", CardType::Enchantment),
+        ("Impact Tremors", CardType::Artifact),
+    ] {
+        let mut s = five_color_setup(&["Disenchant", start]);
+        let target = s.force_permanent_on_battlefield(1, start);
+        let object = card_of(&s, target);
+        cast(&mut s, "Disenchant");
+        assert!(s.choose_target(Target::Permanent(target)));
+        until_end_of_turn(
+            &mut s,
+            target,
+            Modification::SetTypes {
+                types: vec![finish],
+                subtypes: vec![],
+            },
+        );
+        settle(&mut s);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+    }
+}
+
+#[test]
+fn juggernaut_does_not_attack_when_unable_or_when_a_tax_is_declined() {
+    use crate::support::{
+        game::{clear_summoning_sickness, until_end_of_turn},
+        play::attack_with,
+    };
+    use managym::state::{card::StaticAbility, effect::Modification, mana::ManaCost};
+    for (ready, tapped, taxed, ends_at) in [
+        (false, false, false, 18),
+        (true, true, false, 18),
+        (true, false, true, 20),
+    ] {
+        let mut s = five_color_setup(&["Juggernaut", "Gray Ogre"]);
+        let juggernaut = s.force_permanent_on_battlefield(0, "Juggernaut");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        if ready {
+            clear_summoning_sickness(&mut s, juggernaut);
+        }
+        s.game_mut().state.permanents[juggernaut]
+            .as_mut()
+            .unwrap()
+            .tapped = tapped;
+        if taxed {
+            let source = s.force_permanent_on_battlefield(1, "Forest");
+            until_end_of_turn(
+                &mut s,
+                source,
+                Modification::GrantStatic(Box::new(StaticAbility::AttackTax {
+                    cost: ManaCost::parse("{1}"),
+                    condition: None,
+                })),
+            );
+            s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+            s.force_permanent_on_battlefield(0, "Forest");
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        if taxed {
+            while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+                s.decline_attack();
+            }
+        } else {
+            attack_with(&mut s, ogre);
+        }
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.assert_life(1, ends_at);
+    }
+}
+
 /// Giant Growth gives +3/+3 until end of turn.
 #[test]
 fn giant_growth_gives_three_three_until_end_of_turn() {

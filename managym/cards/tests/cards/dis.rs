@@ -71,6 +71,7 @@ fn foundations_5d_macabre_waltz() {
     let one = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
     let two = move_from_library(&mut s, 0, "Hill Giant", ZoneType::Graveyard);
     let enemy = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Graveyard);
+    let empty = s.clone();
     let land = move_from_library(&mut s, 0, "Forest", ZoneType::Hand);
     cast(&mut s, "Macabre Waltz");
     assert!(!offered_targets(&s).contains(&Target::GraveyardCard(enemy)));
@@ -100,6 +101,18 @@ fn foundations_5d_macabre_waltz() {
         }
         assert_eq!(zone_of(&branch, land), Some(ZoneType::Graveyard));
     }
+    let mut s = empty;
+    cast(&mut s, "Macabre Waltz");
+    for id in [one, two] {
+        assert!(s.choose_target(Target::GraveyardCard(id)));
+    }
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    assert_eq!(offered_cards(&s).len(), 2);
+    select_card(&mut s, one);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, one), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, two), Some(ZoneType::Hand));
 }
 
 #[test]
