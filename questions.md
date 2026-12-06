@@ -89,3 +89,4 @@ Reuse the credit-assignment fork recipe's balanced training roster for the re-in
 ## Landing CI repair
 
 - Keep the 8,000-byte QA budget. Shorten report replication and launch quoting instructions in place so the guide keeps its runnable checks without another document to maintain.
+- Use short fixed decks for both live head-to-head checkpoint tests. CI timed out waiting for the resume test's first Limited batch, and the bound-checkpoint mirror test took 278 seconds in the same job. Neither assertion needs full-length games. Keep real Etude workers, score delivery, resume, and mirror admission in scope.
