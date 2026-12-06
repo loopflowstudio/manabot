@@ -533,12 +533,7 @@ impl Game {
         let next = owed
             .pop_front()
             .map(|player| ProposedEvent::Draw { player, draw_step });
-        let mut batch = self.event_batch(EventBinding::Draw { owed, start }, next);
-        if let (Some(applied), Some(draw)) = (&frame.applied_replacements, batch.events.first_mut())
-        {
-            draw.applied.clone_from(applied);
-        }
-        batch
+        self.event_with_inherited_replacements(frame, EventBinding::Draw { owed, start }, next)
     }
 
     /// Each seat's cards drawn this turn, where a draw instruction starts

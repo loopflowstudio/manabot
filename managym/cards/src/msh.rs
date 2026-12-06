@@ -61,9 +61,29 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         avengers_under_siege(),
         captain_americas_shield(),
         falcons_wing_harness(),
+        luke_cage_power_man(),
+        machinesmith_automaton(),
+        madame_hydra(),
+        okoye_dora_milaje_leader(),
+        panther_pounce(),
+        patriot_shield_wielder(),
+        project_deathlok_soldier(),
+        pym_particles(),
+        quake_agent_of_shield(),
+        shield_deployment_drone(),
+        shield_spy_kit(),
+        stark_industries_executive(),
+        stolen_stark_tech(),
+        super_suit(),
+        super_skrull(),
+        the_coming_of_galactus(),
+        the_sentry_golden_guardian(),
+        the_unbeatable_squirrel_girl(),
+        us_agent_john_walker(),
+        vibranium_energy_daggers(),
+        yellowjacket_heartless_marauder(),
     ]
     .into_iter()
-    .chain(msh_01_cards())
     .chain(hero_mdfcs())
     .chain(counter_cards())
     .chain(teamwork_cards())
@@ -2077,7 +2097,7 @@ fn leader_super_genius() -> CardDefinition {
 }
 
 fn villainous_hideout() -> CardDefinition {
-    let villain = || CardPredicate::subtype("Villain");
+    let villain = TargetSpec::permanent_you_control(CardPredicate::subtype("Villain"));
     CardDefinition {
         key: "msh.villainous_hideout",
         scryfall_id: "822b0249-e1df-453d-8b60-75a5196ed818",
@@ -2101,10 +2121,8 @@ fn villainous_hideout() -> CardDefinition {
                     costs: vec![PaymentCost::source(How::Tapped)],
                     restrictions: ActivationRestrictions::sorcery(),
                     effects: vec![on_target(
-                        TargetSpec::permanent_you_control(villain()),
-                        vec![Effect::connive(ObjectSelector::Target(
-                            TargetSpec::permanent_you_control(villain()),
-                        ))],
+                        villain.clone(),
+                        vec![Effect::connive(ObjectSelector::Target(villain))],
                     )],
                     ..Default::default()
                 },
@@ -2117,7 +2135,7 @@ fn villainous_hideout() -> CardDefinition {
 }
 
 fn swordsman_sharp_scoundrel() -> CardDefinition {
-    let equipment = || TargetSpec::permanent_you_control(CardPredicate::subtype("Equipment"));
+    let equipment = TargetSpec::permanent_you_control(CardPredicate::subtype("Equipment"));
     let equipped = CardPredicate {
         equipped: true,
         ..CardPredicate::creature()
@@ -2138,7 +2156,7 @@ fn swordsman_sharp_scoundrel() -> CardDefinition {
                     TriggerSubject::another_you_control(CardPredicate::subtype("Villain")),
                     vec![
                         Effect::TargetClause {
-                            requirement: TargetRequirement::up_to(1, equipment()),
+                            requirement: TargetRequirement::up_to(1, equipment),
                             effects: Vec::new(),
                         },
                         on_target(
@@ -2364,11 +2382,7 @@ fn hour_of_defeat() -> CardDefinition {
 /// "Whenever a creature you control attacks alone, [program]."
 fn your_creature_attacks_alone(program: Vec<Effect>) -> Ability {
     Ability::Triggered {
-        condition: attacks_alone(TriggerSubject::matching(
-            Actor::You,
-            CardPredicate::creature(),
-            false,
-        )),
+        condition: attacks_alone(TriggerSubject::you_control(CardPredicate::creature())),
         intervening_if: None,
         program: program.into(),
     }
@@ -2727,32 +2741,6 @@ fn wakandan_royal_guard() -> CardDefinition {
         },
         ..Default::default()
     }
-}
-
-fn msh_01_cards() -> Vec<CardDefinition> {
-    vec![
-        luke_cage_power_man(),
-        machinesmith_automaton(),
-        madame_hydra(),
-        okoye_dora_milaje_leader(),
-        panther_pounce(),
-        patriot_shield_wielder(),
-        project_deathlok_soldier(),
-        pym_particles(),
-        quake_agent_of_shield(),
-        shield_deployment_drone(),
-        shield_spy_kit(),
-        stark_industries_executive(),
-        stolen_stark_tech(),
-        super_suit(),
-        super_skrull(),
-        the_coming_of_galactus(),
-        the_sentry_golden_guardian(),
-        the_unbeatable_squirrel_girl(),
-        us_agent_john_walker(),
-        vibranium_energy_daggers(),
-        yellowjacket_heartless_marauder(),
-    ]
 }
 
 fn artifact() -> CardPredicate {
@@ -3118,9 +3106,8 @@ fn equipment_card(
     name: &str,
     cost: &str,
     equip: &str,
-    printed: PrintedCharacteristics,
+    mut printed: PrintedCharacteristics,
 ) -> CardDefinition {
-    let mut printed = printed;
     printed.name = name.into();
     printed.mana_cost = Some(ManaCost::parse(cost));
     printed.types = CardTypes::new([CardType::Artifact]);
@@ -3198,8 +3185,8 @@ fn flash_attach_equipment(
     extra: impl FnOnce(ObjectSelector) -> Effect,
     text_box: &str,
 ) -> CardDefinition {
-    let creature = || ObjectSelector::Target(TargetSpec::creature_you_control());
-    let card = equipment_card(
+    let creature = ObjectSelector::Target(TargetSpec::creature_you_control());
+    equipment_card(
         key,
         scryfall_id,
         name,
@@ -3207,13 +3194,10 @@ fn flash_attach_equipment(
         equip,
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Flash]),
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
-                program: vec![Effect::attach(creature()), extra(creature())].into(),
-            }],
+            abilities: vec![Ability::enters(vec![
+                Effect::attach(creature.clone()),
+                extra(creature),
+            ])],
             statics: vec![StaticAbility::continuous(
                 StaticScope::Attached,
                 None,
@@ -3222,8 +3206,7 @@ fn flash_attach_equipment(
             text_box: text_box.into(),
             ..Default::default()
         },
-    );
-    card
+    )
 }
 
 fn stolen_stark_tech() -> CardDefinition {
@@ -3559,16 +3542,9 @@ fn falcons_wing_harness() -> CardDefinition {
         "{1}{U}",
         "{2}{U}",
         PrintedCharacteristics {
-            abilities: vec![Ability::Triggered {
-                intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This,
-                },
-                program: vec![Effect::attach(ObjectSelector::Target(
-                    TargetSpec::creature_you_control(),
-                ))]
-                .into(),
-            }],
+            abilities: vec![Ability::enters(vec![Effect::attach(ObjectSelector::Target(
+                TargetSpec::creature_you_control(),
+            ))])],
             statics: vec![StaticAbility::continuous(
                 StaticScope::Attached,
                 None,

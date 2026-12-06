@@ -36,7 +36,7 @@ use crate::{
         statics::Asker,
     },
     state::{
-        ability::{Effect, LibraryEnd, ObjectClause, ObjectSelector},
+        ability::{Condition, Effect, LibraryEnd, ObjectClause, ObjectSelector},
         card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
         effect::CopyException,
         game_object::{AbilitySource, CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
@@ -362,7 +362,7 @@ pub struct EffectFrame {
     /// Inside a draw or connive replacement's instructions: the replacements
     /// already applied to the event they replace, which never apply to the
     /// events those instructions make (CR 614.5).
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "draw_applied", skip_serializing_if = "Option::is_none")]
     pub(crate) applied_replacements: Option<Box<Vec<crate::flow::proposed_event::ReplacementId>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) chosen_value: Option<Box<EntryChoice>>,
@@ -512,6 +512,14 @@ impl EffectFrame {
             x,
             ..Self::new(controller, Vec::new())
         }
+    }
+
+    pub(super) fn remember_conniver(&mut self, object: ObjectId) {
+        self.remembered = vec![ObjectBinding {
+            object,
+            selection: None,
+            known_to: [false; 2],
+        }];
     }
 
     /// Give the current instruction an isolated scope and retain its suffix.
@@ -2045,19 +2053,14 @@ impl Game {
                 remaining,
             };
         }
-        let mut batch = self.event_batch(
+        frame.batch = Some(self.event_with_inherited_replacements(
+            frame,
             EventBinding::Connive,
-            [ProposedEvent::Connive {
+            Some(ProposedEvent::Connive {
                 conniver,
                 controller,
-            }],
-        );
-        if let (Some(applied), Some(event)) =
-            (&frame.applied_replacements, batch.events.first_mut())
-        {
-            event.applied.clone_from(applied);
-        }
-        frame.batch = Some(batch);
+            }),
+        ));
     }
 
     pub(crate) fn run_payment_frame(&mut self, mut frame: EffectFrame) -> Result<(), AgentError> {
@@ -2575,12 +2578,21 @@ impl Game {
                     // discarded (CR 701.50f).
                     frame.complete_with_event(GameEvent::Connived { player: controller });
                     frame.resolve_for(controller);
-                    frame.remembered = vec![ObjectBinding {
-                        object: conniver,
-                        selection: None,
-                        known_to: [false; 2],
-                    }];
-                    frame.queue = Effect::connive_instructions(ObjectSelector::Remembered).into();
+                    frame.remember_conniver(conniver);
+                    frame.queue = vec![
+                        Effect::draw_cards(1.into()),
+                        Effect::discard(),
+                        Effect::If {
+                            condition: Condition::CardsThisWayMatch(CardPredicate::nonland()),
+                            then: vec![Effect::put_counters(
+                                ObjectSelector::Remembered,
+                                CounterKind::PlusOnePlusOne,
+                                1,
+                            )],
+                            otherwise: Vec::new(),
+                        },
+                    ]
+                    .into();
                 }
             }
             EventBinding::ExileLinked {

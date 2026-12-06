@@ -5322,27 +5322,8 @@ impl Effect {
         )
     }
 
-    /// "[what] connives" (CR 701.50a): draw a card, discard a card, and if a
-    /// nonland card was discarded, put a +1/+1 counter on it. All three
-    /// instructions resolve in one frame, so no player gets priority between
-    /// them and the counter follows the card actually discarded, even when a
-    /// replacement sent it to exile instead.
     pub fn connive(what: ObjectSelector) -> Self {
         Self::Connive { what }
-    }
-
-    /// What a creature does when it connives and nothing replaces that:
-    /// draw, discard, and a counter for a nonland discard (CR 701.50a).
-    pub fn connive_instructions(what: ObjectSelector) -> Vec<Self> {
-        vec![
-            Self::draw_cards(1.into()),
-            Self::discard(),
-            Self::If {
-                condition: Condition::CardsThisWayMatch(CardPredicate::nonland()),
-                then: vec![Self::put_counters(what, CounterKind::PlusOnePlusOne, 1)],
-                otherwise: Vec::new(),
-            },
-        ]
     }
 
     /// "Discard a card."

@@ -1250,6 +1250,23 @@ impl Game {
         )
     }
 
+    /// A draw or connive inside replacement instructions inherits the replacements
+    /// already applied to the original event (CR 614.5).
+    pub(super) fn event_with_inherited_replacements(
+        &self,
+        frame: &EffectFrame,
+        binding: EventBinding,
+        event: Option<ProposedEvent>,
+    ) -> EventBatch {
+        let mut batch = self.event_batch(binding, event);
+        if let (Some(applied), Some(event)) =
+            (&frame.applied_replacements, batch.events.first_mut())
+        {
+            event.applied.clone_from(applied);
+        }
+        batch
+    }
+
     pub(crate) fn event_batch(
         &self,
         binding: EventBinding,
@@ -3642,28 +3659,15 @@ impl Game {
                 let amount = self.effect_value_in(count, &frame, None, asker);
                 entry.counters.change(*kind, amount.max(0));
             }
-            (ProposedEvent::Draw { .. }, ReplacementEffect::DrawInstead { effects, .. }) => {
+            (ProposedEvent::Draw { .. }, ReplacementEffect::DrawInstead { effects, .. })
+            | (ProposedEvent::Connive { .. }, ReplacementEffect::ConniveInstead { effects, .. }) => {
                 let source = candidate.source();
                 let controller = self.source_controller(source).unwrap_or(PlayerId(0));
-                let mut frame = super::decision::EffectFrame::new(controller, effects.clone());
+                let mut frame = EffectFrame::new(controller, effects.clone());
                 frame.bind_source(Some(source), Some(source));
-                frame.applied_replacements = Some(Box::new(pending.applied.clone()));
-                pending.prevented = true;
-                pending.instead = Some(Box::new(frame));
-            }
-            (
-                ProposedEvent::Connive { conniver, .. },
-                ReplacementEffect::ConniveInstead { effects, .. },
-            ) => {
-                let source = candidate.source();
-                let controller = self.source_controller(source).unwrap_or(PlayerId(0));
-                let mut frame = super::decision::EffectFrame::new(controller, effects.clone());
-                frame.bind_source(Some(source), Some(source));
-                frame.remembered = vec![crate::state::binding::ObjectBinding {
-                    object: *conniver,
-                    selection: None,
-                    known_to: [false; 2],
-                }];
+                if let ProposedEvent::Connive { conniver, .. } = pending.event {
+                    frame.remember_conniver(conniver);
+                }
                 frame.applied_replacements = Some(Box::new(pending.applied.clone()));
                 pending.prevented = true;
                 pending.instead = Some(Box::new(frame));
