@@ -5225,6 +5225,29 @@ fn hawkeye_adds_power_to_noncombat_damage_to_opponents() {
     assert_eq!(s.life(1), 20 - 5);
 }
 
+/// Hawkeye's +X reaches permanents an opponent controls but not your own:
+/// Lightning Bolt kills an opposing 4/4 Serra Angel and leaves yours alive.
+#[test]
+fn hawkeye_adds_power_only_to_opposing_permanents() {
+    use crate::support::play::spend_colorless;
+    let mut s =
+        five_color_unfunded_setup(&["Hawkeye, Young Avenger", "Lightning Bolt", "Serra Angel"]);
+    s.force_permanent_on_battlefield(0, "Hawkeye, Young Avenger");
+    let mine = s.force_permanent_on_battlefield(0, "Serra Angel");
+    let theirs = s.force_permanent_on_battlefield(1, "Serra Angel");
+    for (target, dies) in [(mine, false), (theirs, true)] {
+        let mut branch = s.clone();
+        let bolt = force_new_card_in_hand(&mut branch, 0, "Lightning Bolt");
+        branch.set_player_mana_pool(0, "R");
+        branch.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut branch, bolt);
+        assert!(branch.choose_target(Target::Permanent(target)));
+        spend_colorless(&mut branch);
+        resolve_top(&mut branch);
+        assert_eq!(gone(&branch, target), dies);
+    }
+}
+
 /// Shang-Chi lets summoning-sick creatures pay {T} costs (Arcanis)
 /// without letting them attack.
 #[test]

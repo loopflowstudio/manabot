@@ -424,6 +424,7 @@ mid.cathar_commando
 mid.eaten_alive
 mir.pacifism
 mkm.make_your_move
+mkm.warleaders_call
 mom.wary_thespian
 mrd.fireshrieker
 mrd.gilded_lotus

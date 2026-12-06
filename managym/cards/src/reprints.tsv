@@ -54,6 +54,7 @@ clb.carnelian_orb_of_dragonkind	fdc fdn hbg j25
 cmd.scavenging_ooze	c16 cm2 dsc fdc fdn m14 m21 mm3 ncc onc pdp14 pfdn plg21 plst pm21 prm scd sld
 cmr.sakashima_of_a_thousand_faces	plst prm tle
 cmr.volcanic_torrent	clb otc plst soc tle
+con.path_to_exile	2x2 2xm acr arc blc cma cmd cmm dci ddi dmc e02 ecc f15 fic frc gn3 jmp lcc ltc mar mb2 md1 mkc mm3 mma moc msc ncc omb onc otc otp pf20 pip plst prm pza scd sld slz soc ss2 trc tsr who
 con.progenitus	fdn mma pfdn pgpx plst sld v11
 csp.dark_depths	2xm dmr m3c plst puma sld tle uma v16
 csp.deathmark	10e fdn m10 m11 m12 mm2
@@ -590,6 +591,7 @@ mir.pacifism	10e 6ed 7ed 8ed 9ed a25 anb ath bbd brb ddc dmr dtk dvd ema fdn iko
 mir.quirion_elves	btd dde inv plst
 mkm.make_your_move	fdn msc tmt
 mkm.proft_s_eidetic_memory	pmkm
+mkm.warleaders_call	mar pmkm trc
 mmq.bribery	8ed cmm j13 prm sld tle
 mom.elspeths_smite	fdn plst
 mom.wary_thespian	fdn
@@ -856,6 +858,7 @@ tsp.paradise_plume	c21 tsr
 tsp.think_twice	c19 fdn ha4 inr isd msc otc plst tdc tsr uma who
 uds.emperor_crocodile	8ed 9ed ema
 uds.splinter	bok wc00
+ulg.no_mercy	dmr mar mp2 p22
 ulg.treetop_village	10e ddd ddg ddr ddu f04 gvl j22 p10e plst prm tle wc99
 usg.blanchwood_armor	10e 7ed 8ed 9ed bro dpa fdn m19 plst ps11
 usg.chimeric_staff	10e

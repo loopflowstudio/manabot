@@ -57,6 +57,7 @@ clb.carnelian_orb_of_dragonkind	clb
 cmd.scavenging_ooze	m14 m21 mm3
 cmr.sakashima_of_a_thousand_faces	cmr
 cmr.volcanic_torrent	cmr
+con.path_to_exile	2x2 2xm cmm con jmp mm3 mma tsr
 con.progenitus	con mma
 csp.dark_depths	2xm csp dmr uma
 csp.deathmark	10e csp m10 m11 m12 mm2
@@ -384,6 +385,7 @@ mir.pacifism	10e 6ed 7ed 8ed 9ed a25 bbd dmr dtk ema iko jmp m10 m11 m12 m13 m14
 mir.quirion_elves	inv mir
 mkm.make_your_move	mkm
 mkm.proft_s_eidetic_memory	mkm
+mkm.warleaders_call	mkm
 mmq.bribery	8ed cmm mmq
 mom.elspeths_smite	mom
 mom.wary_thespian	mom
@@ -561,6 +563,7 @@ tsp.paradise_plume	tsp tsr
 tsp.think_twice	inr isd tsp tsr uma
 uds.emperor_crocodile	8ed 9ed ema uds
 uds.splinter	bok uds
+ulg.no_mercy	dmr ulg
 ulg.treetop_village	10e j22 ulg
 usg.blanchwood_armor	10e 7ed 8ed 9ed bro m19 usg
 usg.chimeric_staff	10e usg

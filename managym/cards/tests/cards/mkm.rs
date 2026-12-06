@@ -130,3 +130,25 @@ fn foundations_spell_make_your_move() {
         ZoneType::Graveyard,
     );
 }
+
+/// Warleader's Call pumps your creatures and pings each opponent once per
+/// creature of yours that enters; an opponent's creature entering does not.
+#[test]
+fn warleaders_call_pumps_and_pings_once_per_entering_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{enter_and_settle, settle},
+    };
+    let mut s = five_color_setup(&["Warleader's Call", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Warleader's Call");
+    let ogre = enter_and_settle(&mut s, "Gray Ogre");
+    settle(&mut s);
+    s.assert_life(1, 19);
+    let ogre = permanent_of(&s, ogre).unwrap();
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+    s.advance_to_active_step(1, StepKind::Main);
+    let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+    assert_eq!(s.game().characteristics(theirs).pt(), (3, 3));
+    s.assert_life(0, 20);
+    s.assert_life(1, 19);
+}

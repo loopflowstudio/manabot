@@ -59,6 +59,7 @@ clb.carnelian_orb_of_dragonkind	651c967c-8f71-4eb5-b22f-545e55ea050e
 cmd.scavenging_ooze	1ff25f67-36a7-4cfa-a2b1-2135b5b6fb67
 cmr.sakashima_of_a_thousand_faces	8ecdaf4b-4442-42da-9714-4257a83faf50
 cmr.volcanic_torrent	ec2968fb-163d-4907-862b-b84a1f167833
+con.path_to_exile	d683d985-9888-4d21-8b5f-69e69ce4a03b
 con.progenitus	2d7e00b6-12f0-4b03-82a6-50e3d1b5395e
 csp.dark_depths	c9b82110-7dfd-4617-9399-9510be449043
 csp.deathmark	cf09b0af-3cf1-4486-8f65-8cfd2410314a
@@ -1187,6 +1188,7 @@ mir.pacifism	5f5e0b10-c8cf-450c-bfd3-bcb0528ec330
 mir.quirion_elves	e2975a88-5a5a-462a-90b9-d8c00150b6d3
 mkm.make_your_move	8226f31d-6f51-49c3-87f7-0c68f7f4f9ce
 mkm.proft_s_eidetic_memory	b749e9e4-0f2a-4157-8cca-facd6b48157f
+mkm.warleaders_call	a751c07b-fc21-4854-96e7-f71abf4e86c9
 mmq.bribery	6d194882-ca37-49bb-ac9f-a751c53850a8
 mom.elspeths_smite	3f404fe4-4335-4dcc-ba90-78246c4b880b
 mom.wary_thespian	448cc829-1596-4aec-b180-c0c1e0566f6b
@@ -1848,6 +1850,7 @@ tsp.paradise_plume	665e52f1-901b-49a1-bfbd-ee38bdee8983
 tsp.think_twice	fa85c5a2-8e83-4624-a35a-a0bbf17ecbb4
 uds.emperor_crocodile	26eb7ee3-c0b6-4be0-bc80-92952f55a6f9
 uds.splinter	90f01e9f-68f1-4e41-97dc-8de990a91504
+ulg.no_mercy	b9538d53-480b-481a-abbf-83ab17e1a45b
 ulg.treetop_village	b53f216d-1592-4eee-b204-502a805fbc8c
 usg.blanchwood_armor	80ea56ad-e741-4a85-b4e8-ce62e7d593d5
 usg.chimeric_staff	771f5e29-b4d1-4466-8510-ce3f89ad7173

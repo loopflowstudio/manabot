@@ -67,3 +67,54 @@ fn treetop_village_animated_the_turn_it_enters_cannot_attack() {
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     assert_eq!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
 }
+
+/// No Mercy destroys any creature that deals damage to its controller,
+/// combat or not, and ignores damage dealt to creatures.
+#[test]
+fn no_mercy_destroys_creatures_that_damage_you() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::zone_of,
+        play::{attack_with, resolve_everything},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["No Mercy", "Hill Giant", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "No Mercy");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    clear_summoning_sickness(&mut s, giant);
+    let giant_card = crate::support::inspect::card_of(&s, giant);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, giant);
+    s.advance_to_active_step(1, StepKind::End);
+    resolve_everything(&mut s);
+    s.assert_life(0, 17);
+    assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
+}
+
+/// A blocked attacker damages the blocker, not you: nothing is destroyed.
+#[test]
+fn no_mercy_ignores_damage_dealt_to_creatures() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, zone_of},
+        play::{attack_with, resolve_everything},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["No Mercy", "Hill Giant", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "No Mercy");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    clear_summoning_sickness(&mut s, giant);
+    let giant_card = card_of(&s, giant);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, giant);
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::DeclareBlocker,
+    );
+    s.declare_block();
+    s.advance_to_active_step(1, StepKind::End);
+    resolve_everything(&mut s);
+    s.assert_life(0, 20);
+    assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Battlefield));
+}
