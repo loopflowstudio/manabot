@@ -1,0 +1,11 @@
+{
+  "2ed4556943c6": ["cards::fin::entering_back_face_up_does_not_trigger_or_apply_transform_abilities", "Entering as Shinryu is not transforming and does not choose an opponent."],
+  "4f634912e5c0": ["cards::fin::entering_back_face_up_does_not_trigger_or_apply_transform_abilities", "Entering as Sephiroth's back face is not transforming and grants no emblem."],
+  "72281ecb1189": ["cards::hob::bard_doubles_created_tokens_but_not_permanent_spell_copies", "A resolving permanent spell copy becomes one token without creating it, so Bard does not double it."],
+  "7746c5fe9ec4": ["cards::hob::bard_and_eruth_draw_replacements_are_ordered_per_draw", "The player drawing chooses which applicable draw replacement to apply first."],
+  "9c600bdf2633": ["cards::hob::amass_under_bard_chooses_the_army_goblin_plate_mail_attaches_to", "Bard doubles a newly amassed Army, but only the chosen Army gets counters and the other dies as a 0/0."],
+  "a3e5a466783d": ["cards::fin::esper_origins_reveals_a_sorcery_and_only_returns_from_exile_transformed", "Esper Maduin cannot transform into the sorcery. After exile it stays face up in exile on an ordinary return but enters as Esper Maduin if returned transformed."],
+  "b5477c1bc0a1": ["cards::hob::thranduil_graveyard_elf_abilities_owner_zone_and_lost_regained_links", "A pair Thranduil gains together stays linked while he has it, but a regained pair starts with no linked cards."],
+  "cc0a28cc1ce8": ["cards::hob::thranduil_graveyard_elf_abilities_owner_zone_and_lost_regained_links", "A gained Elf ability's self-reference reads Thranduil rather than the donor."],
+  "f2af756f244c": ["cards::fin::entering_back_face_up_does_not_trigger_or_apply_transform_abilities", "Entering as Black Chocobo is not transforming and does not trigger a land search."]
+}
