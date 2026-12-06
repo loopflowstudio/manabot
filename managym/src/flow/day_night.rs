@@ -17,13 +17,7 @@
 //! Each change is announced as `GameEvent::DayNightChanged`.
 
 use crate::{
-    cards::content_pack::default_content_pack,
-    flow::{
-        event::GameEvent,
-        game::Game,
-        proposed_event::{EntryFace, ProspectiveEntry},
-        zones::TransformCause,
-    },
+    flow::{event::GameEvent, game::Game, zones::TransformCause},
     state::{ability::DayNight, card::Keyword},
 };
 
@@ -105,26 +99,5 @@ impl Game {
             changed = true;
             self.commit_transforms(&turning);
         }
-    }
-
-    /// CR 702.145b, 712.11a: at night a transforming double-faced card that
-    /// would enter front face up with daybound enters transformed. Daybound
-    /// is read from the entrant as it would exist on the battlefield, under
-    /// the statics and counters that would change its abilities (CR 614.12).
-    /// A token copy is no card, so it enters front face up and then
-    /// transforms like any other permanent; a face-down entry shows no face
-    /// to choose.
-    pub(super) fn enters_transformed_at_night(&self, entering: &ProspectiveEntry<'_>) -> bool {
-        if entering.entry.face != EntryFace::Front
-            || self.state.turn.day_night != Some(DayNight::Night)
-        {
-            return false;
-        }
-        let card = self.state.entry_object(entering.object);
-        card.is_card()
-            && default_content_pack().transforming_faces(card).is_some()
-            && entering
-                .replacement_view()
-                .is_some_and(|(_, view)| view.keywords.has(Keyword::Daybound))
     }
 }

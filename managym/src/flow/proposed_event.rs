@@ -14,7 +14,7 @@ use super::{
     statics::{Asker, Characteristics},
 };
 use crate::state::{
-    ability::{Actor, EffectValue, LibraryEnd},
+    ability::{Actor, DayNight, EffectValue, LibraryEnd},
     card::{
         CardType, DamageRecipient, DamageSource, DamageTransform, EntryCopyScope, EntryScope,
         EntryUnless, GraveyardMover, Redirect, SpellProfile,
@@ -935,11 +935,11 @@ pub(crate) enum BatchProgress {
 
 /// One proposed entry for this replacement round. Its terms may change on the
 /// next round. Build its layer inputs only when a question reads them.
-pub(super) struct ProspectiveEntry<'a> {
+struct ProspectiveEntry<'a> {
     game: &'a Game,
-    pub(super) object: ObjectId,
+    object: ObjectId,
     from: Option<ZoneType>,
-    pub(super) entry: &'a ZoneEntry,
+    entry: &'a ZoneEntry,
     projected: std::cell::OnceCell<Option<Box<EnteringPermanent>>>,
     replacement_view: std::cell::OnceCell<Arc<Characteristics>>,
 }
@@ -973,7 +973,7 @@ impl<'a> ProspectiveEntry<'a> {
             .as_deref()
     }
 
-    pub(super) fn replacement_view(&self) -> Option<(&EnteringPermanent, &Characteristics)> {
+    fn replacement_view(&self) -> Option<(&EnteringPermanent, &Characteristics)> {
         let permanent = self.permanent()?;
         let view = self.replacement_view.get_or_init(|| {
             self.game
@@ -985,6 +985,22 @@ impl<'a> ProspectiveEntry<'a> {
     fn matches(&self, predicate: &CardPredicate, source: ObjectId) -> bool {
         self.replacement_view()
             .is_some_and(|(permanent, view)| permanent.matches(self.game, predicate, source, view))
+    }
+
+    /// CR 614.12, 702.145b. Read daybound on the prospective face after
+    /// copy effects, entry counters and continuous effects have applied.
+    fn enters_transformed_at_night(&self) -> bool {
+        if self.entry.face != EntryFace::Front
+            || self.game.state.turn.day_night != Some(DayNight::Night)
+        {
+            return false;
+        }
+        let card = self.game.state.entry_object(self.object);
+        card.is_card()
+            && default_content_pack().transforming_faces(card).is_some()
+            && self
+                .replacement_view()
+                .is_some_and(|(_, view)| view.keywords.has(Keyword::Daybound))
     }
 
     fn arrives_as_creature(&self) -> bool {
@@ -1194,7 +1210,7 @@ impl Game {
                 // daybound is seen too.
                 if entering
                     .as_ref()
-                    .is_some_and(|entering| self.enters_transformed_at_night(entering))
+                    .is_some_and(ProspectiveEntry::enters_transformed_at_night)
                 {
                     let ProposedEvent::ZoneMove { entry, .. } = &mut pending.event else {
                         unreachable!("an entry belongs to a zone move");
