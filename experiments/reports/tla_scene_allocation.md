@@ -8,7 +8,7 @@ v11 on held-out TLA. An equal-time result below 50% against v11 or a different
 Scene leading the screen would count against that prediction. All seven arms
 start from seed 40902 on the same closed-decklist TLA trophy population. One
 training seed and potentially unequal GPU co-tenancy limit what the comparison
-can establish. The full study, including scoring, is capped at USD 20.
+can establish. The opening cap was USD 20 including scoring.
 
 ## Design
 
@@ -47,14 +47,14 @@ Use the `runs` map in the scoring selection to pin exact Etude run addresses
 when retrying an arm or deliberately scoring fewer arms. Partial tournaments
 are labeled `partial` and tag the omitted arms without changing shared match
 keys. A 32-deal trajectory against native-v4 covers u100 through u800 at
-100-update intervals where all selected arms delivered the milestone. FDN transfer uses the TLA
-equal-time checkpoints for two or three Scene finalists and v11 on 64 frozen
-FDN deals. After the primary readout, keep the same roster and pin every
-roster member's checkpoint hash, the Scene finalists, and the selection
-rationale. Etude 0.5.3 reserves the sum of compatible evaluation jobs, so declare one stage
-per quote. `tla_scene_allocation_scoring.json` pins the seven u800 run
-addresses, leaving the earlier learners out of every stage. Change `stage`
-to `equal-update`, `trajectory-native` or `fdn-top`, retaining `runs`. For FDN,
+100-update intervals where all selected arms delivered the milestone. FDN
+transfer uses the TLA equal-time checkpoints for two or three Scene finalists
+and v11 on 64 frozen FDN deals. After the primary readout, keep the same roster
+and pin every roster member's checkpoint hash, the Scene finalists, and the
+selection rationale. Etude 0.5.3 reserves the sum of compatible evaluation jobs,
+so declare one stage per quote. `tla_scene_allocation_scoring.json` pins the seven
+u800 run addresses, leaving the earlier learners out of every stage. Change
+`stage` to `equal-update`, `trajectory-native` or `fdn-top`, retaining `runs`. For FDN,
 add `finalists`, `checkpoints` and `rationale`. Use `max_hours` and `max_usd`
 when a later-stage quote needs different limits. Stage changes leave the TLA
 environment identity stable. All scoring uses CUDA BF16 and four replay-verified
@@ -344,3 +344,41 @@ not guarantee that every arm gets there. A three-hour
 old cohort was active. No new jobs were submitted. Read the final milestones
 and settled bill before re-quoting against the USD 20 ceiling and USD 4
 scoring reserve. A paid launch also needs approval of the new critic bound.
+
+### Grouped u800 launch
+
+On December 6 the study ceiling rose to USD 50 and the regrouped-critic
+gate was approved without changing the other checks. The seven `-u800@40902`
+runs use `90b35f24ddd8` with no pruning at u100. The grouped dry quote was
+USD 31.61 at USD 2.69/hour. At 17:29 UTC Etude admitted `4b5fd94be441` and
+placed every arm on `rp-pro6000-s8-975f9fb2dd91`. All seven first attempts
+were recorded at 41,400 seconds (11.5 hours). Their setup logs confirmed
+that the worker deadlines span 04:59:15–04:59:33 UTC on December 7, ahead
+of the rental deadline at 05:13:56 UTC. `limits` recorded USD 41.50 committed,
+including USD 32.34 in flight, leaving about USD 8.50. This is admission
+and deadline evidence, not a final cost receipt.
+
+By 17:36:46 UTC all seven worker logs had moved from setup to training on
+attempt one, confirming that the approved CUDA BF16 gate passed for each
+arm, including w384l8-p2-m4. The worker's independent rental timer was
+active. The launcher's background heartbeat was stale during this check,
+so the worker logs in R2 are the source for these startup receipts.
+
+The six earlier `-critic-fix` learners that passed setup all delivered raw
+u100 policies from `efec347c4326`. Only v11 also delivered u200. These are
+eligible for a separate u100-vs-native-v4 readout, not for the u800 roster.
+Etude confirmed the earlier rental was deleted at 08:22 UTC and billed
+USD 5.4372.
+
+| u100 arm | Active training seconds | Raw SHA-256 prefix |
+| --- | ---: | --- |
+| w160l8-p2 | 3,805.45 | `251a3d6dbefe` |
+| w160l8-p6 | 4,475.01 | `0ffc3618c31b` |
+| w160l12-p4 | 4,409.79 | `4cb8af899417` |
+| w256l8-p4 | 4,624.64 | `b06e35040bb1` |
+| w384l8-p6-m4 | 5,168.01 | `00fd081e5ed5` |
+| v11 | 2,731.40 | `11787023e371` |
+
+The archived evaluation callback pins CUDA BF16, so `mini-r2` needs a
+separate scorer on the archived card world with a supported device and
+precision. Use one checkpoint per EvalJob and a distinct scoring identity.
