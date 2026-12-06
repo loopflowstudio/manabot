@@ -2,7 +2,7 @@
 use crate::support::game::Scenario;
 use crate::support::inspect::card_of;
 use crate::support::play::stack_departures;
-use managym::state::game_object::PlayerId;
+use managym::state::game_object::{PlayerId, Target};
 
 use crate::support::{
     game::{five_color_setup, move_card, move_to_hand},
@@ -150,6 +150,18 @@ fn departure_each_hoarding_dragon_recovers_only_its_exiled_artifact() {
         );
         settle(&mut s);
         assert_eq!(zone_of(&s, artifact), Some(ZoneType::Exile));
+        let observer = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
+        assert!(
+            observer.opponent_cards.iter().any(|row| {
+                row.id
+                    == s.game().state[crate::support::inspect::now(&s, artifact)]
+                        .id
+                        .0 as i32
+                    && !row.face_down
+                    && row.zone == ZoneType::Exile
+            }),
+            "the exiled artifact is visible to the opponent"
+        );
         (card_of(&s, dragon), artifact)
     });
     let root = s.snapshot();
@@ -181,6 +193,36 @@ fn departure_each_hoarding_dragon_recovers_only_its_exiled_artifact() {
     stack_departures(&mut s);
     settle(&mut s);
     assert_eq!(zone_of(&s, artifact), Some(ZoneType::Exile));
+}
+
+#[test]
+fn hoarding_dragon_dying_before_its_search_leaves_the_hoard_exiled() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library_card, permanent_of, zone_of},
+        play::{cast, choose_mode, resolve_top, select_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Hoarding Dragon", "Sol Ring", "Hero's Downfall"]);
+    let ring = library_card(&s, 0, "Sol Ring");
+    let dragon = cast(&mut s, "Hoarding Dragon");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let body = permanent_of(&s, dragon).unwrap();
+    cast(&mut s, "Hero's Downfall");
+    assert!(s.choose_target(Target::Permanent(body)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, dragon), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
+        choose_mode(&mut s, 0);
+    }
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Library));
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    select_card(&mut s, ring);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Exile));
 }
 
 #[test]

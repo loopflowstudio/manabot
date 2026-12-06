@@ -46,21 +46,3 @@ mod grn;
 mod gs1;
 #[path = "cards/gtc.rs"]
 mod gtc;
-
-fn resolve_genesis_wave_into(s: &mut support::game::Scenario, names: &[&str], x: usize) {
-    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
-    use support::{
-        game::pin_top,
-        play::{cast, choose_mode, pass_until, select_card, settle},
-    };
-
-    s.game_mut().mana_payment[0] = ManaPayment::Auto;
-    let top = pin_top(s, names);
-    cast(s, "Genesis Wave");
-    choose_mode(s, x);
-    pass_until(s, ActionSpaceKind::LookAndSelect);
-    for card in top {
-        select_card(s, card);
-    }
-    settle(s);
-}

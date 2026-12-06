@@ -120,6 +120,29 @@ fn crusader_of_odric_counts_creatures_on_and_off_the_battlefield() {
 }
 
 #[test]
+fn crusader_of_odric_dies_when_other_creatures_leave_it_with_lethal_damage() {
+    use crate::support::{
+        game::move_card,
+        inspect::{permanent, zone_of},
+        play::bolt,
+    };
+
+    let mut s = five_color_setup(&["Crusader of Odric", "Gray Ogre", "Lightning Bolt"]);
+    let crusader = s.force_permanent_on_battlefield(0, "Crusader of Odric");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+    }
+    let ogre = card_of(&s, s.battlefield_permanents_named(0, "Gray Ogre")[0]);
+    let crusader_card = card_of(&s, crusader);
+    bolt(&mut s, crusader);
+    settle(&mut s);
+    assert_eq!(permanent(&s, crusader).damage, 3);
+    move_card(&mut s, ogre, ZoneType::Graveyard);
+    s.pass_priority();
+    assert_eq!(zone_of(&s, crusader_card), Some(ZoneType::Graveyard));
+}
+
+#[test]
 fn ajani_caller_of_the_pride_loyalty_abilities() {
     use crate::support::{
         game::{enter_battlefield, five_color_setup, set_counters},
@@ -133,7 +156,7 @@ fn ajani_caller_of_the_pride_loyalty_abilities() {
     };
 
     // +1 puts a +1/+1 counter on up to one target creature (and may choose zero).
-    let mut s = five_color_setup(&["Ajani, Caller of the Pride", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Ajani, Caller of the Pride", "Gray Ogre", "Lightning Bolt"]);
     let ajani = enter_battlefield(&mut s, "Ajani, Caller of the Pride");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     assert_eq!(counters_of(&s, ajani, CounterKind::Loyalty), 4);
@@ -169,9 +192,12 @@ fn ajani_caller_of_the_pride_loyalty_abilities() {
     set_counters(&mut s, ajani, CounterKind::Loyalty, 9);
     s.game_mut().state.players[0].life = 7;
     activate(&mut s, ajani, 2);
+    s.set_player_mana_pool(0, "R");
+    crate::support::play::cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
     settle(&mut s);
     let cats = s.battlefield_permanents_named(0, "Cat Token");
-    assert_eq!(cats.len(), 7);
+    assert_eq!(cats.len(), 4);
     assert_eq!(s.game().characteristics(cats[0]).pt(), (2, 2));
 }
 

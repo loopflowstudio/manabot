@@ -1642,3 +1642,46 @@ pub fn assert_one_lifelink_gain(s: &mut Scenario, attacker: PermanentId, damage:
     s.assert_life(0, life[0] + damage);
     s.assert_life(1, life[1] - damage);
 }
+
+/// Resolve a Counterspell aimed at a known spell, leaving other stack objects pending.
+pub fn counter_pending_spell(
+    s: &mut Scenario,
+    spell: managym::state::game_object::ObjectId,
+    caster: usize,
+) {
+    use crate::{
+        game::force_new_card_in_hand,
+        inspect::{now, zone_of},
+        play::{cast_card, resolve_top},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+    if s.action_space().player != Some(PlayerId(caster)) {
+        s.pass_priority();
+    }
+    let counter = force_new_card_in_hand(s, caster, "Counterspell");
+    cast_card(s, counter);
+    assert!(s.choose_target(Target::StackSpell(now(s, spell))));
+    resolve_top(s);
+    assert_eq!(zone_of(s, spell), Some(ZoneType::Graveyard));
+}
+
+pub fn resolve_genesis_wave_into(s: &mut Scenario, names: &[&str], x: usize) {
+    use crate::{
+        game::pin_top,
+        play::{cast, choose_mode, pass_until, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
+
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let top = pin_top(s, names);
+    cast(s, "Genesis Wave");
+    choose_mode(s, x);
+    pass_until(s, ActionSpaceKind::LookAndSelect);
+    for card in top {
+        select_card(s, card);
+    }
+    settle(s);
+}

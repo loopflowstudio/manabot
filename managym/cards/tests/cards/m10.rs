@@ -34,6 +34,10 @@ fn elvish_archdruid_adds_green_for_each_elf_off_the_stack() {
                     .unwrap()
             })
             .collect();
+        let opposing_elf = s
+            .game_mut()
+            .create_token("token.elf_warrior_1_1_g", PlayerId(1))
+            .unwrap();
         match case {
             "nonmana abilities lost" => {
                 until_end_of_turn(&mut s, druid, Modification::LoseNonManaAbilities)
@@ -50,6 +54,8 @@ fn elvish_archdruid_adds_green_for_each_elf_off_the_stack() {
             token_pt,
             "{case}: lord bonus"
         );
+        assert_eq!(s.game().characteristics(druid).pt(), (2, 2));
+        assert_eq!(s.game().characteristics(opposing_elf).pt(), (1, 1));
         assert_eq!(
             s.game().characteristics(druid).activated_abilities.len(),
             1,
@@ -80,6 +86,7 @@ fn mold_adder_may_grow_when_an_opponent_casts_a_blue_or_black_spell() {
         "Consider",
         "Foggy Swamp Spirit Keeper",
         "Lightning Bolt",
+        "Counterspell",
     ]);
     s.game_mut().mana_payment = [ManaPayment::Auto; 2];
     let adder = s.force_permanent_on_battlefield(0, "Mold Adder");
@@ -109,6 +116,17 @@ fn mold_adder_may_grow_when_an_opponent_casts_a_blue_or_black_spell() {
     let keeper = force_new_card_in_hand(&mut s, 1, "Foggy Swamp Spirit Keeper");
     cast_card(&mut s, keeper);
     assert_eq!(s.game().state.stack_objects.len(), 2, "one trigger");
+    let mut countered = s.clone();
+    countered.set_player_mana_pool(0, "UU");
+    crate::counter_pending_spell(&mut countered, keeper, 0);
+    assert_eq!(countered.game().state.stack_objects.len(), 1);
+    pass_until(&mut countered, ActionSpaceKind::PayOrNot);
+    assert!(countered.take_action_by_type(ActionType::PayCost));
+    settle(&mut countered);
+    assert_eq!(
+        counters_of(&countered, adder, CounterKind::PlusOnePlusOne),
+        2
+    );
     pass_until(&mut s, ActionSpaceKind::PayOrNot);
     assert!(s.take_action_by_type(ActionType::PayCost));
     settle(&mut s);
@@ -123,6 +141,7 @@ fn mold_adder_may_grow_when_an_opponent_casts_a_blue_or_black_spell() {
 #[test]
 fn foundations_spell_essence_scatter() {
     crate::check_counterspell("Essence Scatter", "Gray Ogre", "Sol Ring");
+    crate::check_counterspell("Essence Scatter", "Solemn Simulacrum", "Sol Ring");
 }
 
 #[test]
