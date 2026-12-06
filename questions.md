@@ -78,3 +78,17 @@
     the three-hour quote with about USD 13.95 still committed. Requote after
     settlement, retaining USD 4 for scoring. The USD 20 ceiling and the
     approval gate in assumption 22 are unchanged.
+
+26. **Read the live six-arm cohort (reverses 15, needs agreement).** Review at
+    `3da93c6ca9` found the six `-critic-fix@40902` learners resuming across
+    attempts and on pace for u100 by about 08:25 UTC on December 6, billed at
+    the grouped share. Best guess: score those six from `efec347c4326` plus a
+    roster pin and report a partial screen without w384l8-p2-m4. Alternative
+    passed over: the seven-arm `-u400` rerun, which needs about USD 13 against
+    about USD 10.5 left, reaches u150–u360 in three hours, and repeats six
+    live arms. Assumption 23's USD 25 ceiling question applies only to that
+    rerun.
+27. **Seventh arm (open).** Buy w384l8-p2-m4 alone only if w384l8-p6-m4 is
+    competitive in the six-arm table. It would use the new critic bound, so
+    it also waits on assumption 22.
+
