@@ -81,16 +81,11 @@ The Earth King test attacks with at least one creature below power 4 and has a c
 
 ## Passes
 
-1. **Next implementation slice — Finish C7 and C8 (27 rulings):**
-   - C7 (18): witness taxes before reductions and unaffected mana value, Momo's zero-discount first cast, free cast timing and additional/alternative costs, foretell, and exile/library play permissions. The Epic Downfall X witness is already committed in `eld.rs`; `tla.rs` and `oracle_rulings.jsonl` are the remaining surfaces.
-   - C8 (9): witness copy entry abilities (`005e0d290b0e`), excluded attachments/status/continuous effects (Ember Island Production, Joo Dee, Phoenix Fleet Airship, Ran and Shaw), and stack copies retaining modes and resolving after the original spell is countered. For a real modal attack trigger under Firebender Ascension, Appa, Loyal Sky Bison supplies two printed modes. Check the current ledger against `tla_missing.jsonl` before assigning rows.
-   - Target the changed witnesses and offline ledger guard. Expected after this slice: 769/826 ruling rows in the TLA printing scope.
-
-2. **Following slice — Close C9, C10, C11, C12 (57 rulings):**
+1. **Next implementation slice — Close C9, C10, C11, C12 (57 rulings):**
    - Cover layers/CDAs/Blood Moon/Day of Black Sun (16), combat/The Earth King/entering attacking/already blocked (9), second-draw & draw-vs-put-into-hand (9), and linked exile/counters/Katara/Ty Lee/misc triggers (23).
    - Append the final 57 sorted rows to `oracle_rulings.jsonl` (826/826 including the Epic Downfall reprint).
 
-3. **Final verification — Pin TLA in `CLOSED_SETS`, regenerate affected fixtures, and run full verification:**
+2. **Final verification — Pin TLA in `CLOSED_SETS`, regenerate affected fixtures, and run full verification:**
    - Add `("tla", "Avatar: The Last Airbender", 826)` to `CLOSED_SETS` in `managym/tests/rules/oracle_rulings_ledger.rs` (verify `managym/README.md`, already updated in `write-docs`, still matches).
    - Rebuild the Python extension from `managym/`, run `uv run --extra dev python scripts/refresh_academy_fixtures.py`, and re-record conformance receipts in place via `./scripts/record-conformance` (required by `tla.the_earth_king` and `tla.iroh_tea_master` definition fixes).
    - Run the live census (`--set vow --set fra --set hob --set fin --set tla`), offline guard, `cargo nextest` on all affected binaries (`tla`, `d_g`, `fin`, `m` with `msh::` filter, `observability`, `rules_tests`, plus `scripts/verify_plan.py run`), `uv run python -m pytest tests/model/test_pinned_pilot.py` (rules fixes change engine behavior; if the recorded game moves, stop — re-recording the pinned pilot is a declared break a person decides), `pytest tests/infra/test_rulings_census.py`, `cargo fmt --check`, and `cargo clippy --all-targets --all-features -- -D warnings`.
@@ -102,5 +97,7 @@ The Earth King test attacks with at least one creature below power 4 and has a c
 - Decision pass 3 · `7c84dc40c4`: closed C1, C3, and C4 with 24 classifications (705/826, 121 remain). Focused debug witnesses and the offline guard passed. Avatar Aang's zero-exile note is superseded by CR 701.65b, and the Avatar's Wrath probe confirms why no engine edit is needed.
 
 - Decision pass 4 · `c64cf46f83`: closed C5 and added 16 C7/C8 rows, including the Epic Downfall TLA reprint. 742/826 in TLA printing scope, 84 remain. Iroh now suppresses the gift choice if either announced target becomes illegal. Focused debug witnesses in `tla`, `d_g`, `observability`, and the offline ledger guard passed.
+
+- Decision pass 5 · `cb0152a9cb`: closed C7 and C8 with 27 tested rows (769/826 in TLA printing scope, 57 remain). Focused debug witnesses and the offline ledger guard passed. No engine change.
 
 Use `.lf/scratch/tla_missing.jsonl` against the current ledger, not the original census count. `.lf/scratch/addrows.py` inserts sorted TLA test rows. Use the actual module name for cross-set witnesses. TLA-prefix counts undercount the printing scope by one now that the Epic Downfall ruling is classified. Refresh fixtures and run the live census, nextest sweep and other acceptance checks only after ledger closure.

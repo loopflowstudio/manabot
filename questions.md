@@ -22,3 +22,5 @@
 
 8. **Use the fixture to animate real Saga fronts so Clone can copy them.** The animation is not copiable. One chapter III test covers all four single-faced copies without defining a card.
 9. **Fix Iroh inline with an all-targets-legal resolution condition.** Crystal Barricade reproduced the gift to an illegal opponent. Preserve CR 608.2b's usual partial resolution and enforce the dependency only on this indivisible gift.
+
+10. **Compose existing mechanics on catalog cards for the C7 contrasts the printed pool lacks.** The Serpent fixture pairs Thalia's cost rule with a creature tax and a paid exile grant. The foretell fixture grants the existing keyword to a Lightning Bolt for instant timing and to Alchemist's Retrieval to contrast foretell with its printed cleave and fixture-granted additional costs. No new card or mechanic was needed.
