@@ -65,10 +65,11 @@ fn intruder_alarm() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::another(CardPredicate::creature()),
                 },
-                effects: vec![Effect::untap(ObjectSelector::each(
+                program: vec![Effect::untap(ObjectSelector::each(
                     Scope::BATTLEFIELD,
                     CardPredicate::creature(),
-                ))],
+                ))]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -95,10 +96,10 @@ fn wall_of_tears() -> CardDefinition {
                     attacker: Some(CardPredicate::default()),
                 },
                 intervening_if: None,
-                effects: vec![Effect::at_end_of_combat(
+                program: vec![Effect::at_end_of_combat(
                     ObjectSelector::Triggering,
                     vec![Effect::return_to_hand(ObjectSelector::Remembered)],
-                )],
+                )].into(),
             }],
             text_box: "Defender (This creature can't attack.)\nWhenever this creature blocks a creature, return that creature to its owner's hand at end of combat.".into(),
             ..Default::default()

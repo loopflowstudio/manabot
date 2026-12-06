@@ -395,7 +395,7 @@ impl Game {
         };
         let current = match top {
             Some(object) if shown_before(object) => {
-                let renewed = self.state.renew_library_appearance(owner, object);
+                let renewed = self.renew_library_appearance(owner, object);
                 if let Some(announcement) = self.state.library_top_announcement_mut() {
                     announcement.renew_top(owner, object, renewed);
                 }

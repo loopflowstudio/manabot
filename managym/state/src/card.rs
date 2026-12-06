@@ -905,6 +905,43 @@ pub fn materialize_one_color_mana(
     }
 }
 
+/// Materialize `Effect::AddManaCombination` once X is known: one mode per
+/// multiset of `colors` of size X (CR 106.1), in non-decreasing color order
+/// so `{U}{R}` and `{R}{U}` are one choice. Negative X adds nothing.
+pub fn materialize_mana_combination(amount: i32, colors: &crate::mana::Colors) -> Effect {
+    let amount = amount.clamp(0, u8::MAX as i32) as u8;
+    let colors: Vec<Color> = colors.iter().copied().collect();
+    if amount == 0 || colors.is_empty() {
+        return Effect::add_mana(Mana::default());
+    }
+    let mut outputs = Vec::new();
+    let mut amounts = [0u8; 6];
+    fn split(colors: &[Color], remaining: u8, amounts: &mut [u8; 6], outputs: &mut Vec<Mana>) {
+        let [color, rest @ ..] = colors else {
+            return;
+        };
+        if rest.is_empty() {
+            amounts[*color as usize] = remaining;
+            outputs.push(Mana {
+                mana: *amounts,
+                ..Default::default()
+            });
+            amounts[*color as usize] = 0;
+            return;
+        }
+        for count in (0..=remaining).rev() {
+            amounts[*color as usize] = count;
+            split(rest, remaining - count, amounts, outputs);
+        }
+        amounts[*color as usize] = 0;
+    }
+    split(&colors, amount, &mut amounts, &mut outputs);
+    match <[Mana; 1]>::try_from(outputs) {
+        Ok([only]) => Effect::add_mana(only),
+        Err(outputs) => Effect::mana_choice(outputs),
+    }
+}
+
 /// A single fixed immediate mana output (CR 605.1a).
 fn fixed_mana_output(effect: &Effect) -> Option<&Mana> {
     match effect {
@@ -954,7 +991,9 @@ fn is_mana_output(effect: &Effect) -> bool {
             until_end_of_combat,
             ..
         } => !until_end_of_combat,
-        Effect::AddOneColorManaValue { .. } | Effect::AddManaPerColor { .. } => true,
+        Effect::AddOneColorManaValue { .. }
+        | Effect::AddManaCombination { .. }
+        | Effect::AddManaPerColor { .. } => true,
         Effect::If {
             then, otherwise, ..
         } => [then, otherwise]
@@ -966,18 +1005,30 @@ fn is_mana_output(effect: &Effect) -> bool {
 }
 
 impl ActivatedAbilityDefinition {
-    /// Typecycling (CR 702.29). Discard this card to search for a matching card.
+    /// Cycling (CR 702.29a). Discard this card to draw a card.
+    pub fn cycling(mana_cost: ManaCost) -> Self {
+        Self::discard_from_hand(mana_cost, vec![Effect::draw_cards(1.into())])
+    }
+
+    /// Typecycling (CR 702.29e). Discard this card to search for a matching card.
     pub fn typecycling(mana_cost: ManaCost, predicate: CardPredicate) -> Self {
+        Self::discard_from_hand(
+            mana_cost,
+            vec![Effect::search_library(
+                predicate,
+                1.into(),
+                vec![Effect::return_to_hand(ObjectSelector::Selected)],
+            )],
+        )
+    }
+
+    fn discard_from_hand(mana_cost: ManaCost, effects: Vec<Effect>) -> Self {
         Self {
             zone: ActivationZone::Hand,
             costs: vec![PaymentCost::source(How::Discarded)],
             cycling: true,
             mana_cost,
-            effects: vec![Effect::search_library(
-                predicate,
-                1.into(),
-                vec![Effect::return_to_hand(ObjectSelector::Selected)],
-            )],
+            effects,
             ..Default::default()
         }
     }
@@ -1359,10 +1410,18 @@ fn sacrifices_one(count: &usize) -> bool {
     *count == 1
 }
 
+/// A Layer-6 acquisition (CR 607.5) and its source if granted by an attachment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct AbilityGrant {
+    pub key: crate::ability::GrantKey,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attachment: Option<AttachedGrant>,
+}
+
 /// The exact object whose `attached_grants().nth(index)` an ability granted to
 /// another permanent came from; the stack keeps it after the grantor leaves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct AbilityGrant {
+pub struct AttachedGrant {
     #[serde(serialize_with = "crate::game_object::exact")]
     pub grantor: ObjectId,
     pub index: usize,
@@ -1450,15 +1509,11 @@ pub struct ActivatedAbilityDefinition {
     /// When and how often the ability may be activated (CR 602.5).
     #[serde(skip_serializing_if = "ActivationRestrictions::is_none")]
     pub restrictions: ActivationRestrictions,
-    /// Set only on abilities `Characteristics::activated_abilities` lists
-    /// from a grantor; printed abilities have none.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub granted_by: Option<AbilityGrant>,
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited this
     /// ability on a permanent, or `None` for printed / Layer-1 copied abilities.
     /// Omitted from catalog serialization.
     #[serde(skip)]
-    pub acquired: Option<crate::ability::GrantKey>,
+    pub acquired: Option<AbilityGrant>,
     /// Resolution effects in printed order ("draw a card, then discard a card").
     pub effects: Vec<Effect>,
 }
@@ -2242,8 +2297,6 @@ pub struct PrintedCharacteristics {
     pub triggered_mana_abilities: Vec<TriggeredManaAbility>,
     pub activated_abilities: Vec<ActivatedAbilityDefinition>,
     pub spell_effects: Vec<Effect>,
-    /// Total divided among chosen targets as this spell is cast (CR 601.2d).
-    pub division: u8,
     /// Explicit targeting clauses for multi-target or effect-decoupled
     /// spells. When empty, a single requirement is derived from the first
     /// targeted spell effect.
@@ -2419,8 +2472,6 @@ struct DefinitionWire<'a> {
     triggered_mana_abilities: &'a Vec<TriggeredManaAbility>,
     activated_abilities: &'a Vec<ActivatedAbilityDefinition>,
     spell_effects: &'a Vec<Effect>,
-    #[serde(skip_serializing_if = "crate::is_zero")]
-    division: u8,
     targeting: &'a Vec<TargetRequirement>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     additional_costs: &'a Vec<AdditionalCost>,
@@ -2512,7 +2563,6 @@ impl PrintedCharacteristics {
             triggered_mana_abilities: &self.triggered_mana_abilities,
             activated_abilities: &self.activated_abilities,
             spell_effects: &self.spell_effects,
-            division: self.division,
             targeting: &self.targeting,
             additional_costs: &self.additional_costs,
             keywords: &self.keywords,
@@ -2852,7 +2902,7 @@ impl PrintedCharacteristics {
     }
 
     /// The activated abilities this grants the creature it is attached to,
-    /// in printed order; `AbilityGrant::index` indexes this sequence.
+    /// in printed order; `AttachedGrant::index` indexes this sequence.
     pub fn attached_grants(&self) -> impl Iterator<Item = &ActivatedAbilityDefinition> {
         self.statics.iter().filter_map(|ability| match ability {
             StaticAbility::AttachedHas(granted) => Some(granted),
@@ -2896,7 +2946,6 @@ impl PrintedCharacteristics {
             triggered_mana_abilities,
             activated_abilities,
             spell_effects,
-            division: _,
             targeting: _,
             additional_costs: _,
             keywords,

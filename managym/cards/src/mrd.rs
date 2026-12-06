@@ -120,10 +120,11 @@ fn solemn_simulacrum() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::dies(TriggerSubject::This),
                     intervening_if: None,
-                    effects: vec![Effect::choose_one(vec![
+                    program: vec![Effect::choose_one(vec![
                         vec![Effect::draw_cards(1.into())],
                         vec![],
-                    ])],
+                    ])]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),

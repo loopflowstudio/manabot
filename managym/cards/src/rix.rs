@@ -159,7 +159,7 @@ fn gleaming_barrier() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::dies(TriggerSubject::This),
                 intervening_if: None,
-                effects: vec![Effect::create_tokens("token.treasure", 1)],
+                program: vec![Effect::create_tokens("token.treasure", 1)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -301,10 +301,10 @@ fn etali_primal_storm() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::MayCast(CastWindow {
+                program: vec![Effect::MayCast(CastWindow {
                     any_number: true,
                     ..CastWindow::new(CastFrom::EachLibraryTop).free()
-                })],
+                })].into(),
             }],
             text_box: "Whenever Etali attacks, exile the top card of each player's library, then you may cast any number of spells from among those cards without paying their mana costs.".into(),
             ..Default::default()

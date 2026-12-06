@@ -16,9 +16,12 @@ from conformance.authored_match_parity import (
     _equal,
     _run_engine,
     _sha256,
-    _source_manifest,
 )
-from conformance.authored_match_receipt import _ledger, play_fixed_authored_match
+from conformance.authored_match_receipt import (
+    AUTHORITY_RECEIPT_PATH,
+    _ledger,
+    play_fixed_authored_match,
+)
 from conformance.authority_probe import ConformanceGameSession
 import managym
 from managym.academy.recording import Recording
@@ -28,7 +31,24 @@ MAX_COMMANDS = 10_000
 
 
 def source_identity():
-    files = {row["path"]: row for row in _source_manifest()["files"]}
+    paths = {
+        AUTHORITY_RECEIPT_PATH.relative_to(ROOT).as_posix(),
+        "content/semantic/current/setups.json",
+        "content/semantic/current/learning_schema.json",
+        "managym/Cargo.lock",
+        "managym/Cargo.toml",
+        "managym/state/Cargo.toml",
+        "managym/cards/Cargo.toml",
+        "scripts/verify-authored-match-parity",
+        "tests/academy/test_authored_match_parity.py",
+        "tests/model/test_world.py",
+        "tests/model/test_semantic_cards.py",
+        "tests/semantic/test_learn_contract.py",
+        "tests/academy/test_learn_setup.py",
+        "tests/academy/test_learn_evidence.py",
+        "pyproject.toml",
+        "uv.lock",
+    }
     for folder in (
         "conformance",
         "manabot/model",
@@ -38,24 +58,26 @@ def source_identity():
         "manabot/sim",
         "managym",
     ):
-        for path in (ROOT / folder).rglob("*.py"):
-            relative = path.relative_to(ROOT).as_posix()
-            files[relative] = {"path": relative, "sha256": _sha256(path.read_bytes())}
-    for relative in (
-        "content/semantic/current/learning_schema.json",
-        "tests/model/test_world.py",
-        "tests/model/test_semantic_cards.py",
-        "tests/semantic/test_learn_contract.py",
-        "tests/academy/test_learn_setup.py",
-        "tests/academy/test_learn_evidence.py",
-        "pyproject.toml",
-        "uv.lock",
-    ):
-        files[relative] = {
-            "path": relative,
-            "sha256": _sha256((ROOT / relative).read_bytes()),
-        }
-    rows = [files[key] for key in sorted(files)]
+        paths.update(
+            path.relative_to(ROOT).as_posix() for path in (ROOT / folder).rglob("*.py")
+        )
+    paths.update(
+        path.relative_to(ROOT).as_posix()
+        for folder in (
+            "src",
+            "state/src",
+            "cards/src",
+            "cards/sets",
+            "cards/shared",
+            "cards/tokens",
+        )
+        for path in (ROOT / "managym" / folder).rglob("*")
+        if path.suffix == ".rs" or path.name == "Cargo.toml"
+    )
+    rows = [
+        {"path": path, "sha256": _sha256((ROOT / path).read_bytes())}
+        for path in sorted(paths)
+    ]
     return {"files": rows, "sha256": _sha256(_canonical_bytes(rows))}
 
 

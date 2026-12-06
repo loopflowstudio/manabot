@@ -39,7 +39,7 @@ fn gain_on(s: &mut Scenario, source: PermanentId, condition: TriggerCondition, l
         Ability::Triggered {
             condition,
             intervening_if: None,
-            effects: vec![Effect::gain_life(life)],
+            program: vec![Effect::gain_life(life)].into(),
         },
     );
 }
@@ -366,7 +366,7 @@ fn cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness() {
                 CompareOp::Eq,
                 0,
             )),
-            effects: vec![Effect::draw_cards(1.into())],
+            program: vec![Effect::draw_cards(1.into())].into(),
         },
     );
     let forest = move_to_hand(&mut s, "Forest");

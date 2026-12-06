@@ -1,12 +1,12 @@
 //! Public work that resumes after a choice during resolution.
 use super::{
-    answer, instructions::effect_program, nodes::EffectNode, number, program, target_amount,
-    AnswerLabel, EdgeKind, EventWord, NodeData, Program, Projection, SceneReadError,
+    answer, instructions::effect_program, nodes::EffectNode, number, program, AnswerLabel,
+    EdgeKind, EventWord, NodeData, Program, Projection, SceneReadError,
 };
 use crate::{
     cards::tokens::{name_value, TokenKind},
     flow::{
-        decision::{Decision, EffectFrame, FrameCompletion, ResolutionRef, ResolutionTarget},
+        decision::{Decision, EffectFrame, FrameCompletion, ResolutionTarget},
         event::GameEvent,
     },
     state::{
@@ -24,15 +24,8 @@ fn uses_target(effects: &[Effect]) -> bool {
 impl Projection<'_> {
     /// A cast or replacement can own the prompt while the ability resolves.
     pub(super) fn link_resolving_ability(&mut self, holder: usize) {
-        for part in self.game.resolution_continuation() {
-            let ResolutionRef::Frame(EffectFrame {
-                completion: FrameCompletion::Ability(id),
-                ..
-            }) = part
-            else {
-                continue;
-            };
-            if let Some(&ability) = self.targets.get(&Target::StackAbility(*id)) {
+        for id in self.game.resolving_abilities() {
+            if let Some(&ability) = self.targets.get(&Target::StackAbility(id)) {
                 self.edge(holder, ability, answer(AnswerLabel::Ability));
             }
         }
@@ -62,8 +55,8 @@ impl Projection<'_> {
     ) {
         let target = self.target(slot.target);
         let edge = self.instruction_edge(node, span, answer(label), target, operand);
-        if let Some(amount) = target_amount(slot.share, slot.division) {
-            edge.literal.extend(number(amount));
+        if slot.division > 0 {
+            edge.literal.extend(number(slot.division));
         }
     }
 

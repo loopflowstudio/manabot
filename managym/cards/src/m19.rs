@@ -54,7 +54,7 @@ fn leonin_vanguard() -> CardDefinition {
                     ObjectSelector::each_you_control(CardPredicate::creature()).count(),
                     3,
                 )),
-                effects: vec![
+                program: vec![
                     Effect::until_end_of_turn(
                         ObjectSelector::This,
                         Modification::ModifyPt {
@@ -63,7 +63,8 @@ fn leonin_vanguard() -> CardDefinition {
                         },
                     ),
                     Effect::gain_life(1),
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -89,10 +90,11 @@ fn volley_veteran() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::deal_damage(
+                program: vec![Effect::deal_damage(
                     ObjectSelector::each_you_control(CardPredicate::subtype("Goblin")).count(),
                     ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -272,7 +274,7 @@ fn herald_of_faith() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::gain_life(2)],
+                program: vec![Effect::gain_life(2)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -496,7 +498,7 @@ fn diamond_mare() -> CardDefinition {
                     },
                 ),
                 intervening_if: None,
-                effects: vec![Effect::gain_life(1)],
+                program: vec![Effect::gain_life(1)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -528,7 +530,7 @@ fn lilianas_contract() -> CardDefinition {
                         count: 4,
                         predicate: CardPredicate::subtype("Demon"),
                     }),
-                    effects: vec![Effect::WinGame],
+                    program: vec![Effect::WinGame].into(),
                 },
             ],
             text_box: text_box.into(),

@@ -348,6 +348,9 @@ impl Serialize for CastPermissionJson<'_> {
         if value.through_next_turn {
             map.serialize_entry("through_next_turn", &true)?;
         }
+        if value.until_your_next_end_step {
+            map.serialize_entry("until_your_next_end_step", &true)?;
+        }
         if value.waterbend {
             map.serialize_entry("waterbend", &true)?;
         }
@@ -984,9 +987,8 @@ pub(super) struct WirePermanentData {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub granted_firebending: i32,
     pub temp_subtypes: Vec<String>,
-    /// Effective keywords — printed keywords unioned with until-EOT grants
-    /// (Yip Yip! flying, Enter the Avatar State, ...): what the permanent can
-    /// actually do now. The battlefield card entry reads the same layered view.
+    /// Effective keywords after layered grants and removals. The battlefield
+    /// card entry reads the same layered view.
     pub keywords: KeywordData,
     /// Counters other than +1/+1 by kind (CR 122.1; `CounterKind` names in
     /// snake case), only the kinds present.
@@ -1030,6 +1032,8 @@ pub(super) struct WirePermanentData {
     pub combat_damage_to_players: Vec<usize>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub damaged_permanents: Vec<i32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub crewed_vehicles: Vec<i32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ability_resolutions: Vec<(usize, u32)>,
     /// It was dealt damage this turn, whether or not that damage is still
@@ -1196,6 +1200,7 @@ impl From<WirePermanentData> for PermanentData {
             face_down: w.face_down,
             combat_damage_to_players: w.combat_damage_to_players,
             damaged_permanents: w.damaged_permanents,
+            crewed_vehicles: w.crewed_vehicles,
             ability_resolutions: w.ability_resolutions,
             used_abilities: w.used_abilities,
             entered_this_turn: w.entered_this_turn,
@@ -1282,6 +1287,7 @@ impl Serialize for PermanentData {
             face_down: self.face_down,
             combat_damage_to_players: self.combat_damage_to_players.clone(),
             damaged_permanents: self.damaged_permanents.clone(),
+            crewed_vehicles: self.crewed_vehicles.clone(),
             ability_resolutions: self.ability_resolutions.clone(),
             used_abilities: self.used_abilities.clone(),
             entered_this_turn: self.entered_this_turn,

@@ -22,6 +22,7 @@ use crate::support::{
         spend_colorless, target_opponent,
     },
 };
+use managym::state::ability::TriggerProgram;
 use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
     experience::PresentationKind,
@@ -652,7 +653,7 @@ fn kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf() {
                 predicate: CardPredicate::default(),
                 per: managym::state::ability::Per::Batch,
             },
-            effects: vec![Effect::gain_life(1)],
+            program: vec![Effect::gain_life(1)].into(),
         },
     );
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -1315,7 +1316,7 @@ fn a_copied_spell_does_not_count_toward_day() {
         Ability::Triggered {
             intervening_if: None,
             condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
-            effects: vec![Effect::CopyTriggeringObject],
+            program: vec![Effect::CopyTriggeringObject].into(),
         },
     );
     s.game_mut().scenario_set_day_night(DayNight::Night);
@@ -1337,7 +1338,7 @@ fn on_cast(s: &mut Scenario, id: PermanentId, effects: Vec<Effect>) {
         Ability::Triggered {
             intervening_if: None,
             condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
-            effects,
+            program: effects.into(),
         },
     );
 }
@@ -2878,8 +2879,7 @@ fn olivia_returns_a_creature_tapped_and_attacking_that_leaves_with_the_last_lege
     assert_eq!(waiting.acquired, grant.acquired);
     assert_eq!(waiting.ability_index, grant.ability_index);
     assert_eq!(waiting.program, grant.program);
-    assert_eq!(waiting.inline_effects.as_deref(), Some(rule.effects));
-    assert_eq!(waiting.intervening_if.as_deref(), rule.intervening_if);
+    assert_eq!(waiting.inline.as_ref().unwrap().body, rule.shown(None));
 
     let mut bounced = s.clone();
     for line in [&mut s, &mut bounced] {
@@ -2897,8 +2897,7 @@ fn olivia_returns_a_creature_tapped_and_attacking_that_leaves_with_the_last_lege
         assert_eq!(exile.acquired, waiting.acquired);
         assert_eq!(exile.ability_index, waiting.ability_index);
         assert_eq!(exile.program, waiting.program);
-        assert_eq!(exile.inline_effects, waiting.inline_effects);
-        assert_eq!(exile.intervening_if, waiting.intervening_if);
+        assert_eq!(exile.inline, waiting.inline);
     }
     // Only the original appearance can be exiled (CR 400.7).
     move_card(&mut bounced, ogre_now, ZoneType::Hand);
@@ -2976,9 +2975,9 @@ fn olivias_granted_state_trigger_waits_until_suspended_resolution_finishes() {
     };
     let id = trigger.id;
     let grant = trigger.acquired.expect("Olivia's grant");
-    // Keep the grant identity and leave the source in play so the condition
-    // still holds when the new instruction completes.
-    trigger.inline_effects = Some(vec![Effect::Scry { count: 1 }]);
+    // Replace only the instructions. The state event and grant still identify
+    // the same ability while the new instruction leaves its source in play.
+    trigger.inline.as_mut().unwrap().body.program = vec![Effect::Scry { count: 1 }].into();
     resolve_top(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Scry);
     s.assert_exact_restore(|line| {
@@ -3110,7 +3109,7 @@ fn olivias_distinct_grants_survive_a_choice_restore_and_ability_loss() {
     assert_eq!(first.acquired, acquired);
     assert!(second.acquired.is_some());
     assert_ne!(first.acquired, second.acquired);
-    assert_eq!(first.inline_effects, second.inline_effects);
+    assert_eq!(first.inline, second.inline);
     let ids = [first.id, second.id];
 
     s.assert_exact_restore(|line| {
@@ -3238,7 +3237,7 @@ fn returning_attacking_outside_combat_just_enters() {
                 managym::state::ability::Actor::You,
             ),
             intervening_if: None,
-            effects: vec![Effect::TargetClause {
+            program: vec![Effect::TargetClause {
                 requirement: TargetRequirement::one(spec.clone()),
                 effects: vec![Effect::Move {
                     unrevealed: false,
@@ -3255,7 +3254,8 @@ fn returning_attacking_outside_combat_just_enters() {
                     linked: None,
                     attach_to: None,
                 }],
-            }],
+            }]
+            .into(),
         },
     );
     s.advance_to_active_step(0, StepKind::End);
@@ -3373,10 +3373,11 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
         Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
             intervening_if: None,
-            effects: vec![select(
+            program: vec![select(
                 ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(2))),
                 inner,
-            )],
+            )]
+            .into(),
         },
     );
     let [_, wurm] = pin_top(&mut s, &["Wind Drake", "Craw Wurm"])[..] else {
@@ -4232,6 +4233,41 @@ fn sanguine_statuette_may_become_a_hasty_vampire_when_blood_is_sacrificed() {
         !s.game().characteristics(statuette).is_creature(),
         "only until end of turn"
     );
+}
+
+#[test]
+fn sanguine_statuette_replaces_a_prior_creature_type_with_vampire() {
+    let mut s = five_color_unfunded_setup(&[
+        "Sanguine Statuette",
+        "Relm's Sketching",
+        "The Mechanist, Aerial Artisan",
+        "Llanowar Elves",
+    ]);
+    let original = s.force_permanent_on_battlefield(1, "Sanguine Statuette");
+    let mechanist = s.force_permanent_on_battlefield(0, "The Mechanist, Aerial Artisan");
+    clear_summoning_sickness(&mut s, mechanist);
+
+    s.set_player_mana_pool(0, "CCUU");
+    cast(&mut s, "Relm's Sketching");
+    assert!(s.choose_target(Target::Permanent(original)));
+    settle(&mut s);
+    let statuette = inspect::permanent_named(&s, "Sanguine Statuette");
+    let blood = inspect::permanent_named(&s, "Blood Token");
+
+    activate(&mut s, mechanist, 0);
+    assert!(s.choose_target(Target::Permanent(statuette)));
+    settle(&mut s);
+    assert!(s.game().characteristics(statuette).has_subtype("Construct"));
+
+    sacrifice_blood(&mut s, blood);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    let view = s.game().characteristics(statuette);
+    assert!(view.types.is_artifact() && view.types.is_creature());
+    assert_eq!(view.pt(), (3, 3));
+    assert!(view.keywords.has(Keyword::Haste));
+    assert!(view.has_subtype("Vampire") && !view.has_subtype("Construct"));
 }
 
 #[test]
@@ -5703,7 +5739,10 @@ fn radiant_restraints_returned_without_an_attachment_chooses_a_player() {
         settle(&mut s);
         let aura = permanent_of(&s, grace).expect("Radiant Grace resolves");
         let object = permanent(&s, aura).object;
-        for Ability::Triggered { effects, .. } in &mut s.game_mut().state[object].abilities {
+        for Ability::Triggered { program, .. } in &mut s.game_mut().state[object].abilities {
+            let TriggerProgram::Effects(effects) = program else {
+                panic!("expected a non-modal trigger");
+            };
             for effect in effects {
                 if let Effect::Move { attach_to, .. } = effect {
                     *attach_to = None;
@@ -9361,10 +9400,20 @@ fn witness_the_future_shuffles_the_target_players_cards_then_takes_one_of_four()
         "{offered:?}"
     );
     assert!(s.choose_target(Target::GraveyardCard(now(&s, theirs))));
+    let announced = s.snapshot();
     settle(&mut s);
     assert_eq!(zone_of(&s, theirs), Some(ZoneType::Library));
     assert_eq!(zone_of(&s, ours), Some(ZoneType::Graveyard));
     assert_eq!(hand(&s, 0).len(), 1);
+
+    // The graveyard card is unchanged, but its host player is now illegal.
+    // Even the untargeted library instruction must not resolve (CR 608.2b).
+    s.restore(&announced);
+    player_effect(&mut s, 1, Modification::Hexproof, EffectDuration::EndOfTurn);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ours), Some(ZoneType::Graveyard));
+    assert!(hand(&s, 0).is_empty());
 }
 
 /// Sorin's +1 takes the top card at the cost of its mana value; −2 makes a
@@ -9690,10 +9739,11 @@ fn boarded_window_exiles_after_four_damage_not_life_loss() {
                     Ability::Triggered {
                         condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                         intervening_if: None,
-                        effects: vec![Effect::LoseLife {
+                        program: vec![Effect::LoseLife {
                             player: PlayerSelector::EachOpponent,
                             amount: EffectValue::Fixed(4),
-                        }],
+                        }]
+                        .into(),
                     },
                 )
             }
@@ -10854,7 +10904,7 @@ fn copy_of_disturbed_aura_is_a_double_faced_token() {
         Ability::Triggered {
             condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
             intervening_if: None,
-            effects: vec![Effect::CopyTriggeringObject],
+            program: vec![Effect::CopyTriggeringObject].into(),
         },
     );
     let card = move_from_library(&mut s, 0, "Drogskol Infantry", ZoneType::Graveyard);

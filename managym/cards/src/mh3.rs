@@ -57,10 +57,11 @@ fn necrodominance() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                effects: vec![Effect::ChooseValue {
+                program: vec![Effect::ChooseValue {
                     kind: EntryChoiceKind::LifeToPay,
                     effects: vec![Effect::draw_cards(EffectValue::ChosenNumber)],
-                }],
+                }]
+                .into(),
             }],
             replacement_effects: vec![ReplacementEffect::GraveyardInstead {
                 what: GraveyardMover::OwnedBy(Actor::You),

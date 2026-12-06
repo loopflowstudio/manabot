@@ -377,6 +377,9 @@ class LegacyCastPermissionView(ProtocolModel):
     face_down: bool = Field(default=False, exclude_if=lambda value: not value)
     play_lands: bool = Field(default=False, exclude_if=lambda value: not value)
     pay_life: bool = Field(default=False, exclude_if=lambda value: not value)
+    until_your_next_end_step: bool = Field(
+        default=False, exclude_if=lambda value: not value
+    )
     condition: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
@@ -433,6 +436,8 @@ class PlayerTurnHistoryView(ProtocolModel):
     max_attack_batch_power: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
     )
+    combat_phases: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    end_steps: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     life_lost: UInt32 = Field(default=0, exclude_if=lambda value: not value)
 
 
@@ -616,6 +621,9 @@ class LegacyPermanentView(ProtocolModel):
     damaged_permanents: list[UInt32] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
+    crewed_vehicles: list[UInt32] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     ability_resolutions: list[tuple[UInt32, UInt32]] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
@@ -670,6 +678,9 @@ class LegacyPlayerView(ProtocolModel):
         default_factory=list, exclude_if=lambda value: not value
     )
     spent_graveyard_types: list[tuple[UInt32, str]] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    combat_damage_sources: list[tuple[UInt32 | None, bool]] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
     hand_only_until: UInt32 | None = Field(
@@ -734,6 +745,9 @@ class LegacyPlayerView(ProtocolModel):
     spells_cast_last_turn: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     extra_turns: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     additional_combats: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    additional_end_steps: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
     hexproof: bool = Field(default=False, exclude_if=lambda value: not value)
     no_maximum_hand_size: bool = Field(
         default=False, exclude_if=lambda value: not value
@@ -802,7 +816,7 @@ class StackEntryView(ProtocolModel):
         default_factory=list, exclude_if=lambda value: not value
     )
     x: UInt32 | None = Field(default=None, exclude_if=lambda value: value is None)
-    # A spell cast from a prepared copy; its stack copies are not.
+    # A prepare spell, including copies of a prepare spell.
     from_prepared: bool = Field(default=False, exclude_if=lambda value: not value)
     # A spell cast with flashback, exiled as it leaves the stack.
     flashback: bool = Field(default=False, exclude_if=lambda value: not value)
@@ -832,6 +846,7 @@ class ScheduleView(ProtocolModel):
         default=None, exclude_if=lambda value: value is None
     )
     additional_combats: list[CombatView]
+    additional_end_steps: UInt32 = Field(default=0, exclude_if=lambda value: not value)
 
 
 class LegacyHeroObservation(ProtocolModel):

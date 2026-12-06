@@ -1,6 +1,7 @@
 //! Compile small, typed estimates from the public card programs once per pack.
 
 use crate::state::ability::Modes;
+use crate::state::ability::TriggerProgram;
 use std::sync::OnceLock;
 
 use crate::{
@@ -76,7 +77,7 @@ impl Damage {
     fn add(&mut self, amount: &EffectValue, repeat: i32) {
         match amount {
             EffectValue::Fixed(n) => self.fixed += n * repeat,
-            EffectValue::X | EffectValue::TargetShare => self.x += repeat,
+            EffectValue::X | EffectValue::TargetDivision => self.x += repeat,
             EffectValue::Arithmetic {
                 op: ArithmeticOp::Add,
                 left,
@@ -161,6 +162,8 @@ pub(super) struct Effects {
     /// "Unless its controller pays [cost]": the printed price, with any {X}
     /// read at the announced value by [`Effects::counter_tax`].
     counter_tax: Option<&'static PaymentCost>,
+    /// The tax's {X} when the instruction reads it at resolution.
+    pub(super) counter_tax_x: Option<&'static EffectValue>,
     pub(super) attach: bool,
     pub(super) fetch: bool,
     pub(super) animates_source: bool,
@@ -207,6 +210,17 @@ impl Effects {
             result.targeting = effect_target_requirements(effects).into_owned();
         }
         result
+    }
+
+    fn add_modes(&mut self, rule: &'static Modes, kicked: bool) {
+        let Modes { modes, .. } = rule;
+        for mode in modes {
+            let mode = Self::compile(mode, kicked);
+            for part in mode.parts() {
+                self.mana |= part.mana;
+            }
+            self.modes.push(mode);
+        }
     }
 
     pub(super) fn parts(&self) -> impl Iterator<Item = &Self> {
@@ -312,14 +326,8 @@ impl Effects {
                         repeat * estimate(count) as i32,
                     );
                 }
-                Effect::Modal(Modes { modes, .. }) | Effect::TriggerModes(Modes { modes, .. }) => {
-                    for mode in modes {
-                        let mode = Self::compile(mode, kicked);
-                        for part in mode.parts() {
-                            self.mana |= part.mana;
-                        }
-                        self.modes.push(mode);
-                    }
+                Effect::Modal(rule) => {
+                    self.add_modes(rule, kicked);
                 }
                 Effect::SelectCards {
                     from,
@@ -390,10 +398,11 @@ impl Effects {
                     self.mark(what, Polarity::Harmful);
                     self.counter = true;
                 }
-                Effect::CounterUnlessPays { cost, .. } => {
+                Effect::CounterUnlessPays { cost, x, .. } => {
                     self.polarity.include(Polarity::Harmful);
                     self.counter = true;
                     self.counter_tax = Some(cost);
+                    self.counter_tax_x = x.as_deref();
                 }
                 Effect::Destroy { what } => self.remove(what, Removal::Destroy),
                 Effect::Airbend { what } => self.remove(what, Removal::Airbend),
@@ -554,6 +563,11 @@ impl Effects {
                 Effect::AddOneColorManaValue { .. } | Effect::AddManaPerColor { .. } => {
                     self.mana |= 0b01_1111
                 }
+                Effect::AddManaCombination { colors, .. } => {
+                    for color in colors {
+                        self.mana |= color.bit();
+                    }
+                }
                 _ => (),
             }
         }
@@ -624,9 +638,16 @@ impl Profile {
         };
         for ability in &p.abilities {
             let Ability::Triggered {
-                condition, effects, ..
+                condition, program, ..
             } = ability;
-            let trigger = Effects::compile(effects, false);
+            let trigger = match program {
+                TriggerProgram::Effects(effects) => Effects::compile(effects, false),
+                TriggerProgram::Modes(modes) => {
+                    let mut trigger = Effects::default();
+                    trigger.add_modes(modes, false);
+                    trigger
+                }
+            };
             profile.rewards_filtering |= trigger.parts().any(|e| e.casts_top_free)
                 && matches!(
                     condition,

@@ -25,7 +25,7 @@ fn prepared_insets_cast_from_exile() {
 
 /// Heartwood Crafter's colorless mana pays Soul Tether cast from its
 /// prepared exile copy but no spell from hand. Codie copies the prepared
-/// spell; every viewer sees which stack spell was prepared, and the mana's
+/// spell; both viewers see two prepare spells, and the mana's
 /// restriction reaches the policy as a pooled-mana fact row.
 #[test]
 fn heartwood_mana_pays_its_prepared_spell_but_no_hand_spell() {
@@ -95,17 +95,17 @@ fn heartwood_mana_pays_its_prepared_spell_but_no_hand_spell() {
         let prepared: Vec<_> = obs
             .stack_objects
             .iter()
-            .map(|object| (object.from_prepared, object.flashback))
+            .map(|object| (object.from_prepared, object.mana_spent))
             .collect();
         // Top first: Codie's copy above the prepared original.
-        assert_eq!(prepared, [(false, false), (true, false)]);
+        assert_eq!(prepared, [(true, 0), (true, 3)]);
         let input = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
         let rows: Vec<_> = input
             .rows("stack")
             .into_iter()
-            .map(|row| row[stack::FROM_PREPARED])
+            .map(|row| (row[stack::FROM_PREPARED], row[stack::MANA_SPENT]))
             .collect();
-        assert_eq!(rows, [0.0, 1.0]);
+        assert_eq!(rows, [(1.0, 0.0), (1.0, 3.0)]);
         let restored: Observation = serde_json::from_str(&obs.to_json()).unwrap();
         assert_eq!(restored.to_json(), obs.to_json());
     }
@@ -116,8 +116,8 @@ fn heartwood_mana_pays_its_prepared_spell_but_no_hand_spell() {
     );
 }
 
-/// Codie copies a spell cast from a prepared copy. Its copy is not a prepared
-/// spell, an ordinary cast does not trigger it, and its activation prepares
+/// Codie copies a prepare spell without triggering again. An ordinary cast
+/// does not trigger it, and its activation prepares
 /// each unprepared creature with a prepare spell without duplicating a copy.
 #[test]
 fn codie_copies_prepared_spells_and_prepares_each_creature() {
@@ -165,7 +165,7 @@ fn codie_copies_prepared_spells_and_prepares_each_creature() {
     pay_rest(&mut s);
     assert_eq!(prepared_spells(&s), [true]);
     resolve_top(&mut s);
-    assert_eq!(prepared_spells(&s), [true, false]);
+    assert_eq!(prepared_spells(&s), [true, true]);
     settle(&mut s);
     assert_eq!(
         s.battlefield_permanents_named(0, "Heartwood Token").len(),
@@ -3521,7 +3521,7 @@ fn face_yourself_projects_the_sacrifice_condition_through_resolution() {
         cards::{content_pack::default_content_pack, tokens::rules_tokens},
         flow::turn::StepKind,
         state::{
-            ability::{Condition, Effect, ObjectSelector},
+            ability::{Condition, Effect, ObjectSelector, TriggerRuleBody},
             card::CardType,
             game_object::PlayerId,
             permanent::CounterKind,
@@ -3549,17 +3549,22 @@ fn face_yourself_projects_the_sacrifice_condition_through_resolution() {
             .change_counters(CounterKind::Finality, 1);
     }
 
-    let program = vec![Effect::If {
-        condition: Condition::not(Condition::at_least(
-            ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Planeswalker))
-                .count(),
-            1,
-        )),
-        then: vec![Effect::sacrifice_this()],
-        otherwise: Vec::new(),
-    }];
-    let expected = rules_tokens(&program, default_content_pack()).unwrap();
-    let assert_program = |s: &crate::support::game::Scenario, kind, count| {
+    let effects = vec![Effect::sacrifice_this()];
+    let pack = default_content_pack();
+    let resolving = rules_tokens(&effects, pack).unwrap();
+    let announced = rules_tokens(
+        &TriggerRuleBody {
+            intervening_if: Some(Condition::not(Condition::at_least(
+                ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Planeswalker))
+                    .count(),
+                1,
+            ))),
+            program: effects.into(),
+        },
+        pack,
+    )
+    .unwrap();
+    let assert_program = |s: &crate::support::game::Scenario, kind, count, expected: &[_]| {
         let obs = Observation::for_player(s.game(), PlayerId(0));
         let frames: Vec<_> = obs.continuation.iter().filter(|f| f.kind == kind).collect();
         assert_eq!(frames.len(), count, "continuation kind {kind}");
@@ -3570,15 +3575,15 @@ fn face_yourself_projects_the_sacrifice_condition_through_resolution() {
 
     s.advance_to_active_step(0, StepKind::End);
     assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
-    assert_program(&s, 7, 2); // Waiting triggers.
+    assert_program(&s, 7, 2, &announced); // Waiting triggers.
 
     s.step_action(0);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
-    assert_program(&s, 3, 2); // Stacked triggers.
+    assert_program(&s, 3, 2, &announced); // Stacked triggers.
 
     resolve_top(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
-    assert_program(&s, 5, 1); // Suspended resolution.
+    assert_program(&s, 5, 1, &resolving); // Suspended resolution.
     settle(&mut s);
     assert!(s
         .battlefield_permanents_named(0, "Darksteel Colossus")
@@ -4296,10 +4301,15 @@ fn twinned_vision_draws_two_only_when_cast_from_outside_hand() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
         inspect::{top_spell, zone_of},
-        play::{cast_card, castable, select_card, settle},
+        play::{cast, cast_card, castable, resolve_top, select_card, settle},
     };
-    use managym::state::{player::ManaPayment, zone::ZoneType};
-    let mut s = five_color_unfunded_setup(&["Twinned Vision", "Gray Ogre"]);
+    use managym::agent::observation::Observation;
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        player::ManaPayment,
+        zone::ZoneType,
+    };
+    let mut s = five_color_unfunded_setup(&["Twinned Vision", "Gray Ogre", "Fork"]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     let hand_cast = force_new_card_in_hand(&mut s, 0, "Twinned Vision");
     let library = s.zone_size(0, ZoneType::Library);
@@ -4309,15 +4319,30 @@ fn twinned_vision_draws_two_only_when_cast_from_outside_hand() {
     assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
     let flashback = plant_in_graveyard(&mut s, 0, "Twinned Vision");
     let discard = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
-    let library = s.zone_size(0, ZoneType::Library);
     s.set_player_mana_pool(0, "1UR");
     assert!(castable(&mut s, flashback));
     cast_card(&mut s, flashback);
     crate::support::play::choose_mode(&mut s, 0);
     select_card(&mut s, discard);
     assert_eq!(top_spell(&s).spent.total(), 3);
-    settle(&mut s);
+    let original = top_spell(&s).object;
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(Target::StackSpell(original)));
+    let library = s.zone_size(0, ZoneType::Library);
+    resolve_top(&mut s);
+    assert_eq!(top_spell(&s).leave_stack, LeaveStack::Normal);
+    let obs = Observation::for_player(s.game(), PlayerId(0));
+    let flags: Vec<_> = obs
+        .stack_objects
+        .iter()
+        .map(|spell| spell.flashback)
+        .collect();
+    assert_eq!(flags, [false, true]);
+    resolve_top(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Library), library - 2);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 4);
     assert_eq!(zone_of(&s, discard), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, flashback), Some(ZoneType::Exile));
 }
@@ -7240,7 +7265,7 @@ fn titanbones_discard_trigger_is_one_discard_event_by_subject() {
             card: TriggerSubject::any(CardPredicate::creature()),
         },
         intervening_if: None,
-        effects: vec![Effect::gain_life(life)],
+        program: vec![Effect::gain_life(life)].into(),
     };
     let mut s = five_color_setup(&[
         "Titanbones, Towering Heart",
@@ -7260,7 +7285,7 @@ fn titanbones_discard_trigger_is_one_discard_event_by_subject() {
                 except_from: None,
             },
             intervening_if: None,
-            effects: vec![Effect::gain_life(100)],
+            program: vec![Effect::gain_life(100)].into(),
         });
     let plains = force_new_card_in_hand(&mut s, 0, "Plains");
 
@@ -7310,10 +7335,11 @@ fn discard_batch_trigger_binds_only_matching_cards() {
             card: TriggerSubject::any(CardPredicate::creature()),
         },
         intervening_if: None,
-        effects: vec![
+        program: vec![
             Effect::gain_life(EffectValue::TriggeringAmount),
             Effect::return_to_hand(ObjectSelector::Remembered),
-        ],
+        ]
+        .into(),
     }];
     let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
     let lands: Vec<_> = (0..8)

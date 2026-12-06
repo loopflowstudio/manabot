@@ -1,4 +1,16 @@
 {
+  "A Realm Reborn": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{G}{G}",
+    "name": "A Realm Reborn",
+    "oracle_text": "Other permanents you control have \"{T}: Add one mana of any color.\"",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
   "Aang and La, Ocean's Fury": {
     "colors": [],
     "keywords": [
@@ -253,6 +265,16 @@
     "power": "2",
     "toughness": "2",
     "type_line": "Artifact Creature — Construct"
+  },
+  "Adventurer's Inn": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Adventurer's Inn",
+    "oracle_text": "When this land enters, you gain 2 life.\n{T}: Add {C}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
   },
   "Adventuring Gear": {
     "colors": [],
@@ -1216,6 +1238,24 @@
     "toughness": "2",
     "type_line": "Creature — Squirrel Raccoon"
   },
+  "Balamb T-Rexaur": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Landcycling",
+      "Trample",
+      "Forestcycling",
+      "Typecycling",
+      "Cycling"
+    ],
+    "mana_cost": "{4}{G}{G}",
+    "name": "Balamb T-Rexaur",
+    "oracle_text": "Trample\nWhen this creature enters, you gain 3 life.\nForestcycling {2} ({2}, Discard this card: Search your library for a Forest card, reveal it, put it into your hand, then shuffle.)",
+    "power": "6",
+    "toughness": "6",
+    "type_line": "Creature — Dinosaur"
+  },
   "Ball Lightning": {
     "colors": [
       "R"
@@ -1258,6 +1298,21 @@
     "toughness": "3",
     "type_line": "Legendary Creature — Bird Wizard"
   },
+  "Balthier and Fran": {
+    "colors": [
+      "G",
+      "R"
+    ],
+    "keywords": [
+      "Reach"
+    ],
+    "mana_cost": "{1}{R}{G}",
+    "name": "Balthier and Fran",
+    "oracle_text": "Reach\nVehicles you control get +1/+1 and have reach and vigilance.\nWhenever a Vehicle crewed by Balthier and Fran this turn attacks, if it's the first combat phase of the turn, you may pay {1}{R}{G}. If you do, after this phase, there is an additional combat phase.",
+    "power": "4",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Rabbit"
+  },
   "Banishing Light": {
     "colors": [
       "W"
@@ -1279,6 +1334,16 @@
     "power": null,
     "toughness": null,
     "type_line": "Artifact"
+  },
+  "Baron, Airship Kingdom": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Baron, Airship Kingdom",
+    "oracle_text": "This land enters tapped.\n{T}: Add {U} or {R}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
   },
   "Barrels of Blasting Jelly": {
     "colors": [],
@@ -1655,6 +1720,28 @@
     "power": "2",
     "toughness": "3",
     "type_line": "Creature — Dwarf Bard"
+  },
+  "Blitzball": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{3}",
+    "name": "Blitzball",
+    "oracle_text": "{T}: Add one mana of any color.\nGOOOOAAAALLL! — {T}, Sacrifice this artifact: Draw two cards. Activate only if an opponent was dealt combat damage by a legendary creature this turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+  "Blitzball Shot": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Blitzball Shot",
+    "oracle_text": "Target creature gets +3/+3 and gains trample until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
   },
   "Bloodchief Ascension": {
     "colors": [
@@ -2238,6 +2325,18 @@
     "toughness": "6",
     "type_line": "Creature — Spider Beast"
   },
+  "Capital City": {
+    "colors": [],
+    "keywords": [
+      "Cycling"
+    ],
+    "mana_cost": "",
+    "name": "Capital City",
+    "oracle_text": "{T}: Add {C}.\n{1}, {T}: Add one mana of any color.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
+  },
   "Capital Guard": {
     "colors": [
       "R"
@@ -2275,6 +2374,22 @@
     "power": "4",
     "toughness": "2",
     "type_line": "Legendary Creature — Human Knight"
+  },
+  "Cargo Ship": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Vigilance",
+      "Crew"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Cargo Ship",
+    "oracle_text": "Flying, vigilance\n{T}: Add {C}. Spend this mana only to cast an artifact spell or activate an ability of an artifact source.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Artifact — Vehicle"
   },
   "Carnelian Orb of Dragonkind": {
     "colors": [
@@ -2659,6 +2774,18 @@
     "toughness": "4",
     "type_line": "Legendary Artifact Creature — Book Construct"
   },
+  "Coeurl": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Coeurl",
+    "oracle_text": "{1}{W}, {T}: Tap target nonenchantment creature.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Cat Beast"
+  },
   "Combustion Man": {
     "colors": [
       "R"
@@ -2925,6 +3052,16 @@
     "power": null,
     "toughness": null,
     "type_line": "Legendary Enchantment — Shrine"
+  },
+  "Crossroads Village": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Crossroads Village",
+    "oracle_text": "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
   },
   "Crossway Troublemakers": {
     "colors": [
@@ -3786,6 +3923,20 @@
     "toughness": "1",
     "type_line": "Creature — Human Shaman"
   },
+  "Dragoon's Wyvern": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "Dragoon's Wyvern",
+    "oracle_text": "Flying\nWhen this creature enters, create a 1/1 colorless Hero creature token.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Drake"
+  },
   "Drake Hatcher": {
     "colors": [
       "U"
@@ -4000,6 +4151,18 @@
     "power": null,
     "toughness": null,
     "type_line": "Sorcery"
+  },
+  "Dwarven Castle Guard": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Dwarven Castle Guard",
+    "oracle_text": "When this creature dies, create a 1/1 colorless Hero creature token.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Dwarf Soldier"
   },
   "Dwarven Reinforcements": {
     "name": "Dwarven Reinforcements",
@@ -5781,6 +5944,20 @@
     "toughness": "1",
     "type_line": "Creature — Goblin Berserker"
   },
+  "Freya Crescent": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Jump"
+    ],
+    "mana_cost": "{R}",
+    "name": "Freya Crescent",
+    "oracle_text": "Jump — During your turn, Freya Crescent has flying.\n{T}: Add {R}. Spend this mana only to cast an Equipment spell or activate an equip ability.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Rat Knight"
+  },
   "Frog-Squirrels": {
     "colors": [
       "G"
@@ -5971,6 +6148,18 @@
     "name": "Genesis Wave",
     "oracle_text": "Reveal the top X cards of your library. You may put any number of permanent cards with mana value X or less from among them onto the battlefield. Then put all cards revealed this way that weren't put onto the battlefield into your graveyard.",
     "type_line": "Sorcery"
+  },
+  "Genji Glove": {
+    "colors": [],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{5}",
+    "name": "Genji Glove",
+    "oracle_text": "Equipped creature has double strike.\nWhenever equipped creature attacks, if it's the first combat phase of the turn, untap it. After this phase, there is an additional combat phase.\nEquip {3}",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
   },
   "Geyser Leaper": {
     "colors": [
@@ -6390,6 +6579,16 @@
     "toughness": null,
     "type_line": "Instant"
   },
+  "Gohn, Town of Ruin": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Gohn, Town of Ruin",
+    "oracle_text": "This land enters tapped.\n{T}: Add {B} or {G}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
+  },
   "Goldvein Pick": {
     "colors": [],
     "keywords": [
@@ -6426,6 +6625,28 @@
     "power": "4",
     "toughness": "3",
     "type_line": "Legendary Creature — Halfling Horror"
+  },
+  "Gongaga, Reactor Town": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Gongaga, Reactor Town",
+    "oracle_text": "This land enters tapped.\n{T}: Add {R} or {G}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
+  },
+  "Goobbue Gardener": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Goobbue Gardener",
+    "oracle_text": "{T}: Add {G}.",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Creature — Plant Beast"
   },
   "Good-Fortune Unicorn": {
     "colors": [
@@ -6553,6 +6774,16 @@
     "power": null,
     "toughness": null,
     "type_line": "Land — Gate"
+  },
+  "Guadosalam, Farplane Gateway": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Guadosalam, Farplane Gateway",
+    "oracle_text": "This land enters tapped.\n{T}: Add {G} or {U}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
   },
   "Guarded Heir": {
     "colors": [
@@ -6855,6 +7086,18 @@
     "toughness": "1",
     "type_line": "Creature — Elf Artificer"
   },
+  "Hecteyes": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Hecteyes",
+    "oracle_text": "When this creature enters, each opponent discards a card.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Ooze Horror"
+  },
   "Hedron Archive": {
     "colors": [],
     "keywords": [],
@@ -7101,6 +7344,25 @@
     "oracle_text": "",
     "power": "3",
     "toughness": "3",
+    "type_line": "Creature — Giant"
+  },
+  "Hill Gigas": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Mountaincycling",
+      "Landcycling",
+      "Haste",
+      "Trample",
+      "Typecycling",
+      "Cycling"
+    ],
+    "mana_cost": "{4}{R}{R}",
+    "name": "Hill Gigas",
+    "oracle_text": "Trample, haste\nMountaincycling {2} ({2}, Discard this card: Search your library for a Mountain card, reveal it, put it into your hand, then shuffle.)",
+    "power": "5",
+    "toughness": "4",
     "type_line": "Creature — Giant"
   },
   "Hinterland Sanctifier": {
@@ -7430,6 +7692,16 @@
     "toughness": null,
     "type_line": "Land"
   },
+  "Insomnia, Crown City": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Insomnia, Crown City",
+    "oracle_text": "This land enters tapped.\n{T}: Add {W} or {B}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
+  },
   "Inspiration from Beyond": {
     "colors": [
       "U"
@@ -7495,6 +7767,18 @@
     "power": "3",
     "toughness": "3",
     "type_line": "Creature — Human Knight"
+  },
+  "Instant Ramen": {
+    "colors": [],
+    "keywords": [
+      "Flash"
+    ],
+    "mana_cost": "{2}",
+    "name": "Instant Ramen",
+    "oracle_text": "Flash\nWhen this artifact enters, draw a card.\n{2}, {T}, Sacrifice this artifact: You gain 3 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Food"
   },
   "Insurrection": {
     "colors": [
@@ -7643,6 +7927,20 @@
     "power": "2",
     "toughness": "2",
     "type_line": "Legendary Creature — Human Citizen Ally"
+  },
+  "Iron Giant": {
+    "colors": [],
+    "keywords": [
+      "Reach",
+      "Vigilance",
+      "Trample"
+    ],
+    "mana_cost": "{7}",
+    "name": "Iron Giant",
+    "oracle_text": "Reach, vigilance, trample",
+    "power": "6",
+    "toughness": "6",
+    "type_line": "Artifact Creature — Demon"
   },
   "Ironheart, Clever Champion": {
     "colors": [
@@ -8837,6 +9135,18 @@
     "toughness": null,
     "type_line": "Sorcery"
   },
+  "Magic Damper": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{U}",
+    "name": "Magic Damper",
+    "oracle_text": "Target creature you control gets +1/+1 and gains hexproof until end of turn. Untap it.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
   "Magnigoth Sentry": {
     "colors": [
       "G"
@@ -8903,6 +9213,24 @@
     "power": null,
     "toughness": null,
     "type_line": "Instant"
+  },
+  "Malboro": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Landcycling",
+      "Bad Breath",
+      "Typecycling",
+      "Cycling",
+      "Swampcycling"
+    ],
+    "mana_cost": "{4}{B}{B}",
+    "name": "Malboro",
+    "oracle_text": "Bad Breath — When this creature enters, each opponent discards a card, loses 2 life, and exiles the top three cards of their library.\nSwampcycling {2} ({2}, Discard this card: Search your library for a Swamp card, reveal it, put it into your hand, then shuffle.)",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Plant Horror"
   },
   "Man-o'-War": {
     "colors": [
@@ -9518,6 +9846,18 @@
     "toughness": "3",
     "type_line": "Legendary Creature — Human Hero"
   },
+  "Moogles' Valor": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{W}{W}",
+    "name": "Moogles' Valor",
+    "oracle_text": "For each creature you control, create a 1/2 white Moogle creature token with lifelink. Then creatures you control gain indestructible until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
   "Mortify": {
     "colors": [
       "B",
@@ -9968,6 +10308,18 @@
     "power": "2",
     "toughness": "1",
     "type_line": "Creature — Otter Bird"
+  },
+  "Overkill": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Overkill",
+    "oracle_text": "Target creature gets -0/-9999 until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
   },
   "Overrun": {
     "colors": [
@@ -10604,6 +10956,18 @@
     "toughness": "4",
     "type_line": "Creature — Dwarf Wizard"
   },
+  "PuPu UFO": {
+    "colors": [],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}",
+    "name": "PuPu UFO",
+    "oracle_text": "Flying\n{T}: You may put a land card from your hand onto the battlefield.\n{3}: Until end of turn, this creature's base power becomes equal to the number of Towns you control.",
+    "power": "0",
+    "toughness": "4",
+    "type_line": "Artifact Creature — Construct Alien"
+  },
   "Pulse Tracker": {
     "colors": [
       "B"
@@ -10732,6 +11096,16 @@
     "power": "7",
     "toughness": "7",
     "type_line": "Creature — Wurm"
+  },
+  "Rabanastre, Royal City": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Rabanastre, Royal City",
+    "oracle_text": "This land enters tapped.\n{T}: Add {R} or {W}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
   },
   "Rabaroo Troop": {
     "colors": [
@@ -11232,6 +11606,16 @@
     "toughness": "4",
     "type_line": "Creature — Dragon"
   },
+  "Ring of the Lucii": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{4}",
+    "name": "Ring of the Lucii",
+    "oracle_text": "{T}: Add {C}{C}.\n{2}, {T}, Pay 1 life: Tap target nonland permanent.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Artifact"
+  },
   "Rise of the Dark Realms": {
     "colors": [
       "B"
@@ -11518,6 +11902,21 @@
     "power": "7",
     "toughness": "7",
     "type_line": "Creature — Elk Cat"
+  },
+  "Sabotender": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Reach",
+      "Landfall"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Sabotender",
+    "oracle_text": "Reach\nLandfall — Whenever a land you control enters, this creature deals 1 damage to each opponent.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Plant"
   },
   "Sagu Wildling": {
     "colors": [
@@ -11941,6 +12340,18 @@
     "toughness": "4",
     "type_line": "Creature — Human Wizard"
   },
+  "Sephiroth's Intervention": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{B}",
+    "name": "Sephiroth's Intervention",
+    "oracle_text": "Destroy target creature. You gain 2 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
   "Serpent of the Pass": {
     "colors": [
       "U"
@@ -11990,6 +12401,16 @@
     "toughness": null,
     "type_line": "Sorcery — Lesson"
   },
+  "Sharlayan, Nation of Scholars": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Sharlayan, Nation of Scholars",
+    "oracle_text": "This land enters tapped.\n{T}: Add {W} or {U}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
+  },
   "Shattering Spree": {
     "colors": [
       "R"
@@ -12017,6 +12438,20 @@
     "colors": [
       "G"
     ]
+  },
+  "Shinra Reinforcements": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Mill"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Shinra Reinforcements",
+    "oracle_text": "When this creature enters, mill three cards and you gain 3 life. (To mill three cards, put the top three cards of your library into your graveyard.)",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Human Soldier"
   },
   "Shipwreck Dowser": {
     "colors": [
@@ -13606,6 +14041,18 @@
     "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Create two 1/1 white Ally creature tokens.\nII — Search your library for a Mountain or Cave card, reveal it, put it into your hand, then shuffle.\nIII — Earthbend 3. (Target land you control becomes a 0/0 creature with haste that's still a land. Put three +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped.)",
     "type_line": "Enchantment — Saga"
   },
+  "The Crystal's Chosen": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{5}{W}{W}",
+    "name": "The Crystal's Chosen",
+    "oracle_text": "Create four 1/1 colorless Hero creature tokens. Then put a +1/+1 counter on each creature you control.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
   "The Dominion Bracelet": {
     "colors": [],
     "keywords": [
@@ -14286,6 +14733,16 @@
     "toughness": null,
     "type_line": "Land"
   },
+  "Treno, Dark City": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Treno, Dark City",
+    "oracle_text": "This land enters tapped.\n{T}: Add {U} or {B}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
+  },
   "Tribute to Hunger": {
     "colors": [
       "B"
@@ -14535,6 +14992,18 @@
     "toughness": "1",
     "type_line": "Creature — Rat"
   },
+  "Ultima": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{W}{W}",
+    "name": "Ultima",
+    "oracle_text": "Destroy all artifacts and creatures. End the turn. (Exile all spells and abilities from the stack, including this card. The player whose turn it is discards down to their maximum hand size. Damage wears off, and \"this turn\" and \"until end of turn\" effects end.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
   "Uncharted Haven": {
     "colors": [],
     "keywords": [],
@@ -14587,6 +15056,21 @@
     "power": null,
     "toughness": null,
     "type_line": "Sorcery"
+  },
+  "Undercity Dire Rat": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Treasure",
+      "Rat Tail"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Undercity Dire Rat",
+    "oracle_text": "Rat Tail — When this creature dies, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Rat"
   },
   "Undying Malice": {
     "colors": [
@@ -14851,6 +15335,16 @@
     "toughness": "4",
     "type_line": "Creature — Bear Druid"
   },
+  "Vector, Imperial Capital": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Vector, Imperial Capital",
+    "oracle_text": "This land enters tapped.\n{T}: Add {B} or {R}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
+  },
   "Velvetwing Butterflies": {
     "colors": [
       "W"
@@ -15031,6 +15525,19 @@
     "power": null,
     "toughness": null,
     "type_line": "Instant"
+  },
+  "Vivi Ornitier": {
+    "colors": [
+      "R",
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}{R}",
+    "name": "Vivi Ornitier",
+    "oracle_text": "{0}: Add X mana in any combination of {U} and/or {R}, where X is Vivi Ornitier's power. Activate only during your turn and only once each turn.\nWhenever you cast a noncreature spell, put a +1/+1 counter on Vivi Ornitier and it deals 1 damage to each opponent.",
+    "power": "0",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Wizard"
   },
   "Vivien Reid": {
     "colors": [
@@ -15331,6 +15838,16 @@
     "power": "3",
     "toughness": "1",
     "type_line": "Creature — Cat Druid"
+  },
+  "Wastes": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Wastes",
+    "oracle_text": "{T}: Add {C}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Basic Land"
   },
   "Water Tribe Captain": {
     "colors": [
@@ -15728,6 +16245,16 @@
     "toughness": null,
     "type_line": "Land"
   },
+  "Windurst, Federation Center": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Windurst, Federation Center",
+    "oracle_text": "This land enters tapped.\n{T}: Add {G} or {W}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
+  },
   "Winter, Tormented Loner": {
     "colors": [
       "B"
@@ -15818,6 +16345,18 @@
     "power": null,
     "toughness": null,
     "type_line": "Instant"
+  },
+  "Y'shtola Rhul": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{U}{U}",
+    "name": "Y'shtola Rhul",
+    "oracle_text": "At the beginning of your end step, exile target creature you control, then return it to the battlefield under its owner's control. Then if it's the first end step of the turn, there is an additional end step after this step.",
+    "power": "3",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Cat Druid"
   },
   "Yip Yip!": {
     "colors": [
@@ -26285,5 +26824,644 @@
     "power": null,
     "toughness": null,
     "type_line": "Artifact — Equipment"
+  },
+  "Opera Love Song": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Opera Love Song",
+    "oracle_text": "Choose one —\n• Exile the top two cards of your library. You may play those cards until your next end step.\n• One or two target creatures each get +2/+0 until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Choco, Seeker of Paradise": {
+    "colors": [
+      "G",
+      "U",
+      "W"
+    ],
+    "keywords": [
+      "Landfall"
+    ],
+    "mana_cost": "{1}{G}{W}{U}",
+    "name": "Choco, Seeker of Paradise",
+    "oracle_text": "Whenever one or more Birds you control attack, look at that many cards from the top of your library. You may put one of them into your hand. Then put any number of land cards from among them onto the battlefield tapped and the rest into your graveyard.\nLandfall — Whenever a land you control enters, Choco gets +1/+0 until end of turn.",
+    "power": "3",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Bird"
+  },
+  "Memories Returning": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flashback"
+    ],
+    "mana_cost": "{2}{U}{U}",
+    "name": "Memories Returning",
+    "oracle_text": "Reveal the top five cards of your library. Put one of them into your hand. Then choose an opponent. They put one on the bottom of your library. Then you put one into your hand. Then they put one on the bottom of your library. Put the other into your hand.\nFlashback {7}{U}{U}",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Delivery Moogle": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{3}{W}",
+    "name": "Delivery Moogle",
+    "oracle_text": "Flying\nWhen this creature enters, search your library and/or graveyard for an artifact card with mana value 2 or less, reveal it, and put it into your hand. If you search your library this way, shuffle.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Moogle"
+  },
+  "The Gold Saucer": {
+    "colors": [],
+    "keywords": [
+      "Treasure"
+    ],
+    "mana_cost": "",
+    "name": "The Gold Saucer",
+    "oracle_text": "{T}: Add {C}.\n{2}, {T}: Flip a coin. If you win the flip, create a Treasure token.\n{3}, {T}, Sacrifice two artifacts: Draw a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
+  },
+  "Zodiark, Umbral God": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Indestructible"
+    ],
+    "mana_cost": "{B}{B}{B}{B}{B}",
+    "name": "Zodiark, Umbral God",
+    "oracle_text": "Indestructible\nWhen Zodiark enters, each player sacrifices half the non-God creatures they control of their choice, rounded down.\nWhenever a player sacrifices another creature, put a +1/+1 counter on Zodiark.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Legendary Creature — God"
+  },
+  "Swallowed by Leviathan": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Surveil"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "Swallowed by Leviathan",
+    "oracle_text": "Choose target spell. Surveil 2, then counter the chosen spell unless its controller pays {1} for each card in your graveyard. (To surveil 2, look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Garnet, Princess of Alexandria": {
+    "colors": [
+      "G",
+      "W"
+    ],
+    "keywords": [
+      "Lifelink"
+    ],
+    "mana_cost": "{G}{W}",
+    "name": "Garnet, Princess of Alexandria",
+    "oracle_text": "Lifelink\nWhenever Garnet attacks, you may remove a lore counter from each of any number of Sagas you control. Put a +1/+1 counter on Garnet for each lore counter removed this way.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Noble Cleric"
+  },
+  "Stiltzkin, Moogle Merchant": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Lifelink"
+    ],
+    "mana_cost": "{W}",
+    "name": "Stiltzkin, Moogle Merchant",
+    "oracle_text": "Lifelink\n{2}, {T}: Target opponent gains control of another target permanent you control. If they do, you draw a card.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Moogle"
+  },
+  "Elixir": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{1}",
+    "name": "Elixir",
+    "oracle_text": "This artifact enters tapped.\n{5}, {T}, Exile this artifact: Shuffle all nonland cards from your graveyard into your library. You gain life equal to the number of cards shuffled into your library this way.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+  "Qutrub Forayer": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Qutrub Forayer",
+    "oracle_text": "When this creature enters, choose one —\n• Destroy target creature that was dealt damage this turn.\n• Exile up to two target cards from a single graveyard.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Zombie Horror"
+  },
+  "Light of Judgment": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{R}",
+    "name": "Light of Judgment",
+    "oracle_text": "Light of Judgment deals 6 damage to target creature. Destroy up to one Equipment attached to that creature.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Aerith Rescue Mission": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Take 59 Flights of Stairs",
+      "Take the Elevator"
+    ],
+    "mana_cost": "{3}{W}",
+    "name": "Aerith Rescue Mission",
+    "oracle_text": "Choose one —\n• Take the Elevator — Create three 1/1 colorless Hero creature tokens.\n• Take 59 Flights of Stairs — Tap up to three target creatures. Put a stun counter on one of them. (If a permanent with a stun counter would become untapped, remove one from it instead.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Ambrosia Whiteheart": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flash",
+      "Landfall"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Ambrosia Whiteheart",
+    "oracle_text": "Flash\nWhen Ambrosia Whiteheart enters, you may return another permanent you control to its owner's hand.\nLandfall — Whenever a land you control enters, Ambrosia Whiteheart gets +1/+0 until end of turn.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Bird"
+  },
+  "Ashe, Princess of Dalmasca": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{W}",
+    "name": "Ashe, Princess of Dalmasca",
+    "oracle_text": "Whenever Ashe attacks, look at the top five cards of your library. You may reveal an artifact card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Rebel Noble"
+  },
+  "Battle Menu": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Attack",
+      "Ability",
+      "Item",
+      "Magic"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Battle Menu",
+    "oracle_text": "Choose one —\n• Attack — Create a 2/2 white Knight creature token.\n• Ability — Target creature gets +0/+4 until end of turn.\n• Magic — Destroy target creature with power 4 or greater.\n• Item — You gain 4 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Magitek Infantry": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{W}",
+    "name": "Magitek Infantry",
+    "oracle_text": "This creature gets +1/+0 as long as you control another artifact.\n{2}{W}: Search your library for a card named Magitek Infantry, put it onto the battlefield tapped, then shuffle.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Artifact Creature — Robot Soldier"
+  },
+  "Phoenix Down": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{W}",
+    "name": "Phoenix Down",
+    "oracle_text": "{1}{W}, {T}, Exile this artifact: Choose one —\n• Return target creature card with mana value 4 or less from your graveyard to the battlefield tapped.\n• Exile target Skeleton, Spirit, or Zombie.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+  "Combat Tutorial": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Combat Tutorial",
+    "oracle_text": "Target player draws two cards. Put a +1/+1 counter on up to one target creature you control.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Il Mheg Pixie": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Surveil"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Il Mheg Pixie",
+    "oracle_text": "Flying\nWhenever this creature attacks, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Faerie"
+  },
+  "Rook Turret": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{3}{U}",
+    "name": "Rook Turret",
+    "oracle_text": "Flying\nWhenever another artifact you control enters, you may draw a card. If you do, discard a card.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Artifact Creature — Construct"
+  },
+  "Cornered by Black Mages": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}{B}",
+    "name": "Cornered by Black Mages",
+    "oracle_text": "Target opponent sacrifices a creature of their choice.\nCreate a 0/1 black Wizard creature token with \"Whenever you cast a noncreature spell, this token deals 1 damage to each opponent.\"",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Fight On!": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Fight On!",
+    "oracle_text": "Return up to two target creature cards from your graveyard to your hand.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Gaius van Baelsar": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}{B}",
+    "name": "Gaius van Baelsar",
+    "oracle_text": "When Gaius van Baelsar enters, choose one —\n• Each player sacrifices a creature token of their choice.\n• Each player sacrifices a nontoken creature of their choice.\n• Each player sacrifices an enchantment of their choice.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Soldier"
+  },
+  "Namazu Trader": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Surveil",
+      "Treasure"
+    ],
+    "mana_cost": "{3}{B}",
+    "name": "Namazu Trader",
+    "oracle_text": "When this creature enters, you lose 1 life and create a Treasure token.\nWhenever this creature attacks, you may sacrifice another creature or artifact. If you do, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Creature — Fish Citizen"
+  },
+  "Poison the Waters": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Poison the Waters",
+    "oracle_text": "Choose one —\n• All creatures get -1/-1 until end of turn.\n• Target player reveals their hand. You choose an artifact or creature card from it. That player discards that card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Resentful Revelation": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flashback"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Resentful Revelation",
+    "oracle_text": "Look at the top three cards of your library. Put one of them into your hand and the rest into your graveyard.\nFlashback {6}{B} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Giott, King of the Dwarves": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [
+      "Double strike"
+    ],
+    "mana_cost": "{R}{W}",
+    "name": "Giott, King of the Dwarves",
+    "oracle_text": "Double strike\nWhenever Giott or another Dwarf you control enters and whenever an Equipment you control enters, you may discard a card. If you do, draw a card.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Dwarf Noble"
+  },
+  "Locke Cole": {
+    "colors": [
+      "B",
+      "U"
+    ],
+    "keywords": [
+      "Lifelink",
+      "Deathtouch"
+    ],
+    "mana_cost": "{1}{U}{B}",
+    "name": "Locke Cole",
+    "oracle_text": "Deathtouch, lifelink\nWhenever Locke Cole deals combat damage to a player, draw a card, then discard a card.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Rogue"
+  },
+  "Call the Mountain Chocobo": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Flashback"
+    ],
+    "mana_cost": "{3}{R}",
+    "name": "Call the Mountain Chocobo",
+    "oracle_text": "Search your library for a Mountain card, reveal it, put it into your hand, then shuffle. Create a 2/2 green Bird creature token with \"Whenever a land you control enters, this token gets +1/+0 until end of turn.\"\nFlashback {5}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Gilgamesh, Master-at-Arms": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{R}{R}",
+    "name": "Gilgamesh, Master-at-Arms",
+    "oracle_text": "Whenever Gilgamesh enters or attacks, look at the top six cards of your library. You may put any number of Equipment cards from among them onto the battlefield. Put the rest on the bottom of your library in a random order. When you put one or more Equipment onto the battlefield this way, you may attach one of them to a Samurai you control.",
+    "power": "6",
+    "toughness": "6",
+    "type_line": "Legendary Creature — Human Samurai"
+  },
+  "Random Encounter": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Flashback",
+      "Mill"
+    ],
+    "mana_cost": "{4}{R}{R}",
+    "name": "Random Encounter",
+    "oracle_text": "Shuffle your library, then mill four cards. Put each creature card milled this way onto the battlefield. They gain haste. At the beginning of the next end step, return those creatures to their owner's hand.\nFlashback {6}{R}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Sandworm": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Haste"
+    ],
+    "mana_cost": "{4}{R}",
+    "name": "Sandworm",
+    "oracle_text": "Haste\nWhen this creature enters, destroy target land. Its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+    "power": "5",
+    "toughness": "4",
+    "type_line": "Creature — Worm"
+  },
+  "Suplex": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Suplex",
+    "oracle_text": "Choose one —\n• Suplex deals 3 damage to target creature. If that creature would die this turn, exile it instead.\n• Exile target artifact.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Clash of the Eikons": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Fight"
+    ],
+    "mana_cost": "{G}",
+    "name": "Clash of the Eikons",
+    "oracle_text": "Choose one or more —\n• Target creature you control fights target creature an opponent controls.\n• Remove a lore counter from target Saga you control. (Removing lore counters doesn't cause chapter abilities to trigger.)\n• Put a lore counter on target Saga you control.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Coliseum Behemoth": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "mana_cost": "{5}{G}{G}",
+    "name": "Coliseum Behemoth",
+    "oracle_text": "Trample\nWhen this creature enters, choose one —\n• Destroy target artifact or enchantment.\n• Draw a card.",
+    "power": "7",
+    "toughness": "7",
+    "type_line": "Creature — Beast"
+  },
+  "Commune with Beavers": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{G}",
+    "name": "Commune with Beavers",
+    "oracle_text": "Look at the top three cards of your library. You may reveal an artifact, creature, or land card from among them and put it into your hand. Put the rest on the bottom of your library in any order.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Prishe's Wanderings": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}",
+    "name": "Prishe's Wanderings",
+    "oracle_text": "Search your library for a basic land card or Town card, put it onto the battlefield tapped, then shuffle. When you search your library this way, put a +1/+1 counter on target creature you control.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Reach the Horizon": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}",
+    "name": "Reach the Horizon",
+    "oracle_text": "Search your library for up to two basic land cards and/or Town cards with different names, put them onto the battlefield tapped, then shuffle.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Rydia's Return": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}{G}",
+    "name": "Rydia's Return",
+    "oracle_text": "Choose one —\n• Creatures you control get +3/+3 until end of turn.\n• Return up to two target permanent cards from your graveyard to your hand.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Sazh Katzroy": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Double"
+    ],
+    "mana_cost": "{3}{G}",
+    "name": "Sazh Katzroy",
+    "oracle_text": "When Sazh Katzroy enters, you may search your library for a Bird or basic land card, reveal it, put it into your hand, then shuffle.\nWhenever Sazh Katzroy attacks, put a +1/+1 counter on target creature, then double the number of +1/+1 counters on that creature.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Pilot"
+  },
+  "Town Greeter": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Mill"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Town Greeter",
+    "oracle_text": "When this creature enters, mill four cards. You may put a land card from among them into your hand. If you put a Town card into your hand this way, you gain 2 life. (To mill four cards, a player puts the top four cards of their library into their graveyard.)",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Human Citizen"
+  },
+  "Gladiolus Amicitia": {
+    "colors": [
+      "G",
+      "R"
+    ],
+    "keywords": [
+      "Landfall"
+    ],
+    "mana_cost": "{4}{R}{G}",
+    "name": "Gladiolus Amicitia",
+    "oracle_text": "When Gladiolus Amicitia enters, search your library for a land card, put it onto the battlefield tapped, then shuffle.\nLandfall — Whenever a land you control enters, another target creature you control gets +2/+2 and gains trample until end of turn.",
+    "power": "6",
+    "toughness": "6",
+    "type_line": "Legendary Creature — Human Warrior"
+  },
+  "Ignis Scientia": {
+    "colors": [
+      "G",
+      "U"
+    ],
+    "keywords": [
+      "Food"
+    ],
+    "mana_cost": "{1}{G}{U}",
+    "name": "Ignis Scientia",
+    "oracle_text": "When Ignis Scientia enters, look at the top six cards of your library. You may put a land card from among them onto the battlefield tapped. Put the rest on the bottom of your library in a random order.\nI've Come Up with a New Recipe! — {1}{G}{U}, {T}: Exile target card from a graveyard. If a creature card was exiled this way, create a Food token.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Advisor"
+  },
+  "Lunatic Pandora": {
+    "colors": [],
+    "keywords": [
+      "Surveil"
+    ],
+    "mana_cost": "{1}",
+    "name": "Lunatic Pandora",
+    "oracle_text": "{2}, {T}: Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{6}, {T}, Sacrifice Lunatic Pandora: Destroy target nonland permanent.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Artifact"
+  },
+  "The Regalia": {
+    "colors": [],
+    "keywords": [
+      "Haste",
+      "Crew"
+    ],
+    "mana_cost": "{4}",
+    "name": "The Regalia",
+    "oracle_text": "Haste\nWhenever The Regalia attacks, reveal cards from the top of your library until you reveal a land card. Put that card onto the battlefield tapped and the rest on the bottom of your library in a random order.\nCrew 1",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Legendary Artifact — Vehicle"
+  },
+  "World Map": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{1}",
+    "name": "World Map",
+    "oracle_text": "{1}, {T}, Sacrifice this artifact: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.\n{3}, {T}, Sacrifice this artifact: Search your library for a land card, reveal it, put it into your hand, then shuffle.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+  "Eden, Seat of the Sanctum": {
+    "colors": [],
+    "keywords": [
+      "Mill"
+    ],
+    "mana_cost": "",
+    "name": "Eden, Seat of the Sanctum",
+    "oracle_text": "{T}: Add {C}.\n{5}, {T}: Mill two cards. Then you may sacrifice this land. When you do, return another target permanent card from your graveyard to your hand.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Town"
   }
 }

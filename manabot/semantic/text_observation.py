@@ -109,7 +109,6 @@ _STAGES = frozenset(
         "opening_entry",
         "priority",
         "targets",
-        "target_shares",
         "divide",
         "announcement",
         "additional_cost",
@@ -399,6 +398,10 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(f"activated {count} equip abilit{'y' if count == 1 else 'ies'}")
     if power := history.max_attack_batch_power:
         parts.append(f"attacked with up to {power} total power at once")
+    if count := history.combat_phases:
+        parts.append(f"began {count} combat phase{'' if count == 1 else 's'}")
+    if count := history.end_steps:
+        parts.append(f"began {count} end step{'' if count == 1 else 's'}")
     if count := history.loyalty_abilities_activated:
         parts.append(f"activated {count} loyalty abilit{'y' if count == 1 else 'ies'}")
     if count := history.cards_discarded:
@@ -540,6 +543,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "CantBlock": "can't block",
         "DoesntUntap": "doesn't untap during its controller's untap step",
         "Saddled": "saddled",
+        "Prepared": "prepared",
         "CantActivateAbilities": "its activated abilities can't be activated",
         "MustBeBlocked": "must be blocked if able",
         "MustBeBlockedByAllAble": "all creatures able to block it do so",
@@ -1047,6 +1051,16 @@ class _Renderer:
             for source, kind in player.spent_graveyard_types:
                 grantor = self.names.get(source, f"departed permanent {source}")
                 lines.append(f"Used {grantor}'s {kind} graveyard play this turn.")
+            for definition, legendary in player.combat_damage_sources:
+                source = (
+                    self.definition(definition)
+                    if definition is not None
+                    else "a face-down creature"
+                )
+                lines.append(
+                    f"Dealt combat damage this turn by {source}"
+                    f" ({'legendary' if legendary else 'nonlegendary'} then)."
+                )
             if player.hand_only_until is not None:
                 lines.append(
                     "Can cast spells only from hand, overriding permissions to cast "
@@ -1076,6 +1090,11 @@ class _Renderer:
             if player.additional_combats:
                 lines.append(
                     f"Has {player.additional_combats} additional combat phase(s) "
+                    "still to come this turn."
+                )
+            if player.additional_end_steps:
+                lines.append(
+                    f"Has {player.additional_end_steps} additional end step(s) "
                     "still to come this turn."
                 )
             if state.shared_effects is None:
@@ -1172,6 +1191,8 @@ class _Renderer:
             terms.append("this turn only")
         if permission.through_next_turn:
             terms.append("until the end of their next turn")
+        if permission.until_your_next_end_step:
+            terms.append("until their next end step")
         if permission.own_turn_only:
             terms.append("during their own turn only")
         if permission.after_turn is not None:
@@ -1319,6 +1340,8 @@ class _Renderer:
             parts.append(f"dealt combat damage to seat {seat} this turn")
         for target in permanent.damaged_permanents:
             parts.append(f"dealt damage to {self.name(target)} this turn")
+        for vehicle in permanent.crewed_vehicles:
+            parts.append(f"crewed {self.name(vehicle)} this turn")
         if permanent.dealt_damage_this_turn:
             parts.append("dealt damage this turn")
         if permanent.copy is not None:
@@ -1565,7 +1588,7 @@ class _Renderer:
             if item.kicked:
                 details.append(self.taken_cost(item.source_card_registry_key).taken)
             if item.from_prepared:
-                details.append("cast from a prepared copy")
+                details.append("prepare spell")
             if item.flashback:
                 details.append("cast with flashback (exiled as it leaves the stack)")
             if targets:
@@ -1611,7 +1634,7 @@ class _Renderer:
         if context.stage in {
             "partition_piles",
             "choose_pile",
-            "target_shares",
+            "divide",
             "retarget",
             "additional_cost",
         }:

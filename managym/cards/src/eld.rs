@@ -1,5 +1,6 @@
 //! Throne of Eldraine.
 use managym_state::ability::Modes;
+use managym_state::ability::TriggerProgram;
 use managym_state::{
     ability::{
         Ability, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
@@ -80,9 +81,10 @@ fn embercleave() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::attach(ObjectSelector::Target(
+                program: vec![Effect::attach(ObjectSelector::Target(
                     TargetSpec::creature_you_control(),
-                ))],
+                ))]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{3}"))],
             text_box: text_box.into(),
@@ -224,14 +226,15 @@ fn the_great_henge() -> CardDefinition {
                         CardPredicate::creature().and_not(CardPredicate::token()),
                     ),
                 },
-                effects: vec![
+                program: vec![
                     Effect::put_counters(
                         ObjectSelector::Triggering,
                         CounterKind::PlusOnePlusOne,
                         1,
                     ),
                     Effect::draw_cards(EffectValue::Fixed(1)),
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -260,16 +263,18 @@ fn wildborn_preserver() -> CardDefinition {
                         CardPredicate::creature().and_not(CardPredicate::subtype("Human")),
                     ),
                 },
-                effects: vec![Effect::OptionalManaPaymentX {
+                program: vec![Effect::OptionalManaPaymentX {
                     if_paid: vec![Effect::WhenYouDo {
                         x: None,
-                        effects: vec![Effect::put_counters(
+                        program: vec![Effect::put_counters(
                             ObjectSelector::This,
                             CounterKind::PlusOnePlusOne,
                             EffectValue::X,
-                        )],
+                        )]
+                        .into(),
                     }],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -354,10 +359,11 @@ fn syr_alin_the_lions_claw() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::until_end_of_turn(
+                program: vec![Effect::until_end_of_turn(
                     ObjectSelector::each_other_you_control(CardPredicate::creature()),
                     Modification::pump(1, 1),
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -450,7 +456,7 @@ fn charming_prince() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::TriggerModes(Modes {
+                program: TriggerProgram::Modes(Modes {
                     min: 0,
                     unchosen: false,
                     up_to: None,
@@ -473,7 +479,7 @@ fn charming_prince() -> CardDefinition {
                             },
                         )],
                     ],
-                })],
+                }),
             }],
             text_box: text_box.into(),
             ..Default::default()
