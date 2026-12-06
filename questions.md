@@ -18,3 +18,5 @@
 6. **Which cards witness the linked-exile examples?** Use the built Roads Go Ever, Ever On for Gogo's source link instead of the unbuilt Clive's Hideaway. That proves both cards remain linked, not the example's free casts. For the sum, give Ori a fixture exile-and-read pair and run the real Bifur and Wizard's Staff separately so neither can hide a failure in the other.
 
 7. **Which witnesses cover copied entry and flicker state?** Use the real Ardyn and Sin with Zegana for the enters-with counters and the separately stacked draw, and Quirion Elves for the pre-entry color choice. Use the same Ogre with an Aura, Equipment, a counter, and Overrun's temporary trample for all three HOB effects. Gone Fishing returns it during combat, Elrond exiles it during combat before its delayed return, and Roll-Roll-Roll-Roll exiles it during the main phase.
+
+8. **Which exile witness should the three identical rows cite?** Use Brynhildr for the shared engine rules because its test checks mana, the stack, the step, and land plays remaining. The separate real Hunter and Great Goblin test checks that both grant a land play on your own turn but not on the opponent's.
