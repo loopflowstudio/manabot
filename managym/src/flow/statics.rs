@@ -890,15 +890,9 @@ impl Game {
                         condition: condition.clone(),
                     }),
                     StaticAbility::ReuseExhaustOnceEachTurn => permissions.reuse_exhaust = true,
-                    StaticAbility::ActivateAbilitiesAsThoughHaste(scope) => {
-                        if let Some(predicate) =
-                            scope.inclusive_predicate(Whose::controlled_by(Actor::You))
-                        {
-                            permissions
-                                .activation_haste
-                                .push((predicate.clone(), object_id));
-                        }
-                    }
+                    StaticAbility::ActivateAbilitiesAsThoughHaste(predicate) => permissions
+                        .activation_haste
+                        .push((predicate.clone(), object_id)),
                     StaticAbility::ExtraPowerUpActivation => {
                         permissions.extra_power_up = permissions.extra_power_up.saturating_add(1)
                     }

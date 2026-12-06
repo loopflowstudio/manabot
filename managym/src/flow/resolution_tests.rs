@@ -3975,6 +3975,7 @@ fn counter_replacement_drivers(game: &mut Game, player: PlayerId) {
             predicate: CardPredicate::default(),
             multiplier,
             additional,
+            who: crate::state::ability::Actor::AnyPlayer,
         }];
     }
 }

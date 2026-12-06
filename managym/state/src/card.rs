@@ -1050,6 +1050,11 @@ pub enum ReplacementEffect {
         predicate: CardPredicate,
         multiplier: i32,
         additional: i32,
+        /// Who must be putting the counters, relative to this effect's
+        /// controller ("if you would put counters"). Entry counters are put by
+        /// the entering permanent's controller (CR 122.6).
+        #[serde(default, skip_serializing_if = "Actor::is_any")]
+        who: Actor,
     },
     /// Replace a logical creation under your control, before any token enters
     /// (CR 616.1g). Entry and copy terms belong to every resulting token.
@@ -2076,10 +2081,10 @@ pub enum StaticAbility {
     ReuseExhaustOnceEachTurn,
     /// You may activate each power-up ability of your permanents one more time (CR 702.193).
     ExtraPowerUpActivation,
-    /// Matching creatures you control may pay {T} costs of activated abilities
+    /// Matching permanents you control may pay {T} costs of activated abilities
     /// as though they had haste (CR 302.6). They still can't attack, and gain
     /// no haste keyword.
-    ActivateAbilitiesAsThoughHaste(StaticScope),
+    ActivateAbilitiesAsThoughHaste(CardPredicate),
     HasChosenCreatureType,
     BeginOnBattlefield,
     /// "A deck can have any number of cards named [this card]." Functions

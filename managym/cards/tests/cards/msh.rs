@@ -5292,6 +5292,14 @@ fn frozen_in_ice_taps_the_creature_and_blocks_untapping_without_spending_stun() 
     spend_colorless(&mut s);
     settle(&mut s);
     assert!(tapped(&s, ogre));
+    let shown = s
+        .game()
+        .permanent_details(PlayerId(0))
+        .remove(&s.game().state.permanents[ogre].as_ref().unwrap().id.0)
+        .unwrap();
+    assert!(shown.restrictions.iter().any(|restriction| {
+        restriction.kind == managym::experience::PermanentRestriction::CantBecomeUntapped
+    }));
     set_counters(&mut s, ogre, CounterKind::Stun, 1);
     s.advance_to_active_step(1, StepKind::Main);
     assert!(tapped(&s, ogre));

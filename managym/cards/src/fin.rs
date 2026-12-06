@@ -7439,7 +7439,7 @@ fn the_earth_crystal() -> CardDefinition {
                 kind: Some(CounterKind::PlusOnePlusOne),
                 predicate: CardPredicate::creature(),
                 multiplier: 2,
-                additional: 0,
+                additional: 0, who: Actor::AnyPlayer
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{4}{G}{G}"),

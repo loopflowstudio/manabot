@@ -5674,7 +5674,7 @@ fn yoshimaru_beloved_companion() -> CardDefinition {
                 kind: Some(CounterKind::PlusOnePlusOne),
                 predicate: CardPredicate::creature(),
                 multiplier: 1,
-                additional: 1,
+                additional: 1, who: Actor::AnyPlayer
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{6}"),

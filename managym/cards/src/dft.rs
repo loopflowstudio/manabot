@@ -71,6 +71,7 @@ fn caradora_heart_of_alacria() -> CardDefinition {
                 },
                 multiplier: 1,
                 additional: 1,
+                who: managym_state::ability::Actor::AnyPlayer,
             }],
             text_box: text_box.into(),
             ..Default::default()

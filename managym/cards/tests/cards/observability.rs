@@ -2630,7 +2630,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::LookAtLibraryTop,
         StaticAbility::RevealLibraryTop,
         StaticAbility::OpponentsRevealHands,
-        StaticAbility::ActivateAbilitiesAsThoughHaste(StaticScope::This),
+        StaticAbility::ActivateAbilitiesAsThoughHaste(CardPredicate::creature()),
         StaticAbility::CantCast {
             who: Actor::Opponent,
             spells: CardPredicate {
@@ -2655,6 +2655,11 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::Restriction(StaticRestriction {
             scope: StaticScope::This,
             kind: Restriction::DoesntUntap,
+            unless: None,
+        }),
+        StaticAbility::Restriction(StaticRestriction {
+            scope: StaticScope::This,
+            kind: Restriction::CantBecomeUntapped,
             unless: None,
         }),
         StaticAbility::UntapsDuringOtherUntapSteps,

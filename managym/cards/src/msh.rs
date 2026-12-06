@@ -3721,13 +3721,7 @@ fn shang_chi_master_of_kung_fu() -> CardDefinition {
         &["Human", "Warrior", "Hero"],
         (2, 2),
         PrintedCharacteristics {
-            statics: vec![StaticAbility::ActivateAbilitiesAsThoughHaste(
-                StaticScope::matching(
-                    Whose::controlled_by(Actor::You),
-                    CardPredicate::creature(),
-                    false,
-                ),
-            )],
+            statics: vec![StaticAbility::ActivateAbilitiesAsThoughHaste(CardPredicate::creature())],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddOneColorManaValue {
@@ -4012,6 +4006,7 @@ fn doc_samson_super_psychiatrist() -> CardDefinition {
                 predicate: CardPredicate::default(),
                 multiplier: 1,
                 additional: 1,
+                who: Actor::You,
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
