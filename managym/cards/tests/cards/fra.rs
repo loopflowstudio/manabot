@@ -563,7 +563,7 @@ fn no_admittance_creates_and_empowers_the_same_jace_token() {
 }
 
 #[test]
-fn doubled_empower_keeps_only_tokens_with_loyalty() {
+fn empower_reuses_existing_tokens_and_chooses_only_one() {
     use crate::support::{
         game::response_priority_setup,
         inspect::{card_of, counters_of},
@@ -615,6 +615,26 @@ fn doubled_empower_keeps_only_tokens_with_loyalty() {
             );
             assert_eq!(counters_of(&branch, chosen, CounterKind::Loyalty), 2);
         }
+
+        cast(&mut branch, "No Admittance");
+        target_opponent(&mut branch);
+        resolve_top(&mut branch);
+        if extra_entry_counter {
+            assert_eq!(branch.battlefield_permanents_named(0, "Jace Token"), tokens);
+            assert_eq!(branch.action_space().actions.len(), 2);
+            let choice = card_of(&branch, other);
+            select_card(&mut branch, choice);
+            settle(&mut branch);
+            assert_eq!(counters_of(&branch, chosen, CounterKind::Loyalty), 4);
+            assert_eq!(counters_of(&branch, other, CounterKind::Loyalty), 4);
+        } else {
+            settle(&mut branch);
+            assert_eq!(
+                branch.battlefield_permanents_named(0, "Jace Token"),
+                [chosen]
+            );
+            assert_eq!(counters_of(&branch, chosen, CounterKind::Loyalty), 4);
+        }
     }
 }
 
@@ -622,10 +642,13 @@ fn doubled_empower_keeps_only_tokens_with_loyalty() {
 fn empower_choices_survive_doubling_and_spend_loyalty() {
     use crate::support::{
         game::{enter_battlefield, five_color_setup},
-        inspect::{card_of, counters_of, hand},
-        play::{activate, cast_owned, pay_rest, resolve_top, select_card, settle},
+        inspect::{card_of, counters_of, hand, library_top, zone_of},
+        play::{activate, cast_owned, pass_until, pay_rest, resolve_top, select_card, settle},
     };
-    use managym::state::permanent::CounterKind;
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{mana::Color, permanent::CounterKind, zone::ZoneType},
+    };
 
     let mut s = five_color_setup(&["Doubling Season", "Protege's Awakening"]);
     enter_battlefield(&mut s, "Doubling Season");
@@ -633,19 +656,40 @@ fn empower_choices_survive_doubling_and_spend_loyalty() {
     cast_owned(&mut s, "Protege's Awakening");
     pay_rest(&mut s);
     resolve_top(&mut s);
-    while s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
+    while s.action_space().kind == ActionSpaceKind::Modal {
         s.step_action(0);
     }
     let candidates = s.battlefield_permanents_named(0, "Jace Token");
     assert_eq!(candidates.len(), 4);
     assert_eq!(s.action_space().actions.len(), 4);
     for id in candidates {
+        let jace = s.game().characteristics(id);
+        assert!(jace.types.is_planeswalker());
+        assert_eq!(jace.subtypes, ["Jace"]);
+        assert_eq!(jace.colors, [Color::Blue].into_iter().collect());
+        assert_eq!(counters_of(&s, id, CounterKind::Loyalty), 0);
+
         let mut fork = s.clone();
         let object = card_of(&fork, id);
         select_card(&mut fork, object);
         settle(&mut fork);
         assert_eq!(fork.battlefield_permanents_named(0, "Jace Token"), [id]);
         assert_eq!(counters_of(&fork, id, CounterKind::Loyalty), 24);
+
+        let mut surveil = fork.clone();
+        let top = library_top(&surveil, 0);
+        activate(&mut surveil, id, 0);
+        pass_until(&mut surveil, ActionSpaceKind::LookAndSelect);
+        assert_eq!(
+            surveil.action_space().actions.len(),
+            2,
+            "one card or decline"
+        );
+        select_card(&mut surveil, top);
+        settle(&mut surveil);
+        assert_eq!(zone_of(&surveil, top), Some(ZoneType::Graveyard));
+        assert_eq!(counters_of(&surveil, id, CounterKind::Loyalty), 23);
+
         let before = hand(&fork, 0).len();
         activate(&mut fork, id, 1);
         settle(&mut fork);
@@ -656,6 +700,71 @@ fn empower_choices_survive_doubling_and_spend_loyalty() {
         assert_eq!(fork.battlefield_permanents_named(0, "Jace Token"), [id]);
         assert_eq!(counters_of(&fork, id, CounterKind::Loyalty), 45);
     }
+}
+
+#[test]
+fn empower_ignores_nontoken_jace_but_accepts_a_token_copy() {
+    use crate::support::{
+        game::{put_onto_battlefield, response_priority_setup},
+        inspect::counters_of,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind},
+    };
+
+    let name = "Jace, Reality Sculptor";
+    let mut s = response_priority_setup(&[
+        name,
+        "Jace's Machinations",
+        "Extravagant Replication",
+        "Sakashima of a Thousand Faces",
+    ]);
+    let original = put_onto_battlefield(&mut s, 0, name);
+    let starting_loyalty = counters_of(&s, original, CounterKind::Loyalty);
+
+    let mut nontoken_only = s.clone();
+    cast(&mut nontoken_only, "Jace's Machinations");
+    resolve_top(&mut nontoken_only);
+    assert_eq!(nontoken_only.action_space().kind, ActionSpaceKind::Priority);
+    let [fresh] = nontoken_only.battlefield_permanents_named(0, "Jace Token")[..] else {
+        panic!("a nontoken Jace doesn't stop empower from creating a token");
+    };
+    assert_eq!(counters_of(&nontoken_only, fresh, CounterKind::Loyalty), 8);
+    assert_eq!(
+        counters_of(&nontoken_only, original, CounterKind::Loyalty),
+        starting_loyalty
+    );
+
+    // Sakashima keeps both same-name planeswalkers around for the comparison.
+    s.force_permanent_on_battlefield(0, "Sakashima of a Thousand Faces");
+    s.force_permanent_on_battlefield(0, "Extravagant Replication");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(s.choose_target(Target::Permanent(original)));
+    settle(&mut s);
+    let jaces = s.battlefield_permanents_named(0, name);
+    assert_eq!(jaces.len(), 2, "Replication makes one token copy");
+    let copy = jaces.into_iter().find(|&id| id != original).unwrap();
+    assert_eq!(
+        counters_of(&s, copy, CounterKind::Loyalty),
+        starting_loyalty
+    );
+
+    s.set_player_mana_pool(0, "2U");
+    cast(&mut s, "Jace's Machinations");
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(s.battlefield_permanents_named(0, "Jace Token").is_empty());
+    assert_eq!(
+        counters_of(&s, copy, CounterKind::Loyalty),
+        starting_loyalty + 8
+    );
+    assert_eq!(
+        counters_of(&s, original, CounterKind::Loyalty),
+        starting_loyalty
+    );
 }
 
 #[test]
