@@ -2,3 +2,4 @@
 - Stolen Uniform 'if attached to a creature you control' is checked at resolution (Effect::If), not as a trigger-time intervening-if; unattach is idempotent so only a wasted stack item differs. Reversible.
 - The Masamune's "emblem you own" reads the Masamune controller's emblems (static is on the Masamune, scope Attached); differs from the bearer's only if bearer control changes. Reversible.
 - Sync onto `main`: all five conflicted Academy opening fixtures have identical authored inputs on both sides. Use main's JSON as the seed and re-derive runtime fields and active receipts from the combined engine.
+- Review item 9 (route MillCards through ProposedEvent::Mill): not done. Only one card carries ModifyMill and The Water Crystal is legendary, so no CR 616.1 order is observable; `modified_mill_count` stays. Reversible.
