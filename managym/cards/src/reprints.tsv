@@ -79,6 +79,7 @@ dmu.micromancer	fdn
 dmu.pilfer	fdn
 dmu.prayer_of_binding	fdn
 dmu.resolute_reinforcements	fdn plst
+dmu.take_up_the_shield	j25 msh otj plst
 dmu.tolarian_terror	fdn plst
 dom.adamant_will	dbl fdn plst vow
 dom.ghitu_lavarunner	fdn plst
@@ -582,6 +583,7 @@ mrd.solemn_simulacrum	afc blc brc c14 c15 c16 c19 c20 c21 clb cm2 cmd cmm ddu dm
 mrd.viridian_joiner	plst
 msh.hulk_gamma_goliath	pmei
 msh.quicksilver_brash_blur	ppro
+msh.villainous_hideout	pmei
 ncc.extravagant_replication	dsc fdn pfdn pncc prm
 nec.release_to_memory	prm tle
 neo.secluded_courtyard	cmm ecc fdn lcc ltc m3c msc spg
