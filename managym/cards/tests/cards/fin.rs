@@ -9295,3 +9295,61 @@ fn phantom_train_sacrifices_for_a_counter_and_animates() {
     assert!(c.types.types.contains(&managym::state::card::CardType::Creature));
     assert_eq!(counters_of(&s, train, CounterKind::PlusOnePlusOne), 1);
 }
+
+/// Magitek Armor makes a Hero when it enters and crews with power 1.
+#[test]
+fn magitek_armor_makes_a_hero_and_crews_with_it() {
+    let mut s = five_color_setup(&["Magitek Armor"]);
+    crate::support::game::force_new_card_in_hand(&mut s, 0, "Magitek Armor");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Plains");
+    }
+    s.force_permanent_on_battlefield(0, "Plains");
+    cast(&mut s, "Magitek Armor");
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    settle(&mut s);
+    let armor = s.battlefield_permanents_named(0, "Magitek Armor")[0];
+    let heroes = tokens_named(&s, "Hero");
+    assert_eq!(heroes.len(), 1);
+    clear_summoning_sickness(&mut s, armor);
+    clear_summoning_sickness(&mut s, heroes[0]);
+    assert!(!s.game().characteristics(armor).is_creature());
+    crew_with(&mut s, armor, &[heroes[0]]);
+    assert!(s.game().characteristics(armor).is_creature());
+    assert_eq!(s.game().characteristics(armor).pt(), (4, 4));
+}
+
+/// Adventurer's Airship needs power 2 to crew and loots when it attacks.
+#[test]
+fn adventurers_airship_loots_on_attack() {
+    let mut s = five_color_setup(&["Adventurer's Airship", "Gray Ogre"]);
+    let ship = s.force_permanent_on_battlefield(0, "Adventurer's Airship");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ship);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    crew_with(&mut s, ship, &[ogre]);
+    assert!(s.game().characteristics(ship).is_creature());
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    s.declare_attack();
+    settle(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 1);
+}
+
+/// The Earth Crystal doubles +1/+1 counters put on creatures you control.
+#[test]
+fn the_earth_crystal_doubles_distributed_counters() {
+    let mut s = five_color_setup(&["The Earth Crystal", "Gray Ogre", "Forest"]);
+    let crystal = s.force_permanent_on_battlefield(0, "The Earth Crystal");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, crystal);
+    s.set_player_mana_pool(0, "4GG");
+    activate(&mut s, crystal, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 4);
+}

@@ -114,6 +114,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         item_shopkeep(),
         diamond_weapon(),
         phantom_train(),
+        magitek_armor(),
+        adventurers_airship(),
+        the_earth_crystal(),
         summoners_grimoire(),
         white_mages_staff(),
         sages_nouliths(),
@@ -7012,6 +7015,111 @@ fn phantom_train() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: "Trample\nSacrifice another artifact or creature: Put a +1/+1 counter on this Vehicle. It becomes a Spirit artifact creature in addition to its other types until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn crew_vehicle(power: i32) -> ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::crew(power)],
+        effects: vec![Effect::until_end_of_turn(
+            ObjectSelector::This,
+            Modification::BecomeCreature,
+        )],
+        ..Default::default()
+    }
+}
+
+fn magitek_armor() -> CardDefinition {
+    CardDefinition {
+        key: "fin.magitek_armor",
+        scryfall_id: "59c4a1a2-623c-43b2-8005-ecb5c6436c10",
+        printed: PrintedCharacteristics {
+            name: "Magitek Armor".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Vehicle".into()],
+            power: Some(4),
+            toughness: Some(4),
+            abilities: vec![Ability::enters(vec![Effect::create_tokens("token.hero", 1)])],
+            activated_abilities: vec![crew_vehicle(1)],
+            text_box: "When this Vehicle enters, create a 1/1 colorless Hero creature token.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn adventurers_airship() -> CardDefinition {
+    CardDefinition {
+        key: "fin.adventurers_airship",
+        scryfall_id: "0a1d6dcd-bd41-4f57-a35b-6613811fe4d4",
+        printed: PrintedCharacteristics {
+            name: "Adventurer's Airship".into(),
+            mana_cost: Some(ManaCost::parse("{3}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Vehicle".into()],
+            power: Some(3),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![attack_trigger(vec![
+                Effect::draw_cards(EffectValue::Fixed(1)),
+                Effect::discard(),
+            ])],
+            activated_abilities: vec![crew_vehicle(2)],
+            text_box: "Flying\nWhenever this Vehicle attacks, draw a card, then discard a card.\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn the_earth_crystal() -> CardDefinition {
+    let creature_you_control = TargetSpec::creature_you_control();
+    CardDefinition {
+        key: "fin.the_earth_crystal",
+        scryfall_id: "d585e218-3dc8-4fbd-8ad2-795fbc9b2155",
+        printed: PrintedCharacteristics {
+            name: "The Earth Crystal".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}{G}")),
+            types: CardTypes::new([CardType::Artifact]),
+            supertypes: vec!["Legendary".into()],
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate {
+                    colors_any: vec![Color::Green],
+                    ..Default::default()
+                }),
+                1,
+            )
+            .into()],
+            replacement_effects: vec![ReplacementEffect::ModifyCounters {
+                effects_only: false,
+                kind: Some(CounterKind::PlusOnePlusOne),
+                predicate: CardPredicate::creature(),
+                multiplier: 2,
+                additional: 0,
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{4}{G}{G}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        min: 1,
+                        max: 2,
+                        division: Some(EffectValue::Fixed(2)),
+                        ..TargetRequirement::one(creature_you_control.clone())
+                    },
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::Targets(creature_you_control),
+                        CounterKind::PlusOnePlusOne,
+                        EffectValue::TargetDivision,
+                    )],
+                }],
+                ..Default::default()
+            }],
+            text_box: "Green spells you cast cost {1} less to cast.\nIf one or more +1/+1 counters would be put on a creature you control, twice that many +1/+1 counters are put on that creature instead.\n{4}{G}{G}, {T}: Distribute two +1/+1 counters among one or two target creatures you control.".into(),
             ..Default::default()
         },
         ..Default::default()
