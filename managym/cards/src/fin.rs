@@ -30,6 +30,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         sephiroth_fabled_soldier(),
         zenos_yae_galvus(),
         gogo_master_of_mimicry(),
+        kefka_court_mage(),
         the_fire_crystal(),
         relms_sketching(),
         cecil(),
@@ -785,6 +786,84 @@ fn gogo_master_of_mimicry() -> CardDefinition {
             ..Default::default()
         },
         ..Default::default()
+    }
+}
+
+fn kefka_court_mage() -> CardDefinition {
+    let text_box = "Whenever Kefka enters or attacks, each player discards a card. Then you draw a card for each card type among cards discarded this way.\n{8}: Each opponent sacrifices a permanent of their choice. Transform Kefka. Activate only as a sorcery.";
+    let back_text =
+        "Flying\nWhenever an opponent loses life during your turn, you draw that many cards.";
+    let discard = || {
+        vec![Effect::EachPlayerChooses {
+            from: ObjectSelector::Zone(ZoneType::Hand),
+            own: true,
+            starting_with_you: false,
+            per_chooser: false,
+            min: 1.into(),
+            max: Some(1.into()),
+            max_total_power: None,
+            effects: vec![
+                Effect::Discard {
+                    what: ObjectSelector::Selected,
+                    count: 1,
+                },
+                Effect::draw_cards(
+                    ObjectSelector::CardsThisWay
+                        .property(ObjectProperty::CardTypes, Aggregate::Distinct),
+                ),
+            ],
+        }]
+    };
+    let creature = PrintedCharacteristics {
+        supertypes: vec!["Legendary".into()],
+        types: CardTypes::new([CardType::Creature]),
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "fin.kefka_court_mage",
+        scryfall_id: "8fcf3fbb-1ddd-437e-81c1-f5a3133f5ee8",
+        printed: PrintedCharacteristics {
+            name: "Kefka, Court Mage".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}{B}{R}")),
+            subtypes: subtypes(&["Human", "Wizard"]),
+            power: Some(4),
+            toughness: Some(5),
+            abilities: vec![Ability::enters(discard()), attack_trigger(discard())],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{8}"),
+                restrictions: ActivationRestrictions {
+                    sorcery_timing: true,
+                    ..Default::default()
+                },
+                effects: vec![
+                    Effect::ForPlayer {
+                        player: PlayerSelector::EachOpponent,
+                        effects: vec![Effect::sacrifice(CardPredicate::default())],
+                    },
+                    Effect::TransformSource,
+                ],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..creature.clone()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Kefka, Ruler of Ruin".into(),
+            subtypes: subtypes(&["Avatar", "Wizard"]),
+            power: Some(5),
+            toughness: Some(7),
+            color_override: Some(Colors::from_iter([Color::Blue, Color::Black, Color::Red])),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::LosesLife {
+                    who: Actor::Opponent,
+                },
+                intervening_if: Some(Condition::YourTurn),
+                program: vec![Effect::draw_cards(EffectValue::TriggeringAmount)].into(),
+            }],
+            text_box: back_text.into(),
+            ..creature
+        })),
     }
 }
 

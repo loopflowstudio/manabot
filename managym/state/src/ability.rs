@@ -2913,6 +2913,8 @@ pub enum Effect {
         index: usize,
     },
     /// The player `what` names discards `count` cards, chosen by them.
+    /// `Selected` instead discards those already chosen cards, whoever holds
+    /// them, as one event; `count` is not read.
     Discard {
         what: ObjectSelector,
         #[serde(skip_serializing_if = "is_one")]
@@ -2962,7 +2964,9 @@ pub enum Effect {
     /// player, or from the resolving player when `starting_with_you`, each
     /// player chooses `min` to `max` (any number when `None`) of the objects
     /// `from` names for the resolving player, only those they control when
-    /// `own`, with total power at most `max_total_power`. A player with no
+    /// `own`, with total power at most `max_total_power`. An `own` choice
+    /// from `Zone(Hand)` reads each chooser's hand, and later choosers do not
+    /// see earlier picks (CR 101.4a). A player with no
     /// more than `min` eligible objects chooses them all. Then `effects` run
     /// once, in a child scope where `Selected` names every player's choices
     /// and `Unselected` the rest of what they chose from, so the instruction

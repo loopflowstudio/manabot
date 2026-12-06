@@ -11,8 +11,8 @@ use crate::support::{
     },
     play::{
         activate, attack_with, attack_with_group, cast, cast_card, choose, choose_mode, command,
-        move_and_settle, offers_ability, resolve_everything, resolve_top, settle, spend_colorless,
-        target_opponent,
+        move_and_settle, offers_ability, resolve_everything, resolve_top, select_card, settle,
+        spend_colorless, target_opponent,
     },
 };
 use managym::flow::zones::TransformCause;
@@ -24,7 +24,7 @@ use managym::{
         observation_layout::stack,
         observation_rows::InputRows,
     },
-    flow::{event::GameEvent, turn::StepKind},
+    flow::{decision::Decision, event::GameEvent, turn::StepKind},
     state::{
         ability::{CopyTargets, Effect, ObjectSelector, TargetRequirement, TargetSpec},
         card::Keyword,
@@ -5474,4 +5474,165 @@ fn sephiroth_entering_transformed_gets_no_emblem() {
     let source = s.game().permanent_object(sephiroth).unwrap();
     assert_eq!(s.game().state[source].name, "Sephiroth, One-Winged Angel");
     assert_eq!(emblem_count(&s), 0);
+}
+
+/// Cast Kefka with these hands and stop at the entry trigger's first pick.
+fn kefka_enters(hands: [&[&str]; 2]) -> (Scenario, Vec<ObjectId>, Vec<ObjectId>) {
+    let mut names = vec!["Kefka, Court Mage"];
+    names.extend(hands.iter().flat_map(|hand| hand.iter().copied()));
+    names.sort_unstable();
+    names.dedup();
+    let mut s = five_color_setup(&names);
+    let kefka = force_new_card_in_hand(&mut s, 0, "Kefka, Court Mage");
+    let [mine, theirs] = [0, 1].map(|player| {
+        hands[player]
+            .iter()
+            .map(|name| force_new_card_in_hand(&mut s, player, name))
+            .collect::<Vec<_>>()
+    });
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, kefka);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    (s, mine, theirs)
+}
+
+/// Both discard together, and the draw counts each card type once across
+/// them: an artifact creature and an instant are three.
+#[test]
+fn kefka_draws_for_each_card_type_discarded() {
+    for (first, second, drawn) in [
+        ("Magitek Infantry", "Lightning Bolt", 3),
+        ("Gray Ogre", "Gray Ogre", 1),
+    ] {
+        let (mut s, mine, theirs) = kefka_enters([&[first, "Forest"], &[second, "Forest"]]);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        select_card(&mut s, mine[0]);
+        // The first pick waits in hand for the second.
+        assert_eq!(zone_of(&s, mine[0]), Some(ZoneType::Hand));
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        assert_eq!(offered_cards(&s).len(), 2);
+        select_card(&mut s, theirs[0]);
+        settle(&mut s);
+        for card in [mine[0], theirs[0]] {
+            assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+        }
+        assert_eq!(hand(&s, 0).len(), 1 + drawn);
+        assert_eq!(hand(&s, 1).len(), 1);
+    }
+}
+
+/// A player with no cards is asked nothing, and no discards draw nothing.
+#[test]
+fn kefka_skips_an_empty_hand() {
+    let (mut s, mine, _) = kefka_enters([&[], &["Gray Ogre", "Lightning Bolt"]]);
+    assert!(mine.is_empty());
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    command(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 1);
+    assert_eq!(hand(&s, 1).len(), 1);
+
+    let (s, _, _) = kefka_enters([&[], &[]]);
+    assert!(s.game().state.suspended_decision.is_none());
+    assert_eq!(hand(&s, 0).len(), 0);
+}
+
+/// A discard replaced with exile was still discarded this way (CR 701.9c).
+#[test]
+fn kefka_counts_a_discard_that_is_exiled() {
+    let (mut s, mine, theirs) = kefka_enters([
+        &["Gray Ogre", "Forest"],
+        &["Lightning Bolt", "Forest", "Dryad Militant"],
+    ]);
+    s.force_permanent_on_battlefield(0, "Dryad Militant");
+    select_card(&mut s, mine[0]);
+    select_card(&mut s, theirs[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, theirs[0])), Some(ZoneType::Exile));
+    assert_eq!(hand(&s, 0).len(), 3);
+}
+
+/// The second chooser cannot tell which card the first one picked, in the
+/// live position or in any world either player samples (CR 101.4a).
+#[test]
+fn kefka_hides_the_first_pick_from_the_second_chooser() {
+    let (s, mine, _) = kefka_enters([
+        &["Magitek Infantry", "Lightning Bolt"],
+        &["Gray Ogre", "Forest"],
+    ]);
+    let seen: Vec<_> = mine
+        .iter()
+        .map(|&card| {
+            let mut fork = s.clone();
+            select_card(&mut fork, card);
+            let observation = Observation::for_player(fork.game(), PlayerId(1));
+            let rows = InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
+            let context = fork.game().decision_context(PlayerId(1)).unwrap();
+            (observation, rows, format!("{context:?}"))
+        })
+        .collect();
+    assert_eq!(seen[0], seen[1]);
+
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let mut fork = s.clone();
+        select_card(&mut fork, mine[0]);
+        for seed in 0..16 {
+            let mut world = fork.clone();
+            world.game_mut().determinize(viewer, seed).unwrap();
+            let suspended = world.game().state.suspended_decision.as_ref().unwrap();
+            let Decision::SelectCards {
+                walk: Some(walk), ..
+            } = &suspended.decision
+            else {
+                panic!("the second pick");
+            };
+            for &object in walk.chosen.iter().chain(&walk.unchosen) {
+                assert_eq!(zone_of(&world, object), Some(ZoneType::Hand));
+            }
+            let held = |s: &Scenario, player| hand(s, player).len() + library(s, player).len();
+            let before = [0, 1].map(|player| held(&world, player));
+            command(&mut world, |a| matches!(a, Action::SelectCard { .. }));
+            settle(&mut world);
+            for player in 0..2 {
+                world.assert_zone_size(player, ZoneType::Graveyard, 1);
+                // Only the discard left the hand and library; draws stay within.
+                assert_eq!(held(&world, player), before[player] - 1);
+            }
+        }
+    }
+}
+
+/// Each opponent chooses what to sacrifice, then the back face draws as
+/// opponents lose life on its controller's turn only.
+#[test]
+fn kefka_ruler_of_ruin_draws_the_life_opponents_lose_on_your_turn() {
+    let mut s = five_color_setup(&["Kefka, Court Mage", "Gray Ogre", "Lightning Bolt"]);
+    let kefka = s.force_permanent_on_battlefield(0, "Kefka, Court Mage");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre = card_of(&s, ogre);
+    activate(&mut s, kefka, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    let source = s.game().permanent_object(kefka).unwrap();
+    assert_eq!(s.game().state[source].name, "Kefka, Ruler of Ruin");
+
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 17);
+    assert_eq!(hand(&s, 0).len(), 3, "three life lost, three cards");
+
+    s.advance_to_active_step(1, StepKind::Main);
+    let held = hand(&s, 0).len();
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), held);
 }

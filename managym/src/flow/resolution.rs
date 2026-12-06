@@ -2715,6 +2715,20 @@ impl Game {
                 ));
                 None
             }
+            // Cards already picked, one per chooser or more, leave together.
+            Effect::Discard {
+                what: what @ ObjectSelector::Selected,
+                ..
+            } => {
+                let cards = self.select(what, frame);
+                frame.this_way.clear();
+                frame.batch = Some(self.discard_batch(
+                    EventBinding::ThisWay,
+                    DiscardCause::effect(frame),
+                    cards,
+                ));
+                None
+            }
             Effect::Discard { what, count } => {
                 frame.this_way.clear();
                 let [Affected::Player(player)] = self.resolve_affected(what, frame)[..] else {

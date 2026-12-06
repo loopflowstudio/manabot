@@ -1690,19 +1690,25 @@ impl Game {
     ) -> Option<Decision> {
         while !walk.waiting.is_empty() {
             let player = walk.waiting.remove(0);
-            let pool: Vec<ObjectId> = self
-                .select(&walk.from, frame)
-                .into_iter()
-                .filter(|object| !walk.chosen.contains(object))
-                .filter(|&object| {
-                    !walk.own
-                        || self
-                            .state
-                            .permanent_of(object)
-                            .and_then(|id| self.state.permanents[id].as_ref())
-                            .is_some_and(|permanent| permanent.controller == player)
-                })
-                .collect();
+            // "A card from their hand": each chooser's own zone, never the
+            // resolving player's.
+            let hand = walk.own && walk.from == ObjectSelector::Zone(ZoneType::Hand);
+            let pool: Vec<ObjectId> = if hand {
+                self.selection_zone_objects(player, ZoneType::Hand)
+            } else {
+                self.select(&walk.from, frame)
+                    .into_iter()
+                    .filter(|object| !walk.chosen.contains(object))
+                    .filter(|&object| {
+                        !walk.own
+                            || self
+                                .state
+                                .permanent_of(object)
+                                .and_then(|id| self.state.permanents[id].as_ref())
+                                .is_some_and(|permanent| permanent.controller == player)
+                    })
+                    .collect()
+            };
             let mut bound = |value: &crate::state::ability::EffectValue| {
                 self.effect_value_for(value, frame, player).max(0) as usize
             };
@@ -1713,9 +1719,19 @@ impl Game {
                 // total (`available_selections`), so the whole pool stays offered:
                 // a negative-power pick can make room for one over the budget.
                 return Some(Decision::SelectCards {
-                    origin: SelectionOrigin::Other,
+                    origin: if hand {
+                        SelectionOrigin::Hand
+                    } else {
+                        SelectionOrigin::Other
+                    },
                     player,
-                    from: None,
+                    from: hand.then(|| {
+                        SelectionDomain::Zone(Arc::new(ZoneSelection {
+                            owner: player,
+                            zone: ZoneType::Hand,
+                            predicate: CardPredicate::default(),
+                        }))
+                    }),
                     candidates: pool.clone(),
                     pool,
                     look: None,
