@@ -1350,60 +1350,58 @@ pub fn assert_linked_exile_departure(name: &str, life_gain: i32) {
         agent::action::{Action, ActionSpaceKind},
         state::{game_object::Target, zone::ZoneType},
     };
-    {
-        let prayer = life_gain > 0;
-        let mut s = five_color_setup(&[name, "Gray Ogre"]);
-        let empty_board = s.snapshot();
-        enter_battlefield(&mut s, name);
-        stack_departures(&mut s);
-        assert_eq!(s.game().state.stack_objects.len(), usize::from(prayer));
+    let prayer = life_gain > 0;
+    let mut s = five_color_setup(&[name, "Gray Ogre"]);
+    let empty_board = s.snapshot();
+    enter_battlefield(&mut s, name);
+    stack_departures(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), usize::from(prayer));
+    settle(&mut s);
+    s.assert_life(0, 20 + life_gain);
+    s.restore(&empty_board);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let target = card_of(&s, ogre);
+    let enchantment = enter_battlefield(&mut s, name);
+    let source = card_of(&s, enchantment);
+    if s.action_space().kind != ActionSpaceKind::ChooseTarget {
+        s.pass_priority();
+    }
+    let choosing = s.snapshot();
+    assert_eq!(
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::Decline { .. })),
+        prayer
+    );
+    if prayer {
+        command(&mut s, |a| matches!(a, Action::Decline { .. }));
         settle(&mut s);
         s.assert_life(0, 20 + life_gain);
-        s.restore(&empty_board);
-        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        let target = card_of(&s, ogre);
-        let enchantment = enter_battlefield(&mut s, name);
-        let source = card_of(&s, enchantment);
-        if s.action_space().kind != ActionSpaceKind::ChooseTarget {
-            s.pass_priority();
-        }
-        let choosing = s.snapshot();
-        assert_eq!(
-            s.action_space()
-                .actions
-                .iter()
-                .any(|a| matches!(a, Action::Decline { .. })),
-            prayer
-        );
-        if prayer {
-            command(&mut s, |a| matches!(a, Action::Decline { .. }));
-            settle(&mut s);
-            s.assert_life(0, 20 + life_gain);
-            assert_eq!(zone_of(&s, target), Some(ZoneType::Battlefield));
-            s.restore(&choosing);
-        }
-        command(
-            &mut s,
-            |a| matches!(a, Action::ChooseTarget {target: Target::Permanent(id), ..} if *id == ogre),
-        );
-        let stacked = s.snapshot();
-        move_card(&mut s, source, ZoneType::Hand);
-        settle(&mut s);
         assert_eq!(zone_of(&s, target), Some(ZoneType::Battlefield));
-        s.restore(&stacked);
-        move_card(&mut s, target, ZoneType::Hand);
-        settle(&mut s);
-        s.assert_life(0, 20);
-        s.restore(&stacked);
-        settle(&mut s);
-        assert_eq!(zone_of(&s, target), Some(ZoneType::Exile));
-        let exiled = s.snapshot();
-        move_card(&mut s, source, ZoneType::Hand);
-        assert_eq!(zone_of(&s, target), Some(ZoneType::Battlefield));
-        s.restore(&exiled);
-        move_card(&mut s, target, ZoneType::Hand);
-        let later = move_card(&mut s, target, ZoneType::Exile);
-        move_card(&mut s, source, ZoneType::Hand);
-        assert_eq!(s.game().state.zones.zone_of(later), Some(ZoneType::Exile));
+        s.restore(&choosing);
     }
+    command(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget {target: Target::Permanent(id), ..} if *id == ogre),
+    );
+    let stacked = s.snapshot();
+    move_card(&mut s, source, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, target), Some(ZoneType::Battlefield));
+    s.restore(&stacked);
+    move_card(&mut s, target, ZoneType::Hand);
+    settle(&mut s);
+    s.assert_life(0, 20);
+    s.restore(&stacked);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, target), Some(ZoneType::Exile));
+    let exiled = s.snapshot();
+    move_card(&mut s, source, ZoneType::Hand);
+    assert_eq!(zone_of(&s, target), Some(ZoneType::Battlefield));
+    s.restore(&exiled);
+    move_card(&mut s, target, ZoneType::Hand);
+    let later = move_card(&mut s, target, ZoneType::Exile);
+    move_card(&mut s, source, ZoneType::Hand);
+    assert_eq!(s.game().state.zones.zone_of(later), Some(ZoneType::Exile));
 }
