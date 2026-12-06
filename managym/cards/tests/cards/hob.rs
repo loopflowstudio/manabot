@@ -2381,31 +2381,86 @@ fn uneasy_partings_costs_less_on_an_attacking_nontoken_creature() {
     }
 }
 
-/// Mirkwood Meditator's landfall may set its base P/T to 4/2; counters
-/// still apply on top.
+/// The landfall effect sits between older and newer base setters in layer
+/// 7b. Counters and pumps from either side of it apply in layer 7c.
 #[test]
-fn mirkwood_meditator_may_become_base_four_two_keeping_its_counters() {
+fn mirkwood_meditator_layers_base_setters_and_modifiers() {
     use crate::support::{
-        game::{move_from_library, set_counters},
-        play::choose,
+        game::{set_counters, until_end_of_turn},
+        play::{choose, play_land},
     };
-    use managym::{agent::action::Action, state::zone::ZoneType};
+    use managym::{agent::action::Action, state::effect::Modification};
 
     let mut s = five_color_setup(&["Mirkwood Meditator"]);
     let meditator = s.force_permanent_on_battlefield(0, "Mirkwood Meditator");
     set_counters(&mut s, meditator, CounterKind::PlusOnePlusOne, 1);
-    move_from_library(&mut s, 0, "Island", ZoneType::Battlefield);
-    s.game_mut().scenario_refresh_priority().unwrap();
+    until_end_of_turn(&mut s, meditator, Modification::pump(2, 0));
+    until_end_of_turn(
+        &mut s,
+        meditator,
+        Modification::SetBasePt {
+            power: Some(1),
+            toughness: Some(6),
+        },
+    );
+    assert_eq!(s.game().characteristics(meditator).pt(), (4, 7));
+    play_land(&mut s, "Island");
     pass_until(&mut s, ActionSpaceKind::PayOrNot);
     let mut decline = s.clone();
     choose(&mut decline, |a| matches!(a, Action::Decline { .. }));
     settle(&mut decline);
-    assert_eq!(decline.game().characteristics(meditator).pt(), (3, 5));
+    assert_eq!(decline.game().characteristics(meditator).pt(), (4, 7));
     choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
     settle(&mut s);
-    assert_eq!(s.game().characteristics(meditator).pt(), (5, 3));
+    assert_eq!(s.game().characteristics(meditator).pt(), (7, 3));
+    until_end_of_turn(&mut s, meditator, Modification::pump(0, 2));
+    assert_eq!(s.game().characteristics(meditator).pt(), (7, 5));
+    until_end_of_turn(
+        &mut s,
+        meditator,
+        Modification::SetBasePt {
+            power: None,
+            toughness: Some(5),
+        },
+    );
+    assert_eq!(s.game().characteristics(meditator).pt(), (7, 8));
     s.advance_to_active_step(1, StepKind::Main);
     assert_eq!(s.game().characteristics(meditator).pt(), (3, 5));
+}
+
+#[test]
+fn mirkwood_meditator_lowering_toughness_makes_marked_damage_lethal() {
+    use crate::support::{
+        inspect::{card_of, now, permanent, zone_of},
+        play::{choose, play_land},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Mirkwood Meditator", "Lightning Bolt"]);
+    let meditator = s.force_permanent_on_battlefield(0, "Mirkwood Meditator");
+    let card = card_of(&s, meditator);
+    cast_choosing(
+        &mut s,
+        "Lightning Bolt",
+        None,
+        Some(Target::Permanent(meditator)),
+    );
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(meditator).pt(), (2, 4));
+    assert_eq!(permanent(&s, meditator).damage, 3);
+
+    play_land(&mut s, "Island");
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    let mut decline = s.clone();
+    choose(&mut decline, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut decline);
+    assert_eq!(permanent(&decline, meditator).damage, 3);
+    decline.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(permanent(&decline, meditator).damage, 0);
+
+    choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
 }
 
 /// Elven Raft-Steerer's landfall taps an opposing creature or untaps one of
@@ -9307,12 +9362,12 @@ fn great_ugly_looking_goblin_amasses_then_grants_menace_to_countered_creatures()
     assert!(!keywords(&s, goblin).has(Keyword::Menace));
 }
 
-/// Galion sets another creature's base P/T to its own current P/T until
-/// end of turn; pumps on the target still apply on top.
+/// Galion snapshots its P/T on resolution. The target's own modifiers
+/// apply on top, even when the base-setting effects have earlier timestamps.
 #[test]
 fn galion_sets_another_creatures_base_pt_to_its_own_until_end_of_turn() {
     use crate::support::{
-        game::{clear_summoning_sickness, until_end_of_turn},
+        game::{clear_summoning_sickness, set_counters, until_end_of_turn},
         play::attack_with,
     };
     use managym::state::effect::Modification;
@@ -9320,17 +9375,43 @@ fn galion_sets_another_creatures_base_pt_to_its_own_until_end_of_turn() {
     let galion = s.force_permanent_on_battlefield(0, "Galion, Elvenking's Butler");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, galion);
-    until_end_of_turn(&mut s, galion, Modification::pump(1, 2));
     until_end_of_turn(&mut s, ogre, Modification::pump(1, 0));
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::SetBasePt {
+            power: Some(2),
+            toughness: Some(7),
+        },
+    );
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 8));
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, galion);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(!offered_targets(&s).contains(&Target::Permanent(galion)));
     assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(!s.game().state.stack_objects.is_empty());
+    until_end_of_turn(&mut s, galion, Modification::pump(1, 2));
     settle(&mut s);
-    assert_eq!(s.game().characteristics(ogre).pt(), (6, 6));
+    assert_eq!(s.game().characteristics(ogre).pt(), (7, 7));
+
+    until_end_of_turn(&mut s, galion, Modification::pump(2, 1));
+    assert_eq!(s.game().characteristics(galion).pt(), (7, 7));
+    assert_eq!(s.game().characteristics(ogre).pt(), (7, 7));
+    until_end_of_turn(&mut s, ogre, Modification::pump(0, 2));
+    assert_eq!(s.game().characteristics(ogre).pt(), (7, 9));
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::SetBasePt {
+            power: Some(1),
+            toughness: None,
+        },
+    );
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 9));
     s.advance_to_active_step(1, StepKind::Main);
-    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
 }
 
 /// The Aura taps its creature, removes every counter, strips its abilities
@@ -9736,16 +9817,30 @@ fn azog_reads_boosted_power_and_amasses_even_if_destruction_fails() {
 #[test]
 fn azog_does_nothing_with_no_target_or_after_the_target_blinks() {
     use crate::support::{
-        game::{move_to_hand, response_priority_setup},
+        game::{move_to_hand, response_priority_setup, until_end_of_turn},
         inspect::{card_of, hand, now, zone_of},
         play::{choose, flicker_permanent},
     };
-    use managym::{agent::action::Action, state::zone::ZoneType};
+    use managym::{
+        agent::action::Action,
+        state::{effect::Modification, zone::ZoneType},
+    };
 
     for blink in [false, true] {
-        let mut s = response_priority_setup(&["Azog, Moria's Ruin", "Hill Giant", "Unsummon"]);
+        let mut s =
+            response_priority_setup(&["Azog, Moria's Ruin", "Hill Giant", "Gray Ogre", "Unsummon"]);
         let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
         let object = card_of(&s, giant);
+        // Even amassing zero would add Goblin to an existing Army.
+        let armies = [0, 1].map(|seat| {
+            let army = s.force_permanent_on_battlefield(seat, "Gray Ogre");
+            until_end_of_turn(
+                &mut s,
+                army,
+                Modification::SetCreatureTypes(vec!["Army".into()]),
+            );
+            army
+        });
         if blink {
             move_to_hand(&mut s, "Unsummon");
         }
@@ -9763,6 +9858,11 @@ fn azog_does_nothing_with_no_target_or_after_the_target_blinks() {
         assert_eq!(zone_of(&s, now(&s, object)), Some(ZoneType::Battlefield));
         assert!(army_counters(&s, 0).is_empty());
         assert!(army_counters(&s, 1).is_empty());
+        for army in armies {
+            let view = s.game().characteristics(army);
+            assert!(view.has_subtype("Army") && !view.has_subtype("Goblin"));
+            assert_eq!(view.pt(), (2, 2));
+        }
         assert_eq!(hand(&s, 0).len(), cards);
     }
 }
