@@ -2799,6 +2799,7 @@ fn destined_confrontation() -> CardDefinition {
                 from: ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
                 own: true,
                 starting_with_you: false,
+                per_chooser: false,
                 min: 0.into(),
                 max: None,
                 max_total_power: Some(4),
@@ -5445,6 +5446,7 @@ fn itll_quench_ya() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![Effect::CounterUnlessPays {
+                x: None,
                 cost: PaymentCost::Mana(ManaCost::parse("{2}")),
                 exile_if: None,
             }],
@@ -9482,6 +9484,7 @@ fn the_legend_of_yangchen() -> CardDefinition {
                         ),
                         own: false,
                         starting_with_you: true,
+                        per_chooser: false,
                         min: 0.into(),
                         max: Some(1.into()),
                         max_total_power: None,

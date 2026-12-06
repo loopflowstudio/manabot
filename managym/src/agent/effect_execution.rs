@@ -25,7 +25,7 @@ use crate::{
     flow::{
         decision::{
             pile_members, Decision, DecisionBranch, EffectFrame, FrameCompletion, ResolutionRef,
-            RetainedDeparture, SelectionDomain, SpendCompletion,
+            RetainedDeparture, SpendCompletion,
         },
         event::GameEvent,
         game::{ActivationSource, CastChoices, DivisionParent, Game, PendingChoice},
@@ -136,6 +136,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "cards drawn this way",
     "chosen resolution value",
     "chosen to proliferate",
+    "counters removed this way",
     "entering Aura",
     "legal attachment",
     "player counter placement",
@@ -1912,6 +1913,9 @@ fn project_frame(out: &mut Projection<'_>, effect: &EffectFrame, following: &[Re
     if effect.life_lost != 0 {
         out.field("life lost this way", &effect.life_lost);
     }
+    if effect.counters_removed != 0 {
+        out.field("counters removed this way", &effect.counters_removed);
+    }
     let source_definition = effect
         .source()
         .and_then(|object| game.observed_source_definition(object));
@@ -2000,14 +2004,13 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
         }
         Decision::SelectCards {
             pool,
-            from,
             selected,
             min,
             max,
             walk,
             ..
         } => {
-            if matches!(from, Some(SelectionDomain::LibraryTop(_))) {
+            if decision.library_look().is_some() {
                 out.object_ids("inspected", pool);
             }
             if let Some(walk) = walk {

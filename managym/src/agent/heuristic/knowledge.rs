@@ -162,6 +162,8 @@ pub(super) struct Effects {
     /// "Unless its controller pays [cost]": the printed price, with any {X}
     /// read at the announced value by [`Effects::counter_tax`].
     counter_tax: Option<&'static PaymentCost>,
+    /// The tax's {X} when the instruction reads it at resolution.
+    pub(super) counter_tax_x: Option<&'static EffectValue>,
     pub(super) attach: bool,
     pub(super) fetch: bool,
     pub(super) animates_source: bool,
@@ -396,10 +398,11 @@ impl Effects {
                     self.mark(what, Polarity::Harmful);
                     self.counter = true;
                 }
-                Effect::CounterUnlessPays { cost, .. } => {
+                Effect::CounterUnlessPays { cost, x, .. } => {
                     self.polarity.include(Polarity::Harmful);
                     self.counter = true;
                     self.counter_tax = Some(cost);
+                    self.counter_tax_x = x.as_deref();
                 }
                 Effect::Destroy { what } => self.remove(what, Removal::Destroy),
                 Effect::Airbend { what } => self.remove(what, Removal::Airbend),

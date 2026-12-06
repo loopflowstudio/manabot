@@ -385,6 +385,9 @@ pub struct LegacyCastPermissionView {
     /// Casting a spell with it pays life equal to the spell's mana value rather than its mana cost.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pay_life: bool,
+    /// Ends as the permitted player's next end step begins.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub until_your_next_end_step: bool,
     /// What must hold for the player to use it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub condition: Option<String>,

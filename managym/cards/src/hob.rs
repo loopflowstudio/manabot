@@ -2309,6 +2309,7 @@ fn confusticate_and_bebother() -> CardDefinition {
             vec![Effect::TargetClause {
                 requirement: TargetRequirement::one(TargetSpec::spell()),
                 effects: vec![Effect::CounterUnlessPays {
+                    x: None,
                     cost: PaymentCost::Mana(ManaCost::parse("{4}")),
                     exile_if: None,
                 }],
