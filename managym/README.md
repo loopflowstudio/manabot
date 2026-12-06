@@ -1019,6 +1019,84 @@ action space. It does not take another action. Timeout receipts report
 `no longer times out` with the slowest recorded step. Other failure receipts
 compare the original step, action tape, last matching checkpoint and error.
 
+### Differential conformance checks
+
+`semantic_conformance` runs three differential invariant checks inside `fuzz`,
+`coverage`, `replay` and `semantic_conformance_tests`. The checks live in
+`src/conformance/differential.rs` and are never called from `Game::step`,
+Python bindings, `VectorEnv` or benchmarks, so release engine loops pay zero
+runtime cost. Run a bounded fuzz pass and the targeted differential tests in
+debug (without `--release`) so `debug_assert!` invariants stay live:
+
+```bash
+cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+  fuzz --root conformance/semantic-kernel-w17-v6 --seed 24301 --cases 32 \
+  --max-commands 512 --failure-dir target/semantic-conformance/failures
+```
+
+```text
+fuzzed 32 cases / <commands> commands from seed 24301
+```
+
+Run the unit, fault-injection and constructed-board integration checks directly
+with nextest:
+
+```bash
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --profile ci --test-threads 2 --ignore-default-filter \
+  -E 'test(differential) | binary(semantic_conformance_tests)'
+```
+
+All three checks run in the shared `run_case` loop so any failure found by
+`fuzz` or `coverage` writes a standard `FailureReceipt` JSON that reproduces
+under `semantic_conformance replay <receipt.json>`:
+
+- **History views vs. `EventLedger`** (after setup and after every command).
+  Independently folds `GameState::events` (with immutable `ObjectLkiLog` and
+  non-reused `PermanentId` slots) to recompute `PlayerTurnHistory` (`ThisTurn`
+  and `LastTurn`), `DamageHistory`, `combat_hit_sources`, `casts`,
+  `graveyard_arrivals`, `attacks_this_turn`, `lore_counters_put_this_turn`,
+  `active_drew_this_step`, `turn_number`, `active_player`, `turns_completed`,
+  `day_night`, `PermanentDamageHistory` (`dealt_combat` always;
+  `taken_this_turn` outside post-TBA cleanup), player life totals from the
+  post-setup baseline (including `GameStateEdit::SetLife` starts), and in-event
+  ordinals (`CardDrawn.nth_this_turn`, `LifeChanged.gain_ordinal`,
+  `SpellCast.spend_before`/`spend_after`,
+  `AttackersDeclared.earlier_max_power`). Also verifies that the ledger emits
+  no zero-delta `LifeChanged`, zero-amount `DamageDealt`, non-positive
+  `CountersPut` or no-op `DayNightChanged`.
+- **No-op write silence** (cloned `Game` snapshots at setup, every 16th step
+  and terminal state, seeded deterministically with
+  `mix_seed(choice_seed, step)`). Applies no-op state writes — tapping a tapped
+  permanent, untapping an untapped permanent (including with stun counters),
+  zero or prohibited life change, zero counter change or removing from zero
+  (even with `ModifyCounters` active), zero player-counter change, zero damage,
+  zero tokens, same-zone move, setting day/night to its current value and
+  destroying an indestructible permanent — and asserts that the conformance
+  `Checkpoint` (`state_hash` and
+  `[events, pending_events, observation_events]` counts) stays byte-identical.
+- **Replacement and prohibition dispatch** (on the same sampled clones, plus
+  constructed-board integration tests in `semantic_conformance_tests`). Checks
+  CR 614.17 (prohibited events leave `Checkpoint` byte-identical and apply no
+  replacement, with `pending.applied` empty), CR 614.5 (distinct
+  `ReplacementId`s within one candidate set, no re-application and termination),
+  CR 616.1a–g precedence with APNAP ordering (CR 101.4), and CR 616.1
+  affected-player routing on constructed boards (stolen permanents, stack
+  spells, off-battlefield cards and explicit `entry.controller`). Integration
+  tests assert nonzero exercise counts for every checked property so probes
+  cannot pass vacuously.
+
+The history comparator destructures `PlayerTurnHistory` exhaustively without
+`..`, so adding a new turn-history field fails to compile until it is either
+folded from `EventLedger` or listed explicitly in the checker's non-ledger
+exclusions (`exhaust_abilities_activated`, `equip_abilities_activated`,
+`warped_this_turn`; plus `TurnState::crewed_this_turn` and `lands_played`,
+whose events are trigger-only). Entry-time and placement-time type-dependent
+counters (`land_entered`, `plus_one_counters_put_on_creatures`) check sound
+bounds against `CardMoved` and `CountersPut`, and secondary
+`graveyard_arrivals` entries without a ledger `CardMoved` are allowed only for
+melded permanent departures.
+
 ### Native allocator
 
 Native builds use `mimalloc` by default (`default = ["mimalloc"]`). Pass
