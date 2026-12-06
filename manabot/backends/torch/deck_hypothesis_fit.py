@@ -57,6 +57,10 @@ from manabot.infra.files import atomic_output
 from manabot.policy.checkpoint import decode_safetensors, encode_safetensors
 
 
+STATS_WEIGHT = 0.25
+BALANCE_WEIGHT = 0.01
+
+
 @dataclass(frozen=True, slots=True)
 class LossBreakdown:
     total: Tensor
@@ -110,6 +114,8 @@ def rao_blackwell_loss(
     gameplay: Sequence[DeckGameplayContext | None] | None = None,
     member: int | np.ndarray | None = None,
     freq_weight: float = 0.05,
+    stats_weight: float = STATS_WEIGHT,
+    balance_weight: float = BALANCE_WEIGHT,
 ) -> LossBreakdown:
     """Fit ordered draws and optional complete-deck profiles from the same trunk.
 
@@ -177,8 +183,7 @@ def rao_blackwell_loss(
     total = deck_loss + freq_weight * freq_loss
     color = macro = balance = entropy = deck_loss.new_zeros(())
     head = model.archetype_head
-    settings = model.archetypes
-    if head is not None and settings is not None:
+    if head is not None:
         full = torch.cat(profiles)
         pip_counts = full[:, :COLOR_DIM]
         pip_total = pip_counts.sum(dim=-1, keepdim=True)
@@ -199,19 +204,19 @@ def rao_blackwell_loss(
             ) / head.macro_scale
             prediction = torch.cat([r.macro for r in readouts if r.macro is not None])
             macro = F.mse_loss(prediction, target)
-        if settings.prototypes:
+        if head.prototype_proj is not None:
             usage = torch.cat(
                 [r.prototypes for r in readouts if r.prototypes is not None]
             )
             mean_usage = usage.mean(dim=0)
             entropy = -(mean_usage * mean_usage.clamp_min(1e-12).log()).sum()
-            balance = math.log(settings.prototypes) - entropy
+            balance = math.log(usage.shape[-1]) - entropy
         # At zero weight the readout has no auxiliary optimizer gradients,
         # including no AdamW decay on the unused stats decoder.
-        if settings.stats_weight:
-            total = total + settings.stats_weight * (color + macro)
-        if settings.balance_weight and settings.prototypes:
-            total = total + settings.balance_weight * balance
+        if stats_weight:
+            total = total + stats_weight * (color + macro)
+        if balance_weight and head.prototype_proj is not None:
+            total = total + balance_weight * balance
     return LossBreakdown(
         total, deck_loss, freq_loss, color + macro, color, macro, balance, entropy
     )
@@ -337,6 +342,8 @@ def train_steps(
     trainer: DeckHypothesisTrainer,
     *,
     steps: int | None = None,
+    stats_weight: float = STATS_WEIGHT,
+    balance_weight: float = BALANCE_WEIGHT,
     member_masks: np.ndarray | None = None,
     balance_members: bool = False,
     scheduler: torch.optim.lr_scheduler.LRScheduler | None = None,
@@ -391,6 +398,8 @@ def train_steps(
                 cap_t,
                 r_weight,
                 gameplay=ctx_expanded,
+                stats_weight=stats_weight,
+                balance_weight=balance_weight,
                 member=batch.members[row_idx] if trainer.model.members else None,
             )
             trainer.optimizer.zero_grad(set_to_none=True)

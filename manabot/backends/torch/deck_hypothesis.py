@@ -598,8 +598,7 @@ class OpponentDeckHypothesizer(nn.Module):
         gameplay_vec: Tensor | None,
         tables: CardTables,
         member: int,
-        disable_archetype_feedback: bool = False,
-    ) -> tuple[Tensor, ArchetypeReadout | None]:
+    ) -> Tensor:
         card_in = tables.card_in[member] if self.members else tables.card_in
         total = revealed + sampled
         present = (total >= 1).to(revealed.dtype)
@@ -646,10 +645,7 @@ class OpponentDeckHypothesizer(nn.Module):
         if self.format_to_trunk is not None:
             assert tables.format_vec is not None
             h = h + self.format_to_trunk(tables.format_vec[member])
-        h = self.block1(h)
-        if self.archetype_head is None:
-            return h, None
-        return self.archetype_head(h, feedback=not disable_archetype_feedback)
+        return self.block1(h)
 
     def forward_prediction(
         self,
@@ -658,9 +654,9 @@ class OpponentDeckHypothesizer(nn.Module):
         remaining: Tensor,
         capacities: Tensor,
         *,
-        gameplay_vec: Tensor | None,
-        tables: CardTables | None,
-        member: int | None,
+        gameplay_vec: Tensor | None = None,
+        tables: CardTables | None = None,
+        member: int | None = None,
         disable_archetype_feedback: bool = False,
     ) -> tuple[Tensor, ArchetypeReadout | None]:
         device = revealed.device
@@ -672,15 +668,17 @@ class OpponentDeckHypothesizer(nn.Module):
             if self.members
             else (tables.card_out, tables.bias, tables.copy_table)
         )
-        h, readout = self.forward_trunk(
+        h = self.forward_trunk(
             revealed,
             sampled,
             remaining,
             gameplay_vec=gameplay_vec,
             tables=tables,
             member=idx,
-            disable_archetype_feedback=disable_archetype_feedback,
         )
+        readout = None
+        if self.archetype_head is not None and not disable_archetype_feedback:
+            h, readout = self.archetype_head(h)
         h = self.out_norm(self.block2(h))
 
         query = self.out_proj(h)
@@ -703,30 +701,6 @@ class OpponentDeckHypothesizer(nn.Module):
             dummy = columns == torch.where(mask, columns, self.num_cards).amin()
         safe_legal = legal | (~legal.any(dim=-1, keepdim=True) & dummy)
         return logits.masked_fill(~safe_legal, -torch.inf), readout
-
-    def forward_logits(
-        self,
-        revealed: Tensor,
-        sampled: Tensor,
-        remaining: Tensor,
-        capacities: Tensor,
-        *,
-        gameplay_vec: Tensor | None = None,
-        tables: CardTables | None = None,
-        member: int | None = None,
-        disable_archetype_feedback: bool = False,
-    ) -> Tensor:
-        logits, _ = self.forward_prediction(
-            revealed,
-            sampled,
-            remaining,
-            capacities,
-            gameplay_vec=gameplay_vec,
-            tables=tables,
-            member=member,
-            disable_archetype_feedback=disable_archetype_feedback,
-        )
-        return logits
 
     @contextmanager
     def _eval_mode(self) -> Iterator[None]:
@@ -757,7 +731,7 @@ class OpponentDeckHypothesizer(nn.Module):
             cap_t = arrays.from_numpy(capacities.astype(np.float32), device)
             rem_t = torch.ones(len(known), device=device, dtype=torch.float32)
             ctx_vec = self.encode_gameplay(gameplay, len(known), tables, member=idx)
-            logits = self.forward_logits(
+            logits, _ = self.forward_prediction(
                 rev_t,
                 samp_t,
                 rem_t,
@@ -812,7 +786,7 @@ class OpponentDeckHypothesizer(nn.Module):
                 active = rem_t > 0
                 if not active.any():
                     break
-                logits = self.forward_logits(
+                logits, _ = self.forward_prediction(
                     rev_t,
                     samp_t,
                     rem_t.clamp_min(1.0),
@@ -977,7 +951,7 @@ class OpponentDeckHypothesizer(nn.Module):
                     active = rem_t > 0
                     if not active.any():
                         break
-                    logits = self.forward_logits(
+                    logits, _ = self.forward_prediction(
                         rev_t,
                         samp_t,
                         rem_t.clamp_min(1.0),
@@ -1078,16 +1052,15 @@ def infer_archetype(
         device = arrays.device_of(model)
         rev_t = arrays.from_numpy(known.astype(np.float32), device)
         rem_t = arrays.from_numpy(remaining.astype(np.float32), device)
-        _, readout = model.forward_trunk(
+        h = model.forward_trunk(
             rev_t,
             torch.zeros_like(rev_t),
             rem_t,
             gameplay_vec=None,
             tables=model.card_tables(),
             member=idx,
-            disable_archetype_feedback=True,
         )
-        assert readout is not None
+        _, readout = head(h, feedback=False)
         macro = (
             arrays.to_numpy(readout.macro * head.macro_scale + head.macro_mean)
             if readout.macro is not None

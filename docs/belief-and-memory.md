@@ -204,13 +204,9 @@ on our TLA frontier recipe (`focus_film=True, stream_norm=True`):
 
 ### Track 6 — Cross-Set Format × Archetype Deck Belief
 
-Generalizes `OpponentDeckHypothesizer` across multiple Limited sets on one union
-card axis and adds an optional shared archetype readout (`color` pip
-profile and/or learned `prototypes`) for zero-shot transfer to unseen sets and
-partial-deck archetype inference. All new modules and options remain internal
-(outside `PUBLIC_MODULES`).
-
-#### Usage
+A single `OpponentDeckHypothesizer` can complete partial decks from several
+Limited sets on one union card axis. The optional archetype readout estimates
+the hidden deck's color and non-land profile. These interfaces are internal.
 
 ```python
 import numpy as np
@@ -221,7 +217,6 @@ from manabot.backends.torch.deck_hypothesis import (
 )
 from manabot.belief.deck_belief import format_cards
 from manabot.belief.deck_hypothesis import ArchetypeSettings, member_format
-from manabot.belief.deck_stats import deck_stats, summarize
 
 sets = ("fdn", "vow", "fra", "tla")
 union_fmt = managym.format.Limited.of_boosters(list(sets))
@@ -246,85 +241,39 @@ labels = infer_archetype(model, known, remaining, member=3)
 # labels.color: float32 [1, 5] WUBRG simplex
 # labels.prototypes: float32 [1, 8] macro-prototype simplex
 # labels.macro: float32 [1, 7] non-land statistics in their original units
-
-# Complete-deck coordinates come deterministically from DeckStats, not the model.
-stats = deck_stats(cards)
-profile = summarize(stats, known)  # float32 [1, 13] in STATS_NAMES order
 ```
 
-To run the local CPU smoke check with every arm and causal control on a
-deterministic fixture of 48 training and 16 held-out decks per set:
+For a complete deck, use `summarize(deck_stats(cards), deck_counts)` from
+`manabot.belief.deck_stats`.
+Its 13 coordinates are five WUBRG pip shares, land/creature/spell fractions
+of the whole deck and five mana-value buckets (1 or less through 5 or more)
+as fractions of nonlands. Hybrid pips contribute half to each color.
 
-```sh
-uv run --extra artifacts python -m experiments.cross_set_deck_belief --smoke
-```
+Each named member has its own card mask and empirical prior. Pass its
+checkpoint index to scoring, sampling and recording. The model intersects
+union-axis capacities with that member's card file. The mean semantic card
+embedding describes the format even for an unseen member. An unseen member
+uses only semantic card features and its masked semantic prior. Training
+exercises this path on seen members with probability 0.2, withholding their
+counts and all card ID residuals, including shared basics.
 
-The smoke prints midpoint development and final held-out IWAE tables, paired
-deltas versus `format`, and revealed-only diagnostics. For learned models the
-ordered loss is split into basic and nonbasic contributions plus an
-order-weighting correction. First-draw cross-entropy uses all remaining slots.
-The full Etude comparison uses four optimizer seeds and scores the midpoint
-on reserved training pools, never the 873 final TLA pools. It reports
-within-guild B2-minus-color, marginal and per-row prototype entropy, set-NMI
-against k-means on true profiles, and partial-deck R² against a shrunk
-revealed-card baseline. See the [E0 protocol](../experiments/reports/cross_set_deck_belief.md).
+The readout sees the first trunk block's output. `ArchetypeSettings()` reads
+pips and seven non-land macro coordinates directly from that block.
+`color=True` alone predicts only the five-way pip profile. Prototypes predict
+macro coordinates and also predict pips when the explicit color code is absent.
+Both codes feed back through zero-initialized projections before the second
+block. Color KL skips decks with no colored pips. Macro MSE uses source-training
+means and fixed reference scales. The supervised E0 fits weight these profile
+losses by 0.25 and prototype balance by 0.01.
 
-#### Design and invariants
+Checkpoints store the readout shape and ordered member card files. Loading
+rebinds card counts by key. Replay buffers bind game member indices by name.
+With no members or readout the single-format model retains its original
+initialization, predictions, identity and checkpoint bytes. Live self-play
+continues to use the single-format model.
 
-1. **Bit-identical single-format parity:** When `members=()` and
-   `archetypes=None`, `OpponentDeckHypothesizer` keeps its `[C]` frequency
-   buffers, draws no extra RNG values during initialization, and omits empty
-   `members` and `None` `archetypes` from checkpoint headers and `identity`
-   digests.
-2. **Per-member priors and self-describing format vector (`MemberFormat`):**
-   Multi-member models keep per-member empirical buffers (`[F, C]`), mask
-   `sem_freq_logp` strictly to `member_mask[f]`, and form `format_vec[f]` as the
-   mean of semantic-only embeddings `sem_to_in(sem)` over `member_mask[f]` (no
-   `id_in` residual). An unseen member (`seen_total_copies[f] == 0`) uses
-   only semantic features and its masked semantic prior. Training drops a
-   member's empirical prior and all its card ID residuals together with
-   probability 0.2, including the residuals for shared basics. Dropout never
-   changes the stored counts or activates during inference. With multiple
-   members, scoring, sampling and recording require an explicit `member`
-   index in the checkpoint's member order. Callers pass union-axis capacities
-   unchanged. The model intersects them with the selected member's card file.
-3. **Archetype readout with feedback (`ArchetypeSettings`):** Reads trunk state
-   `h` after `block1` and adds a zero-initialized residual back before `block2`.
-   Because `h` still passes through the trunk unchanged, this is an auxiliary
-   readout with feedback rather than an information bottleneck. `color: bool`
-   and `prototypes: int` (0 or `>= 2`) select the code readout:
-   - `ArchetypeSettings(color=True)` — 5-way WUBRG color-profile simplex only.
-   - `ArchetypeSettings(prototypes=16)` (`b1`) — 16 learned prototypes
-     decoding both supervised profiles from one simplex.
-   - `ArchetypeSettings(color=True, prototypes=8)` (`b2`) — 5-way color simplex
-     plus 8 macro prototypes whose stats head reads only the macro
-     simplex (zero gradient coupling between color loss and macro head).
-   - `ArchetypeSettings(aux_only=True)` — a linear stats readout without codes
-     or feedback. Compare B1 and B2 against it, their residual-only fits
-     (both auxiliary weights zero), and the same learned weights scored with
-     `disable_archetype_feedback=True`.
-4. **Format-invariant `DeckStats` (`manabot/belief/deck_stats.py`, Torch-free):**
-   Computes 13 columns per card from `managym.card_definitions_json()`: 5 color
-   pip counts (`pip_w..pip_g`, splitting hybrid pips `0.5`/`0.5`), 3 type flags
-   (`land`, `creature`, `spell`), and 5 non-land mana-value buckets
-   (`mv_1..mv_5p`). During training, complete-deck targets come from
-   `revealed + sampled + unseen`. Color-pip KL skips decks without colored pips.
-   Macro MSE omits land, centers the other seven columns on source-train means,
-   and divides by fixed reference scales (`stats_weight=0.25`), with a separate
-   batch prototype-balance term (`balance_weight=0.01`). Complete-deck
-   coordinates for downstream curriculum cells come directly from `summarize`.
-   Only partial decks or learned prototype IDs need `infer_archetype`.
-5. **Checkpoints and replay buffers:** `OpponentDeckHypothesizerMetadata` stores
-   `members` and `archetypes` when set; `load_deck_hypothesizer(path, fmt)`
-   reconstructs the multi-member model from its header and rebinds `[F, C]`
-   keyed buffers along the card axis. `save_buffer_npz` / `load_buffer_npz`
-   persist `game_members` and `member_names` when non-zero and raise on
-   member-name mismatches instead of silently re-indexing games.
-6. **Current boundary:** `DeckHypothesisModel`, `LearnedDeckBelief`, and
-   `DeckBeliefTraining` remain single-format for this increment; multi-format
-   live self-play co-training and single-set play views over a union-axis model
-   are deferred until after offline `E0` results land
-   ([pre-run report](../experiments/reports/cross_set_deck_belief.md)).
+The [E0 report](../experiments/reports/cross_set_deck_belief.md) defines the
+zero-shot folds, controls and paired scores, and gives the local CPU smoke command.
 
 ---
 

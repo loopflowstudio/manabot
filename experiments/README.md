@@ -102,27 +102,15 @@ uv run python -m experiments.deck_belief demo --seed 7    # closed root readout 
 
 ### Cross-set deck belief experiment
 
-`experiments/cross_set_deck_belief.py` tests zero-shot transfer of a
-multi-member `OpponentDeckHypothesizer` with optional `color`, `prototypes`
-(`b1`), and `color × macro` (`b2`) archetype readouts across the four frozen
-Limited corpora (`FDN`, `VOW`, `FRA`, `TLA`; pre-run protocol in
-[reports/cross_set_deck_belief.md](reports/cross_set_deck_belief.md)):
+Run the offline comparison on synthetic CPU decks with
 
 ```sh
 uv run --extra artifacts python -m experiments.cross_set_deck_belief --smoke
-uv run etude launch experiments/cross_set_deck_belief.py --revision <COMMIT> --rent colab-g4-s8 --max-usd 3.00
 ```
 
-- `--smoke` runs the union arms and their controls (linear auxiliary labels,
-  residual-only fits, and same-checkpoint feedback-off scores) plus
-  `target-native` and `Uniform`/`EM (64)`. It fits for 20 steps on a deterministic
-  64-deck/set CPU fixture and prints separate midpoint development and final
-  held-out tables with split losses, paired deltas, and readout diagnostics.
-- `e0-tla` and `e0-rotate` are bundled 1-slot `colab-g4-s8` Etude jobs
-  (`workers=1`, `threads=1`, USD 3.00 combined cap). Each fit uses four seeds
-  and saves steps 2000 and 4000. The midpoint uses validation pools carved
-  from training only, including 900 fixed TLA train pools. The original
-  held-out splits are scored only in the final phase. No GPU runs are recorded.
+It prints development and held-out scores, paired deltas and partial-deck
+archetype diagnostics. The frozen folds, fit settings, rental caps and Etude
+command are in the [E0 report](reports/cross_set_deck_belief.md).
 
 ### Conditional opponent hand belief experiment
 

@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Literal, Protocol, Self
 
 import numpy as np
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from manabot.belief.deck_belief import (
     DeckBatch,
@@ -163,17 +163,11 @@ class ArchetypeSettings(StrictModel):
 
     color: bool = False
     prototypes: int = Field(default=0, ge=0)
-    aux_only: bool = False
-    stats_weight: float = Field(default=0.25, ge=0.0, allow_inf_nan=False)
-    balance_weight: float = Field(default=0.01, ge=0.0, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def validate_readout(self) -> Self:
-        if self.aux_only:
-            if self.color or self.prototypes:
-                raise ValueError("aux-only cannot have color or prototype codes")
-        elif self.prototypes == 1 or not (self.color or self.prototypes):
-            raise ValueError("select color or at least two prototypes")
+        if self.prototypes == 1:
+            raise ValueError("a prototype simplex requires at least two prototypes")
         return self
 
 
@@ -196,6 +190,18 @@ class OpponentDeckHypothesizerMetadata(StrictModel):
     archetypes: ArchetypeSettings | None = Field(
         default=None, exclude_if=lambda v: v is None
     )
+
+    # compatibility: remove in 0.4.0 (cross-set readout headers)
+    @field_validator("archetypes", mode="before")
+    @classmethod
+    def read_fit_settings(cls, value: object) -> object:
+        if isinstance(value, dict) and "aux_only" in value:
+            return {
+                key: setting
+                for key, setting in value.items()
+                if key not in ("aux_only", "stats_weight", "balance_weight")
+            }
+        return value
 
     @model_validator(mode="after")
     def validate_axes(self) -> Self:

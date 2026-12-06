@@ -58,7 +58,7 @@ class ArchetypeHead(nn.Module):
             else None
         )
         self.stats_head = None
-        if settings.prototypes or settings.aux_only:
+        if settings.prototypes or not settings.color:
             # B1 decodes both profiles from the same simplex. B2's stats
             # decoder reads only the macro simplex, never the color output.
             self.stats_head = nn.Linear(
@@ -76,7 +76,9 @@ class ArchetypeHead(nn.Module):
             torch.tensor(MACRO_SCALES) if self.stats_head is not None else None,
         )
 
-    def forward(self, h: Tensor, *, feedback: bool) -> tuple[Tensor, ArchetypeReadout]:
+    def forward(
+        self, h: Tensor, *, feedback: bool = True
+    ) -> tuple[Tensor, ArchetypeReadout]:
         color = self.color_proj(h) if self.color_proj is not None else None
         prototypes = (
             F.softmax(self.prototype_proj(h), dim=-1)

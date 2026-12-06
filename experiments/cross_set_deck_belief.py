@@ -36,6 +36,8 @@ from manabot.backends.torch.deck_hypothesis import (
 )
 from manabot.backends.torch.deck_hypothesis_archetype import ArchetypeLabels
 from manabot.backends.torch.deck_hypothesis_fit import (
+    BALANCE_WEIGHT,
+    STATS_WEIGHT,
     DeckHypothesisTrainer,
     create_deck_hypothesis_trainer,
     train_steps,
@@ -91,17 +93,11 @@ SETS = tuple(CORPUS_PATHS)
 REVEAL_COUNTS = (0, 4, 8, 12, 16, 20, 28)
 SEEDS = (0, 1, 2, 3)
 ROTATION_ARMS = ("format", "b1", "b2")
-UNION_ARMS: Mapping[str, ArchetypeSettings | None] = {
-    "flat": None,
-    "format": None,
+READOUTS = {
     "color": ArchetypeSettings(color=True),
     "b1": ArchetypeSettings(prototypes=16),
     "b2": ArchetypeSettings(color=True, prototypes=8),
-    "aux-only": ArchetypeSettings(aux_only=True),
-    "b1-residual": ArchetypeSettings(prototypes=16, stats_weight=0, balance_weight=0),
-    "b2-residual": ArchetypeSettings(
-        color=True, prototypes=8, stats_weight=0, balance_weight=0
-    ),
+    "aux-only": ArchetypeSettings(),
 }
 
 
@@ -147,10 +143,8 @@ class RevealRows:
     pairs: tuple[tuple[DeckEvidence, Mapping[str, int]], ...]
     known: np.ndarray
     residual: np.ndarray
-
-    @property
-    def remaining(self) -> np.ndarray:
-        return self.residual.sum(axis=1)
+    remaining: np.ndarray
+    basic_draws: np.ndarray
 
 
 def corpus_input_name(name: str) -> str:
@@ -203,8 +197,8 @@ def smoke_populations() -> dict[str, Population]:
     return populations
 
 
-def member_columns(cards: FormatCards, member: FormatCards) -> np.ndarray:
-    index = {key: i for i, key in enumerate(cards.keys)}
+def member_columns(keys: Sequence[str], member: FormatCards) -> np.ndarray:
+    index = {key: i for i, key in enumerate(keys)}
     return np.asarray([index[key] for key in member.keys], dtype=np.int64)
 
 
@@ -277,11 +271,14 @@ def reveal_rows(
                     row.residual,
                 )
             )
+        suffix = np.stack(residual, dtype=np.int32)
         rows[k] = RevealRows(
             pool_ids,
             tuple(pairs),
             np.stack(known, dtype=np.int32),
-            np.stack(residual, dtype=np.int32),
+            suffix,
+            suffix.sum(axis=1),
+            suffix @ cards.basics,
         )
     return rows
 
@@ -295,8 +292,7 @@ def prepare_fit(
     smoke: bool,
     members: Sequence[MemberFormat] = (),
     archetypes: ArchetypeSettings | None = None,
-    source_mean: np.ndarray | None = None,
-    pooled_masks: np.ndarray | None = None,
+    source_mean: np.ndarray,
     unseen_member: int | None = None,
 ) -> DeckHypothesisTrainer:
     n_decks = sum(len(examples) for examples in train.values())
@@ -319,10 +315,8 @@ def prepare_fit(
     )
     head = trainer.model.archetype_head
     if head is not None and head.macro_mean is not None:
-        if source_mean is None:
-            raise ValueError("macro readout requires a source training mean")
         head.macro_mean.copy_(torch.from_numpy(source_mean[MACRO_START:]))
-    if pooled_masks is not None:
+    if not members and len(train) > 1:
         trainer.buffer = DeckHypothesisBuffer(n_decks, member_names=tuple(train))
     names = tuple(member.name for member in members) if members else tuple(train)
     for member, name in enumerate(names):
@@ -345,22 +339,22 @@ def prepare_fit(
 def score_model(
     model: OpponentDeckHypothesizer,
     rows: dict[int, RevealRows],
-    cards: FormatCards,
     member: FormatCards,
     *,
     perms: int,
     member_index: int | None = None,
-    pooled_mask: np.ndarray | None = None,
     disable_archetype_feedback: bool = False,
 ) -> OrderedDeckScores:
-    columns = member_columns(cards, member)
+    columns = member_columns(model.keys, member)
     losses = []
     for row in rows.values():
-        known = bind_counts(row.known, columns, len(cards.keys))
-        residual = bind_counts(row.residual, columns, len(cards.keys))
-        capacities = completion_capacities(cards, known, row.remaining)
-        if pooled_mask is not None:
-            capacities *= pooled_mask
+        known = bind_counts(row.known, columns, model.num_cards)
+        residual = bind_counts(row.residual, columns, model.num_cards)
+        capacities = bind_counts(
+            completion_capacities(member, row.known, row.remaining),
+            columns,
+            model.num_cards,
+        )
         scores = model.ordered_deck_scores(
             known,
             residual,
@@ -444,14 +438,15 @@ def archetype_diagnostics(
     model: OpponentDeckHypothesizer,
     rows: Mapping[str, dict[int, RevealRows]],
     populations: Mapping[str, Population],
-    union: FormatCards,
     *,
     source_mean: np.ndarray,
     target: str,
     truth: Mapping[str, np.ndarray],
     kmeans_nmi: Mapping[int, float],
 ) -> list[ReportRow]:
-    columns = {name: member_columns(union, p.cards) for name, p in populations.items()}
+    columns = {
+        name: member_columns(model.keys, p.cards) for name, p in populations.items()
+    }
     stats = {name: deck_stats(p.cards) for name, p in populations.items()}
     report: list[ReportRow] = []
     for k in rows[target]:
@@ -460,7 +455,7 @@ def archetype_diagnostics(
             row = reveals[k]
             labels[name] = infer_archetype(
                 model,
-                bind_counts(row.known, columns[name], len(union.keys)),
+                bind_counts(row.known, columns[name], model.num_cards),
                 row.remaining,
                 member=i,
             )
@@ -546,15 +541,19 @@ type ArmScores = dict[str, dict[int, OrderedDeckScores]]
 
 
 def arm_names(target: str) -> tuple[str, ...]:
-    union_arms = tuple(UNION_ARMS) if target == "tla" else ROTATION_ARMS
+    union_arms = (
+        ("flat", "format", *READOUTS, "b1-residual", "b2-residual")
+        if target == "tla"
+        else ROTATION_ARMS
+    )
     return (*union_arms, "target-native")
 
 
 def readout(
-    score: OrderedDeckScores, rows: Mapping[int, RevealRows], basics: np.ndarray
+    score: OrderedDeckScores, rows: Mapping[int, RevealRows]
 ) -> list[ReportRow]:
     remaining = np.stack([row.remaining for row in rows.values()])
-    basic = np.stack([row.residual @ basics for row in rows.values()])
+    basic = np.stack([row.basic_draws for row in rows.values()])
     nonbasic = remaining - basic
     result = []
     for k, select in [*zip(rows, range(len(rows))), ("pooled", slice(None))]:
@@ -600,7 +599,6 @@ def record_scores(
     path: Path,
     rows: Mapping[int, RevealRows],
     score: OrderedDeckScores,
-    basics: np.ndarray,
 ) -> None:
     """Retain paired per-pool evidence for all published learned contrasts."""
     with atomic_output(path) as output:
@@ -609,7 +607,7 @@ def record_scores(
             reveals=np.array(tuple(rows)),
             pool_ids=np.array(rows[0].pool_ids),
             remaining=np.stack([row.remaining for row in rows.values()]),
-            basic_draws=np.stack([row.residual @ basics for row in rows.values()]),
+            basic_draws=np.stack([row.basic_draws for row in rows.values()]),
             rb=score.rb_nll,
             iwae=score.iwae_nll,
             basic=score.iwae_draws.basic,
@@ -639,7 +637,7 @@ def contrasts(
     exact: Mapping[str, np.ndarray],
 ) -> list[ReportRow]:
     remaining = np.stack([r.remaining for r in rows.values()])
-    nonbasic = np.stack([r.residual @ ~cards.basics for r in rows.values()])
+    nonbasic = np.stack([r.remaining - r.basic_draws for r in rows.values()])
     ids = rows[0].pool_ids * len(rows)
     seeds = tuple(scores["format"])
     report: list[ReportRow] = []
@@ -659,9 +657,7 @@ def contrasts(
             differences.append(better - reference)
         by_seed = [(seed, diff) for seed, diff in zip(seeds, differences, strict=True)]
         for seed, diff in (*by_seed, ("mean", np.mean(differences, axis=0))):
-            delta = paired_bootstrap_delta(
-                diff, np.zeros_like(diff), draw_counts, pool_ids
-            )
+            delta = paired_bootstrap_delta(diff, draw_counts, pool_ids)
             low, high = delta.ci95
             report.append(
                 {
@@ -705,7 +701,6 @@ def contrasts(
                 ).ravel()
                 nonbasic_delta = paired_bootstrap_delta(
                     nonbasic_diff,
-                    np.zeros_like(nonbasic_diff),
                     nonbasic.ravel(),
                     ids,
                 )
@@ -783,10 +778,7 @@ def publish_phase(
         learned = {}
         display = dict(exact) if name == target else {}
         for arm, seeds in scores[name].items():
-            per_seed = [
-                readout(score, reveals, populations[name].cards.basics)
-                for score in seeds.values()
-            ]
+            per_seed = [readout(score, reveals) for score in seeds.values()]
             for seed, entries in zip(seeds, per_seed, strict=True):
                 summary.extend(
                     {
@@ -875,8 +867,6 @@ def score_fold(
     model: OpponentDeckHypothesizer,
     rows: Mapping[str, dict[int, RevealRows]],
     populations: Mapping[str, Population],
-    union: FormatCards,
-    masks: np.ndarray,
     config: Config,
     *,
     target: str,
@@ -894,11 +884,9 @@ def score_fold(
         score = score_model(
             model,
             rows[name],
-            population.cards if native else union,
             population.cards,
             perms=config.perms,
             member_index=None if native or arm == "flat" else i,
-            pooled_mask=masks[i] if arm == "flat" else None,
             disable_archetype_feedback=feedback_off,
         )
         scores[name].setdefault(label, {})[seed] = score
@@ -907,7 +895,6 @@ def score_fold(
                 out / name / label / f"seed-{seed}.npz",
                 rows[name],
                 score,
-                population.cards.basics,
             )
 
 
@@ -957,11 +944,11 @@ def run_fold(
                 device=config.device,
                 smoke=config.smoke,
                 members=members if conditioned else (),
-                archetypes=UNION_ARMS.get(arm),
+                archetypes=READOUTS.get(arm.removesuffix("-residual")),
                 source_mean=mean,
-                pooled_masks=pooled,
                 unseen_member=target_index if conditioned else None,
             )
+            supervised = arm in READOUTS
             scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
                 trainer.optimizer, T_max=config.steps, eta_min=1e-4
             )
@@ -977,6 +964,8 @@ def run_fold(
                         balance_members=not is_native,
                         member_masks=pooled,
                         scheduler=scheduler,
+                        stats_weight=STATS_WEIGHT if supervised else 0.0,
+                        balance_weight=BALANCE_WEIGHT if supervised else 0.0,
                     )
                     for name, value in chunk.items():
                         metrics[name] = metrics.get(name, 0.0) + value * count / n_steps
@@ -1016,8 +1005,6 @@ def run_fold(
                         trainer.model,
                         dev_rows,
                         populations,
-                        union,
-                        masks,
                         config,
                         target=target,
                         arm=arm,
@@ -1044,32 +1031,32 @@ def run_fold(
         name: summarize(deck_stats(populations[name].cards), reveals[0].residual)
         for name, reveals in rows.items()
     }
-    kmeans_nmi = {count: profile_kmeans_nmi(truth, count) for count in (8, 16)}
+    counts = {shape.prototypes for shape in READOUTS.values() if shape.prototypes}
+    kmeans_nmi = {count: profile_kmeans_nmi(truth, count) for count in counts}
     diagnostics: list[ReportRow] = []
     for (arm, seed), path in final_paths.items():
         check_stop(tracker)
         cards = native.cards if arm == "target-native" else union
         model = load_deck_hypothesizer(path, cards.format, device=config.device)
-        score_out = out / "held-out" if tracker is not None else None
-        score_fold(
-            model,
-            rows,
-            populations,
-            union,
-            masks,
-            config,
-            target=target,
-            arm=arm,
-            seed=seed,
-            scores=scores,
-            out=score_out,
-        )
-        if arm in ("color", "b1", "b2", "aux-only"):
+        ablate = target == "tla" and arm in ("b1", "b2")
+        for feedback_off in (False, True) if ablate else (False,):
+            score_fold(
+                model,
+                rows,
+                populations,
+                config,
+                target=target,
+                arm=arm,
+                seed=seed,
+                scores=scores,
+                out=out / "held-out" if tracker is not None else None,
+                feedback_off=feedback_off,
+            )
+        if arm in READOUTS:
             results = archetype_diagnostics(
                 model,
                 rows,
                 populations,
-                union,
                 source_mean=mean,
                 target=target,
                 truth=truth,
@@ -1081,21 +1068,6 @@ def run_fold(
             for row in results:
                 if row["set"] in (target, "all"):
                     print(f"{target} {arm} seed {seed} revealed-only {row}")
-        if target == "tla" and arm in ("b1", "b2"):
-            score_fold(
-                model,
-                rows,
-                populations,
-                union,
-                masks,
-                config,
-                target=target,
-                arm=arm,
-                seed=seed,
-                scores=scores,
-                out=score_out,
-                feedback_off=True,
-            )
         del model
     exact: dict[str, np.ndarray] = {}
     if target == "tla":

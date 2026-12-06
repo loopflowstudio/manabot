@@ -41,8 +41,7 @@ class PairedDelta:
 
 
 def paired_bootstrap_delta(
-    arm_losses: np.ndarray,
-    baseline_losses: np.ndarray,
+    differences: np.ndarray,
     residual_cards: np.ndarray,
     pool_ids: Sequence[str],
     *,
@@ -51,11 +50,10 @@ def paired_bootstrap_delta(
 ) -> PairedDelta:
     """Resample paired draft pools, keeping their reveal rows together.
 
-    Inputs are per-row ordered NLL (averaged across seeds if applicable) and
+    Inputs are paired per-row NLL differences (averaged across seeds if applicable) and
     unknown copy counts, so the estimate weights every unknown card equally.
     """
     _, indexes = np.unique(pool_ids, return_inverse=True)
-    differences = arm_losses - baseline_losses
     pool_delta = np.bincount(indexes, weights=differences)
     pool_cards = np.bincount(indexes, weights=residual_cards)
     total = pool_cards.sum()

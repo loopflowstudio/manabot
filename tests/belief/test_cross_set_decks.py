@@ -76,7 +76,7 @@ def test_every_entry_requires_a_valid_member_even_without_draws(
         with pytest.raises(ValueError, match="member"):
             model.record_decks(zero[:0], member=member)
         with pytest.raises(ValueError, match="member"):
-            model.forward_logits(t, t, t.sum(dim=1), t, member=member)
+            model.forward_prediction(t, t, t.sum(dim=1), t, member=member)
         with pytest.raises(ValueError, match="member"):
             model.next_card(zero, zero, member=member)
         with pytest.raises(ValueError, match="member"):
@@ -132,9 +132,10 @@ def test_dropped_member_is_exactly_unseen_without_changing_other_members(
 
     def logits(member: int) -> torch.Tensor:
         with torch.no_grad():
-            return model.forward_logits(
+            logits, _ = model.forward_prediction(
                 known, torch.zeros_like(known), remaining, cap, member=member
             )
+            return logits
 
     with torch.no_grad():
         # Exercise a learned set vector as well as the prior.
@@ -323,7 +324,7 @@ def archetype_model(
     [
         ArchetypeSettings(prototypes=16),
         ArchetypeSettings(color=True, prototypes=8),
-        ArchetypeSettings(aux_only=True),
+        ArchetypeSettings(),
     ],
 )
 def test_macro_objective_is_centered_on_source_and_excludes_land(
@@ -360,12 +361,11 @@ def test_macro_objective_is_centered_on_source_and_excludes_land(
     )
     predicted = []
     for i, member in enumerate((0, 1, 0)):
-        _, readout = model.forward_trunk(
+        _, readout = model.forward_prediction(
             revealed[i : i + 1],
             sampled[i : i + 1],
             remaining[i : i + 1].sum(dim=1),
-            gameplay_vec=None,
-            tables=model.card_tables(),
+            torch.full_like(full_t[i : i + 1], 40),
             member=member,
         )
         assert readout is not None and readout.macro is not None
@@ -403,6 +403,17 @@ def test_macro_objective_is_centered_on_source_and_excludes_land(
     assert (labels.prototypes is not None) == bool(settings.prototypes)
     path = tmp_path / "readout.safetensors"
     header = save_deck_hypothesizer(model, path)
+    saved = header.model_dump()
+    assert saved["archetypes"] == {
+        "color": settings.color,
+        "prototypes": settings.prototypes,
+    }
+    saved["archetypes"].update(
+        aux_only=not (settings.color or settings.prototypes),
+        stats_weight=0.25,
+        balance_weight=0.01,
+    )
+    assert type(header).model_validate(saved) == header
     restored = load_deck_hypothesizer(path, cards.format)
     assert header.archetypes == settings
     assert restored.identity == model.identity
@@ -442,11 +453,9 @@ def test_b2_auxiliary_gradients_do_not_cross_between_readouts() -> None:
 
 
 def test_feedback_ablation_removes_only_the_residual_from_the_same_orders() -> None:
-    model = archetype_model(
-        ArchetypeSettings(color=True, prototypes=8, stats_weight=0, balance_weight=0)
-    )
+    model = archetype_model(ArchetypeSettings(color=True, prototypes=8))
     reference = archetype_model(None)
-    aux = archetype_model(ArchetypeSettings(aux_only=True))
+    aux = archetype_model(ArchetypeSettings())
     cards = format_cards(union_format())
     residual = cards.counts({"Mountain": 4, MEMBER_CARDS[0]: 4})[None, :]
     known = np.zeros_like(residual)
@@ -463,7 +472,14 @@ def test_feedback_ablation_removes_only_the_residual_from_the_same_orders() -> N
     full = torch.from_numpy(residual).float()
     zero = torch.zeros_like(full)
     loss = rao_blackwell_loss(
-        model, zero, zero, full, torch.from_numpy(caps).float(), full.sum(dim=1)
+        model,
+        zero,
+        zero,
+        full,
+        torch.from_numpy(caps).float(),
+        full.sum(dim=1),
+        stats_weight=0,
+        balance_weight=0,
     )
     torch.testing.assert_close(loss.total, loss.deck + 0.05 * loss.freq)
     loss.total.backward()
@@ -541,7 +557,7 @@ def test_draw_split_uses_likelihood_weighted_orders_and_real_first_draw(
         remaining: torch.Tensor,
         capacities: torch.Tensor,
         **kwargs: object,
-    ) -> torch.Tensor:
+    ) -> tuple[torch.Tensor, None]:
         # At t=0, the two true next copies are equally likely in the data.
         # The model gives them .75 and .25, then changes odds by prior draw.
         p_basic = torch.where(
@@ -550,9 +566,9 @@ def test_draw_split_uses_likelihood_weighted_orders_and_real_first_draw(
         result = torch.full_like(revealed, -torch.inf)
         result[:, basic] = p_basic.log()
         result[:, spell] = (1 - p_basic).log()
-        return result
+        return result, None
 
-    monkeypatch.setattr(model, "forward_logits", logits)
+    monkeypatch.setattr(model, "forward_prediction", logits)
     scores = model.ordered_deck_scores(known, residual, capacities, perms=4, member=0)
     rb, iwae = model.order_bound_losses(known, residual, capacities, perms=4, member=0)
     np.testing.assert_array_equal(scores.iwae_nll, iwae)

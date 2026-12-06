@@ -75,8 +75,7 @@ def test_deck_profile_uses_pips_copies_and_nonland_curve() -> None:
 
 def test_paired_bootstrap_resamples_whole_pools_and_weights_unknown_cards() -> None:
     delta = paired_bootstrap_delta(
-        np.array([6.0, 6.0, 2.0]),
-        np.array([2.0, 2.0, 6.0]),
+        np.array([4.0, 4.0, -4.0]),
         np.array([1, 1, 6]),
         ("a", "a", "b"),
         seed=7,
