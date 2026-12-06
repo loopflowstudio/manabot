@@ -272,8 +272,17 @@ With no members or readout the single-format model retains its original
 initialization, predictions, identity and checkpoint bytes. Live self-play
 continues to use the single-format model.
 
-The [E0 report](../experiments/reports/cross_set_deck_belief.md) defines the
-zero-shot folds, controls and paired scores, and gives the local CPU smoke command.
+In E0, the color readout alone closed essentially none of the pooled
+TLA gap. A mass-conserving bridge from the readout to legal card logits
+won pooled likelihood on all four held-out sets, closing 35.5%–48.8% of
+the gap to target-native fits. Use the color bridge as the zero-shot
+deck prediction baseline and the factored Color × Macro readout as the
+starting point for E3 curriculum cells. The remaining 51.2%–64.5% of the
+pooled gap is the benchmark for pretrained card encoders. These are
+offline deck-completion results, with two optimizer seeds on TLA and one
+on each rotation set. They do not change live belief.
+See the [E0 report](../experiments/reports/cross_set_deck_belief.md) for
+paired scores, checkpoint selection and the local CPU smoke command.
 
 ---
 
