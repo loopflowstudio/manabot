@@ -1114,7 +1114,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 110;
+const EFFECT_VARIANTS: usize = 111;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1174,6 +1174,9 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::Attached,
         },
         Effect::Harness {
+            what: ObjectSelector::This,
+        },
+        Effect::Connive {
             what: ObjectSelector::This,
         },
         Effect::RemoveAllCounters {
@@ -2010,6 +2013,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::Kicked,
         Condition::TargetMatches(CardPredicate::creature()),
         Condition::TargetIsSource,
+        Condition::SourceHarnessed,
         Condition::OwnsMeldPair {
             partner: "Fang, Fearless l'Cie".into(),
         },
