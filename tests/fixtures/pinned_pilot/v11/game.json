@@ -791,6 +791,6 @@
     "seed": 353,
     "winner": 1
   },
-  "reason": "MTG-722 expresses StaticScope, EntryScope, EntryCopyScope and SpendPredicate with CardPredicate and Whose.",
-  "revision": "6b1896e417b372bdf888b6c1af96ccb1dab807e2"
+  "reason": "Recheck the pinned game after the CR 117.3c priority handoff and CR 117.5 stabilization correction, using the same v11 weights.",
+  "revision": "5e6d41533f3fd2248f56ea51511c53216be9e2a5"
 }
