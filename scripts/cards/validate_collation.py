@@ -35,6 +35,7 @@ URL = (
 PACKS = 10_000
 SETS = ["fdn", "fin", "fra", "hob", "tla", "vow"]
 METRICS = ["common", "uncommon", "rare", "mythic", "rare_or_mythic", "basic", "land"]
+BONUS_SHEETS = frozenset({"specialGuest", "throughTheAges", "sourceMaterial"})
 
 # TLA's file starts Pack 1 at pick 1 (13 cards); Packs 2 and 3 start at pick 0
 # with whole 14-card packs.
@@ -52,6 +53,40 @@ def load_collation(code: str) -> dict:
 
 def cards_by_name(collation: dict) -> dict[str, dict]:
     return {card["name"]: card for card in collation["cards"]}
+
+
+def bonus_card_names(collation: dict) -> set[str]:
+    booster = collation["boosters"]["arena"]
+    if isinstance(booster, str):
+        booster = collation["boosters"][booster]
+    names = {
+        collation["cards"][index]["name"]
+        for sheet_name, sheet in booster["sheets"].items()
+        if sheet_name in BONUS_SHEETS
+        for index, _ in sheet["cards"]
+    }
+    if len(collation["source"]["files"]) > 1 and not names:
+        raise ValueError(
+            f"{collation['set']}: multi-set collation has no sheet in BONUS_SHEETS"
+        )
+    return names
+
+
+def mythic_rate_counts(summary: dict) -> tuple[int, int]:
+    mythics = sum(int(k) * v for k, v in summary["histograms"]["mythic"].items())
+    rares_and_mythics = sum(
+        int(k) * v for k, v in summary["histograms"]["rare_or_mythic"].items()
+    )
+    return mythics, rares_and_mythics
+
+
+def proportion_z(k_a: int, n_a: int, k_b: int, n_b: int) -> float:
+    if not n_a or not n_b:
+        return 0.0
+    p_a, p_b = k_a / n_a, k_b / n_b
+    pooled = (k_a + k_b) / (n_a + n_b)
+    se = math.sqrt(pooled * (1 - pooled) * (1 / n_a + 1 / n_b))
+    return (p_a - p_b) / se if se else 0.0
 
 
 def pack_metrics(counts: dict[str, int], cards: dict[str, dict]) -> dict:
@@ -189,45 +224,75 @@ def opened_packs(code: str, count: int, seed: int = 1) -> list[dict[str, int]]:
     return _managym.collation_pack_names(code, True, seed, count)
 
 
-def z_scores(opened: dict, sample: dict) -> dict[str, float]:
-    """Two-sample z for each metric mean and the five-color share."""
+def z_scores(
+    opened: dict, sample: dict, bonus_names: set[str] | None = None
+) -> dict[str, float]:
+    """Two-sample z for each metric mean, mythic rate, bonus rate, and five-color share."""
     scores = {}
     for metric in METRICS:
         mean_a, var_a = histogram_mean_var(opened["histograms"][metric])
         mean_b, var_b = histogram_mean_var(sample["histograms"][metric])
         se = math.sqrt(var_a / opened["packs"] + var_b / sample["packs"])
         scores[metric] = (mean_a - mean_b) / se if se else 0.0
-    p_a = opened["five_color_commons"] / opened["packs"]
-    p_b = sample["five_color_commons"] / sample["packs"]
-    pooled = (opened["five_color_commons"] + sample["five_color_commons"]) / (
-        opened["packs"] + sample["packs"]
+    m_a, rm_a = mythic_rate_counts(opened)
+    m_b, rm_b = mythic_rate_counts(sample)
+    scores["mythic_rate"] = proportion_z(m_a, rm_a, m_b, rm_b)
+    scores["five_color_commons"] = proportion_z(
+        opened["five_color_commons"],
+        opened["packs"],
+        sample["five_color_commons"],
+        sample["packs"],
     )
-    se = math.sqrt(pooled * (1 - pooled) * (1 / opened["packs"] + 1 / sample["packs"]))
-    scores["five_color_commons"] = (p_a - p_b) / se if se else 0.0
+    if bonus_names is not None:
+        b_a = sum(opened["cards"].get(name, 0) for name in bonus_names)
+        b_b = sum(sample["cards"].get(name, 0) for name in bonus_names)
+        scores["bonus"] = proportion_z(b_a, opened["packs"], b_b, sample["packs"])
     return scores
 
 
-def table(count: int) -> str:
+def table(count: int, sets: list[str] | None = None) -> str:
     fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
-    columns = METRICS + ["five_color_commons"]
+    columns = [
+        "common",
+        "uncommon",
+        "rare",
+        "mythic",
+        "rare_or_mythic",
+        "mythic_rate",
+        "basic",
+        "land",
+        "bonus",
+        "five_color_commons",
+    ]
     lines = [
         "| set | source | " + " | ".join(columns) + " |",
         "|---|---|" + "---|" * len(columns),
     ]
-    for code in SETS:
+    for code in sets or SETS:
         sample = fixture["sets"][code]
         collation = load_collation(code)
+        bonus_names = bonus_card_names(collation)
         opened = summarize(opened_packs(code, count), cards_by_name(collation))
         for label, data in (("opened", opened), ("17Lands", sample)):
-            cells = []
-            for metric in METRICS:
-                cells.append(f"{histogram_mean_var(data['histograms'][metric])[0]:.3f}")
-            cells.append(f"{data['five_color_commons'] / data['packs']:.3f}")
+            m, rm = mythic_rate_counts(data)
+            bonus_rate = (
+                sum(data["cards"].get(name, 0) for name in bonus_names) / data["packs"]
+            )
+            values = {
+                **{
+                    metric: histogram_mean_var(data["histograms"][metric])[0]
+                    for metric in METRICS
+                },
+                "mythic_rate": m / rm if rm else 0.0,
+                "bonus": bonus_rate,
+                "five_color_commons": data["five_color_commons"] / data["packs"],
+            }
+            cells = [f"{values[col]:.3f}" for col in columns]
             lines.append(f"| {code} | {label} | " + " | ".join(cells) + " |")
-        scores = z_scores(opened, sample)
+        scores = z_scores(opened, sample, bonus_names)
         lines.append(
             f"| {code} | z | "
-            + " | ".join(f"{scores[metric]:+.1f}" for metric in columns)
+            + " | ".join(f"{scores[col]:+.1f}" for col in columns)
             + " |"
         )
     return "\n".join(lines)
@@ -238,11 +303,12 @@ def main() -> None:
     parser.add_argument("--refresh", action="store_true")
     parser.add_argument("--table", action="store_true")
     parser.add_argument("--packs", type=int, default=5_000)
+    parser.add_argument("--set", type=str.lower, action="append", dest="sets")
     args = parser.parse_args()
     if args.refresh:
         refresh()
     if args.table:
-        print(table(args.packs))
+        print(table(args.packs, args.sets))
 
 
 if __name__ == "__main__":

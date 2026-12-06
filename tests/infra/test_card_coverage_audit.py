@@ -140,8 +140,15 @@ def render(tmp_path, wave, inventory, capsys):
         {"fin": {"fin.hero"}, "fra": set()},
     )
 
-    def run(*selected, bulk=inventory, mode="summary", tasks=None, pool=catalog):
-        coverage.report(
+    def run(
+        *selected,
+        bulk=inventory,
+        mode="summary",
+        tasks=None,
+        pool=catalog,
+        closed=coverage.CLOSED_LIMITED_SETS,
+    ):
+        run.failures = coverage.report(
             coverage_records.read_records(wave),
             pool,
             bulk,
@@ -149,10 +156,12 @@ def render(tmp_path, wave, inventory, capsys):
             mode,
             tasks,
             cards_dir,
+            closed=closed,
         )
         return capsys.readouterr().out
 
     run.collation = src / "collation"
+    run.failures = set()
     return run
 
 
@@ -226,12 +235,26 @@ def write_collation(directory, code, *cards):
     )
 
 
-def test_collation_is_the_limited_target(render):
+def test_collation_gates_only_closed_or_closing_sets(render):
     hero = (identity(1), "Hero // Mask", False)
     basic = (identity(90), "Plains", True)
 
-    assert "Limited (collation)" not in render("fin", bulk=None)
+    # In-progress set (fin is not in CLOSED_LIMITED_SETS): missing collation is
+    # informational, never a problem or gate failure.
+    result = render("fin", bulk=None)
+    assert "Limited (collation)" not in result
+    assert "## Collation status (informational)\n\n- missing_collation: fin" in result
+    assert "missing_collation" not in result.split("## Problems", 1)[1]
+    assert not render.failures
 
+    # Claiming closure on an uncollated set (including one without Scryfall
+    # booster flags like sos/msh) fails the collation gate in ## Problems.
+    result = render("sos", bulk=None, closed={"sos"})
+    assert "missing_collation: sos" in result.split("## Problems", 1)[1]
+    assert render.failures == {"missing_collation: sos"}
+
+    # With a partial collation, an in-progress set reports target mismatch and
+    # missing cards as informational only.
     write_collation(render.collation, "fin", hero, basic)
     result = render("fin", bulk=None)
     assert (
@@ -241,6 +264,18 @@ def test_collation_is_the_limited_target(render):
     assert "missing_collation" not in result
     assert "collation_missing_cards" not in result
     assert "collation_target_mismatch: fin — 2 only in Limited targets" in result
+    assert "collation_target_mismatch" not in result.split("## Problems", 1)[1]
+    assert not render.failures
+
+    # Claiming closure turns that mismatch into a failing problem.
+    result = render("fin", bulk=None, closed={"fin"})
+    assert (
+        "collation_target_mismatch: fin — 2 only in Limited targets"
+        in (result.split("## Problems", 1)[1])
+    )
+    assert render.failures == {
+        "collation_target_mismatch: fin — 2 only in Limited targets, 0 only in collation"
+    }
 
     write_collation(
         render.collation,
@@ -251,18 +286,49 @@ def test_collation_is_the_limited_target(render):
         (identity(2), "Relic", False),
         (identity(77), "Stray Card", False),
     )
+    # Still informational while fin is in progress.
     result = render("fin", bulk=None)
-    assert "fin — 0 only in Limited targets, 1 only in collation" in result
-    assert "collation_missing_cards: fin — 3 cards" in result
+    info, problems_section = result.split("## Problems", 1)
+    assert "fin — 0 only in Limited targets, 1 only in collation" in info
+    assert "collation_missing_cards: fin — 3 cards" in info
+    assert "collation_" not in problems_section
+    assert not render.failures
+
+    # Claiming closure fails both gates.
+    result = render("fin", bulk=None, closed={"fin"})
+    problems_section = result.split("## Problems", 1)[1]
+    assert "fin — 0 only in Limited targets, 1 only in collation" in problems_section
+    assert "collation_missing_cards: fin — 3 cards" in problems_section
+    assert len(render.failures) == 2
+
     missing = render("fin", bulk=None, mode="missing")
     assert "## Missing: fin collation" in missing
     # Cards a target list already names are listed under that target.
     assert f"| Stray Card | — | — | — | — | — | — | — | {identity(77)} |" in missing
     assert "Plains" not in missing
 
-
-def test_booster_target_without_collation_is_a_problem(render):
-    assert "missing_collation: fin" in render("fin", bulk=None)
+    # A closed set whose collation is 100% admitted and matches Limited targets
+    # has zero collation problems and zero informational notes.
+    full_pool = coverage.Catalog(
+        [
+            {"key": "fin.hero", "registry_name": "Hero", "scryfall_id": None},
+            {"key": "fin.banned", "registry_name": "Banned Hero", "scryfall_id": None},
+            {"key": "fca.relic", "registry_name": "Relic", "scryfall_id": None},
+        ],
+        {"fin": {"fin.hero", "fin.banned"}},
+    )
+    write_collation(
+        render.collation,
+        "fin",
+        hero,
+        basic,
+        (identity(13), "Banned Hero", False),
+        (identity(2), "Relic", False),
+    )
+    result = render("fin", bulk=None, pool=full_pool, closed={"fin"})
+    assert "## Collation status (informational)" not in result
+    assert "collation_" not in result.split("## Problems", 1)[1]
+    assert not render.failures
 
 
 def test_defects_and_standard_gaps_in_filtered_reports(render):

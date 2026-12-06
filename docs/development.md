@@ -515,8 +515,12 @@ fixed or filed. [Release-note mechanic rulings ledger](../managym/README.md#rele
 
 **Limited collation closure.** A Limited set is closed only when its checked-in
 collation file (`managym/cards/src/collation/<set>.json`) is generated with
-`scripts/cards/refresh_collation.py`, `uv run python scripts/cards/coverage.py report --set <set>`
-reports zero `missing_collation` and zero `collation_missing_cards`, and
+`scripts/cards/refresh_collation.py`, `uv run python scripts/cards/coverage.py report --set <set> --close <set>`
+exits 0 with zero `missing_collation`, `collation_missing_cards`, and
+`collation_target_mismatch` (add `<set>` to `CLOSED_LIMITED_SETS` in
+`scripts/cards/coverage.py` and `CLOSED_COLLATIONS` in
+`managym/cards/tests/cards/scryfall.rs` on the closing PR; in-progress sets
+report collation status as informational only), and
 `uv run python scripts/cards/validate_collation.py --table` passes against
 17Lands unopened-pack data (paste the comparison table in the closing PR).
 [Booster collation](../managym/cards/tests/cards/README.md#booster-collation)

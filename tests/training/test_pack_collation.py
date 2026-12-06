@@ -108,7 +108,10 @@ def _opened(set_code: str) -> dict:
 def test_opened_packs_match_17lands_unopened_packs(set_code: str, sample: dict) -> None:
     real = sample[set_code]
     assert real["packs"] == validate_collation.PACKS
-    scores = validate_collation.z_scores(_opened(set_code), real)
+    bonus_names = validate_collation.bonus_card_names(
+        validate_collation.load_collation(set_code)
+    )
+    scores = validate_collation.z_scores(_opened(set_code), real, bonus_names)
     for metric, z in scores.items():
         gap = KNOWN_GAPS.get((set_code, metric))
         if gap is None:

@@ -177,6 +177,7 @@ def registered_sets(cards: Path) -> dict[str, str]:
             "printings",
             "tokens",
             "emblems",
+            "collation",
         }:
             raise ValueError(f"{path} is missing from the card set registrations")
     return owners

@@ -194,13 +194,18 @@ uv run python scripts/cards/coverage.py report \
   sets without a committed main-booster list still show
   `booster_flags_unpopulated` beside their count, while their Special Guests
   and bonus sheets report separately.
-- **Collation gates in `## Problems`:**
-  - `missing_collation: <set>` — all recorded Limited targets for `<set>` are
-    admitted, but no checked-in collation file exists. A set is not
-    Limited-complete until its collation is generated.
-  - `collation_missing_cards: <set> — <N> cards (...)` — a checked-in collation
-    can produce unadmitted cards. Passing `--missing` also lists them under
-    `Missing: <set>-collation` (excluding cards already shown under the set's
+- **Collation gates (`CLOSED_LIMITED_SETS` and `--close <set>`):**
+  `missing_collation`, `collation_missing_cards`, and
+  `collation_target_mismatch` fail in `## Problems` (exit status 1) only for
+  sets in `CLOSED_LIMITED_SETS` (`fdn`, `fra`, `hob`, `tla`, `vow`) or sets
+  explicitly claiming closure with `--close <set>`. Sets still in progress
+  (such as `fin` or `msh`) report the same lines under
+  `## Collation status (informational)` and exit 0:
+  - `missing_collation: <set>` — no checked-in collation file exists. A set is
+    not Limited-complete until its collation is generated.
+  - `collation_missing_cards: <set> — <N> cards` — a checked-in collation can
+    produce unadmitted cards. Passing `--missing` also lists them under
+    `Missing: <set> collation` (excluding cards already shown under the set's
     other missing tables).
   - `collation_target_mismatch: <set> — ...` — the union of a set's Scryfall
     `Limited (main)`, Special Guests, and bonus-sheet rows disagrees with its

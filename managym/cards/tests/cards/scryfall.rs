@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use managym_cards::{cards_in_booster, collations, cards_printed_in, catalog, token_catalog};
+use managym_cards::{cards_in_booster, cards_printed_in, catalog, collations, token_catalog};
 
 fn well_formed(id: &str) -> bool {
     let groups = id.split('-').collect::<Vec<_>>();
@@ -270,12 +270,15 @@ fn collations_match_scryfall_booster_flags_and_are_well_formed() {
             flagged.entry(set).or_default().insert(key);
         }
     }
+    const CLOSED_COLLATIONS: &[&str] = &["fdn", "fra", "hob", "tla", "vow"];
     let sets: Vec<_> = collations().iter().map(|collation| collation.set).collect();
     assert_eq!(sets, ["fdn", "fin", "fra", "hob", "tla", "vow"]);
     for collation in collations() {
         let set = collation.set;
         let unadmitted = collation.unadmitted().count();
-        assert_eq!(unadmitted == 0, set != "fin", "{set}: {unadmitted} unadmitted");
+        if CLOSED_COLLATIONS.contains(&set) {
+            assert_eq!(unadmitted, 0, "{set}: {unadmitted} unadmitted");
+        }
         let members: BTreeSet<_> = collation.keys().collect();
         assert_eq!(cards_in_booster(set).unwrap(), &members, "{set}");
         match flagged.get(set) {
@@ -286,7 +289,10 @@ fn collations_match_scryfall_booster_flags_and_are_well_formed() {
             for sheet in &booster.sheets {
                 assert!(!sheet.cards.is_empty(), "{set}: empty sheet");
                 for &(card, weight) in &sheet.cards {
-                    assert!(card < collation.cards.len() && weight > 0, "{set}: bad sheet row");
+                    assert!(
+                        card < collation.cards.len() && weight > 0,
+                        "{set}: bad sheet row"
+                    );
                 }
             }
             for variant in &booster.variants {
