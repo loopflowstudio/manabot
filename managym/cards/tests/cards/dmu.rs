@@ -280,7 +280,7 @@ fn foundations_discard_pilfer() {
 fn foundations_5d_micromancer() {
     crate::assert_optional_revealed_search(
         "Micromancer",
-        &["Lightning Bolt", "Duress"],
+        &["Lightning Bolt", "Duress", "Primal Might"],
         &["Ghitu Lavarunner", "Day of Judgment"],
     );
 }

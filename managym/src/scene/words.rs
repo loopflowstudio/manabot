@@ -70,6 +70,7 @@ scene_words!(AskTerm {
     Revealed => field("revealed"),
     X => field("x"),
     Behold => variant("CostComponent::Behold"),
+    ExileFromHand => variant("CostComponent::ExileFromHand"),
     Mana => variant("CostComponent::Mana"),
     Sacrifice => variant("CostComponent::Sacrifice"),
     Tap => variant("CostComponent::Tap"),
@@ -140,6 +141,8 @@ scene_words!(TextTerm {
     Tap => variant("Effect::Tap"),
     Bottom => variant("LibraryEnd::Bottom"),
     Copy => variant("Modification::Copy"),
+    PrintedFlashback => variant("PlayRoute::PrintedFlashback"),
+    GrantedFlashback => variant("PlayRoute::GrantedFlashback"),
     Mulligan => variant("Rule::Mulligan"),
     Battlefield => variant("ZoneType::Battlefield"),
 });

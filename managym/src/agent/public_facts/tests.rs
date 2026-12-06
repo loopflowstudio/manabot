@@ -730,7 +730,10 @@ fn public_facts_cast_board_has_spell_and_target_before_resolution() {
 
 #[test]
 fn public_facts_modal_cast_commits_after_both_targets() {
-    use crate::{agent::effect_execution::chosen_spell_modes, state::player::ManaPayment};
+    use crate::{
+        agent::{continuation::kind, effect_execution::chosen_spell_modes},
+        state::{player::ManaPayment, stack_object::StackObject},
+    };
 
     let mut game = ready_game_with(
         false,
@@ -762,7 +765,15 @@ fn public_facts_modal_cast_commits_after_both_targets() {
         );
     }
     let frames = game.continuation_frames(player);
-    assert_eq!(chosen_spell_modes(&frames[0]).collect::<Vec<_>>(), [0, 1]);
+    let announcement = frames
+        .iter()
+        .find(|frame| frame.kind == kind::ANNOUNCEMENT)
+        .unwrap();
+    assert_eq!(chosen_spell_modes(announcement).collect::<Vec<_>>(), [0, 1]);
+    assert!(
+        matches!(game.state.stack_objects.last(), Some(StackObject::Spell(spell))
+        if spell.chosen_modes == [0, 1] && spell.targets.is_empty())
+    );
     assert_eq!(fact_log(&game).cursor(), 0);
 
     for chosen in [opposing, friendly] {

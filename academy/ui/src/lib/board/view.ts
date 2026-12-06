@@ -436,7 +436,14 @@ function stackItems(frame: ExperienceFrame, names: PlayerNames, offersAt: (ancho
   const announced = announcement(frame);
   if (announced) {
     const { source, kind } = announced;
-    // A spell's card is drawn here rather than in its zone (hand, graveyard, exile); an ability's source stays where it is.
+    // A spell is on the stack from its announcement (CR 601.2a): its own row says it is still being cast.
+    const stacked = kind === 'spell' ? items.find(item => item.entry.kind === 'spell' && item.card?.id === source.display_id) : undefined;
+    if (stacked) {
+      stacked.announcing = kind;
+      return items;
+    }
+    // A recording made before spells were announced onto the stack draws the card here rather than in its zone
+    // (hand, graveyard, exile); an ability's source stays where it is.
     const card = kind === 'spell' ? inspectableCards(players).find(candidate => candidate.id === source.display_id) ?? null : null;
     const entry: StackEntryView = { id: -source.display_id - 1, kind, controller: frame.projection.decision_context!.actor, label: source.label,
       ...(kind === 'activated_ability' ? { source_permanent: source.display_id, source_object: source.display_id } : {}) };

@@ -48,6 +48,7 @@ use crate::{
         },
         payment::{How, PaymentReceipt, Toward},
         permanent::CounterKind,
+        permission::LeaveStack,
         stack_object::StackObject,
         zone::ZoneType,
     },
@@ -423,17 +424,20 @@ impl Projection<'_> {
         definition: CardDefId,
         profile: SpellProfile,
         effects: &[Effect],
-        exile_instead_of_graveyard: bool,
+        leave_stack: LeaveStack,
     ) -> Result<usize, SceneReadError> {
         let node = self.node(NodeData::Object(data), Some(definition), program(&effects)?);
         if let Some(word) = inset_word(profile) {
             self.nodes[node].programs.push(vec![word]);
         }
-        if exile_instead_of_graveyard {
-            self.nodes[node]
-                .programs
-                .push(replacements::exile_instead_of_graveyard()?);
-        }
+        let consequence = match leave_stack {
+            LeaveStack::Normal => None,
+            LeaveStack::ExileInsteadOfGraveyard => {
+                Some(replacements::exile_instead_of_graveyard()?)
+            }
+            route => Some(program(&route)?),
+        };
+        self.nodes[node].programs.extend(consequence);
         Ok(node)
     }
 
@@ -687,7 +691,7 @@ impl Projection<'_> {
                     card.definition_id,
                     s.profile,
                     &card.spell_effects_for_modes(&s.chosen_modes),
-                    s.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard,
+                    s.leave_stack,
                 )?
             }
             StackObject::TriggeredAbility(t) => self.node(
@@ -770,7 +774,19 @@ impl Projection<'_> {
                 (How::Beheld, _) => answer(AnswerLabel::Beheld),
                 _ => continue,
             };
-            self.object_edge(subject, paid.object, role);
+            // The receipt names the card in hand that was chosen. Once the
+            // discard has happened (CR 601.2h) the card is shown where it
+            // was put.
+            let object = match paid.how {
+                How::Discarded if !self.cards.contains_key(&paid.object) => self
+                    .game
+                    .state
+                    .zones
+                    .successor(paid.object)
+                    .unwrap_or(paid.object),
+                _ => paid.object,
+            };
+            self.object_edge(subject, object, role);
         }
     }
 

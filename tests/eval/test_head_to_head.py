@@ -20,14 +20,15 @@ from tests.eval.test_pairing_play import cpu_threads, fixture_checkpoint
 __all__ = ["cpu_threads"]
 
 
-def allies_lessons() -> DeckMatchup:
-    roles = ("ur_lessons", "gw_allies")
-    setups = [managym.authored_deck_setup("ur-lessons-vs-gw-allies", r) for r in roles]
-    return DeckMatchup(
-        population_sha256="a" * 64,
-        entries=roles,
-        lists=tuple(managym.Deck(s.decklist, s.sideboard) for s in setups),
-    )
+# Short libraries bound live checkpoint play even when neither policy presses an advantage.
+SHORT_MATCHUP = DeckMatchup(
+    population_sha256="a" * 64,
+    entries=("red", "green"),
+    lists=(
+        managym.Deck({"Mountain": 6, "Lightning Bolt": 4}),
+        managym.Deck({"Forest": 6, "Llanowar Elves": 4}),
+    ),
+)
 
 
 def deliveries(out: Path) -> int:
@@ -47,16 +48,19 @@ def test_checkpoints_against_random_resume_without_replaying(
         if fixture_checkpoint(tmp_path, seed, space)
     ]
     out = tmp_path / "h2h"
-    matchup = allies_lessons()
     random = Code(name="random")
-    scores = h2h.head_to_head(out, candidates, random, (11, 12), matchup, workers=1)
+    scores = h2h.head_to_head(
+        out, candidates, random, (11, 12), SHORT_MATCHUP, workers=1
+    )
     assert sorted((s.candidate.name, s.deal) for s in scores) == sorted(
         (c.name, d) for c in candidates for d in (11, 12)
     )
     assert all(len(s.legs) == 4 and set(s.legs) <= {0.0, 0.5, 1.0} for s in scores)
     assert deliveries(out) == 4
 
-    again = h2h.head_to_head(out, candidates, random, (11, 12, 13), matchup, workers=1)
+    again = h2h.head_to_head(
+        out, candidates, random, (11, 12, 13), SHORT_MATCHUP, workers=1
+    )
     # Only the new deal is played; the stored deals come back unchanged.
     assert deliveries(out) == 6
     assert all(score in again for score in scores) and len(again) == 6
@@ -92,11 +96,16 @@ def test_a_checkpoint_bound_to_its_decks_plays_mirrors(
 ) -> None:
     # A trained checkpoint records its exact two decks; mirror legs repeat one.
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
-    setup = EnvMatch(h2h.DEFAULT_MATCHUP.match()).to_rust()
+    setup = EnvMatch(SHORT_MATCHUP.match()).to_rust()
     fixture_checkpoint(tmp_path, 6, ObservationSpace(ObservationConfig()), setup=setup)
     candidate = h2h.local_player(tmp_path / "6.safetensors")
     [score] = h2h.head_to_head(
-        tmp_path / "h2h", [candidate], Code(name="random"), (7,), mirrors=True
+        tmp_path / "h2h",
+        [candidate],
+        Code(name="random"),
+        (7,),
+        SHORT_MATCHUP,
+        mirrors=True,
     )
     assert len(score.legs) == 8
 

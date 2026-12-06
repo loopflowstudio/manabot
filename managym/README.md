@@ -698,6 +698,60 @@ missing ledger rows: 0
 stale ledger rows: 0
 ```
 
+### Judge rules Q&A ledger
+
+The ledger covers English Cranial Insertion columns from January 2021 through
+the July 2025 hiatus. Verify each interaction against current Oracle text and
+the Comprehensive Rules effective November 6, 2026.
+[Judge Q&A ledger](tests/fixtures/judge_qa.jsonl) ·
+[Comprehensive Rules](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt) ·
+[Cranial Insertion](https://www.cranial-insertion.com/)
+
+The census uses card links in the prompt and quiz choices. All linked nonbasic
+cards must be catalogued, and at least one must belong to a closed set in
+`SETS` (`fdn`, `tla`, `fra`, `hob`). Selected `QUIZ_COLUMNS` waive the
+closed-set requirement and can include cardless questions. The two
+`FOUNDATIONS_COLUMNS` (4314 and 4318) qualify in full. Record any unbuilt
+card or mechanic the interaction requires, including cards named without links.
+
+Each row has a unique question permalink (`url`), publication `date`,
+one-line `summary`, and current CR subrule (`rule`). Sort by numeric rule,
+then URL. An out-of-scope question governed solely by tournament policy can
+omit the rule and sorts first. The three ledgers share these coverage statuses.
+
+- `tested` names a Rust witness as `rules::<module>::<test>` or
+  `cards::<set>::<test>`. Fix divergences or tag a reproducing witness with
+  `#[ignore = "<bug task ID>: <reason>"]`.
+- `needs` lists missing mechanics or cards as lowercase kebab-case slugs.
+  The report counts these questions as blocked.
+- `out-of-scope` gives the `reason`, such as multiplayer or tournament policy.
+
+Record CR numbers printed in the answer under `cites`. Use `disagreement`
+for an answer that was wrong when published, or `superseded` to name a later
+rules or Oracle change. Both apply alongside the coverage status. For example,
+the Bear Cub witness tests damage assignment under CR 510.1c, and its
+`superseded` note records when Foundations removed blocker ordering.
+[Bear Cub question](https://www.cranial-insertion.com/article/4302#q5)
+
+From the repository root, run the offline guard to check the ledger and its
+test references. To audit archive completeness, fetch once into
+`.cache/judge_qa/`. The fetcher reuses cached files and spaces requests by
+1.5 seconds by default. After changing scope, use `mine` to list candidates
+and `check` to identify missing rows, stale rows, and newly catalogued cards.
+
+```bash
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests -E 'test(judge_qa_ledger)' --test-threads 2
+uv run --no-project python scripts/judge_qa_census.py fetch
+uv run --no-project python scripts/judge_qa_census.py mine
+uv run --no-project python scripts/judge_qa_census.py check
+```
+
+The census found 50 qualifying questions across 236 columns (4,307 questions).
+45 are tested, 3 are blocked, and 2 are out of scope. One tested answer is
+superseded. There are no disagreements, ignored divergences, or missing or
+stale rows.
+
 ### Ability coverage fuzzing
 
 `semantic_conformance coverage` sweeps catalog cards in bounded seeded play,
@@ -730,38 +784,56 @@ reprints (matching `world::set_cards` and format admission — for example,
 non-fixture card once. Unknown set codes or card keys fail before any game
 starts.
 
-Each selected front-face card starts in its owner's hand. Both players keep
-their opening hands, and every card moved during setup comes from its owner's
-60-card deck. The owner has four of each basic land, two ready Changelings,
-support spells in hand and cards in the graveyard. The opponent has creatures
-of all five colors, an artifact, an enchantment, a nonbasic land and targeted
-instants.
+In each card's first game, the selected front-face card starts in its owner's
+hand. Both players keep their opening hands, and every card moved during setup
+comes from its owner's 60-card deck. The owner has four of each basic land, two
+ready Changelings, support spells in hand and cards in the graveyard. The
+opponent has creatures of all five colors, an artifact, an enchantment, a
+nonbasic land and targeted instants.
 
 The selector prioritizes legal actions that exercise unresolved printed
 abilities on the card's front, back and meld faces. For example, it taps a
 wanted mana source to pay for a spell and passes priority to let a wanted
 activation resolve. The catalog key and `--seed` determine tie-breaking.
 
-The first game runs for up to `--max-commands` steps. If the cap is at least
-two, unresolved abilities can earn one follow-up game per starting zone. Each
-follow-up has a zone-specific seed, half the original command budget (rounded
-down), and ends early when its wanted abilities have resolved.
+The first game runs for up to `--max-commands` steps. With a cap of at
+least two, unresolved abilities get a shared follow-up for each starting
+zone they need. Their printed rules determine which cards, tokens and counters
+to stage and which legal actions to prefer.
 
-- **Battlefield.** The card starts ready. Its abilities determine the counters,
-  life total, sacrifice fodder, blockers and meld partner to stage. For example,
-  a Saga starts one lore counter below its earliest missing chapter.
-- **Graveyard.** The card can activate abilities or take a legal cast route
-  such as Disturb or Flashback, including routes to a transformed back face.
-- **Hand.** Extra opposing mana and cheap spells create opportunities for
-  counterspells and Ward. The selector can also play a competing inset spell
-  or satisfy a prerequisite such as raid before casting the tested card.
+- **Battlefield.** The card starts ready. A planeswalker gets loyalty for
+  its wanted activations. A Saga starts one lore counter below the earliest
+  wanted chapter, including the chapter that transforms it for a back-face
+  ability. The player who needs to scry gets a scry spell. A Werewolf can
+  transform at upkeep after a spell-free turn or two spells cast by one player.
+- **Graveyard.** The card can activate or trigger here, or use a cast route
+  such as Disturb or Flashback. A follow-up can stage a land for graveyard
+  landfall or Blood tokens for a sacrifice cost.
+- **Hand.** Casting the card can exercise entry choices, Ward or a
+  counterspell. The selector can satisfy raid before casting or wait for
+  night so a Daybound card enters on its back face.
+- **Omen and Adventure.** A separate hand game reserves the card for its
+  inset spell. Prepared spells follow their printed route instead. The card
+  starts in hand if it enters prepared, or on the battlefield if an ability
+  there prepares it.
+
+A follow-up for a mana ability allows either player to float mana at
+priority. This also lets an opponent use a mana ability granted by the
+tested card.
+
+Shared games use half the command cap, rounded down. A battlefield game
+can use the full cap for three or more loyalty activations or to transform
+a Saga and use its back face. After the shared games, each remaining ability
+gets a solo attempt at the full cap unless an earlier attempt resolves it.
+The ability determines its staging. Its seed combines the run seed, card key
+and ability key. Every follow-up ends early when its wanted abilities resolve.
 
 Counts accumulate across a card's games, and each card and its back face are
 measured only in that card's games, so their rows agree across `--sets all`,
 `--sets <csv>` and `--cards <csv>` at the same seed and command cap. Meld
 results can gain coverage in any game. In the summary and report, `cases`
-counts completed front-face cards and `commands` totals steps across first games
-and follow-ups.
+counts completed front-face cards and `commands` totals steps across first
+games, follow-ups and solo attempts.
 
 The JSON report at `--report` is deterministic apart from `elapsed_ms`. It
 lists every non-fixture `Card`, `BackFace` and `MeldResult` row in scope, with
@@ -776,8 +848,8 @@ for a keyless meld result in the full sweep. Each ability has a status:
 - **`stacked_never_resolved`** — `stacked > 0` and `resolved == 0` (countered,
   fizzled, failed intervening "if" triggers, or still on the stack when the
   command cap hits).
-- **`never_reached`** — `stacked == 0` and `resolved == 0` (start-state or
-  generator gaps).
+- **`never_reached`** — `stacked == 0` and `resolved == 0` (start-state,
+  generator or rules-impossible slots).
 - **`applied` / `never_applied`** — replacement and prevention effects, which
   never use the stack.
 
@@ -794,11 +866,12 @@ An in-scope count without a rated printed row fails the run and names the key.
 Every distinct failure writes one `FailureReceipt` JSON under `--failure-dir`
 (deduplicated by error string, keeping the shortest action tape). Coverage
 receipt filenames include the card key. Each schema-v3 receipt records the
-decks, `GameStateEdit`s and optional `post_counters` (counters placed on
-permanents created by `edits`) in `start`, along with the seeds, action tape up
-to the failing step, last checkpoint and error string. Empty `start.edits` and
-`start.post_counters` identify an ordinary turn-one start (`post_counters` is
-omitted when empty, and rejected on paired `fuzz` receipts).
+start, seeds, action tape up to the failing step, last checkpoint and error
+string. The start contains the decks and `GameStateEdit`s. Two optional fields
+record counters placed after the edits (`post_counters`, default empty) and
+whether both seats can float mana at priority (`mana_floats`, default
+`false`). The writer omits both fields at their defaults. Paired `fuzz`
+receipts require those defaults and empty edits for an ordinary turn-one start.
 
 The watchdog bounds each step and the initial setup by `--case-timeout-ms`
 (default `30000`). On Unix it measures process CPU time. Other platforms use
@@ -897,22 +970,23 @@ mana only some costs can use, narrowest restriction first, or mana whose rider
 applies to this cost; then ordinary mana; last, mana whose rider this cost
 would waste. Manual payment offers every class in its usual order.
 
-A cast or activation is paid as one `Payment` (`flow/payment.rs`): the announced
-`Operation`, the `CostComponent`s still owed in the order they are paid, and
-the `PaymentReceipt` of what has been paid. `Game::cost_components` fixes the
-total cost once announcement ends; `PendingChoice::Pay` offers the component
-at the front of `owed`, and each choice shrinks or removes it and appends to
-the receipt. The receipt has one entry per unit of mana spent, with its origin
-and applied rider, and one `Contribution` per object tapped, sacrificed,
-discarded or exiled for the cost, naming what was done (`How`) and the part of
-the cost it paid (`Toward`), and the life paid. A chosen sacrifice is recorded
-at once and leaves as the whole cost completes. The components after `Mana`
-have no choice (`Life`, and `Source(How)`: the source's own tap, sacrifice, exile
-or discard): they are paid from `owed` as the payment completes and
-recorded on the same receipt, so a pending payment never reads the definition
-again. A spell's receipt is shared by the stack object,
-its resolution and the entering permanent's own triggers; an activated
+A spell moves to the stack when announced (CR 601.2a). Its stack entry
+shows X, kicker, modes and targets as the caster chooses them. Permissions,
+alternative costs and exile links use the recorded origin. When the move can
+change a cost reduction, the affordability check prices the spell on a fork
+after the same move.
+
+For casts and activations, `Payment` holds the announced operation, its
+ordered list of costs still owed and one receipt. Mana abilities happen
+before cost payment (CR 601.2g–h). A sacrifice or discard chosen in advance
+stays available until it moves. Once mana abilities finish, the payer can
+delve a card that such a cost puts into their graveyard. Printed graveyard
+exiles are chosen after spending mana, so they can include a card sacrificed
+for mana. The receipt records each chosen object, its contribution, mana
+spent with its origin and rider, and life paid. The spell, its resolution
+and the entering permanent's triggers share that receipt. An activated
 ability keeps its own as `paid`.
+
 Waterbend, convoke, improvise and delve pay part of a mana cost with something
 other than mana, so they are the `Help` of the `Mana` component and no step of
 their own: while it is owed the payer may tap a creature or artifact, or exile
@@ -930,9 +1004,9 @@ the payment, the same in every decision (`TapPayment::mode`): 0-4 one
 and the choice focuses the permanent just tapped. The pure solver splits a
 cost's generic mana into what those taps may pay (`help_obligations`).
 Coupled payments keep the whole remaining cost and recalculate legal taps
-and Delve exiles after each step. An Improvise tap can enable a source to make
-the color a spell needs, and a creature can Convoke before being sacrificed
-for mana and exiled for Delve. `AdditionalCost::{Convoke, Improvise, Delve}` give
+and Delve exiles after each step. A direct tap or delve closes the
+mana-ability window. A creature can still tap toward a cost before being
+sacrificed for another part of it. `AdditionalCost::{Convoke, Improvise, Delve}` give
 a spell the keyword and `StaticAbility::SpellsHave` gives it to other spells.
 The same witness reserves a creature tapped for a colored pip, including
 while a nested mana ability is being paid. For example, Airship Engine Room
@@ -1199,6 +1273,25 @@ use the pure solver and its shared `PaymentCache`. Delve uses the graveyard
 count directly when no payment rule reads the moved cards or their zones.
 Granting Delve sets the spell's payment permissions during announcement.
 
+For Feed the Cycle under Teval, a sacrificed Food can pay one generic mana
+with delve if its card reaches the caster's graveyard. On a board with fixed
+mana sources and an unconditional delve grant, the engine checks the remaining
+cost once for the graveyard cards and offers each legal exile in order. When a
+mana source depends on which card leaves, the engine checks each exile on its
+own fork.
+
+Kessig Wolfrider can activate with two cards in the graveyard, two Swamps
+and a ready Clone copying a Sculpture Treasure. The Clone supplies the red
+mana and becomes the third graveyard card. When checking whether a mana
+source or color is legal on a board with this shortfall, the search tries
+an output that covers a missing pip first. Each offered choice still needs
+a complete payment. When several Clones can make that payment, the engine
+checks one activation for copies that the rules and the remaining costs
+treat as interchangeable. Each physical source keeps its place in the
+offers or their aliases. Reserving one Clone for another cost or redirecting
+its death to exile keeps it separate. Executable payment plans keep their
+canonical order.
+
 When Paradise Druids pay for Grim Tutor, each Druid appears in source order.
 The engine tests one Druid's activation by reserving its tap and checking
 its possible outputs against the remaining mana sources. Grim Tutor costs
@@ -1407,6 +1500,10 @@ choice, with source-specific labels and focus.
 
 Entry replacement filters apply continuous effects to the proposed permanent
 while battlefield counts still describe the position before the batch.
+At night, copy choices precede the daybound face check (CR 616.1c–d).
+The engine reads daybound on the prospective entrant after each replacement,
+including counters and continuous effects that grant or remove the ability.
+A card entering transformed has undergone zero transforms.
 With seven Phoenix Fleet Airships already in play, the eighth enters untapped
 under an opponent's Authority of the Consuls. It is a creature on arrival,
 so Authority gains its controller one life. A copy put onto the battlefield

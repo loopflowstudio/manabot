@@ -215,7 +215,8 @@ fn archons_glory_bargain_uses_delve_from_teval() {
             assert!(s.choose_target(Target::Permanent(teval)));
             assert_eq!(offered_cards(&s), [moon]);
             select_card(&mut s, moon);
-            assert_eq!(offered_cards(&s), [giant]);
+            // The bargained Moon could be delved as well (CR 601.2h).
+            assert_eq!(offered_cards(&s), [giant, moon]);
             select_card(&mut s, giant);
 
             let spent = &top_spell(&s).spent;
@@ -395,6 +396,42 @@ fn ruby_daring_tracker_taps_for_either_color() {
         assert!(crate::support::inspect::tapped(&s, ruby));
         assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
         assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(color));
+    }
+}
+
+#[test]
+fn ruby_checks_ferocious_before_the_battlesong_berserker_trigger_resolves() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        play::{attack_with_group, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind},
+    };
+
+    for starts_at_four in [false, true] {
+        let mut s = five_color_setup(&["Ruby, Daring Tracker", "Battlesong Berserker"]);
+        let ruby = s.force_permanent_on_battlefield(0, "Ruby, Daring Tracker");
+        let berserker = s.force_permanent_on_battlefield(0, "Battlesong Berserker");
+        clear_summoning_sickness(&mut s, berserker);
+        if starts_at_four {
+            set_counters(&mut s, berserker, CounterKind::PlusOnePlusOne, 1);
+        }
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[ruby, berserker]);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(berserker)));
+        settle(&mut s);
+        assert_eq!(
+            s.game().characteristics(berserker).pt().0,
+            if starts_at_four { 5 } else { 4 }
+        );
+        assert_eq!(
+            s.game().characteristics(ruby).pt(),
+            if starts_at_four { (3, 4) } else { (1, 2) }
+        );
     }
 }
 

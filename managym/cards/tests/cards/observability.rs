@@ -6610,12 +6610,8 @@ fn spend_riders_reach_the_pool_program_and_the_cast_receipt() {
 fn tap_for_mana_spent(s: &mut Scenario, spell: &str) {
     cast(s, spell);
     for _ in 0..16 {
-        if s.game()
-            .state
-            .stack_objects
-            .iter()
-            .any(|object| matches!(object, managym::state::stack_object::StackObject::Spell(_)))
-        {
+        // On the stack since its announcement (CR 601.2a); cast at 601.2i.
+        if !s.game().state.turn.casts.this_turn[0].is_empty() {
             return;
         }
         if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
