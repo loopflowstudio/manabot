@@ -23,7 +23,7 @@ use crate::{
         },
         decision::Decision,
         game::{ActivationSource, Game, PendingChoice},
-        payment::CostComponent,
+        payment::{CostComponent, Operation},
         state_edit::{CardDestination, GameStateEdit},
         statics::Asker,
         turn::StepKind,
@@ -43,6 +43,7 @@ use crate::{
         effect::Modification,
         game_object::{ObjectId, ObjectKind, PlayerId, Target},
         mana::Color,
+        payment::Toward,
         permanent::CounterKind,
         permission::PlayScope,
         player::PlayerConfig,
@@ -251,6 +252,12 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
                 Need::PermanentEntry {
                     prop: Some(name), ..
                 } => (Actor::You, *name),
+                Need::CrewWithSource { vehicle, .. } => {
+                    if !battlefield.contains(vehicle) {
+                        battlefield.extend(support(&[vehicle]));
+                    }
+                    continue;
+                }
                 Need::Planeswalker { who, use_walker } => {
                     let seat = usize::from(who.is_opponent());
                     let count = match use_walker {
@@ -732,6 +739,12 @@ enum Need {
     },
     Raid,
     Combat,
+    AnimateVehicle,
+    SaddleSource,
+    CrewWithSource {
+        vehicle: &'static str,
+        attack: bool,
+    },
     Train,
     Defend,
     OpposingTarget,
@@ -863,6 +876,21 @@ fn entry_prop(front: CardDefId, predicate: &CardPredicate) -> Option<&'static st
         let id = pack.definition_id(name).expect("coverage entry prop");
         id != front
             && predicate.matches_printed_spell(pack.definition(id).unwrap(), ObjectKind::Card, None)
+    })
+}
+
+fn crew_with_source(front: CardDefId, attack: Option<&CardPredicate>) -> Option<Need> {
+    let vehicle = "Tundra Tank";
+    let pack = default_content_pack();
+    let id = pack.definition_id(vehicle).expect("coverage Vehicle prop");
+    let printed = pack.definition(id).unwrap();
+    (id != front
+        && attack.is_none_or(|predicate| {
+            predicate.matches_printed_spell(printed, ObjectKind::Card, None)
+        }))
+    .then_some(Need::CrewWithSource {
+        vehicle,
+        attack: attack.is_some(),
     })
 }
 
@@ -1173,6 +1201,35 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 } => {
                     needs.push(Need::Exploit);
                 }
+                TriggerCondition::Crews {
+                    subject: TriggerSubject::This,
+                } => needs.extend(crew_with_source(front, None)),
+                TriggerCondition::Attacks {
+                    subject: TriggerSubject::CrewedByThis { predicate },
+                    ..
+                } => needs.extend(crew_with_source(front, Some(predicate))),
+                TriggerCondition::Attacks {
+                    subject: TriggerSubject::This,
+                    ..
+                }
+                | TriggerCondition::Dies {
+                    subject: TriggerSubject::This,
+                    ..
+                } if !printed.types.is_creature()
+                    && printed
+                        .activated_abilities
+                        .iter()
+                        .any(|ability| matches!(ability.tap_power(), Some((_, Toward::Crew)))) =>
+                {
+                    needs.push(Need::AnimateVehicle);
+                }
+                TriggerCondition::ActiveIf { active_if, .. } => {
+                    visit_condition(active_if, &mut |condition| {
+                        if *condition == Condition::SourceSaddled {
+                            needs.push(Need::SaddleSource);
+                        }
+                    });
+                }
                 TriggerCondition::BeginningOf { .. } => needs.push(Need::AdvanceTurn),
                 TriggerCondition::Casts { who, predicate, .. }
                     if face == front
@@ -1448,10 +1505,30 @@ fn choose(
     let defending = followup.is_some() && combat_decision && needs(Need::Defend);
     let training = combat && needs(Need::Train);
     let choose_target = space.kind == ActionSpaceKind::ChooseTarget;
+    let paying_crew = if player && followup.is_some() {
+        game.paying().and_then(
+            |(_, payment, component)| match (&payment.operation, component) {
+                (
+                    Operation::Activation {
+                        source: ActivationSource::Permanent(vehicle),
+                        ..
+                    },
+                    CostComponent::TapPower {
+                        toward: Toward::Crew,
+                        ..
+                    },
+                ) => Some(*vehicle),
+                _ => None,
+            },
+        )
+    } else {
+        None
+    };
     let own_board = if (priority && (player || followup.is_some()))
         || combat
         || defending
         || (choose_target && followup.is_some())
+        || paying_crew.is_some()
     {
         game.battlefield_permanents(PlayerId(0))
     } else {
@@ -1531,6 +1608,42 @@ fn choose(
             .and_then(|object| game.state.permanent_of(object))
     });
     let combat_source = host.or(on_board.map(|(permanent, _)| permanent));
+    let animate_vehicle = followup.is_some()
+        && needs(Need::AnimateVehicle)
+        && on_board.is_some_and(|(source, _)| !game.characteristics(source).is_creature());
+    let saddle_source = followup.is_some()
+        && needs(Need::SaddleSource)
+        && on_board.is_some_and(|(source, _)| {
+            !game
+                .effects_on(source)
+                .any(|effect| effect.modification == Modification::Saddled)
+        });
+    let crew_with_source = if followup.is_some() && on_board.is_some() {
+        active_needs().find_map(|need| match *need {
+            Need::CrewWithSource { vehicle, attack } => Some((vehicle, attack)),
+            _ => None,
+        })
+    } else {
+        None
+    };
+    let crew_partner = crew_with_source.and_then(|(vehicle, _)| {
+        own_board.iter().find_map(|&permanent| {
+            game.permanent_object(permanent)
+                .filter(|&object| game.state[object].name == vehicle)
+                .map(|object| (permanent, object))
+        })
+    });
+    let crewed_by_source = match (on_board, crew_partner) {
+        (Some((_, source)), Some((_, vehicle))) => game.state.turn.crewed_by(source, vehicle),
+        _ => false,
+    };
+    let attacking_source = if crew_with_source.is_some_and(|(_, attack)| attack) {
+        crew_partner
+            .filter(|_| crewed_by_source)
+            .map(|(vehicle, _)| vehicle)
+    } else {
+        combat_source.filter(|_| !saddle_source)
+    };
     let large_board = priority
         && player
         && own_board
@@ -1721,6 +1834,44 @@ fn choose(
         if player && (!inset || !wants_main_face) && game.coverage_offer_matches(action, wants) {
             return 8;
         }
+        if let Action::ActivateAbility {
+            permanent,
+            ability_index,
+            ..
+        } = *action
+        {
+            if player && followup.is_some() && game.state.stack_objects.is_empty() {
+                let own_cost = if on_board.is_some_and(|(source, _)| source == permanent) {
+                    if animate_vehicle {
+                        Some(Toward::Crew)
+                    } else if saddle_source {
+                        Some(Toward::Saddle)
+                    } else {
+                        None
+                    }
+                } else if crew_partner.is_some_and(|(vehicle, _)| vehicle == permanent)
+                    && !crewed_by_source
+                    && on_board.is_some_and(|(source, _)| {
+                        game.state.permanents[source]
+                            .as_ref()
+                            .is_some_and(|row| !row.tapped)
+                            && game.characteristics(source).is_creature()
+                    })
+                {
+                    Some(Toward::Crew)
+                } else {
+                    None
+                };
+                if let Some(toward) = own_cost {
+                    if game.characteristics(permanent).activated_abilities[ability_index]
+                        .tap_power()
+                        .is_some_and(|(_, cost)| cost == toward)
+                    {
+                        return 7;
+                    }
+                }
+            }
+        }
         if player
             && matches!(action, Action::ActivateAbility { .. })
             && game.coverage_offer_matches(action, prepares)
@@ -1853,7 +2004,7 @@ fn choose(
                     return 0;
                 };
                 let row = &game.state[object];
-                if row.name == SACRIFICE_OUTLET
+                if (row.name == SACRIFICE_OUTLET && !animate_vehicle)
                     || (wants_fodder
                         && pack
                             .definition(row.definition_id)
@@ -1916,6 +2067,12 @@ fn choose(
                 }
             }
             Action::SelectCard { object, .. }
+                if crew_partner.is_some_and(|(vehicle, _)| paying_crew == Some(vehicle))
+                    && on_board.is_some_and(|(_, source)| object == source) =>
+            {
+                6
+            }
+            Action::SelectCard { object, .. }
                 if wants_discard && space.kind == ActionSpaceKind::Discard && is_card(object) =>
             {
                 5
@@ -1949,7 +2106,7 @@ fn choose(
                 attack: Some(_),
                 ..
             } if player && combat => {
-                if let Some(tested) = combat_source {
+                if let Some(tested) = attacking_source {
                     if tested == permanent
                         || (training
                             && game.characteristics(permanent).power
@@ -1963,7 +2120,7 @@ fn choose(
             Action::DeclareBlocker {
                 attacker: Some(attacker),
                 ..
-            } if !player && (raid || (combat && combat_source == Some(attacker))) => -1,
+            } if !player && (raid || (combat && attacking_source == Some(attacker))) => -1,
             Action::DeclareAttacker {
                 attack: Some(_), ..
             }
@@ -2743,8 +2900,13 @@ mod tests {
     }
 
     #[test]
-    fn coverage_followups_reach_loyalty_programs_and_permanent_entries() {
+    fn coverage_followups_reach_staged_programs() {
         let cards = [
+            ("dft.alacrian_jaguar", AbilityKind::Triggered, 0),
+            ("fin.balthier_and_fran", AbilityKind::Triggered, 0),
+            ("kld.veteran_motorist", AbilityKind::Triggered, 1),
+            ("tla.fire_nation_warship", AbilityKind::Triggered, 0),
+            ("tla.tundra_tank", AbilityKind::Triggered, 0),
             ("fdn.chandra_flameshaper", AbilityKind::Activated, 1),
             ("fra.ajani_resolute", AbilityKind::Activated, 1),
             ("fra.ajani_resolute", AbilityKind::Activated, 2),

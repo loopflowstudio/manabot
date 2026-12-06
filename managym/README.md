@@ -765,6 +765,9 @@ use half the cap.
   noncombat damage, or to satisfy a life-loss condition before the end step.
   For triggers that watch another permanent enter, follow-ups can cast a
   matching Shrine or flying creature after the source is in play.
+  Follow-ups can saddle a Mount before attacking, crew a Vehicle before
+  attacking or sacrificing it, or tap the tested creature to crew a staged
+  Vehicle when the trigger cares which creature paid the cost.
 - **Graveyard.** The card can activate abilities, trigger from the graveyard
   (such as playing a land for graveyard landfall), or take a legal cast route
   such as Disturb or Flashback, including routes to a transformed back face.
