@@ -9969,6 +9969,181 @@ fn bestial_incursion_flashes_back_for_a_second_beast_then_exiles() {
 }
 
 #[test]
+fn bestial_incursion_flashback_keeps_sorcery_timing() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::can_cast,
+        play::{cast, castable, settle},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+
+    let mut s = five_color_unfunded_setup(&["Bestial Incursion", "Opt"]);
+    let incursion = plant_in_graveyard(&mut s, 0, "Bestial Incursion");
+    s.set_player_mana_pool(0, "5GU");
+    assert!(castable(&mut s, incursion));
+    cast(&mut s, "Opt");
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert!(
+        !can_cast(&s, incursion),
+        "own main phase with a spell on the stack"
+    );
+    settle(&mut s);
+    assert!(
+        can_cast(&s, incursion),
+        "own main phase with the stack empty"
+    );
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    s.set_player_mana_pool(0, "5G");
+    assert!(!castable(&mut s, incursion), "opponent's main phase");
+}
+
+#[test]
+fn bestial_incursion_can_flash_back_at_first_priority_after_discard() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{can_cast, now, top_spell, zone_of},
+        play::{cast, choose, resolve_top, select_card, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::PlayerId, mana::Mana, zone::ZoneType},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Bestial Incursion", "Chart a Course"]);
+    let incursion = move_to_hand(&mut s, "Bestial Incursion");
+    s.set_player_mana_pool(0, "6GU");
+    cast(&mut s, "Chart a Course");
+    spend_colorless(&mut s);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("5G")
+    );
+    resolve_top(&mut s);
+    select_card(&mut s, incursion);
+
+    assert_eq!(zone_of(&s, incursion), Some(ZoneType::Graveyard));
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert!(can_cast(&s, incursion));
+    let incursion = now(&s, incursion);
+    choose(
+        &mut s,
+        |action| matches!(action, Action::CastSpell { object, .. } if *object == incursion),
+    );
+    assert_eq!(top_spell(&s).cast_from, ZoneType::Graveyard);
+    assert_eq!(top_spell(&s).leave_stack, LeaveStack::Exile);
+}
+
+#[test]
+fn bestial_incursion_flashback_prices_the_alternative_cost_then_taxes_then_discounts() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::{top_spell, zone_of},
+        play::{cast_card, castable, settle},
+    };
+    use managym::{
+        agent::observation::Observation,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Bestial Incursion",
+        "Thalia, Guardian of Thraben",
+        "Geist of Saint Thalia",
+    ]);
+    let incursion = plant_in_graveyard(&mut s, 0, "Bestial Incursion");
+    s.set_player_mana_pool(0, "3G");
+    assert!(
+        !castable(&mut s, incursion),
+        "printed cost is not flashback cost"
+    );
+    s.set_player_mana_pool(0, "5G");
+    assert!(castable(&mut s, incursion));
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    assert!(
+        !castable(&mut s, incursion),
+        "Thalia adds {{1}} to flashback"
+    );
+    s.set_player_mana_pool(0, "6G");
+    assert!(castable(&mut s, incursion));
+
+    // A reduction larger than the base generic cost distinguishes applying it
+    // after the tax from clamping it to zero before the tax is added.
+    let geist = s.force_permanent_on_battlefield(0, "Geist of Saint Thalia");
+    let geist = s.game().permanent_object(geist).unwrap();
+    s.game_mut().state[geist].statics =
+        vec![CostModification::reduce(CostSubject::spells(CardPredicate::noncreature()), 6).into()];
+    s.set_player_mana_pool(0, "G");
+    assert!(castable(&mut s, incursion));
+    cast_card(&mut s, incursion);
+    assert_eq!(top_spell(&s).spent.total(), 1);
+    let observation = Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(observation.stack_objects[0].effective_mana_value(), Some(4));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, incursion), Some(ZoneType::Exile));
+}
+
+#[test]
+fn bestial_incursion_flashback_exiles_on_resolution_counter_or_return_to_hand() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library, plant_in_graveyard},
+        inspect::{now, zone_of},
+        play::{cast_card, choose_mode, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Bestial Incursion", "Counterspell", "Fatehold Charm"]);
+    let incursion = plant_in_graveyard(&mut s, 0, "Bestial Incursion");
+    let hand_incursion = move_from_library(&mut s, 0, "Bestial Incursion", ZoneType::Hand);
+    let counter = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
+    let charm = move_from_library(&mut s, 1, "Fatehold Charm", ZoneType::Hand);
+    s.set_player_mana_pool(0, "5G");
+    s.set_player_mana_pool(1, "WUU");
+
+    let mut ordinary = s.clone();
+    cast_card(&mut ordinary, hand_incursion);
+    ordinary.pass_priority();
+    cast_card(&mut ordinary, charm);
+    choose_mode(&mut ordinary, 1);
+    assert!(ordinary.choose_target(Target::StackSpell(now(&ordinary, hand_incursion))));
+    settle(&mut ordinary);
+    assert_eq!(zone_of(&ordinary, hand_incursion), Some(ZoneType::Hand));
+
+    cast_card(&mut s, incursion);
+    let spell = now(&s, incursion);
+    let mut resolved = s.clone();
+    settle(&mut resolved);
+    assert_eq!(zone_of(&resolved, incursion), Some(ZoneType::Exile));
+    assert_eq!(
+        resolved
+            .battlefield_permanents_named(0, "Beast Token")
+            .len(),
+        1
+    );
+
+    s.pass_priority();
+    let mut countered = s.clone();
+    cast_card(&mut countered, counter);
+    assert!(countered.choose_target(Target::StackSpell(spell)));
+    settle(&mut countered);
+    assert_eq!(zone_of(&countered, incursion), Some(ZoneType::Exile));
+    assert!(countered
+        .battlefield_permanents_named(0, "Beast Token")
+        .is_empty());
+
+    cast_card(&mut s, charm);
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, incursion), Some(ZoneType::Exile));
+    assert!(s.battlefield_permanents_named(0, "Beast Token").is_empty());
+}
+
+#[test]
 fn flourishing_grapple_strips_indestructible_before_its_bite_and_keeps_clauses_apart() {
     use crate::support::{
         game::{five_color_setup, move_card, until_end_of_turn},
