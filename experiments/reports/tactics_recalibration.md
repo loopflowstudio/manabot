@@ -37,3 +37,20 @@ uv run --no-sync python -m experiments.tactics_recalibration all \
   --checkpoints .runs/tactics-calibration/checkpoints.json \
   --out .runs/mtg-680-recalibration --workers 4
 ```
+
+## Execution record
+
+- **Committed revision:** `dc7ef60cfbfa88a7c6f02f2c4f1c165c774cc09b`
+- **Etude run ID:** None (local CPU run on Apple M4 Max, 128 GiB host RAM; no Etude rental created or used)
+- **Launcher / compute cost:** USD 0.00 (cap USD 0.00)
+- **Wall time and peak memory:** 208.22 s wall time (54.47 s recalibration + heat matrix, ~41 s shell ablation, 112.56 s non-land-draw probe), peak RSS 2.05 GiB (`2,197,487,616` bytes) across `workers=4` (`torch` CPU float32).
+- **Coverage:**
+  - `matrix-38basic` / `calibration-38basic`: 18 policies (`random`, `heuristic`, 8 `w160l8`, 8 `w64`) × 91 positions = 1,638 position scores, 4,459 deals, **0 failed**.
+  - `matrix-tla-shell` / `calibration-tla-shell`: 16 checkpoints × 91 positions = 1,456 position scores, 1,456 deals, **0 failed**, 0 seed changes, `decklists`-only encoded-observation diff verified on all 91 positions.
+  - `non_land_probe`: 12,390 / 12,390 pairs across all 36 draw-capable single-world TLA positions (14 `root_hand`: 4,819 pairs; 22 `later_draw`: 7,571 pairs; 45 no-draw single-world positions skipped) at `NODE_LIMIT=200,000`, **0 errors**, **0 node limits**, **0 trap reversals** (31 `win_broken_no_trap_wins` across 7 positions).
+- **Published evidence:** 14 files published via `manabot.data publish` under `experiments/data/mtg680/tactics-recalibration/` and recorded in [data.manifest.json](../data.manifest.json) (`summary.json` SHA-256 `1b846fdb3ab5f94a9c7683704c532ddacd7f0cc790e6d5b1b7a61d6c5f96357e`, `matrix-38basic/results.json` SHA-256 `6ad815b5aab6a577ce8a6d46b03381e3fecf4da8c9da3e451d8cb5211081930b`, `shell_ablation.json` SHA-256 `79f1b09fec9413c084a6f2f50b426ce18b2f90fe5fa549db14bcd25245d0fad4`, `non_land_probe.json` SHA-256 `5346fca911a2300ebbf4a5bb0e234858ae34b66ff2fea941bb91fac4e7144d86`).
+
+### Operational notes
+
+- 2026-12-06: Checkpoint retrieval used the host `etude` CLI (`etude-sdk 0.5.3`) instead of the repo venv's `etude-sdk 0.5.1` because `~/.etude/launcher.sqlite` requires `etude >= 0.5.3`; all 16 retained `tla_trophies_colab_500k_v2` checkpoints passed digest verification.
+- 2026-12-06: Fixed `shell_score_worker` IPC pickling (`7b89d21a2e`: send plain tuple payloads instead of `__main__.ShellVariant`), `summarize_shell_comparison` root-action comparison (`9d941fc9c5`: compare `PlayedAction` semantic fields instead of missing `.label`), and suspended-choice `root_hand` prelude roots (`dc7ef60cfb`: swap hand card at the priority decision before `prelude[-1]` on `combat_tricks/untap_for_a_second_block`), then ran `experiments.tactics_recalibration all` end-to-end from `dc7ef60cfb` with exit code 0.
