@@ -157,3 +157,27 @@ fn taunting_challenge_makes_every_able_creature_block_its_target() {
     assert_eq!(blocked, blockers);
     assert!(combat.attacker_to_blockers[&ogre].is_empty());
 }
+
+/// Corrupt Court Official's enter trigger targets an opponent, who chooses
+/// the card to discard.
+#[test]
+fn corrupt_court_official_makes_the_opponent_discard_a_card_of_their_choice() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{card_of, zone_of},
+        play::{enter_until_target, pass_until, select_card},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Corrupt Court Official", "Plains", "Gray Ogre"]);
+    let plains = force_new_card_in_hand(&mut s, 1, "Plains");
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    enter_until_target(&mut s, "Corrupt Court Official");
+    target_opponent(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, plains), Some(ZoneType::Hand));
+    let _ = card_of;
+}

@@ -99,3 +99,14 @@ fn desecration_demon_combat_trigger_taps_and_grows_only_if_opponent_sacrifices()
         );
     }
 }
+
+/// Fencing Ace's double strike deals its damage twice in one combat.
+#[test]
+fn fencing_ace_deals_double_strike_damage() {
+    crate::printed_creature_combat(
+        "Fencing Ace",
+        1,
+        1,
+        &[managym::state::card::Keyword::DoubleStrike],
+    );
+}

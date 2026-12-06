@@ -401,3 +401,51 @@ fn departure_angelic_destiny_and_enchanted_creature_die_together() {
     assert!(s.game().state.stack_objects.is_empty());
     assert!(s.game().state.permanents[ogre].is_some());
 }
+
+/// Garruk's Horde reveals the top of its controller's library to both players
+/// and offers only creature spells from there.
+#[test]
+fn garruks_horde_reveals_the_top_and_casts_only_creatures_from_it() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::has_action,
+        play::pay_rest,
+    };
+    use managym::{
+        agent::{action::Action, observation::Observation},
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+    for (top, castable) in [("Gray Ogre", true), ("Giant Growth", false)] {
+        let mut s = five_color_setup(&["Garruk's Horde", top]);
+        s.force_permanent_on_battlefield(0, "Garruk's Horde");
+        let tops = pin_top(&mut s, &[top]);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let obs = Observation::for_player(s.game(), viewer);
+            let shown: Vec<_> = obs
+                .agent_cards
+                .iter()
+                .chain(&obs.opponent_cards)
+                .filter(|c| c.zone == ZoneType::Library)
+                .map(|c| c.characteristics.name.as_str())
+                .collect();
+            assert_eq!(shown, [top]);
+        }
+        assert_eq!(
+            has_action(
+                &s,
+                |a| matches!(a, Action::CastSpell { object, .. } if *object == tops[0])
+            ),
+            castable,
+            "{top}"
+        );
+        if castable {
+            crate::support::play::cast_card(&mut s, tops[0]);
+            pay_rest(&mut s);
+            assert_eq!(
+                crate::support::inspect::top_spell(&s).cast_from,
+                ZoneType::Library
+            );
+        }
+    }
+}

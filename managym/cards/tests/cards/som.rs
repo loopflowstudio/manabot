@@ -538,3 +538,19 @@ fn mimic_vat_clone_token_copies_anew_and_a_moved_card_is_not_imprinted() {
     assert_eq!(token.len(), 1);
     assert_eq!(zone_of(&s, clone_card), Some(ZoneType::Exile));
 }
+
+/// Arc Trail deals 2 damage to one target and 1 to a different one; the same
+/// target cannot be chosen twice.
+#[test]
+fn arc_trail_splits_two_and_one_damage_between_different_targets() {
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&["Arc Trail", "Hill Giant", "Gray Ogre"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast(&mut s, "Arc Trail");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(!s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(s.life(1), 18);
+    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 1);
+}

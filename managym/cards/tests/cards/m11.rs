@@ -251,3 +251,35 @@ fn reassembling_skeleton_ability_names_its_graveyard_source_until_it_moves() {
     assert_eq!(s.game().state.stack_objects.len(), 1);
     assert!(!s.game().presentation_subjects().contains_key(&key));
 }
+
+/// Ajani's Pridemate grows by one counter per life-gain event, whatever the
+/// amount gained.
+#[test]
+fn ajanis_pridemate_gets_one_counter_per_life_gain_event() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{cast, enter_and_settle, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&[
+        "Ajani's Pridemate",
+        "Dazzling Angel",
+        "Gray Ogre",
+        "Sorin's Thirst",
+        "Hill Giant",
+    ]);
+    let mate = enter_and_settle(&mut s, "Ajani's Pridemate");
+    let mate = crate::support::inspect::permanent_of(&s, mate).unwrap();
+    enter_and_settle(&mut s, "Dazzling Angel");
+    assert_eq!(counters_of(&s, mate, CounterKind::PlusOnePlusOne), 0);
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(s.life(0), 21);
+    assert_eq!(counters_of(&s, mate, CounterKind::PlusOnePlusOne), 1);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast(&mut s, "Sorin's Thirst");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(s.life(0), 23);
+    assert_eq!(counters_of(&s, mate, CounterKind::PlusOnePlusOne), 2);
+}

@@ -912,3 +912,38 @@ fn harbinger_requires_its_surcharge_only_for_its_own_flash_permission() {
         assert!(!top_spell(&branch).kicked);
     }
 }
+
+/// Boggart Brute's menace means a lone creature cannot block it, but two can.
+#[test]
+fn boggart_brute_needs_two_blockers() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, pass_until},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    for blockers in [1, 2] {
+        let mut s = five_color_setup(&["Boggart Brute", "Gray Ogre"]);
+        let brute = s.force_permanent_on_battlefield(0, "Boggart Brute");
+        clear_summoning_sickness(&mut s, brute);
+        for _ in 0..blockers {
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+        }
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, brute);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        let offered = s.action_space().actions.iter().any(|a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        });
+        if blockers == 1 {
+            assert!(!offered || s.action_space().kind != ActionSpaceKind::DeclareBlocker);
+        } else {
+            assert!(offered);
+        }
+    }
+}
