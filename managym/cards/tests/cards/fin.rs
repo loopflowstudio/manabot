@@ -8825,3 +8825,62 @@ fn quina_adds_one_frog_to_a_multi_token_creation() {
     assert_eq!(s.battlefield_permanents_named(0, "Hero Token").len(), 3);
     assert_eq!(s.battlefield_permanents_named(0, "Frog Token").len(), 1);
 }
+
+/// CR 301.5c: destroying the Hero leaves the Equipment on the battlefield,
+/// unattached; CR 702.6a: equipping again moves it to another creature.
+#[test]
+fn job_select_equipment_survives_its_hero_and_can_equip_another_creature() {
+    use crate::support::play::bolt;
+    use managym::state::game_object::{AttachmentTarget, Target};
+    let mut s = five_color_setup(&["Monk's Fist", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let fist = enter_and_settle(&mut s, "Monk's Fist");
+    let hero = s.battlefield_permanents_named(0, "Hero Token")[0];
+    bolt(&mut s, hero);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Hero Token").is_empty());
+    let fist_perm = permanent_of(&s, now(&s, fist)).expect("Equipment stays on the battlefield");
+    assert_eq!(permanent(&s, fist_perm).attached_to, None);
+
+    s.set_player_mana_pool(0, "2");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, fist_perm, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        permanent(&s, fist_perm).attached_to,
+        Some(AttachmentTarget::Permanent(card_of(&s, ogre)))
+    );
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
+}
+
+/// CR 702.182a: the Equipment enters first, the Hero token is created
+/// unmodified (CR 111.4), and the attachment follows with no decision.
+/// Anointed Procession doubles the Hero (CR 614.1a); the Equipment attaches to
+/// exactly one of them, chosen by its controller.
+#[test]
+fn job_select_with_doubled_heroes_equips_only_one() {
+    let mut s = five_color_setup(&["Anointed Procession", "Monk's Fist", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Anointed Procession");
+    let fist = crate::support::inspect::library_card(&s, 0, "Monk's Fist");
+    move_card(&mut s, fist, managym::state::zone::ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    while !s.game().state.stack_objects.is_empty()
+        && s.action_space().kind == ActionSpaceKind::Priority
+    {
+        s.pass_priority();
+    }
+    let heroes = s.battlefield_permanents_named(0, "Hero Token");
+    assert_eq!(heroes.len(), 2);
+    assert_eq!(offered_cards(&s).len(), 2);
+    let chosen = permanent(&s, heroes[0]).object;
+    select_card(&mut s, chosen);
+    settle(&mut s);
+    let sizes: Vec<_> = heroes
+        .iter()
+        .map(|h| s.game().characteristics(*h).pt())
+        .collect();
+    assert_eq!(sizes, [(2, 1), (1, 1)]);
+}
