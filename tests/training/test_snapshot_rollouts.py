@@ -6,6 +6,7 @@ from copy import deepcopy
 from dataclasses import replace
 import json
 from pathlib import Path
+import random
 from typing import Any, Literal
 from unittest.mock import patch
 
@@ -69,6 +70,7 @@ from manabot.training.rollout.collection import (
 )
 from manabot.training.rollout.snapshot_vector import (
     CapturedSnapshot,
+    RecordedSnapshotVector,
     SlotInstall,
     SnapshotBranch,
     SnapshotRecipe,
@@ -76,6 +78,8 @@ from manabot.training.rollout.snapshot_vector import (
     replay_snapshot,
 )
 from manabot.training.rollout.snapshots import (
+    BatchPlan,
+    BoardFilter,
     CaptureDecision,
     CapturePolicy,
     EntrySignals,
@@ -180,6 +184,7 @@ def replay_collector(
     snapshot: CollectorSnapshot | None = None,
     game_errors: GameErrorPolicy | None = None,
     record_attempt: RecordAttempt | None = None,
+    snapshot_bank: SnapshotBank | None = None,
 ) -> Iterator[Collector]:
     collector = open_collector(
         space,
@@ -188,6 +193,7 @@ def replay_collector(
         num_envs=num_envs,
         opponent_mode="self",
         snapshots=True,
+        snapshot_bank=snapshot_bank,
         seed=42,
         snapshot=snapshot,
         game_errors=game_errors,
@@ -789,7 +795,8 @@ def test_sibling_roots_use_empirical_returns_and_leave_descendants_unchanged(
     assert decoupled.selected[roots, 0].tolist() == [True, False, True]
     # Supplying frozen targets must not run the bootstrap or either estimator again.
     with patch(
-        "manabot.training.updates.targets.trajectory_boundaries", side_effect=AssertionError
+        "manabot.training.updates.targets.trajectory_boundaries",
+        side_effect=AssertionError,
     ):
         result = update_damped_iteration(learner, batch, learning, 1, targets=targets)
     assert result["optimizer_exposures"] > 0 and batch.target_residuals is None
@@ -829,7 +836,8 @@ def test_grouped_ppo_discounts_root_viewer_cuts_and_validates_identity() -> None
         targets.value_targets[[0, 2], 0], (g0 + g1) / 2, atol=1e-7
     )
     with patch(
-        "manabot.training.updates.targets.trajectory_boundaries", side_effect=AssertionError
+        "manabot.training.updates.targets.trajectory_boundaries",
+        side_effect=AssertionError,
     ):
         update_iteration(
             learner,
@@ -907,7 +915,11 @@ def test_mixed_sources_filter_eligible_rows_independently(
     for source, threshold in (("fresh", 3), ("snapshot", 30)):
         n = len(expected) // 2
         assert result["source_selection"][source] == dict(
-            eligible=5, retained=n, retention_rate=n / 5, threshold=threshold
+            eligible=5,
+            retained=n,
+            critic_rows=n,
+            retention_rate=n / 5,
+            threshold=threshold,
         )
 
 
@@ -1143,7 +1155,9 @@ def test_zero_weight_discovery_preserves_live_adam_and_ema(rule: str) -> None:
     assert (
         result["skipped"] == "zero sample weight" and result["optimizer_exposures"] == 0
     )
-    assert result["source_selection"]["snapshot"] == dict(eligible=0, retained=0)
+    assert result["source_selection"]["snapshot"] == dict(
+        eligible=0, retained=0, critic_rows=0
+    )
     torch.testing.assert_close(
         learner.optimizer.state_dict(), adam_before, rtol=0, atol=0
     )
@@ -1188,6 +1202,10 @@ def test_saved_positional_bank_keeps_its_identity_and_warms_once() -> None:
     }
     key = int(canonical_sha256(saved_recipe)[:16], 16) >> 1
     state = SnapshotBank(config).state().model_dump(mode="json")
+    legacy_config = config.model_dump(mode="json")
+    del legacy_config["shuffle_libraries"]
+    del legacy_config["capture"]["board_filter"]
+    state["config_digest"] = canonical_sha256(legacy_config)
     state["entries"] = [
         dict(
             snapshot_id=key,
@@ -1553,7 +1571,10 @@ def test_bank_decays_old_scores_and_spends_only_whole_group_allowance() -> None:
         bank.close()
 
 
-def test_full_staleness_bank_keeps_new_capture_and_evicts_oldest() -> None:
+@pytest.mark.parametrize("signal", ["staleness", "uniform"])
+def test_full_unscored_bank_keeps_new_capture_and_evicts_oldest(
+    signal: Literal["staleness", "uniform"],
+) -> None:
     agent = scalar_backend_agent()
     learner = Learner(agent, "cpu", minibatch_rows=8)
     recipe, _ = replay_root(agent.observation_space)
@@ -1562,7 +1583,7 @@ def test_full_staleness_bank_keeps_new_capture_and_evicts_oldest() -> None:
             capacity=2,
             replay_fraction=0,
             fresh_floor=1,
-            signal="staleness",
+            signal=signal,
             capture=CapturePolicy(every_n_decisions=1, max_captures_per_batch=1),
         )
     )
@@ -1575,12 +1596,180 @@ def test_full_staleness_bank_keeps_new_capture_and_evicts_oldest() -> None:
                 [candidate] = plan.receipt.captures
                 captured.append(root_id(candidate.snapshot.recipe))
                 targets = torch_targets(learner, batch, Learning())
-                bank.commit(plan.receipt, targets.signals)
+                # A large residual on the oldest entry must not buy survival.
+                residual = np.full(batch.actions.size, 100 / len(captured))
+                bank.commit(
+                    plan.receipt, replace(targets.signals, critic_residual=residual)
+                )
                 assert {e.snapshot_id for e in bank.state().entries} == set(
                     captured[-2:]
                 )
         assert len(set(captured)) == 3
+        if signal == "uniform":
+            saved = bank.state()
+            assert all(e.score == 0 for e in saved.entries)
+            rng = random.Random()
+            rng.setstate(saved.scheduler.rng)
+            keys = sorted(captured[-2:])
+            with bank.begin_batch() as plan:
+                draws = [plan._draw().snapshot_id for _ in range(8)]
+                assert draws == [rng.choice(keys) for _ in draws]
+                assert not plan.coverage
         bank.close()
+
+
+def test_board_filter_bounds_are_a_nonempty_conjunction() -> None:
+    with pytest.raises(ValueError, match="at least one"):
+        BoardFilter()
+    with pytest.raises(ValueError, match="exceeds maximum"):
+        BoardFilter(min_full_turn=7, max_full_turn=2)
+    bounds = BoardFilter(
+        min_full_turn=2, max_full_turn=7, min_lowest_life=6, max_life_diff=10
+    )
+    assert BoardFilter.model_validate_json(bounds.model_dump_json()) == bounds
+    decision = CaptureDecision(0, 1, 3, 0, None, 0, 0, full_turn=2, life=(6, 16))
+    assert bounds.matches(decision)
+    assert bounds.matches(replace(decision, full_turn=7))
+    assert not bounds.matches(replace(decision, full_turn=1))
+    assert not bounds.matches(replace(decision, full_turn=8))
+    assert not bounds.matches(replace(decision, life=(5, 15)))
+    assert not bounds.matches(replace(decision, life=(17, 6)))
+
+
+@pytest.mark.parametrize("filtered", [False, True])
+def test_native_capture_reads_pre_step_board_only_until_full(filtered: bool) -> None:
+    agent = scalar_backend_agent()
+    recipe, _ = replay_root(agent.observation_space)
+    bank = SnapshotBank(
+        SnapshotConfig(
+            capacity=1,
+            replay_fraction=0,
+            fresh_floor=1,
+            capture=CapturePolicy(
+                every_n_decisions=1,
+                max_captures_per_batch=1,
+                board_filter=BoardFilter(min_full_turn=2) if filtered else None,
+            ),
+        )
+    )
+    seen: list[tuple[int, tuple[int, int]]] = []
+    accepted: list[CaptureDecision] = []
+    with replay_collector(
+        agent.observation_space, recipe, snapshot_bank=bank
+    ) as collector:
+        read_metadata = collector._env.slot_metadata
+
+        def read(mask: list[bool]) -> list[managym.SnapshotMetadata | None]:
+            assert mask == [True]
+            [board] = result = read_metadata(mask)
+            assert board is not None and board.action_count >= 2
+            seen.append((board.turn, tuple(board.life)))
+            return result
+
+        def accept(decision: CaptureDecision) -> bool:
+            accepted.append(decision)
+            return True
+
+        collector.capture_predicate = accept
+        with (
+            bank.begin_batch() as plan,
+            patch.object(collector._env, "slot_metadata", read),
+        ):
+            collect(collector, agent, 1, snapshot_plan=plan)
+            assert plan.receipt is not None
+            [candidate] = plan.receipt.captures
+            board = replay_snapshot(candidate.snapshot.recipe).metadata()
+            [decision] = accepted
+            if filtered:
+                assert seen[-1] == (board.turn, tuple(board.life))
+                assert all(turn <= 2 for turn, _ in seen[:-1])
+                assert seen[0][0] <= 2 < board.turn
+                assert decision.full_turn == (board.turn + 1) // 2 == 2
+                assert decision.life == tuple(board.life)
+            else:
+                assert seen == []
+                assert decision.full_turn is decision.life is None
+
+
+def test_board_filter_requires_metadata_when_the_collector_opens() -> None:
+    settings = gray_ogre_self_play(horizon=2).model_copy(
+        update={
+            "snapshot": SnapshotConfig(
+                capacity=1,
+                replay_fraction=0.5,
+                fresh_floor=0.5,
+                capture=CapturePolicy(board_filter=BoardFilter(min_full_turn=2)),
+            )
+        }
+    )
+    with (
+        patch.object(RecordedSnapshotVector, "slot_metadata", None, create=True),
+        pytest.raises(ValueError, match="requires vector.slot_metadata"),
+    ):
+        self_play_collector(settings, start=0, seed=42)
+
+
+def test_uniform_restarts_shuffle_independently_and_resume_the_saved_rng() -> None:
+    agent = scalar_backend_agent()
+    learner = Learner(agent, "cpu", minibatch_rows=8)
+    recipe, _ = replay_root(agent.observation_space)
+    config = SnapshotConfig(
+        capacity=1,
+        replay_fraction=1,
+        fresh_floor=0,
+        horizon=1,
+        signal="uniform",
+        shuffle_libraries=True,
+        capture=CapturePolicy(
+            every_n_decisions=1,
+            max_captures_per_batch=1,
+            board_filter=BoardFilter(min_full_turn=0),
+        ),
+    )
+    bank = SnapshotBank(config)
+    with replay_collector(
+        agent.observation_space, recipe, snapshot_bank=bank
+    ) as collector:
+        for _ in range(2):
+            with bank.begin_batch() as plan:
+                with patch.object(
+                    collector._env, "slot_metadata", wraps=collector._env.slot_metadata
+                ) as metadata:
+                    batch = collect(collector, agent, 1, snapshot_plan=plan)
+                assert bool(metadata.call_count) == (bank.generation == 0)
+                assert plan.receipt is not None
+                bank.commit(
+                    plan.receipt, torch_targets(learner, batch, Learning()).signals
+                )
+        [entry] = bank.state().entries
+        assert (
+            entry.visits == 1
+        )  # The second batch actually installed a shuffled branch.
+        saved = SnapshotBankState.model_validate_json(bank.state().model_dump_json())
+        with pytest.raises(ValueError, match="configuration differs"):
+            SnapshotBank.from_state(
+                config.model_copy(update={"shuffle_libraries": False}), saved
+            )
+        cold = SnapshotBank.from_state(config, saved)
+        source = replay_snapshot(entry.recipe)
+
+        def draw(plan: BatchPlan) -> list[str]:
+            first = plan.next_episode()
+            assert first is not None and first.restore_options is not None
+            plan.fail(first)
+            assert plan.next_episode() is first
+            second = plan.next_episode()
+            assert second is not None and second.restore_options is not None
+            assert first.snapshot_id == second.snapshot_id == entry.snapshot_id
+            return [
+                source.restore(b.restore_options).state_digest()
+                for b in (first, second)
+            ]
+
+        with bank.begin_batch() as live, cold.begin_batch() as resumed:
+            digests = draw(live)
+            assert len({source.state_digest, *digests}) == 3
+            assert draw(resumed) == digests
 
 
 def test_eight_streams_launch_funded_pairs_and_resume_retry_debt() -> None:
