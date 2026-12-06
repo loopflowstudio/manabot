@@ -903,11 +903,12 @@ pub enum Condition {
         of: Box<ObjectSelector>,
     },
     /// Resolution only: every object `attachment` selects (and at least one)
-    /// is attached to a permanent matching `host` ("if it's attached to a
-    /// creature you control").
+    /// is attached to a permanent `host` allows that matches `predicate`
+    /// ("if it's attached to a creature you control").
     AttachedTo {
         attachment: Box<ObjectSelector>,
-        host: CardPredicate,
+        host: Whose,
+        predicate: CardPredicate,
     },
     /// Resolution only: the spell whose casting triggered the ability
     /// matches [predicate] ("If that spell is a Lesson").

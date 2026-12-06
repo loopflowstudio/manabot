@@ -1126,10 +1126,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "the cards found this way include a {}",
             predicate_description(predicate, "card")
         ),
-        Condition::AttachedTo { attachment, host } => format!(
+        Condition::AttachedTo { attachment, predicate, .. } => format!(
             "{} is attached to {}",
             selector_description(triggering, attachment),
-            with_indefinite_article(&predicate_description(host, "permanent"))
+            with_indefinite_article(&predicate_description(predicate, "permanent"))
         ),
         Condition::ObjectsShareColor { of } => format!(
             "at least two of {} share a color",

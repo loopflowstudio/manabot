@@ -2517,15 +2517,22 @@ impl Game {
                     .iter()
                     .any(|object| self.recorded_object_matches_predicate(*object, predicate, asker))
             }),
-            Condition::AttachedTo { attachment, host } => frame.is_some_and(|frame| {
+            Condition::AttachedTo {
+                attachment,
+                host,
+                predicate,
+            } => frame.is_some_and(|frame| {
                 let selected = self.select(attachment, frame);
                 !selected.is_empty()
                     && selected.into_iter().all(|object| {
                         self.state
                             .permanent_of(object)
                             .and_then(|permanent| self.attached_permanent(permanent))
-                            .is_some_and(|host_permanent| {
-                                self.permanent_matches_predicate(host_permanent, host, asker)
+                            .is_some_and(|id| {
+                                let attached = self.state.permanents[id].as_ref().unwrap();
+                                host.matches(controller, attached.controller, || {
+                                    Some(self.state[attached.object].owner)
+                                }) && self.permanent_matches_predicate(id, predicate, asker)
                             })
                     })
             }),

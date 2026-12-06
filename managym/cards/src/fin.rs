@@ -121,6 +121,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         the_water_crystal(),
         the_darkness_crystal(),
         the_wandering_minstrel(),
+        stolen_uniform(),
+        zidane_tantalus_thief(),
+        unexpected_request(),
+        magitek_scythe(),
+        zack_fair(),
         starting_town(),
         summoners_grimoire(),
         white_mages_staff(),
@@ -7336,6 +7341,252 @@ fn the_wandering_minstrel() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: "Lands you control enter untapped.\nThe Minstrel's Ballad \u{2014} At the beginning of combat on your turn, if you control five or more Towns, create a 2/2 Elemental creature token that's all colors.\n{3}{W}{U}{B}{R}{G}: Other creatures you control get +X/+X until end of turn, where X is the number of Towns you control.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn stolen_uniform() -> CardDefinition {
+    let equipment = TargetSpec::permanent(CardPredicate::subtype("Equipment"));
+    let uniform = || ObjectSelector::ClauseTarget(1);
+    typed_card(
+        "fin.stolen_uniform",
+        "0d80c511-2f4d-4f77-8143-7b49b2b19fae",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Stolen Uniform".into(),
+            mana_cost: Some(ManaCost::parse("{U}")),
+            spell_effects: vec![
+                Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::creature_you_control()),
+                    effects: vec![],
+                },
+                Effect::TargetClause {
+                    requirement: TargetRequirement::one(equipment),
+                    effects: vec![
+                        Effect::GainControl {
+                            player: PlayerSelector::You,
+                            what: uniform(),
+                            duration: EffectDuration::EndOfTurn,
+                        },
+                        Effect::Attach {
+                            attachment: uniform(),
+                            what: ObjectSelector::ClauseTarget(0),
+                            optional: false,
+                        },
+                        Effect::CreateDelayedTrigger {
+                            x: None,
+                            remember: Some(uniform()),
+                            event: DelayedEvent::Whenever(Box::new(
+                                TriggerCondition::ControlChanged {
+                                    subject: TriggerSubject::Remembered,
+                                    from: Actor::You,
+                                    to: Actor::AnyPlayer,
+                                },
+                            )),
+                            frequency: DelayedFrequency::Once,
+                            expiry: DelayedExpiry::ThisTurn,
+                            program: vec![Effect::If {
+                                condition: Condition::AttachedTo {
+                                    attachment: Box::new(ObjectSelector::Remembered),
+                                    host: Whose::controlled_by(Actor::You),
+                                    predicate: CardPredicate::creature(),
+                                },
+                                then: vec![Effect::unattach(ObjectSelector::Remembered)],
+                                otherwise: vec![],
+                            }]
+                            .into(),
+                        },
+                    ],
+                },
+            ],
+            text_box: "Choose target creature you control and target Equipment. Gain control of that Equipment until end of turn. Attach it to the chosen creature. When you lose control of that Equipment this turn, if it's attached to a creature you control, unattach it.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn zidane_tantalus_thief() -> CardDefinition {
+    let stolen = ObjectSelector::Target(TargetSpec::creature_opponent_controls());
+    typed_card(
+        "fin.zidane_tantalus_thief",
+        "e42c7d9d-8685-415b-8c5d-6ab2165863b9",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Zidane, Tantalus Thief".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}{W}")),
+            supertypes: vec!["Legendary".into()],
+            subtypes: subtypes(&["Human", "Mutant", "Scout"]),
+            power: Some(3),
+            toughness: Some(3),
+            abilities: vec![
+                Ability::enters(vec![
+                    Effect::GainControl {
+                        player: PlayerSelector::You,
+                        what: stolen.clone(),
+                        duration: EffectDuration::EndOfTurn,
+                    },
+                    Effect::untap(stolen.clone()),
+                    Effect::until_end_of_turn(
+                        stolen,
+                        Modification::AddKeywords(Keywords::of(&[
+                            Keyword::Lifelink,
+                            Keyword::Haste,
+                        ])),
+                    ),
+                ]),
+                Ability::Triggered {
+                    condition: TriggerCondition::ControlChanged {
+                        subject: TriggerSubject::any(CardPredicate::default()),
+                        from: Actor::You,
+                        to: Actor::Opponent,
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::create_tokens("token.treasure", 1)].into(),
+                },
+            ],
+            text_box: "When Zidane enters, gain control of target creature an opponent controls until end of turn. Untap it. It gains lifelink and haste until end of turn.\nWhenever an opponent gains control of a permanent from you, you create a Treasure token.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn unexpected_request() -> CardDefinition {
+    let equipment = CardPredicate::subtype("Equipment");
+    let creature = ObjectSelector::Target(TargetSpec::creature());
+    let mut effects = Effect::gain_control_untap_and_grant_haste();
+    effects.push(Effect::SelectCards {
+        from: ObjectSelector::each_you_control(equipment.clone()),
+        predicate: equipment,
+        max_mana_value: None,
+        min: 0,
+        max: EffectValue::Fixed(1),
+        may: true,
+        distinct_names: false,
+        random: false,
+        effects: vec![
+            Effect::Attach {
+                attachment: ObjectSelector::Selected,
+                what: creature,
+                optional: false,
+            },
+            Effect::if_you_do(vec![Effect::CreateDelayedTrigger {
+                x: None,
+                remember: Some(ObjectSelector::Moved),
+                event: DelayedEvent::EndStep { your_turn: false },
+                frequency: DelayedFrequency::Once,
+                expiry: DelayedExpiry::Never,
+                program: vec![Effect::unattach(ObjectSelector::Remembered)].into(),
+            }]),
+        ],
+        if_declined: vec![],
+    });
+    typed_card(
+        "fin.unexpected_request",
+        "0265fd20-a85d-49ce-b338-4c40843a5b18",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "Unexpected Request".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            spell_effects: effects,
+            text_box: "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. You may attach an Equipment you control to that creature. If you do, unattach it at the beginning of the next end step.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn magitek_scythe() -> CardDefinition {
+    let mut card = equipment("fin.magitek_scythe", "8b691d42-3498-4d47-9a46-f7c376df8886", "Magitek Scythe", "{4}", false,
+        "A Test of Your Reflexes! \u{2014} When this Equipment enters, you may attach it to target creature you control. If you do, that creature gains first strike until end of turn and must be blocked this turn if able.\nEquipped creature gets +2/+1.\nEquip {2}", "{2}");
+    let bearer = ObjectSelector::ClauseTarget(0);
+    card.printed.abilities = vec![Ability::enters(vec![Effect::TargetClause {
+        requirement: TargetRequirement::one(TargetSpec::creature_you_control()),
+        effects: vec![Effect::SelectCards {
+            from: ObjectSelector::This,
+            predicate: CardPredicate::default(),
+            max_mana_value: None,
+            min: 0,
+            max: EffectValue::Fixed(1),
+            may: true,
+            distinct_names: false,
+            random: false,
+            effects: vec![
+                Effect::Attach {
+                    attachment: ObjectSelector::Selected,
+                    what: bearer.clone(),
+                    optional: false,
+                },
+                Effect::if_you_do(vec![
+                    Effect::until_end_of_turn(
+                        bearer.clone(),
+                        Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike])),
+                    ),
+                    Effect::until_end_of_turn(bearer, Modification::MustBeBlocked),
+                ]),
+            ],
+            if_declined: vec![],
+        }],
+    }])];
+    card.printed.statics = vec![attached_pump(2, 1)];
+    card
+}
+
+fn zack_fair() -> CardDefinition {
+    let target = ObjectSelector::ClauseTarget(0);
+    let equipment = CardPredicate::subtype("Equipment");
+    typed_card(
+        "fin.zack_fair",
+        "f21f9161-5945-40da-8da0-446f6a4a1c23",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Zack Fair".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            supertypes: vec!["Legendary".into()],
+            subtypes: subtypes(&["Human", "Soldier"]),
+            power: Some(0),
+            toughness: Some(1),
+            replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                kind: CounterKind::PlusOnePlusOne,
+                count: EffectValue::Fixed(1),
+                condition: None,
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}"),
+                costs: vec![PaymentCost::source(How::Sacrificed)],
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::creature_you_control()),
+                    effects: vec![
+                        Effect::until_end_of_turn(
+                            target.clone(),
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+                        ),
+                        Effect::PutCountersFrom {
+                            from: ObjectSelector::This,
+                            on: target.clone(),
+                        },
+                        Effect::select_cards(
+                            ObjectSelector::CanEquip {
+                                equipment: Box::new(ObjectSelector::AttachedTo(Box::new(
+                                    ObjectSelector::This,
+                                ))),
+                                hosts: Box::new(target.clone()),
+                            },
+                            equipment,
+                            1,
+                            EffectValue::Fixed(1),
+                            vec![Effect::Attach {
+                                attachment: ObjectSelector::Selected,
+                                what: target,
+                                optional: false,
+                            }],
+                            vec![],
+                        ),
+                    ],
+                }],
+                ..Default::default()
+            }],
+            text_box: "Zack Fair enters with a +1/+1 counter on it.\n{1}, Sacrifice Zack Fair: Target creature you control gains indestructible until end of turn. Put Zack Fair's counters on that creature and attach an Equipment that was attached to Zack Fair to that creature.".into(),
             ..Default::default()
         },
     )
