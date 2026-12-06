@@ -61,13 +61,14 @@ fn massacre_wurm() -> CardDefinition {
                         subject: TriggerSubject::This,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::until_end_of_turn(
+                    program: vec![Effect::until_end_of_turn(
                         ObjectSelector::each(
                             Scope::controlled_by(Actor::Opponent),
                             CardPredicate::creature(),
                         ),
                         Modification::pump(-2, -2),
-                    )],
+                    )]
+                    .into(),
                 },
                 // "That player" is the dying creature's controller as it
                 // last existed, not its owner.
@@ -78,10 +79,11 @@ fn massacre_wurm() -> CardDefinition {
                         false,
                     )),
                     intervening_if: None,
-                    effects: vec![Effect::LoseLife {
+                    program: vec![Effect::LoseLife {
                         player: PlayerSelector::TriggeringPlayer,
                         amount: EffectValue::Fixed(2),
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),

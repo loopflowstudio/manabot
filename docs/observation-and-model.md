@@ -736,9 +736,38 @@ entry and completion contribute to the exact state digest.
 Stack references address a specific occurrence, even when two abilities
 share a source or a nested spell sits above the resolving ability. Scene
 links the prompt to the resolving ability's stack entry, which links to its
-source. A pending target change
-records the subject, selected targets in order, and the next inherited target
-in its execution references. A departed appearance has no live row join.
+source. A pending target change records the subject, selected targets in order,
+and the next inherited target in its execution references. When an announced
+graveyard target leaves that zone, `Observation.stack_objects` omits the target.
+The v11 relation keeps the clause with `reference = 0`, and Scene binds the
+clause to an anonymous node.
+
+For a decision about its source, `action_space.focus` and source-backed
+`action.focus` name the source while the chooser can see it. A live resolution
+payment uses the permanent's `object_id`, and a face-down permanent uses its
+alias. If the source leaves view, focus names the innermost resolving ability
+or is empty when there is none. For example, when a sacrificed Food token's ability
+pauses for a choice, `action_focus` indexes the ability's stack row (CR 113.7a).
+
+Each replacement-order option focuses its own visible replacement source.
+Entry choices focus the visible entrant. Both yield empty focus when their
+respective object is hidden or absent. Player control uses the chooser's view
+for all of these references.
+
+Triggered ability continuation frames (`WAITING_TRIGGER`, `PLACING_TRIGGER`,
+`TRIGGERED_ABILITY` and `RESOLUTION`) populate `inherited_from` from the
+trigger or frame's own donor definition (never from `source_lki`, so a source's
+own printed triggers stay `None`). Waiting, placing and stacked frames
+project `trigger_damage` from the trigger's own event condition.
+`Permanent.ability_resolutions` reports per-turn counts for printed ability
+slots on that permanent's face, while
+`StackObject.ability_resolutions` reports the count for that stack entry's
+`AbilityKey` (printed face or acquired grant plus slot) and `0` for delayed or
+reflexive triggers. When waiting, placing, stacked, delayed or Scene trigger
+nodes emit an explicit program, they project `TriggerRuleBody`
+(`intervening_if` alongside `TriggerProgram`; condition-free non-modal bodies
+serialize as a bare effect sequence), while resolving `RESOLUTION` frames emit
+flat effect lists because modes and intervening "if" have settled.
 
 Turn-level state is always present in `player_turn_state` and
 `card_turn_state` (including life lost this turn, spells cast this turn,

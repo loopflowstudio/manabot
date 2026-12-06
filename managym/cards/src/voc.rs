@@ -36,11 +36,12 @@ fn crossway_troublemakers() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::dies(TriggerSubject::you_control(vampire)),
                 intervening_if: None,
-                effects: vec![Effect::OptionalPayment {
+                program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Life(2),
                     if_paid: vec![Effect::draw_cards(1.into())],
                     if_declined: vec![],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

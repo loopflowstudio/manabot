@@ -221,6 +221,9 @@ pub(crate) fn snapshots(game: &Game) -> Vec<CardSnapshot> {
     game.state
         .zones
         .latest()
+        .filter(|&object| {
+            game.state.card_id(object).is_some() || game.state.zones.has_entered(object)
+        })
         .map(|object| snapshot(game, object))
         .collect()
 }
@@ -314,16 +317,18 @@ impl Game {
         if space.actions.len() <= 1 {
             return None;
         }
+        let chooser = space.player.expect("published chooser");
+        let visible = self.visible_objects(chooser);
         Some(ExposureChoice {
             revision: self.decision_epoch,
-            actor: space.player.expect("published chooser").0,
+            actor: chooser.0,
             kind: space.kind,
             selected,
             options: space
                 .actions
                 .iter()
                 .map(|action| {
-                    let objects = Observation::action_focus(self, action)
+                    let objects = Observation::action_focus(&visible, action)
                         .into_iter()
                         .filter_map(|id| {
                             self.state
@@ -450,6 +455,8 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flow::proposed_event::{EventBinding, ProposedEvent, TokenSource};
+    use crate::flow::state_edit::{GameStateEdit, PermanentDestination};
     use crate::state::{ability::Effect, game_object::Target, player::PlayerConfig};
     use std::collections::BTreeMap;
 
@@ -488,6 +495,60 @@ mod tests {
         copy_moves(game, copy)
             .map(|m| (m.from, m.object.zone, m.object.incarnation))
             .collect()
+    }
+
+    #[test]
+    fn prevented_aura_copy_stays_out_of_capture_beside_a_ceased_token() {
+        let player = PlayerId(0);
+        let mut configs = configs_with_card("Island");
+        configs[0].deck.main.insert("Pacifism".into(), 1);
+        let mut game = Game::new_capturing(configs, 7, true);
+        game.keep_opening_hands();
+        let (aura, _) = game
+            .state
+            .latest_objects()
+            .find(|(_, card)| card.name == "Pacifism")
+            .unwrap();
+        let batch = game.event_batch(
+            EventBinding::None,
+            [ProposedEvent::CreateTokens {
+                definition: Box::new(TokenSource::Copy {
+                    values: game.copiable_values(aura),
+                    exceptions: Vec::new(),
+                }),
+                controller: player,
+                count: 1,
+                entry: Default::default(),
+            }],
+        );
+        assert!(game
+            .complete_immediate_batch(batch)
+            .iter()
+            .all(|event| !event.committed));
+        let prevented = game.state.zones.latest().last().unwrap();
+        assert!(game.state.card_id(prevented).is_none());
+
+        let permanent = game.create_token("token.ally", player).unwrap();
+        let token = game.permanent_object(permanent).unwrap();
+        assert!(token.slot() > prevented.slot());
+        assert!(snapshots(&game).contains(&snapshot(&game, token)));
+        game.edit_game_state(&[GameStateEdit::MovePermanent {
+            permanent: game.state.permanents[permanent].as_ref().unwrap().id.0 as i32,
+            to: PermanentDestination::Graveyard,
+        }])
+        .unwrap();
+
+        let final_cards = snapshots(&game);
+        assert!(copy_moves(&game, prevented).next().is_none());
+        assert!(!final_cards.iter().any(|card| card.copy == prevented.slot()));
+        assert_eq!(
+            copy_history(&game, token),
+            [
+                (None, Some(ZoneType::Battlefield), 0),
+                (Some(ZoneType::Battlefield), None, 0)
+            ]
+        );
+        assert!(final_cards.contains(&snapshot(&game, token)));
     }
 
     #[test]
@@ -765,6 +826,28 @@ mod tests {
         assert_eq!(moves.last().unwrap().object.copy, object.slot());
         assert_eq!(moves.last().unwrap().object.incarnation, 5);
     }
+    #[test]
+    fn renewing_a_revealed_library_card_records_its_new_appearance() {
+        let mut game = Game::new_capturing(configs_with_card("Mountain"), 18, true);
+        let object = game
+            .state
+            .zones
+            .top(ZoneType::Library, PlayerId(0))
+            .unwrap();
+        game.reveal_in_library(&[object]);
+        game.shuffle_library(PlayerId(0));
+        let [entry] = &game.card_capture.as_ref().unwrap().moves[..] else {
+            panic!("one recorded renewal");
+        };
+        assert_eq!(entry.object.copy, object.slot());
+        assert_eq!(entry.object.incarnation, object.generation() + 1);
+        assert_eq!(
+            (entry.from, entry.object.zone, entry.cause),
+            (Some(ZoneType::Library), Some(ZoneType::Library), "move")
+        );
+        assert!(snapshots(&game).contains(&entry.object));
+    }
+
     #[test]
     fn exposure_distinguishes_declined_countered_and_completed() {
         use crate::agent::action::{Action, ActionSpace, ActionSpaceKind};

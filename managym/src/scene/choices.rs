@@ -7,7 +7,7 @@ use super::{
     number, program,
     replacements::{exile_instead_of_graveyard, name_word},
     AnswerLabel, AskTerm, EdgeKind, EffectNode, Instructions, NodeData, ObjectNode, Program,
-    Projection, Relation, SceneReadError, Span, TargetAmounts, TextTerm, Word,
+    Projection, Relation, SceneReadError, Span, TextTerm, Word,
 };
 use crate::{
     agent::action::{Action, ActionSpaceKind},
@@ -194,10 +194,7 @@ impl<'game> Projection<'game> {
             &text,
             &spell.targets,
             &spell.target_req_indices,
-            TargetAmounts {
-                shares: &spell.target_shares,
-                divisions: &spell.target_divisions,
-            },
+            &spell.target_divisions,
         )?;
         Ok((node, text))
     }
@@ -215,7 +212,7 @@ impl<'game> Projection<'game> {
             &text,
             &t.targets.chosen,
             &t.targets.clauses,
-            TargetAmounts::divisions(&t.targets.divisions),
+            &t.targets.divisions,
         )?;
         Ok(text)
     }
@@ -233,7 +230,7 @@ impl<'game> Projection<'game> {
             &text,
             &t.targets.chosen,
             &t.targets.clauses,
-            TargetAmounts::divisions(&t.targets.divisions),
+            &t.targets.divisions,
         )?;
         Ok(text)
     }
@@ -255,13 +252,13 @@ impl<'game> Projection<'game> {
             .ok_or_else(|| SceneReadError::projection("missing trigger rule"))?;
         let node = self.pending_trigger(trigger, rule)?;
         self.ask_on(node);
-        let text = Instructions::new(rule.effects, &trigger.chosen_modes);
+        let text = Instructions::trigger(rule.program, &trigger.chosen_modes);
         self.bind(
             node,
             &text,
             &trigger.targets.chosen,
             &trigger.targets.clauses,
-            TargetAmounts::divisions(divisions),
+            divisions,
         )?;
         Ok(text)
     }
@@ -426,7 +423,7 @@ impl<'game> Projection<'game> {
                     &Instructions::whole(&ability.effects),
                     targets,
                     target_req_indices,
-                    TargetAmounts::divisions(target_divisions),
+                    target_divisions,
                 )?;
                 node
             }
@@ -838,7 +835,8 @@ impl<'game> Projection<'game> {
                 let body = activation_program(ability, None)?;
                 let focus = if ability.has_grantor_cost() {
                     let grant = ability
-                        .granted_by
+                        .acquired
+                        .and_then(|grant| grant.attachment)
                         .ok_or_else(|| SceneReadError::projection("missing activation grantor"))?;
                     let grantor = self.card(grant.grantor)?;
                     let node = self.announced_ability(a.player(), None, body.clone(), 0);
@@ -970,30 +968,22 @@ impl<'game> Projection<'game> {
             .get(slot)
             .copied()
             .ok_or_else(|| SceneReadError::projection("missing inherited target"))?;
-        let requirement = item.target_clause(slot);
-        let amounts = TargetAmounts::stack(item);
-        self.bind_target(
-            node,
-            &text,
-            requirement,
-            inherited,
-            answer(AnswerLabel::Inherited),
-        )?
-        .literal
-        .extend(amounts.get(slot).into_iter().flat_map(number));
-        for (slot, &target) in chosen.iter().enumerate() {
+        let mut bind = |slot, target, label| {
             self.bind_target(
                 node,
                 &text,
                 item.target_clause(slot),
                 target,
-                answer(AnswerLabel::Selected),
-            )?
-            .literal
-            .extend(amounts.get(slot).into_iter().flat_map(number));
+                answer(label),
+                item.target_divisions().get(slot),
+            )
+        };
+        bind(slot, inherited, AnswerLabel::Inherited)?;
+        for (slot, &target) in chosen.iter().enumerate() {
+            bind(slot, target, AnswerLabel::Selected)?;
         }
         self.ask_on(node);
-        self.ask_target(&text, requirement)?;
+        self.ask_target(&text, item.target_clause(slot))?;
         self.offers(actions, |view, action| {
             let (role, target) = match action {
                 Action::ChooseTarget { target, .. } => (None, *target),
@@ -1150,13 +1140,13 @@ impl<'game> Projection<'game> {
                     .ok_or_else(|| SceneReadError::projection("missing trigger modes"))?;
                 return self.modes(actions, &modes.modes);
             }
-            let text = Instructions::new(rule.effects, &trigger.chosen_modes);
+            let text = Instructions::trigger(rule.program, &trigger.chosen_modes);
             self.bind(
                 node,
                 &text,
                 &trigger.targets.chosen,
                 &trigger.targets.clauses,
-                TargetAmounts::default(),
+                &[],
             )?;
             return self.choose_target(actions, &text, trigger.targets.clause);
         }
@@ -1226,9 +1216,9 @@ impl<'game> Projection<'game> {
                     ..
                 } => {
                     let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                    // Looking at the library's top shows those cards in
+                    // Cards looked at or revealed from the library show in
                     // order; a search shows the whole library as its owner's.
-                    if matches!(from, Some(SelectionDomain::LibraryTop(_))) {
+                    if suspended.decision.library_look().is_some() {
                         self.inspected_cards(node, pool)?;
                     }
                     let whole_zone = from.as_ref().and_then(SelectionDomain::whole_zone);
@@ -1929,18 +1919,6 @@ impl<'game> Projection<'game> {
             (Some(PendingChoice::ActivatedTarget(t)), _) => {
                 let text = self.activation_targeting(t)?;
                 self.choose_target(actions, &text, t.targets.clause)
-            }
-            (Some(PendingChoice::DivideAmongTargets { player, spell }), _) => {
-                let (_, text) = self.announced_spell(*player, spell)?;
-                let slot = spell.target_shares.len();
-                let total = spell.cast.spell(&game.state[spell.object]).division;
-                self.divide_targets(
-                    actions,
-                    &text,
-                    spell.target_req_indices.get(slot).copied().unwrap_or(0),
-                    spell.targets[slot],
-                    spell.remaining_shares(total) as i32,
-                )
             }
             (
                 Some(PendingChoice::DivideAmount {

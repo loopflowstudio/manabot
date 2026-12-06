@@ -104,7 +104,7 @@ fn cast_trigger(
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(who, CardPredicate::default()),
                 intervening_if: None,
-                effects: vec![effect],
+                program: vec![effect].into(),
             }],
             ..Default::default()
         },
@@ -128,10 +128,10 @@ fn chandra_dressed_to_kill() -> EmblemDefinition {
                     },
                 ),
                 intervening_if: None,
-                effects: vec![Effect::deal_damage(
+                program: vec![Effect::deal_damage(
                     ObjectSelector::Triggering.property(ObjectProperty::ManaSpent, Aggregate::Sum),
                     ObjectSelector::Target(TargetSpec::any_target()),
-                )],
+                )].into(),
             }],
             ..Default::default()
         },

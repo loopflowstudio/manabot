@@ -35,10 +35,12 @@ from etude.jobs import (
     TrainingJob,
     TrainingRunSummary,
     checkpoint_inputs,
+    evaluation_group,
 )
 from etude.page import experiment_files
-from etude.records import ArtifactRef, Continuation, SourceKey
+from etude.records import ArtifactRef, Continuation, RunRecord, SourceKey
 from etude.report import Curve, Matches, Ranking, Series
+from etude.train.read import RunData
 import pytest
 
 from experiments import (
@@ -46,8 +48,10 @@ from experiments import (
     belief,
     collection_overlap,
     credit_assignment_forks as forks,
+    cross_set_deck_belief,
     elemental,
     fdn_vs_fdn_tla,
+    four_set_curriculum,
     fra_vow_curriculum,
     gpu_packing_bench,
     llm_claude,
@@ -60,6 +64,7 @@ from experiments import (
     tla_frontier,
     tla_frontier_snapshots,
     tla_learning_utilization,
+    tla_nested_curriculum,
     tla_scene_parity,
     tla_trial_template,
     tla_trophies,
@@ -76,6 +81,7 @@ from manabot.eval.timing_drift import TimingDeal, play as play_timing_drift
 from manabot.policy.cast_timing import CAST_TIMING_BUCKETS
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
+from manabot.training.deck_schedule import active_group_weights, active_stage
 
 ROOT = Path(__file__).resolve().parents[2]
 EXPERIMENTS = ROOT / "experiments"
@@ -83,6 +89,7 @@ FRONTIER_JOBS = {"tla-frontier-c5fba4-w64": 1, "tla-frontier-c5fba4-w160l8": 1}
 # Each file, the flags its declaration needs, and its runs per job.
 DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
     (batched_baseline, (), {"batched_baseline": 1}),
+    (cross_set_deck_belief, (), {"e0-tla": 1, "e0-rotate": 1}),
     (
         collection_overlap,
         (),
@@ -99,6 +106,11 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         {"elemental": 1},
     ),
     (fdn_vs_fdn_tla, (), {"fdn-only": 1, "fdn-tla": 1}),
+    (
+        four_set_curriculum,
+        (),
+        {"joint-4set": 2, "uniform-expanding": 2, "asymmetric-75-25": 2},
+    ),
     (fra_vow_curriculum, (), {"fra-vow": 1, "curriculum-s1-fdn": 1}),
     (
         tla_fdn_epoch_bracket,
@@ -171,6 +183,11 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         {"control": 2, "keep-50": 2, "keep-all": 2, "epochs-2": 2},
     ),
     (tla_trophies, (), {"trophy-w64-raw": 3}),
+    (
+        tla_nested_curriculum,
+        (),
+        {"flat-full": 2, "jace-nested-pool": 2, "color-pair-ramp": 2},
+    ),
     (tla_trophies_colab, (), {"w64": 1, "w160l8": 1}),
     (
         tla_trophies_floor,
@@ -249,16 +266,20 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "belief",
         "collection_overlap",
         "credit_assignment_forks",
+        "cross_set_deck_belief",
         "elemental",
         "etude_execution",
         "fdn_vs_fdn_tla",
+        "four_set_curriculum",
         "fra_vow_curriculum",
         "gpu_packing_bench",
+        "jace_vs_manabot_search",
         "mana_taps",
         "opponent_memory",
         "search_filtering",
         "search_sweep",
         "search_tree_architecture",
+        "search_world_sampling",
         "seat_comparison",
         "tla_aligned_bf16",
         "tla_compile",
@@ -266,6 +287,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "tla_frontier",
         "tla_frontier_snapshots",
         "tla_learning_utilization",
+        "tla_nested_curriculum",
         "tla_scene_l4_parity",
         "tla_scene_object_stats",
         "tla_scene_parity",
@@ -315,7 +337,7 @@ def test_checkpoint_report_shows_behaviour_next_to_strength(
 
 
 def test_self_play_experiments_and_recipes_report_the_combat_probe() -> None:
-    non_self_play = {"search_sweep", "tla_scene_l4_parity"}
+    non_self_play = {"cross_set_deck_belief", "search_sweep", "tla_scene_l4_parity"}
     files = [
         path
         for path in experiment_files(EXPERIMENTS)
@@ -1510,3 +1532,277 @@ def test_fra_vow_curriculum_chains_stages_and_evaluates_all_four_sets(
     assert dead_u0.checkpoints[0] not in fra_vow_eval.checkpoints
     assert len(fra_vow_eval.checkpoints) == 5
     assert all(job.play_batch is fra_vow_curriculum.play_batch for job in evals)
+
+
+@pytest.mark.parametrize(
+    ("updates", "edges"), [(600, (100, 200, 300, 400)), (400, (66, 133, 200, 266))]
+)
+def test_four_set_curriculum_blends_and_consolidates(
+    updates: int, edges: tuple[int, ...]
+) -> None:
+    from manabot.recipes import tla_trophy
+    from manabot.recipes.builders import REFERENCE_UPDATES
+    from manabot.recipes.tla_trophy_cohort import LARGE
+    from manabot.training.decks import UniformDecks
+    import managym
+
+    jobs = four_set_curriculum.training_jobs(updates=updates)
+    assert {job.seeds for job in jobs} == {(40901, 40902)}
+    assert {inp.name for inp in jobs[0].inputs} == {
+        "fdn_pools.json",
+        "vow_pools.json",
+        "fra_pools.json",
+        "pools.json",
+    }
+    source = UniformDecks(
+        decks=tuple(
+            managym.Deck({land: 40}) for land in ("Plains", "Island", "Swamp", "Forest")
+        ),
+        group_sizes=(1, 1, 1, 1),
+        sampling="uniform-independent-v1",
+        decklists="closed",
+    )
+    expected = {
+        "uniform-expanding": (
+            (1.0, 0.0, 0.0, 0.0),
+            (0.5, 0.5, 0.0, 0.0),
+            (1 / 3, 1 / 3, 1 / 3, 0.0),
+            (0.25,) * 4,
+            (0.25,) * 4,
+        ),
+        "asymmetric-75-25": (
+            (1.0, 0.0, 0.0, 0.0),
+            (0.25, 0.75, 0.0, 0.0),
+            (0.125, 0.125, 0.75, 0.0),
+            (1 / 12, 1 / 12, 1 / 12, 0.75),
+            (0.25,) * 4,
+        ),
+    }
+    for job in jobs:
+        config = job.config
+        assert (
+            config.updates,
+            config.checkpoint_every,
+            config.workers,
+            config.threads,
+        ) == (
+            updates,
+            100,
+            1,
+            1,
+        )
+        schedule = four_set_curriculum.deck_schedule(config.arm, config.updates)
+        resolved = tla_trophy.settings(
+            config, deck_source=source, deck_schedule=schedule
+        )
+        assert resolved.deck_schedule is schedule
+        assert resolved.game_errors.recover_capacity
+        assert resolved.deck_source.decklists == "closed"
+        rates = resolved.learning.iteration_schedule
+        assert (rates.steps, rates.reference_steps) == (
+            LARGE.updates,
+            REFERENCE_UPDATES,
+        )
+        assert schedule.groups == ("FDN", "VOW", "FRA", "TLA")
+        assert schedule.same_group_prob == 1
+        if config.arm == "joint-4set":
+            assert (
+                active_group_weights(schedule, 1)
+                == active_group_weights(schedule, updates)
+                == (0.25,) * 4
+            )
+            continue
+        targets = expected[config.arm]
+        for i, edge in enumerate(edges):
+            assert active_stage(schedule, edge) == i
+            assert active_stage(schedule, edge + 1) == i + 1
+            assert active_group_weights(schedule, edge) == pytest.approx(targets[i])
+            assert active_group_weights(schedule, edge + 1) == pytest.approx(
+                [
+                    0.9 * a + 0.1 * b
+                    for a, b in zip(targets[i], targets[i + 1], strict=True)
+                ]
+            )
+            assert active_group_weights(schedule, edge + 10) == pytest.approx(
+                targets[i + 1]
+            )
+        assert active_group_weights(schedule, updates) == (0.25,) * 4
+
+
+def _curriculum_state(
+    tmp_path: Path,
+    arms: Sequence[str],
+    updates: int,
+) -> ExperimentState:
+    runs: list[TrainingRunSummary] = []
+    for arm in arms:
+        for seed in (40901, 40902):
+            run = _finished_run(
+                tmp_path,
+                range(0, updates + 1, 100),
+                name=f"{arm}@{seed}",
+                job=arm,
+                seed=seed,
+            )
+            data = RunData(
+                experiment=run.experiment,
+                name=run.name,
+                file=RunRecord(
+                    id=run.address,
+                    experiment=run.experiment,
+                    config=f'{{"updates": {updates}}}',
+                ),
+                outcome=None,
+                checkpoints=run.checkpoints,
+                writers=(),
+            )
+            runs.append(replace(run, stored=data))
+    return ExperimentState(experiment="fixture", runs=tuple(runs))
+
+
+@pytest.mark.parametrize(
+    ("file", "arms", "populations", "ladder_updates"),
+    [
+        (
+            "four_set_curriculum",
+            four_set_curriculum.ARMS,
+            ("fdn", "vow", "fra", "tla"),
+            (100, 200, 300, 400, 500, 600),
+        ),
+        (
+            "four_set_curriculum",
+            four_set_curriculum.ARMS,
+            ("fdn", "vow", "fra", "tla"),
+            (100, 200, 300, 400),
+        ),
+        (
+            "tla_nested_curriculum",
+            tla_nested_curriculum.ARMS,
+            ("tla",),
+            (100, 200, 300, 400, 600),
+        ),
+    ],
+    ids=("four-set-u600", "four-set-u400", "tla-u600"),
+)
+def test_deck_curriculum_resolves_endpoint_deals_and_cross_seed_seats(
+    tmp_path: Path,
+    file: str,
+    arms: tuple[str, ...],
+    populations: tuple[str, ...],
+    ladder_updates: tuple[int, ...],
+) -> None:
+    from experiments import deck_schedule_eval
+
+    declared = read_experiment(EXPERIMENTS / f"{file}.py")
+    assert declared.eval is not None
+    assert declared.report is not None
+    (score,) = declared.report().scores()
+    assert (score.table, score.value) == ("plays", "score")
+    updates = ladder_updates[-1]
+    state = _curriculum_state(tmp_path, arms, updates)
+    jobs = {job.name: job for job in asked(declared.eval, state)}
+    assert {name.split("-", 1)[0] for name in jobs} == set(populations)
+    for population in populations:
+        ladder = jobs[f"{population}-native-v4-32-{arms[0]}"]
+        assert Counter(int(c.at["updates"]) for c in ladder.checkpoints) == {
+            update: 2 for update in ladder_updates
+        }
+        assert len(ladder.tournament.seatings) == 32
+        assert all(
+            isinstance(seat.players[1], Code)
+            and seat.players[1].config["version"] == "native-v4"
+            for seat in ladder.tournament.seatings
+        )
+        assert len([n for n in jobs if n.startswith(f"{population}-h2h-")]) == 9
+        for arm in arms:
+            name = f"{population}-h2h-{arm}-40901-vs-{arm}-40902-u{updates}"
+            job = jobs[name]
+            (resolved,) = evaluation_group(
+                job.lower(state, lines=state.lines)
+            ).evaluations
+            assert len(resolved.matches) == 32
+            assert {match.config["seed"] for match in resolved.matches} == {
+                seat.config.seed
+                for seat in ladder.tournament.seatings
+                if isinstance(seat.config, deck_schedule_eval.Deal)
+            }
+            for match in resolved.matches:
+                left, right = match.players
+                assert isinstance(left, CheckpointPlayer) and isinstance(
+                    right, CheckpointPlayer
+                )
+                assert left.checkpoint.line == f"{arm}@40901"
+                assert right.checkpoint.line == f"{arm}@40902"
+                assert (
+                    left.checkpoint.at["updates"]
+                    == right.checkpoint.at["updates"]
+                    == updates
+                )
+            for seed in (40901, 40902):
+                extra = jobs[
+                    f"{population}-native-v4-extra-128-{arm}-{seed}-u{updates}"
+                ]
+                assert len(extra.tournament.seatings) == 128
+                assert len(extra.checkpoints) == 1
+                assert extra.checkpoints[0].at["updates"] == updates
+    name = f"tla-h2h-{arms[0]}-40902-vs-{arms[-1]}-40902-u{updates}"
+    (resolved,) = evaluation_group(
+        jobs[name].lower(state, lines=state.lines)
+    ).evaluations
+    assert len(resolved.matches) == 32
+    left, right = resolved.matches[0].players
+    assert isinstance(left, CheckpointPlayer) and isinstance(right, CheckpointPlayer)
+    assert (left.checkpoint.line, right.checkpoint.line) == (
+        f"{arms[0]}@40902",
+        f"{arms[-1]}@40902",
+    )
+
+
+def test_declared_eval_callbacks_and_seatings_are_canonical(tmp_path: Path) -> None:
+    """EvalJob callbacks come from canonical importable modules and seatings are plain JSON."""
+    import json
+
+    from pydantic import BaseModel
+
+    run = _finished_run(tmp_path, (0, 100, 200), name="train@1", job="train", seed=1)
+    curriculum_arms = {
+        "four_set_curriculum": four_set_curriculum.ARMS,
+        "tla_nested_curriculum": tla_nested_curriculum.ARMS,
+    }
+    for path in experiment_files(EXPERIMENTS):
+        if path.name in NOT_YET_RUNNABLE or path.stem in NOT_YET_RUNNABLE:
+            continue
+        experiment = read_experiment(path)
+        if experiment.eval is None:
+            continue
+        arms = curriculum_arms.get(path.stem)
+        if arms is None:
+            state = ExperimentState(experiment=path.stem, runs=(run,))
+        else:
+            state = _curriculum_state(tmp_path, arms, 600)
+        jobs = asked(experiment.eval, state)
+        if arms is not None:
+            assert jobs, f"{path.name}: curriculum fixture declared no evaluation jobs"
+        for job in jobs:
+            for attr in ("play", "play_batch"):
+                cb = getattr(job, attr, None)
+                if cb is None:
+                    continue
+                assert cb.__module__ not in {"<run_path>", "__main__"}, (
+                    f"{path.name}: {job.name}.{attr} defined in {cb.__module__}"
+                )
+                mod = import_module(cb.__module__)
+                assert getattr(mod, cb.__qualname__) is cb
+            for seating in job.tournament.seatings:
+                if seating.config is not None:
+                    if isinstance(seating.config, BaseModel):
+                        # A BaseModel with exclude_if fields whose values differ
+                        # between Python dump and JSON dump breaks resume equality.
+                        assert json.loads(
+                            json.dumps(seating.config.model_dump(mode="json"))
+                        ) == json.loads(json.dumps(seating.config.model_dump())), (
+                            f"{path.name}: {job.name} seating {seating.name} has "
+                            "JSON/Python dump drift; pass .model_dump(mode='json')"
+                        )
+                    else:
+                        assert json.loads(json.dumps(seating.config)) == seating.config

@@ -2474,6 +2474,7 @@ impl Game {
                 ).unwrap_or(false))
             }
             Condition::Moved => frame.is_some_and(|frame| !frame.moved.is_empty()),
+            Condition::WonFlip => frame.is_some_and(|frame| frame.won_flip),
             Condition::TargetControlledByYou => {
                 let Some(Target::Permanent(permanent_id)) =
                     frame.and_then(EffectFrame::primary_target)
@@ -2594,7 +2595,8 @@ impl Game {
     pub(crate) fn can_tap_grantor(&self, ability: &ActivatedAbilityDefinition) -> bool {
         !ability.taps_grantor()
             || ability
-                .granted_by
+                .acquired
+                .and_then(|grant| grant.attachment)
                 .and_then(|grant| self.state.permanent_of(grant.grantor))
                 .and_then(|id| self.state.permanents[id].as_ref())
                 .is_some_and(|grantor| !grantor.tapped)

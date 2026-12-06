@@ -27,11 +27,12 @@ fn predator_ooze() -> CardDefinition {
     let grow = |condition| Ability::Triggered {
         condition,
         intervening_if: None,
-        effects: vec![Effect::put_counters(
+        program: vec![Effect::put_counters(
             ObjectSelector::This,
             CounterKind::PlusOnePlusOne,
             1,
-        )],
+        )]
+        .into(),
     };
     let text_box = "Indestructible (Damage and effects that say \"destroy\" don't destroy this creature.)\nWhenever this creature attacks, put a +1/+1 counter on it.\nWhenever a creature dealt damage by this creature this turn dies, put a +1/+1 counter on this creature.";
     CardDefinition {
@@ -101,7 +102,7 @@ fn huntmaster_of_the_fells() -> CardDefinition {
                         or_enters: true,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::create_tokens("token.wolf", 1), Effect::gain_life(2)],
+                    program: vec![Effect::create_tokens("token.wolf", 1), Effect::gain_life(2)].into(),
                 },
                 front_upkeep,
             ],
@@ -127,7 +128,7 @@ fn huntmaster_of_the_fells() -> CardDefinition {
                         or_enters: false,
                     },
                     intervening_if: None,
-                    effects: vec![
+                    program: vec![
                         Effect::TargetClause {
                             requirement: TargetRequirement::one(TargetSpec::opponent_or_planeswalker()),
                             effects: vec![],
@@ -140,7 +141,7 @@ fn huntmaster_of_the_fells() -> CardDefinition {
                             effects: vec![],
                         },
                         Effect::deal_damage(2, ObjectSelector::AllTargets),
-                    ],
+                    ].into(),
                 },
                 back_upkeep,
             ],
@@ -186,7 +187,7 @@ fn afflicted_deserter() -> CardDefinition {
                         or_enters: false,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::TargetClause {
+                    program: vec![Effect::TargetClause {
                         requirement: TargetRequirement::one(artifact.clone()),
                         effects: vec![Effect::choose_one(vec![
                             vec![
@@ -210,7 +211,7 @@ fn afflicted_deserter() -> CardDefinition {
                             ],
                             vec![],
                         ])],
-                    }],
+                    }].into(),
                 },
                 back_upkeep,
             ],

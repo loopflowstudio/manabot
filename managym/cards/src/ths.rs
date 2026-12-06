@@ -66,7 +66,7 @@ fn ordeal_of_nylea() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::attacks(TriggerSubject::Attached, Per::Object),
-                    effects: vec![
+                    program: vec![
                         Effect::put_counters(
                             ObjectSelector::Attached,
                             CounterKind::PlusOnePlusOne,
@@ -83,18 +83,20 @@ fn ordeal_of_nylea() -> CardDefinition {
                             then: vec![Effect::sacrifice_this()],
                             otherwise: Vec::new(),
                         },
-                    ],
+                    ]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::Sacrificed {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::search_library(
+                    program: vec![Effect::search_library(
                         CardPredicate::basic_land(),
                         EffectValue::Fixed(2),
                         vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
-                    )],
+                    )]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),

@@ -35,6 +35,111 @@ fn ask_text(scene: &Scene) -> &[(u16, i32)] {
 }
 
 #[test]
+fn scene_boiling_rock_rioter_departed_graveyard_target_has_no_live_binding() {
+    use crate::state::player::PlayerConfig;
+    use std::collections::BTreeMap;
+
+    let owner = PlayerId(0);
+    let opponent = PlayerId(1);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new(
+                "owner",
+                BTreeMap::from([("Mountain".into(), 39), ("Boiling Rock Rioter".into(), 1)]),
+            ),
+            PlayerConfig::new(
+                "opponent",
+                BTreeMap::from([("Mountain".into(), 39), ("Gray Ogre".into(), 1)]),
+            ),
+        ],
+        631,
+        false,
+    );
+    game.keep_opening_hands();
+    let rioter = game
+        .scenario_force_battlefield(owner, "Boiling Rock Rioter", true)
+        .unwrap();
+    let ogre = game
+        .state
+        .latest_objects()
+        .find(|(_, object)| object.owner == opponent && object.name == "Gray Ogre")
+        .unwrap()
+        .0;
+    let ogre = game.move_object(ogre, ZoneType::Graveyard);
+    let definition = game.state[ogre].definition_id.0;
+    game.refresh_priority_actions(owner);
+
+    let target = Target::GraveyardCard(ogre);
+    for action in [
+        Action::ActivateAbility {
+            player: owner,
+            permanent: rioter,
+            ability_index: 0,
+        },
+        Action::ChooseTarget {
+            player: owner,
+            target,
+        },
+        Action::SelectCard {
+            player: owner,
+            object: game.permanent_object(rioter).unwrap(),
+        },
+    ] {
+        let space = game.action_space().unwrap();
+        let index = space
+            .actions
+            .iter()
+            .position(|offer| *offer == action)
+            .unwrap_or_else(|| panic!("expected {action:?} in {space:?}"));
+        game.step(index).unwrap();
+    }
+    let [ability] = game.state.stack_objects.as_slice() else {
+        panic!("expected one pending Rioter activation");
+    };
+    assert_eq!(ability.targets(), [target]);
+
+    for zone in [ZoneType::Graveyard, ZoneType::Exile] {
+        if zone == ZoneType::Exile {
+            game.move_object(ogre, zone);
+        }
+        for viewer in [owner, opponent] {
+            game.refresh_priority_actions(viewer);
+            for card_frames in [false, true] {
+                let scene = project_with_offer_limit(&game, usize::MAX, card_frames)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+                assert_eq!(scene.viewer, viewer);
+                let edges: Vec<_> = answers(&scene, "target")
+                    .filter(|edge| matches!(&scene.nodes[edge.source].data, NodeData::Effect(data) if data.stack_depth == 1))
+                    .collect();
+                let [edge] = edges.as_slice() else {
+                    panic!("expected one target binding for {viewer:?} in {zone:?}, got {edges:?}");
+                };
+                let node = &scene.nodes[edge.target];
+                if zone == ZoneType::Graveyard {
+                    assert_eq!(node.definition, Some(definition));
+                    assert!(
+                        matches!(&node.data, NodeData::Object(data) if data.zone == zone as i32 + 1)
+                    );
+                } else {
+                    assert_eq!(node.definition, None);
+                    assert_eq!(
+                        node.data,
+                        NodeData::Object(ObjectNode {
+                            frame: card_frames.then(CardFrame::default),
+                            ..Default::default()
+                        })
+                    );
+                    assert!(scene.nodes.iter().any(|node| node.definition == Some(definition)
+                        && matches!(&node.data, NodeData::Object(data) if data.zone == zone as i32 + 1)));
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn scene_keeps_the_prepared_designation_on_the_phased_out_source() {
     use crate::state::player::PlayerConfig;
     use std::collections::BTreeMap;
@@ -1010,4 +1115,128 @@ pub(crate) fn check_execution_choice(
         }
         _ => panic!("unknown execution witness {case}"),
     }
+}
+
+/// Steps the first offered action matching `pick`.
+fn step_matching(game: &mut Game, pick: impl Fn(&Action) -> bool) {
+    let space = game.action_space().unwrap();
+    let index = space
+        .actions
+        .iter()
+        .position(pick)
+        .unwrap_or_else(|| panic!("no matching offer in {space:?}"));
+    game.step(index).unwrap();
+}
+
+/// A selection from cards already looked at or revealed in the same
+/// instruction shows those cards as the chooser's inspected pool, as a
+/// `LibraryTop` look does.
+#[test]
+fn nested_library_selections_show_their_looked_at_pool() {
+    use crate::state::{
+        ability::EffectValue, card::CardType, player::PlayerConfig, predicate::CardPredicate,
+    };
+    use std::collections::BTreeMap;
+
+    let looked = |game: &Game| {
+        let scene = project(game).unwrap().admit().unwrap();
+        assert_eq!(scene.viewer, PlayerId(0));
+        answers(&scene, "looked").count()
+    };
+    let deck = BTreeMap::from([
+        ("Gray Ogre".into(), 10),
+        ("Lightning Bolt".into(), 10),
+        ("Memories Returning".into(), 4),
+        ("Mountain".into(), 16),
+    ]);
+    let new_game = || {
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("p0", deck.clone()),
+                PlayerConfig::new("p1", deck.clone()),
+            ],
+            401_2,
+            false,
+        );
+        game.keep_opening_hands();
+        game
+    };
+    let in_hand = |game: &Game, name: &str| {
+        game.state
+            .latest_objects()
+            .find(|(id, object)| {
+                object.owner == PlayerId(0)
+                    && object.name == name
+                    && game.state.zones.zone_of(*id) == Some(ZoneType::Hand)
+            })
+            .map(|(id, _)| id)
+    };
+
+    // Memories Returning: every pick chooses from the publicly revealed pool.
+    let mut game = new_game();
+    game.scenario_force_card_in_hand(PlayerId(0), "Memories Returning")
+        .unwrap();
+    let spell = in_hand(&game, "Memories Returning").unwrap();
+    game.push_spell_to_stack(
+        spell,
+        PlayerId(0),
+        Vec::new(),
+        Vec::new(),
+        Default::default(),
+    );
+    game.resolve_top_of_stack();
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    assert_eq!(looked(&game), 5, "the caster's first pick");
+    step_matching(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+    step_matching(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+    assert_eq!(game.action_space().unwrap().player, Some(PlayerId(0)));
+    assert_eq!(looked(&game), 3, "the caster's second pick");
+
+    // A Choco-shaped look: decline the hand card, then choose lands from
+    // the same three privately looked-at cards.
+    let mut game = new_game();
+    game.scenario_force_card_in_hand(PlayerId(0), "Lightning Bolt")
+        .unwrap();
+    let vessel = in_hand(&game, "Lightning Bolt").unwrap();
+    let rest = || Effect::move_to(ObjectSelector::Unselected, ZoneType::Graveyard);
+    let lands = Effect::select_cards(
+        ObjectSelector::Unselected,
+        CardPredicate {
+            card_type: Some(CardType::Land),
+            ..Default::default()
+        },
+        0,
+        ObjectSelector::Unselected.count(),
+        vec![rest()],
+        vec![rest()],
+    );
+    game.state[vessel].spell_effects = vec![Effect::select_cards(
+        ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(3))),
+        CardPredicate::default(),
+        0,
+        1.into(),
+        vec![lands.clone()],
+        vec![lands],
+    )];
+    game.state[vessel].targeting = Vec::new();
+    game.push_spell_to_stack(
+        vessel,
+        PlayerId(0),
+        Vec::new(),
+        Vec::new(),
+        Default::default(),
+    );
+    game.resolve_top_of_stack();
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    assert_eq!(looked(&game), 3, "the hand pick");
+    step_matching(&mut game, |a| matches!(a, Action::Decline { .. }));
+    let stage = &game.state.suspended_decision.as_ref().unwrap().decision;
+    assert!(matches!(
+        stage,
+        crate::flow::decision::Decision::SelectCards {
+            from: Some(crate::flow::decision::SelectionDomain::LibraryPool(_)),
+            ..
+        }
+    ));
+    assert_eq!(looked(&game), 3, "the land pick");
 }

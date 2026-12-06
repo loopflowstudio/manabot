@@ -113,7 +113,7 @@ fn bloomvine_regent() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::you_control(CardPredicate::subtype("Dragon")),
                 },
-                effects: vec![Effect::gain_life(3)],
+                program: vec![Effect::gain_life(3)].into(),
             }],
             text_box: "Flying\nWhenever this creature or another Dragon you control enters, you gain 3 life.".into(),
             inset: Some(InsetSpell::Omen(claim_territory().into())),
@@ -141,7 +141,7 @@ fn twinmaw_stormbrood() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::gain_life(5)],
+                program: vec![Effect::gain_life(5)].into(),
             }],
             text_box: "Flying\nWhen this creature enters, you gain 5 life.".into(),
             inset: Some(InsetSpell::Omen(charring_bite().into())),
@@ -188,11 +188,12 @@ fn teval_arbiter_of_virtue() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
-                effects: vec![Effect::LoseLife {
+                program: vec![Effect::LoseLife {
                     player: PlayerSelector::You,
                     amount: ObjectSelector::Triggering
                         .property(ObjectProperty::ManaValue, Aggregate::Sum),
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -272,7 +273,7 @@ fn sagu_wildling() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::gain_life(3)],
+                program: vec![Effect::gain_life(3)].into(),
             }],
             inset: Some(InsetSpell::Omen(inset.into())),
             text_box: "Flying\nWhen this creature enters, you gain 3 life.".into(),
@@ -320,10 +321,11 @@ fn disruptive_stormbrood() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::up_to(1, target.clone()),
                     effects: vec![Effect::destroy(ObjectSelector::Target(target))],
-                }],
+                }]
+                .into(),
             }],
             inset: Some(InsetSpell::Omen(inset.into())),
             text_box: other_face_text.into(),
@@ -377,13 +379,14 @@ fn purging_stormbrood() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
                     effects: vec![Effect::RemoveAllCounters {
                         from: ObjectSelector::Target(TargetSpec::creature()),
                         kind: None,
                     }],
-                }],
+                }]
+                .into(),
             }],
             inset: Some(InsetSpell::Omen(inset.into())),
             text_box: other_face_text.into(),
@@ -467,7 +470,7 @@ fn riling_dawnbreaker() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                 intervening_if: None,
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
                         another: true,
                         ..TargetRequirement::one(TargetSpec::creature_you_control())
@@ -476,7 +479,8 @@ fn riling_dawnbreaker() -> CardDefinition {
                         ObjectSelector::Target(TargetSpec::creature_you_control()),
                         Modification::pump(1, 0),
                     )],
-                }],
+                }]
+                .into(),
             }],
             inset: Some(InsetSpell::Omen(inset.into())),
             ..Default::default()
@@ -516,13 +520,14 @@ fn marang_river_regent() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
                         another: true,
                         ..TargetRequirement::up_to(2, nonland.clone())
                     },
                     effects: vec![Effect::return_to_hand(ObjectSelector::Targets(nonland))],
-                }],
+                }]
+                .into(),
             }],
             inset: Some(InsetSpell::Omen(inset.into())),
             ..Default::default()
@@ -623,10 +628,11 @@ fn runescale_stormbrood() -> CardDefinition {
                     },
                 ),
                 intervening_if: None,
-                effects: vec![Effect::until_end_of_turn(
+                program: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::pump(2, 0),
-                )],
+                )]
+                .into(),
             }],
             inset: Some(InsetSpell::Omen(inset.into())),
             ..Default::default()
@@ -668,13 +674,14 @@ fn feral_deathgorger() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
                         together: Some(TargetsTogether::SameGraveyard),
                         ..TargetRequirement::up_to(2, grave_card.clone())
                     },
                     effects: vec![Effect::exile(ObjectSelector::Targets(grave_card))],
-                }],
+                }]
+                .into(),
             }],
             inset: Some(InsetSpell::Omen(dusk_sight.into())),
             ..Default::default()

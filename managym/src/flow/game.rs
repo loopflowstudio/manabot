@@ -30,8 +30,7 @@ use crate::{
         turn::{DamageHistory, TurnState},
     },
     state::{
-        ability::GrantKey,
-        card::{ActivatedAbilityDefinition, CardDefId},
+        card::{AbilityGrant, ActivatedAbilityDefinition, CardDefId},
         game_object::{
             CardId, CardVec, IdGenerator, ObjectId, ObjectLkiLog, ObjectLookupError, ObjectVec,
             PermanentId, PermanentVec, PlayerId, Target,
@@ -39,7 +38,7 @@ use crate::{
         knowledge::{LibraryExposure, LibraryKnowledge},
         mana::ManaPool,
         permanent::{CounterKind, Permanent, SpellEntry},
-        stack_object::{SpellLki, StackObject},
+        stack_object::{SpellLki, StackObject, TriggeredAbilityOnStack},
         zone::{ZoneManager, ZoneType},
     },
 };
@@ -519,6 +518,14 @@ impl DivisionParent {
         }
     }
 
+    pub(crate) fn divisions(&self) -> &[i32] {
+        match self {
+            Self::Spell(targeting) => &targeting.targets.divisions,
+            Self::Activation(targeting) => &targeting.targets.divisions,
+            Self::Trigger { divisions, .. } => divisions,
+        }
+    }
+
     pub(crate) fn divisions_mut(&mut self) -> &mut Vec<i32> {
         match self {
             Self::Spell(targeting) => &mut targeting.targets.divisions,
@@ -528,8 +535,7 @@ impl DivisionParent {
     }
 }
 
-/// The catalog definition omits its acquired grant key. A live announcement
-/// keeps it because it identifies which linked abilities resolve together.
+/// A live announcement keeps the grant provenance that catalog definitions omit.
 pub(super) fn serialize_announced_ability<S: serde::Serializer>(
     ability: &impl Borrow<ActivatedAbilityDefinition>,
     serializer: S,
@@ -538,7 +544,7 @@ pub(super) fn serialize_announced_ability<S: serde::Serializer>(
     struct AnnouncedAbility<'a> {
         definition: &'a ActivatedAbilityDefinition,
         #[serde(skip_serializing_if = "Option::is_none")]
-        acquired: Option<GrantKey>,
+        acquired: Option<AbilityGrant>,
     }
     let definition = ability.borrow();
     serde::Serialize::serialize(
@@ -609,11 +615,6 @@ pub enum PendingChoice {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         chosen_modes: Vec<usize>,
     },
-    /// CR 601.2d follows target selection and precedes determining the cost.
-    DivideAmongTargets {
-        player: PlayerId,
-        spell: Box<crate::flow::payment::AnnouncedSpell>,
-    },
     /// Choosing targets for requirement `targeting.targets.clause` of the
     /// card's `target_requirements()` (CR 601.2c).
     ChooseTargets {
@@ -646,7 +647,6 @@ impl PendingChoice {
             | Self::AdditionalCost { player, .. }
             | Self::ActivationX { player, .. }
             | Self::SpellMode { player, .. }
-            | Self::DivideAmongTargets { player, .. }
             | Self::DivideAmount { player, .. } => *player,
             Self::ActivatedTarget(targeting) => targeting.player,
             Self::ChooseTargets { targeting, .. } => targeting.player,
@@ -847,6 +847,33 @@ impl TrackedState {
     pub(crate) fn stack_objects_mut(&mut self) -> &mut Vec<StackObject> {
         self.note_write();
         &mut self.state.stack_objects
+    }
+
+    pub(super) fn stacked_triggers_mut(
+        &mut self,
+    ) -> impl Iterator<Item = &mut TriggeredAbilityOnStack> {
+        self.stack_objects_mut()
+            .iter_mut()
+            .filter_map(|object| match object {
+                StackObject::TriggeredAbility(trigger) => Some(trigger),
+                _ => None,
+            })
+    }
+
+    pub(super) fn unplaced_triggers_mut(&mut self) -> impl Iterator<Item = &mut PendingTrigger> {
+        self.note_write();
+        let placing = self
+            .state
+            .trigger_placement
+            .as_deref_mut()
+            .into_iter()
+            .flat_map(|placement| {
+                placement
+                    .remaining
+                    .iter_mut()
+                    .chain(placement.placing.as_mut())
+            });
+        self.state.pending_triggers.iter_mut().chain(placing)
     }
 
     pub(crate) fn pending_triggers_mut(&mut self) -> &mut Vec<PendingTrigger> {
@@ -1110,9 +1137,13 @@ impl TrackedState {
     pub(crate) fn mark_damage(&mut self, permanent_id: PermanentId, amount: i32, deathtouch: bool) {
         self.note_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
+            let first = amount > 0 && !permanent.damage_history.taken_this_turn();
             permanent.take_damage(amount);
             if deathtouch && amount > 0 {
                 permanent.deathtouch_damage = true;
+            }
+            if first {
+                self.revisions.history += 1;
             }
         }
     }
@@ -1134,7 +1165,9 @@ impl TrackedState {
     pub(crate) fn mark_dealt_damage(&mut self, permanent_id: PermanentId) {
         self.note_write();
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
-            permanent.damage_history.record_taken();
+            if permanent.damage_history.record_taken() {
+                self.revisions.history += 1;
+            }
         }
     }
 

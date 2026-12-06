@@ -40,10 +40,11 @@ fn corrupt_court_official() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::Discard {
+                program: vec![Effect::Discard {
                     what: ObjectSelector::Target(TargetSpec::opponent()),
                     count: 1,
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

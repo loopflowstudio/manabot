@@ -15,7 +15,7 @@ use crate::{
     },
     flow::turn::StepKind,
     state::{
-        ability::{Actor, EffectValue, Scope, StackAbilityKind, TargetSpec},
+        ability::{Actor, EffectValue, ObjectSelector, Scope, StackAbilityKind, TargetSpec},
         card::{CardType, Keyword, LoyaltyCost},
         game_object::PlayerId,
         mana::ManaCost,
@@ -233,7 +233,19 @@ impl EffectContext<'_, '_> {
         }
         // A targeting spell or ability loses this target to hexproof.
         // Otherwise the boost must actually keep the creature alive.
-        let hostile = profile(stack.source_card_registry_key, 0)
+        let definition = if stack.kind == StackObjectKindData::TriggeredAbility {
+            self.board
+                .raw
+                .stack_objects
+                .iter()
+                .zip(&self.board.raw.continuation)
+                .find(|(entry, _)| entry.stack_object_id == stack.stack_object_id)
+                .and_then(|(_, frame)| frame.ability_definition())
+                .unwrap_or(stack.source_card_registry_key)
+        } else {
+            stack.source_card_registry_key
+        };
+        let hostile = profile(definition, 0)
             .and_then(|p| match stack.kind {
                 StackObjectKindData::Spell => Some(p.spell(stack.kicked)),
                 StackObjectKindData::ActivatedAbility => Some(
@@ -777,6 +789,29 @@ impl EffectContext<'_, '_> {
         gain + mana
     }
 
+    /// The {X} a soft counter asks for. A count of every card in your
+    /// graveyard reads the visible graveyard, before anything the spell's
+    /// earlier instructions add; other resolution-time values read as the
+    /// announced X.
+    fn counter_tax_x(&self, effects: &Effects) -> i32 {
+        match effects.counter_tax_x {
+            Some(EffectValue::Objects { of, in_zone: None })
+                if matches!(
+                    of.as_ref(),
+                    ObjectSelector::ZoneMatching {
+                        zone: ZoneType::Graveyard,
+                        owner: Actor::You,
+                        predicate,
+                        ..
+                    } if *predicate == CardPredicate::default()
+                ) =>
+            {
+                self.board.raw.agent.zone_counts[ZoneType::Graveyard as usize]
+            }
+            _ => self.x,
+        }
+    }
+
     fn stack_target(
         &self,
         effects: &Effects,
@@ -786,7 +821,7 @@ impl EffectContext<'_, '_> {
         if stack.controller_id == self.board.raw.agent.id
             || !accepts_stack(spec, stack, self.board.raw.agent.id)
             || effects
-                .counter_tax(self.x)
+                .counter_tax(self.counter_tax_x(effects))
                 .is_some_and(|tax| Mana::visible(self.board, false).total >= tax)
         {
             return -1.0;
@@ -1128,6 +1163,7 @@ fn observed_predicate_atoms(
         max_toughness,
         toughness_greater_than_power,
         attacked_this_turn,
+        dealt_damage_this_turn,
         equipped,
         card_type: _,
         card_types_any: _,
@@ -1164,6 +1200,7 @@ fn observed_predicate_atoms(
             && !token
             && !attacking
             && !attacked_this_turn
+            && !dealt_damage_this_turn
             && !tapped
             && !entered_this_turn
             && !from_battlefield_this_turn
@@ -1196,6 +1233,7 @@ fn observed_predicate_atoms(
         || (*tapped && !p.tapped)
         || (*attacking && !p.attacking)
         || (*attacked_this_turn && !p.attacked_this_turn)
+        || (*dealt_damage_this_turn && !p.dealt_damage_this_turn)
         || (*in_combat && !p.attacking && p.blocking.is_none())
         || (*keyword == Some(Keyword::Flying) && !p.keywords.has(Keyword::Flying))
         || (*token && !p.is_token)

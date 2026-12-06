@@ -118,14 +118,15 @@ fn stromkirk_bloodthief() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
                 intervening_if: opponent_lost_life(),
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(vampire.clone()),
                     effects: vec![Effect::put_counters(
                         ObjectSelector::Target(vampire),
                         CounterKind::PlusOnePlusOne,
                         1,
                     )],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -152,10 +153,11 @@ fn bloodtithe_collector() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: opponent_lost_life(),
-                effects: vec![Effect::ForPlayer {
+                program: vec![Effect::ForPlayer {
                     player: PlayerSelector::EachOpponent,
                     effects: vec![Effect::discard()],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

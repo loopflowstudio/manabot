@@ -260,7 +260,6 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
         controller: PlayerId(0),
         source_definition_id: CardDefId(7),
         targets: Vec::new(),
-        target_shares: Vec::new(),
         target_req_indices: Vec::new(),
         target_divisions: Vec::new(),
         kicked: false,
@@ -366,14 +365,15 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
 }
 
 #[test]
-fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() {
+fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
     use managym::{
         flow::trigger::{PendingTrigger, TriggerId},
         state::{
             ability::{
-                Ability, AbilityOrigin, EffectiveTrigger, GrantClock, GrantKey, TriggerCondition,
+                Ability, AbilityOrigin, EffectiveTrigger, GrantKey, TriggerCondition,
                 TriggerSubject,
             },
+            card::{AbilityGrant, AttachedGrant},
             game_object::{AbilitySource, PermanentId},
             stack_object::{ActivatedAbilityOnStack, TriggeredAbilityOnStack},
         },
@@ -399,20 +399,34 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
         attached: None,
         x: 0,
         loyalty_change: None,
-        granted_by: None,
         acquired: None,
         paid: Default::default(),
     };
     let printed_act = serde_json::to_value(&activated).unwrap();
     assert!(printed_act.get("acquired").is_none());
     assert!(printed_act.get("ability_set").is_none());
-    activated.acquired = Some(key);
-    assert!(serde_json::to_value(&activated)
-        .unwrap()
-        .get("acquired")
-        .is_some());
+    activated.acquired = Some(AbilityGrant {
+        key,
+        attachment: None,
+    });
+    assert_eq!(
+        serde_json::to_value(&activated).unwrap()["acquired"],
+        serde_json::json!({ "key": key })
+    );
+    activated.acquired.as_mut().unwrap().attachment = Some(AttachedGrant {
+        grantor: object,
+        index: 1,
+    });
+    assert_eq!(
+        serde_json::to_value(&activated).unwrap()["acquired"],
+        serde_json::json!({
+            "key": key,
+            "attachment": { "grantor": managym::state::game_object::Exact(&object), "index": 1 }
+        })
+    );
 
     let mut triggered = TriggeredAbilityOnStack {
+        inherited_from: None,
         source_face: None,
         program: false,
         triggering_amount: 0,
@@ -428,19 +442,20 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
         target_req_indices: Vec::new(),
         target_divisions: Vec::new(),
         context: None,
+        departed_spell: None,
         player: None,
         kicked: false,
         x: 0,
         spent: Default::default(),
         chosen_modes: Vec::new(),
-        inline_effects: None,
-        intervening_if: None,
+        inline: None,
         acquired: None,
     };
     let printed_trig = serde_json::to_value(&triggered).unwrap();
     assert!(printed_trig.get("acquired").is_none());
     assert!(printed_trig.get("ability_set").is_none());
     assert!(printed_trig.get("intervening_if").is_none());
+    assert!(printed_trig.get("departed_spell").is_none());
     triggered.acquired = Some(key);
     assert!(serde_json::to_value(&triggered)
         .unwrap()
@@ -457,6 +472,7 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
     assert!(printed_pending.get("acquired").is_none());
     assert!(printed_pending.get("ability_set").is_none());
     assert!(printed_pending.get("intervening_if").is_none());
+    assert!(printed_pending.get("departed_spell").is_none());
     pending.acquired = Some(key);
     assert!(serde_json::to_value(&pending)
         .unwrap()
@@ -470,32 +486,17 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
             }),
         },
         intervening_if: None,
-        effects: Vec::new(),
+        program: Vec::new().into(),
     };
-    let printed_eff = EffectiveTrigger {
-        origin: AbilityOrigin::Own,
-        acquired: None,
-        ability_index: 2,
-        ability: once_ability.clone(),
-        program: false,
-    };
-    assert_eq!(printed_eff.clock(), None);
     let acquired_eff = EffectiveTrigger {
+        inherited_from: None,
         origin: AbilityOrigin::Permanent(PermanentId(2)),
         acquired: Some(key),
         ability_index: 3,
         ability: once_ability,
         program: false,
     };
-    assert_eq!(
-        acquired_eff.clock(),
-        Some(GrantClock {
-            grant: key,
-            ability_index: 3,
-        })
-    );
     let eff_json = serde_json::to_value(&acquired_eff).unwrap();
     assert!(eff_json.get("acquired").is_none());
     assert!(eff_json.get("ability_index").is_none());
-    assert!(eff_json.get("clock").is_none());
 }
