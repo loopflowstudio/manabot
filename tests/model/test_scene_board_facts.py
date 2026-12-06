@@ -104,6 +104,8 @@ def test_card_frame_follows_cda_from_scry_through_casting() -> None:
     for land in mana:
         choose(env, f"({land})")
     choose(env, suki)
+    choose(env, "Choose {G} for {G/W}")
+    choose(env, "Choose {W} for {G/W}")
     announced = observe(env, card_frames=True)
     check_suki(announced, about(announced))
     for _ in range(2):

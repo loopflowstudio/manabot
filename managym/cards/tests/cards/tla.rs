@@ -18,9 +18,9 @@ use crate::support::{
     inspect::{
         assert_choice_contract, can_activate, can_activate_card, can_cast, card_of, counters,
         counters_of, find_owned_card, find_owned_card_off_battlefield, hand, has_action, keywords,
-        library, library_card, library_top, observed, offered_cards, offered_targets, permanent,
-        permanent_named, pt_modifications, stack_spell_card, tapped, top_activation, top_spell,
-        zone_of,
+        library, library_card, library_top, mode_labels, observed, offered_cards, offered_targets,
+        permanent, permanent_named, pt_modifications, stack_spell_card, tapped, top_activation,
+        top_spell, zone_of,
     },
     play::{
         activate, activate_card, activate_first, activate_named, attack_with, cast,
@@ -17767,6 +17767,49 @@ fn foggy_swamp_visions_waits_for_its_controllers_next_end_step() {
 }
 
 #[test]
+fn suki_hybrid_cost_accepts_any_green_white_combination() {
+    let name = "Suki, Kyoshi Warrior";
+    let mut root = five_color_unfunded_setup(&[name]);
+    let suki = force_new_card_in_hand(&mut root, 0, name);
+    let printed = &root.game().state[suki];
+    assert_eq!(printed.mana_cost.as_ref().unwrap().mana_value, 4);
+    assert_eq!(printed.colors(), [Color::Green, Color::White].into());
+
+    for pool in ["3G", "3W", "4"] {
+        let mut s = root.clone();
+        s.set_player_mana_pool(0, pool);
+        assert!(!castable(&mut s, suki), "unexpected cast with {pool}");
+    }
+
+    // CR 601.2b: choose each hybrid symbol that has more than one payable side.
+    for (pool, modes, spent) in [
+        ("2GG", &[][..], "2GG"),
+        ("2WW", &[][..], "2WW"),
+        ("2GW", &[0][..], "2GW"),
+        ("2GGWW", &[0, 1][..], "2GW"),
+    ] {
+        let mut s = root.clone();
+        s.set_player_mana_pool(0, pool);
+        cast_card(&mut s, suki);
+        for &mode in modes {
+            assert_eq!(
+                mode_labels(&s),
+                ["Choose {G} for {G/W}", "Choose {W} for {G/W}"]
+            );
+            choose_mode(&mut s, mode);
+        }
+        spend_colorless(&mut s);
+        assert_eq!(
+            top_spell(&s).spent.amounts(),
+            Mana::parse(spent).mana,
+            "{pool}"
+        );
+        settle(&mut s);
+        assert_eq!(zone_of(&s, suki), Some(ZoneType::Battlefield), "{pool}");
+    }
+}
+
+#[test]
 fn suki_cda_power_applies_in_hand_library_graveyard_exile_stack_and_outside() {
     let mut s = five_color_setup(&["Suki, Kyoshi Warrior", "Gray Ogre"]);
     let suki = library_card(&s, 0, "Suki, Kyoshi Warrior");
@@ -17796,6 +17839,8 @@ fn suki_cda_power_applies_in_hand_library_graveyard_exile_stack_and_outside() {
         .state
         .place_object(suki, PlayerId(0), ZoneType::Hand);
     cast_card(&mut s, suki);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 0);
     spend_colorless(&mut s);
     let suki = now(&s, suki);
     assert_eq!(s.game().object_pt(suki).0, 2);

@@ -16,9 +16,6 @@
 // - Whitespace: lines are trimmed, internal runs of spaces collapsed, empty
 //   lines dropped. Newlines between ability paragraphs are preserved.
 //
-// Sanctioned shell deviations (documented in
-// experiments/reports/milestone-1-two-deck-slice.md) are allowlisted explicitly below.
-//
 // Printed card faces and meld results must have a Scryfall snapshot entry.
 // The catalog flags rules fixtures and records token and emblem kinds.
 
@@ -41,13 +38,6 @@ const NOT_REAL_CARDS: &[&str] = &[
     "Tidal Haven",
     "Thornwood Arbor",
 ];
-
-/// name -> engine mana-cost rendering accepted in place of the Scryfall
-/// cost. Suki: hybrid {G/W} pips are registered as {G}{W} (no hybrid-mana
-/// support — sanctioned, see wave doc Stage-3 deviations).
-fn sanctioned_cost_deviations() -> HashMap<&'static str, &'static str> {
-    HashMap::from([("Suki, Kyoshi Warrior", "{2}{G/W}{G/W}")])
-}
 
 #[derive(serde::Deserialize)]
 struct FixtureCard {
@@ -213,7 +203,6 @@ fn engine_pt(printed: Option<i32>, cda: Option<&EffectValue>) -> Option<String> 
 fn every_registered_real_card_matches_scryfall() {
     let registry = default_content_pack();
     let fixture = fixture();
-    let cost_exceptions = sanctioned_cost_deviations();
     let mut failures: Vec<String> = Vec::new();
     let mut seen: BTreeSet<&str> = BTreeSet::new();
 
@@ -250,11 +239,7 @@ fn every_registered_real_card_matches_scryfall() {
             .map(render_mana_cost)
             .unwrap_or_default();
         let scryfall_cost = fx.mana_cost.clone().unwrap_or_default();
-        let cost_ok = canonical_cost(&engine_cost) == canonical_cost(&scryfall_cost)
-            || cost_exceptions
-                .get(name)
-                .is_some_and(|allowed| *allowed == scryfall_cost);
-        if !cost_ok {
+        if canonical_cost(&engine_cost) != canonical_cost(&scryfall_cost) {
             failures.push(format!(
                 "{name}: mana cost {engine_cost:?} != Scryfall {scryfall_cost:?}"
             ));
