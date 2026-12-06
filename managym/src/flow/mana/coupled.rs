@@ -83,6 +83,7 @@ impl PaymentModel<'_> {
             true
         });
         let remainder = Self {
+            scan: None,
             sources: Arc::new(others.cloned().collect()),
             life: self.life,
             coupled: None,
@@ -103,6 +104,7 @@ impl PaymentModel<'_> {
             return None;
         }
         Some(Self {
+            scan: self.scan,
             coupled: None,
             cache: None,
             sources: self.sources.clone(),
@@ -356,35 +358,29 @@ impl<'a> CoupledPayment<'a> {
         })
     }
 
-    /// A feasibility query can use any witness. Keep the first native witness
-    /// for callers that execute it or compare payment lengths.
+    pub(super) fn payable(
+        &self,
+        pool: Mana,
+        obligations: Vec<Obligation>,
+        policy: SourcePolicy,
+    ) -> bool {
+        self.search(pool, obligations, policy, None, SearchMode::Feasibility)
+            .is_some()
+    }
+
     pub(super) fn payable_after(
         &self,
         pool: Mana,
         obligations: Vec<Obligation>,
         candidate: PaymentCandidate,
     ) -> bool {
-        let candidate = Some(candidate);
-        let policy = SourcePolicy::All;
-        if self.graveyard.is_none() {
-            return self.plan(pool, obligations, policy, candidate).is_some();
-        }
-        #[cfg(debug_assertions)]
-        let canonical = self
-            .plan(pool.clone(), obligations.clone(), policy, candidate.clone())
-            .is_some();
-        let payable = self
-            .search(
-                pool,
-                obligations,
-                policy,
-                candidate,
-                OutputOrder::UnpaidPipsFirst,
-            )
-            .is_some();
-        #[cfg(debug_assertions)]
-        debug_assert_eq!(payable, canonical, "graveyard shortfall feasibility");
-        payable
+        let mode = if self.graveyard.is_some() {
+            SearchMode::GraveyardFeasibility
+        } else {
+            SearchMode::Feasibility
+        };
+        self.search(pool, obligations, SourcePolicy::All, Some(candidate), mode)
+            .is_some()
     }
 
     pub(super) fn plan(
@@ -394,7 +390,7 @@ impl<'a> CoupledPayment<'a> {
         policy: SourcePolicy,
         candidate: Option<PaymentCandidate>,
     ) -> Option<Vec<PaymentStep>> {
-        self.search(pool, obligations, policy, candidate, OutputOrder::Canonical)
+        self.search(pool, obligations, policy, candidate, SearchMode::Witness)
     }
 
     fn search(
@@ -403,7 +399,7 @@ impl<'a> CoupledPayment<'a> {
         mut obligations: Vec<Obligation>,
         policy: SourcePolicy,
         candidate: Option<PaymentCandidate>,
-        output_order: OutputOrder,
+        mode: SearchMode,
     ) -> Option<Vec<PaymentStep>> {
         #[cfg(test)]
         {
@@ -449,7 +445,7 @@ impl<'a> CoupledPayment<'a> {
         let automatic_prefix = policy == SourcePolicy::AutomaticPrefix;
         let mut search = CoupledSearch {
             payment: self,
-            output_order,
+            mode,
             policy: if automatic_prefix {
                 SourcePolicy::All
             } else {
@@ -596,9 +592,10 @@ impl std::hash::Hash for CoupledMemoKey {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum OutputOrder {
-    Canonical,
-    UnpaidPipsFirst,
+enum SearchMode {
+    Witness,
+    Feasibility,
+    GraveyardFeasibility,
 }
 
 /// A graveyard-shortfall witness can sacrifice a chain of mana sources.
@@ -627,7 +624,7 @@ impl ManaProducer<'_> {
 }
 
 struct CoupledSearch<'a, 'game> {
-    output_order: OutputOrder,
+    mode: SearchMode,
     payment: &'a CoupledPayment<'game>,
     policy: SourcePolicy,
     /// Remaining exact taps before the initial fee. Its callers may use
@@ -843,7 +840,7 @@ impl CoupledSearch<'_, '_> {
                     // A sacrifice may already have supplied the missing graveyard
                     // card. Try meeting the unpaid colored pips before searching
                     // another sacrifice. The other modes remain available on failure.
-                    let preferred = if self.output_order == OutputOrder::UnpaidPipsFirst {
+                    let preferred = if self.mode == SearchMode::GraveyardFeasibility {
                         preferred_mana_output(choices, &pool, obligations)
                     } else {
                         None
@@ -1108,6 +1105,37 @@ impl CoupledSearch<'_, '_> {
             }
             pure.cached_plan(pool, concrete, self.policy, None)
         };
+        if self.mode != SearchMode::Witness && self.policy == SourcePolicy::All {
+            if let Some(demand) = Demand::new(model.life, &concrete) {
+                let payable = demand.without_taps(&pool).or_else(|| {
+                    let projected =
+                        model
+                            .sources
+                            .iter()
+                            .zip(roles)
+                            .map(|(source, (fixed, roles))| {
+                                let abilities = source.abilities.iter().zip(roles).filter_map(
+                                    |(ability, role)| {
+                                        (*role != PaymentCoupling::Mutator).then_some(ability)
+                                    },
+                                );
+                                (source, *fixed != PaymentCoupling::Mutator, abilities)
+                            });
+                    SupplyIndex::projected(projected).payable(&pool, &demand, None)
+                });
+                if let Some(payable) = payable {
+                    #[cfg(debug_assertions)]
+                    if model.sources.len() <= 8 {
+                        assert_eq!(
+                            payable,
+                            projected_plan(pool.clone(), concrete.clone()).is_some(),
+                            "indexed finish differs from projected payment"
+                        );
+                    }
+                    return payable.then(Vec::new);
+                }
+            }
+        }
         // The direct solver reads only fixed outputs and taps. If projection
         // preserves those taps and removes every activation, it can read the
         // reserved sources in place, in the same order.

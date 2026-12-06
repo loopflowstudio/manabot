@@ -1115,34 +1115,27 @@ paying its mana cost ends a static effect that granted it or shifts ability
 indices on the permanent, the announced ability still goes on the stack (card
 activations still verify the card remains in its activation zone).
 
-Most payment questions never reach the search. With four untapped Islands and
-an empty pool, "can this player pay `{2}{U}`?" is answered by adding: the pool
-plus every source's output either covers the cost or does not, and the first
-witness taps sources in source order until the pool pays, useful or not. That
-direct answer applies when the question is one mana cost and no available
-source has a mana ability beyond tapping itself for one fixed output: no color
-choice, upfront cost, life payment, counted tap, sacrifice or limited use.
-Restricted fixed outputs (CR 106.6) stay in the class, counted only toward the
-purposes they may pay. A waterbend cost stays in it too: every source worth
-mana is tapped for mana, artifacts and creatures worth none cover the generic
-that taps may pay, and each candidate tap of one waterbend decision is judged
-against one model instead of a new search. Automatic production never
-activates abilities, so its single cost is direct on any board.
+For Boolean affordability on independent boards, a payment scan builds an
+index of equivalent single-unit taps. One permanent has one unit of capacity,
+whether it can make several colors or can tap for convoke, improvise or
+waterbend instead. Pooled units and tap classes are matched to the owed pips,
+including hybrid colors and restrictions on what each unit can pay. When
+checking a particular tap, the index subtracts that permanent's tap from its
+class. The payment's other reservations can change the model, so only the
+unreserved sources and their index are shared across queries in a scan.
 
-Legal actions computed for one decision build each player's sources once
-(`PaymentScan`). Those sources are a function of the game alone, which cannot
-change while the computation borrows it; the pending payment's reservations, a
-sacrifice under consideration and payable life are applied per question. Debug
-builds rebuild the sources on every reuse and assert they match.
+The matcher can prove a payment with the sources it understands. It can reject
+a payment only if it accounted for every way to fund it. Otherwise the exact
+search handles paid filters, multi-unit outputs, counted costs and other
+unsupported shapes. A coupled payment still uses native transitions to prove
+that a sacrifice reaches the graveyard or another cost changes the board.
+Once those transitions are done, its feasibility check can use the matcher
+for the remaining independent sources.
 
-The direct answer is exact or it is not used. Modal lands, filters, mana
-abilities with other costs, counted taps, nested activations and the automatic
-prefix of a nested activation go to the search described below, which stays
-the one definition of a legal payment: debug builds run it beside every direct
-answer and assert the same affordability and the same first witness. Automatic
-source preference starts from that shared witness. Adding a kind of mana
-source needs no change here unless it should join the direct class, which
-requires a test comparing both paths on that source.
+Executable payment witnesses still use the existing source-order arithmetic
+and exact search. With four untapped Islands and an empty pool, the fixed-source
+witness for `{2}{U}` taps the first three Islands. Debug builds compare indexed
+answers on small boards with the exact search.
 
 Before searching tap orders for Avatar Kuruk's Waterbend `{20}`, the planner
 counts spendable pooled mana and each untapped permanent's larger contribution.

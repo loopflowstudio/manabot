@@ -932,6 +932,7 @@ mod tests {
 
     fn lands(outputs: &[&str]) -> PaymentModel<'static> {
         PaymentModel {
+            scan: None,
             coupled: None,
             sources: outputs
                 .iter()
