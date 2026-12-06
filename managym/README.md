@@ -780,11 +780,12 @@ choice start in hand so the choice happens through normal play. If a wanted
 static grants mana to an opposing permanent, the selector can use that grant
 when the opponent has priority.
 
-Any ability still unresolved after the shared follow-ups gets a solo attempt
-staged solely from that ability's needs, using a seed derived from the card key
-and ability key. Running one ability alone avoids staging conflicts between
-abilities on the same card (such as attacking alone versus attacking with three
-creatures, or tapped blockers versus being blocked).
+After the shared follow-ups, each still-unresolved ability gets at most one
+solo attempt at the full command cap. Its own needs determine staging and
+play, and the card key and ability key determine its seed. This avoids
+conflicting needs on the same card, such as attacking alone versus attacking
+with three creatures. If an attempt also resolves another ability, that
+ability no longer needs its own attempt.
 
 Counts accumulate across a card's games, and each card and its back face are
 measured only in that card's games, so their rows agree across `--sets all`,

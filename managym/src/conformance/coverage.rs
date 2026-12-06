@@ -1186,6 +1186,12 @@ impl Followup {
     }
 }
 
+enum Attempt {
+    First,
+    Shared(Followup, u64),
+    Solo(CoverageKey),
+}
+
 fn sacrifices_target(game: &Game, object: ObjectId) -> bool {
     fn matches_sacrifice(
         game: &Game,
@@ -2050,6 +2056,16 @@ fn card_seed_key(key: &str) -> u64 {
     })
 }
 
+fn solo_salt(CoverageKey(face, kind, index): CoverageKey) -> u64 {
+    // CardDefId depends on catalog registration order. The face's registered
+    // name identifies it without tying the rolls to unrelated catalog edits.
+    let name = default_content_pack()
+        .definition(face)
+        .unwrap()
+        .registry_name();
+    card_seed_key(&format!("coverage-solo:{name}:{kind:?}:{index}"))
+}
+
 pub fn coverage(
     scope: CoverageScope<'_>,
     seed: u64,
@@ -2129,36 +2145,44 @@ fn coverage_with(
             .iter()
             .map(|(&key, needs)| (key, needs.as_slice()))
             .collect();
-        for (followup, salt) in [
-            (None, 0),
-            (
-                Some(Followup::From(ZoneType::Battlefield)),
-                0xc8d2_487a_5b56_cb29,
-            ),
-            (
-                Some(Followup::From(ZoneType::Graveyard)),
-                0x8332_59ff_6187_c9f1,
-            ),
-            (Some(Followup::From(ZoneType::Hand)), 0xd1a9_96aa_45ab_201d),
-            (Some(Followup::Inset), 0x3f51_7eab_bae6_f80f),
-        ] {
-            let origin = followup.map(Followup::origin);
-            let followup_wanted;
-            let targets = if let Some(followup) = followup {
-                if max_commands < 2 || wanted.is_empty() {
-                    break;
+        let attempts = [
+            Attempt::First,
+            Attempt::Shared(Followup::From(ZoneType::Battlefield), 0xc8d2_487a_5b56_cb29),
+            Attempt::Shared(Followup::From(ZoneType::Graveyard), 0x8332_59ff_6187_c9f1),
+            Attempt::Shared(Followup::From(ZoneType::Hand), 0xd1a9_96aa_45ab_201d),
+            Attempt::Shared(Followup::Inset, 0x3f51_7eab_bae6_f80f),
+        ]
+        .into_iter()
+        .chain(requirements.keys().copied().map(Attempt::Solo));
+        let seed_key = card_seed_key(key);
+        for attempt in attempts {
+            if !matches!(attempt, Attempt::First) && (max_commands < 2 || wanted.is_empty()) {
+                break;
+            }
+            let followup_targets;
+            let (origin, salt, targets) = match attempt {
+                Attempt::First => (None, 0, &wanted),
+                Attempt::Shared(followup, salt) => {
+                    followup_targets = wanted
+                        .iter()
+                        .filter(|&(&key, needs)| Followup::for_ability(id, key, needs) == followup)
+                        .map(|(&key, &needs)| (key, needs))
+                        .collect::<Exercise<'_>>();
+                    if followup_targets.is_empty() {
+                        continue;
+                    }
+                    (Some(followup.origin()), salt, &followup_targets)
                 }
-                followup_wanted = wanted
-                    .iter()
-                    .filter(|&(&key, needs)| Followup::for_ability(id, key, needs) == followup)
-                    .map(|(&key, &needs)| (key, needs))
-                    .collect::<Exercise<'_>>();
-                if followup_wanted.is_empty() {
-                    continue;
+                Attempt::Solo(ability) => {
+                    // Earlier attempts may have resolved this ability along
+                    // the way. Only stage and steer for the one still wanted.
+                    let Some(&needs) = wanted.get(&ability) else {
+                        continue;
+                    };
+                    followup_targets = Exercise::from([(ability, needs)]);
+                    let origin = Followup::for_ability(id, ability, needs).origin();
+                    (Some(origin), solo_salt(ability), &followup_targets)
                 }
-                &followup_wanted
-            } else {
-                &wanted
             };
             // The same walker can activate only once per turn. Two
             // round trips through priority can take more than half the cap.
@@ -2178,8 +2202,8 @@ fn coverage_with(
             let case = Case::new(
                 start_for(id, origin.map(|zone| (zone, targets))),
                 seed,
-                card_seed_key(key) ^ salt,
-                if origin.is_some() && !needs_extra_turns {
+                seed_key ^ salt,
+                if matches!(attempt, Attempt::Shared(..)) && !needs_extra_turns {
                     max_commands / 2
                 } else {
                     max_commands
@@ -2396,6 +2420,25 @@ mod tests {
             0,
             "{summary}"
         );
+    }
+
+    #[test]
+    fn solo_retries_reach_both_late_saga_chapters() {
+        // The shared game can run out of commands before the later chapters.
+        // Each solo game starts one lore counter below its own chapter.
+        let root = std::env::temp_dir().join(format!("coverage-solo-{}", std::process::id()));
+        let summary = coverage(
+            CoverageScope::Cards("hob.down_down_to_goblin_town"),
+            24301,
+            128,
+            DEFAULT_CASE_TIMEOUT_MS,
+            &root.join("coverage.json"),
+            &root,
+        )
+        .unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+        assert_eq!(summary.failures, 0, "{summary}");
+        assert_eq!(summary.resolved, 4, "{summary}");
     }
 
     #[test]
