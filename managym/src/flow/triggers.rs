@@ -808,7 +808,7 @@ impl Game {
             ability: id,
             attacker: trigger.attacker,
         });
-        self.restart_priority_round();
+        self.state.priority_mut().on_stack_grown();
     }
 
     #[cfg(test)]

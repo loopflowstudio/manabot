@@ -1624,11 +1624,7 @@ impl Game {
                 player,
                 object,
                 route,
-            } => {
-                self.play_land(*player, self.chosen_card(*object)?, *route, *profile)?;
-                self.restart_priority_round();
-                Ok(())
-            }
+            } => self.play_land(*player, self.chosen_card(*object)?, *route, *profile),
             Action::CastSpell { .. } if self.state.suspended_decision.is_some() => {
                 self.execute_decision_action(action)
             }

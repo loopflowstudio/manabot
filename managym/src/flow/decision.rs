@@ -2092,6 +2092,8 @@ impl Game {
                             frame = caller.frame;
                             continue;
                         }
+                        self.state.priority_mut().on_non_pass_action();
+                        return Ok(());
                     }
                     FrameCompletion::Activated {
                         mut ability,
@@ -2144,13 +2146,15 @@ impl Game {
                         }
                         self.complete_announcement(Announcement::Ability);
                         self.record_public_stack(controller, target);
+                        self.state.priority_mut().on_non_pass_action();
+                        return Ok(());
                     }
                     FrameCompletion::TurnFaceUp(object) => {
                         if self.state.permanent_of(object).is_some() {
                             self.state[object].turn_face_up();
                         }
                         self.complete_announcement(Announcement::TurnFaceUp);
-                        self.state.priority_mut().start_round(frame.controller);
+                        self.state.priority_mut().on_non_pass_action();
                         return Ok(());
                     }
                     FrameCompletion::Continue => return Ok(()),
@@ -2164,6 +2168,7 @@ impl Game {
                             self.process_game_events();
                         }
                         self.complete_announcement(Announcement::Land);
+                        self.state.priority_mut().on_non_pass_action();
                         return Ok(());
                     }
                     FrameCompletion::Spell { object, attach_to } => {
@@ -3685,7 +3690,7 @@ impl Game {
                 if self.state.suspended_decision.is_some() {
                     return self.advance_mana_upfront();
                 }
-                self.state.priority_mut().on_non_pass_action(player);
+                self.state.priority_mut().on_non_pass_action();
                 if let Some(start) = start {
                     self.commit_produced_mana(player, start);
                     if matches!(self.paying(), Some((payer, _, CostComponent::Mana { .. })) if payer == player)
