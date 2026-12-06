@@ -12583,9 +12583,9 @@
       "digest": "f6d3b4d058677c671b6fd77ec46a253f2b9eb20340b20299a394c5eab2d4fc74",
       "frame": {
         "protocol": 1,
-        "match_id": "ovVX22vE4hrQuIi14DdsEQ",
+        "match_id": "lOXRxJfYtjrF54ILw5WSkg",
         "revision": 84,
-        "frame_hash": "149b0be58b03f27a72a7517cd1605020fa3f9879ed91a0ba982e1f9baf71ea2d",
+        "frame_hash": "c5c4edb8272c63ecee9c8393fface4bb449a45f582e49d884415200aa609639f",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -12594,7 +12594,7 @@
           "actor": 0,
           "kind": "pay_or_not",
           "title": "Payment",
-          "instruction": "Produce mana, pay part of the cost another way, or finish the announced payment. Mana produced now pays toward the cost as it is made; mana that cannot pay it, or is surplus, stays in the pool, and so does new mana when pooled mana of another class or color could pay the same pip, for the spend choice. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {1} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {1}. Each such payment commits immediately. The payment ends once no mana is owed."
+          "instruction": "Produce mana, pay part of the cost another way, or finish the announced payment. Produced mana stays in the pool until spending. Unusable and surplus mana remain floating. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {1} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {1}. Each such payment commits immediately. The payment ends once no mana is owed."
         },
         "projection": {
           "schedule": {
@@ -12641,7 +12641,7 @@
             ],
             "actor": 0,
             "stage": "payment",
-            "instruction": "Produce mana, pay part of the cost another way, or finish the announced payment. Mana produced now pays toward the cost as it is made; mana that cannot pay it, or is surplus, stays in the pool, and so does new mana when pooled mana of another class or color could pay the same pip, for the spend choice. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {1} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {1}. Each such payment commits immediately. The payment ends once no mana is owed.",
+            "instruction": "Produce mana, pay part of the cost another way, or finish the announced payment. Produced mana stays in the pool until spending. Unusable and surplus mana remain floating. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {1} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {1}. Each such payment commits immediately. The payment ends once no mana is owed.",
             "source": {
               "entity_id": 4,
               "subject": {
@@ -12688,6 +12688,10 @@
             ],
             "reserved_sacrifice": null,
             "mana_cost": "{3}{W}",
+            "mana_progress": {
+              "remaining": "{3}{W}",
+              "floating": "{0}"
+            },
             "chosen_mode": null,
             "announcing": "spell"
           },

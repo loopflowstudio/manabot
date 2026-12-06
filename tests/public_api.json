@@ -1749,6 +1749,9 @@
           "mana_outputs": {
             "kind": "attribute"
           },
+          "mana_remaining": {
+            "kind": "attribute"
+          },
           "mode": {
             "kind": "attribute"
           },
@@ -4197,6 +4200,17 @@
             "kind": "attribute"
           },
           "turn_number": {
+            "kind": "attribute"
+          }
+        }
+      },
+      "UnfundedMana": {
+        "kind": "class",
+        "members": {
+          "cost": {
+            "kind": "attribute"
+          },
+          "hybrid": {
             "kind": "attribute"
           }
         }

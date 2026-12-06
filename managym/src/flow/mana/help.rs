@@ -213,15 +213,16 @@ impl Game {
         graveyard: Option<GraveyardExile>,
     ) -> bool {
         let help = permissions.help.for_remaining_cost(cost);
-        let mut model = self.payment_model_with_help(player, None, help, graveyard);
-        if let Some(permanent) = permissions.reserved_tap {
-            model.reserve(SourceReservation::tap(permanent));
-        }
+        let model = self.payment_model_with_help(player, None, help, graveyard);
         let payable = |model: &PaymentModel<'_>, arrivals| {
             let cost = help.cost_after_arrivals(cost, arrivals);
             let obligations =
                 self.cost_obligations(player, &cost, permissions, life, model.coupled.is_some());
-            model.payable(pool.clone(), obligations, SourcePolicy::All)
+            let query = PaymentQuery::new(pool, &obligations);
+            model.payable(match permissions.reserved_tap {
+                Some(permanent) => query.reserving_tap(permanent),
+                None => query,
+            })
         };
         match sacrifice {
             Some((candidates, count)) if help.delve.is_some() => Self::sacrifices_payable(
@@ -308,7 +309,7 @@ impl Game {
                     self.payment_life_owed(player),
                     false,
                 );
-                if !model.payable(pool, obligations, SourcePolicy::All) {
+                if !model.payable(PaymentQuery::new(&pool, &obligations)) {
                     candidates.clear();
                 }
             }
@@ -357,7 +358,7 @@ impl Game {
             self.payment_life_owed(player),
             model.coupled.is_some(),
         );
-        if model.payable(self.pooled_mana(player), obligations, SourcePolicy::All) {
+        if model.payable(PaymentQuery::new(&self.pooled_mana(player), &obligations)) {
             arriving
         } else {
             Vec::new()
@@ -404,9 +405,7 @@ impl Game {
     /// `permissions` (`tap_payments`) such that the rest stays payable. A
     /// candidate with no such payment is left out.
     ///
-    /// One decision's candidates are judged against one model, each tap
-    /// reserved for its own question and then restored. The debug oracle
-    /// asks each question of a model built for it alone.
+    /// All candidates share the model of the closed mana-ability window.
     pub(crate) fn help_taps(
         &self,
         player: PlayerId,
@@ -416,85 +415,43 @@ impl Game {
     ) -> Vec<(PermanentId, Vec<TapPayment>)> {
         let help = permissions.help.for_remaining_cost(cost);
         let profile = self.with_layer_board(|board| board.arithmetic);
-        // The tap pays part of the cost (CR 601.2h), so mana abilities
-        // can't pay the rest after it.
-        let model_for = |tapped: Option<PermanentId>| {
-            let mut model = self.payment_model_with_help(player, None, help, None);
-            for permanent in permissions.reserved_tap.into_iter().chain(tapped) {
-                model.reserve(SourceReservation::tap(permanent));
-            }
-            model.close_mana_abilities(profile);
-            model
-        };
-        let mut model = model_for(None);
+        let mut model = self.payment_model_with_help(player, None, help, None);
+        if let Some(permanent) = permissions.reserved_tap {
+            model.reserve(SourceReservation::tap(permanent));
+        }
+        // Help taps occur after the mana-ability window (CR 601.2h).
+        model.close_mana_abilities(profile);
         let pool = self.pooled_mana(player);
         let life = self.payment_life_owed(player);
-        // The payments of `asked` that leave the rest payable from `model`.
-        let keeping_payable = |model: &PaymentModel, asked: &[TapPayment]| {
-            asked
-                .iter()
-                .copied()
-                .filter(|payment| {
-                    let next_permissions = permissions.after_tap(*payment);
-                    let rest = cost.less_pip(payment.color);
-                    model.payable(
-                        pool.clone(),
-                        self.help_obligations(player, &rest, next_permissions, life),
-                        SourcePolicy::All,
-                    )
-                })
-                .collect::<Vec<_>>()
-        };
+        let coupled = model
+            .coupled
+            .as_ref()
+            .map(|_| self.cost_obligations(player, cost, permissions, life, true));
         candidates
             .iter()
             .filter_map(|&tapped| {
                 let asked = self.tap_payments(cost, permissions, tapped);
-                if asked.is_empty() {
-                    return None;
-                }
-                if let Some(coupled) = &model.coupled {
-                    let obligations = self.cost_obligations(player, cost, permissions, life, true);
-                    let options: Vec<_> = asked
-                        .into_iter()
-                        .filter(|&payment| {
-                            coupled
-                                .plan(
-                                    pool.clone(),
-                                    obligations.clone(),
-                                    SourcePolicy::All,
-                                    Some(PaymentCandidate::HelpTap(tapped, payment)),
-                                )
-                                .is_some()
-                        })
-                        .collect();
-                    return (!options.is_empty()).then_some((tapped, options));
-                }
-                // Tapped, the permanent is no longer a source of the model,
-                // so it pays its own pip and not a second one.
-                let options = model.with_tapped(tapped, |model| keeping_payable(model, &asked));
-                debug_assert_eq!(options, {
-                    keeping_payable(&model_for(Some(tapped)), &asked)
-                });
+                let options: Vec<_> = asked
+                    .into_iter()
+                    .filter(|&payment| {
+                        if let Some(obligations) = &coupled {
+                            return model.payable(PaymentQuery {
+                                pin: Some(PaymentCandidate::HelpTap(tapped, payment)),
+                                ..PaymentQuery::new(&pool, obligations)
+                            });
+                        }
+                        let rest = cost.less_pip(payment.color);
+                        let obligations = self.help_obligations(
+                            player,
+                            &rest,
+                            permissions.after_tap(payment),
+                            life,
+                        );
+                        model.payable(PaymentQuery::new(&pool, &obligations).reserving_tap(tapped))
+                    })
+                    .collect();
                 (!options.is_empty()).then_some((tapped, options))
             })
             .collect()
-    }
-}
-
-impl PaymentModel<'_> {
-    /// `ask` of this board with `permanent` tapped for something other than
-    /// mana; the board is as it was afterwards.
-    fn with_tapped<T>(&mut self, permanent: PermanentId, ask: impl FnOnce(&mut Self) -> T) -> T {
-        let index = self
-            .sources
-            .iter()
-            .position(|source| source.permanent == permanent);
-        let untouched = index.map(|index| self.sources[index].clone());
-        self.reserve(SourceReservation::tap(permanent));
-        let answer = ask(self);
-        if let (Some(index), Some(source)) = (index, untouched) {
-            Arc::make_mut(&mut self.sources)[index] = source;
-        }
-        answer
     }
 }
