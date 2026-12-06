@@ -70,6 +70,7 @@ scene_words!(AskTerm {
     Revealed => field("revealed"),
     X => field("x"),
     Behold => variant("CostComponent::Behold"),
+    ExileFromHand => variant("CostComponent::ExileFromHand"),
     Mana => variant("CostComponent::Mana"),
     Sacrifice => variant("CostComponent::Sacrifice"),
     Tap => variant("CostComponent::Tap"),

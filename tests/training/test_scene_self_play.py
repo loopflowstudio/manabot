@@ -1,7 +1,7 @@
 """Exercise Scene through native self-play, rollout admission and Adam."""
 
 from collections.abc import Iterator
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import replace
 from functools import partial
 from hashlib import sha256
@@ -16,6 +16,7 @@ import numpy as np
 from pydantic import ValidationError
 import pytest
 import torch
+from torch.nn.attention import SDPBackend, sdpa_kernel
 
 from experiments import tla_frontier, tla_scene_timing
 from manabot.backends.torch import learner as torch_learner
@@ -32,8 +33,8 @@ from manabot.infra.config import RewardConfig
 from manabot.infra.profiler import Profiler
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.scene import rows as scene_rows
-from manabot.scene.config import SceneConfig
-from manabot.scene.input import PreparedScene, ProgramTable
+from manabot.scene.config import Encoder, SceneConfig
+from manabot.scene.input import JaggedPrograms, PreparedScene, ProgramTable
 from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
@@ -61,13 +62,14 @@ ERROR = f"unadmitted Scene program word {WORD}"
 
 
 @pytest.mark.parametrize("card_frames", [False, True])
+@pytest.mark.parametrize("encoder", ["gru", "transformer"])
 def test_scene_publishes_and_resumes_without_learner_milestones(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, card_frames: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, card_frames: bool, encoder: Encoder
 ) -> None:
     base = gray_ogre_self_play(horizon=4)
     assert base.checkpoint_learner is True
     values = base.model_dump(exclude={"checkpoint_learner"}) | {
-        "scene": SceneConfig(16, 2, depth=1, card_frames=card_frames),
+        "scene": SceneConfig(16, 2, depth=1, encoder=encoder, card_frames=card_frames),
         "learning": DampedPolicyLearning(gradient="damped_policy", ema=0.999),
         "transitions": 4,
         "checkpoint_every": 1,
@@ -93,6 +95,7 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
         raw = policy.with_name(f"{update:08d}-raw.safetensors")
         restored, space = TorchBackend().load_policy(raw)
         assert isinstance(restored, ScenePolicy)
+        assert restored.config.encoder == encoder
         assert isinstance(space, SceneSpace) and space.card_frames is card_frames
         assert not list(policy.parent.glob("*-learner.safetensors"))
         saved = read_state(out / "state")
@@ -116,6 +119,7 @@ def _parity_policy(
         network.hidden_dim,
         network.num_attention_heads,
         depth=network.attention_layers,
+        encoder="gru",
         card_frames=card_frames,
     )
 
@@ -131,6 +135,68 @@ PARITY_DEVICES = [
 ]
 
 
+@pytest.mark.parametrize("card_frames", [False, True])
+@pytest.mark.parametrize("encoder", ["gru", "transformer"])
+@pytest.mark.parametrize(("device", "precision", "atol"), PARITY_DEVICES)
+def test_train_mode_collection_and_learner_agree_before_and_after_update(
+    device: str,
+    precision: Precision,
+    atol: float,
+    monkeypatch: pytest.MonkeyPatch,
+    card_frames: bool,
+    encoder: Encoder,
+    tmp_path: Path,
+) -> None:
+    backend = TorchBackend()
+    # Require FlashAttention through the jagged program forward and backward.
+    attention = (
+        sdpa_kernel(SDPBackend.FLASH_ATTENTION) if device == "cuda" else nullcontext()
+    )
+    with backend.runtime.scoped(1, precision, device), attention:
+        if device == "cuda":
+            assert not torch.backends.cudnn.allow_tf32
+        torch.manual_seed(609)
+        model = ScenePolicy(
+            160 if device == "cuda" else 30,
+            5,
+            depth=2,
+            encoder=encoder,
+            card_frames=card_frames,
+        )
+        _assert_collection_learner_parity(
+            backend, model, device, precision, atol, monkeypatch, tmp_path
+        )
+
+
+@pytest.mark.parametrize("card_frames", [False, True])
+@pytest.mark.parametrize("encoder", ["gru", "transformer"])
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA BF16")
+def test_blackwell_scene_study_parity(
+    encoder: Encoder,
+    card_frames: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    backend = TorchBackend()
+    with (
+        backend.runtime.scoped(1, "bf16", "cuda"),
+        sdpa_kernel(SDPBackend.FLASH_ATTENTION),
+    ):
+        assert not torch.backends.cudnn.allow_tf32
+        torch.manual_seed(609)
+        model = ScenePolicy(160, 5, depth=8, encoder=encoder, card_frames=card_frames)
+        _assert_collection_learner_parity(
+            backend,
+            model,
+            "cuda",
+            "bf16",
+            2e-3,
+            monkeypatch,
+            tmp_path,
+            regroup=(13, 3, 8, 1, 15),
+        )
+
+
 @pytest.mark.parametrize(
     ("size", "card_frames"),
     [
@@ -140,82 +206,142 @@ PARITY_DEVICES = [
     ],
 )
 @pytest.mark.parametrize(("device", "precision", "atol"), PARITY_DEVICES)
-def test_train_mode_collection_and_learner_agree_before_and_after_update(
+def test_scene_collection_and_learner_agree_at_training_sizes(
     size: tla_frontier.SizeLabel,
     card_frames: bool,
     device: str,
     precision: Precision,
     atol: float,
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    backend = TorchBackend()
+    with backend.runtime.scoped(1, precision, device):
+        model = _parity_policy(size, card_frames=card_frames)
+        _assert_collection_learner_parity(
+            backend, model, device, precision, atol, monkeypatch, tmp_path
+        )
+
+
+def _assert_collection_learner_parity(
+    backend: TorchBackend,
+    model: ScenePolicy,
+    device: str,
+    precision: Precision,
+    atol: float,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    *,
+    regroup: tuple[int, ...] = (),
 ) -> None:
     if device == "cpu":
         monkeypatch.setattr(torch_learner, "_use_fused_adam", lambda *_: True)
+    encoder = model.config.encoder
+    card_frames = model.config.card_frames
     warm, rows = _parity_rows(card_frames=card_frames)
-    with TorchBackend().runtime.scoped(1, precision, device):
-        model = _parity_policy(size, card_frames=card_frames)
-        shape = f"w{model.config.width}l{model.config.depth}"
-        learner = Learner(
-            model, device, minibatch_rows=16, execution_rows=16, precision=precision
-        )
-        assert learner.optimizer.param_groups[0]["fused"]
-        session = CollectionSession(device=device, seed=609, precision=precision)
-        original = model.words.weight.detach().clone()
-        for step in range(2):
-            with (
-                session.scope(model) as collection,
-                patch.object(
-                    model, "encode_printings", wraps=model.encode_printings
-                ) as encode,
-            ):
-                collection.sample(warm, Profiler())
-                sampled = collection.sample(rows, Profiler())
-                collection.sample(rows, Profiler())
-                # The fresh scope encodes the warm printing once, then only misses.
-                warm_definitions, missing = [
-                    call.args[0] for call in encode.call_args_list
+    shape = f"w{model.config.width}l{model.config.depth}"
+    learner = Learner(
+        model, device, minibatch_rows=16, execution_rows=16, precision=precision
+    )
+    assert learner.optimizer.param_groups[0]["fused"]
+    session = CollectionSession(device=device, seed=609, precision=precision)
+    original = model.words.weight.detach().clone()
+    regrouped = (
+        on_device(model.prepare_admitted(rows.select(np.asarray(regroup))), device)
+        if regroup
+        else None
+    )
+    for step in range(2):
+        collected = {}
+        if regrouped is not None:
+            with session.scope(model) as collection:
+                collected["cold"] = collection.sample(rows, Profiler())
+        with (
+            session.scope(model) as collection,
+            patch.object(
+                model, "encode_printings", wraps=model.encode_printings
+            ) as encode,
+        ):
+            collection.sample(warm, Profiler())
+            sampled = collection.sample(rows, Profiler())
+            collected["partial"] = sampled
+            collected["warm"] = collection.sample(rows, Profiler())
+            # The fresh scope encodes the warm printing once, then only misses.
+            warm_definitions, missing = [call.args[0] for call in encode.call_args_list]
+            assert len(warm_definitions) == 1
+            assert missing
+            assert set(warm_definitions).isdisjoint(missing)
+        admitted = on_device(model.prepare_admitted(rows), device)
+        if encoder == "transformer":
+            printed = admitted.programs.card_batch
+            assert printed is not None
+            for table in (admitted.programs, printed.programs):
+                assert isinstance(table.schedule, JaggedPrograms)
+                assert len(set(table.schedule.lengths)) > 1
+        with learner.forward_precision():
+            logits, values = model.forward_distribution(admitted)
+        logs = policy_logs(logits.float(), admitted.legal, check_numerics=True)
+        values = values.float()
+        comparisons = [(list(range(len(rows))), admitted.legal, logs, values)]
+        if regrouped is not None:
+            with torch.no_grad(), learner.forward_precision():
+                regrouped_logits, regrouped_values = model.forward_distribution(
+                    regrouped
+                )
+            regrouped_logs = policy_logs(
+                regrouped_logits.float(), regrouped.legal, check_numerics=True
+            )
+            comparisons.append(
+                (list(regroup), regrouped.legal, regrouped_logs, regrouped_values)
+            )
+        for indices, legal, learned_logs, learned_values in comparisons:
+            legal_host = legal.cpu()
+            learner_logs = learned_logs[legal].detach().cpu()
+            learner_values = learned_values[:, 0].detach().float().cpu()
+            for cache, response in collected.items():
+                sampled_logs = torch.from_numpy(response.log_probabilities)[indices][
+                    legal_host
                 ]
-                assert len(warm_definitions) == 1
-                assert missing
-                assert set(warm_definitions).isdisjoint(missing)
-            admitted = on_device(model.prepare_admitted(rows), device)
-            with learner.forward_precision():
-                logits, values = model.forward_distribution(admitted)
-            logs = policy_logs(logits.float(), admitted.legal, check_numerics=True)
-            values = values.float()
-            sampled_logs = torch.from_numpy(sampled.log_probabilities)[
-                admitted.legal.cpu()
-            ]
-            learner_logs = logs[admitted.legal].detach().cpu()
-            sampled_values = torch.from_numpy(sampled.values)
-            learner_values = values[:, 0].detach().cpu()
-            print(
-                f"{shape} {device} {precision}, fused Adam steps {step}: "
-                f"max legal log-prob error {(sampled_logs - learner_logs).abs().max().item():.8g}, "
-                f"max value error {(sampled_values - learner_values).abs().max().item():.8g}"
-            )
-            for index, (collected, learned, errors) in enumerate(
-                zip(
-                    sampled_values.tolist(),
-                    learner_values.tolist(),
-                    (sampled_logs - learner_logs)
-                    .abs()
-                    .split(admitted.legal.sum(dim=1).tolist()),
-                    strict=True,
+                sampled_values = torch.from_numpy(response.values)[indices]
+                print(
+                    f"{shape} {encoder} card_frames={card_frames} {device} {precision} "
+                    f"fused Adam steps={step} cache={cache} learner_rows={len(indices)} "
+                    f"log-prob error={(sampled_logs - learner_logs).abs().max().item():.8g} "
+                    f"value error={(sampled_values - learner_values).abs().max().item():.8g}"
                 )
-            ):
-                print(shape, step, index, collected, learned, errors.max().item())
-            torch.testing.assert_close(sampled_logs, learner_logs, atol=atol, rtol=0)
-            torch.testing.assert_close(
-                sampled_values, learner_values, atol=atol, rtol=0
-            )
-            if step == 0:
-                actions = torch.from_numpy(sampled.actions).to(device)
-                loss = (
-                    values.square().mean()
-                    - logs[torch.arange(len(rows), device=device), actions].mean()
+                torch.testing.assert_close(
+                    sampled_logs, learner_logs, atol=atol, rtol=0
                 )
-                learner.step(loss, 1.0)
-                assert not torch.equal(original, model.words.weight)
+                torch.testing.assert_close(
+                    sampled_values, learner_values, atol=atol, rtol=0
+                )
+        if step == 0:
+            actions = torch.from_numpy(sampled.actions).to(device)
+            loss = (
+                values.square().mean()
+                - logs[torch.arange(len(rows), device=device), actions].mean()
+            )
+            assert learner.step(loss, 1.0).isfinite()
+            program_weight = (
+                model.transformer[0].qkv.weight
+                if model.gru is None
+                else model.gru.weight_ih_l0
+            )
+            gradient = program_weight.grad
+            assert gradient is not None
+            assert gradient.isfinite().all() and gradient.count_nonzero()
+            assert not torch.equal(original, model.words.weight)
+    path = tmp_path / "updated.safetensors"
+    backend.save_policy(model, model.observation_space, path, player_configs=None)
+    restored, _ = backend.load_policy(path)
+    assert isinstance(restored, ScenePolicy)
+    restored.to(device).train()
+    with torch.no_grad(), learner.forward_precision():
+        reopened_logits, reopened_values = restored.forward_distribution(admitted)
+    torch.testing.assert_close(reopened_logits, logits.detach(), atol=atol, rtol=0)
+    torch.testing.assert_close(
+        reopened_values.float(), values.detach(), atol=atol, rtol=0
+    )
 
 
 @contextmanager

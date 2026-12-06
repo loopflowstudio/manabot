@@ -309,6 +309,11 @@ encoder splits long programs into 64-step chunks (`semantic_cards.py`) to
 avoid cuDNN's per-step packed-backward slice copy. Scene calls `packed_gru`
 once per program table.
 
+Scene pools each program span in token order. The final critic MLP runs in
+float32 under autocast. On CUDA the node column projections also use float32
+so the learner can regroup the same decisions into batches with different
+numbers of rows per node kind.
+
 `Learner` and `forward_precision` accept `"float32"`, `"tf32"`, and `"bf16"`,
 refusing unknown precision names and `"bf16"` on CPU with `ValueError` rather
 than silently falling back to float32.
