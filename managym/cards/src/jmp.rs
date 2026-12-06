@@ -46,7 +46,7 @@ fn corsair_captain() -> CardDefinition {
                 vec![Effect::create_tokens("token.treasure", 1)],
             )],
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate::subtype("Pirate")),
+                StaticScope::other_you_control(CardPredicate::subtype("Pirate")),
                 None,
                 vec![Modification::pump(1, 1)],
             )],

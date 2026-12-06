@@ -55,7 +55,7 @@ fn lumen_class_frigate() -> CardDefinition {
             toughness: Some(5),
             statics: vec![
                 StaticAbility::continuous(
-                    StaticScope::OtherYouControl(CardPredicate::creature()),
+                    StaticScope::other_you_control(CardPredicate::creature()),
                     charged(2),
                     vec![Modification::pump(1, 1)],
                 ),
@@ -243,7 +243,7 @@ fn tapestry_warden() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Vigilance]),
             statics: [CombatRule::AssignDamageWithToughnessWhenGreater, CombatRule::StationWithToughnessWhenGreater]
                 .map(|rule| StaticAbility::CombatRule {
-                    scope: StaticScope::YouControl(CardPredicate::creature()),
+                    scope: StaticScope::you_control(CardPredicate::creature()),
                     rule,
                     condition: None,
                 })

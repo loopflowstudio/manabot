@@ -593,9 +593,9 @@ fn doubled_empower_keeps_only_tokens_with_loyalty() {
             let object = card_of(&branch, oath);
             branch.game_mut().state[object].replacement_effects =
                 vec![ReplacementEffect::EntersWithCounters {
-                    on: EntryScope::OtherYouControl(Box::new(CardPredicate::card_type(
+                    on: EntryScope::other_you_control(CardPredicate::card_type(
                         CardType::Planeswalker,
-                    ))),
+                    )),
                     kind: CounterKind::Loyalty,
                     count: 1.into(),
                     condition: None,

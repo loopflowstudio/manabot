@@ -101,7 +101,7 @@ fn wilt_leaf_liege() -> CardDefinition {
                 .into_iter()
                 .map(|color| {
                     StaticAbility::continuous(
-                        StaticScope::OtherYouControl(CardPredicate {
+                        StaticScope::other_you_control(CardPredicate {
                             colors_any: vec![color],
                             ..CardPredicate::creature()
                         }),
