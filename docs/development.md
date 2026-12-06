@@ -523,9 +523,10 @@ uv run --extra dev pytest tests/model/test_input_scales.py -q
 
 Include the census's tested, out-of-scope, blocked (`needs`), and ignored
 bug-witness counts (plus any divergences fixed or filed) in the PR
-description. When a set's census closes, pin its ruling count in `CLOSED_SETS`
-in `managym/tests/rules/oracle_rulings_ledger.rs`. Update that count when the
-scoped live census confirms a ruling change in a closed set.
+description. When a set's census closes for its built cards, pin its ruling count in
+`CLOSED_SETS` in `managym/tests/rules/oracle_rulings_ledger.rs`. Update that
+count when adding cards to a closed set or when the scoped live census confirms
+a ruling change.
 [Oracle rulings ledger](../managym/README.md#oracle-rulings-ledger)
 
 When Python edit surfaces also changed, run:
