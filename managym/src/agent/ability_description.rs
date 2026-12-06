@@ -3125,6 +3125,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         EffectDuration::WhileSourceOnBattlefield => {
             " for as long as this remains on the battlefield"
         }
+        EffectDuration::WhileAffectedHasCounter(_) => " for as long as it has such a counter",
     }
 }
 
@@ -3220,6 +3221,7 @@ fn continuous_description_in(
             "{subject} becomes {} in addition to its other types{until}",
             subtypes.join(" ")
         ),
+        Modification::LoseLandTypes => format!("{subject} loses all land types{until}"),
         Modification::BecomeCreature => {
             format!("{subject} becomes a creature in addition to its other types{until}")
         }

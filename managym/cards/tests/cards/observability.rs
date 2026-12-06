@@ -301,6 +301,7 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
         ),
         Modification::AddTypes(_) => ("Modification::AddTypes", Seen::Card(card::POWER)),
         Modification::SetTypes { .. } => ("Modification::SetTypes", Seen::Card(card::POWER)),
+        Modification::LoseLandTypes => ("Modification::LoseLandTypes", Seen::Card(card::POWER)),
         Modification::SetColors(_) => (
             "Modification::SetColors",
             Seen::Fact(FactKind::EffectiveColor),
@@ -515,6 +516,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         ),
         permanent(Modification::SetCreatureTypes(vec!["Bear".into()])),
         permanent(Modification::AddTypes(vec![CardType::Artifact])),
+        permanent(Modification::LoseLandTypes),
         permanent(Modification::SetTypes {
             types: vec![CardType::Land],
             subtypes: vec![],
@@ -594,6 +596,7 @@ fn duration_code(duration: EffectDuration) -> f32 {
         EffectDuration::UntilSourceCastFromExile => 5.0,
         EffectDuration::ControllersNextUntapStep => 6.0,
         EffectDuration::WhileSourceOnBattlefield => 7.0,
+        EffectDuration::WhileAffectedHasCounter(_) => 8.0,
     }
 }
 
@@ -2870,6 +2873,7 @@ fn every_triggered_mana_output_and_actor_reaches_the_learning_tokens() {
     fn output_token(output: &TriggeredManaOutput) -> &'static str {
         match output {
             TriggeredManaOutput::Fixed(_) => "TriggeredManaOutput::Fixed",
+            TriggeredManaOutput::FixedIfProduced { .. } => "TriggeredManaOutput::FixedIfProduced",
             TriggeredManaOutput::OneProducedType => "TriggeredManaOutput::OneProducedType",
         }
     }
@@ -2879,6 +2883,10 @@ fn every_triggered_mana_output_and_actor_reaches_the_learning_tokens() {
     ] {
         for output in [
             TriggeredManaOutput::Fixed(Mana::parse("G")),
+            TriggeredManaOutput::FixedIfProduced {
+                produced: Color::Colorless,
+                mana: Mana::parse("C"),
+            },
             TriggeredManaOutput::OneProducedType,
         ] {
             let definition = ObjectDefinition::face(PrintedCharacteristics {

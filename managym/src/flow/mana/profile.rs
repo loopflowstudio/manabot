@@ -200,6 +200,7 @@ impl BoardArithmeticProfile {
             | GrantActivated(_)
             | GrantStatic(_)
             | AddSubtypes(_)
+            | LoseLandTypes
             | BecomeCreature
             | Nonlegendary
             | LoseAllAbilities

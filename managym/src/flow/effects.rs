@@ -76,6 +76,22 @@ impl Game {
         } else {
             None
         };
+        let affected: Vec<Affected> = match duration {
+            // CR 611.2b: an effect bound to a counter never starts on an
+            // object that has none.
+            EffectDuration::WhileAffectedHasCounter(kind) => affected
+                .into_iter()
+                .filter(|affected| match *affected {
+                    Affected::Object(object) => self
+                        .lookup_current_permanent(object)
+                        .ok()
+                        .and_then(|id| self.state.permanents[id].as_ref())
+                        .is_some_and(|permanent| permanent.counter_count(kind) > 0),
+                    _ => false,
+                })
+                .collect(),
+            _ => affected.into_iter().collect(),
+        };
         let changes_control = modification == Modification::Control;
         let source = source.and_then(|object| self.observed_source_definition(object));
         let timestamp = self.state.id_gen_mut().next_id();

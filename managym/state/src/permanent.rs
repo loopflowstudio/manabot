@@ -80,6 +80,8 @@ pub enum CounterKind {
     Hone,
     /// CR 122.1b keyword counter.
     Indestructible,
+    /// No rules meaning of its own; Ultima's effects last while a land has one.
+    Blight,
 }
 
 impl CounterKind {
@@ -123,6 +125,7 @@ impl CounterKind {
             CounterKind::Time => "time",
             CounterKind::Hone => "hone",
             CounterKind::Indestructible => "indestructible",
+            CounterKind::Blight => "blight",
         }
     }
 
@@ -144,7 +147,7 @@ impl CounterKind {
         }
     }
 
-    pub const ALL: [CounterKind; 37] = [
+    pub const ALL: [CounterKind; 38] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -182,6 +185,7 @@ impl CounterKind {
         CounterKind::Time,
         CounterKind::Hone,
         CounterKind::Indestructible,
+        CounterKind::Blight,
     ];
 }
 

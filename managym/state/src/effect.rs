@@ -72,6 +72,9 @@ pub enum Modification<N = i32> {
     /// Layer 4: adds creature subtypes ("becomes an Ally in addition to its
     /// other types").
     AddSubtypes(Vec<String>),
+    /// Layer 4: loses every land type, basic or not (CR 305.7). It keeps its
+    /// card types and its other subtypes.
+    LoseLandTypes,
     /// Layer 4: becomes a creature in addition to its other types. A crewed
     /// Vehicle "becomes an artifact creature" (CR 702.122a) with its printed
     /// P/T, already an artifact; an earthbent land "becomes a 0/0 creature
@@ -266,6 +269,7 @@ impl<N> Modification<N> {
             Self::GrantStatic(ability) => Modification::GrantStatic(ability.clone()),
             Self::SwitchPt => Modification::SwitchPt,
             Self::AddSubtypes(subtypes) => Modification::AddSubtypes(subtypes.clone()),
+            Self::LoseLandTypes => Modification::LoseLandTypes,
             Self::BecomeCreature => Modification::BecomeCreature,
             Self::Nonlegendary => Modification::Nonlegendary,
             Self::AddKeywords(keywords) => Modification::AddKeywords(*keywords),
@@ -555,6 +559,10 @@ pub enum EffectDuration {
     /// exact source object leaves the battlefield, whoever controls it
     /// (CR 611.2b).
     WhileSourceOnBattlefield,
+    /// "For as long as [that permanent] has a [kind] counter on it": ends
+    /// for good once the affected object has none, even if it gets another
+    /// later (CR 611.2b).
+    WhileAffectedHasCounter(crate::permanent::CounterKind),
 }
 
 /// Whom a continuous effect record affects.

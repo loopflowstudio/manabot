@@ -174,6 +174,10 @@ pub struct TriggeredManaAbility {
 pub enum TriggeredManaOutput {
     /// "add an additional {G}" (Badgermole Cub).
     Fixed(Mana),
+    /// "taps a land for {C}, add an additional {C}" (Ultima): adds `mana`
+    /// only when the triggering production included `produced` mana, once
+    /// however much of it there was (CR 106.12a).
+    FixedIfProduced { produced: Color, mana: Mana },
     /// "adds one mana of any type that [permanent] produced" (Heartbeat of
     /// Spring): one mana of a type, colorless included, among the mana the
     /// triggering ability actually produced (CR 106.12a). The tapping player
@@ -190,6 +194,17 @@ impl TriggeredManaOutput {
         }
         match self {
             Self::Fixed(mana) => vec![mana.clone()],
+            Self::FixedIfProduced {
+                produced: wanted,
+                mana,
+            } => {
+                let slot = *wanted as usize;
+                if produced.unrestricted_colors()[slot] + produced.restricted_colors()[slot] == 0 {
+                    Vec::new()
+                } else {
+                    vec![mana.clone()]
+                }
+            }
             Self::OneProducedType => {
                 let restricted = produced.restricted_colors();
                 let unrestricted = produced.unrestricted_colors();

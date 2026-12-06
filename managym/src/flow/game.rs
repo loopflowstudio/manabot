@@ -1189,7 +1189,7 @@ impl TrackedState {
     /// Change `kind` counters on `permanent_id` by `delta`. Returns the new
     /// total when the count changed. `+1/+1`, `-1/-1`, and keyword counters
     /// feed characteristics directly; every other kind feeds `counters` only.
-    pub(crate) fn change_counters(
+    pub fn change_counters(
         &mut self,
         permanent_id: PermanentId,
         kind: CounterKind,
@@ -1206,8 +1206,18 @@ impl TrackedState {
             permanent.keyword_counter_timestamps.insert(kind, timestamp);
         }
         let total = permanent.counter_count(kind);
+        let object = permanent.object;
         if total == 0 {
             permanent.keyword_counter_timestamps.remove(&kind);
+            // CR 611.2b: effects that last while it has the counter end.
+            let ends = |effect: &crate::state::effect::ContinuousEffect| {
+                effect.duration == crate::state::effect::EffectDuration::WhileAffectedHasCounter(kind)
+                    && effect.affects_object(object)
+            };
+            if self.state.effects.iter().any(ends) {
+                self.state.effects.retain(|effect| !ends(effect));
+                self.revisions.characteristics += 1;
+            }
         }
         if is_keyword || kind.modifies_pt() {
             self.revisions.characteristics += 1;

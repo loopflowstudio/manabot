@@ -17,7 +17,8 @@ use managym_state::{
         CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform, EntryChoiceKind,
         EntryScope, EntryUnless, Keyword, Keywords, ManaAbility, MeldResultDefinition,
         PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, StaticAbility,
-        StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope, TransformAction,
+        StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope, TransformAction, TriggeredManaAbility,
+        TriggeredManaOutput,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction, SpendPredicate},
@@ -113,6 +114,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         stuck_in_summoners_sanctum(),
         absolute_virtue(),
         edgar_king_of_figaro(),
+        ultima_origin_of_oblivion(),
         tonberry(),
         item_shopkeep(),
         diamond_weapon(),
@@ -6995,6 +6997,62 @@ fn edgar_king_of_figaro() -> CardDefinition {
             )])],
             statics: vec![StaticAbility::FirstCoinFlipWins],
             text_box: "When Edgar enters, draw a card for each artifact you control.\nTwo-Headed Coin \u{2014} The first time you flip one or more coins each turn, those coins come up heads and you win those flips.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn ultima_origin_of_oblivion() -> CardDefinition {
+    let land = ObjectSelector::ClauseTarget(0);
+    let while_blighted = EffectDuration::WhileAffectedHasCounter(CounterKind::Blight);
+    let blighted = |modification| Effect::ApplyContinuous {
+        affected: land.clone(),
+        modification,
+        duration: while_blighted,
+    };
+    typed_card(
+        "fin.ultima_origin_of_oblivion",
+        "d55a4c02-1aa4-454c-9041-84937377a53b",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Ultima, Origin of Oblivion".into(),
+            mana_cost: Some(ManaCost::parse("{5}")),
+            supertypes: vec!["Legendary".into()],
+            subtypes: subtypes(&["God"]),
+            power: Some(4),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::permanent(
+                        CardPredicate::card_type(CardType::Land),
+                    )),
+                    effects: vec![
+                        Effect::put_counters(land.clone(), CounterKind::Blight, 1),
+                        blighted(Modification::LoseLandTypes),
+                        blighted(Modification::LoseAllAbilities),
+                        blighted(Modification::GrantActivated(Box::new(
+                            ActivatedAbilityDefinition {
+                                costs: vec![PaymentCost::source(How::Tapped)],
+                                effects: vec![Effect::add_mana(Mana::parse("C"))],
+                                ..Default::default()
+                            },
+                        ))),
+                    ],
+                }]
+                .into(),
+            }],
+            triggered_mana_abilities: vec![TriggeredManaAbility {
+                who: Actor::You,
+                predicate: CardPredicate::card_type(CardType::Land),
+                output: TriggeredManaOutput::FixedIfProduced {
+                    produced: Color::Colorless,
+                    mana: Mana::parse("C"),
+                },
+            }],
+            text_box: "Flying\nWhenever Ultima attacks, put a blight counter on target land. For as long as that land has a blight counter on it, it loses all land types and abilities and has \"{T}: Add {C}.\"\nWhenever you tap a land for {C}, add an additional {C}.".into(),
             ..Default::default()
         },
     )

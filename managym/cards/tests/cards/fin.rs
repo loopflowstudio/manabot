@@ -12,7 +12,8 @@ use crate::support::{
     play::{
         activate, activate_card, attack_with, attack_with_group, cast, cast_card, castable, choose,
         choose_mode, command, enter_and_settle, flicker_permanent, move_and_settle, offers_ability,
-        resolve_everything, resolve_top, select_card, settle, spend_colorless, target_opponent,
+        resolve_everything, resolve_top, select_card, settle, spend_colorless, tap_for_mana,
+        target_opponent,
     },
 };
 use managym::flow::zones::TransformCause;
@@ -9845,4 +9846,51 @@ fn lightning_stagger_doubles_damage_until_its_controllers_next_turn() {
         .effects
         .on_player(PlayerId(1))
         .all(|e| e.modification != Modification::DoubleDamageReceived));
+}
+
+/// Ultima blights the land it targets: the land loses its land types and
+/// printed abilities and taps for {C} until the last blight counter leaves,
+/// and the effect does not come back with a later counter (CR 611.2b).
+#[test]
+fn ultima_blights_a_land_until_its_counter_is_removed() {
+    let mut s = five_color_setup(&["Ultima, Origin of Oblivion", "Forest"]);
+    let ultima = s.force_permanent_on_battlefield(0, "Ultima, Origin of Oblivion");
+    clear_summoning_sickness(&mut s, ultima);
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    s.declare_attack();
+    assert!(s.choose_target(Target::Permanent(forest)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, forest, CounterKind::Blight), 1);
+    let view = s.game().characteristics(forest);
+    assert!(!view.subtypes.iter().any(|t| t == "Forest"));
+    assert!(view.is_land());
+    assert!(view.mana_abilities.is_empty());
+    assert_eq!(view.activated_abilities.len(), 1);
+
+    set_counters(&mut s, forest, CounterKind::Blight, 0);
+    let view = s.game().characteristics(forest);
+    assert!(view.subtypes.iter().any(|t| t == "Forest"));
+    assert_eq!(view.mana_abilities.len(), 1);
+    set_counters(&mut s, forest, CounterKind::Blight, 1);
+    let view = s.game().characteristics(forest);
+    assert!(view.subtypes.iter().any(|t| t == "Forest"));
+}
+
+/// Ultima adds one more {C} whenever its controller taps a land for {C}, once
+/// per tap, and nothing when the land taps for a colored mana.
+#[test]
+fn ultima_adds_an_extra_colorless_only_for_colorless_taps() {
+    let mut s = five_color_setup(&["Ultima, Origin of Oblivion", "Forest", "Wastes"]);
+    s.force_permanent_on_battlefield(0, "Ultima, Origin of Oblivion");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let wastes = s.force_permanent_on_battlefield(0, "Wastes");
+    s.set_player_mana_pool(0, "0");
+    s.allow_priority_floats();
+    tap_for_mana(&mut s, forest);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
+    tap_for_mana(&mut s, wastes);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("GCC"));
 }
