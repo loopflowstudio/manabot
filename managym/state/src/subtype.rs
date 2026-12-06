@@ -225,6 +225,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Kaito", Planeswalker),
     ("Kangaroo", Creature),
     ("Kavu", Creature),
+    ("Kaya", Planeswalker),
     ("Kelpien", Creature),
     ("Kirin", Creature),
     ("Kithkin", Creature),
@@ -380,6 +381,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Soldier", Creature),
     ("Soltari", Creature),
     ("Sorcerer", Creature),
+    ("Sorin", Planeswalker),
     ("Spacecraft", Artifact),
     ("Spawn", Creature),
     ("Specter", Creature),
@@ -506,6 +508,17 @@ pub fn subtype_corresponds_to(subtype: &str, card_type: crate::card::CardType) -
     subtype_category(subtype) == Some(wanted)
 }
 
+/// The basic land types in WUBRG order (CR 205.3i); `PropertyValue::basic_land_types`
+/// assigns bits in this order.
+pub const BASIC_LAND_TYPES: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+
+/// Whether `name` is one of the five basic land types (CR 205.3i).
+pub fn is_basic_land_type(name: &str) -> bool {
+    BASIC_LAND_TYPES
+        .iter()
+        .any(|basic| basic.eq_ignore_ascii_case(name))
+}
+
 /// CR 205.3m. An unlisted name is not a creature type; debug builds reject it,
 /// so a new subtype must be classified before any rule reads it.
 pub fn is_creature_type(subtype: &str) -> bool {
@@ -601,6 +614,46 @@ impl serde::Serialize for CreatureTypes {
     }
 }
 
+/// The table's own spelling of `subtype`, so a rules value can hold a
+/// subtype as a `'static` name.
+pub fn canonical_subtype(subtype: &str) -> Option<&'static str> {
+    subtype_index(subtype).map(|index| SUBTYPES[index].0)
+}
+
+const SUBTYPE_WORDS: usize = SUBTYPES.len().div_ceil(64);
+
+/// An object's subtypes as a bitset over the table, plus "all creature
+/// types" (changeling, CR 702.73a). Fixed-size and `Copy`, so a rules query
+/// can carry a source's subtypes without allocating.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SubtypeSet {
+    words: [u64; SUBTYPE_WORDS],
+    all_creature_types: bool,
+}
+
+impl SubtypeSet {
+    pub fn new<'a>(
+        subtypes: impl IntoIterator<Item = &'a String>,
+        all_creature_types: bool,
+    ) -> Self {
+        let mut set = Self {
+            all_creature_types,
+            ..Self::default()
+        };
+        for index in subtypes.into_iter().filter_map(|name| subtype_index(name)) {
+            set.words[index / 64] |= 1 << (index % 64);
+        }
+        set
+    }
+
+    pub fn contains(&self, subtype: &str) -> bool {
+        subtype_index(subtype).is_some_and(|index| {
+            self.words[index / 64] & (1 << (index % 64)) != 0
+                || (self.all_creature_types && SUBTYPES[index].1 == Creature)
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -608,6 +661,17 @@ mod tests {
     #[test]
     fn subtype_table_is_sorted() {
         assert!(SUBTYPES.windows(2).all(|pair| pair[0].0 < pair[1].0));
+    }
+
+    #[test]
+    fn subtype_set_counts_changeling_as_every_creature_type() {
+        let vampire = SubtypeSet::new(&["Vampire".to_string()], false);
+        assert!(vampire.contains("Vampire"));
+        assert!(!vampire.contains("Spirit"));
+        let changeling = SubtypeSet::new(&[], true);
+        assert!(changeling.contains("Vampire"));
+        assert!(!changeling.contains("Aura"));
+        assert!(!SubtypeSet::default().contains("Zubera"));
     }
 
     #[test]

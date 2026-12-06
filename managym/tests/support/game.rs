@@ -13,12 +13,13 @@ use std::collections::BTreeMap;
 use managym::{
     flow::turn::StepKind,
     state::{
-        ability::Ability,
+        ability::{Ability, ObjectSelector},
         effect::{Affected, EffectDuration, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::Mana,
         permanent::{CounterKind, Permanent},
-        player::PlayerConfig,
+        player::{ManaPayment, PlayerConfig},
+        predicate::CardPredicate,
         zone::ZoneType,
     },
     Game,
@@ -230,6 +231,19 @@ impl Scenario {
         env.snapshot().unwrap()
     }
 
+    /// Play from the current decision twice, restoring the snapshot after the
+    /// first continuation so the restore must recover the suspended position.
+    pub fn assert_exact_restore(&mut self, resume: impl Fn(&mut Self)) {
+        let start = self.snapshot();
+        resume(self);
+        let end = self.snapshot();
+
+        self.restore(&start);
+        assert_eq!(self.snapshot().state_digest(), start.state_digest());
+        resume(self);
+        assert_eq!(self.snapshot().state_digest(), end.state_digest());
+    }
+
     /// Restore this scenario to a captured native decision.
     pub fn restore(&mut self, snapshot: &GameSnapshot) {
         let mut env = snapshot.restore(Default::default()).unwrap();
@@ -248,6 +262,23 @@ pub fn five_color_setup(names: &[&str]) -> Scenario {
     let mut s = five_color_unfunded_setup(names);
     s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
     s.set_player_mana_pool(1, "20WWWWUUUUBBBBRRRRGGGG");
+    s
+}
+
+/// Retain an active-player priority window in each step with trivial skipping on.
+pub fn combat_priority_setup(names: &[&str]) -> Scenario {
+    let mut s = five_color_setup(names);
+    s.game_mut().skip_trivial = true;
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.allow_priority_floats();
+    s
+}
+
+/// Retain both players' response windows with native trivial skipping enabled.
+pub fn response_priority_setup(names: &[&str]) -> Scenario {
+    let mut s = combat_priority_setup(names);
+    s.force_permanent_on_battlefield(1, "Mountain");
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
     s
 }
 
@@ -352,25 +383,34 @@ pub fn force_from_library(s: &mut Scenario, player: usize, name: &str) -> Object
 /// Arrange a known prefix on top of player 0's library without generating
 /// unrelated zone-change events. Returns the pinned cards, first on top.
 pub fn pin_top(s: &mut Scenario, names: &[&str]) -> Vec<ObjectId> {
+    pin_library_top(s, 0, names)
+}
+
+/// [`pin_top`] for `player`'s library.
+pub fn pin_library_top(s: &mut Scenario, player: usize, names: &[&str]) -> Vec<ObjectId> {
     let mut objects = Vec::new();
     for name in names {
         let next = s
             .game()
             .state
             .zones
-            .zone_objects(ZoneType::Library, PlayerId(0))
+            .zone_objects(ZoneType::Library, PlayerId(player))
             .iter()
             .copied()
             .find(|id| s.game().state[*id].name == *name && !objects.contains(id))
             .unwrap();
         objects.push(next);
     }
-    s.game_mut().state.players[0].known_library.forget_order();
+    s.game_mut().state.players[player]
+        .known_library
+        .forget_order();
     for object in objects.iter().rev() {
-        s.game_mut()
-            .state
-            .zones
-            .reposition(ZoneType::Library, PlayerId(0), *object, usize::MAX);
+        s.game_mut().state.zones.reposition(
+            ZoneType::Library,
+            PlayerId(player),
+            *object,
+            usize::MAX,
+        );
     }
     objects
 }
@@ -506,6 +546,13 @@ pub fn set_counters(s: &mut Scenario, id: PermanentId, kind: CounterKind, count:
         .expect("permanent on the battlefield");
     let current = permanent.counter_count(kind);
     permanent.change_counters(kind, count - current);
+}
+
+pub fn controlled_permanents_named(name: &str) -> ObjectSelector {
+    ObjectSelector::each_you_control(CardPredicate {
+        named: Some(name.into()),
+        ..Default::default()
+    })
 }
 
 pub fn inject_ability(s: &mut Scenario, object_id: ObjectId, ability: Ability) {

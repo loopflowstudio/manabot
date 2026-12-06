@@ -19,6 +19,7 @@ use std::{collections::BTreeSet, sync::OnceLock};
 mod replay;
 
 /// A detached live position shareable by any number of restoring threads.
+#[derive(Debug)]
 pub struct GameSnapshot {
     digest: OnceLock<String>,
     state: TrackedState,
@@ -51,19 +52,20 @@ const _: fn() = || {
     assert_send_sync::<GameSnapshot>();
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum BranchMode {
     Exact { reseed: Option<u64> },
     ShuffleLibraries { seed: u64 },
     Determinize { viewer: usize, seed: u64 },
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct RestoreOptions {
     pub mode: BranchMode,
     pub enable_decision_memory: Option<bool>,
     pub forced_first_action: Option<usize>,
     pub game_state_edits: Option<Arc<[GameStateEdit]>>,
+    pub external_choosers: bool,
 }
 
 impl RestoreOptions {
@@ -73,6 +75,7 @@ impl RestoreOptions {
             enable_decision_memory: None,
             forced_first_action: None,
             game_state_edits: None,
+            external_choosers: false,
         }
     }
 }
@@ -181,6 +184,9 @@ impl GameSnapshot {
             None
         };
         let mut env = self.live_env();
+        if options.external_choosers {
+            env = env.with_player_policies([PlayerPolicy::Agent; 2]);
+        }
         if let Some(edits) = edits {
             env.apply_intervention(Intervention::GameStateEdits { edits })?;
         }
@@ -248,6 +254,7 @@ impl GameSnapshot {
             payment_cache: Default::default(),
             payment_sources: Default::default(),
             statistics: None,
+            ability_coverage: None,
             presentation: None,
             public_facts: None,
             card_capture: None,
@@ -287,6 +294,18 @@ impl GameSnapshot {
         self.reset_seed
     }
 
+    pub fn skip_trivial(&self) -> bool {
+        self.skip_trivial
+    }
+
+    pub fn decision_memory_enabled(&self) -> bool {
+        self.memory_enabled
+    }
+
+    pub fn decision_memory_include_own(&self) -> bool {
+        self.include_own
+    }
+
     pub fn state_digest(&self) -> &str {
         self.digest.get_or_init(|| {
             state_digest(
@@ -307,10 +326,11 @@ impl GameSnapshot {
         include_own: bool,
     ) -> bool {
         self.skip_trivial == skip_trivial
-            && options
-                .enable_decision_memory
-                .unwrap_or(self.memory_enabled)
-                == (memory || include_own)
+            && (options.external_choosers
+                || options
+                    .enable_decision_memory
+                    .unwrap_or(self.memory_enabled)
+                    == (memory || include_own))
             && self.include_own == include_own
     }
 }
@@ -377,6 +397,9 @@ pub(super) fn state_digest(
     let canonical = serde_json::to_vec(&surface).expect("semantic differential surface serializes");
     blake3::hash(&canonical).to_hex().to_string()
 }
+
+#[cfg(test)]
+mod resolving_ability_tests;
 
 #[cfg(test)]
 mod tests {
@@ -493,7 +516,6 @@ mod tests {
             command_id: "boomerang-target".into(),
             expected_revision: frame.revision,
             offer_id: offer.id.0,
-            answers: vec![],
             object_preconditions: vec![candidate],
         };
         env.execute_semantic_command(&command).unwrap();
@@ -728,7 +750,6 @@ mod card_history_tests {
                 command_id: format!("hellkite-{}-{index}", frame.revision),
                 expected_revision: frame.revision,
                 offer_id: frame.offers[index].id.0,
-                answers: vec![],
                 object_preconditions: vec![],
             }
         };
@@ -987,7 +1008,6 @@ mod card_history_tests {
             command_id: "return-giant".into(),
             expected_revision: frame.revision,
             offer_id: frame.offers[index].id.0,
-            answers: vec![],
             object_preconditions: vec![],
         };
         let snapshot = env.snapshot().unwrap();

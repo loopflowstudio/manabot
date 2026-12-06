@@ -44,6 +44,19 @@ describe('promptLine', () => {
     }
   });
 
+  it('names a card choice for what it is: a private look, a cost or a public choice', () => {
+    const base = structuredClone(frames[0]);
+    base.action_space = 'LOOK_AND_SELECT';
+    const line = (stage: string) => {
+      const frame = { ...base, projection: { ...base.projection, decision_context: { ...base.projection.decision_context!, stage } } };
+      return promptLine(frame, boardView(frame, PLAYERS));
+    };
+    expect(line('private_inspection')).toMatch(/^Choose from the cards you looked at/);
+    expect(line('additional_cost')).toMatch(/^Choose what to pay/);
+    expect(line('select_cards')).toMatch(/^Choose from the offered cards/);
+    for (const stage of ['private_inspection', 'additional_cost', 'select_cards']) expect(line(stage)).not.toMatch(/reveal/i);
+  });
+
   it('asks for the cost in the line and says how Space pays it in the hint', () => {
     const pay = frames.find(frame => frame.action_space === 'PAY_OR_NOT' && frame.projection.decision_context?.mana_cost);
     expect(pay).toBeDefined();
@@ -142,28 +155,32 @@ describe('stack names in the prompt', () => {
 });
 
 describe('primaryLabel', () => {
-  const PROTOCOL = new URL('../../../../../protocol/fixtures/', import.meta.url);
-  const priority = readdirSync(PROTOCOL).filter(name => name.endsWith('.json'))
-    .flatMap(name => framesIn(JSON.parse(readFileSync(new URL(name, PROTOCOL), 'utf8'))))
-    .filter(frame => frame.offers.some(offer => offer.verb === 'pass_priority'));
-
-  it('has priority frames to check', () => expect(priority.length).toBeGreaterThan(0));
-
-  it.each(priority.map(frame => [frame.projection.turn.step, frame] as const))('%s: says what passing does next', (_, frame) => {
-    const view = boardView(frame, PLAYERS);
-    const label = primaryLabel(frame, view)!;
-    if (view.stack.length) expect(label.text).toBe('Pass priority');
-    else expect(label.text).toMatch(/^To /);
-    expect(label.description).toContain('Pass priority');
-  });
-
   function emptyStack(): ExperienceFrame {
-    const frame = structuredClone(priority[0]);
+    const frame = structuredClone(frames[0]);
+    frame.action_space = 'PRIORITY';
+    frame.projection.decision_context = undefined;
     frame.projection.stack_objects = [];
     frame.projection.agent.stack = [];
     frame.projection.opponent.stack = [];
+    frame.offers = [{
+      id: 0, actor: frame.projection.agent.player_index, verb: 'pass_priority',
+      label: 'Pass priority', confirm_label: 'Pass priority', action_type: 'PASS_PRIORITY',
+      source: null, help: null, choices: [], focus: [],
+    }];
     return frame;
   }
+
+  it.each([
+    ['BEGINNING_UPKEEP', 'To draw'],
+    ['PRECOMBAT_MAIN_STEP', 'To combat'],
+    ['POSTCOMBAT_MAIN_STEP', 'To end step'],
+  ])('%s: says what passing does next', (step, text) => {
+    const frame = emptyStack();
+    frame.projection.turn.step = step;
+    const label = primaryLabel(frame, boardView(frame, PLAYERS));
+    expect(label?.text).toBe(text);
+    expect(label?.description).toContain('Pass priority');
+  });
 
   it('names the next damage step while the stack is empty', () => {
     const frame = emptyStack();

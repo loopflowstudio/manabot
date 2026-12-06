@@ -21,12 +21,10 @@ fn shattering_spree() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             additional_costs: vec![AdditionalCost::Replicate(ManaCost::parse("{R}"))],
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        card_types_any: vec![CardType::Artifact],
-                        ..Default::default()
-                    },
-                },
+                TargetSpec::permanent(CardPredicate {
+                    card_types_any: vec![CardType::Artifact],
+                    ..Default::default()
+                }),
             ))],
             text_box: text_box.into(),
             ..Default::default()
@@ -44,12 +42,10 @@ fn mortify() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{W}{B}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        card_types_any: vec![CardType::Creature, CardType::Enchantment],
-                        ..Default::default()
-                    },
-                },
+                TargetSpec::permanent(CardPredicate {
+                    card_types_any: vec![CardType::Creature, CardType::Enchantment],
+                    ..Default::default()
+                }),
             ))],
             text_box: "Destroy target creature or enchantment.".into(),
             ..Default::default()

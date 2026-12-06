@@ -1,507 +1,231 @@
 # Manabot
 
-Manabot is a project to train superhuman
-[Magic: The Gathering](https://magic.wizards.com/) bots. A manabot learns by
-playing itself: it sees only what a player would see, chooses among the legal
-actions, and finds out who won when the game ends. Nobody tells it which plays
-were good, and three things make that hard:
+Manabot is an open-source Magic: The Gathering environment and reinforcement learning research stack, released as two paired Python distributions at the same version (`0.3.2`, CPython 3.12–3.13):
 
-- **The opponent learns too.** The best play depends on a policy that keeps
-  changing, so a good win rate against the latest self says little.
-- **Actions aren't a fixed list.** A legal action can name any object in play,
-  so the network scores what's offered rather than filling a fixed output layer.
-- **Cards change the rules.** Each pairing of decks is close to its own game,
-  and a new card can add a rule.
+- **`managym`** — a deterministic Rust rules engine with PyO3 bindings, vectorized rollout stepping, viewer-safe structured and native CSR tensor observations, snapshots and branching, format/decklist legality, exact replay, and the local **Academy** browser UI. Installs without Torch, Gymnasium, or Etude.
+- **`manabot`** — the reference RL agent, policy/value network, self-play trainer, paired evaluation harness, and search/belief modules built on `managym`, launched and tracked with [Etude](https://github.com/loopflowstudio/etude).
 
-> **Built with two companion projects from Loopflow Studio:**
->
-> - **[Loopflow](https://github.com/loopflowstudio/loopflow)** is how
->   coding agents are coordinated to write the code.
-> - **[Etude](https://github.com/loopflowstudio/etude)** launches training and evaluation
->   runs and tracks what they record.
+Dependencies flow strictly one way: `managym.academy` → `managym` and `manabot` → `managym`. `managym` (including Academy) never imports `manabot` or Torch, and `manabot` never imports Academy. You can build an independent agent directly on `managym`, plug it into Academy to watch or play against it, or reuse individual `manabot` modules (policy input preparation, collection, evaluation) alongside your own code.
 
-- [The system](#the-system)
-- [What it trains on now](#what-it-trains-on-now)
-- [How a manabot learns](#how-a-manabot-learns)
-- [How strength is measured](#how-strength-is-measured)
+- [Driving managym](#driving-managym)
 - [Contracts the code enforces](#contracts-the-code-enforces)
-- [Beside the loop](#beside-the-loop)
-- [Scale](#scale)
-- [What we know](#what-we-know)
-- [Not built yet](#not-built-yet)
-- [Quickstart](#quickstart)
-- [Experiment data](#experiment-data)
-- [Guides and map](#guides-and-map)
+- [What manabot provides](#what-manabot-provides)
+- [Current state](#current-state)
+- [Repository map and guides](#repository-map-and-guides)
+- [Development](#development)
+- [Licence](#licence)
 
-## The system
+## Driving managym
 
-![The rules engine sends each seat's view to the policy network, which returns a chosen action. Decisions and results go to the learner, which sends new weights to the network. Checkpoints go to evaluation, which never feeds back into training.](docs/images/system.svg)
+Install the engine wheel alone (Linux x86-64 glibc 2.28+ or Apple Silicon macOS 14+, CPython 3.12–3.13; no Rust or Torch needed):
 
-- **The rules engine** (`managym/`, Rust; `import managym` in Python) runs full
-  games of Magic, many at once, deterministically from a seed. It owns card
-  meaning, match state, legality, decisions and Commands, committed events,
-  viewer-safe observations, replay, exact forks and the hidden-hand domain. It
-  plays forced choices itself and never chooses among a learner's legal
-  actions. Every card is one Rust function in the engine's own rules types, so
-  a new card is content and new behavior is a new rules variant, never
-  card-specific logic ([the rules engine](docs/engine.md)).
-- **The policy network** (`manabot/model/`) embeds every visible object,
-  including what each card *does*, mixes them with attention, and scores each
-  legal action with the objects it names through one action head. A value
-  head predicts the outcome
-  ([observations and the policy network](docs/observation-and-model.md)).
-- **The learner** (`manabot/training/`) turns finished games into one weight
-  update per batch ([how a manabot learns](docs/learning.md)).
-- **Evaluation** (`manabot/eval/`) measures strength on held-out deals from
-  outside the loop. Its scores never enter the loss
-  ([evaluation](docs/evaluation.md)).
+```bash
+uv venv --python 3.13
+uv pip install --python .venv/bin/python --only-binary :all: managym
+uv run --no-project --python .venv/bin/python python -c 'import managym; print(managym.__version__, managym.world_identity())'
+```
 
-Two more pieces sit around the loop. **Academy** (`managym.academy`, with its
-client source in `academy/ui/`) is the browser UI for inspecting a bot or a
-replay by hand; it ships in the `managym` wheel, owns transport, drafts and
-presentation, reconstructs no rules meaning, and nothing in training depends
-on it ([Academy](docs/academy.md)). **Etude** launches remote
-training and evaluation and records what they produce; the machine is chosen
-at launch, never in the experiment ([training](docs/training.md#remote-training)).
+From a checkout (requires `uv` and a Rust toolchain):
 
-Inside `manabot/`, `sim` runs games and registered players, `eval` scores and
-rates, `training` learns, `experiment` declares and executes comparisons, and
-`infra.identity` owns canonical byte identities. Imports follow one direction:
-manabot imports managym and never Academy; managym, Academy included, never
-imports manabot or Torch; and `manabot.sim` imports none of `eval`,
-`training`, `experiment` or `reports` (`tests/test_package_boundaries.py`
-enforces all of it). Academy's trained opponents come from manabot through an
-installed entry point, so they appear when manabot is installed and Academy
-runs without it. A checkpoint keeps loading as
-cards are added, bound by name to what it reads
-([compatibility](docs/observation-and-model.md#running-a-checkpoint-on-a-later-revision)).
+```bash
+uv sync --locked --python 3.13 --extra dev
+uv run --extra play maturin develop --release --manifest-path managym/Cargo.toml --features python
+```
 
-## What it trains on now
+### Single games, observations, and action spaces
 
-Training uses *Avatar: The Last Airbender* Limited. The engine defines every
-card in the set as a typed rules program. Across all sets,
-[443 cards are eligible for deck entry](managym/src/cards/pool.rs).
-Training draws both seats of each game at random
-from real trophy decks: 134 seven-win Premier Draft lists admitted whole from
-the [17Lands public dataset](https://www.17lands.com/public_datasets) (CC BY
-4.0), built by [`experiments/tla_corpus.py`](experiments/tla_corpus.py) and
-frozen in the pilot's corpus and
-[regime](https://github.com/loopflowstudio/manabot/blob/ac601834d/experiments/regimes/tla-trophy-213-v10.json)
-([protocol](experiments/protocols/tla-trophy-213-v10.md)).
+Every card is defined as a Rust function in the engine's own rules types under `managym/cards/src/`. Between choices, the engine advances turn steps, priority, stack resolution, triggers, state-based actions, and forced single-action choices (`skip_trivial=True` by default) and yields only when a seat has at least two distinct legal actions.
 
-The pilot's question is whether the recipe learns on a population of real
-decks at all. Its first run learned for five updates before a capacity limit
-stopped it, and no trained checkpoint on this population exists yet
-([pilot evidence](experiments/reports/tla-trophy-pilot.md)). The curriculum questions
-that follow, which matchups, opponents and mix of self-play to learn from, are
-in the [research program](manabot/RESEARCH.md). Earlier runs trained on one
-fixed matchup, [UR Lessons versus GW Allies](content/DECKS.md), which the older
-reports and the local evaluation check still use.
+```python
+import managym
 
-## How a manabot learns
+decks = [
+    managym.Deck({"Mountain": 24, "Lightning Bolt": 16}).player(),
+    managym.Deck({"Forest": 24, "Llanowar Elves": 16}).player(),
+]
+setup = managym.GameSetup(decks, decklists="closed")
+env = managym.Env(seed=7, player_policies=("agent", "heuristic"))
+obs, info = env.reset(setup)
+while not env.is_game_over():
+    actions = obs.action_space.actions  # variable-length legal offers (>= 2)
+    obs, reward, terminated, truncated, info = env.step(0)
+```
 
-![One training iteration: play, assign credit, filter and update, then repeat with new weights. Weights also feed an EMA, checkpoints and evaluation, which never feed back into the loss.](docs/images/learning-loop.svg)
+- **Per-seat players:** `player_policies` accepts any pair of `"agent"` (external caller), `"random"`, `"heuristic"`, or `"heuristic:<N>"` (capped to the first `N` legal actions). Default `("agent", "agent")` surfaces both seats' decisions to your loop.
+- **Variable action spaces:** `obs.action_space` carries `action_space_type` (`ActionSpaceEnum`) and `actions` (`list[Action]`). Each `Action` exposes `action_type` (`ActionEnum`), `focus` (public object IDs the action acts on), `mode_index`, `ability_index`, `description`, and naming/payment fields. `step(index)` takes a positional index into the current `actions` list; semantic JSON `Command` execution is also exposed (`semantic_decision_frame_json`, `execute_semantic_command_json`).
+- **Structured vs. native tensor observations:** `Observation` exposes typed Python views (`agent`, `opponent`, `agent_cards`, `agent_permanents`, `stack_objects`, `continuation`, `shared_effects`, `recent_events`, `decklists_closed`, plus `toJSON()` / `from_json()`). For neural policies, `managym` encodes observations directly into v11 CSR tables (`managym.ObservationBatch`) configured by `ObservationLimits` and `ObservationLayout`, and exposes schema metadata via `managym.observation_layout()`.
+- **Card rules programs:** `managym.catalog_tokens()` and `managym.runtime_tokens()` export every catalog definition's typed rules-program token stream directly from the Rust definitions, alongside `record_vocabulary()` for hashed fact/effect names. Policies can read what a card does without hand-coded card features.
 
-The only feedback is who won. Each iteration has four steps:
+### Vectorized environments, snapshots, and branching
 
-1. **Play.** Many games step in lockstep so inference is batched, and one
-   network plays them. By default both seats learn.
-2. **Assign credit.** The game result becomes a per-decision advantage and a
-   value target, computed once with generalized advantage estimation.
-3. **Filter.** Only decisions with the largest advantages, about a quarter of
-   the batch, stay in the update.
-4. **Update.** One pass of a clipped policy gradient, regularized toward both
-   the policy that played the batch and a fixed reference policy. The batch is
-   then discarded.
+`VectorEnv` steps many games in parallel in Rust (releasing the GIL) and returns either Python `Observation` lists or packed v11 `ObservationBatch` tables. Finished slots park until reset or explicitly reloaded via `SlotLoad`.
 
-An EMA of the weights and annealed step sizes complete the recipe. Each piece
-has a source and is a separate switch we test on Magic rather than adopt on a
-paper's authority ([influences](docs/learning.md#influences)). Reward is win
-or loss only: shaped rewards bought nothing over it
-([exp-04](experiments/reports/exp-04-potential-shaping.md)).
-[How a manabot learns](docs/learning.md) walks each step down to the code.
+```python
+import managym
 
-## How strength is measured
+layout = managym.ObservationLayout(
+    limits=managym.ObservationLimits(permanents_per_player=96, actions=64),
+)
+vec = managym.VectorEnv(num_envs=4, seed=0, threads=2)
+decks = [
+    managym.authored_deck_setup("tla-baseline-v1", key)
+    for key in ("tla_red", "tla_white")
+]
+vec.reset_all(decks)
+batch, rewards, terminated, truncated = vec.step_observation_batch(
+    [0] * 4, layout, action_overflow="first-legal"
+)
+# batch.batch_size == 4; batch.action_counts gives legal action count per slot;
+# batch.tables() maps each table name to (seat_grouped, offsets_bytes, values_bytes).
+```
 
-Two players meet on the same seeded deal four times, swapping decks and seats,
-and only finished, replay-verified games count. Uncertainty resamples whole
-deals. A rule-based `heuristic` bot and frozen checkpoints anchor the scale,
-ratings are fit across the whole population, and tactical scenarios and
-bounded attacks probe what a win rate hides ([evaluation](docs/evaluation.md)).
+- **Buffered and isolated stepping:** for zero-copy training loops, bind outcome arrays once with `set_observation_layout(state, layout, action_overflow=...)`, then drive `reset_all_into_buffers` / `reset_each_into_buffers`, `step_into_buffers` (or `step_isolated_into_buffers` for per-slot fault isolation), `load_slots_into_buffers`, and `observation_rows()`.
+- **Snapshots and counterfactuals:** `env.snapshot()` (or `vec.snapshot_slots(mask)`) returns an immutable `GameSnapshot` that restores across threads with `RestoreOptions.exact(...)`, `RestoreOptions.shuffle_libraries(seed, ...)` (Common Random Numbers preserving known library positions and hands), or `RestoreOptions.determinize(viewer, seed, ...)`. `env.edit_game_state(edits)` and the `RestoreOptions` constructors (`game_state_edits=...`) apply typed `GameStateEdit` mutations (create tokens, move permanents, set life/counters/damage/tap state) for board probes. `env.rollout_pool(...)` runs batched multi-world rollouts natively.
 
-Most runs are exploratory. A result cited as a finding commits its question,
-method and cost cap to git before the run and decides what it means after
-reading the data, and claims about a method need independent training seeds.
-Refutations stay on the record
-([experiments](docs/experiments.md)).
+### Decklists, sets, and formats
+
+```python
+import managym
+
+dl = managym.Decklist("24 Mountain\n16 Lightning Bolt\n", "burn.txt")
+(admitted,) = managym.admit_decklists([("burn", dl)])   # DeckImport -> .deck.player()
+tla_limited = managym.format.Limited.of_boosters(["tla"])   # 347 cards (includes TLE bonus sheet)
+fdn_constructed = managym.format.Constructed.of_sets(["fdn"])  # 517 cards
+```
+
+`Decklist.read(path)` parses counted-line decklists (`Main`/`Sideboard` sections); `admit_decklists` and `check_decks` validate against the installed world without allocating a game; `managym.set_cards(sets)` queries cards by set code including reprints. `managym.format.Limited` and `managym.format.Constructed` enforce format legality both interactively (`Limited().build(CardPool(...))`) and as batched NumPy masks (`available(decks, pools=...)`, `legal(decks, pools=...)`) over the engine's `card_def_id` axis. See [docs/deck-building.md](docs/deck-building.md).
+
+### Recording, replay, and statistics
+
+```python
+from pathlib import Path
+import managym
+from managym.recording import ScalarCapture, read_records
+from managym.replay import walk
+
+decks = [
+    managym.Deck({"Mountain": 24, "Lightning Bolt": 16}).player(),
+    managym.Deck({"Forest": 24, "Llanowar Elves": 16}).player(),
+]
+env = managym.Env(seed=7)
+capture = ScalarCapture(seed=7, games_path=Path("games.jsonl"))
+capture.reset(env, managym.GameSetup(decks, decklists="closed"))
+while not env.is_game_over():
+    capture.step(env, 0, annotation={"value": 0.0})
+capture.close()
+
+replay = walk(next(read_records(Path("games.jsonl"))))
+decisions = list(replay)   # verifies every pre/post state digest natively
+# replay.stop -> ReplayStop(status='complete', index=33, reason=None, winner=1)
+```
+
+`RecordedVectorEnv` wraps `VectorEnv` with the same recording options (`games_path`, `record_fraction`, `statistics_path`, `journal_path` for crash-durable per-call journals). `managym.statistics.CardPerformance` reduces native per-game card counts; `managym.export_arena` exports Arena-style logs; `managym academy replay games.jsonl` opens any recorded game in the browser. Full engine reference: [docs/engine.md](docs/engine.md), [docs/engine-python.md](docs/engine-python.md), [managym/README.md](managym/README.md), and the typed stub [managym/__init__.pyi](managym/__init__.pyi).
 
 ## Contracts the code enforces
 
-**One rules authority.** Only managym commits a state transition. A transition
-is `(revision N, decision N) + Command(expected=N) → committed events +
-revision N+1`; a Command against another revision fails closed
-(`SemanticError::StaleRevision`). Academy, a person or a manabot selects a
-Command; none patches state, invents legality or re-derives what a viewer may
-see. Academy's live play still lowers its protocol-v1 `Command` to a
-positional `step` through `DecisionContext.action_by_offer`; the semantic
-`DecisionFrame` / `Command` / `TransitionReceipt` contract in
-`managym/src/decision.rs` is the engine API, not yet Academy's wire path
-([experience protocol v1](protocol/experience-protocol-v1.md)).
+- **One rules authority.** Only `managym` commits state transitions. Stale revisions fail closed (`SemanticError::StaleRevision`); neither `manabot` nor Academy patches state, invents legality, or re-derives visibility.
+- **Forced decisions are played by the engine.** `skip_trivial=True` is on everywhere; choices among game-indistinguishable objects fold into one offer before the check, and every decision count excludes forced choices.
+- **Observations are viewer-safe at the source.** `Observation::for_player` omits hidden hands, library orders, and closed opponent decklists (`GameSetup(..., decklists="closed")`) before encoding. Legal actions appear only in the chooser's view; viewer-equivalent states hash identically.
+- **Identity is typed.** `ObjectId` names one appearance in one zone and invalidates on zone change; `CardId` follows the physical card; action indices live for one decision epoch. Checkpoints bind named policy inputs and card keys, so they keep loading as new cards are added.
+- **Replay is exact and branching is a full clone.** Every recorded game regenerates deterministically from seed, setups, and actions with BLAKE3 state digests checked at each step; search forks clone the `Game` so source state is untouched.
+- **Hidden information has one domain.** [`managym/src/possible_worlds.rs`](managym/src/possible_worlds.rs) owns the hidden-hand domain, `WorldQuery`, compatible-deal weights, and materialization (`Env.possible_world_space_json`, `Env.hypothesize_decklist`); `manabot.belief` owns probability models over it.
 
-**Forced decisions are played by the engine.** A decision reaches a player
-only with at least two legal actions (`skip_trivial`, on everywhere). Every
-decision count in this repository excludes forced choices.
+## What manabot provides
 
-**Observations are viewer-safe at the source.** `Observation::for_player`
-holds everything one seat may see and nothing else; legal actions appear only
-in the chooser's view; decklist disclosure lives on the game
-(`GameSetup.decklists`, resolved to `GameState.disclosure`).
-Viewer-equivalent states produce byte-identical observations. The policy
-tensor, the LLM text and the learning tokens all derive from the same
-observation, and a mechanic reaches all three in the change that adds it
-([observations](docs/observation-and-model.md)).
+- **Published library surface:** `manabot` exposes 15 patch-compatible modules (`PUBLIC_MODULES` in [scripts/public_api.py](scripts/public_api.py), documented with a full training example in [manabot/README.md#library-api](manabot/README.md#library-api)): `ObservationSpace`, `Match`/`Reward`, `UniformDecks`, `ActorCritic`/`PolicyInference`, `save_checkpoint`/`load_checkpoint`, `evaluate_observation`, `open_collector`/`collect`/`RolloutBatch`, `AdmittedRollout`, `Prepared`/`reference_distribution`, `MemoryArchive`, and `GameErrorPolicy`. Package `__init__.py` files stay empty so inference children avoid importing Torch. PyTorch is the training, belief, and reference inference backend; Apple Silicon MLX ([manabot/backends/mlx.md](manabot/backends/mlx.md)) provides a forward-only Metal evaluation path over the same `Prepared` host contract and `.safetensors` checkpoints.
+- **Policy input and network** ([docs/observation-and-model.md](docs/observation-and-model.md)): reads `managym`'s v11 CSR batches (`manabot.env.observation`), embeds visible objects plus card rules-program tokens via a GRU over `catalog_tokens()`, mixes valid tokens with live-token self-attention (`QK-RMSNorm`, `stream_norm`), scores variable legal actions through focus-object FiLM and a shared action head, and predicts categorical win/draw/loss value.
+- **Evaluation** ([docs/evaluation.md](docs/evaluation.md)): compares agents on crossed paired deals (four legs per seeded deal swapping both decks and seats) through one vectorized runner (`manabot.eval.vector`), in-memory `managym.replay.walk` verification, and Etude `evaluating` / `statsdb`, scoring only terminal replay-verified games with uncertainty resampled over whole deals. Working anchors are the native `heuristic` (`native-v4`, ~4.4 µs/decision) and frozen checkpoints; head-to-head and anchor evaluations stay within a pinned arena, information boundary, and compute class. Scores never enter training.
+- **Etude — experiment launching and tracking** ([docs/experiments.md](docs/experiments.md)): [Etude](https://github.com/loopflowstudio/etude) runs local and remote training (`uv run etude train ...`, `uv run etude launch ...`), checkpointed evaluation (`uv run etude eval ...`), and HTML reports (`uv run etude report ...`) with durable resume and digest-verified artifacts ([`experiments/data.manifest.json`](experiments/data.manifest.json), fetched via `uv run --extra artifacts python -m manabot.data fetch`).
 
-**Identity is typed.** An `ObjectId` names one appearance of an object in one
-zone and fails after a zone change; a `CardId` names the physical card and
-follows it. An action index is valid only in one decision epoch. Checkpoints
-bind the named policy inputs they read. If the binding records exact decks, it also checks the
-deck setup. Every durable value has a canonical serialization and digest
-(`manabot.infra.identity`), and locators are not identity.
+### Academy
 
-**Replay is exact.** A game regenerates from its deal seed, configuration and
-Commands, and every pre- and post-state digest must match. RNG streams derive
-from recorded seeds, so scheduling cannot select an outcome. Evaluation scores
-only replay-verified terminal games
-([forks, replay and determinization](docs/engine.md#forks-replay-and-determinization)).
-
-**Branching is a full clone.** Search forks a `Game` by cloning it and steps
-the clone; a rules-only witness checks the source is untouched. Determinized
-search is named as such: separate perfect-information trees per sampled world,
-aggregated at the root, with no claim to information-set consistency.
-
-**Hidden information has one domain.** `managym/src/possible_worlds.rs` owns
-the hidden-hand domain, the five-variant `WorldQuery`, compatible-deal weights
-and materialization; `manabot.belief` owns probability over that domain.
-Native hand minima and exact viewer-known library positions constrain both
-world consumers ([library knowledge](docs/engine.md#remembered-library-positions)). A
-query never reveals whether the actual hidden hand satisfies it, and empty
-support is an explicit result.
-
-**A recipe is a function.** An update learns from one batch, a loop keeps
-playing and updating until it is done, and a recipe calls our loops with our
-settings. A loop saves its learner atomically and resumes from that file when
-it is run again, and writes raw and EMA checkpoints. Etude
-launches, tracks, retries and evaluates a recipe; nothing else runs it.
-Self-play refuses belief inputs; the trained model sees the current
-observation only ([training](docs/training.md)).
-
-**Evaluation never promotes.** A player is an immutable `PlayerRegistration`;
-a rating belongs to one `EvaluationKey` (content suite, viewer
-boundary, arena version, compute class) and never crosses it. Candidates play
-the same deals with seats and decks swapped, uncertainty resamples whole
-deals, and a seat-aware Bradley-Terry fit gives local Elo coordinates with
-`heuristic` and frozen checkpoints as working anchors. No win rate, rating or
-report promotes a checkpoint; scores never enter the loss.
-
-**Findings decide after the data.** A result cited as a finding commits its
-question, method and cost cap before the run and gives its recommendation, with
-the reasoning, in the report; nothing fixes the verdict in advance. Everything
-else is exploratory and says so. The training seed is the unit of evidence for
-a method; refutations stay on the record.
-
-## Beside the loop
-
-These exist and run, and none of them is on the training path today.
-
-- **Search players** (`manabot/sim/search`). `flat_mc.make_player` builds
-  every kind from a spec: `search` (flat Monte Carlo over determinized worlds,
-  no network), `determinized_puct` and `agent_puct` (one tree per sampled
-  world, values as win scores, not information-set-consistent),
-  `policy_search`, `value_greedy`, `value_search`, and `local_update`.
-  `LocalUpdateTeacher` is the current search-improvement code: for one
-  checkpoint it maximizes `Σ p(a)Q(a) − α KL(p‖uniform) − β KL(p‖base)` over
-  rolled-out worlds, following Ataraxos supplement S3.7, and retains a
-  replayable receipt ([local-update usage](manabot/README.md#local-update-search)).
-  Worlds come from the compatible-deal prior, a learned sampler, or the small
-  exact tracker. For closed-decklist games, `deck_worlds.closed_flat_mc_scores`
-  materializes proposed opponent decks and pools flat Monte Carlo win rates
-  ([closed-decklist beliefs and search](manabot/README.md#closed-decklist-beliefs-and-search));
-  registered search players remain open-decklist only. None has shown a strength
-  gain over the policy alone.
-- **Beliefs** (`manabot/belief`). `managym/src/possible_worlds.rs` owns the
-  hidden-hand domain; `manabot.belief` puts probability on it: `BeliefState`
-  over one `PossibleWorldSpace`, a tracker fed by viewer observations, and the
-  `AutoregressiveBeliefSampler`, which learns opponent hand counts from a
-  frozen policy's games. The `collect_belief` and `train_belief` steps fit it
-  on an immutable dataset (`experiments/belief.py` declares the bounded pilot
-  as a policy job and a sampler job), and
-  `uv run python -m manabot.reports.belief` scores a sampler by held-out joint NLL,
-  Brier and calibration. For closed decklists, `UniformDeckBelief`, the
-  EM `MixtureDeckBelief`, and `LearnedDeckBelief` propose opponent decks from
-  viewer evidence. Consumers
-  are search players and a demo seam only;
-  `ActorCritic` has an optional belief channel that self-play rejects, and
-  Academy's live belief tracking was removed. Detail:
-  [search-and-beliefs.md at 055dddab1](https://github.com/loopflowstudio/manabot/blob/055dddab1/docs/search-and-beliefs.md).
-- **Academy Study** (`academy/study_branch.py`, the replay page) forks a
-  retained engine root, executes structured Commands on the clone, proves
-  source and sibling isolation, and returns through a consuming receipt.
-  Its decision evidence is fixture-served.
-- **LLM players** ([evaluation](docs/evaluation.md#llm-players)) read the text
-  observation and choose Commands through the same authority as everyone else.
-
-## Scale
-
-Training scale per agent, measured in **learner decisions**: the decisions
-the learning policy made and trained on. Decisions with a single legal action
-are played automatically and not counted, and neither are a frozen opponent's;
-when both seats learn, both seats count. This unit does not depend on model size or batching,
-unlike iterations or Adam steps, and does not depend on hardware, unlike
-dollars or hours. We add a row when a run sets a new high.
-
-| Agent | Date | Model | Parameters | Learner decisions | Decisions per iteration × iterations | Hardware |
-|---|---|---|---:|---:|---:|---|
-| first-light PPO ([report](experiments/reports/first-light-run-1.md)) | 2026-03 | width 64, no attention | not recorded | 262k | 512 × 512 | CPU |
-| matched-cost PPO ([exp-03](experiments/reports/exp-03-distillation.md)) | 2026-07 | width 64, no attention | 50,306 | 5.8M | 2,048 × 2,850 | M4 Max |
-| `small-26k` ([capacity](experiments/reports/model-capacity.md), [head-to-head](experiments/reports/head-to-head.md)) | 2026-10 | 64 wide × 2 attention layers | 188,482 | 13.3M | 512 × 26,000 | 1× L4 |
-| `small-63k`, continued | 2026-10 | 64×2 | 188,482 | 32.3M | 512 × 63,000 | 1× L4 |
-| `small-100k`, continued | 2026-10 | 64×2 | 188,482 | 51.2M | 512 × 100,000 | 1× L4 |
-| scale ladder v1, one seat ([ladder](experiments/reports/scale-ladder.md)) | 2026-10 | 64×2 | not retained | 196.6M | 16,384 × 12,000 | 1× L4, $13.34 |
-| MTG-183, ten Elemental decks, both seats ([protocol](experiments/protocols/elemental-183.md)) | 2026-10 | 64×2 | 196,482 | 331.2M | ≈55,700 (complete games) × 5,950 | 1× L4, four rental segments, $50 cap |
-
-The parameter count of a 64×2 network depends on its inputs, not only its
-width and depth. The card encoder's token vocabulary adds 64 parameters per
-distinct learning token, card names among them, which is the 8,000 between the
-two-deck and ten-deck runs. The fact encoder and the shared-effect encoder
-each hold about 0.8M parameters in hash-bucket embedding tables, so
-the current TLA recipe has 1,883,650 with the same 64×2 attention core.
-The first two rows predate the current card pool and
-encoding, so they record scale only. The one-seat ladder's $10 checkpoint
-(151.6M decisions) scored 0.69 against the `heuristic` anchor and 0.70 as
-Lessons against Allies; it was closed before its $50 tier once self-play
-moved to learning from both seats, and MTG-183 is the two-seat run that
-followed.
-
-Learning-rate schedules currently count iterations, not decisions. The same
-recipe run at a different batch size therefore decays at a different number
-of decisions: about 18M for `small-100k` versus about 575M for the ladder recipe.
-
-## What we know
-
-All numbers belong to the revision and decks they were measured on
-([comparing measurements](docs/evaluation.md#comparing-measurements-across-revisions)),
-and most come from one training seed, so they guide the next experiment rather than settle a method.
-Earlier findings are tabulated in the
-[research program](manabot/RESEARCH.md#what-we-know).
-
-- **One seed on ten decks kept improving for 331M decisions.** MTG-183 trained
-  a 64×2 network from both seats on the ten-deck Elemental world (w13). Its
-  score against the `heuristic` anchor on the full 10×10 deck grid rose from
-  0.065 to 0.801 over 5,950 updates, and its rating from 525 to 1,248 Elo with
-  the heuristic at 1,000. When the heuristic score flattened after update
-  3,600, newer checkpoints still beat older ones: the endpoint scored 0.591
-  [0.569, 0.612] against update 2,000 and 0.532 [0.511, 0.554] against update 3,600, with no
-  significant intransitive triangles among 27 rated checkpoints
-  ([protocol](experiments/protocols/elemental-183.md); rating report in
-  `experiments/data/mtg183-rating/`).
-- **Claude Haiku played that checkpoint to a draw.** Haiku 5.5 with high
-  reasoning won 51 of 100 games against MTG-183's final policy, at $0.37
-  per game and a median 1.4 seconds per decision
-  ([Haiku versus MTG-183](experiments/reports/haiku-mtg183.md)).
-- **The anchors are moving targets.** A rewrite of the `heuristic` bot took it
-  from 18.3% to 62.0% as UR Lessons against MTG-183's update-1,750 checkpoint,
-  and from 10.8% to 34.3% as each of the ten decks against its GW and UB seats,
-  without slower decisions
-  ([heuristic strength](experiments/reports/heuristic-strength.md)). Ratings are
-  pinned to an anchor version, never compared across versions.
-- **Learning from both seats replaced one-seat training.** The one-seat ladder
-  reached 0.69 against the heuristic at $10
-  ([scale ladder](experiments/reports/scale-ladder.md)); matched per learner decision
-  over four seeds per arm, two-seat learning was no worse and reached the same
-  score about 1.4× sooner
-  ([seat comparison](experiments/protocols/seat-comparison-v1.md)).
-- **Batching is the reliable speedup, and the smallest model kept up.** 64×2
-  took 109–111 minutes at 4 streams and about 5 at 256; larger models showed no
-  advantage at this horizon, on two seeds
-  ([longer learning](experiments/reports/longer-learning-017.md)). Collection is 82.5%
-  of training time ([training time](experiments/reports/training-time.md)).
-- **The trophy population is untested.** The TLA pilot's initialization scored
-  7–25 against the heuristic before its run stopped; there is no trained
-  checkpoint on random real decks yet
-  ([pilot evidence](experiments/reports/tla-trophy-pilot.md)).
-- **Search and beliefs run end to end but add no strength yet**
-  ([beside the loop](#beside-the-loop)).
-
-## Not built yet
-
-- **A trained agent on the trophy population.** The pilot's first run stopped
-  at a permanent-capacity limit after five updates; its successor raises the
-  capacity and recovers from oversized games, but hasn't run
-  ([pilot evidence](experiments/reports/tla-trophy-pilot.md)).
-- **The full trophy population.** The pilot corpus was frozen when 134 of
-  1,000 sampled lists admitted; the current pool admits all 1,000, and no
-  protocol or run uses the larger population yet.
-- **Limited.** The long-term target is sealed and draft play: building decks
-  from a pool, then piloting them. Piloting random trophy decks is the first
-  half; nothing in the repository drafts or builds decks yet.
-
-Not goals: a general-purpose Magic rules library independent of the training
-worlds; natural-language parsing or LLM authority over legality at runtime;
-multiplayer, general-sum play, Commander breadth or broad format legality; a
-second semantic authority anywhere, even as a compatibility layer; claiming
-that exact beliefs solve strategy fusion, or that one rating describes every
-matchup.
-
-## Quickstart
-
-You need [uv](https://docs.astral.sh/uv/) and a Rust toolchain. Development uses
-CPython 3.13; the library also supports ordinary CPython 3.12.
-
-```bash
-git clone git@github.com:loopflowstudio/manabot.git
-cd manabot
-uv sync --locked --python 3.13 --extra dev
-uv run --extra play maturin develop --release \
-  --manifest-path managym/Cargo.toml --features python
-
-uv run etude train manabot/recipes/local.py  # two-update local smoke
-uv run python scripts/inspect_batch.py     # one real batch and how credit reaches each decision
-```
-
-For the training API below, use the
-[Etude development dependency](docs/development.md#environment-and-commands).
-
-The local smoke trains a small agent on CPU as a new
-[Etude](https://github.com/loopflowstudio/etude) run, prints the run's id and
-keeps its state and checkpoints under `~/.etude/track`. A recipe's device is a
-field of its config (`--config '{"device": "cuda"}'`): the local and Elemental
-recipes default to CPU, and `manabot/recipes/baseline.py` defaults to CUDA and
-accepts only CUDA or MPS; its evaluation and search run on CPU. MPS is never
-selected automatically: it was not faster than CPU in our measurements. MPS
-training uses float32 and requires Torch 2.15 or newer. This makes no speed or
-strength claim.
-Training recipes are Python functions: ours in [manabot/recipes/](manabot/recipes/),
-built from the settings in
-[manabot/recipes/builders.py](manabot/recipes/builders.py), and one module per
-current experiment in [experiments/](experiments/). The current recipe is
-`uv run etude train manabot/recipes/elemental.py`, which starts the
-run `elemental`; `--resume` carries that run on
-after an interruption.
-[docs/training.md](docs/training.md) covers running, monitoring and recovering
-runs, and [manabot/README.md](manabot/README.md) covers the package.
-
-There is also a local browser app, Academy, for playing one game against a
-bot or stepping through a replay. It is for inspecting what a bot does, not a
-way to play Magic. Outside a checkout, install and launch it with uv; it needs no manabot,
-Torch, Node or Rust:
+Academy ([docs/academy.md](docs/academy.md)) is a local browser UI for playing against a bot, watching bot-vs-bot matches, and stepping through recorded replays. It ships inside `managym[academy]` with no `manabot`, Torch, Node, or Rust required:
 
 ```bash
 uv venv --python 3.13
 uv pip install --python .venv/bin/python --only-binary :all: 'managym[academy]'
-uv run --no-project managym academy                                  # opens http://127.0.0.1:8000; Ctrl-C stops it
-uv run --no-project managym play --opponent ./my_bot.py:choose       # play against any Python policy or callable
-uv run --no-project managym play --opponent ./checkpoint.policy.json # play against a saved PolicySpec JSON
-uv run --no-project managym watch --bot1 ./my_bot.py:choose --bot2 heuristic
+uv run --no-project managym academy
 ```
 
-From this checkout, `./scripts/play` runs it with hot reload and your trained
-checkpoints in the Opponent menu. [Running Academy](docs/academy.md#running-academy)
-covers launching, replays, and troubleshooting, and
-[independent Python policies](docs/academy.md#independent-python-policies)
-documents the framework-free `managym.policy.Policy` and `managym.bots`
-entry-point contracts for plugging external models into Academy.
-
-For an engine-only project, start with [installing managym](docs/engine-python.md).
-For training, see [installation and dependency choices](docs/development.md#install).
-The release guide also covers supported platforms and CPU/CUDA selection.
-The [0.2.2 release notes](release/v0.2.2/NOTES.md) cover the separate engine
-package; the [0.2.1 notes](release/v0.2.1/NOTES.md) cover CPython 3.12/3.13
-support and collector API migrations. The historical
-[0.2.0 release](https://pypi.org/project/manabot/0.2.0/) requires CPython 3.12.
-
-## Experiment data
-
-Every number above traces to a report in [experiments/](experiments/README.md)
-and the files behind it. Reports are in git; the result files are not.
-[`experiments/data.manifest.json`](experiments/data.manifest.json) records
-each file's path, size and SHA-256, and the bytes live once per digest in the
-team's R2 store, so a checkout is small and a report's evidence is still exact:
+Run any external Python callable `(obs) -> int | probs`, `managym.policy.Policy` object, `managym.bots` entry point, or saved `PolicySpec` JSON directly from the CLI ([independent Python policies](docs/academy.md#independent-python-policies)):
 
 ```bash
-uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg183-rating   # one report's files
-uv run --extra artifacts python -m manabot.data fetch                                  # everything
+uv run --no-project managym play --opponent ./my_bot.py:choose --decklists closed
+uv run --no-project managym watch --bot1 ./my_bot.py:choose --bot2 heuristic
+uv run --no-project managym academy replay games.jsonl
 ```
 
-`fetch` needs the `R2_*` credentials from Doppler `manabot/prd` (prefix the
-command with `doppler run -p manabot -c prd --`), verifies every digest and
-refuses to overwrite a file whose bytes differ. Training and evaluation runs
-themselves are tracked by [Etude](https://github.com/loopflowstudio/etude):
-`uv run etude report experiments/ --source r2://manabot/jobs --open` renders
-every experiment's curves and matches from the job store, and
-`uv run etude eval experiments/elemental.py --source r2://manabot/jobs` plays
-whatever matchups a report still wants. How a question becomes a report, and
-what makes a result count, is in [experiments](docs/experiments.md).
+From a checkout, `./scripts/play` launches Academy with hot reload and local checkpoints.
 
-## Guides and map
+### How a manabot learns
 
-Each part of the system has one guide, written the same way: what it does, one
-worked example, the key terms with the code that implements them, then what we
-know and where the code lives.
+Self-play uses only terminal win/loss/draw outcome (no reward shaping) in a four-step iteration ([docs/learning.md](docs/learning.md), [docs/training-loop.md](docs/training-loop.md)):
 
-| Guide | What |
-|---|---|
-| [engine.md](docs/engine.md) | The rules engine: one decision, forced choices, who chooses, observations, forks, replay, cards as programs, decks, worlds |
-| [observation-and-model.md](docs/observation-and-model.md) | What the policy sees, how it scores legal actions and estimates value, the policy input layout |
-| [learning.md](docs/learning.md) | How a manabot learns: play, batch boundaries, credit assignment, filtering, the loss, reading a run, down to the code |
-| [evaluation.md](docs/evaluation.md) | One deal, what counts, anchors and ratings, scenarios, frozen-policy attacks, LLM players, shared inference, card data |
-| [experiments.md](docs/experiments.md) | How a question becomes a report: the claim rules, a worked example, failures worth reading, declaring a comparison |
-| [training-loop.md](docs/training-loop.md) | Training loops: the damped policy and PPO updates we maintain, the pieces they are made of, and a complete self-play loop to copy |
-| [training.md](docs/training.md) | Running training: recipes, remote training, monitoring, numerical health, recovery, game failures |
-| [experiment-metrics.md](docs/experiment-metrics.md) | Metric definitions the experiment reports read |
-| [workflows.md](docs/workflows.md) | Wave responsibilities, Coverage loops and experiment execution boundaries |
-| [development.md](docs/development.md) | Environment, validation by change area, CI, releases, clean-machine play, retained evidence |
-| [academy.md](docs/academy.md) | The browser UI: installing and launching it, playing and replays, launch troubleshooting, the shared decision surface, presentation, trained challengers, the proof gate |
+1. **Play.** Step vectorized self-play streams in lockstep with both seats learning by default (`batch_closure="complete-games"`, or opt-in `"exact-quota"`).
+2. **Assign credit.** Compute per-decision same-seat GAE advantages and categorical win/draw/loss value targets from the game outcome.
+3. **Filter.** Keep only rows with the largest advantages (`advantage_quantile=0.75`, `min_advantage=0.01`).
+4. **Update.** Run clipped damped policy gradient regularized toward both the behavior policy and a fixed action-type-uniform reference policy, plus policy-logit z-loss (`1e-4`), then discard the batch.
 
-| Path | What it is |
-|---|---|
-| `managym/` | Rust rules engine, vectorized env, and PyO3 bindings ([README](managym/README.md)) |
-| `manabot/` | Agents: models, training, search, beliefs, evaluation, verification ([README](manabot/README.md)) |
-| `experiments/` | Experiment modules, their reports, and data |
-| `content/` | Deck lists and card content notes |
-| `conformance/` | Active rules and replay fixtures; [historical corpora in S3](docs/development.md#retained-evidence-and-archived-corpora) |
-| `docs/` | The guides above and their diagrams |
-| `paper/` | A working paper draft |
-| `deploy/` | Hosted service deployment |
-| `managym/academy/`, `academy/ui/`, `protocol/` | Local browser UI for testing a bot by hand and reviewing replays: the server shipped in the `managym` wheel and its client source; `protocol/` holds its [wire protocol](protocol/experience-protocol-v1.md) and schemas |
-| `.lf/` | Loopflow Waves (`.lf/wave/`), chapters and prompts that organize agent work |
+### Beside the loop
+
+These modules run end to end and are outside the self-play training loop today:
+
+- **Search players** (`manabot/sim/search`, `managym.search`): flat Monte Carlo, determinized PUCT (`determinized_puct`, `agent_puct`), and `LocalUpdateTeacher` (`local_update`, regularized rollout update over determinized worlds with replayable receipts; registered search players require open decklists; see [manabot/README.md#local-update-search](manabot/README.md#local-update-search)).
+- **Beliefs** (`manabot/belief`): `AutoregressiveBeliefSampler` over `PossibleWorldSpace` for open-decklist hidden hands, plus closed-decklist opponent deck and hand models (`UniformDeckBelief`, EM `MixtureDeckBelief`, `LearnedDeckBelief` / `OpponentDeckHypothesizer`, `LearnedHandBelief` / `OpponentHandPredictor`, and `closed_flat_mc_scores`; see [manabot/README.md#closed-decklist-beliefs-and-search](manabot/README.md#closed-decklist-beliefs-and-search)).
+- **LLM players** ([docs/evaluation.md](docs/evaluation.md)): read viewer-safe text observations and submit Commands through the same rules authority.
+
+## Current state
+
+- **Card and set coverage:** `1,569` deck-eligible cards (`1,726` total catalog definitions including back faces, tokens, meld results, emblems, and rules fixtures) across `142` first-printing set files under `managym/cards/src/`. Major sets:
+  - **TLA** (*Avatar: The Last Airbender*): `286` `tla` + `114` `tle` cards (`347` in `Limited.of_boosters(["tla"])`, including TLE Source Material).
+  - **FDN** (*Foundations*): `517` `fdn` + `16` `spg` cards (`286` in `Limited.of_boosters(["fdn"])`: 276 Play Booster cards + 10 Special Guests).
+  - **FRA** (*Reality Fracture*): `Limited.of_boosters(["fra"])` includes all 285 main-set cards and 10 Special Guests (295 total).
+  - **VOW** (*Innistrad: Crimson Vow*): `179` `vow` cards (in progress).
+  - **Comprehensive Rules ledger** ([`managym/tests/fixtures/cr_examples.jsonl`](managym/tests/fixtures/cr_examples.jsonl), 278 worked examples from the 2026-11-06 CR): `138` tested, `84` needing unimplemented mechanics, `56` out-of-scope (multiplayer, table procedure, casual variants).
+- **Standing training recipe (`tla-v3`):** defined in [manabot/recipes/tla_trophy.py](manabot/recipes/tla_trophy.py) (promotion ledger and guards in [manabot/recipes/tla_trophy.md](manabot/recipes/tla_trophy.md)). Closed-decklist two-seat self-play over 7,859 TLA Premier Draft trophy pools (873 disjoint holdout pools), policy input v11 (`max_facts=2048`, `max_actions=64` with `first-legal` overflow), `w384l8` (`hidden_dim=384`, 8 attention layers, 6×64 heads, FFN 1,536, ~25.3M parameters), `QK-RMSNorm`, `stream_norm`, `focus_film`, policy-logit z-loss `1e-4`, damped policy learning (`tau_scale=0.1`, 1 epoch, `minibatch_rows=256`, 256 streams), `bf16` on CUDA and `float32` on CPU and MPS.
+
+### Scale
+
+Training scale is measured in **learner decisions** (excluding forced single-action choices). All tested levers and verdicts live in [experiments/ledger.tsv](experiments/ledger.tsv); the active research agenda is in [manabot/RESEARCH.md](manabot/RESEARCH.md).
+
+- **TLA `tla-v1` `LARGE` (`w160l8`, 2,000 updates, ~514k games, 95.5M learner transitions, $7.76 on 2-slot Colab L4):** `89.0%` vs `native-v3` heuristic, `65.6%` vs the stronger `native-v4` heuristic, and `61.2%` head-to-head over `w64` at u2000 (`58.1%` at equal active time). Serves as the standing anchor and kickstart teacher.
+- **TLA `tla-v2` (`w160l8` 8-aligned `5×32` `bf16`, fused Adam, `minibatch_rows=256`, 2 epochs):** beat `tla-v1` `54.69% ± 3.23` at u400 in `1.38` fewer active hours (`8.85 h` vs `10.23 h`), scoring `50.55% ± 2.93` vs `native-v4`.
+- **TLA `tla-v3` (`w384l8`, QK-RMSNorm, logit z-loss, 1 epoch):** promoted directly from exploratory `w384l8` screens (`46.1% ± 6.5` vs `w160l8@u2000` by u800 in the L4 scaling screen); direct `tla-v3` vs `tla-v2` equal-time verification and full-run guards are pending.
+- **Multi-set screen (FDN+TLA, exploratory single-seed, 800 updates, $14.86 on 2-slot L4):** kickstarted joint `w160l8` scored `64.4%` vs `native-v4` on held-out FDN and `62.3%` on TLA (`80.3%` H2H over FDN-only on TLA; `47.0%` on FDN at unequal 65/35 exposure).
+- **Prior scale reference:** on the earlier 10-deck Elemental world, MTG-183 (`w64l2`) trained for `331.2M` learner decisions across both seats (`1,248` Elo vs `1,000` heuristic anchor).
+
+### Known gaps
+
+- **Pending `tla-v3` verification:** direct head-to-head comparison against `tla-v2` at equal active L4 hours and full-run guard measurements ([tla_trophy.md](manabot/recipes/tla_trophy.md)).
+- **Multi-set retention:** balanced-exposure, multi-seed joint training across sets is open ([manabot/RESEARCH.md](manabot/RESEARCH.md)).
+- **Deckbuilding and drafting:** `managym.format` provides legality checks and array action masks, but no agent in the repository drafts or builds decks yet.
+- **Search and belief strength:** both run end to end (open and closed decklists) without a demonstrated matched-compute win over raw policy yet.
+- **Observation capacity limits:** rare extreme token/trigger boards exceed the TLA recipe's bounds (`max_permanents_per_player=96`, `max_stack_objects=32`; ~0.02% of games in the FDN stress test); engine defaults allow up to `256` permanents per player.
+- **Out of scope:** multiplayer / Commander, natural-language / LLM legality authority, and broad eternal-format legality.
+
+## Repository map and guides
+
+| Path | What it covers |
+| --- | --- |
+| `managym/` | Rust rules engine (`src/`, `state/`, `cards/`), PyO3 bindings, `managym.academy` ([managym/README.md](managym/README.md), [managym/__init__.pyi](managym/__init__.pyi)) |
+| `manabot/` | Published library API, Torch training/inference backend, MLX Metal evaluation forward, self-play recipes, search, beliefs, evaluation ([manabot/README.md](manabot/README.md), [manabot/RESEARCH.md](manabot/RESEARCH.md)) |
+| `experiments/` | Etude experiment modules, reports, [experiment ledger](experiments/ledger.tsv), [artifact manifest](experiments/data.manifest.json) |
+| `academy/ui/`, `protocol/` | Svelte frontend source for Academy and its [wire protocol](protocol/experience-protocol-v1.md) |
+| `docs/` | Deep guides: [engine](docs/engine.md), [engine-python](docs/engine-python.md), [deck-building](docs/deck-building.md), [observation-and-model](docs/observation-and-model.md), [learning](docs/learning.md), [training-loop](docs/training-loop.md), [training](docs/training.md), [evaluation](docs/evaluation.md), [experiments](docs/experiments.md), [academy](docs/academy.md), [development](docs/development.md) |
 
 ## Development
 
-Read [TESTING.md](TESTING.md) before running checks. Never intentionally induce
-load for testing.
+Read [TESTING.md](TESTING.md) before running checks (never induce artificial load). Contributor and agent rules live in [AGENTS.md](AGENTS.md).
 
 ```bash
-# Rust (CI runs cargo test in debug, so validate in debug before landing)
-cd managym && cargo fmt --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test && cd ..
+# Rust (CI runs cargo test in debug)
+cd managym && cargo fmt --all -- --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test && cd ..
 
-# Python
+# Python tests, published API check, and 2-update CPU smoke
 uv run --extra dev pytest tests/
+uv run python scripts/public_api.py check
+uv run etude train manabot/recipes/local.py
 ```
-
-Contributor and agent conventions are in [AGENTS.md](AGENTS.md). Package style
-guides are in each package README.
-
-## Names
-
-- **manabot**: the bot and the Python library. You train *a* manabot.
-- **managym**: the rules environment the bot lives in.
-- **Academy**: the local bot-testing UI (`managym.academy`, started with
-  `uv run --no-project managym academy`; client source in `academy/ui/`).
-- **Etude**: the separate system that launches and records experiments
-  ([`loopflowstudio/etude`](https://github.com/loopflowstudio/etude)). Older
-  documents also use *Etude* and *Fantasia* for this project.
-- **Loopflow**: the agent development tool
-  ([`loopflowstudio/loopflow`](https://github.com/loopflowstudio/loopflow)).
 
 ## Licence
 

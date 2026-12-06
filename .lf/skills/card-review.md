@@ -4,17 +4,26 @@ extends: concept-review
 ## Card coverage
 
 Record each finding, its narrow reproduction and the affected file or symbol
-on the review page for `realign`. When the inherited concept pass skips,
-run the cross-consumer checks below and rewrite the page only if one fails.
+on the review page. Carry checked prior-art findings into their notes under
+`## Shared mechanisms`. Preserve `## Shared mechanisms` and `## Stress shapes`
+in the plan through review and `card-perf`.
+
+When the inherited concept pass skips, run the workspace cross-consumer checks
+before deciding. If one fails, rewrite the page, add a `## Review targets`
+entry for the failure and `iterate`. If they pass, use the inherited loop decision.
 
 1. **Outward contracts and rules.** Check new or changed rules types, wire/JSON
-   fields, v11 observation columns, learning tokens, Commands, offer shapes and
-   Academy prompts against the Comprehensive Rules. Flag broken replay/forks,
-   missing stale rejection, viewer-privacy leaks, silent choice truncation or
-   frozen input-version drift. When payment changed, verify competing legal
-   spends (auto spends the most restricted applicable pooled mana first, manual
-   keeps meaningful choices, receipt separates committed contributions from
-   floating mana).
+   fields, v11 observation columns, learning tokens, Commands, offers and
+   Academy prompts against the Comprehensive Rules. Verify new marks and
+   restriction badges on the affected card in a rendered Academy board.
+   When combat rules expose a gap in grouped declarations, trace both attack
+   requirements and restrictions through the grouped decision API and Academy draft.
+   Flag broken replay/forks, missing stale rejection, viewer-privacy leaks,
+   silent choice truncation or frozen input-version drift. For competing legal
+   spends, check automatic spending order (most restricted applicable mana first),
+   manual choices and the receipt's split between committed and floating mana.
+   When a card introduces X to a cost the heuristic scores, vary the announced X
+   and check that the heuristic reads the same amount the engine charges.
 2. **Inward composability.** Trace an authored card through each changed
    mechanism and a second caller where one exists. Identify who owns its caches
    and where work grows with board size. Check the plan's stress shapes for `card-perf`.
@@ -24,8 +33,9 @@ run the cross-consumer checks below and rewrite the page only if one fails.
    recommend cutting the option and the code that handles it.
 3. **Check the fit of borrowed mechanisms.** Apply the engine constraints in
    [card-batch](card-batch.md) to the implementation. Look for missed interactions,
-   scaling costs and rules spread across owners. For a missed interaction, give
-   `realign` the source scenario and expected outcome for a directed Rust test.
+   scaling costs and rules spread across owners. For a missed interaction, put
+   the source scenario and expected outcome for a directed Rust test under
+   `## Review targets`.
 4. **Simplification and deletion.** Check the branch diff for duplicated
    helpers, dead code, unnecessary indirection, leftover scaffolding and stale
    tests, listing the deepest obsolete owner first.

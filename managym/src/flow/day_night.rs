@@ -101,15 +101,6 @@ impl Game {
         }
     }
 
-    /// [`Game::sync_day_night`] at an event boundary inside a resolution or
-    /// event batch, matching what it turned over before the next
-    /// instruction or choice can change the board (CR 603.2).
-    pub(crate) fn settle_day_night(&mut self) {
-        if self.sync_day_night() {
-            self.process_game_events();
-        }
-    }
-
     /// The face a battlefield entrant shows: at night a transforming
     /// double-faced card proposed front face up with daybound enters
     /// transformed (CR 702.145b, 712.11a), so replacements see that face.

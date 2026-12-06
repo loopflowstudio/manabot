@@ -2,7 +2,7 @@ use smallvec::SmallVec;
 
 use super::{
     card::{ActivatedAbilityDefinition, Keyword},
-    game_object::{Object, ObjectId, PlayerId, PublicId},
+    game_object::{AttachmentTarget, Object, ObjectId, PlayerId, PublicId},
 };
 
 /// Counter kinds the engine knows (CR 122). A new kind is one variant here.
@@ -57,6 +57,27 @@ pub enum CounterKind {
     Divinity,
     Fellowship,
     Manifestation,
+    /// No rules meaning of its own; cards count it (Edgar Markov's Coffin).
+    Bloodline,
+    /// No rules meaning of its own; cards count it (Faithbound Judge,
+    /// Sinner's Judgment).
+    Judgment,
+    /// No rules meaning of its own; cards count it (Soulcipher Board).
+    Omen,
+    /// No rules meaning of its own; Toxrill shrinks creatures by it.
+    Slime,
+    /// No rules meaning of its own; Grolnok lets its controller play the
+    /// exiled cards they own that have one.
+    Croak,
+    /// No rules meaning of its own; Investigator's Journal removes it to draw.
+    Suspect,
+    /// No rules meaning of its own; Wedding Announcement counts it.
+    Invitation,
+    /// Vanishing (CR 702.63a) puts, removes and counts these.
+    Time,
+    /// Each one on an Equipment gives the creature it equips +1/+0 (layer
+    /// 7c), whatever abilities the Equipment has.
+    Hone,
 }
 
 impl CounterKind {
@@ -90,7 +111,25 @@ impl CounterKind {
             CounterKind::Bait => "bait",
             CounterKind::Charge => "charge",
             CounterKind::Stash => "stash",
+            CounterKind::Bloodline => "bloodline",
+            CounterKind::Judgment => "judgment",
+            CounterKind::Omen => "omen",
+            CounterKind::Slime => "slime",
+            CounterKind::Croak => "croak",
+            CounterKind::Suspect => "suspect",
+            CounterKind::Invitation => "invitation",
+            CounterKind::Time => "time",
+            CounterKind::Hone => "hone",
         }
+    }
+
+    /// Counters whose layer 7c power/toughness change the layers apply
+    /// (CR 613.4c): +1/+1, -1/-1, and hone on an Equipment.
+    pub fn modifies_pt(self) -> bool {
+        matches!(
+            self,
+            Self::PlusOnePlusOne | Self::MinusOneMinusOne | Self::Hone
+        )
     }
 
     pub fn keyword(self) -> Option<Keyword> {
@@ -101,7 +140,7 @@ impl CounterKind {
         }
     }
 
-    pub const ALL: [CounterKind; 27] = [
+    pub const ALL: [CounterKind; 36] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -129,6 +168,15 @@ impl CounterKind {
         CounterKind::Divinity,
         CounterKind::Fellowship,
         CounterKind::Manifestation,
+        CounterKind::Bloodline,
+        CounterKind::Judgment,
+        CounterKind::Omen,
+        CounterKind::Slime,
+        CounterKind::Croak,
+        CounterKind::Suspect,
+        CounterKind::Invitation,
+        CounterKind::Time,
+        CounterKind::Hone,
     ];
 }
 
@@ -227,6 +275,29 @@ pub enum EntryChoice {
     CreatureType(String),
     CardName(String),
     Opponent(PlayerId),
+    Number(u32),
+    /// "Choose odd or even" (CR 107.1b: zero is even).
+    Parity(Parity),
+}
+
+/// Whether a number is odd or even (CR 107.1b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum Parity {
+    Odd,
+    Even,
+}
+
+impl Parity {
+    /// Offer order: "choose odd or even".
+    pub const ALL: [Parity; 2] = [Parity::Odd, Parity::Even];
+
+    pub fn of(number: u32) -> Self {
+        if number.is_multiple_of(2) {
+            Self::Even
+        } else {
+            Self::Odd
+        }
+    }
 }
 
 /// Damage that still matters after marked damage is removed.
@@ -300,6 +371,8 @@ pub struct Permanent {
     pub tapped: bool,
     pub summoning_sick: bool,
     pub damage: i32,
+    /// Whether a source with deathtouch dealt damage since the last SBA check
+    /// (CR 704.5h). Unlike marked damage, this expires at that check.
     pub deathtouch_damage: bool,
     #[serde(flatten)]
     pub damage_history: PermanentDamageHistory,
@@ -312,6 +385,7 @@ pub struct Permanent {
     #[serde(skip_serializing_if = "Counters::is_empty")]
     pub counters: Counters,
     /// Keyword-counter timestamps, renewed on additions (CR 613.7c).
+    /// An unmapped counter entered with the permanent at timestamp `id`.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub keyword_counter_timestamps: std::collections::BTreeMap<CounterKind, PublicId>,
     /// Its timestamp (CR 613.7d/e): when it entered, renewed when an Aura or
@@ -322,11 +396,11 @@ pub struct Permanent {
     /// Present only when a spell resolved into this permanent. Forks share it.
     #[serde(flatten, serialize_with = "serialize_spell_entry")]
     pub spell_entry: Option<std::sync::Arc<SpellEntry>>,
-    /// The exact object this Equipment is attached to (CR 301.5). State-based
-    /// actions clear it once that object is gone or no longer a creature.
+    /// What this Aura or Equipment is attached to (CR 301.5, 303.4).
+    /// State-based actions clear or settle it once that is no longer legal.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::game_object::exact")]
-    pub attached_to: Option<ObjectId>,
+    pub attached_to: Option<AttachmentTarget>,
     /// Once-per-object abilities (indices into the effective activated
     /// abilities) this object has activated; a new object starts fresh
     /// (CR 400.7).
@@ -341,6 +415,16 @@ pub struct Permanent {
 }
 
 impl Permanent {
+    /// The exact object this Aura or Equipment is attached to, if any.
+    pub fn attached_object(&self) -> Option<ObjectId> {
+        self.attached_to.and_then(AttachmentTarget::object)
+    }
+
+    /// The player this Aura enchants, if any (CR 303.4, 702.5d).
+    pub fn attached_player(&self) -> Option<PlayerId> {
+        self.attached_to.and_then(AttachmentTarget::player)
+    }
+
     pub fn entered_this_turn(&self, turn: u32) -> bool {
         turn != 0 && self.entry_turn == turn
     }

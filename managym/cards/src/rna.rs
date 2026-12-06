@@ -8,6 +8,7 @@ use managym_state::{
         BlockRestriction, CardDefinition, CardType, CardTypes, Keyword, Keywords,
         PrintedCharacteristics, StaticAbility,
     },
+    cost_modification::{CostModification, CostSubject},
     effect::Modification,
     mana::ManaCost,
     permanent::CounterKind,
@@ -37,7 +38,11 @@ fn gate_colossus() -> CardDefinition {
             power: Some(8),
             toughness: Some(8),
             statics: vec![
-                StaticAbility::CostsLessPerPermanent(CardPredicate::subtype("Gate")),
+                CostModification::reduce(
+                    CostSubject::This,
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Gate")).count(),
+                )
+                .into(),
                 StaticAbility::BlockRestriction(BlockRestriction::CantBeBlockedBy(CardPredicate {
                     max_power: Some(2),
                     ..CardPredicate::creature()
@@ -50,7 +55,7 @@ fn gate_colossus() -> CardDefinition {
                     }),
                 },
                 intervening_if: None,
-                effects: vec![Effect::OptionalPayment {
+                program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::default()),
                     if_paid: vec![Effect::Move {
                         unrevealed: false,
@@ -60,13 +65,16 @@ fn gate_colossus() -> CardDefinition {
                         to: ZoneType::Library,
                         tapped: false,
                         transformed: false,
+                        attacking: false,
                         under: None,
                         with_counter: None,
-                        add_type: None,
+                        entry_modifications: Vec::new(),
                         linked: None,
+                        attach_to: None,
                     }],
                     if_declined: vec![],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -93,10 +101,11 @@ fn gateway_sneak() -> CardDefinition {
                         subject: TriggerSubject::you_control(CardPredicate::subtype("Gate")),
                     },
                     intervening_if: None,
-                    effects: vec![Effect::until_end_of_turn(
+                    program: vec![Effect::until_end_of_turn(
                         ObjectSelector::This,
                         Modification::CantBeBlocked,
-                    )],
+                    )]
+                    .into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::DealsCombatDamage {
@@ -105,7 +114,7 @@ fn gateway_sneak() -> CardDefinition {
                         per: Per::Object,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                    program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
                 },
             ],
             text_box: text_box.into(),
@@ -134,13 +143,12 @@ fn archway_angel() -> CardDefinition {
                 },
                 intervening_if: None,
                 // One gain of twice the Gates (CR 119.9), not one per Gate.
-                effects: vec![Effect::gain_life(EffectValue::Scaled {
-                    factor: 2,
-                    divisor: None,
-                    value: Box::new(
-                        ObjectSelector::each_you_control(CardPredicate::subtype("Gate")).count(),
-                    ),
-                })],
+                program: vec![Effect::gain_life(
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Gate"))
+                        .count()
+                        .times(2),
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -151,8 +159,8 @@ fn archway_angel() -> CardDefinition {
 
 fn biogenic_upgrade() -> CardDefinition {
     let counters = CounterKind::PlusOnePlusOne;
-    let targets = ObjectSelector::Targets(TargetSpec::Creature);
-    let counters_on_target = ObjectSelector::Target(TargetSpec::Creature)
+    let targets = ObjectSelector::Targets(TargetSpec::creature());
+    let counters_on_target = ObjectSelector::Target(TargetSpec::creature())
         .property(ObjectProperty::Counters(counters), Aggregate::Sum);
     CardDefinition {
         key: "rna.biogenic_upgrade",
@@ -164,7 +172,7 @@ fn biogenic_upgrade() -> CardDefinition {
             division: 3,
             targeting: vec![TargetRequirement {
                 max: 3,
-                ..TargetRequirement::one(TargetSpec::Creature)
+                ..TargetRequirement::one(TargetSpec::creature())
             }],
             spell_effects: vec![
                 Effect::put_counters(targets.clone(), counters, EffectValue::TargetShare),

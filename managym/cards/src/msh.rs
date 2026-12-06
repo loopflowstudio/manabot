@@ -96,10 +96,11 @@ fn construct_a_cosmic_cube() -> CardDefinition {
                         who: Actor::You,
                         nth: Some(2),
                     },
-                    effects: vec![
+                    program: vec![
                         Effect::create_tokens("token.villain", 1),
                         Effect::put_counters(ObjectSelector::This, CounterKind::Plan, 1),
-                    ],
+                    ]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -107,16 +108,18 @@ fn construct_a_cosmic_cube() -> CardDefinition {
                         kind: CounterKind::Plan,
                         nth: 7,
                     },
-                    effects: vec![
+                    program: vec![
                         Effect::sacrifice_this(),
                         Effect::if_you_do(vec![Effect::WhenYouDo {
                             x: None,
-                            effects: vec![Effect::ControlPlayer {
-                                what: ObjectSelector::Target(TargetSpec::Opponent),
+                            program: vec![Effect::ControlPlayer {
+                                what: ObjectSelector::Target(TargetSpec::opponent()),
                                 duration: PlayerControlDuration::NextTurn,
-                            }],
+                            }]
+                            .into(),
                         }]),
-                    ],
+                    ]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -137,7 +140,7 @@ fn monica_rambeau() -> CardDefinition {
     let noncreature_trigger = |effect| Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
         intervening_if: None,
-        effects: vec![effect],
+        program: vec![effect].into(),
     };
     let prowess = noncreature_trigger(Effect::until_end_of_turn(
         ObjectSelector::This,

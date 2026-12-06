@@ -8,7 +8,7 @@ use std::{collections::BTreeMap, num::NonZeroU32, sync::Arc};
 
 use super::zone::ZoneType;
 use super::{
-    ability::{Effect, TargetSpec},
+    ability::{Effect, ObjectSelector, TargetSpec},
     card::{CardDefId, PrintedCharacteristics, SpellProfile},
     mana::ManaCost,
 };
@@ -377,7 +377,7 @@ pub struct ObjectLki {
     pub permanent: PermanentId,
     pub battlefield: Arc<BattlefieldFacts>,
     #[serde(serialize_with = "exact")]
-    pub attached_to: Option<ObjectId>,
+    pub attached_to: Option<AttachmentTarget>,
     /// Second component's slot appearance immediately before the meld separates.
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "exact")]
     pub meld_partner: Option<ObjectId>,
@@ -506,6 +506,53 @@ pub struct PermanentId(pub usize);
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
 )]
 pub struct PlayerId(pub usize);
+
+/// What an Aura or Equipment is attached to (CR 301.5, 303.4): an exact
+/// battlefield object, or a player for an Aura with enchant player (CR
+/// 303.4, 702.5d). A 32-bit seat keeps the permanent row compact.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AttachmentTarget {
+    Permanent(ObjectId),
+    Player(u32),
+}
+
+impl AttachmentTarget {
+    pub fn of_player(player: PlayerId) -> Self {
+        Self::Player(u32::try_from(player.0).expect("seat fits in u32"))
+    }
+
+    /// The attached object, when attached to a permanent.
+    pub fn object(self) -> Option<ObjectId> {
+        match self {
+            Self::Permanent(object) => Some(object),
+            Self::Player(_) => None,
+        }
+    }
+
+    /// The enchanted player, when attached to a player.
+    pub fn player(self) -> Option<PlayerId> {
+        match self {
+            Self::Player(seat) => Some(PlayerId(seat as usize)),
+            Self::Permanent(_) => None,
+        }
+    }
+}
+
+/// A permanent attachment records its exact object as before; a player
+/// attachment records `{"player": seat}`.
+impl ExactIds for AttachmentTarget {
+    fn serialize_exact<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Permanent(object) => object.serialize_exact(serializer),
+            Self::Player(seat) => {
+                use serde::ser::SerializeStruct;
+                let mut attached = serializer.serialize_struct("AttachedPlayer", 1)?;
+                attached.serialize_field("player", seat)?;
+                attached.end()
+            }
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum Target {
@@ -1144,6 +1191,15 @@ impl Object {
         }
     }
 
+    /// Set the base power and toughness of a token being created, as the
+    /// creating effect defines them (CR 111.3). They are part of its face
+    /// and so of its copiable values (CR 707.2).
+    pub fn define_base_pt(&mut self, power: i32, toughness: i32) {
+        let face = Arc::make_mut(&mut self.definition);
+        face.power = Some(power);
+        face.toughness = Some(toughness);
+    }
+
     /// Snapshot the current copiable face without copying its ability programs.
     pub fn copiable_definition(&self) -> Arc<PrintedCharacteristics> {
         Arc::clone(self.copiable_face())
@@ -1156,15 +1212,14 @@ impl Object {
     pub fn shares_definition_with(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.definition, &other.definition)
     }
+}
 
+impl PrintedCharacteristics {
     pub fn is_legendary(&self) -> bool {
         self.supertypes
             .iter()
             .any(|kind| kind.eq_ignore_ascii_case("legendary"))
     }
-}
-
-impl PrintedCharacteristics {
     /// An Aura's enchant restriction (CR 303.4a, 702.5c): what its spell
     /// targets and what its attached object must keep matching (CR 704.5m).
     pub fn enchant(&self) -> Option<&TargetSpec> {
@@ -1172,7 +1227,11 @@ impl PrintedCharacteristics {
             return None;
         }
         self.spell_effects.iter().find_map(|effect| match effect {
-            Effect::AttachSourceTo { what } => what.target_spec(),
+            Effect::Attach {
+                attachment: ObjectSelector::This,
+                what,
+                ..
+            } => what.target_spec(),
             _ => None,
         })
     }

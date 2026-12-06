@@ -130,6 +130,9 @@ impl PyGameStateEdit {
                 literal(ready)?,
                 literal(tapped)?
             ),
+            // There is no Python constructor for the native conformance edit.
+            GameStateEdit::MoveCard { .. } => serde_json::to_string(&self.0)
+                .expect("native card edit serializes"),
             GameStateEdit::MoveToBattlefield {
                 player,
                 name,
@@ -976,7 +979,11 @@ pub struct PyPlayer {
     #[pyo3(get, set)]
     pub additional_combats: u32,
     #[pyo3(get, set)]
+    pub additional_end_steps: u32,
+    #[pyo3(get, set)]
     pub no_maximum_hand_size: bool,
+    #[pyo3(get, set)]
+    pub enduring_story: bool,
     #[pyo3(get, set)]
     pub hexproof: bool,
     #[pyo3(get, set)]
@@ -991,6 +998,10 @@ pub struct PyPlayer {
     #[pyo3(get)]
     pub pooled_mana_classes: Vec<PyPooledManaClass>,
     spent_graveyard_types: Vec<(u32, crate::state::card::CardType)>,
+    /// Each source that dealt this player combat damage this turn, as it was
+    /// then: its shown definition's registry key and whether it was legendary.
+    #[pyo3(get)]
+    pub combat_damage_sources: Vec<(Option<i32>, bool)>,
     /// Player id whose next turn ends this player's hand-only casting.
     #[pyo3(get)]
     pub hand_only_until: Option<i32>,
@@ -1237,8 +1248,10 @@ impl From<PlayerData> for PyPlayer {
             spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             additional_combats: value.additional_combats,
+            additional_end_steps: value.additional_end_steps,
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
+            enduring_story: value.enduring_story,
             combat_mana: value.combat_mana,
             mana: value.mana,
             lesson_mana: value.lesson_mana,
@@ -1249,6 +1262,7 @@ impl From<PlayerData> for PyPlayer {
                 .map(Into::into)
                 .collect(),
             spent_graveyard_types: value.spent_graveyard_types,
+            combat_damage_sources: value.combat_damage_sources,
             hand_only_until: value.hand_only_until,
             effects: value.effects.into_iter().map(Into::into).collect(),
         }
@@ -1284,8 +1298,10 @@ impl From<PyPlayer> for PlayerData {
             spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
             additional_combats: value.additional_combats,
+            additional_end_steps: value.additional_end_steps,
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
+            enduring_story: value.enduring_story,
             combat_mana: value.combat_mana,
             mana: value.mana,
             lesson_mana: value.lesson_mana,
@@ -1296,6 +1312,7 @@ impl From<PyPlayer> for PlayerData {
                 .map(Into::into)
                 .collect(),
             spent_graveyard_types: value.spent_graveyard_types,
+            combat_damage_sources: value.combat_damage_sources,
             hand_only_until: value.hand_only_until,
             effects: value.effects.into_iter().map(Into::into).collect(),
         }
@@ -1508,8 +1525,8 @@ impl PyObservationCharacteristics {
         self.data.name.clone()
     }
     #[getter]
-    fn text_box(&self) -> String {
-        self.data.text_box.clone()
+    fn text_box(&self) -> &str {
+        &self.data.text_box
     }
     #[getter]
     fn power(&self) -> i32 {
@@ -1710,6 +1727,8 @@ pub struct PyCastPermission {
     #[pyo3(get)]
     pub play_lands: bool,
     #[pyo3(get)]
+    pub pay_life: bool,
+    #[pyo3(get)]
     pub condition: Option<String>,
 }
 
@@ -1733,6 +1752,7 @@ impl From<CastPermissionData> for PyCastPermission {
             prepared: value.prepared,
             face_down: value.face_down,
             play_lands: value.play_lands,
+            pay_life: value.pay_life,
             condition: value.condition,
         }
     }
@@ -1941,6 +1961,11 @@ impl PyPermanent {
             EntryChoice::CreatureType(s) => format!("creature type {s}"),
             EntryChoice::CardName(s) => format!("card name {s}"),
             EntryChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
+            EntryChoice::Number(number) => format!("number {number}"),
+            EntryChoice::Parity(parity) => match parity {
+                crate::state::permanent::Parity::Odd => "odd".into(),
+                crate::state::permanent::Parity::Even => "even".into(),
+            },
         })
     }
     #[getter]
@@ -2034,6 +2059,10 @@ impl PyPermanent {
     #[getter]
     fn damaged_permanents(&self) -> Vec<i32> {
         self.data.damaged_permanents.clone()
+    }
+    #[getter]
+    fn crewed_vehicles(&self) -> Vec<i32> {
+        self.data.crewed_vehicles.clone()
     }
     #[getter]
     fn ability_resolutions(&self) -> Vec<(usize, u32)> {
@@ -2500,7 +2529,7 @@ impl PyStackObject {
     }
     #[setter]
     fn set_x(&mut self, value: i32) {
-        self.data.x = value;
+        self.data.set_x(value);
     }
     #[getter]
     fn granted_keywords(&self) -> Option<PyKeywords> {
@@ -2590,8 +2619,15 @@ pub struct PySideboardCard {
     pub registry_key: i32,
     #[pyo3(get)]
     pub name: String,
-    #[pyo3(get)]
-    pub text_box: String,
+    text_box: Arc<str>,
+}
+
+#[pymethods]
+impl PySideboardCard {
+    #[getter]
+    fn text_box(&self) -> &str {
+        &self.text_box
+    }
 }
 
 impl From<SideboardCardData> for PySideboardCard {
@@ -2832,6 +2868,17 @@ impl PyDecisionCapture {
         serde_json::to_string(&self.capture)
             .map_err(|error| PyRuntimeError::new_err(error.to_string()))
     }
+}
+
+#[pyfunction]
+#[pyo3(signature = (env, offer_limit=None, *, card_frames=false))]
+fn _scene(env: &PyEnv, offer_limit: Option<usize>, card_frames: bool) -> PyResult<crate::Scene> {
+    let env = env
+        .inner
+        .lock()
+        .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+    env.scene(offer_limit.unwrap_or(usize::MAX), card_frames)
+        .map_err(|error| map_agent_err(AgentError(error.to_string())))
 }
 
 #[pyclass(name = "Env")]
@@ -3351,7 +3398,6 @@ impl PySelectedBranchRuntime {
         };
         let submission = DecisionSubmission {
             offer_id: DecisionOptionId(command.offer_id.0),
-            answers: Vec::new(),
         };
         #[cfg(feature = "benchmark")]
         drop(validation_timer);
@@ -3841,6 +3887,14 @@ impl PyEnv {
             .lock()
             .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
         Ok(env.current_agent_index())
+    }
+
+    fn _acting_player_clocks(&self) -> PyResult<Option<[i64; 3]>> {
+        let env = self
+            .inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+        Ok(env.acting_player_clocks())
     }
 
     /// Detached authoritative hand contents, including hidden information.
@@ -4425,7 +4479,7 @@ impl PyEnv {
     //
     // FOR TEST AND MEASUREMENT HARNESSES ONLY — they mutate state directly,
     // bypassing the rules engine (no events, no triggers, no costs). Used by
-    // manabot/verify/competency.py to construct scored mid-game positions.
+    // manabot/env/target_practice.py to construct mid-game positions.
     // Priority injections need scenario_refresh() once. The naming fixture
     // instead requires a pending name decision and republishes it directly.
     // ------------------------------------------------------------------
@@ -4890,7 +4944,7 @@ fn token_definitions(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
         item.set_item("supertypes", &token.supertypes)?;
         item.set_item("subtypes", &token.subtypes)?;
         item.set_item("keywords", token.keywords.names())?;
-        item.set_item("text_box", &token.text_box)?;
+        item.set_item("text_box", token.text_box.as_ref())?;
         definitions.append(item)?;
     }
     Ok(definitions)
@@ -5173,6 +5227,8 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     crate::python::vector_env_bindings::register_vector_env_bindings(m)?;
     super::policy_input_bindings::register(m)?;
     // add_function also appends to __all__, which managym re-exports.
+    m.setattr("_Scene", py.get_type_bound::<crate::Scene>())?;
+    m.setattr("_scene", wrap_pyfunction!(_scene, m)?)?;
     m.setattr("_keyword_names", wrap_pyfunction!(_keyword_names, m)?)?;
     Ok(())
 }

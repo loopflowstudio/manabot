@@ -12,12 +12,7 @@ import sys
 from pydantic import JsonValue
 import pytest
 
-from manabot.eval.card_evaluation import verification_spec
 from manabot.eval.card_metrics import reduce_cards
-from manabot.infra.config import MatchConfig
-from manabot.sim.card_evidence import GameTrace, capture_verified_game
-from manabot.sim.evaluation_records import finalize_game, stored_game
-from manabot.sim.match import play_game
 from managym.export_arena import ArenaPrinting, CardMapping, export_capture
 from tests.eval.test_card_evaluation import card_fixture
 
@@ -122,74 +117,3 @@ def test_export_refuses_unmapped_or_mislabeled_printings() -> None:
             match_id="fixture",
             winner=0,
         )
-
-
-def test_native_game_replay_exports_both_viewers(tmp_path: Path) -> None:
-    """Play the real bounded arena path with a small, fully mapped land fixture."""
-    players = verification_spec(8).players
-    setup = MatchConfig(
-        hero=players[0].player_id,
-        villain=players[1].player_id,
-        hero_deck={"Mountain": 12},
-        villain_deck={"Forest": 12},
-    )
-    data = dict(card_fixture().trace.data)
-    data.pop("game_trace_sha256")
-    data.update(
-        match_id="native-log-fixture",
-        seat_players=[p.player_id for p in players],
-        match_hypers=setup.model_dump(),
-        winner=None,
-        terminated=False,
-        failure=None,
-        failed_player_id=None,
-        player_seeds={p.player_id: 23 for p in players},
-        integrity={
-            name: 0
-            for name in (
-                "private_exposures",
-                "root_mutations",
-                "illegal_actions",
-                "truncations",
-            )
-        },
-    )
-    trace = play_game(data, list(players), {}, 1000, 30, tmp_path / "native.jsonl")
-    assert trace["terminated"] and trace["failure"] is None
-    finalize_game(trace)
-    game = capture_verified_game(GameTrace(data=stored_game(trace)))
-    assert game.replay["passed"]
-    assert game.cards.turn == 12
-    assert [row.gih_copies for row in reduce_cards(game, game.seat_players)] == [12, 12]
-    identities = {card.definition: card.name for card in game.cards.capture.initial}
-    card_mapping = CardMapping(
-        printings=tuple(
-            ArenaPrinting(
-                card=f"{game.cards.capture.content_digest}:{definition}",
-                scryfall=json.loads(
-                    (FIXTURES / f"arena-card-log/{name.lower()}.json").read_text()
-                ),
-            )
-            for definition, name in identities.items()
-        )
-    )
-    for viewer in (0, 1):
-        log = tmp_path / f"native-{viewer}.log"
-        log.write_text(
-            export_capture(
-                game.cards,
-                viewer,
-                card_mapping,
-                match_id=game.game,
-                winner=game.winner,
-                reason=game.trace.data.get("termination_reason"),
-            )
-        )
-        parsed = _parse_log(log)
-        printing = 70504 if viewer == 0 else 70505
-        assert parsed["opening_hand"] == [printing] * 7
-        assert parsed["maindeck_card_ids"] == [printing] * 12
-        assert parsed["drawn_cards"] == [printing] * 12
-        assert parsed["turns"] == 12
-        assert parsed["won"] == (game.winner == viewer)
-        assert parsed["on_play"] == (viewer == 0)

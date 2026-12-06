@@ -14,9 +14,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 }
 
 fn extravagant_replication() -> CardDefinition {
-    let target = TargetSpec::PermanentYouControl {
-        predicate: CardPredicate::nonland(),
-    };
+    let target = TargetSpec::permanent_you_control(CardPredicate::nonland());
     CardDefinition {
         key: "ncc.extravagant_replication",
         scryfall_id: "6a6f55d7-d689-43eb-a59a-b8be88269ee6",
@@ -27,10 +25,10 @@ fn extravagant_replication() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::another(target.clone()),
                     effects: vec![Effect::create_token_copies(ObjectSelector::Target(target), 1)],
-                }],
+                }].into(),
             }],
             text_box: "At the beginning of your upkeep, create a token that's a copy of another target nonland permanent you control.".into(),
             ..Default::default()

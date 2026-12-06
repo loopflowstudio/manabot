@@ -11,7 +11,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
-from typing import TYPE_CHECKING, Literal, Protocol
+from typing import Literal, Protocol
 
 import numpy as np
 from pydantic import ConfigDict, Field, model_validator
@@ -29,9 +29,6 @@ from manabot.policy.protocol import BackendPolicy
 from manabot.policy.spans import PolicyObservation
 import managym
 from managym.decision import Command, DecisionFrame, Observation
-
-if TYPE_CHECKING:
-    from manabot.training.state.backend import SelectionBackend
 
 
 class SelectionGameSpec(Strict):
@@ -320,14 +317,12 @@ def collect_selection(
     match: MatchConfig,
     reference: Literal["uniform", "action_type_uniform"] = "action_type_uniform",
     max_steps: int = 2000,
-    backend: "SelectionBackend",
 ) -> Path:
     """Freeze a policy's complete-game diagnostics, retaining partial replay journals.
 
     Population seeds and both assignments in each whole-game split are checked
     before play. Existing output must bind the same policy, population and inputs.
     Retained dataset keys `stage_id` and `policy_stage_id` name the output files.
-    `backend` loads the policy and makes each game's seeded predictor.
     """
     if len(population) < 4 or len({game.seed for game in population}) != len(
         population
@@ -359,11 +354,17 @@ def collect_selection(
         if saved.collection_sha256 != collection_digest:
             raise ValueError("selection output belongs to other collection inputs")
         return out
-    agent, space = backend.load_policy(str(policy))
+    from manabot.backends.torch.checkpoint import load_metadata, load_policy
+    from manabot.backends.torch.collection import SelectionPredictor as TorchPredictor
+    from manabot.backends.torch.policy import ActorCritic
+
+    agent, space = load_policy(policy)
+    if not isinstance(agent, ActorCritic):
+        raise ValueError("selection diagnostics require a v11 policy")
     out.parent.mkdir(parents=True, exist_ok=True)
     journals = Path(tempfile.mkdtemp(prefix=f"{out.stem}-games-", dir=out.parent))
     base_match = Match(match)
-    payload = backend.metadata(str(policy))
+    payload = load_metadata(policy)
     weights = payload.get("bc", {}).get("weights")
     if weights not in {"raw", "ema"}:
         raise ValueError("selection checkpoint must identify raw or EMA weights")
@@ -379,7 +380,7 @@ def collect_selection(
             spec,
             journal,
             reference=reference,
-            predictor=backend.collection.SelectionPredictor(agent, spec.action_seed),
+            predictor=TorchPredictor(agent, spec.action_seed),
             max_steps=max_steps,
         )
         if replay_selection_game(journal) != len(game.rows):

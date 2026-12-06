@@ -49,7 +49,7 @@ fn gain_land(
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::gain_life(1)],
+                program: vec![Effect::gain_life(1)].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
@@ -57,7 +57,7 @@ fn gain_land(
                 ..Default::default()
             }],
             replacement_effects: vec![ReplacementEffect::EntersTapped],
-            text_box,
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

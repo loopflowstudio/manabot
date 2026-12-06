@@ -246,7 +246,9 @@ def test_locked_play_runtime_covers_and_imports_its_dependencies():
     names = {
         re.split(r"[<>=!~; ]", requirement, maxsplit=1)[0] for requirement in group
     }
-    assert {"numpy", "torch"} <= names
+    assert {"mlx", "numpy", "torch"} <= names
+    (mlx,) = (requirement for requirement in group if requirement.startswith("mlx"))
+    assert mlx in project["project"]["optional-dependencies"]["mlx"]
 
     uv = project["tool"]["uv"]
     assert uv["default-groups"] == ["training-runtime"]
@@ -299,7 +301,7 @@ def _exported_requirements(group: str) -> tuple[str, set[str]]:
     return result.stdout, names
 
 
-def test_locked_play_closure_is_cpu_only_and_training_retains_cuda():
+def test_locked_play_uses_cpu_torch_and_training_retains_cuda() -> None:
     play_export, play_names = _exported_requirements("play-runtime")
     forbidden = {
         name
@@ -307,6 +309,12 @@ def test_locked_play_closure_is_cpu_only_and_training_retains_cuda():
         if name.startswith(("cuda-", "nvidia-")) or name == "triton"
     }
     assert not forbidden
+    assert any(
+        line.startswith("mlx==")
+        and "sys_platform == 'darwin'" in line
+        and "platform_machine == 'arm64'" in line
+        for line in play_export.splitlines()
+    )
     assert any(
         line.startswith("torch==")
         and "+cpu" in line

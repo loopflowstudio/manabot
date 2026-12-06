@@ -40,13 +40,14 @@ fn lita_mechanical_engineer() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                effects: vec![Effect::untap(ObjectSelector::each_other_you_control(
+                program: vec![Effect::untap(ObjectSelector::each_other_you_control(
                     CardPredicate {
                         card_type: Some(CardType::Creature),
                         card_types_any: vec![CardType::Artifact],
                         ..Default::default()
                     },
-                ))],
+                ))]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{W}"),
@@ -70,27 +71,21 @@ fn deadly_plot() -> CardDefinition {
             name: "Deadly Plot".into(),
             mana_cost: Some(ManaCost::parse("{3}{B}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::destroy(ObjectSelector::Target(
-                        TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                card_types_any: vec![CardType::Creature, CardType::Planeswalker],
-                                ..Default::default()
-                            },
-                        },
-                    ))],
-                    vec![Effect::put_onto_battlefield(
-                        ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
-                            predicate: CardPredicate {
-                                subtype: Some("Zombie".into()),
-                                ..CardPredicate::creature()
-                            },
-                        }),
-                        true,
-                    )],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::destroy(ObjectSelector::Target(
+                    TargetSpec::permanent(CardPredicate {
+                        card_types_any: vec![CardType::Creature, CardType::Planeswalker],
+                        ..Default::default()
+                    }),
+                ))],
+                vec![Effect::put_onto_battlefield(
+                    ObjectSelector::Target(TargetSpec::graveyard_card_you_own(CardPredicate {
+                        subtype: Some("Zombie".into()),
+                        ..CardPredicate::creature()
+                    })),
+                    true,
+                )],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },

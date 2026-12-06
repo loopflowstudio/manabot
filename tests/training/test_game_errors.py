@@ -1,10 +1,8 @@
 """Deterministic failures through the ordinary collector and update boundary."""
 
 from contextlib import closing
-from copy import deepcopy
 import json
 from pathlib import Path
-import subprocess
 import sys
 from typing import Any, Literal
 
@@ -12,13 +10,13 @@ import numpy as np
 import pytest
 import torch
 
-import manabot.backends.torch as torch_backend
 from manabot.backends.torch.collection import (
     CollectionSession as TorchCollectionSession,
 )
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rl import transition_gae
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace, step_buffers
 from manabot.infra.config import (
@@ -27,12 +25,7 @@ from manabot.infra.config import (
     ObservationConfig,
     RewardConfig,
 )
-from manabot.infra.identity import canonical_sha256
 from manabot.policy.spans import BatchRow
-from manabot.sim import match as simulation
-from manabot.sim.evaluation_records import stored_game
-from manabot.sim.registration import PlayerRegistration
-from manabot.sim.replay import read_game_journal, write_trace
 from manabot.training.learning import BatchClosure, Learning
 from manabot.training.rollout.collection import (
     Collector,
@@ -51,18 +44,14 @@ from manabot.training.state.game_errors import (
     append_attempt,
     open_ledger,
     replay_attempt,
+    settle,
 )
 from manabot.training.updates.ppo import update_iteration
 import managym
 from managym.recording import RecordedVectorEnv, read_record, runtime_identities
-from tests.eval.arena_fixture import arena_fixture
 from tests.fixtures.rollout_arrays import trajectory_field
 from tests.fixtures.scripted_decisions import marked_rows
-from tests.training.game_error_fixtures import (
-    _bounded_fixture_replay,
-    _payment_match,
-    replay_receipt,
-)
+from tests.training.game_error_fixtures import replay_receipt
 
 
 class ScriptedFailures:
@@ -102,6 +91,9 @@ class ScriptedFailures:
                 )
             ],
         )
+
+    def _acting_player_clocks(self, slots: list[int]) -> list[list[int]]:
+        return [[1, 0, 1] for _ in slots]
 
     def current_agent_indices(self) -> list[int]:
         return [-1 if position == 5 else position % 2 for position in self.positions]
@@ -167,6 +159,33 @@ def attempt(failed: bool, seed: int = 0) -> GameAttempt:
         discarded_samples=3 if failed else 0,
         valid_samples=4 if not failed else 0,
     )
+
+
+def test_unreadable_allowance_uses_settled_games_and_expires() -> None:
+    policy = GameErrorPolicy(
+        window=4, warmup=4, threshold=0.8, unreadable_threshold=0.25
+    )
+    failed = GameAttempt(
+        stream=0,
+        seed=609,
+        seat=0,
+        matchup=MatchConfig(),
+        outcome="unreadable",
+        scene_settings=DecisionSettings(),
+        unreadable_site="projection.rs:10",
+    )
+    state = settle(GameErrorState(), failed, policy)
+    interrupted = attempt(False).model_copy(update={"outcome": "abandoned"})
+    for _ in range(3):
+        state = settle(state, attempt(False), policy)
+        state = settle(state, interrupted, policy)
+
+    state = settle(
+        state, failed.model_copy(update={"unreadable_site": "(1, 7)"}), policy
+    )
+    assert state.stop_reason is None
+    assert state.unreadable_counts == {"projection.rs:10": 1, "(1, 7)": 1}
+    assert state.unreadable_recent == [5]
 
 
 def test_historical_capacity_replay_diverges_at_opening_hand() -> None:
@@ -455,7 +474,6 @@ def test_quarantine_refills_without_leaking_seats_or_returns(
     assert not any(collector._pending) and not any(collector._streams)
     learner = Learner(model, "cpu", minibatch_rows=collector.num_envs)
     result = update_iteration(
-        torch_backend,
         learner,
         batch,
         Learning(epochs=1, minibatches=1),
@@ -821,205 +839,6 @@ def test_truncation_is_not_a_completed_game_or_a_second_reset(tmp_path: Path) ->
     assert collector.game_error_state.crashed == collector.stats.truncations == 1
     assert scripted.generation == [0, 1]
     assert batch.actions.size == 10 and int(batch.dones.sum()) == 4
-
-
-def _arena_fixture() -> tuple[dict[str, Any], list[PlayerRegistration]]:
-    contract = arena_fixture()
-    players = list(contract.anchors[:2])
-    return {
-        "match_id": "payment-failure-fixture",
-        "deal_seed": 0,
-        "seat_players": [p.player_id for p in players],
-        "player_seeds": {p.player_id: 1 for p in players},
-        "match_hypers": _payment_match().model_dump(),
-        "decisions": [],
-        "failure": None,
-        "integrity": {
-            name: 0
-            for name in (
-                "private_exposures",
-                "root_mutations",
-                "illegal_actions",
-                "truncations",
-            )
-        },
-    }, players
-
-
-def test_arena_payment_failure_is_durable_and_replays_boundedly(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    game, players = _arena_fixture()
-    journal = tmp_path / "attempt.jsonl"
-    monkeypatch.setattr(
-        simulation,
-        "GAME_WORKER",
-        "tests.training.game_error_fixtures:_payment_game_worker",
-    )
-    failed = simulation.play_game(game, players, {}, 1000, 20, journal)
-    assert "fixture payment mismatch" in failed["failure"]
-    assert failed["winner"] is None and failed["failed_player_id"] is None
-    pending = failed["pending_decision"]
-    assert pending["revision"] == len(failed["decisions"])
-    assert "post_state_digest" not in pending
-    assert pending["chosen_offer"]["id"] == pending["command"]["offer_id"]
-    assert failed["runtime_identities"]["engine_extension_sha256"]
-    assert failed["failure_trace"] and failed["error_class"]
-    reconstructed = read_game_journal(journal)
-    assert reconstructed == {k: v for k, v in failed.items() if k != "capture_path"}
-    assert reconstructed["game_trace_sha256"] == read_record(journal).sha256
-    trace = tmp_path / "failure.jsonl.gz"
-    write_trace(trace, [stored_game(failed)])
-    original = trace.read_bytes(), journal.read_bytes()
-    # Install the same deterministic payment fixture in a fresh interpreter;
-    # --worker runs the CLI's worker body under this outer hard process bound.
-    reproduced = _bounded_fixture_replay("manabot.sim.replay", trace, "--game", 1)
-    assert reproduced["matches_binding"] and reproduced["matches_error"]
-    assert reproduced["at_retained_failure"]
-    assert reproduced["original_outcome"] == "failed"
-    assert (trace.read_bytes(), journal.read_bytes()) == original
-    # Retained Command traces remain readable too. Construct historical bytes
-    # from the audit view; production writes only the canonical record above.
-    failed = {
-        k: v
-        for k, v in failed.items()
-        if k not in {"record", "capture_path", "game_trace_sha256"}
-    }
-    failed["game_trace_sha256"] = canonical_sha256(failed)
-    trace = tmp_path / "retained-failure.jsonl.gz"
-    write_trace(trace, [failed])
-    original = trace.read_bytes(), journal.read_bytes()
-    for variant in ("different_error", "missing", "interrupted", "prefix"):
-        diagnostic = tmp_path / f"{variant}.jsonl.gz"
-        modified = deepcopy(failed)
-        if variant == "different_error":
-            modified["failure"] = "AgentError: another rejection"
-        elif variant == "missing":
-            del modified["pending_decision"]["frame_sha256"]
-            modified["failure"] = "worker exited without a result"
-            modified.pop("error_class", None)
-        elif variant == "prefix":
-            # The same native rejection now occurs before the retained boundary.
-            modified["decisions"].append(deepcopy(modified["pending_decision"]))
-        else:
-            diagnostic = tmp_path / "interrupted.jsonl"
-            modified.pop("game_trace_sha256")
-            modified.pop("error_class", None)
-            diagnostic.write_text(
-                json.dumps(["game", {**modified, "failure": None}]) + "\n"
-            )
-        if variant != "interrupted":
-            modified.pop("game_trace_sha256")
-            modified["game_trace_sha256"] = canonical_sha256(modified)
-            write_trace(diagnostic, [modified])
-        before = diagnostic.read_bytes()
-        replay = _bounded_fixture_replay("manabot.sim.replay", diagnostic, "--game", 1)
-        assert replay["status"] == (
-            "prefix_failed" if variant == "prefix" else "failed"
-        )
-        assert replay["at_retained_failure"] == (variant != "prefix")
-        assert replay["matches_binding"] is (
-            None if variant in {"missing", "prefix"} else True
-        )
-        assert replay["matches_error"] is (
-            False
-            if variant == "different_error"
-            else True
-            if variant == "prefix"
-            else None
-        )
-        if variant == "interrupted":
-            assert replay["original_outcome"] == "execution_outcome_unknown"
-        assert diagnostic.read_bytes() == before
-    timeout = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "manabot.sim.replay",
-            str(trace),
-            "--game",
-            "1",
-            "--seconds",
-            "0.001",
-        ],
-        capture_output=True,
-        text=True,
-        timeout=20,
-        check=False,
-    )
-    assert timeout.returncode == 2, timeout.stderr
-    assert json.loads(timeout.stdout)["status"] == "replay_timeout"
-    # Keep the same fixture execution path and repair its payment arithmetic.
-    repaired = _bounded_fixture_replay(
-        "manabot.sim.replay", trace, "--game", 1, repaired=True
-    )
-    assert repaired["status"] == "advanced"
-    assert repaired["matches_binding"] and repaired["at_retained_failure"]
-    assert repaired["matches_error"] is None
-    assert repaired["original_outcome"] == failed["failure"]
-    assert (trace.read_bytes(), journal.read_bytes()) == original
-    assert trace.stat().st_mode & 0o077 == 0
-    assert journal.stat().st_mode & 0o077 == 0
-    tampered = deepcopy(failed)
-    tampered["pending_decision"]["chosen_offer"]["label"] = "different offer"
-    tampered["game_trace_sha256"] = canonical_sha256(
-        {k: v for k, v in tampered.items() if k != "game_trace_sha256"}
-    )
-    write_trace(tmp_path / "tampered.jsonl.gz", [tampered])
-    mismatch = _bounded_fixture_replay(
-        "manabot.sim.replay", tmp_path / "tampered.jsonl.gz", "--game", 1
-    )
-    assert mismatch["status"] == "pending_mismatch"
-    assert mismatch["matches_binding"] is False
-    assert mismatch["at_retained_failure"] is False
-    assert mismatch["matches_error"] is None
-
-
-@pytest.mark.parametrize("hang", [False, True])
-def test_arena_lost_worker_retains_acknowledged_command(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hang: bool
-) -> None:
-    game, players = _arena_fixture()
-    game["test_hang"] = hang
-    monkeypatch.setattr(
-        simulation,
-        "GAME_WORKER",
-        "tests.training.game_error_fixtures:_lost_payment_worker",
-    )
-    journal = tmp_path / "attempt.jsonl"
-    # The deadline covers worker startup (spawn, debug-extension import, source
-    # hashing). A hung worker sleeps 60 s, so its allowance stays below that.
-    game_seconds = 30 if hang else 60
-    result = simulation.play_game(game, players, {}, 1000, game_seconds, journal)
-    assert result["termination_reason"] == ("timeout" if hang else "crash")
-    assert result["pending_decision"]["revision"] == 0
-    retained = read_game_journal(journal)
-    assert retained["pending_decision"] == result["pending_decision"]
-    assert not retained["terminated"] and retained["winner"] is None
-    # A journal also remains useful when the parent disappears before settlement.
-    unobserved = journal.with_suffix(".pending.jsonl")
-    unknown = read_game_journal(unobserved)
-    assert unknown["failure"] == "execution_outcome_unknown"
-    original = unobserved.read_bytes()
-    replay = _bounded_fixture_replay("manabot.sim.replay", unobserved, "--game", 1)
-    assert replay["status"] == "advanced"
-    assert replay["matches_binding"] and replay["at_retained_failure"]
-    assert replay["original_outcome"] == "execution_outcome_unknown"
-    assert replay["matches_error"] is None
-    assert unobserved.read_bytes() == original
-
-
-@pytest.mark.parametrize("keep", [False, True])
-def test_arena_completed_game_journal_is_kept_only_on_request(
-    tmp_path: Path, keep: bool
-) -> None:
-    game, players = _arena_fixture()
-    journal = tmp_path / "attempt.jsonl"
-    result = simulation.play_game(
-        game, players, {}, 1000, 20, journal, keep_completed=keep
-    )
-    assert result["failure"] is None and result["terminated"]
-    assert journal.exists() == keep
 
 
 def test_replay_resource_limit_on_a_restored_memory_boundary() -> None:

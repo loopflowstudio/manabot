@@ -15,13 +15,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 }
 
 fn emerald_charm() -> CardDefinition {
-    let permanent = ObjectSelector::Target(TargetSpec::Permanent {
-        predicate: CardPredicate::default(),
-    });
-    let non_aura = ObjectSelector::Target(TargetSpec::Permanent {
-        predicate: CardPredicate::card_type(CardType::Enchantment)
-            .and_not(CardPredicate::subtype("Aura")),
-    });
+    let permanent = ObjectSelector::Target(TargetSpec::permanent(CardPredicate::default()));
+    let non_aura = ObjectSelector::Target(TargetSpec::permanent(
+        CardPredicate::card_type(CardType::Enchantment).and_not(CardPredicate::subtype("Aura")),
+    ));
     CardDefinition {
         key: "vis.emerald_charm",
         scryfall_id: "e9c9199b-61b3-4794-878b-f065058f50f3",
@@ -29,17 +26,15 @@ fn emerald_charm() -> CardDefinition {
             name: "Emerald Charm".into(),
             mana_cost: Some(ManaCost::parse("{G}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::Untap { what: permanent }],
-                    vec![Effect::Destroy { what: non_aura }],
-                    vec![Effect::ApplyContinuous {
-                        affected: ObjectSelector::Target(TargetSpec::Creature),
-                        modification: Modification::LoseKeywords(Keywords::of(&[Keyword::Flying])),
-                        duration: EffectDuration::EndOfTurn,
-                    }],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::Untap { what: permanent }],
+                vec![Effect::Destroy { what: non_aura }],
+                vec![Effect::ApplyContinuous {
+                    affected: ObjectSelector::Target(TargetSpec::creature()),
+                    modification: Modification::LoseKeywords(Keywords::of(&[Keyword::Flying])),
+                    duration: EffectDuration::EndOfTurn,
+                }],
+            ])],
             text_box: "Choose one —\n• Untap target permanent.\n• Destroy target non-Aura enchantment.\n• Target creature loses flying until end of turn.".into(),
             ..Default::default()
         },
@@ -65,9 +60,10 @@ fn man_o_war() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::return_to_hand(ObjectSelector::Target(
-                    TargetSpec::Creature,
-                ))],
+                program: vec![Effect::return_to_hand(ObjectSelector::Target(
+                    TargetSpec::creature(),
+                ))]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

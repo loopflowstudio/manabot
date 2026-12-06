@@ -1,37 +1,37 @@
 {
   "tolerance": 0.1,
   "reference": {
-    "commit": "5535060bbc0ef18ac229e50294c664df6994040e",
-    "date": "2026-12-02",
-    "run": "https://github.com/loopflowstudio/manabot/actions/runs/46989493856",
-    "runner": "GitHub-hosted ubuntu-24.04, AMD EPYC 9V74 80-Core Processor (4 vCPU), release",
-    "reason": "FRA turn history distinguishes combat copies and changes curated step and search digests"
+    "commit": "142f2748d6f382073d608b9b61bdb28c162f91f1",
+    "date": "2026-12-05",
+    "run": "https://github.com/loopflowstudio/manabot/actions/runs/47475400707",
+    "runner": "GitHub-hosted ubuntu-24.04, Intel(R) Xeon(R) 6975P-C (4 vCPU), release",
+    "reason": "skip DeclareBlockers and CombatDamage when no attackers are declared (CR 508.8)"
   },
   "bench_search": {
-    "worst_s": 1.9279598605,
-    "total_s": 78.96,
+    "worst_s": 1.6990588770000001,
+    "total_s": 71.979,
     "seeds": {
       "1": {
-        "worst_s": 1.9279598605,
-        "total_s": 36.6145486525,
-        "digest": 10922039126271956452
+        "worst_s": 1.6990588770000001,
+        "total_s": 31.325804769,
+        "digest": 16887867001761502607
       },
       "2": {
-        "worst_s": 1.1792250065,
-        "total_s": 22.206561462499998,
-        "digest": 8584956419611041454
+        "worst_s": 1.0152603055,
+        "total_s": 18.778958034499997,
+        "digest": 4762082723140902459
       },
       "3": {
-        "worst_s": 1.3135077755,
-        "total_s": 20.139041311000003,
-        "digest": 2451713630975542384
+        "worst_s": 1.1918568665,
+        "total_s": 21.8741086475,
+        "digest": 5016026495055840944
       }
     }
   },
   "bench_steps": {
-    "steps_per_s": 25839.53682629922,
-    "steps": 117146,
+    "steps_per_s": 30176.28674456444,
+    "steps": 115897,
     "games": 512,
-    "digest": 14376018159429316568
+    "digest": 3012881727928954212
   }
 }

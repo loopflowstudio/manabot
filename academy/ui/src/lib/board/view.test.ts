@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import type { CardState, ExperienceFrame, PermanentState } from '$lib/types';
-import { NO_RIBBON_OVERRIDES, fitRow, inspectableCards, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackAccessibleName, stackName, stackSubjectName, boardView, NO_VISIBLE_ZONE_CARDS, openZoneCards, unpilePlanned, type ZoneSelection, type PermanentItem, type PileShape, type BoardView } from './view';
+import { NO_RIBBON_OVERRIDES, fitRow, inspectableCards, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackAccessibleName, stackName, stackSubjectName, boardView, fieldItems, NO_VISIBLE_ZONE_CARDS, openZoneCards, unpilePlanned, type ZoneSelection, type PermanentItem, type PileShape, type BoardView } from './view';
 import { decidesBy, shortName } from '$lib/opponent-name';
 import { counterTerms, inspected, offeredCards, permissionTerms, stackInspection, type InspectBoard, type InspectSelection } from './inspect';
 import { targetNamer } from './recent';
@@ -186,18 +186,21 @@ describe('where decisions land', () => {
   });
 
   it('attacks by clicking the creature asked about; declining stays a button', () => {
-    const canonical = retained.find(({ frame }) => frame.action_space === 'DECLARE_ATTACKER')!.frame;
-    const frame = structuredClone(canonical);
-    const creature = frame.offers[0].focus[0];
-    const subject = { entity_id: 1, subject: { kind: 'object' as const, id: { entity: creature, incarnation: 0 } }, display_id: creature, label: 'Flyer' };
-    // As the authority names them: the attacker is the declaration's source; its decline names it as a choice.
-    frame.offers[0].subjects = [{ role: 'source', object: subject }];
-    frame.offers[1].subjects = [{ role: 'choice', object: subject }];
+    const frame = structuredClone(navigation.DECLARE_BLOCKER.frame);
+    const creature = frame.offers[0].subjects![0].object;
+    frame.action_space = 'DECLARE_ATTACKER';
+    frame.projection.decision_context = undefined;
+    frame.offers = [
+      { ...frame.offers[0], id: 0, verb: 'declare_attackers', action_type: 'DECLARE_ATTACKER',
+        label: `Attack with ${creature.label}`, focus: [creature.display_id], subjects: [{ role: 'source', object: creature }] },
+      { ...frame.offers[0], id: 1, verb: 'declare_attackers', action_type: 'DECLARE_ATTACKER',
+        label: `Do not attack with ${creature.label}`, focus: [creature.display_id], subjects: [{ role: 'choice', object: creature }] },
+    ];
     const view = boardView(frame, PLAYERS);
-    const attacker = permanents(view).find(item => item.permanent.id === creature)!;
+    const attacker = permanents(view).find(item => item.permanent.id === creature.display_id)!;
     expect(attacker.offers.map(placed => placed.offer.label)).toEqual([frame.offers[0].label]);
     expect(view.buttons.map(placed => placed.offer.label)).toEqual([frame.offers[1].label]);
-    expect(view.asked.has(creature)).toBe(true);
+    expect(view.asked.has(creature.display_id)).toBe(true);
   });
 
   it('keeps combat damage amounts as buttons and asks about the attacker and blocker', () => {
@@ -275,6 +278,23 @@ describe('where decisions land', () => {
     expect(held.attached.map(item => item.permanent.id)).toEqual([9001]);
     const theirs = [...view.opponent.support, ...view.opponent.creatures].flatMap(pile => pile.items);
     expect(theirs.some(item => item.permanent.id === 9001)).toBe(false);
+  });
+
+  it('draws an Aura enchanting a player first in that player\'s support row, naming whom it enchants', () => {
+    const frame = structuredClone(navigation.CHOOSE_TARGET.frame);
+    const { agent, opponent } = frame.projection;
+    const base = agent.battlefield[0];
+    const curse = { ...base, id: 9002, name: "Sinner's Judgment", controller_id: agent.id, attached_to: opponent.id,
+      power: null, toughness: null, base_power: null, base_toughness: null,
+      types: { is_creature: false, is_land: false, is_spell: false, is_artifact: false, is_enchantment: true, is_planeswalker: false, is_battle: false } };
+    agent.battlefield.push(curse);
+    const view = boardView(frame, PLAYERS);
+    const lead = view.opponent.support[0].items;
+    expect(lead.map(item => item.permanent.id)).toEqual([9002]);
+    expect(lead[0].enchanting).toBe(PLAYERS.opponent);
+    const yours = [...view.you.support, ...view.you.creatures].flatMap(pile => pile.items);
+    expect(yours.some(item => item.permanent.id === 9002)).toBe(false);
+    expect(fieldItems(view.opponent).filter(item => item.permanent.id === 9002)).toHaveLength(1);
   });
 
   it('fans identical lands into one pile, keeping each copy', () => {
@@ -1026,8 +1046,9 @@ describe('handFan', () => {
 
 describe('stack provenance', () => {
   const spell = { id: 1, kind: 'spell', controller: 0, label: 'Soul Tether' };
-  it('tells a prepared spell from its copy and names flashback', () => {
-    expect(stackProvenance({ ...spell, from_prepared: true })).toEqual(['prepared']);
+  it('names a prepare spell even when it spent no mana, and names flashback separately', () => {
+    expect(stackProvenance({ ...spell, from_prepared: true })).toEqual(['prepare spell']);
+    expect(stackProvenance({ ...spell, from_prepared: true, mana_spent: 3 })).toEqual(['prepare spell']);
     expect(stackProvenance(spell)).toEqual([]);
     expect(stackProvenance({ ...spell, flashback: true })).toEqual(['flashback']);
   });

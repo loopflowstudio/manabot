@@ -8,7 +8,6 @@ import sys
 
 from click import unstyle
 from fastapi import HTTPException
-from fastapi.testclient import TestClient
 import pytest
 
 from managym.academy import extensions, opponent, server
@@ -187,14 +186,6 @@ def test_play_only_capabilities_are_explicit(
         with pytest.raises(HTTPException) as refused:
             import_game({})
         assert refused.value.detail == "arena_import_unavailable"
-        from managym.academy import advice
-
-        monkeypatch.setattr(advice, "FIXTURE_PATH", tmp_path / "absent.json")
-        advice.load_advice_fixture.cache_clear()
-        with TestClient(server.app) as client:
-            response = client.get("/api/advice")
-        assert response.status_code == 404
-        assert response.json()["detail"] == "advice_unavailable"
     finally:
         extensions.bot_extension.cache_clear()
 

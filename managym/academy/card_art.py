@@ -54,6 +54,19 @@ def printing(slug: str, request: NameRequest) -> str | None:
     return match.printing if match is not None else None
 
 
+def _ssl_context() -> object:
+    import ssl
+
+    try:
+        import certifi
+
+        ctx = ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        ctx = ssl.create_default_context()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+    return ctx
+
+
 def _fetch(url: str, accept: str) -> bytes:
     request = Request(
         url,
@@ -62,7 +75,7 @@ def _fetch(url: str, accept: str) -> bytes:
             "Accept": accept,
         },
     )
-    with urlopen(request, timeout=8) as response:
+    with urlopen(request, timeout=8, context=_ssl_context()) as response:
         return response.read()
 
 

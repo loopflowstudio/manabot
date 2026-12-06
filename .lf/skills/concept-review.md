@@ -37,26 +37,36 @@ hypothetical card. Give other deferred findings a concrete reason:
 
 - Another open Task is changing the same type. Name that Task.
 - The diff neither adds to nor edits the mechanism.
-- The fix needs a declared break (`pinned_pilot.py record`,
-  `public_api.py record --allow-break` or `engine_budget.py record`).
-  A person decides whether to declare it. A compatible rename entry
-  (`token_renames.rs`) is not a break.
+- The fix needs a break beyond what a person approved (pilot, public API or
+  engine budget). Fold related token changes covered by an approved pilot
+  break into one recording. Compatible token renames need no break.
 
 **Verify each new or reshaped shared rules mechanism.** Compare how active
 and recently landed card-coverage and engine work represent the same mechanic.
 Identify what the implementations can share and which rules require a distinction.
-Check the adopt-or-diverge reasoning in `## Shared mechanisms` against its
-cited implementation and the directed Rust test against the source scenario.
-Consult another engine only for an open rules or scaling question. Recover a
-missing note from the introducing slice's commit. If the citation is still
-missing or unchecked, inspect the closest precedent in
-Phase, Forge or XMage. Supply the checked note, including its directed test,
-in the finding for realignment.
+Read the mechanism's note in `## Shared mechanisms` or recover it from the
+introducing slice's commit. Check its reasoning against Phase, Forge and
+XMage using the [card-batch entry points](card-batch.md). Verify that the
+directed Rust test exercises the cited scenario. Fill any gaps in the
+finding, including where an engine has no precedent.
+
+**Plan the next pass.** In this repository, the `Fix here` disposition sets the
+built-review bar for both the plan update and the loop decision. Turn every
+`Fix here` finding into a checkable outcome under `## Review targets` and
+batch those fixes with the planned slice in one 30–50 minute pass. Put only
+`File Task` and `Drop` under `## Deferred findings`, each with its reason.
+PR size alone never justifies deferral.
+
+Reduce each finished slice to one line with its commit. Keep remaining slices,
+open defects with reproductions and what people said. Read the slice's commits
+and reuse its recorded test results. For checks that need a published release,
+record the version and the first command to run when it ships.
 
 **Skip a pass that adds no concept.** Review and rewrite the page to match
 `HEAD` if work since the last review added a unification slice to the plan,
 grew a list, flag set or variant family by hand, or added or changed a rules
 type, an observation or token kind, a Command or a decision shape. Otherwise,
 in a headless run that only authored cards or moved callers onto reviewed types,
-records and APIs, report "nothing to change" in one line and leave the existing
-review page untouched.
+records and APIs, leave the existing review page untouched. In the plan, mark
+each `## Review targets` entry met or unmet with evidence. When asked to decide,
+apply the loop decision to those results and the intended outcome.

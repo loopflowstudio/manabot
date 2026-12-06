@@ -19,6 +19,11 @@ Read when the change touches experiment launches or reports (`experiments/`).
   DB (2026-11-17). A quote prints the selected runs and the committed ceiling,
   then refuses or prices; confirm with `etude runs --experiment <name>` that
   nothing launched. `etude report` exits 1 until the experiment has a run.
+  With the locked etude-sdk 0.5.1 a quote against `~/.etude` refuses at once
+  with `launcher.sqlite needs etude >= 0.5.3` (2026-12-04); an empty
+  `ETUDE_HOME` under `.runs/` does not help (the quote hung past five
+  minutes). Check presets with `etude check` and the `ValueError` a
+  mismatched `Config(updates=…)` raises instead.
   An experiment-file edit while runs are launched must keep their resume
   identity: for each `etude.launch.client.default().standing(<experiment>)`
   record, call `read_training_jobs(Path(file), given)` with its
@@ -41,7 +46,7 @@ Read when the change touches experiment launches or reports (`experiments/`).
   eval imports the checkout's `managym/_managym*.so`. If that extension
   predates a merged Rust commit, eval fails in seconds with `unexplained
   record_token key …; it was written at revision <Etude working tree snapshot>`.
-  Rebuild the extension (AGENTS.md "Commands") and rerun. Check
+  Rebuild the extension (`managym/AGENTS.md` "Rust commands and bindings") and rerun. Check
   `out/policies/00000001-raw.safetensors` `hypers` and the
   `logit_z_loss_coefficient` metric to confirm the standing recipe trained.
   Run `uv run python -m pytest tests/eval/test_tla_control.py -k
@@ -53,10 +58,32 @@ Read when the change touches experiment launches or reports (`experiments/`).
   `--rent colab-l4-s2 --source r2://manabot/jobs --quote` under the nested
   doppler wrapper; without `--source` the launch refuses. Screenshot reports with
   headless Chrome (`--headless=new --window-size=1280,20000 --screenshot`); the
-  curves sit below one note per unplayed per-deal seating.
+  curves sit below one note per unplayed per-deal seating. `--keep` leaves the
+  store under `$TMPDIR/etude-smoke-*`; move it into `.runs/` and set
+  `ETUDE_HOME` to it for `etude eval|report --source <it>/track` (a rerun must
+  print `nothing to play`) and for the `docs/experiments.md` endpoint-readout
+  snippet. If the locked SDK reports `launcher.sqlite needs etude >= 0.5.3`
+  against the shared `~/.etude`, use the isolated smoke store. When comparing
+  scheduling and readout with a base revision, use the same smoke records and
+  trial declaration on both revisions. The heuristic `Code` records the
+  checkout commit, so compare that provenance field separately.
 - Hand belief (`experiments/hand_belief.py`): `live --games 64 --steps 50
   --device cpu --out .runs/<x>` takes about 110 s and must report 362/362
   exact roots and materialized hands; `demo --checkpoint <x>/opponent-hand-predictor.safetensors`
   takes 3 s. To check MLX, replace `experiments.hand_belief.load_hand_predictor`
   with the MLX loader before calling `demo(path, 7, "mps")`: the printed hands
   and scores must match Torch exactly.
+- Warm-start experiments declaring a remote checkpoint input
+  (`checkpoint_inputs_for(..., "pretrained")`, as in
+  `credit_assignment_forks.py` and `tla_turn_lambda.py`) cannot run `etude
+  smoke`. The local smoke machine has no storage, so it fails with
+  `input_undelivered` even when the smoke config ignores the input. Train
+  one arm locally instead: `ETUDE_HOME=.runs/<x> doppler run -p manabot -c
+  prd -- uv run --no-sync etude train experiments/<file>.py --job <arm>
+  --config '<smoke fields JSON, use_pretrained true>'`. Etude fetches the
+  parent from R2. One update with `{"device":"cpu","updates":1,
+  "checkpoint_every":1,"streams":2,"workers":1,"threads":1,"rows":64,
+  "use_pretrained":true}` took 25–28 s and peaked at 4.6–5.7 GB on CPU
+  (`fork-segment-070`, `fork-round-010`); reusing an `ETUDE_HOME` whose
+  `cache/` holds the parent skips the fetch. Read `learning_rate`, `tau` and
+  `advantage_scale` from the track to check the parent-matched schedule.

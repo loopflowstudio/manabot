@@ -24,13 +24,12 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         mirrorwing_dragon(),
         midnight_scavengers(),
         graf_rats(),
+        splendid_reclamation(),
     ]
 }
 
 fn harmless_offering() -> CardDefinition {
-    let permanent = TargetSpec::PermanentYouControl {
-        predicate: CardPredicate::default(),
-    };
+    let permanent = TargetSpec::permanent_you_control(CardPredicate::default());
     CardDefinition {
         key: "emn.harmless_offering",
         scryfall_id: "f8f3cc4f-7943-4025-b332-b40653b13014",
@@ -40,7 +39,7 @@ fn harmless_offering() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
                 Effect::TargetClause {
-                    requirement: TargetRequirement::one(TargetSpec::Opponent),
+                    requirement: TargetRequirement::one(TargetSpec::opponent()),
                     effects: vec![],
                 },
                 Effect::TargetClause {
@@ -77,7 +76,7 @@ fn mirrorwing_dragon() -> CardDefinition {
                     predicate: CardPredicate::instant_or_sorcery(),
                 },
                 intervening_if: None,
-                effects: vec![Effect::ForPlayer {
+                program: vec![Effect::ForPlayer {
                     player: PlayerSelector::TriggeringPlayer,
                     effects: vec![Effect::CopySpell {
                         what: ObjectSelector::Triggering,
@@ -86,7 +85,8 @@ fn mirrorwing_dragon() -> CardDefinition {
                             ObjectSelector::each_other_you_control(CardPredicate::creature()),
                         ),
                     }],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -97,12 +97,10 @@ fn mirrorwing_dragon() -> CardDefinition {
 
 fn imprisoned_in_the_moon() -> CardDefinition {
     let text_box = "Enchant creature, land, or planeswalker\nEnchanted permanent is a colorless land with \"{T}: Add {C}\" and loses all other card types and abilities.";
-    let enchantable = TargetSpec::Permanent {
-        predicate: CardPredicate {
-            card_types_any: vec![CardType::Creature, CardType::Land, CardType::Planeswalker],
-            ..Default::default()
-        },
-    };
+    let enchantable = TargetSpec::permanent(CardPredicate {
+        card_types_any: vec![CardType::Creature, CardType::Land, CardType::Planeswalker],
+        ..Default::default()
+    });
     CardDefinition {
         key: "emn.imprisoned_in_the_moon",
         scryfall_id: "7990ebba-e9f2-4ba4-a352-e26ec81d4bed",
@@ -149,18 +147,16 @@ fn cemetery_recruitment() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
-                Effect::return_to_hand(ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
-                    predicate: CardPredicate::creature(),
-                })),
+                Effect::return_to_hand(ObjectSelector::Target(TargetSpec::graveyard_card_you_own(
+                    CardPredicate::creature(),
+                ))),
                 // "it": the card this returned, as it is in the hand.
                 Effect::If {
                     condition: Condition::compare(
                         EffectValue::Objects {
-                            of: Box::new(ObjectSelector::Moved),
-                            predicate: Some(CardPredicate {
-                                subtype: Some("Zombie".into()),
-                                ..Default::default()
-                            }),
+                            of: Box::new(
+                                ObjectSelector::Moved.matching(CardPredicate::subtype("Zombie")),
+                            ),
                             in_zone: Some(ZoneType::Hand),
                         },
                         CompareOp::Ge,
@@ -179,12 +175,10 @@ fn cemetery_recruitment() -> CardDefinition {
 
 fn midnight_scavengers() -> CardDefinition {
     let text_box = "When this creature enters, you may return target creature card with mana value 3 or less from your graveyard to your hand.\n(Melds with Graf Rats.)";
-    let creature = TargetSpec::GraveyardCardYouOwn {
-        predicate: CardPredicate {
-            max_mana_value: Some(3),
-            ..CardPredicate::creature()
-        },
-    };
+    let creature = TargetSpec::graveyard_card_you_own(CardPredicate {
+        max_mana_value: Some(3),
+        ..CardPredicate::creature()
+    });
     CardDefinition {
         key: "emn.midnight_scavengers",
         scryfall_id: "5a57187c-f0ec-40de-b725-786f787b00a2",
@@ -197,17 +191,14 @@ fn midnight_scavengers() -> CardDefinition {
             toughness: Some(3),
             abilities: vec![Ability::enters(vec![Effect::TargetClause {
                 requirement: TargetRequirement::one(creature.clone()),
-                effects: vec![Effect::SelectCards {
-                    from: ObjectSelector::Target(creature),
-                    predicate: CardPredicate::default(),
-                    max_mana_value: None,
-                    min: 0,
-                    max: 1.into(),
-                    distinct_names: false,
-                    may: false,
-                    effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                    if_declined: vec![],
-                }],
+                effects: vec![Effect::select_cards(
+                    ObjectSelector::Target(creature),
+                    CardPredicate::default(),
+                    0,
+                    1.into(),
+                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    vec![],
+                )],
             }])],
             text_box: text_box.into(),
             ..Default::default()
@@ -233,7 +224,7 @@ fn graf_rats() -> CardDefinition {
                 intervening_if: Some(Condition::OwnsMeldPair {
                     partner: SCAVENGERS.into(),
                 }),
-                effects: vec![
+                program: vec![
                     Effect::ExileMeldPair {
                         partner: SCAVENGERS.into(),
                     },
@@ -241,7 +232,8 @@ fn graf_rats() -> CardDefinition {
                         fronts: ["Graf Rats".into(), SCAVENGERS.into()],
                         result: HOST.into(),
                     },
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -274,5 +266,24 @@ pub fn chittering_host() -> MeldResultDefinition {
             text_box: text_box.into(),
             ..Default::default()
         },
+    }
+}
+
+fn splendid_reclamation() -> CardDefinition {
+    CardDefinition {
+        key: "emn.splendid_reclamation",
+        scryfall_id: "7e17e172-3a46-4957-b711-edc53f70a284",
+        printed: PrintedCharacteristics {
+            name: "Splendid Reclamation".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::put_onto_battlefield(
+                ObjectSelector::graveyard(Actor::You, CardPredicate::card_type(CardType::Land)),
+                true,
+            )],
+            text_box: "Return all land cards from your graveyard to the battlefield tapped.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
     }
 }

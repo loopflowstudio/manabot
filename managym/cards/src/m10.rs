@@ -1,13 +1,12 @@
 //! Magic 2010.
 use managym_state::ability::{
-    Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector, TargetSpec,
-    TriggerCondition,
+    Ability, Actor, Effect, ObjectSelector, PaymentCost, TargetSpec, TriggerCondition,
 };
 use managym_state::card::{
-    ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-    PrintedCharacteristics, StaticAbility, StaticScope,
+    ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, PrintedCharacteristics,
+    StaticAbility, StaticScope,
 };
-use managym_state::effect::{EffectDuration, Modification};
+use managym_state::effect::Modification;
 use managym_state::mana::{Color, Mana, ManaCost};
 use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
@@ -56,7 +55,7 @@ fn elvish_archdruid() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddMana {
                     mana: Mana::parse("G"),
-                    amount: EffectValue::BattlefieldMatching { predicate: elf },
+                    amount: ObjectSelector::each_you_control(elf).count(),
                     until_end_of_combat: false,
                 }],
                 ..Default::default()
@@ -89,7 +88,7 @@ fn mold_adder() -> CardDefinition {
                     },
                 ),
                 intervening_if: None,
-                effects: vec![Effect::OptionalPayment {
+                program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::default()),
                     if_paid: vec![Effect::put_counters(
                         ObjectSelector::This,
@@ -97,7 +96,8 @@ fn mold_adder() -> CardDefinition {
                         1,
                     )],
                     if_declined: vec![],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -114,11 +114,9 @@ fn essence_scatter() -> CardDefinition {
             name: "Essence Scatter".into(),
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::CounterSpell {
-                what: ObjectSelector::Target(TargetSpec::SpellMatching {
-                    predicate: CardPredicate::creature(),
-                }),
-                exile: false,
+            spell_effects: vec![Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::spell_matching(CardPredicate::creature())),
+                exile_if: None,
             }],
             text_box: "Counter target creature spell.".into(),
             ..Default::default()
@@ -171,7 +169,6 @@ fn honor_of_the_pure() -> CardDefinition {
 
 fn act_of_treason() -> CardDefinition {
     let text_box = "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. (It can attack and {T} this turn.)";
-    let creature = ObjectSelector::Target(TargetSpec::Creature);
     CardDefinition {
         key: "m10.act_of_treason",
         scryfall_id: "8b63bee5-d8e5-4c2f-8514-8c86d025f7c9",
@@ -179,18 +176,7 @@ fn act_of_treason() -> CardDefinition {
             name: "Act of Treason".into(),
             mana_cost: Some(ManaCost::parse("{2}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![
-                Effect::GainControl {
-                    player: PlayerSelector::You,
-                    what: creature.clone(),
-                    duration: EffectDuration::EndOfTurn,
-                },
-                Effect::untap(creature.clone()),
-                Effect::until_end_of_turn(
-                    creature,
-                    Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
-                ),
-            ],
+            spell_effects: Effect::gain_control_untap_and_grant_haste(),
             text_box: text_box.into(),
             ..Default::default()
         },

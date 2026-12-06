@@ -66,6 +66,7 @@ fn fiend_artisan() -> CardDefinition {
                     max: 1.into(),
                     may: false,
                     distinct_names: false,
+                    random: false,
                     effects: vec![
                         Effect::put_onto_battlefield(ObjectSelector::Selected, false),
                         Effect::ShuffleLibrary,
@@ -97,19 +98,18 @@ fn bastion_of_remembrance() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::create_tokens("token.human_soldier", 1)],
+                    program: vec![Effect::create_tokens("token.human_soldier", 1)].into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::you_control(CardPredicate {
-                            card_type: Some(CardType::Creature),
-                            ..Default::default()
-                        }),
-                    },
-                    effects: vec![Effect::DrainLife {
+                    condition: TriggerCondition::dies(TriggerSubject::you_control(CardPredicate {
+                        card_type: Some(CardType::Creature),
+                        ..Default::default()
+                    })),
+                    program: vec![Effect::DrainLife {
                         amount: EffectValue::Fixed(1),
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -141,7 +141,7 @@ fn weaponize_the_monsters() -> CardDefinition {
                 mana_cost: ManaCost::parse("{2}"),
                 effects: vec![Effect::deal_damage(
                     2,
-                    ObjectSelector::Target(TargetSpec::AnyTarget),
+                    ObjectSelector::Target(TargetSpec::any_target()),
                 )],
                 ..Default::default()
             }],
@@ -204,14 +204,12 @@ fn voracious_greatshark() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flash]),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
-                vec![Effect::CounterSpell {
-                    what: ObjectSelector::Target(TargetSpec::SpellMatching {
-                        predicate: CardPredicate {
-                            card_types_any: vec![CardType::Artifact, CardType::Creature],
-                            ..Default::default()
-                        },
-                    }),
-                    exile: false,
+                vec![Effect::Counter {
+                    what: ObjectSelector::Target(TargetSpec::spell_matching(CardPredicate {
+                        card_types_any: vec![CardType::Artifact, CardType::Creature],
+                        ..Default::default()
+                    })),
+                    exile_if: None,
                 }],
             )],
             text_box: text_box.into(),

@@ -224,3 +224,50 @@ fn clone_copies_the_drake_under_witness_protection_not_the_citizen() {
         "Legitimate Businessperson"
     );
 }
+
+/// Witness Protection's ability loss applies as the Aura enters (CR 613.1,
+/// 603.6a), so the enchanted creature's "whenever an enchantment you control
+/// enters" ability never sees it enter. An injected trigger stands in for
+/// Gremlin Tamer's Eerie.
+#[test]
+fn witness_protection_removes_the_enchantment_trigger_it_would_cause() {
+    use crate::support::game::inject_ability;
+    use managym::state::{
+        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        card::CardType,
+        predicate::CardPredicate,
+    };
+    for protect in [true, false] {
+        let mut s = five_color_setup(&["Witness Protection", "Wind Drake", "Pacifism"]);
+        let drake = s.force_permanent_on_battlefield(0, "Wind Drake");
+        let drake_card = card_of(&s, drake);
+        inject_ability(
+            &mut s,
+            drake_card,
+            Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::you_control(CardPredicate::card_type(
+                        CardType::Enchantment,
+                    )),
+                },
+                intervening_if: None,
+                program: vec![Effect::draw_cards(1.into())].into(),
+            },
+        );
+        let library = s.zone_size(0, ZoneType::Library);
+        cast(
+            &mut s,
+            if protect {
+                "Witness Protection"
+            } else {
+                "Pacifism"
+            },
+        );
+        assert!(s.choose_target(Target::Permanent(drake)));
+        settle(&mut s);
+        let drawn = usize::from(!protect);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 1 - drawn);
+        let view = s.game().characteristics(drake);
+        assert_eq!(view.pt(), if protect { (1, 1) } else { (2, 2) });
+    }
+}

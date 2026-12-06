@@ -10,6 +10,7 @@ from random import Random
 from tempfile import TemporaryDirectory
 from typing import Any
 
+from conformance.authority_probe import ConformanceGameSession
 from manabot.semantic.learning import PROGRAM_KINDS
 import managym
 from managym.academy.server import DecisionContext, GameSession
@@ -21,7 +22,7 @@ DEFAULT_RECEIPT_PATH = (
 )
 AUTHORITY_RECEIPT_PATH = (
     ROOT
-    / "conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-fra-rules-examples-vow.json"
+    / "conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-trigger-identity.json"
 )
 FIXED_TIME = "2026-11-24T00:00:00+00:00"
 MATCH_SEED = 0
@@ -213,10 +214,10 @@ def play_fixed_authored_match(
     seed: int = MATCH_SEED,
     reverse: bool = False,
     max_commands: int | None = None,
-    session: GameSession | None = None,
+    session: ConformanceGameSession | None = None,
     automatic_source_payments: bool = False,
-) -> tuple[GameSession, dict[str, Any]]:
-    """Return the deterministic authored Game session with retained Study roots."""
+) -> tuple[ConformanceGameSession, dict[str, Any]]:
+    """Return the deterministic authored Game session with its authority evidence."""
 
     hero_policy = DeterministicServerOfferPolicy(
         seed, max_commands, automatic_source_payments=automatic_source_payments
@@ -226,11 +227,10 @@ def play_fixed_authored_match(
     )
     if session is None:
         temporary = TemporaryDirectory()
-        session = GameSession(
+        session = ConformanceGameSession(
             Path(temporary.name),
             id_factory=lambda kind: f"authored-authority-{kind}",
             clock=lambda: FIXED_TIME,
-            capture_authority_evidence=True,
         )
         session._authority_receipt_temporary = temporary  # type: ignore[attr-defined]
     session._villain_offer_policy = villain_policy
@@ -246,7 +246,7 @@ def play_fixed_authored_match(
             "stops": {"my": ["main1", "main2"], "opponent": ["end_step"]},
         }
     )
-    frame = message["frame"]
+    frame = message["recovery"]["frame"]
     for ordinal in range(MAX_HERO_COMMANDS):
         if frame["status"] == "game_over":
             break
@@ -286,41 +286,44 @@ def play_fixed_authored_match(
 
 
 def _ledger(
-    session: GameSession,
+    session: ConformanceGameSession,
     programs_by_definition: dict[int, list[dict[str, Any]]],
 ) -> tuple[list[dict[str, Any]], dict[str, set[int]]]:
     transitions = session.authority_transitions
-    decisions = session.canonical_decisions
-    if len(transitions) != len(decisions):
+    events = session.trace.events
+    if len(transitions) != len(events):
         raise RuntimeError(
             "fixed receipt requires one deliberate decision per engine transition"
         )
 
     program_revisions: dict[str, set[int]] = defaultdict(set)
     ledger: list[dict[str, Any]] = []
-    for ordinal, (transition, decision) in enumerate(
-        zip(transitions, decisions, strict=True)
+    for ordinal, (transition, event) in enumerate(
+        zip(transitions, events, strict=True)
     ):
+        decision = event.decision
         if (
-            transition.automatic
+            decision is None
+            or transition.automatic
             or transition.command is None
             or transition.offer is None
         ):
             raise RuntimeError(
                 f"transition {ordinal} bypassed a deliberate bound command"
             )
-        decision_offer = decision.offer.model_dump(mode="json")
-        decision_command = decision.command.model_dump(mode="json")
+        decision_command = decision["command"]
+        decision_offer = next(
+            offer
+            for offer in decision["frame"]["offers"]
+            if offer["id"] == decision_command["offer_id"]
+        )
         if transition.offer != decision_offer or transition.command != decision_command:
-            raise RuntimeError(
-                f"canonical decision {ordinal} differs from authority step"
-            )
+            raise RuntimeError(f"recorded choice {ordinal} differs from authority step")
         if (
-            int(decision.ordinal) != ordinal
-            or int(decision.revision) != transition.from_revision
-            or int(decision.prompt_id) != transition.prompt_id
+            event.revision != transition.from_revision
+            or decision_command["prompt_id"] != transition.prompt_id
         ):
-            raise RuntimeError(f"canonical decision {ordinal} identity drifted")
+            raise RuntimeError(f"recorded choice {ordinal} identity drifted")
         if transition.offer_count != transition.legal_action_count:
             raise RuntimeError(f"server offer surface capped decision {ordinal}")
 

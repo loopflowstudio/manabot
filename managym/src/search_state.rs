@@ -233,13 +233,20 @@ mod tests {
         spell_lki.state.spell_lki.insert(
             object,
             crate::state::stack_object::SpellLki {
-                copiable: None,
                 object,
                 definition_id: game.state[object].definition_id,
                 controller: PlayerId(0),
                 profile: Default::default(),
                 mana_value: 3,
-                spent: 3,
+                spent: {
+                    let mut spent = crate::state::payment::PaymentReceipt::default();
+                    spent.record_mana((0..3).map(|_| crate::state::payment::SpentMana {
+                        color: 0,
+                        source: None,
+                        effect: None,
+                    }));
+                    spent
+                },
                 colors: Default::default(),
             },
         );

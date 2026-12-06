@@ -279,3 +279,32 @@ fn cr_707_9d_glasspool_mimic_keeps_changeling() {
     assert!(view.subtypes.iter().any(|name| name == "Rogue"));
     assert_eq!(view.creature_types, CreatureTypes::All);
 }
+
+/// Glasspool Mimic put onto the battlefield from hand, not cast, still
+/// chooses its copy as it enters (CR 614.12). Howlpack Piper stands in for
+/// Aether Vial.
+#[test]
+fn glasspool_mimic_put_onto_the_battlefield_enters_as_a_copy() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        inspect::permanent_of,
+        play::{activate, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&["Howlpack Piper", "Glasspool Mimic", "Runeclaw Bear"]);
+    let piper = s.force_permanent_on_battlefield(0, "Howlpack Piper");
+    clear_summoning_sickness(&mut s, piper);
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let mimic = force_new_card_in_hand(&mut s, 0, "Glasspool Mimic");
+    activate(&mut s, piper, 0);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, mimic);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    settle(&mut s);
+    let copy = permanent_of(&s, mimic).expect("entered");
+    assert_eq!(&*s.game().characteristics(copy).name, "Runeclaw Bear");
+    assert_eq!(s.battlefield_permanents_named(0, "Runeclaw Bear").len(), 2);
+}

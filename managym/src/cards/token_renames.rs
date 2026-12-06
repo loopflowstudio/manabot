@@ -1,6 +1,7 @@
-//! Historical learning names no longer emitted by the engine. A missing
-//! successor means the old meaning was removed or split across several tokens.
-//! Stored programs can still read the learned vector of a retired name.
+//! Historical learning names and their optional live successors. A successor
+//! inherits the old vector unless the checkpoint learned the successor itself.
+//! Each successor has at most one predecessor. Stored programs keep their
+//! original vectors, including those of retired names.
 
 use std::collections::BTreeSet;
 
@@ -8,6 +9,210 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    (
+        Variant,
+        "Effect::TriggerModes",
+        Some("TriggerProgram::Modes"),
+    ),
+    (
+        Structure,
+        "/Effect::TriggerModes",
+        Some("/TriggerProgram::Modes"),
+    ),
+    // Cost changes share one subject, optional target and amount.
+    (Variant, "StaticAbility::SpellsCostLess", None),
+    (Structure, "/StaticAbility::SpellsCostLess", None),
+    (Variant, "StaticAbility::SpellsCostMore", None),
+    (Structure, "/StaticAbility::SpellsCostMore", None),
+    (Variant, "StaticAbility::CostsLess", None),
+    (Structure, "/StaticAbility::CostsLess", None),
+    (Variant, "StaticAbility::CostsLessIfTargets", None),
+    (Structure, "/StaticAbility::CostsLessIfTargets", None),
+    (Variant, "StaticAbility::ActivatedAbilitiesCostLess", None),
+    (
+        Structure,
+        "/StaticAbility::ActivatedAbilitiesCostLess",
+        None,
+    ),
+    (
+        Variant,
+        "StaticAbility::LoyaltyAbilitiesCostAdditional",
+        None,
+    ),
+    (
+        Structure,
+        "/StaticAbility::LoyaltyAbilitiesCostAdditional",
+        None,
+    ),
+    (Variant, "StaticAbility::EquipTargetingThisCostsLess", None),
+    (
+        Structure,
+        "/StaticAbility::EquipTargetingThisCostsLess",
+        None,
+    ),
+    (Variant, "StaticAbility::FirstEquipZeroCost", None),
+    (Structure, "/StaticAbility::FirstEquipZeroCost", None),
+    (Variant, "StaticAbility::SpellsCostLessMana", None),
+    (Structure, "/StaticAbility::SpellsCostLessMana", None),
+    (
+        Variant,
+        "StaticAbility::SpellsFromOutsideHandCostLess",
+        None,
+    ),
+    (
+        Structure,
+        "/StaticAbility::SpellsFromOutsideHandCostLess",
+        None,
+    ),
+    (Structure, "SpellCostReduction", None),
+    (Structure, "/SpellCostReduction", None),
+    (Structure, "TargetCostReduction", None),
+    (Structure, "/TargetCostReduction", None),
+    (Field, "cost_reduction_per", None),
+    (Field, "reduce_by_source_power", None),
+    (Field, "target_cost_reduction", None),
+    // Scene projects remembered cards as zone objects with count and rank.
+    (Variant, "Scene::PlayerFact::KnownHand", None),
+    (Variant, "Scene::PlayerFact::KnownLibrary", None),
+    // Cleanup is already represented by the Scene Turn step.
+    (Variant, "Rule::CleanupDiscard", None),
+    // Permanent scopes encode owner and controller independently with Whose.
+    (Variant, "Scope::Battlefield", None),
+    (Variant, "Scope::YouControl", None),
+    (Variant, "Scope::OpponentsControl", None),
+    (Variant, "Scope::YouOwnOpponentsControl", None),
+    (Variant, "Scope::YouControlOpponentsOwn", None),
+    // Target clauses now serialize their domains and restrictions separately.
+    (Variant, "TargetSpec::Ability", None),
+    (Structure, "/TargetSpec::Ability", None),
+    (Variant, "TargetSpec::AnyTarget", None),
+    (Structure, "/TargetSpec::AnyTarget", None),
+    (Variant, "TargetSpec::Creature", None),
+    (Structure, "/TargetSpec::Creature", None),
+    (Variant, "TargetSpec::CreatureOpponentControls", None),
+    (Structure, "/TargetSpec::CreatureOpponentControls", None),
+    (Variant, "TargetSpec::CreatureOrSpell", None),
+    (Structure, "/TargetSpec::CreatureOrSpell", None),
+    (Variant, "TargetSpec::CreatureYouControl", None),
+    (Structure, "/TargetSpec::CreatureYouControl", None),
+    (Variant, "TargetSpec::GraveyardCard", None),
+    (Structure, "/TargetSpec::GraveyardCard", None),
+    (Variant, "TargetSpec::GraveyardCardOpponentOwns", None),
+    (Structure, "/TargetSpec::GraveyardCardOpponentOwns", None),
+    (Variant, "TargetSpec::GraveyardCardYouOwn", None),
+    (Structure, "/TargetSpec::GraveyardCardYouOwn", None),
+    (
+        Variant,
+        "TargetSpec::GraveyardCardYouOwnWithinSourcePower",
+        None,
+    ),
+    (
+        Structure,
+        "/TargetSpec::GraveyardCardYouOwnWithinSourcePower",
+        None,
+    ),
+    (Variant, "TargetSpec::LandYouControl", None),
+    (Structure, "/TargetSpec::LandYouControl", None),
+    (Variant, "TargetSpec::Opponent", None),
+    (Structure, "/TargetSpec::Opponent", None),
+    (Variant, "TargetSpec::OpponentOrPlaneswalker", None),
+    (Structure, "/TargetSpec::OpponentOrPlaneswalker", None),
+    (Variant, "TargetSpec::Permanent", None),
+    (Structure, "/TargetSpec::Permanent", None),
+    (Variant, "TargetSpec::PermanentOpponentControls", None),
+    (Structure, "/TargetSpec::PermanentOpponentControls", None),
+    (Variant, "TargetSpec::PermanentOrGraveyardCard", None),
+    (Structure, "/TargetSpec::PermanentOrGraveyardCard", None),
+    (Variant, "TargetSpec::PermanentYouControl", None),
+    (Structure, "/TargetSpec::PermanentYouControl", None),
+    (Variant, "TargetSpec::PermanentYouOwn", None),
+    (Structure, "/TargetSpec::PermanentYouOwn", None),
+    (Variant, "TargetSpec::Player", None),
+    (Structure, "/TargetSpec::Player", None),
+    (Variant, "TargetSpec::PlayerOrPlaneswalker", None),
+    (Structure, "/TargetSpec::PlayerOrPlaneswalker", None),
+    (Variant, "TargetSpec::Spell", None),
+    (Structure, "/TargetSpec::Spell", None),
+    (Variant, "TargetSpec::SpellMatching", None),
+    (Structure, "/TargetSpec::SpellMatching", None),
+    (Variant, "TargetSpec::SpellOrAbility", None),
+    (Structure, "/TargetSpec::SpellOrAbility", None),
+    (Variant, "TargetSpec::SpellOrAbilityWithSingleTarget", None),
+    (
+        Structure,
+        "/TargetSpec::SpellOrAbilityWithSingleTarget",
+        None,
+    ),
+    (Variant, "TargetSpec::SpellOrPermanent", None),
+    (Structure, "/TargetSpec::SpellOrPermanent", None),
+    // One countering verb reaches spells and abilities alike. It inherits
+    // the counterspells' learned vector; a stored row has one successor, so
+    // the never-authored ability verb retires without one.
+    (Variant, "Effect::CounterAbility", None),
+    (Structure, "/Effect::CounterAbility", None),
+    (Variant, "Effect::CounterSpell", Some("Effect::Counter")),
+    (Structure, "/Effect::CounterSpell", Some("/Effect::Counter")),
+    // Attaching the source is the default attachment of one attach verb.
+    (Variant, "Effect::AttachSourceTo", Some("Effect::Attach")),
+    (
+        Structure,
+        "/Effect::AttachSourceTo",
+        Some("/Effect::Attach"),
+    ),
+    // Inherited activated abilities name the zone their donors are in.
+    (
+        Variant,
+        "StaticAbility::HasActivatedAbilitiesOfExiled",
+        Some("StaticAbility::HasActivatedAbilitiesOf"),
+    ),
+    (
+        Structure,
+        "/StaticAbility::HasActivatedAbilitiesOfExiled",
+        Some("/StaticAbility::HasActivatedAbilitiesOf"),
+    ),
+    // A permanent's own additional land play is a player rule it gives its
+    // controller, and "first on your own turn" is the reduction's condition.
+    (Variant, "StaticAbility::AdditionalLandPlay", None),
+    (Field, "first_on_own_turn", None),
+    // An entry's added type is one of its CR 611.2e entry modifications.
+    (Field, "add_type", Some("entry_modifications")),
+    // A countered spell's exile names which spells it exiles (CR 614.1a).
+    (Field, "exile", Some("exile_if")),
+    // How a clause's targets stand to each other is one `together` relation.
+    (Field, "shares_creature_type", Some("together")),
+    (Field, "distinct_card_types", None),
+    (Field, "same_graveyard", None),
+    // Every library placement is an `Effect::Move` to a `LibraryEnd`;
+    // "second from the top" is `LibraryEnd::FromTop(2)`.
+    (Variant, "Effect::PlaceTargetInLibrary", None),
+    (Structure, "/Effect::PlaceTargetInLibrary", None),
+    (Variant, "EventBinding::PlaceInLibrary", None),
+    (Structure, "/EventBinding::PlaceInLibrary", None),
+    (Field, "second_from_top", None),
+    // "Look at the top N cards" is a `SelectCards` from `LibraryTop`
+    // whose rest is an `Effect::Move` to a `LibraryEnd`.
+    (Variant, "Effect::LookAndSelect", None),
+    (Structure, "/Effect::LookAndSelect", None),
+    (Field, "random_order", None),
+    (Field, "to_battlefield", None),
+    (Field, "min_select", None),
+    (Field, "max_select", None),
+    // A discard of several cards is one simultaneous batch bound `ThisWay`;
+    // the binding no longer counts the cards still to discard.
+    (Variant, "EventBinding::Discard", None),
+    (Structure, "/EventBinding::Discard", None),
+    // Graveyard departures are one event with an owner, card predicate and
+    // per-card or per-batch count; Fang's "one or more cards" is its batch form.
+    (
+        Variant,
+        "TriggerCondition::CardsLeaveYourGraveyard",
+        Some("TriggerCondition::LeavesGraveyard"),
+    ),
+    // "Discard a card at random" is a random `SelectCards` from the hand.
+    (Variant, "Effect::DiscardAtRandom", None),
+    // Counter removal costs use the existing RemoveCounters token.
+    (Variant, "CostComponent::Remove", None),
+    (Structure, "/CostComponent::Remove", None),
     // "Each player chooses" is one `EachPlayerChooses` walk over
     // `SelectCards`; the verb that follows reads `Selected`/`Unselected`.
     (Variant, "Effect::EachPlayerChoosesToExile", None),
@@ -30,7 +235,7 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Field, "end", None),
     (Text, "distinct name search", None),
     (Text, "selected distinct names", None),
-    (Text, "revealed lands", Some("revealed cards")),
+    (Text, "revealed lands", None),
     (Text, "graveyard choices remaining", None),
     (
         Text,
@@ -56,58 +261,92 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/Effect::CastExiledWithSource", None),
     (Field, "max_total_mana_value", None),
     (Field, "below", None),
+    (Field, "exile_instants_and_sorceries", None),
+    (Variant, "Condition::AttachedCountersAtLeast", None),
+    (Structure, "/Condition::AttachedCountersAtLeast", None),
+    (Variant, "Condition::AtMostHalfStartingLife", None),
+    (Variant, "Condition::BattlefieldAtLeast", None),
+    (Structure, "/Condition::BattlefieldAtLeast", None),
+    (Variant, "Condition::CardsDrawnAtLeast", None),
+    (Structure, "/Condition::CardsDrawnAtLeast", None),
+    (Variant, "Condition::CardsInHandAtLeast", None),
+    (Structure, "/Condition::CardsInHandAtLeast", None),
+    (Variant, "Condition::ControlsAtLeast", None),
+    (Structure, "/Condition::ControlsAtLeast", None),
+    (Variant, "Condition::ControlsUnownedAtLeast", None),
+    (Structure, "/Condition::ControlsUnownedAtLeast", None),
+    (Variant, "Condition::GraveyardAtLeast", None),
+    (Structure, "/Condition::GraveyardAtLeast", None),
+    (Variant, "Condition::LifeAtLeast", None),
+    (Structure, "/Condition::LifeAtLeast", None),
+    (Variant, "Condition::OpponentControlsMoreCreatures", None),
+    (Variant, "Condition::OpponentHasMoreCardsInHand", None),
+    (Variant, "Condition::OpponentLostLifeThisTurnAtLeast", None),
     (
-        Field,
-        "exile_instants_and_sorceries",
-        Some("exile_instead_of_graveyard"),
+        Structure,
+        "/Condition::OpponentLostLifeThisTurnAtLeast",
+        None,
+    ),
+    (Variant, "Condition::SacrificedThisTurnAtLeast", None),
+    (Structure, "/Condition::SacrificedThisTurnAtLeast", None),
+    (Variant, "Condition::SourceCountersAtLeast", None),
+    (Structure, "/Condition::SourceCountersAtLeast", None),
+    (Variant, "LayerCount::CardsInHand", None),
+    (Variant, "LayerCount::ChosenPlayerControls", None),
+    (Structure, "/LayerCount::ChosenPlayerControls", None),
+    (Variant, "AdditionalCost::RevealOr", None),
+    (Structure, "/AdditionalCost::RevealOr", None),
+    (Variant, "LayerCount::ColorsAmong", None),
+    (Structure, "/LayerCount::ColorsAmong", None),
+    (Variant, "LayerCount::CountersOn", None),
+    (Structure, "/LayerCount::CountersOn", None),
+    (Variant, "LayerCount::CreatureTypes", None),
+    (Structure, "/LayerCount::CreatureTypes", None),
+    (Variant, "LayerCount::Distinct", None),
+    (Structure, "/LayerCount::Distinct", None),
+    (Variant, "LayerCount::Graveyard", None),
+    (Structure, "/LayerCount::Graveyard", None),
+    (Variant, "LayerCount::SourceCounters", None),
+    (Structure, "/LayerCount::SourceCounters", None),
+    (Variant, "LayerCount::YouControl", None),
+    (Structure, "/LayerCount::YouControl", None),
+    (Variant, "LayerValue::Count", None),
+    (Structure, "/LayerValue::Count", None),
+    (Variant, "LayerValue::Fixed", None),
+    (Structure, "/LayerValue::Fixed", None),
+    (Variant, "LayerValue::GraveyardCardTypes", None),
+    (Structure, "/LayerValue::GraveyardCardTypes", None),
+    (Variant, "LayerValue::ManaValue", None),
+    (Variant, "LayerValue::Scaled", None),
+    (Structure, "/LayerValue::Scaled", None),
+    (Variant, "StaticAbility::CostsLessByGreatestPower", None),
+    (Structure, "/StaticAbility::CostsLessByGreatestPower", None),
+    (Variant, "StaticAbility::CostsLessPerGraveyardCard", None),
+    (Structure, "/StaticAbility::CostsLessPerGraveyardCard", None),
+    (Variant, "StaticAbility::CostsLessPerPermanent", None),
+    (Structure, "/StaticAbility::CostsLessPerPermanent", None),
+    (
+        Variant,
+        "StaticAbility::CostsLessPerPermanentOnBattlefield",
+        None,
     ),
     (
         Text,
         "cascade mana value limit",
         Some("spell mana value limit"),
     ),
-    (Variant, "LayerCount::ColorsAmong", None),
-    (Structure, "/LayerCount::ColorsAmong", None),
-    // Static amounts are `EffectValue`s read in their layer. Their leaves
-    // already have `EffectValue` rows, so every `LayerValue` name retires.
-    (Variant, "LayerValue::Fixed", None),
-    (Structure, "/LayerValue::Fixed", None),
-    (Variant, "LayerValue::Scaled", None),
     (
         Structure,
-        "/LayerValue::Scaled",
-        Some("/EffectValue::Scaled"),
+        "/StaticAbility::CostsLessPerPermanentOnBattlefield",
+        None,
     ),
-    (Variant, "LayerValue::ManaValue", None),
-    (Variant, "LayerValue::GraveyardCardTypes", None),
-    (Structure, "/LayerValue::GraveyardCardTypes", None),
-    (Variant, "LayerValue::Count", None),
-    (Structure, "/LayerValue::Count", None),
-    (
-        Variant,
-        "LayerCount::CardsInHand",
-        Some("EffectValue::CardsInHand"),
-    ),
-    (Variant, "LayerCount::YouControl", None),
-    (Structure, "/LayerCount::YouControl", None),
-    (Variant, "AdditionalCost::RevealOr", None),
-    (Structure, "/AdditionalCost::RevealOr", None),
-    (Variant, "LayerCount::ChosenPlayerControls", None),
-    (Structure, "/LayerCount::ChosenPlayerControls", None),
+    (Field, "factor", None),
+    (Field, "divisor", None),
+    (Field, "offset", None),
     (Variant, "StaticAbility::UseToughnessIfGreater", None),
     (Structure, "/StaticAbility::UseToughnessIfGreater", None),
     (Variant, "ToughnessUse::CombatDamage", None),
     (Variant, "ToughnessUse::Station", None),
-    (Variant, "LayerCount::Graveyard", None),
-    (Structure, "/LayerCount::Graveyard", None),
-    (Variant, "LayerCount::Distinct", None),
-    (Structure, "/LayerCount::Distinct", None),
-    (Variant, "LayerCount::CreatureTypes", None),
-    (Structure, "/LayerCount::CreatureTypes", None),
-    (Variant, "LayerCount::SourceCounters", None),
-    (Structure, "/LayerCount::SourceCounters", None),
-    (Variant, "LayerCount::CountersOn", None),
-    (Structure, "/LayerCount::CountersOn", None),
     (
         Variant,
         "ReplacementEffect::EntersTappedUnlessControls",
@@ -122,6 +361,74 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "StaticAbility::AttacksDespiteDefender", None),
     (Structure, "/StaticAbility::AttacksDespiteDefender", None),
     (Structure, "/EffectValue::DistinctManaValues", None),
+    (
+        Variant,
+        "EffectValue::TriggerDamage",
+        Some("EffectValue::TriggeringAmount"),
+    ),
+    (Variant, "EffectValue::AttachedCreaturePower", None),
+    (Variant, "EffectValue::AttackingMatching", None),
+    (Structure, "/EffectValue::AttackingMatching", None),
+    (Variant, "EffectValue::BattlefieldMatching", None),
+    (Structure, "/EffectValue::BattlefieldMatching", None),
+    (Variant, "EffectValue::CardsDrawnMinus", None),
+    (Structure, "/EffectValue::CardsDrawnMinus", None),
+    // The last live hand-size token seeds the player quantity. Older layer
+    // programs retain their distinct LayerCount vector.
+    (
+        Variant,
+        "EffectValue::CardsInHand",
+        Some("PlayerQuantity::CardsInHand"),
+    ),
+    (Variant, "EffectValue::DistinctKeywords", None),
+    (Structure, "/EffectValue::DistinctKeywords", None),
+    (Field, "listed", None),
+    (Variant, "EffectValue::CreaturesAttackedThisTurn", None),
+    (Variant, "EffectValue::CreaturesDiedThisTurn", None),
+    (Variant, "Condition::CreatureDiedThisTurn", None),
+    (Variant, "EffectValue::Sum", None),
+    (Structure, "/EffectValue::Sum", None),
+    (Variant, "EffectValue::Min", None),
+    (Structure, "/EffectValue::Min", None),
+    (Variant, "EffectValue::CreaturesWithCounters", None),
+    (Variant, "EffectValue::DeathCountersMinus", None),
+    (Structure, "/EffectValue::DeathCountersMinus", None),
+    (Variant, "EffectValue::GraveyardMatching", None),
+    (Structure, "/EffectValue::GraveyardMatching", None),
+    (Variant, "EffectValue::GreatestPowerYouControl", None),
+    (Structure, "/EffectValue::GreatestPowerYouControl", None),
+    (Variant, "EffectValue::GreatestSharedCreatureType", None),
+    (Variant, "EffectValue::LifeAboveStarting", None),
+    (Structure, "/EffectValue::LifeAboveStarting", None),
+    (Variant, "EffectValue::LifeGainedThisTurn", None),
+    (Structure, "/EffectValue::LifeGainedThisTurn", None),
+    (Variant, "EffectValue::LifeLostThisTurn", None),
+    (Structure, "/EffectValue::LifeLostThisTurn", None),
+    (Variant, "EffectValue::LifeTotal", None),
+    (Structure, "/EffectValue::LifeTotal", None),
+    (Variant, "EffectValue::LoyaltyActivationsThisTurn", None),
+    (Structure, "/EffectValue::LoyaltyActivationsThisTurn", None),
+    (Variant, "EffectValue::NegativeX", None),
+    (
+        Variant,
+        "EffectValue::OwnedPermanentsOpponentsControl",
+        None,
+    ),
+    (Variant, "EffectValue::PermanentsSacrificedThisTurn", None),
+    (Variant, "EffectValue::Scaled", None),
+    (Structure, "/EffectValue::Scaled", None),
+    (Variant, "EffectValue::SourcePower", None),
+    (Variant, "EffectValue::SpellManaSpent", None),
+    (Structure, "/EffectValue::SpellManaSpent", None),
+    (Variant, "EffectValue::SpellManaValue", None),
+    (Structure, "/EffectValue::SpellManaValue", None),
+    (Variant, "EffectValue::TargetPower", None),
+    (Variant, "EffectValue::TargetToughness", None),
+    (Variant, "EffectValue::TriggeringManaValue", None),
+    (Variant, "EffectValue::TriggeringPower", None),
+    (Field, "base", None),
+    (Field, "subtract", None),
+    (Field, "value", None),
     (Variant, "EffectValue::Half", None),
     (Structure, "/EffectValue::Half", None),
     (
@@ -157,16 +464,8 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "EffectValue::SpellsCastThisTurn",
         Some("EffectValue::TurnHistory"),
     ),
-    (
-        Variant,
-        "EffectValue::SpellsCastLastTurn",
-        Some("EffectValue::TurnHistory"),
-    ),
-    (
-        Structure,
-        "/EffectValue::SpellsCastLastTurn",
-        Some("/EffectValue::TurnHistory"),
-    ),
+    (Variant, "EffectValue::SpellsCastLastTurn", None),
+    (Structure, "/EffectValue::SpellsCastLastTurn", None),
     (Variant, "CastBy::AllPlayers", None),
     (Variant, "CastBy::MostByOnePlayer", None),
     (
@@ -336,6 +635,9 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         None,
     ),
     (Variant, "TriggerCondition::OpponentSearchesLibrary", None),
+    // One counter-placement trigger names its subject and optional kind.
+    (Variant, "TriggerCondition::PutsCounters", None),
+    (Structure, "/TriggerCondition::PutsCounters", None),
     (Variant, "TriggerCondition::PlayerCastsSpell", None),
     (Variant, "TriggerCondition::YouBend", None),
     (Variant, "TriggerCondition::YouCastNthSpellThisTurn", None),
@@ -429,33 +731,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "/Condition::WasDealtNoncombatDamageThisTurn",
         None,
     ),
-    (Variant, "EffectValue::CreaturesDiedThisTurn", None),
-    // One `EffectValue::TurnHistory { who, count: TurnCount }` reads every
-    // per-player turn count.
-    (Variant, "EffectValue::LifeGainedThisTurn", None),
-    (Structure, "/EffectValue::LifeGainedThisTurn", None),
-    (Variant, "EffectValue::LifeLostThisTurn", None),
-    (Structure, "/EffectValue::LifeLostThisTurn", None),
-    (Variant, "EffectValue::LoyaltyActivationsThisTurn", None),
-    (Structure, "/EffectValue::LoyaltyActivationsThisTurn", None),
-    // `Condition::this_turn_at_least` compares the same value with a threshold.
-    (Variant, "EffectValue::PermanentsSacrificedThisTurn", None),
     (
         Structure,
         "/EffectValue::PermanentsSacrificedThisTurn",
         None,
     ),
-    (Variant, "Condition::CardsDrawnAtLeast", None),
-    (Structure, "/Condition::CardsDrawnAtLeast", None),
-    (Variant, "Condition::SacrificedThisTurnAtLeast", None),
-    (Structure, "/Condition::SacrificedThisTurnAtLeast", None),
-    (Variant, "Condition::OpponentLostLifeThisTurnAtLeast", None),
-    (
-        Structure,
-        "/Condition::OpponentLostLifeThisTurnAtLeast",
-        None,
-    ),
-    (Variant, "Condition::CreatureDiedThisTurn", None),
     (Structure, "/Condition::CreatureDiedThisTurn", None),
     // Source relations and composed exclusions replace these predicate fields.
     (Field, "namesake", None),
@@ -474,10 +754,92 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Text, "Forest Tentacle", Some("Forest Tentacle Token")),
     (Text, "Human Soldier", Some("Human Soldier Token")),
     (Text, "Phyrexian Goblin", Some("Phyrexian Goblin Token")),
+    // "Enters tapped" statics are one `EntersTapped { under, predicate }`;
+    // an opponent's entry reads `EntersUnder::Opponent`.
+    (Variant, "StaticAbility::OpponentsEnterTapped", None),
+    (Structure, "/StaticAbility::OpponentsEnterTapped", None),
+    // Play permissions describe scope, limits and terms independently.
+    // `PlayCost::OwnManaCost` is new: no previous token named that cost alone.
+    (Variant, "StaticAbility::PlayUnownedExiledWithCounter", None),
+    (
+        Structure,
+        "/StaticAbility::PlayUnownedExiledWithCounter",
+        None,
+    ),
+    (Variant, "StaticAbility::PlayExiledWithCounter", None),
+    (Structure, "/StaticAbility::PlayExiledWithCounter", None),
+    (Structure, "CounterExilePlay", None),
+    (Structure, "/CounterExilePlay", None),
+    (Variant, "StaticAbility::CastFromLibraryTop", None),
+    (Structure, "/StaticAbility::CastFromLibraryTop", None),
+    (Variant, "StaticAbility::PlayExiledWithSource", None),
+    (Variant, "StaticAbility::PlayGraveyardByPermanentType", None),
+    (Variant, "StaticAbility::GraveyardSpellsHaveFlashback", None),
+    (Variant, "StaticAbility::CastFromHandWithoutManaCost", None),
+    (
+        Structure,
+        "/StaticAbility::CastFromHandWithoutManaCost",
+        None,
+    ),
+    (
+        Variant,
+        "StaticAbility::CastFromGraveyardRemovingCounters",
+        None,
+    ),
+    (
+        Structure,
+        "/StaticAbility::CastFromGraveyardRemovingCounters",
+        None,
+    ),
+    (Field, "max_mv", Some("max_mana_value")),
+    (Field, "grant", None),
+    (Variant, "LinkedGrant::AnyMana", None),
+    (Structure, "/LinkedGrant::AnyMana", None),
+    (Variant, "LinkedGrant::FlashAnyMana", None),
+    (Variant, "LinkedGrant::WaterbendManaValue", None),
+    (Field, "exile_instead_of_graveyard", None),
+    (Field, "flashback", None),
+    (
+        Variant,
+        "PlayWindow::ThisTurn",
+        Some("PlayDuration::ThisTurn"),
+    ),
+    (
+        Variant,
+        "PlayWindow::ThroughYourNextTurn",
+        Some("PlayDuration::ThroughYourNextTurn"),
+    ),
+    (
+        Variant,
+        "PlayWindow::WhileExiled",
+        Some("PlayDuration::WhileInZone"),
+    ),
+    // One hand-size modifier carries the operation. Its numeric predecessor
+    // supplies the learned vector for both the program and the effect record.
+    (Variant, "StaticAbility::NoMaximumHandSize", None),
+    (Variant, "StaticAbility::SetMaxHandSize", None),
+    (Structure, "/StaticAbility::SetMaxHandSize", None),
+    (Variant, "Modification::NoMaximumHandSize", None),
+    (
+        Variant,
+        "Modification::ModifyMaxHandSize",
+        Some("Modification::MaxHandSize"),
+    ),
+    (
+        Structure,
+        "/Modification::ModifyMaxHandSize",
+        Some("/Modification::MaxHandSize"),
+    ),
 ];
 
 pub const RECORDS: &[(&str, &str, Option<&str>)] = &[
     ("token", "Modification::ControlChanged", None),
+    ("token", "Modification::NoMaximumHandSize", None),
+    (
+        "token",
+        "Modification::ModifyMaxHandSize",
+        Some("Modification::MaxHandSize"),
+    ),
     // MTG-612: an unnamed token is named for its subtypes plus "Token" (CR 111.4).
     ("name", "Ally", Some("Ally Token")),
     ("name", "Bat", Some("Bat Token")),
@@ -747,6 +1109,7 @@ const LEGACY_EXECUTION_TOKENS: &[(TokenKind, &str)] = &[
     (Text, "exiled with"),
     (Text, "face-down pile size"),
     (Text, "face-up pile"),
+    (Text, "finish ability"),
     (Text, "finish spell"),
     (Text, "finish state-based actions"),
     (Text, "first-strike participant"),
@@ -1029,15 +1392,25 @@ mod tests {
     #[test]
     fn each_historical_token_has_one_disposition_and_renames_resolve() {
         let mut classified = HashSet::new();
+        let mut successors = HashSet::new();
         for (kind, old, successor) in token_renames() {
             assert!(classified.insert((kind as u16, name_value(old))), "{old}");
             if let Some(new) = successor {
+                let key = (kind as u16, name_value(new));
+                assert!(PROGRAM_VOCABULARY.contains(&key), "{old} -> {new}");
                 assert!(
-                    PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(new))),
-                    "{old} -> {new}"
+                    successors.insert(key),
+                    "duplicate successor: {old} -> {new}"
                 );
             }
         }
+    }
+
+    #[test]
+    fn own_mana_cost_is_a_new_play_permission_token() {
+        let name = "PlayCost::OwnManaCost";
+        assert!(PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value(name))));
+        assert!(token_renames().all(|(_, old, successor)| old != name && successor != Some(name)));
     }
 
     #[test]
@@ -1052,14 +1425,32 @@ mod tests {
             )
             .collect();
         let mut classified = HashSet::new();
+        let mut successors = HashSet::new();
         for (namespace, old, successor) in record_renames() {
             assert!(classified.insert((namespace, name_value(&old))), "{old}");
             if let Some(new) = successor {
+                let key = (namespace, name_value(new));
+                assert!(records.contains(&key), "{old} -> {new}");
                 assert!(
-                    records.contains(&(namespace, name_value(new))),
-                    "{old} -> {new}"
+                    successors.insert(key),
+                    "duplicate successor: {old} -> {new}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn legacy_execution_tokens_are_live_or_classified() {
+        let retired: HashSet<_> = token_renames()
+            .map(|(kind, name, _)| (kind as u16, name))
+            .collect();
+        for &(kind, name) in LEGACY_EXECUTION_TOKENS {
+            let kind_id = kind as u16;
+            assert!(
+                PROGRAM_VOCABULARY.contains(&(kind_id, name_value(name)))
+                    || retired.contains(&(kind_id, name)),
+                "unclassified legacy token: {kind:?} {name}"
+            );
         }
     }
 

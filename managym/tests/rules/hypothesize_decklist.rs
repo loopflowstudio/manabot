@@ -257,7 +257,6 @@ fn hypothesize_decklist_replaces_hidden_truth_at_every_root() {
                 command_id: "before-hypothesis".into(),
                 expected_revision: frame.revision,
                 offer_id: frame.offers[0].id.0,
-                answers: Vec::new(),
                 object_preconditions: Vec::new(),
             };
             assert!(matches!(
@@ -412,9 +411,7 @@ fn hypothesize_decklist_distinguishes_an_unlucky_seed_from_an_impossible_deal() 
     // in the seven hand slots to resume this already-completed selection.
     let mut frame = EffectFrame::new(
         viewer,
-        vec![Effect::Modal {
-            modes: vec![vec![], vec![Effect::gain_life(2)]],
-        }],
+        vec![Effect::choose_one(vec![vec![], vec![Effect::gain_life(2)]])],
     );
     frame.selected = giants;
     frame.selected_from = Some(

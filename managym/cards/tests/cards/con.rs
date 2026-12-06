@@ -36,12 +36,14 @@ fn progenitus_protection_covers_targets_blocks_damage_and_attachments() {
         attached.game_mut().state.permanents[id]
             .as_mut()
             .unwrap()
-            .attached_to = Some(object);
+            .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
+            object,
+        ));
     }
     attached.game_mut().scenario_refresh_priority().unwrap();
     attached.pass_priority();
     assert_eq!(zone_of(&attached, aura_card), Some(ZoneType::Graveyard));
-    assert!(permanent(&attached, equipment).attached_to.is_none());
+    assert!(permanent(&attached, equipment).attached_object().is_none());
 
     cast(&mut s, "Pyroclasm");
     settle(&mut s);

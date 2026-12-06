@@ -36,12 +36,10 @@ fn felidar_cub() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::destroy(ObjectSelector::Target(
-                    TargetSpec::Permanent {
-                        predicate: CardPredicate {
-                            card_type: Some(CardType::Enchantment),
-                            ..Default::default()
-                        },
-                    },
+                    TargetSpec::permanent(CardPredicate {
+                        card_type: Some(CardType::Enchantment),
+                        ..Default::default()
+                    }),
                 ))],
                 ..Default::default()
             }],
@@ -119,7 +117,7 @@ fn sure_strike() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: Effect::pump_and_grant_until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
                 3,
                 0,
                 Keyword::FirstStrike,
@@ -142,7 +140,7 @@ fn stasis_snare() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             keywords: Keywords::of(&[Keyword::Flash]),
             abilities: vec![Ability::enters(vec![Effect::exile_until_source_leaves(
-                TargetSpec::CreatureOpponentControls,
+                TargetSpec::creature_opponent_controls(),
                 1,
             )])],
             text_box: text_box.into(),

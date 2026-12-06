@@ -24,6 +24,8 @@ mod mbs;
 mod mh1;
 #[path = "../../../src/mh2.rs"]
 mod mh2;
+#[path = "../../../src/mh3.rs"]
+mod mh3;
 #[path = "../../../src/mid.rs"]
 mod mid;
 #[path = "../../../src/mir.rs"]
@@ -58,6 +60,7 @@ pub fn cards() -> Vec<CardDefinition> {
         mbs::cards(),
         mh1::cards(),
         mh2::cards(),
+        mh3::cards(),
         mid::cards(),
         mir::cards(),
         mkm::cards(),
