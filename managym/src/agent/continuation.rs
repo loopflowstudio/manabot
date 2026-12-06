@@ -1857,7 +1857,9 @@ mod tests {
             },
             Decision::ChooseObject {
                 player,
-                predicate: predicate.clone(),
+                clause: crate::state::ability::ObjectClause::permanent_you_control(
+                    predicate.clone(),
+                ),
                 excluded: Vec::new(),
                 optional: false,
                 effect: Box::new(crate::state::ability::Effect::tap(

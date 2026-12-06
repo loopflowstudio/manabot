@@ -495,6 +495,13 @@ impl Permanent {
         }
     }
 
+    pub fn chosen_opponent(&self) -> Option<PlayerId> {
+        match self.chosen.as_deref() {
+            Some(EntryChoice::Opponent(player)) => Some(*player),
+            _ => None,
+        }
+    }
+
     pub fn entry_controller(&self) -> PlayerId {
         if self.control_differs_from_entry {
             PlayerId(1 - self.controller.0)

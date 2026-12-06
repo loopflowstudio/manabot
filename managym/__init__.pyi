@@ -1093,6 +1093,7 @@ class Keywords:
     daybound: bool
     nightbound: bool
     storied: bool
+    shroud: bool
 
 class Player:
     player_index: int

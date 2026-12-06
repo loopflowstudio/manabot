@@ -3556,7 +3556,8 @@ mod cache_tests {
     fn counter_revision_reuses_unrelated_board_and_evicts_counter_readers() {
         use crate::flow::proposed_event::ProposedDamageTarget;
         use crate::state::ability::{
-            Aggregate, CompareOp, ObjectProperty, ObjectSelector, PlayerSelector, Scope, TurnCount,
+            Aggregate, CompareOp, ObjectClause, ObjectProperty, ObjectSelector, PlayerSelector,
+            TurnCount,
         };
 
         let mut game = Game::new(
@@ -3698,7 +3699,7 @@ mod cache_tests {
             attacker,
             StaticScope::This,
             Some(Condition::compare(
-                ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::default()).property(
+                ObjectSelector::each(ObjectClause::permanent(CardPredicate::default())).property(
                     ObjectProperty::Counters(CounterKind::Loyalty),
                     Aggregate::Sum,
                 ),

@@ -5,10 +5,11 @@ use managym_state::cost_modification::{CastOrigin, CostModification, CostSubject
 use managym_state::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, AttachHost, AttackSize, CompareOp, Condition, DelayedEvent,
-        DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, LibraryEnd, LinkedExile,
-        Modes, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerSelector, Scope,
-        TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerSubject, TurnStep,
+        Ability, Actor, Aggregate, AttachHost, AttackSize, BoundController, CompareOp, Condition,
+        DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, LibraryEnd,
+        LinkedExile, Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per,
+        PlayerSelector, TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition,
+        TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -459,8 +460,8 @@ fn sting_bilbos_sword() -> CardDefinition {
                     effects: vec![Effect::PutCounters {
                         on: ObjectSelector::This,
                         kind: CounterKind::Hone,
-                        amount: ObjectSelector::each(
-                            Scope::TargetPlayerControls,
+                        amount: ObjectSelector::each_controlled_by(
+                            BoundController::TargetPlayer,
                             CardPredicate::creature(),
                         )
                         .count(),
@@ -958,10 +959,7 @@ fn gloin_the_mighty() -> CardDefinition {
         text_box: spell_text.into(),
         spell_effects: vec![Effect::deal_damage(
             1,
-            ObjectSelector::each(
-                Scope::controlled_by(Actor::Opponent),
-                CardPredicate::creature(),
-            ),
+            ObjectSelector::each(ObjectClause::creature_opponent_controls()),
         )],
         ..Default::default()
     };
@@ -1338,15 +1336,13 @@ fn supper_for_spiders() -> CardDefinition {
             unrevealed: false,
             face_down: false,
             library_end: None,
-            what: ObjectSelector::ZoneMatching {
-                except: None,
-                zone: ZoneType::Graveyard,
-                owner: Actor::Opponent,
-                predicate: CardPredicate {
+            what: ObjectSelector::graveyard(
+                Actor::Opponent,
+                CardPredicate {
                     from_battlefield_this_turn: true,
                     ..CardPredicate::creature()
                 },
-            },
+            ),
             to: ZoneType::Battlefield,
             tapped: false,
             transformed: false,
@@ -3649,12 +3645,12 @@ fn dain_ironfoot() -> CardDefinition {
                     intervening_if: None,
                     program: vec![Effect::until_end_of_turn(
                         ObjectSelector::Each {
-                            of: Scope::BATTLEFIELD,
-                            predicate: CardPredicate {
+                            clause: ObjectClause::permanent(CardPredicate {
                                 attacking: true,
                                 equipped: true,
                                 ..CardPredicate::creature()
-                            },
+                            }),
+                            controller: None,
                             except: None,
                             max_mana_value: None,
                             exact_mana_value: None,
@@ -4187,8 +4183,8 @@ fn gnashing_of_teeth() -> CardDefinition {
                     vec![Effect::TargetClause {
                         requirement: TargetRequirement::one(TargetSpec::player()),
                         effects: vec![Effect::until_end_of_turn(
-                            ObjectSelector::each(
-                                Scope::TargetPlayerControls,
+                            ObjectSelector::each_controlled_by(
+                                BoundController::TargetPlayer,
                                 CardPredicate::creature(),
                             ),
                             Modification::pump(-1, -1),
@@ -4708,13 +4704,10 @@ fn desert_were_worm() -> CardDefinition {
                 intervening_if: None,
                 program: vec![
                     Effect::Untap {
-                        what: ObjectSelector::each(
-                            Scope::BATTLEFIELD,
-                            CardPredicate {
-                                attacking: true,
-                                ..CardPredicate::creature()
-                            },
-                        ),
+                        what: ObjectSelector::each(ObjectClause::permanent(CardPredicate {
+                            attacking: true,
+                            ..CardPredicate::creature()
+                        })),
                     },
                     Effect::AdditionalCombatPhase { attackers: None },
                 ]
@@ -4959,10 +4952,9 @@ fn smaug_wicked_worm() -> CardDefinition {
             abilities: vec![
                 Ability::enters(vec![Effect::CreateToken {
                     token: "token.treasure".into(),
-                    count: ObjectSelector::each(
-                        Scope::controlled_by(Actor::Opponent),
+                    count: ObjectSelector::each(ObjectClause::permanent_opponent_controls(
                         CardPredicate::card_type(CardType::Artifact),
-                    )
+                    ))
                     .count(),
                     tapped_and_attacking: false,
                     tapped: true,
@@ -5724,10 +5716,9 @@ fn desolation_of_smaug() -> CardDefinition {
             spell_effects: vec![
                 Effect::deal_damage(
                     3,
-                    ObjectSelector::each(
-                        Scope::BATTLEFIELD,
+                    ObjectSelector::each(ObjectClause::permanent(
                         CardPredicate::creature().and_not(CardPredicate::subtype("Dragon")),
-                    ),
+                    )),
                 ),
                 // Four one-color picks reach every combination with five
                 // offers each, instead of one 70-mode choice.
@@ -6501,8 +6492,8 @@ fn moment_of_glory() -> CardDefinition {
             plus_one_counter(ObjectSelector::Target(TargetSpec::creature_you_control())),
             if_cast_from_graveyard(
                 vec![plus_one_counter(ObjectSelector::Each {
-                    of: Scope::controlled_by(Actor::You),
-                    predicate: CardPredicate::creature(),
+                    clause: ObjectClause::creature_you_control(),
+                    controller: None,
                     except: Some(Except::Target),
                     max_mana_value: None,
                     exact_mana_value: None,
