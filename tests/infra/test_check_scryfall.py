@@ -445,27 +445,26 @@ def test_refresh_projects_native_faces_and_leaves_snapshot_on_missing_printing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
 ) -> None:
     rows = [row()]
-    install_catalog(monkeypatch, rows)
+    monkeypatch.setattr(managym, "content_pool", lambda _: {"definitions": rows})
     fixture = tmp_path / "scryfall_cards.json"
     monkeypatch.setattr(refresh, "FIXTURE", fixture)
     archive = tmp_path / "default-cards.jsonl.gz"
     main = face(colors=[], oracle_text="Flying")
     inset = {"name": "Inset", "type_line": "Sorcery — Adventure", "mana_cost": "{R}"}
-    sf = printing(
+    expected = printing(
         "adventure",
         name="Front // Inset",
         type_line="Creature // Sorcery",
         keywords=["Flying"],
-        card_faces=[main | {"artist": "A"}, inset],
-        prices={},
+        card_faces=[main, inset],
     )
+    sf = expected | {"prices": {}, "card_faces": [main | {"artist": "A"}, inset]}
     with gzip.open(archive, "wt") as source:
         source.write(json.dumps(sf) + "\n")
     argv = ["--bulk", str(archive)]
     assert refresh.main(argv) == 0
     before = fixture.read_text()
-    del sf["prices"]
-    assert json.loads(before) == {PRINTING_ID: sf | {"card_faces": [main, inset]}}
+    assert json.loads(before) == {PRINTING_ID: expected}
     rows.append(row("set.missing", index=1, scryfall_id="missing"))
     assert refresh.main(argv) == 1
     assert fixture.read_text() == before

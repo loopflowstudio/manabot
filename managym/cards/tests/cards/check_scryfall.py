@@ -63,6 +63,16 @@ class CatalogEntry:
         return self.row["key"] or self.row["registry_name"]
 
 
+def printing_rows(rows: list[managym.PoolDefinition]) -> list[managym.PoolDefinition]:
+    return [
+        row
+        for row in rows
+        if row["scryfall_id"]
+        and not row["fixture"]
+        and row["kind"] in ("card", "token", "meld_result")
+    ]
+
+
 def build_entries(
     rows: list[managym.PoolDefinition], definitions: list[dict]
 ) -> list[CatalogEntry]:
@@ -73,11 +83,7 @@ def build_entries(
             back = definitions[index]
             backs[index, back["name"]] = back
     entries = []
-    for row in rows:
-        if row["fixture"] or not row["scryfall_id"]:
-            continue
-        if row["kind"] not in ("card", "token", "meld_result"):
-            continue
+    for row in printing_rows(rows):
         index = row["card_def_id"]
         definition = definitions[index]
         back = backs.get((index + 1, definition.get("back_face")))

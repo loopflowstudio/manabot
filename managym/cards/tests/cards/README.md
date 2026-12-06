@@ -276,108 +276,54 @@ uv run python scripts/cards/coverage.py refresh \
 
 ## Scryfall printing check
 
-`managym/tests/fixtures/scryfall_cards.json` stores a printing-ID-keyed snapshot
-of Scryfall's native printing records for every non-fixture catalog `card`,
-`meld_result`, and printed `token` — including `id`, `set`, `layout`, and
-`card_faces` (transform and modal backs, Adventure/Omen/Prepare insets, and
-double-faced tokens). Rules fixtures, `back_face` rows (covered by their
-front's `card_faces[1]`), emblems, and unprinted tokens (`scryfall_id: None`)
-are excluded.
+`managym/tests/fixtures/scryfall_cards.json` stores each non-fixture card,
+meld result, and printed token under its Scryfall printing ID. Each printing
+keeps its own faces, including transform and modal backs, Adventure, Omen,
+and Prepare insets, and double-faced tokens.
 
-After adding or changing definitions, rebuild the
-[native extension](../../../AGENTS.md#rust-commands-and-bindings) and refresh
-the snapshot:
+After changing the catalog, rebuild the native extension and refresh the
+snapshot. The default fetches printings from Scryfall in batches. Pass
+`--bulk .cache/scryfall/default-cards.jsonl.gz` to use a local Default Cards
+archive. A missing printing leaves the previous snapshot in place.
+[Extension rebuild instructions](../../../AGENTS.md#rust-commands-and-bindings) ·
+[Scryfall bulk downloads](https://scryfall.com/docs/api/bulk-data)
 
 ```sh
-# Live batched refresh via Scryfall POST /cards/collection (default)
 uv run python scripts/refresh_card_fixture.py
-
-# Offline refresh using the Default Cards archive
-uv run python scripts/refresh_card_fixture.py \
-  --bulk .cache/scryfall/default-cards.jsonl.gz
 ```
 
-```text
-wrote managym/tests/fixtures/scryfall_cards.json (2145 printings)
-```
-
-Any unresolved printing ID is reported and exits with status 1.
-
-### Offline CI verifiers
-
-CI reads `scryfall_cards.json` with zero network calls; each verifier owns a
-separate set of facts:
+CI runs three offline checks from the repository root.
 
 ```sh
-# Printing identity, face structure, shell fields, and stale-checked exceptions
+# Catalog printing IDs, face structure, names, type lines, mana costs, colors, P/T, loyalty and defense
 uv run --extra dev python -m pytest tests/infra/test_check_scryfall.py -q
 
-# Oracle text, keyword flags, and naming catalog across every face
+# Oracle text, keyword flags and the naming catalog
 (cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 --test conformance_tests)
 
-# Printing-ID format/uniqueness, keys, reprint tables, and booster pools
-(cd managym && cargo test -p managym-cards --test catalog scryfall::)
+# ID format and uniqueness, definition keys, reprints and booster pools
+(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog scryfall:: -- --test-threads 2)
 ```
 
-- **`tests/infra/test_check_scryfall.py`** asserts that `scryfall_cards.json`
-  keys match the catalog printings one-for-one (no missing or stale IDs) and
-  runs `check_scryfall.problems()` across every catalog printing. It checks
-  printing `id`, card `set`, and `layout`; pairs transform and modal backs;
-  selects Adventure, Omen, and Prepare insets (deriving inset colors when
-  absent on Scryfall); checks CR 111.4 token naming and double-faced token face
-  selection; reports unsupported multi-face layouts; and compares `name`,
-  `type_line`, `mana_cost` (including repeated pips and `{0}`), `colors`,
-  `power`, `toughness` (including `*` and `N+*`), `loyalty`, and `defense` on
-  every face.
-- **`conformance_tests`** compares normalized `text_box` against `oracle_text`
-  and per-face `keywords` for every non-fixture card, back face, meld result,
-  inset face, and printed token, and verifies that the naming catalog matches
-  non-token snapshot faces (plus the two retained fixture back faces).
+`managym/tests/fixtures/scryfall_exceptions.json` records known field
+differences by printing ID and field name. Each entry pins the engine value,
+the Scryfall value and a reason. The checker reports a stale exception if
+either value changes, the values agree, or the printing leaves the catalog.
 
-Known shell-field discrepancies (such as upstream Scryfall omissions or
-creator-sized `*/*` tokens whose base P/T is `0/0`) are pinned in
-`managym/tests/fixtures/scryfall_exceptions.json`, keyed by printing UUID, then
-field name, with `{"engine": …, "scryfall": …, "reason": …}`. An exception
-suppresses a mismatch only while both engine and Scryfall still match the
-pinned values and still disagree; if upstream Scryfall or the engine changes or
-the printing leaves the catalog, the check fails with a stale-exception error
-so the entry is removed.
-
-### Drift check against live or bulk Scryfall
-
-Run `check_scryfall.py` to run the same structure, shell-field, and exception
-checks directly against live Scryfall or a fresh
-[Scryfall Default Cards](https://scryfall.com/docs/api/bulk-data) archive
-without rewriting `scryfall_cards.json`.
-
-Check selected keys live (batched `POST /cards/collection`, up to 75 IDs per
-request with 0.15 s between batches):
+To check printing structure and fields against live or bulk data without
+refreshing the snapshot, run the drift check. Repeated `--key` and `--set`
+options select their union. Sets match catalog key prefixes, so `--set token`
+selects tokens. With no filter the check includes unkeyed meld results.
 
 ```sh
 uv run python managym/cards/tests/cards/check_scryfall.py \
-  --key tdm.disruptive_stormbrood --key msh.monica_rambeau \
-  --key fin.esper_origins --key token.jace
-```
-
-```text
-checked 4 definitions, 0 problems
-```
-
-Check a set or the whole catalog offline:
-
-```sh
+  --key tdm.disruptive_stormbrood --key token.jace
 uv run python managym/cards/tests/cards/check_scryfall.py \
   --bulk .cache/scryfall/default-cards.jsonl.gz --set tla
 ```
 
-Repeat `--key` and `--set` to check their union. Sets match the prefix before
-the dot, so `--set token` selects token printings. Omit both filters to check
-the whole catalog, including unkeyed meld results (reported by registry name).
-
-Each mismatch names the definition, face when applicable, field, and both
-values. Unknown keys and sets, missing printings, failed batches, and stale
-exceptions count toward `checked <N> definitions, <M> problems` and exit with
-status 1.
+The command reports the definition, face, field and values for mismatches.
+Any problem, including an unknown filter or missing printing, gives exit status 1.
 
 ## Booster collation
 

@@ -13,7 +13,7 @@ from pathlib import Path
 import sys
 
 import managym
-from managym.cards.tests.cards.check_scryfall import build_entries, printings
+from managym.cards.tests.cards.check_scryfall import printing_rows, printings
 
 REPO = Path(__file__).resolve().parent.parent
 FIXTURE = Path("managym/tests/fixtures/scryfall_cards.json")
@@ -31,15 +31,20 @@ FACE_FIELDS = (
 )
 
 
+def snapshot_face(face: dict) -> dict:
+    return {field: face[field] for field in FACE_FIELDS if field in face}
+
+
 def snapshot_printing(card: dict) -> dict:
-    snapshot = {field: card[field] for field in ("id", "set", "layout")}
-    snapshot.update({field: card[field] for field in FACE_FIELDS if field in card})
-    snapshot["keywords"] = card["keywords"]
+    snapshot = {
+        "id": card["id"],
+        "set": card["set"],
+        "layout": card["layout"],
+        **snapshot_face(card),
+        "keywords": card["keywords"],
+    }
     if "card_faces" in card:
-        snapshot["card_faces"] = [
-            {field: face[field] for field in FACE_FIELDS if field in face}
-            for face in card["card_faces"]
-        ]
+        snapshot["card_faces"] = [snapshot_face(face) for face in card["card_faces"]]
     return snapshot
 
 
@@ -49,23 +54,21 @@ def main(argv: list[str] | None = None) -> int:
         "--bulk", type=Path, help="local Scryfall Default Cards .jsonl.gz"
     )
     args = parser.parse_args(argv)
-    entries = build_entries(
-        managym.content_pool(managym.WORLD_SETUP)["definitions"],
-        json.loads(managym.card_definitions_json()),
-    )
-    ids = {entry.row["scryfall_id"] for entry in entries}
+    rows = printing_rows(managym.content_pool(managym.WORLD_SETUP)["definitions"])
+    ids = {row["scryfall_id"] for row in rows}
     try:
         cards = printings(ids, args.bulk)
     except (OSError, ValueError, EOFError, KeyError, TypeError) as error:
         print(f"{args.bulk}: cannot read bulk printings: {error}", file=sys.stderr)
         return 1
-    if ids - cards.keys():
-        for entry in entries:
-            if (printing_id := entry.row["scryfall_id"]) not in cards:
-                print(
-                    f"{entry.label}: missing Scryfall printing {printing_id}",
-                    file=sys.stderr,
-                )
+    missing = sorted(
+        (row["key"] or row["registry_name"], row["scryfall_id"])
+        for row in rows
+        if row["scryfall_id"] not in cards
+    )
+    if missing:
+        for label, printing_id in missing:
+            print(f"{label}: missing Scryfall printing {printing_id}", file=sys.stderr)
         return 1
 
     snapshot = {id_: snapshot_printing(cards[id_]) for id_ in sorted(ids)}
