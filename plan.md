@@ -350,6 +350,8 @@ Add `managym/examples/bench_states/fin_equipment.rs` measuring sizes 4 / 8 / 16:
 - Pass 24: Masamune DONE: `AdditionalTriggers{on: Option<AdditionalTriggerEvent::CreatureDies>, include_own_emblems}` (serde unchanged for default shape), `AdditionalTriggerCounts{any,on_creature_dies}` on `TriggerSourceSnapshot` (emblem sources counted via Command zone), `is_creature_dying_event` (CardMoved/DeathBatch). Masamune uses Attached statics (grantor = Masamune, so "emblem you own" is the Masamune controller's — differs only if control of the bearer changes). 2 tests (equipped dies trigger x2, emblem x2); fin 291, observability 106, engine lib 848 green. Combat first strike/must-be-blocked untested. Remaining: Job/Diamond Weapon/Item Shopkeep/Wind/Darkness Crystal/Minstrel/Edgar-draw tests, Masamune combat test, final slice (fixtures, 51 review.jsonl rows, handoff checks, extension rebuild + Python tests).
 - Pass 26: Edgar draw test; review.jsonl rows (51) removed; scryfall fixture +51 entries (curl); Quina text fixed; handoff Rust checks (conformance, catalog scryfall, mechanic_rulings, state_edit) green; extension rebuilt, fixtures refreshed, text_observation + public_api_contract (148) green. Deferred: refresh_printings.py (needs bulk file), record-conformance receipts, input_scales/label pytest.
 
+- Review-fix pass 1 (commit below): done review targets 2 (Blades CardsThisWay), 3 (Starting Town YourTurn), 8 (Coral Sword TargetClause), 11-cleanup (summon_anima assertion, coliseum pass_priority, cargo fmt); fin 293 green. Directed tests for these NOT yet added. Remaining: 1,4,5,6,7,9,10,11(python/receipts/boosters),12.
+
 ---
 
 ## Review targets
