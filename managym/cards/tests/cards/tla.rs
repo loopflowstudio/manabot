@@ -4552,17 +4552,8 @@ fn fire_sages_counter_cost_and_firebending_mana_lifetime() {
     pass_until(&mut s, ActionSpaceKind::Priority);
     settle(&mut s);
     assert_eq!(combat_red(&s), 1);
-    activate_named(&mut s, "Mountain", 0);
-    assert_eq!(pool(&s).total(), 2);
-    s.advance_to_active_step(0, StepKind::CombatDamage);
-    assert_eq!(pool(&s).total(), 1, "the Mountain's red emptied");
-    s.advance_to_active_step(0, StepKind::EndOfCombat);
-    assert_eq!(combat_red(&s), 1, "still spendable after damage");
-    let mut spend = s.clone();
-    cast(&mut spend, "Lightning Bolt");
-    target_opponent(&mut spend);
-    settle(&mut spend);
-    assert_eq!(spend.life(1), 13, "Iroh's combat damage and the Bolt");
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    assert_eq!(combat_red(&s), 1);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert_eq!(combat_red(&s), 0);
 }
@@ -10450,8 +10441,22 @@ fn uncle_iroh_firebending_survives_steps_and_expires_after_combat() {
     pass_until(&mut s, ActionSpaceKind::Priority);
     settle(&mut s);
     assert_eq!(combat_red(&s), 1);
-    s.advance_to_active_step(0, StepKind::DeclareBlockers);
-    assert_eq!(combat_red(&s), 1);
+    let mountain = permanent_named(&s, "Mountain");
+    s.force_card_in_hand(0, "Lightning Bolt");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == mountain),
+    );
+    assert_eq!(pool(&s).total(), 2);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    assert_eq!(pool(&s).total(), 1, "the Mountain's red emptied");
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    assert_eq!(combat_red(&s), 1, "still spendable after damage");
+    let mut spend = s.clone();
+    cast(&mut spend, "Lightning Bolt");
+    target_opponent(&mut spend);
+    settle(&mut spend);
+    assert_eq!(spend.life(1), 13, "Iroh's combat damage and the Bolt");
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert_eq!(combat_red(&s), 0);
 }
