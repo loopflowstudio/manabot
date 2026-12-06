@@ -2132,6 +2132,90 @@ fn overcharged_amalgam_counters_a_spell_or_a_triggered_ability() {
     assert_eq!(s.life(1), life, "the countered Bolt dealt no damage");
 }
 
+#[test]
+fn overcharged_amalgam_can_target_stacked_activations_but_not_mana_or_entry_replacements() {
+    let mut s = five_color_setup(&[
+        "Overcharged Amalgam",
+        "Shivan Dragon",
+        "Heartbeat of Spring",
+        "Mossborn Hydra",
+    ]);
+    let dragon = s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    s.force_permanent_on_battlefield(0, "Heartbeat of Spring");
+    let island = s.force_permanent_on_battlefield(0, "Island");
+    let hydra = cast_paid(&mut s, "Mossborn Hydra");
+    settle(&mut s);
+    assert_eq!(counters(&s, permanent_of(&s, hydra).unwrap()), 1);
+    assert_eq!(
+        stack_len(&s),
+        0,
+        "the entry replacement did not use the stack"
+    );
+    s.set_player_mana_pool(0, "2R");
+    activate(&mut s, dragon, 0);
+    let [StackObject::ActivatedAbility(pump)] = s.game().state.stack_objects.as_slice() else {
+        panic!("the Dragon's pump uses the stack");
+    };
+    let target = Target::StackAbility(pump.id);
+
+    s.allow_priority_floats();
+    let blue = |s: &Scenario| {
+        s.game().state.players[0].mana_pool.unrestricted_colors()[Color::Blue as usize]
+    };
+    let before = blue(&s);
+    play::tap_for_mana(&mut s, island);
+    assert_eq!(
+        blue(&s),
+        before + 2,
+        "both mana abilities resolved immediately"
+    );
+    assert_eq!(stack_len(&s), 1);
+
+    let amalgam = cast_paid(&mut s, "Overcharged Amalgam");
+    resolve_top(&mut s);
+    let amalgam = permanent_of(&s, amalgam).unwrap();
+    exploit(&mut s, amalgam);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert_eq!(offered_targets(&s), [target]);
+    assert!(s.choose_target(target));
+    settle(&mut s);
+    assert_eq!(stack_len(&s), 0);
+    assert_eq!(
+        s.game().characteristics(dragon).power,
+        5,
+        "the pump was countered"
+    );
+}
+
+#[test]
+fn overcharged_amalgam_countered_next_end_step_trigger_does_not_retry() {
+    let mut s = five_color_setup(&["Overcharged Amalgam", "Fleeting Spirit", "Gray Ogre"]);
+    let spirit = s.force_permanent_on_battlefield(0, "Fleeting Spirit");
+    let card = card_of(&s, spirit);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    activate(&mut s, spirit, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    let [StackObject::TriggeredAbility(_)] = s.game().state.stack_objects.as_slice() else {
+        panic!("the Spirit's delayed return is on the stack");
+    };
+    let target = Target::StackAbility(s.game().state.stack_objects[0].id());
+    s.set_player_mana_pool(0, "2UU");
+    cast_paid(&mut s, "Overcharged Amalgam");
+    resolve_top(&mut s);
+    exploit(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(target));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
 /// Mindleech Ghoul: each opponent chooses and exiles a card from their hand;
 /// Rot-Tide Gargantua: each opponent sacrifices a creature of their choice.
 #[test]
@@ -2774,6 +2858,67 @@ fn patchwork_crawler_has_the_abilities_of_creature_cards_it_exiled() {
         s.game().characteristics(crawler).activated_abilities.len(),
         own
     );
+}
+
+#[test]
+fn patchwork_crawler_gains_only_linked_front_face_activations_until_it_leaves() {
+    let mut s = five_color_setup(&[
+        "Patchwork Crawler",
+        "Restless Bloodseeker",
+        "Edgar, Charmed Groom",
+        "Shivan Dragon",
+        "Airbender Ascension",
+    ]);
+    let first = s.force_permanent_on_battlefield(0, "Patchwork Crawler");
+    let second = s.force_permanent_on_battlefield(0, "Patchwork Crawler");
+    let base = s.game().characteristics(first);
+    let seeker = s.force_permanent_on_battlefield(0, "Restless Bloodseeker");
+    let front = s.game().characteristics(seeker);
+    assert_eq!(front.activated_abilities.len(), 1);
+    assert!(!front.triggered_abilities.is_empty());
+    let seeker = card_of(&s, seeker);
+    move_card(&mut s, seeker, ZoneType::Graveyard);
+    let edgar = plant_in_graveyard(&mut s, 0, "Edgar, Charmed Groom");
+    let dragon = s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    let dragon_pump = s.game().characteristics(dragon).activated_abilities[0]
+        .effects
+        .clone();
+    let dragon = card_of(&s, dragon);
+    move_card(&mut s, dragon, ZoneType::Graveyard);
+
+    for (crawler, card) in [(first, seeker), (second, dragon), (first, edgar)] {
+        s.set_player_mana_pool(0, "2U");
+        activate(&mut s, crawler, 0);
+        let object = now(&s, card);
+        drive(&mut s, Target::GraveyardCard(object));
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    let first_view = s.game().characteristics(first);
+    let own = base.activated_abilities.len();
+    assert_eq!(first_view.activated_abilities.len(), own + 1);
+    let inherited = &first_view.activated_abilities[own];
+    assert_eq!(inherited.costs, front.activated_abilities[0].costs);
+    assert_eq!(inherited.effects, [Effect::TransformSource]);
+    assert_eq!(first_view.triggered_abilities, base.triggered_abilities);
+    assert_eq!(first_view.static_abilities, base.static_abilities);
+    let assert_dragon_pump_only = |s: &Scenario| {
+        let second_view = s.game().characteristics(second);
+        assert_eq!(second_view.activated_abilities.len(), own + 1);
+        assert_eq!(second_view.activated_abilities[own].effects, dragon_pump);
+    };
+    assert_dragon_pump_only(&s);
+
+    let first_card = card_of(&s, first);
+    blink_with_ascension(&mut s, first);
+    let returned = permanent_of(&s, first_card).unwrap();
+    assert_ne!(card_of(&s, returned), first_card);
+    assert_eq!(
+        s.game().characteristics(returned).activated_abilities,
+        base.activated_abilities
+    );
+    assert_eq!(zone_of(&s, seeker), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, edgar), Some(ZoneType::Exile));
+    assert_dragon_pump_only(&s);
 }
 
 /// Geralf's token is X/X for the sacrificed creature's last toughness
@@ -4142,6 +4287,37 @@ fn alluring_suitor_transforms_only_when_exactly_two_creatures_attack() {
 }
 
 #[test]
+fn alluring_suitor_counts_declarations_not_creatures_that_enter_attacking() {
+    for declare_second in [false, true] {
+        let mut s = five_color_setup(&[
+            "Alluring Suitor",
+            "Olivia, Crimson Bride",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        let suitor = s.force_permanent_on_battlefield(0, "Alluring Suitor");
+        let olivia = s.force_permanent_on_battlefield(0, "Olivia, Crimson Bride");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let attackers = [olivia, giant];
+        attack_and_settle(&mut s, &attackers[..1 + usize::from(declare_second)]);
+        let returned = permanent_of(&s, ogre).expect("Olivia returned the Ogre");
+        assert_eq!(
+            attack_target(&s, returned),
+            Some(AttackTarget::Player(PlayerId(1)))
+        );
+        assert_eq!(
+            name(&s, suitor),
+            if declare_second {
+                "Deadly Dancer"
+            } else {
+                "Alluring Suitor"
+            }
+        );
+    }
+}
+
+#[test]
 fn deadly_dancer_pumps_itself_and_another_target_creature() {
     let (mut s, [suitor, ogre, giant]) = suitor_board();
     attack_and_settle(&mut s, &[ogre, giant]);
@@ -4496,6 +4672,26 @@ fn edgar_pumps_other_vampires_and_returns_as_his_coffin() {
     let coffin = s.battlefield_permanents_named(0, "Edgar Markov's Coffin");
     assert_eq!(coffin.len(), 1, "returned transformed");
     assert_eq!(s.game().characteristics(seeker).pt(), (1, 3));
+}
+
+#[test]
+fn edgars_death_trigger_cannot_return_a_single_faced_copy() {
+    let mut s = five_color_setup(&["Edgar, Charmed Groom", "Clone"]);
+    let edgar = s.force_permanent_on_battlefield(1, "Edgar, Charmed Groom");
+    let clone = play::cast_clone_as(&mut s, edgar);
+    let copy = permanent_of(&s, clone).unwrap();
+    assert_eq!(name(&s, copy), "Edgar, Charmed Groom");
+    let copy = card_of(&s, copy);
+    move_card(&mut s, copy, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::TriggeredAbility(_)]
+    ));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, copy), Some(ZoneType::Graveyard));
+    assert_eq!(current_object(&s, copy).name, "Clone");
 }
 
 /// "Under its owner's control": Edgar stolen by Involuntary Employment and
@@ -6596,6 +6792,16 @@ fn soulcipher_board_counts_creature_cards_down_to_cipherbound_spirit() {
     pass_and_settle(&mut s);
     assert_eq!(counters_of(&s, board, CounterKind::Omen), 2);
 
+    // A creature token dies but is not a creature card.
+    let token = s
+        .game_mut()
+        .create_token("token.flying_spirit", PlayerId(0))
+        .unwrap();
+    let token = card_of(&s, token);
+    move_card(&mut s, token, ZoneType::Graveyard);
+    pass_and_settle(&mut s);
+    assert_eq!(counters_of(&s, board, CounterKind::Omen), 2);
+
     // A creature dying counts like any other creature card.
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let ogre = card_of(&s, ogre);
@@ -8025,6 +8231,12 @@ fn sigardian_paladin_tracks_plus_one_counters_you_put_on_creatures() {
         1
     );
     assert!(has_both(&s), "the grant follows immediately");
+    move_card(&mut s, hydra, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, hydra), Some(ZoneType::Graveyard));
+    assert!(
+        has_both(&s),
+        "the creature need not still be on the battlefield"
+    );
 
     s.advance_to_active_step(1, StepKind::Main);
     assert!(!has_both(&s), "a new turn");
@@ -9238,6 +9450,20 @@ fn dig_up_finds_any_card_only_when_cleaved() {
             .count();
         assert!(lands > 0);
         assert_eq!(lands < offered.len(), any, "{profile:?}");
+        if any {
+            assert!(!s
+                .action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::Decline { .. })));
+            let card = *offered
+                .iter()
+                .find(|id| !s.game().state[**id].types.is_land())
+                .unwrap();
+            select_card(&mut s, card);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+        }
     }
 }
 
@@ -9749,6 +9975,24 @@ fn alchemists_gambit_end_step_loss_belongs_to_its_own_extra_turn() {
     );
     settle(&mut s);
     s.assert_winner(1);
+}
+
+#[test]
+fn alchemists_gambit_goes_to_graveyard_if_countered() {
+    let mut s = five_color_setup(&["Alchemist's Gambit", "Negate"]);
+    let gambit = cast_paid(&mut s, "Alchemist's Gambit");
+    let target = Target::StackSpell(now(&s, gambit));
+    cast(&mut s, "Negate");
+    assert!(s.choose_target(target));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, gambit), Some(ZoneType::Graveyard));
+    advance_to_next_turn_step(&mut s, StepKind::Upkeep);
+    assert_eq!(
+        s.active_player(),
+        1,
+        "a countered Gambit grants no extra turn"
+    );
 }
 
 /// Uncleaved, each Inspired Idea lowers its caster's maximum hand size by
@@ -10352,9 +10596,14 @@ fn wedding_announcement_at_three_invitations_waits_for_its_trigger() {
 fn biolume_egg_fed_to_dreadfeast_demon_returns_as_biolume_serpent() {
     for exiled_first in [false, true] {
         let mut s = five_color_setup(&["Dreadfeast Demon", "Biolume Egg"]);
-        s.force_permanent_on_battlefield(0, "Dreadfeast Demon");
         let egg = s.force_permanent_on_battlefield(0, "Biolume Egg");
         let card = card_of(&s, egg);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            !can_activate(&s, egg),
+            "the Egg has no sacrifice activation"
+        );
+        s.force_permanent_on_battlefield(0, "Dreadfeast Demon");
         s.advance_to_active_step(0, StepKind::End);
         settle(&mut s);
         assert_eq!(
@@ -10374,6 +10623,61 @@ fn biolume_egg_fed_to_dreadfeast_demon_returns_as_biolume_serpent() {
             assert_eq!(s.game().characteristics(serpent).pt(), (4, 4));
         }
     }
+}
+
+#[test]
+fn biolume_eggs_sacrifice_trigger_cannot_return_a_single_faced_copy() {
+    let mut s = five_color_setup(&["Dreadfeast Demon", "Biolume Egg", "Clone"]);
+    let egg = s.force_permanent_on_battlefield(1, "Biolume Egg");
+    let clone = play::cast_clone_as(&mut s, egg);
+    let copy = permanent_of(&s, clone).unwrap();
+    assert_eq!(name(&s, copy), "Biolume Egg");
+    s.force_permanent_on_battlefield(0, "Dreadfeast Demon");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, clone), Some(ZoneType::Graveyard));
+    assert_eq!(
+        s.game().state.delayed_triggers.len(),
+        1,
+        "the copied sacrifice ability triggered"
+    );
+
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    assert!(s.game().state.delayed_triggers.is_empty());
+    assert_eq!(zone_of(&s, clone), Some(ZoneType::Graveyard));
+    assert_eq!(current_object(&s, clone).name, "Clone");
+}
+
+#[test]
+fn biolume_serpent_can_sacrifice_nonbasic_islands_but_not_other_lands() {
+    let mut s = five_color_setup(&["Biolume Egg", "Theorist's Sanctum", "Gray Ogre"]);
+    let serpent = s.force_permanent_on_battlefield(0, "Biolume Egg");
+    s.game_mut()
+        .transform_permanent(serpent, TransformCause::Instruction);
+    assert_eq!(name(&s, serpent), "Biolume Serpent");
+    let first = s.force_permanent_on_battlefield(0, "Theorist's Sanctum");
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !can_activate(&s, serpent),
+        "one Island and a Forest cannot pay"
+    );
+
+    let second = s.force_permanent_on_battlefield(0, "Theorist's Sanctum");
+    let islands = [card_of(&s, first), card_of(&s, second)];
+    let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert!(blocks_against(&mut s.clone(), serpent)
+        .iter()
+        .any(|(id, targets)| *id == blocker && targets.contains(&serpent)));
+    activate(&mut s, serpent, 0);
+    drive(&mut s, Target::Player(PlayerId(1)));
+    for island in islands {
+        assert_eq!(zone_of(&s, island), Some(ZoneType::Graveyard));
+    }
+    assert!(blocks_against(&mut s, serpent)
+        .iter()
+        .all(|(_, targets)| !targets.contains(&serpent)));
 }
 
 /// Discarding Edgar's Awakening to Change of Fortune offers {B} to return a
