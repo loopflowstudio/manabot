@@ -10741,7 +10741,7 @@ fn town_subtype_has_no_intrinsic_mana_ability() {
     let towns = managym_cards::catalog()
         .iter()
         .filter(|card| card.key.starts_with("fin.") && card.printed.has_subtype("Town"));
-    assert_eq!(towns.clone().count(), 16);
+    assert_eq!(towns.clone().count(), 17);
     for definition in towns {
         let name = &definition.printed.name;
         let mut s = five_color_setup(&[name, "PuPu UFO"]);

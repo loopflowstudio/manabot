@@ -2411,6 +2411,7 @@
           "minimum": 0
         },
         "flipped_coin": {
+          "description": "This player has flipped a coin this turn (CR 705), whether or not\ntheir flip was replaced.",
           "type": "boolean"
         },
         "land_entered": {
