@@ -478,26 +478,40 @@ engine and a warm launch cannot expose serialized startup.
 ### Card-batch handoff checks
 
 Run these checks on the final card slice. Together they cover registered cards
-against the Scryfall fixture, printings and set tables, native state edits,
-decision and field labels in LLM text, and policy input readings. Add new checks
-here when they enumerate a whole vocabulary.
+against the Scryfall fixture, printings and set tables, Oracle rulings coverage,
+native state edits, decision and field labels in LLM text, and policy input
+readings. Add new checks here when they enumerate a whole vocabulary.
+
+Rebuild and atomically install the native extension for the current catalog
+([extension rebuild instructions](../managym/AGENTS.md#rust-commands-and-bindings)).
+When cards were added, refresh printing metadata (`reprints.tsv`,
+`boosters.tsv`, and `oracle_ids.tsv`) before running the catalog and rulings
+checks:
+
+```bash
+uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>
+```
 
 Run the Rust commands in `managym/` so Cargo picks up the workspace configuration.
 
 ```bash
 (cd managym && cargo test --test conformance_tests)
 (cd managym && cargo test -p managym-cards --test catalog scryfall::)
+(cd managym && cargo test --test rules_tests oracle_rulings)
 (cd managym && cargo test -p managym-engine --lib state_edit)
 ```
 
-Rebuild and atomically install the native extension to check the current
-catalog, then run the Python commands from the repository root.
-[Extension rebuild instructions](../managym/AGENTS.md#rust-commands-and-bindings)
+Then run the Python checks from the repository root:
 
 ```bash
+uv run --no-project python scripts/rulings_census.py --set <set>
 uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
 uv run --extra dev pytest tests/model/test_input_scales.py -q
 ```
+
+Include the census's tested, out-of-scope, blocked (`needs`), and ignored
+`MTG-` bug-witness counts (plus any divergences fixed or filed) in the PR
+description. [Oracle rulings ledger](../managym/README.md#oracle-rulings-ledger)
 
 When Python edit surfaces also changed, run:
 
@@ -617,7 +631,7 @@ neither skipped nor succeeded.
 | `manabot/README.md` (published API table), other `manabot/`, other training/eval/sim/belief/semantic/model/verify/config tests, `tests/academy/test_qwen_policy.py`, `tests/test_public_api_contract.py`, `tests/public_api.json`, other `scripts/`, `experiments/`, `ops/`, benchmark docs, `docs/experiment-metrics.md` | Integration |
 | `manabot/infra/`, `tests/infra/test_external_consumer.py` | Python unit, integration |
 | `scripts/verify_plan.py`, `scripts/card_tests.py`, `scripts/build_managym_extension.py` | Rust, Python unit |
-| `scripts/bench_card_rebuild.py` | Python unit |
+| `scripts/bench_card_rebuild.py`, `scripts/external_census.py`, `scripts/rulings_census.py` | Python unit |
 | `engine-budget.yml`, `managym/examples/curated/`, `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `scripts/engine_budget.py` also Python unit) |
 | `AGENTS.md`, `CLAUDE.md`, `*/AGENTS.md`, `*/CLAUDE.md`, `experiments/ledger.tsv`, `manabot/RESEARCH.md` | Python unit |
 | `website/`, `tests/infra/`, rules audit | Python unit |

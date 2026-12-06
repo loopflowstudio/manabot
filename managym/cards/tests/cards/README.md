@@ -74,11 +74,15 @@ Local verification and CI require that test to pass in their nextest JUnit repor
   `managym/tests/rules/`.
 - Single-card tests referenced by the
   [Comprehensive Rules example ledger](../../../README.md#comprehensive-rules-example-ledger)
-  (`cards::<set>::<fn>` in `managym/tests/fixtures/cr_examples.jsonl`) or the
+  (`cards::<set>::<fn>` in `managym/tests/fixtures/cr_examples.jsonl`), the
   [external-engine rules scenarios ledger](../../../README.md#external-engine-rules-scenarios-ledger)
-  (`managym/tests/fixtures/external_scenarios.jsonl`) live in their card's set
-  file; update the ledger if you rename one so `cr_examples_ledger` and
-  `external_scenarios_ledger` stay green. An ignored referenced test must carry
+  (`managym/tests/fixtures/external_scenarios.jsonl`), or the
+  [Oracle rulings ledger](../../../README.md#oracle-rulings-ledger)
+  (`managym/tests/fixtures/oracle_rulings.jsonl`) live in their card's set
+  file; cards sharing a verbatim mechanic ruling text may share one mechanic
+  test. Update the ledger if you rename a referenced test so
+  `cr_examples_ledger`, `external_scenarios_ledger`, and
+  `oracle_rulings_ledger` stay green. An ignored referenced test must carry
   `#[ignore = "MTG-<n>: …"]` and needs no ledger edit when un-ignored.
 - A set file is flat and in the card order of its set file's `cards()`. A
   setup used by one card's tests sits just before them; tests that exercise a

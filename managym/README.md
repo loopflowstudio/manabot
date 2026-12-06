@@ -698,6 +698,137 @@ missing ledger rows: 0
 stale ledger rows: 0
 ```
 
+### Oracle rulings ledger
+
+The ledger accounts for every Wizards of the Coast Oracle (Gatherer) ruling
+attached to a built card in `managym_cards::catalog()`. Built cards with zero
+WotC rulings are listed separately so offline CI can check the whole catalog
+without network calls.
+[Oracle rulings ledger](tests/fixtures/oracle_rulings.jsonl) ·
+[Zero-ruling audited cards](tests/fixtures/oracle_rulings_none.txt) ·
+[Card Oracle IDs](cards/src/oracle_ids.tsv) ·
+[Ledger guard](tests/rules/oracle_rulings_ledger.rs) ·
+[Scryfall bulk rulings](https://scryfall.com/docs/api/bulk-data)
+
+Run the offline guard and the live Scryfall census from the repository root:
+
+```bash
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests -E 'test(oracle_rulings)' --test-threads 2
+uv run --no-project python scripts/rulings_census.py --set vow
+```
+
+```text
+    PASS [   0.18s] managym::rules_tests rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid
+     Summary [   0.19s] 1 test run: 1 passed, 0 skipped
+
+rulings snapshot: 2026-12-05T09:05:12+00:00
+scope: vow (272 cards: 149 with 363 rulings, 123 with none)
+ledger rows: 356 tested (2 ignored MTG-), 3 needs, 4 out-of-scope
+missing rulings: 0
+missing zero-ruling cards: 0
+stale rows: 0
+```
+
+Each JSON line in `tests/fixtures/oracle_rulings.jsonl` identifies one
+deduplicated WotC ruling by `(card, ruling_hash)`. Sort rows by
+`(card, published_at, ruling_hash)` (illustrative rows):
+
+```json
+{"card":"vow.avabruck_caretaker","published_at":"2021-11-19","ruling_hash":"a1b2c3d4e5f6","status":"tested","test":"cards::vow::avabruck_caretaker_gives_other_permanents_hexproof_at_night","summary":"At night, Avabruck Caretaker's back face gives hexproof to every other permanent you control, including noncreatures."}
+{"card":"vow.bloodtithe_harvester","published_at":"2021-11-19","ruling_hash":"b2c3d4e5f6a1","status":"needs","needs":["battles"],"summary":"Rulings that depend on an unimplemented mechanic or card name its shared slug in needs."}
+{"card":"vow.hullbreaker_horror","published_at":"2021-11-19","ruling_hash":"c3d4e5f6a1b2","status":"out-of-scope","reason":"multiplayer","summary":"In a multiplayer game, returning a spell controlled by another player does not change whose turn it is."}
+```
+
+- **`card`** — `<set>.<name>` definition key in `managym_cards::catalog()`.
+  Rows carry no `oracle_id` field; `cards/src/oracle_ids.tsv` is the single
+  committed card-key to Scryfall Oracle ID map.
+- **`published_at`** — `YYYY-MM-DD`, the earliest publication date among
+  deduplicated copies of the same ruling text, so reprints re-issuing an old
+  ruling do not rewrite or reorder existing rows.
+- **`ruling_hash`** — first 12 lowercase hex characters of SHA-256 over the
+  normalized WotC comment (curly quotes `’‘“”` mapped to ASCII `'`/`"`,
+  whitespace runs collapsed to a single space, trimmed). Rows sharing a
+  `ruling_hash` across cards (such as repeated mechanic boilerplate) must carry
+  the same `summary` and classification (`status`, `needs`/`reason`); `tested`
+  rows may point to one shared mechanic test or card-specific witnesses.
+- **`summary`** — one-line paraphrase (`ledger_guard::valid_summary`).
+- **`status`** — shares `ledger_guard::Status` with the other two ledgers:
+  - **`tested`** — names an unconditional `#[test]` in a registered module
+    (`cards::<set>::<fn>` or `rules::<mod>::<fn>`). Expected outcomes come
+    strictly from the ruling text and the Comprehensive Rules; other engines
+    are never an oracle. Fix localized card or engine bugs inline; for a larger
+    divergence, file a bug Task and keep a faithful reproducing witness marked
+    `#[ignore = "MTG-<n>: <reason>"]`.
+  - **`needs`** — one or more lowercase kebab-case slugs naming missing
+    mechanics, subsystems, or cards, reusing slugs from `cr_examples.jsonl` and
+    `external_scenarios.jsonl`.
+  - **`out-of-scope`** — carries `reason` for rulings outside modeled
+    two-player rules (`commander`, `multiplayer`, `unmodeled casual variant`,
+    `table procedure`, `informational note`, or a specific engine omission).
+
+`tests/fixtures/oracle_rulings_none.txt` lists one sorted `<set>.<card>` key
+per line for built cards confirmed to carry zero WotC rulings. Keeping those
+cards outside the JSONL keeps status counts directly comparable across all
+three ledgers.
+
+The offline guard in `rules_tests` checks JSON schema, date and hash format,
+row ordering, `(card, ruling_hash)` uniqueness, cross-card consistency for
+shared `ruling_hash` values, `cards/src/oracle_ids.tsv` parity with
+`catalog()`, disjointness between `oracle_rulings.jsonl` and
+`oracle_rulings_none.txt`, test references, and full-catalog coverage
+(`ledger ⊔ none == catalog()`) without network access.
+
+`scripts/rulings_census.py` is stdlib-only and runs outside CI (locally and
+during card-batch authoring/review). On every run it fetches Scryfall's ~5 MB
+`rulings` bulk file into a temporary directory via `curl` (no persistent cache)
+and prints its `updated_at` timestamp, or reads `--rulings <path>` for offline
+work. It filters to `source == "wotc"` and deduplicates per
+`(oracle_id, ruling_hash)` keeping the earliest `published_at`. Pass repeatable
+`--set <code>` to scope to authored and reprinted cards in those sets (using
+`cards/src/reprints.tsv`), or omit `--set` to check the entire catalog. The
+census exits nonzero on fetch failure, any built card's ruling absent from the
+ledger, any card in `oracle_rulings_none.txt` that carries rulings, any stale
+`(card, ruling_hash)` or `published_at` mismatch against Scryfall, or any
+`needs` slug that is now a catalog card.
+
+When adding new cards:
+
+1. Rebuild the native extension and refresh printing metadata so
+   `cards/src/oracle_ids.tsv` includes the new definitions alongside
+   `reprints.tsv` and `boosters.tsv`:
+   `uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>`
+2. Generate stubs for unclassified rulings and list unclassified zero-ruling
+   cards (any `ruling_hash` already classified on another card is prefilled):
+   `uv run --no-project python scripts/rulings_census.py --set <set> --dump-missing`
+3. Classify every ruling in `tests/fixtures/oracle_rulings.jsonl`, add
+   zero-ruling cards to `tests/fixtures/oracle_rulings_none.txt`, write or
+   audit a Rust test for every testable ruling, and verify both
+   `oracle_rulings_ledger` and `scripts/rulings_census.py --set <set>` pass.
+
+Query rulings across sets or across all three rules ledgers:
+
+```bash
+# Check the entire catalog against live Scryfall rulings, or offline with a local file.
+uv run --no-project python scripts/rulings_census.py
+uv run --no-project python scripts/rulings_census.py --rulings /path/to/rulings.jsonl.gz --set vow
+
+# Inspect one card's rulings, or count rows by set and status.
+jq -r 'select(.card=="vow.avabruck_caretaker")|[.published_at,.ruling_hash,.status,(.test//.reason//(.needs|join(",")))]|@tsv' \
+  managym/tests/fixtures/oracle_rulings.jsonl
+jq -r '[(.card|split(".")[0]), .status] | @tsv' \
+  managym/tests/fixtures/oracle_rulings.jsonl | sort | uniq -c
+
+# Find every row blocked on one mechanic across all three rules ledgers.
+jq -r 'select(.needs|index("multi-blocking")?)|(.rule // .card)' \
+  managym/tests/fixtures/{cr_examples,external_scenarios,oracle_rulings}.jsonl
+```
+
+The ledger covers card-attached WotC rulings for `catalog()` deck-entry cards.
+Meld-result rulings already appear on their deck-entry component cards; tokens,
+emblems, Scryfall non-WotC editorial notes, and general non-card release-note
+mechanic essays sit outside this ledger.
+
 ### Ability coverage fuzzing
 
 `semantic_conformance coverage` sweeps catalog cards in bounded seeded play,
