@@ -3223,7 +3223,10 @@ fn edgar_wins_the_first_coin_flip_each_turn_including_flips_before_he_entered() 
     // A flip before Edgar entered used up the turn's first flip.
     let late: Vec<_> = (0..24).map(|seed| two_flips(seed, 1)).collect();
     assert!(late.iter().any(|flips| !flips[0]), "the first flip is fair");
-    assert!(late.iter().any(|flips| !flips[1]), "the second flip is fair");
+    assert!(
+        late.iter().any(|flips| !flips[1]),
+        "the second flip is fair"
+    );
 }
 
 #[test]
@@ -9784,7 +9787,10 @@ fn adamantoise_leaves_the_opponents_damage_alone() {
 fn adamantoise_clears_damage_at_cleanup_after_losing_abilities() {
     let mut s = five_color_setup(&["Ancient Adamantoise"]);
     let turtle = s.force_permanent_on_battlefield(0, "Ancient Adamantoise");
-    s.game_mut().state.permanents[turtle].as_mut().unwrap().damage = 4;
+    s.game_mut().state.permanents[turtle]
+        .as_mut()
+        .unwrap()
+        .damage = 4;
     let affected = s.game().affected_permanent(turtle).unwrap();
     s.game_mut().apply_continuous(
         None,
@@ -9802,7 +9808,10 @@ fn adamantoise_clears_damage_at_cleanup_after_losing_abilities() {
 fn adamantoise_dies_into_ten_tapped_treasures() {
     let mut s = five_color_setup(&["Ancient Adamantoise", "Lightning Bolt"]);
     let turtle = s.force_permanent_on_battlefield(0, "Ancient Adamantoise");
-    s.game_mut().state.permanents[turtle].as_mut().unwrap().damage = 19;
+    s.game_mut().state.permanents[turtle]
+        .as_mut()
+        .unwrap()
+        .damage = 19;
     bolt_at(&mut s, Target::Player(PlayerId(0)));
     resolve_everything(&mut s);
     let treasures = s.battlefield_permanents_named(0, "Treasure Token");
@@ -9893,4 +9902,58 @@ fn ultima_adds_an_extra_colorless_only_for_colorless_taps() {
     tap_for_mana(&mut s, wastes);
     settle(&mut s);
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("GCC"));
+}
+
+/// The Masamune attached through the board, as an equip would leave it.
+fn attach_masamune(s: &mut Scenario, masamune: PermanentId, host: PermanentId) {
+    let host = s.game().permanent_object(host).unwrap();
+    s.game_mut().state.permanents[masamune]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
+        host,
+    ));
+}
+
+/// With The Masamune on Sephiroth, a creature dying triggers its drain twice;
+/// without it, once (CR 603.2d).
+#[test]
+fn masamune_doubles_a_dies_trigger_of_the_equipped_creature() {
+    let mut s = five_color_setup(&[
+        "Sephiroth, Fabled SOLDIER",
+        "The Masamune",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Lightning Bolt",
+    ]);
+    let sephiroth = s.force_permanent_on_battlefield(0, "Sephiroth, Fabled SOLDIER");
+    let masamune = s.force_permanent_on_battlefield(0, "The Masamune");
+    let ogres: Vec<_> = (0..2)
+        .map(|_| s.force_permanent_on_battlefield(1, "Gray Ogre"))
+        .collect();
+    bolt(&mut s, ogres[0]);
+    assert_eq!(s.life(1), 19);
+    attach_masamune(&mut s, masamune, sephiroth);
+    bolt(&mut s, ogres[1]);
+    assert_eq!(s.life(1), 17);
+}
+
+/// The Masamune also doubles the emblem its bearer's controller owns.
+#[test]
+fn masamune_doubles_the_controllers_emblem_when_a_creature_dies() {
+    let mut s = five_color_setup(&[
+        "Sephiroth, Fabled SOLDIER",
+        "The Masamune",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let sephiroth = s.force_permanent_on_battlefield(0, "Sephiroth, Fabled SOLDIER");
+    let masamune = s.force_permanent_on_battlefield(0, "The Masamune");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut()
+        .transform_permanent(sephiroth, TransformCause::Instruction);
+    attach_masamune(&mut s, masamune, sephiroth);
+    assert_eq!(emblem_count(&s), 1);
+    bolt(&mut s, ogre);
+    assert_eq!(s.life(1), 18);
 }

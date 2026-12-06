@@ -1211,7 +1211,8 @@ impl TrackedState {
             permanent.keyword_counter_timestamps.remove(&kind);
             // CR 611.2b: effects that last while it has the counter end.
             let ends = |effect: &crate::state::effect::ContinuousEffect| {
-                effect.duration == crate::state::effect::EffectDuration::WhileAffectedHasCounter(kind)
+                effect.duration
+                    == crate::state::effect::EffectDuration::WhileAffectedHasCounter(kind)
                     && effect.affects_object(object)
             };
             if self.state.effects.iter().any(ends) {

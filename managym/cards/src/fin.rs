@@ -4,6 +4,7 @@ use managym_state::ability::{
     HistoryTurn, Modes, ObjectProperty, PlayerQuantity, TargetsTogether, TriggerProgram, TurnCount,
 };
 use managym_state::cost_modification::{CostModification, CostSubject, CostTarget};
+use managym_state::card::{AdditionalTriggerEvent, AdditionalTriggers};
 use managym_state::payment::How;
 use managym_state::{
     ability::{
@@ -112,6 +113,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         evil_reawakened(),
         sleep_magic(),
         stuck_in_summoners_sanctum(),
+        the_masamune(),
         absolute_virtue(),
         edgar_king_of_figaro(),
         ultima_origin_of_oblivion(),
@@ -6913,6 +6915,37 @@ fn sleep_magic() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+fn the_masamune() -> CardDefinition {
+    let attacking = || {
+        Condition::AttachedMatches(CardPredicate {
+            attacking: true,
+            ..Default::default()
+        })
+    };
+    let mut card = equipment("fin.the_masamune", "fc408575-8ef7-4043-b6b7-b38cef7c97d1", "The Masamune", "{3}", true,
+        "As long as equipped creature is attacking, it has first strike and must be blocked if able.\nEquipped creature has \"If a creature dying causes a triggered ability of this creature or an emblem you own to trigger, that ability triggers an additional time.\"\nEquip {2}", "{2}");
+    card.printed.statics = vec![
+        StaticAbility::continuous(
+            StaticScope::Attached,
+            Some(attacking()),
+            vec![Modification::AddKeywords(Keywords::of(&[
+                Keyword::FirstStrike,
+            ]))],
+        ),
+        StaticAbility::Restriction(StaticRestriction {
+            scope: StaticScope::Attached,
+            kind: Restriction::MustBeBlocked,
+            unless: Some(Condition::Not(Box::new(attacking()))),
+        }),
+        StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
+            on: Some(AdditionalTriggerEvent::CreatureDies),
+            include_own_emblems: true,
+            ..AdditionalTriggers::of(StaticScope::Attached)
+        }),
+    ];
+    card
 }
 
 fn stuck_in_summoners_sanctum() -> CardDefinition {

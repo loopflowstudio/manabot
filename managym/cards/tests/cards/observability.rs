@@ -86,12 +86,12 @@ use managym::{
             TurnStep, Whose,
         },
         card::{
-            ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, AdditionalTriggers,
-            BlockRestriction, CardType, EntersUnder, GiftKind, InheritedAbilitySource, InsetSpell,
-            Keyword, Keywords, ObjectDefinition, PrintedCharacteristics, Restriction,
-            SacrificeCost, SetCharacteristics, StaticAbility, StaticKeywordGrant, StaticLandType,
-            StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
-            TriggeredManaAbility, TriggeredManaOutput,
+            ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost,
+            AdditionalTriggerEvent, AdditionalTriggers, BlockRestriction, CardType, EntersUnder,
+            GiftKind, InheritedAbilitySource, InsetSpell, Keyword, Keywords, ObjectDefinition,
+            PrintedCharacteristics, Restriction, SacrificeCost, SetCharacteristics, StaticAbility,
+            StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
+            StaticTriggeredGrant, StaticTypeGrant, TriggeredManaAbility, TriggeredManaOutput,
         },
         mana::{Mana, ManaCost, ManaSpending},
         payment::How,
@@ -2647,8 +2647,13 @@ fn static_witnesses() -> Vec<StaticAbility> {
             CardPredicate::subtype("Ally"),
         ))),
         StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
-            scope: StaticScope::you_control(CardPredicate::subtype("Dwarf")),
             condition: Some(Condition::HasEnduringStory),
+            ..AdditionalTriggers::of(StaticScope::you_control(CardPredicate::subtype("Dwarf")))
+        }),
+        StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
+            on: Some(AdditionalTriggerEvent::CreatureDies),
+            include_own_emblems: true,
+            ..AdditionalTriggers::of(StaticScope::Attached)
         }),
         StaticAbility::EntersTapped {
             under: EntersUnder::AnyPlayer,

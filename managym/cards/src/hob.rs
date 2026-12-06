@@ -5118,8 +5118,8 @@ fn bifur_melodic_rider() -> CardDefinition {
                 .into(),
             }],
             statics: vec![StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
-                scope: StaticScope::you_control(dwarf()),
                 condition: Some(Condition::HasEnduringStory),
+                ..AdditionalTriggers::of(StaticScope::you_control(dwarf()))
             })],
             ..Default::default()
         },

@@ -1874,6 +1874,18 @@ pub enum EntersUnder {
 pub struct AdditionalTriggers {
     pub scope: StaticScope,
     pub condition: Option<crate::ability::Condition>,
+    /// Only triggers caused by this event count; `None` covers every cause.
+    pub on: Option<AdditionalTriggerEvent>,
+    /// Also covers the triggered abilities of the grantor controller's own
+    /// emblems, which are not permanents the scope can match (CR 603.2d).
+    pub include_own_emblems: bool,
+}
+
+/// The event whose causing of a trigger makes it trigger an additional time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum AdditionalTriggerEvent {
+    /// "If a creature dying causes a triggered ability ... to trigger".
+    CreatureDies,
 }
 
 impl AdditionalTriggers {
@@ -1881,6 +1893,8 @@ impl AdditionalTriggers {
         Self {
             scope,
             condition: None,
+            on: None,
+            include_own_emblems: false,
         }
     }
 }
@@ -1890,6 +1904,13 @@ impl serde::Serialize for AdditionalTriggers {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
         let Some(condition) = &self.condition else {
+            if self.on.is_some() || self.include_own_emblems {
+                let mut state = serializer.serialize_struct("AdditionalTriggers", 3)?;
+                state.serialize_field("scope", &self.scope)?;
+                state.serialize_field("on", &self.on)?;
+                state.serialize_field("include_own_emblems", &self.include_own_emblems)?;
+                return state.end();
+            }
             return match self
                 .scope
                 .inclusive_predicate(Whose::controlled_by(Actor::You))
@@ -1898,9 +1919,13 @@ impl serde::Serialize for AdditionalTriggers {
                 None => self.scope.serialize(serializer),
             };
         };
-        let mut state = serializer.serialize_struct("AdditionalTriggers", 2)?;
+        let mut state = serializer.serialize_struct("AdditionalTriggers", 4)?;
         state.serialize_field("scope", &self.scope)?;
         state.serialize_field("condition", condition)?;
+        if self.on.is_some() || self.include_own_emblems {
+            state.serialize_field("on", &self.on)?;
+            state.serialize_field("include_own_emblems", &self.include_own_emblems)?;
+        }
         state.end()
     }
 }

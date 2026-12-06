@@ -65,11 +65,7 @@ impl Game {
         totals
     }
 
-    fn damage_is_prevented(
-        &self,
-        source: Option<ObjectId>,
-        target: ProposedDamageTarget,
-    ) -> bool {
+    fn damage_is_prevented(&self, source: Option<ObjectId>, target: ProposedDamageTarget) -> bool {
         matches!(target, ProposedDamageTarget::Player(player)
             if self.player_protected_from(player, source.and_then(|object| self.source_controller(object))))
             && self.damage_can_be_prevented()

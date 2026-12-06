@@ -1729,10 +1729,8 @@ impl Game {
     /// only authority for coin flips: one fair bit from the game's random
     /// source, so replays and forks agree on every outcome.
     pub(crate) fn flip_coin(&mut self, player: PlayerId) -> bool {
-        let first_flip = !std::mem::replace(
-            &mut self.state.turn_history_mut(player).flipped_coin,
-            true,
-        );
+        let first_flip =
+            !std::mem::replace(&mut self.state.turn_history_mut(player).flipped_coin, true);
         // Replaced flips draw no randomness (CR 614.1a, 705.1).
         let won = if first_flip
             && self.has_functioning_static(Some(player), |_, ability| {
