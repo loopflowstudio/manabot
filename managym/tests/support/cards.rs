@@ -578,6 +578,45 @@ pub fn assert_sets_juggernaut_characteristics(
     assert_eq!(restored.static_abilities, printed.static_abilities);
 }
 
+/// CR 613.4b–d. The Aura competes with other base setters by timestamp,
+/// but application of modifiers, counters and switches is layer-ordered.
+pub fn assert_aura_power_toughness_layers(aura: &str) {
+    use crate::{
+        game::{five_color_setup, set_counters, until_end_of_turn},
+        play::{cast, settle},
+    };
+    use managym::state::{
+        effect::Modification, game_object::Target, permanent::CounterKind, player::ManaPayment,
+    };
+
+    for pump_first in [true, false] {
+        let mut s = five_color_setup(&[aura, "Serpentine Ambush", "Sure Strike", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let apply = |s: &mut crate::game::Scenario, spell| {
+            cast(s, spell);
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            settle(s);
+        };
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+        apply(&mut s, "Serpentine Ambush");
+        assert_eq!(s.game().characteristics(ogre).pt(), (6, 6));
+        if pump_first {
+            apply(&mut s, "Sure Strike");
+            until_end_of_turn(&mut s, ogre, Modification::SwitchPt);
+        }
+        apply(&mut s, aura);
+        if !pump_first {
+            assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+            apply(&mut s, "Sure Strike");
+            until_end_of_turn(&mut s, ogre, Modification::SwitchPt);
+        }
+        assert_eq!(s.game().characteristics(ogre).pt(), (2, 5));
+        apply(&mut s, "Serpentine Ambush");
+        assert_eq!(s.game().characteristics(ogre).pt(), (6, 9));
+    }
+}
+
 pub fn assert_optional_revealed_search(name: &str, eligible: &[&str], excluded: &[&str]) {
     use crate::game::{five_color_setup, put_onto_battlefield};
     use crate::inspect::{library, offered_cards, zone_of};

@@ -169,6 +169,11 @@ fn foundations_5f_witness_protection() {
     );
 }
 
+#[test]
+fn witness_protection_base_setter_respects_other_power_toughness_layers() {
+    crate::assert_aura_power_toughness_layers("Witness Protection");
+}
+
 /// The Citizen keeps no other creature type, color, ability or name: a
 /// flying Drake becomes a green and white 1/1 Legitimate Businessperson.
 #[test]

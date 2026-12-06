@@ -7,8 +7,14 @@ use managym::flow::turn::StepKind;
 
 #[test]
 fn exsanguinate_gains_the_life_actually_lost() {
-    for (protected, x, lost) in [(false, 3, 3), (true, 3, 0), (false, 0, 0)] {
+    for (life, protected, x, lost) in [
+        (20, false, 3, 3),
+        (20, true, 3, 0),
+        (20, false, 0, 0),
+        (2, false, 3, 3),
+    ] {
         let mut s = five_color_setup(&["Exsanguinate", "Teferi's Protection"]);
+        s.game_mut().state.players[0].life = life;
         if protected {
             cast(&mut s, "Teferi's Protection");
             settle(&mut s);
@@ -19,7 +25,7 @@ fn exsanguinate_gains_the_life_actually_lost() {
         cast_card(&mut s, spell);
         choose_mode(&mut s, x);
         settle(&mut s);
-        s.assert_life(0, 20 - lost);
+        s.assert_life(0, life - lost);
         s.assert_life(1, 20 + lost);
     }
 }

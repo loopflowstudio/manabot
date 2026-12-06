@@ -8951,6 +8951,80 @@ fn curator_of_destinies_keeps_the_split_private_and_resolves_either_pile() {
 }
 
 #[test]
+fn curator_of_destinies_survives_refute_but_refute_still_loots() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{library_top, now, offered_cards, zone_of},
+        play::{pass_until, select_card},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&["Curator of Destinies", "Refute"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let held = move_to_hand(&mut s, "Forest");
+    let curator = cast(&mut s, "Curator of Destinies");
+    cast(&mut s, "Refute");
+    assert!(s.choose_target(Target::StackSpell(curator)));
+    let drawn = library_top(&s, 0);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    let discard = now(&s, drawn);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 2);
+    assert!(offered.contains(&now(&s, held)) && offered.contains(&discard));
+    select_card(&mut s, discard);
+    assert_eq!(zone_of(&s, drawn), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, held), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, curator), Some(ZoneType::Stack));
+}
+
+#[test]
+fn herald_of_eternal_dawn_does_not_waive_life_payment() {
+    use crate::support::{
+        game::response_priority_setup,
+        inspect::zone_of,
+        play::{choose, pass_until},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+
+    for life in [6, 7] {
+        let mut s = response_priority_setup(&[
+            "Herald of Eternal Dawn",
+            "Sire of Seven Deaths",
+            "Lightning Bolt",
+        ]);
+        s.game_mut().skip_trivial = false;
+        s.force_permanent_on_battlefield(0, "Herald of Eternal Dawn");
+        let sire = s.force_permanent_on_battlefield(1, "Sire of Seven Deaths");
+        s.game_mut().state.players[0].life = life;
+        let bolt = cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(sire)));
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        assert_eq!(
+            s.action_space()
+                .actions
+                .iter()
+                .any(|action| matches!(action, Action::PayCost { .. })),
+            life == 7,
+        );
+        choose(&mut s, |action| {
+            if life == 7 {
+                matches!(action, Action::PayCost { .. })
+            } else {
+                matches!(action, Action::Decline { .. })
+            }
+        });
+        settle(&mut s);
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+        assert_eq!(
+            s.game().state.permanents[sire].as_ref().unwrap().damage,
+            if life == 7 { 3 } else { 0 }
+        );
+        s.assert_life(0, if life == 7 { 0 } else { 6 });
+        assert!(!s.game().is_game_over());
+    }
+}
+
+#[test]
 fn divine_resilience_targets_one_creature_or_any_number_when_kicked() {
     use crate::support::{
         game::move_from_library,

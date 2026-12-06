@@ -64,6 +64,91 @@ fn imprisoned_in_the_moon_keeps_a_forest_a_forest_that_taps_only_for_colorless()
     );
 }
 
+#[test]
+fn imprisoned_in_the_moon_keeps_legendary_and_loyalty_allows_later_mana_grant() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, counters_of, permanent_named, tapped},
+        play::{activate, tap_for_mana},
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment, zone::ZoneType};
+
+    let kaito = "Kaito, Cunning Infiltrator";
+    let moon = "Imprisoned in the Moon";
+    let mut s = five_color_setup(&[kaito, moon, "New Horizons"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast(&mut s, kaito);
+    settle(&mut s);
+    let walker = permanent_named(&s, kaito);
+    cast(&mut s, moon);
+    assert!(s.choose_target(Target::Permanent(walker)));
+    settle(&mut s);
+    let land = s.game().characteristics(walker);
+    assert!(land.is_legendary);
+    assert_eq!(land.activated_abilities.len(), 1);
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 3);
+
+    let grant = cast(&mut s, "New Horizons");
+    assert!(s.choose_target(Target::Permanent(walker)));
+    settle(&mut s);
+    let land = s.game().characteristics(walker);
+    assert_eq!(land.activated_abilities.len(), 2);
+    assert!(land.activated_abilities[1].mana_choices().is_some());
+    move_card(&mut s, grant, ZoneType::Graveyard);
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    tap_for_mana(&mut s, walker);
+    assert!(tapped(&s, walker));
+
+    let aura = permanent_named(&s, moon);
+    let aura = card_of(&s, aura);
+    move_card(&mut s, aura, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, walker, 1);
+    settle(&mut s);
+    assert!(tapped(&s, walker));
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Ninja Token").len(), 1);
+}
+
+#[test]
+fn imprisoned_in_the_moon_drops_creature_attachments_without_losing_counters() {
+    use crate::support::{
+        game::set_counters,
+        inspect::{counters_of, permanent, permanent_named, zone_of},
+        play::activate,
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment, zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Imprisoned in the Moon",
+        "Gray Ogre",
+        "Pacifism",
+        "Goldvein Pick",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    cast(&mut s, "Goldvein Pick");
+    settle(&mut s);
+    let equipment = permanent_named(&s, "Goldvein Pick");
+    activate(&mut s, equipment, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(permanent(&s, equipment).attached_object().is_some());
+    let pacifism = cast(&mut s, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, pacifism), Some(ZoneType::Battlefield));
+
+    cast(&mut s, "Imprisoned in the Moon");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, pacifism), Some(ZoneType::Graveyard));
+    assert!(permanent(&s, equipment).attached_object().is_none());
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+}
+
 /// A spell aimed only at the Dragon is copied onto each other creature its
 /// caster controls; the Dragon's controller's other creatures are spared,
 /// and a spell aimed at a player is not copied.
