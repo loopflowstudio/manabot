@@ -12870,6 +12870,25 @@ fn fire_nation_raider_makes_a_clue_only_after_you_attacked() {
     assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
 }
 
+/// Raid asks only whether you attacked with a creature this turn: two
+/// attackers give one Clue, and the attacker need not still be on the
+/// battlefield.
+#[test]
+fn raid_counts_the_whole_turn_even_after_the_attackers_are_gone() {
+    let mut s = five_color_setup(&["Fire Nation Raider", "Gray Ogre"]);
+    let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let first_card = card_of(&s, first);
+    let second_card = card_of(&s, second);
+    attack_and_settle(&mut s, &[first, second], None);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    move_card(&mut s, first_card, ZoneType::Graveyard);
+    move_card(&mut s, second_card, ZoneType::Graveyard);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    enter_and_settle(&mut s, "Fire Nation Raider");
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+}
+
 /// The end-step trigger exists only after a raid; it targets another
 /// creature or Vehicle you control.
 #[test]
