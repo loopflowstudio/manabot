@@ -15981,3 +15981,34 @@ fn fate_of_the_sun_cryst_costs_two_less_only_against_a_tapped_creature() {
 fn aurons_inspiration_pays_flashback_and_exiles_on_any_departure() {
     crate::support::cards::flashback_cast_and_departure("Auron's Inspiration", "2WW", 3);
 }
+
+#[test]
+fn valkyrie_costs_one_less_per_artifact_you_control() {
+    let mut s = five_color_setup(&["Valkyrie, Aerial Unit", "Elixir"]);
+    let valkyrie = force_new_card_in_hand(&mut s, 0, "Valkyrie, Aerial Unit");
+    s.set_player_mana_pool(0, "3UU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!castable(&mut s, valkyrie), "no artifacts: full {{5}}{{U}}{{U}}");
+    s.force_permanent_on_battlefield(0, "Elixir");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!castable(&mut s, valkyrie), "one artifact still leaves {{4}}{{U}}{{U}}");
+    s.set_player_mana_pool(0, "4UU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(castable(&mut s, valkyrie), "one artifact: {{4}}{{U}}{{U}}");
+}
+
+#[test]
+fn qiqirn_merchant_loots_for_one_mana() {
+    let mut s = five_color_setup(&["Qiqirn Merchant", "Gray Ogre", "Forest"]);
+    let merchant = s.force_permanent_on_battlefield(0, "Qiqirn Merchant");
+    clear_summoning_sickness(&mut s, merchant);
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let before = hand(&s, 0).len();
+    crate::support::play::activate(&mut s, merchant, 0);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    // draw one, discard one: hand size unchanged
+    assert_eq!(hand(&s, 0).len(), before);
+}
