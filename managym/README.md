@@ -701,7 +701,7 @@ stale ledger rows: 0
 ### Judge rules Q&A ledger
 
 The ledger maps qualifying card-interaction and judge-quiz questions from
-English Cranial Insertion columns (from `SINCE` through the 2025-07-14 hiatus)
+English Cranial Insertion columns (2021-01-01 through the 2025-07-14 hiatus)
 to managym witnesses. Every expected outcome is independently confirmed against
 the Comprehensive Rules effective 2026-11-06 and current Oracle text; published
 answers are never treated as authority when rules or errata have changed or a
@@ -711,7 +711,7 @@ column erred.
 [Cranial Insertion](https://www.cranial-insertion.com/)
 
 Run the offline ledger guard in debug from the repository root, then check
-archive completeness against the local cache:
+archive completeness against the local cache. The initial census produces:
 
 ```bash
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
@@ -725,9 +725,10 @@ uv run --no-project python scripts/judge_qa_census.py check
 ```
 
 ```text
-cache: <columns> columns (<questions> questions) since <SINCE>
-in-scope mined: <mined> (tested <T>, blocked <B>, out-of-scope <O>)
-overlays: superseded <S>, disagreement <D>, ignored divergences <I>
+cache: 236 columns (4307 questions) since 2021-01-01
+in-scope mined: 50 (tested 45, blocked 3, out-of-scope 2)
+overlays: superseded 1, disagreement 0, ignored divergences 0
+superseded: tested 1, blocked 0, out-of-scope 0
 missing ledger rows: 0
 stale ledger rows: 0
 ```
@@ -742,7 +743,7 @@ before numbered rules.
 
 ```json
 {"url":"https://www.cranial-insertion.com/article/<id>#q<n>","date":"2024-11-11","status":"out-of-scope","reason":"table procedure","summary":"Tournament shortcutting rules govern declaring a repeated loop before passing priority."}
-{"url":"https://www.cranial-insertion.com/article/4302#q5","date":"2024-10-14","rule":"510.1c","status":"out-of-scope","reason":"rules change made question moot","superseded":"Foundations (2024-11) removed combat damage assignment order; attackers now assign combat damage freely among blockers.","summary":"Declaring a damage assignment order for a multi-blocked Bear Cub no longer occurs under current combat rules."}
+{"url":"https://www.cranial-insertion.com/article/4302#q5","date":"2024-10-14","rule":"510.1c","status":"tested","test":"rules::cr_510_combat_damage::bear_cub_assigns_damage_after_blockers_without_an_ordering_choice","superseded":"The November 2024 Foundations update removed the declare-blockers damage assignment order. Current CR 510.1c lets the attacker’s controller divide damage during the combat damage step.","summary":"The controller of Bear Cub divides its combat damage between Glory Seeker and the Goblin token during the combat damage step."}
 {"url":"https://www.cranial-insertion.com/article/4318#q1","date":"2024-11-18","rule":"510.1c","status":"tested","test":"rules::cr_510_combat_damage::split_combat_damage_leaves_all_four_blockers_in_pyroclasm_range","summary":"A 4/4 can assign one damage to each of its four 3/3 blockers, after which Pyroclasm can finish them all."}
 {"url":"https://www.cranial-insertion.com/article/<id>#q<n>","date":"2024-07-22","rule":"702.19b","status":"needs","needs":["banding"],"summary":"Banding lets the defending player divide combat damage among blockers."}
 ```
@@ -785,6 +786,9 @@ the answer do not affect scope. The two `FOUNDATIONS_COLUMNS` (`4314` and
 `4318`) qualify in full, so a named card missing from the catalog can be
 recorded as `needs`. The selected quiz and judge-test columns in
 `WHOLE_COLUMNS` need no card from `SETS`, so cardless questions qualify too.
+As with the two Foundations columns, a selected quiz can contain unlinked
+card names that still matter to its witness. Mark unbuilt dependencies
+`needs` rather than substituting a different interaction.
 To widen scope later, update the relevant constant, triage the queue from
 `mine`, and verify `check` returns `0`.
 

@@ -62,3 +62,13 @@ fn cr_205_3e_choose_one_actual_creature_type() {
         assert!(branch.game().characteristics(permanent).has_subtype(name));
     }
 }
+
+#[test]
+fn food_shrine_and_vehicle_are_not_creature_types() {
+    use managym::state::subtype::is_creature_type;
+
+    for subtype in ["Food", "Shrine", "Vehicle"] {
+        assert!(!is_creature_type(subtype), "{subtype}");
+    }
+    assert!(is_creature_type("Construct"));
+}
