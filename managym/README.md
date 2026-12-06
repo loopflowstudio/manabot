@@ -480,13 +480,16 @@ engine or rules tests when `state/` or `src/` changes. CI runs the full suite.
 `debug_assert!`, which compiles out of release. A test can pass in
 `--release` and still fail CI.
 
-New registered real cards also need their Scryfall shell and Oracle text in
-`tests/fixtures/scryfall_cards.json`. The CI suite `conformance_tests`
-checks every registration against that snapshot. For an accepted rules or
-catalog change, inspect any drifted cases first, then re-record the canonical
-conformance receipts in place with `./scripts/record-conformance` (git history
-retains prior receipts; never add suffixed copies or new `-vN` directories).
-See the [conformance fixture index](../conformance/README.md).
+After registering cards, meld results, or printed tokens, run
+`uv run python scripts/refresh_card_fixture.py` to update the printing-ID
+snapshot used by the offline catalog and Oracle text checks.
+[Scryfall printing check](cards/tests/cards/README.md#scryfall-printing-check)
+
+For an accepted rules or catalog change, inspect any drifted cases first, then
+re-record the canonical conformance receipts in place with
+`./scripts/record-conformance` (git history retains prior receipts; never add
+suffixed copies or new `-vN` directories). See the
+[conformance fixture index](../conformance/README.md).
 
 For an edit limited to `src/python/bindings.rs`, type-check the top crate from
 `managym/` before rebuilding the extension (set `PYO3_PYTHON=../.venv/bin/python`

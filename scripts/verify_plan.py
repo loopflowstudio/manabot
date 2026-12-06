@@ -311,6 +311,8 @@ PYTHON_CHECKS = {
     "scripts/external_census.py": (EXTERNAL_CENSUS, RULINGS_CENSUS),
     "scripts/rulings_census.py": (RULINGS_CENSUS,),
     "managym/cards/tests/cards/check_scryfall.py": (SCRYFALL_CHECK,),
+    "managym/tests/fixtures/scryfall_exceptions.json": (SCRYFALL_CHECK,),
+    "scripts/refresh_card_fixture.py": (SCRYFALL_CHECK,),
     "managym/academy/card_faces.py": (SCRYFALL_CHECK, "tests/academy/test_card_faces.py"),
     "managym/src/python/bindings.rs": (VECTOR_SNAPSHOTS, GAME_SNAPSHOTS),
     "managym/src/python/layout_bindings.rs": OBSERVATION_PYTHON,
@@ -476,6 +478,9 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         file = Path(path)
         if path in PYTHON_CHECKS:
             python.update(PYTHON_CHECKS[path])
+        elif path == "managym/tests/fixtures/scryfall_cards.json":
+            rust.add(rust_binary("conformance_tests"))
+            python.add(SCRYFALL_CHECK)
         elif path in ORACLE_INPUTS:
             rust.add(ORACLE_LEDGER)
         elif file.is_relative_to(card_tests.CARD_ROOT) or root / file in active_roots:
