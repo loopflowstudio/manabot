@@ -2688,8 +2688,8 @@ crosses a zone change only as a field of it, with the rule that allows it:
 | CR 400.7d | a permanent knows how its spell was cast: that it was cast, the value of X and the mana spent | `CarryOver::cast` |
 | CR 400.7e, f | a zone-change trigger (dies, leaves the battlefield, an Aura put into the graveyard) finds the object in the public zone it moved to | `CardMoved.object_id` is the successor; `departed` names its exact pre-move appearance for LKI |
 | CR 400.7g, h | a permission to cast a card, and the effect that granted it, find the spell on the stack | the grant holds the exact `ObjectId` in its permitted zone; casting returns the spell's `ObjectId`, and the spell records the zone it was cast from (`SpellOnStack.cast_from`) |
-| CR 400.7i | an effect that lets a land be played finds the land on the battlefield | the entry batch's `EventResult.moved`, bound when the batch completes (an entry replacement may suspend it first) |
-| CR 400.7j | an effect or cost that moves an object to a public zone finds it there ("exile it, then return it", "if you do") | the move's returned `ObjectId`, held by the effect frame (`Moved`, `CreatedThisWay`) or the exile link |
+| CR 400.7i | an effect that lets a land be played finds the land on the battlefield | the effect frame binds the arrivals when the entry batch completes, including after a replacement choice |
+| CR 400.7j | an effect or cost that moves an object to a public zone finds it there ("exile it, then return it", "if you do") | the arrival’s `ObjectId`, held by the effect frame (`Moved`, `CreatedThisWay`) or the exile link |
 | CR 715.3d | resolving an Adventure can give its caster permission to cast the permanent spell from exile | the selected Adventure replacement grants access to the exact exile successor. Bilbo’s competing exile replacement creates no grant. |
 | [Tarkir: Dragonstorm release notes](https://magic.wizards.com/en/news/feature/tarkir-dragonstorm-release-notes) | an Omen uses its own characteristics while casting and on the stack | Vizier permits Twinmaw Stormbrood from the library. Charring Bite resolves into its owner’s library and shuffles it. A counter or loss of its only target sends it to the graveyard. |
 | CR 111.12, 608.3f | a copy of a permanent spell becomes a token | the new object's kind |
@@ -2860,6 +2860,36 @@ through moves the engine made asks the support helpers `now`, `zone_of` and
 `permanent_of` (`tests/support/inspect.rs`), which go through the card, and
 moves it with `move_card` (`tests/support/game.rs`), which moves whatever
 object the card is now and returns the one it becomes.
+
+#### Transition handles
+
+Inside `flow/`, acquire a `LatestAppearance` before moving an object.
+Each move consumes the handle. Use the retired appearance for last known
+information (CR 608.2h) and the arrival for the next move (CR 400.7).
+
+```rust
+let ogre = game.latest_appearance(ogre_id)?;
+let exiled = game.move_appearance(ogre, ZoneType::Exile)?;
+let lki = exiled.departed?.lki(&game)?;
+assert_eq!(lki.from_zone, ZoneType::Battlefield);
+let returned = game.move_appearance(exiled.arrival, ZoneType::Battlefield)?;
+```
+
+A refused move returns `None`. A new object entering its first zone keeps
+its id and has no departure. A meld split also yields the partner in
+`meld_arrival`. Revealed library cards can acquire a new appearance within
+the library (CR 701.20d). When an object ceases to exist, `cease_object`
+records the departure for physical-copy capture.
+
+`LatestAppearance` checks the slot generation when acquired. It admits
+objects awaiting their first zone. Stored ids are copyable, so another
+move can retire the appearance before use. A suspended event batch
+retains ids and validates them at commit. Its result owns the same
+`Transition` a direct mover receives.
+
+`ObjectSelector::Paid` reads battlefield LKI when available. For an exile
+cost it can follow the paying appearance to its immediate successor in exile
+(CR 400.7j). Otherwise it uses the paying appearance while still in a zone.
 
 #### Names
 

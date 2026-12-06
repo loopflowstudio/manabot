@@ -379,22 +379,26 @@ impl Game {
         };
         let object = self.state.object_of(card);
         let owner = self.state[object].owner;
-        let exiled = self.move_object_with_entry(object, ZoneType::Exile, face_down);
-        self.grant_if_exiled(exiled, |object| PlayGrant {
-            granted_turn: Some(turn),
-            keyword: Some(PlayKeyword::Foretold),
-            ..PlayGrant::new(
-                object,
-                player,
-                PlayDuration::WhileInZone,
-                PlayTerms {
-                    face: PlayFace::FrontOnly,
-                    cost: PlayCost::Foretell,
-                    ..PlayTerms::default()
-                },
-            )
-        });
-        self.let_look_at_face_down(exiled, owner, None);
+        if let Some(exiled) = self.latest_appearance(object).and_then(|appearance| {
+            self.move_object_with_entry(appearance, ZoneType::Exile, face_down)
+        }) {
+            let exiled = exiled.arrival.into_id();
+            self.grant_if_exiled(exiled, |object| PlayGrant {
+                granted_turn: Some(turn),
+                keyword: Some(PlayKeyword::Foretold),
+                ..PlayGrant::new(
+                    object,
+                    player,
+                    PlayDuration::WhileInZone,
+                    PlayTerms {
+                        face: PlayFace::FrontOnly,
+                        cost: PlayCost::Foretell,
+                        ..PlayTerms::default()
+                    },
+                )
+            });
+            self.let_look_at_face_down(exiled, owner, None);
+        }
         self.complete_announcement(Announcement::Foretell);
         self.state.priority_mut().on_non_pass_action();
     }
