@@ -5308,6 +5308,33 @@ fn ronin_sacrifices_only_his_own_equipment_and_shrinks_the_target() {
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
 }
 
+/// Ronin's mana costs 2 life and pays only for Equipment spells: it casts
+/// Colossus Hammer but not a creature.
+#[test]
+fn ronin_mana_pays_only_for_equipment_spells() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{activate, pay_rest},
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Ronin, Shadow Stalker", "Colossus Hammer", "Gray Ogre"]);
+    let ronin = s.force_permanent_on_battlefield(0, "Ronin, Shadow Stalker");
+    clear_summoning_sickness(&mut s, ronin);
+    let hammer = force_new_card_in_hand(&mut s, 0, "Colossus Hammer");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.allow_priority_floats();
+    activate(&mut s, ronin, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), 18);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+    assert!(
+        !can_cast(&s, ogre),
+        "restricted mana cannot cast a creature"
+    );
+    assert!(can_cast(&s, hammer));
+}
+
 #[test]
 fn ronin_ignores_equipment_attached_to_another_creature() {
     use crate::support::{
