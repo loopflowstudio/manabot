@@ -1907,16 +1907,13 @@ fn warlord_grant_hits_the_player_with_or_without_a_creature_target() {
 
 /// Granted abilities whose instructions already compose: Healer's Cadet and
 /// surveil, Pyromancer's {R} on the stack, Deathbringer's optional sacrifice,
-/// Cryomancer's copy of the next instant and Avatar's counters per land.
+/// and Avatar's counters per land.
 #[test]
 fn way_grants_resolve_through_their_holders() {
     use crate::support::{
         game::{five_color_setup, move_from_library, set_counters},
         inspect::{card_of, counters_of},
-        play::{
-            activate, cast_owned, choose, fork_choosing, fork_selecting, play_land, resolve_top,
-            settle, target_opponent,
-        },
+        play::{activate, choose, fork_choosing, fork_selecting, play_land, resolve_top, settle},
     };
     use managym::{
         agent::action::Action,
@@ -1969,16 +1966,6 @@ fn way_grants_resolve_through_their_holders() {
         .battlefield_permanents_named(0, "Beast Token")
         .is_empty());
 
-    let (mut s, jace) = setup("Way of the Cryomancer", &["Lightning Bolt"]);
-    activate(&mut s, jace, 3);
-    settle(&mut s);
-    let total = s.life(0) + s.life(1);
-    s.set_player_mana_pool(0, "R");
-    cast_owned(&mut s, "Lightning Bolt");
-    target_opponent(&mut s);
-    settle(&mut s);
-    assert_eq!(s.life(0) + s.life(1), total - 6, "the Bolt and its copy");
-
     let (mut s, jace) = setup("Avatar of Burgeoning Echoes", &[]);
     let avatar = s.battlefield_permanents_named(0, "Avatar of Burgeoning Echoes")[0];
     move_from_library(&mut s, 0, "Forest", ZoneType::Hand);
@@ -2001,6 +1988,247 @@ fn way_grants_resolve_through_their_holders() {
         counters_of(&s, avatar, CounterKind::PlusOnePlusOne),
         lands as i32
     );
+}
+
+fn cryomancer_ready(extra: &[&str]) -> Scenario {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{activate, enter_and_settle, resolve_top},
+    };
+    use managym::state::player::ManaPayment;
+
+    let way = "Way of the Cryomancer";
+    let mut s = five_color_unfunded_setup(&[&[way], extra].concat());
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    enter_and_settle(&mut s, way);
+    let jace = s.battlefield_permanents_named(0, "Jace Token")[0];
+    activate(&mut s, jace, 2);
+    resolve_top(&mut s);
+    s
+}
+
+#[test]
+fn cryomancer_copy_keeps_x_and_division_with_none_some_or_all_targets_changed() {
+    use crate::support::{
+        inspect::top_spell,
+        play::{cast, choose_mode, resolve_top},
+    };
+    use managym::{
+        agent::action::{ActionSpaceKind, ActionType},
+        state::game_object::{PlayerId, Target},
+    };
+
+    let mut s = cryomancer_ready(&["Rolling Thunder", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let you = Target::Player(PlayerId(0));
+    let opponent = Target::Player(PlayerId(1));
+    let creature = Target::Permanent(giant);
+    s.set_player_mana_pool(0, "3RR");
+    cast(&mut s, "Rolling Thunder");
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(opponent));
+    assert!(s.choose_target(creature));
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    choose_mode(&mut s, 2);
+    resolve_top(&mut s);
+
+    for (targets, life, damage) in [
+        ([opponent, creature], (20, 18), 1),
+        ([you, creature], (18, 20), 1),
+        ([you, opponent], (18, 19), 0),
+    ] {
+        let mut branch = s.clone();
+        for (old, new) in [opponent, creature].into_iter().zip(targets) {
+            if old == new {
+                assert!(branch.take_action_by_type(ActionType::DeclineChoice));
+            } else {
+                assert!(branch.choose_target(new));
+            }
+        }
+        assert_eq!(branch.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(branch.game().state.stack_objects.len(), 2);
+        let copy = top_spell(&branch);
+        assert_eq!(copy.targets, targets);
+        assert_eq!(copy.x, 3);
+        assert_eq!(copy.target_divisions, [2, 1]);
+        resolve_top(&mut branch);
+        assert_eq!((branch.life(0), branch.life(1)), life);
+        assert_eq!(
+            branch.game().state.permanents[giant]
+                .as_ref()
+                .unwrap()
+                .damage,
+            damage
+        );
+
+        assert_eq!(top_spell(&branch).targets, [opponent, creature]);
+        resolve_top(&mut branch);
+        assert_eq!((branch.life(0), branch.life(1)), (life.0, life.1 - 2));
+        assert_eq!(
+            branch.game().state.permanents[giant]
+                .as_ref()
+                .unwrap()
+                .damage,
+            damage + 1
+        );
+    }
+}
+
+#[test]
+fn cryomancer_copy_keeps_an_illegal_target_when_there_is_no_legal_replacement() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{card_of, top_spell, zone_of},
+        play::{cast, cast_card, resolve_top},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = cryomancer_ready(&["Disenchant"]);
+    let way = s.battlefield_permanents_named(0, "Way of the Cryomancer")[0];
+    let way_card = card_of(&s, way);
+    let target = Target::Permanent(way);
+    let response = force_new_card_in_hand(&mut s, 1, "Disenchant");
+    s.set_player_mana_pool(0, "1W");
+    s.set_player_mana_pool(1, "1W");
+    let original = cast(&mut s, "Disenchant");
+    assert!(s.choose_target(target));
+    s.pass_priority();
+    cast_card(&mut s, response);
+    assert!(s.choose_target(target));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, way_card), Some(ZoneType::Graveyard));
+
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    assert_eq!(top_spell(&s).targets, [target]);
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    resolve_top(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, original), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn cryomancer_copy_keeps_the_announced_mode_when_retargeted() {
+    use crate::support::{
+        inspect::{keywords, top_spell},
+        play::{cast, choose_mode, resolve_top},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{card::Keyword, game_object::Target},
+    };
+
+    let mut s = cryomancer_ready(&["Emerald Charm", "Serra Angel", "Shivan Dragon"]);
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+    s.set_player_mana_pool(0, "G");
+    cast(&mut s, "Emerald Charm");
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(dragon)));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(top_spell(&s).chosen_modes, [2]);
+    resolve_top(&mut s);
+    assert!(!keywords(&s, dragon).has(Keyword::Flying));
+    assert!(keywords(&s, angel).has(Keyword::Flying));
+    resolve_top(&mut s);
+    assert!(!keywords(&s, angel).has(Keyword::Flying));
+}
+
+#[test]
+fn cryomancer_copy_uses_the_original_kicker_without_paying_again() {
+    use crate::support::{
+        inspect::{card_of, top_spell, zone_of},
+        play::{cast, choose, resolve_top},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = cryomancer_ready(&["Into the Roil", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let (ogre_card, giant_card) = (card_of(&s, ogre), card_of(&s, giant));
+    s.set_player_mana_pool(0, "4UUUU");
+    cast(&mut s, "Into the Roil");
+    for kicked in [false, true] {
+        let mut s = s.clone();
+        choose(&mut s, |a| match a {
+            Action::PayCost { .. } => kicked,
+            Action::Decline { .. } => !kicked,
+            _ => false,
+        });
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let mana = if kicked { 4 } else { 6 };
+        assert_eq!(s.game().state.players[0].mana_pool.total(), mana);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(top_spell(&s).kicked, kicked);
+        assert!(top_spell(&s).spent.is_empty());
+        assert_eq!(s.game().state.players[0].mana_pool.total(), mana);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), usize::from(kicked));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Hand));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 2 * usize::from(kicked));
+    }
+}
+
+#[test]
+fn cryomancer_copy_is_not_cast_and_makes_its_own_resolution_choice() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{hand, library, now},
+        play::{cast, choose, pass_until},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+
+    let mut s = cryomancer_ready(&["Opt", "Winter, Team Player"]);
+    let winter = s.force_permanent_on_battlefield(0, "Winter, Team Player");
+    let [first, second, third]: [_; 3] = pin_top(&mut s, &["Plains", "Island", "Swamp"])
+        .try_into()
+        .unwrap();
+    let power = s.game().characteristics(winter).power;
+    s.set_player_mana_pool(0, "U");
+    cast(&mut s, "Opt");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().actions.len(), 2);
+    pass_until(&mut s, ActionSpaceKind::Scry);
+    assert_eq!(s.game().characteristics(winter).power, power + 1);
+    assert!(hand(&s, 0).is_empty());
+
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::ScryCard {
+                to_bottom: true,
+                ..
+            }
+        )
+    });
+    assert_eq!(hand(&s, 0), [now(&s, second)]);
+    assert_eq!(library(&s, 0)[0], first);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+
+    pass_until(&mut s, ActionSpaceKind::Scry);
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::ScryCard {
+                to_bottom: false,
+                ..
+            }
+        )
+    });
+    assert_eq!(hand(&s, 0), [now(&s, second), now(&s, third)]);
+    assert_eq!(s.game().characteristics(winter).power, power + 1);
+    assert!(s.game().state.stack_objects.is_empty());
 }
 
 /// Sanctum Lurker keeps planeswalkers at 0 loyalty, grants them a +2 they
