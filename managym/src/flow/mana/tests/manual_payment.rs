@@ -269,14 +269,12 @@ fn non_x_activation_can_waterbend_before_committing_multiple_sacrifices() {
         .state
         .card_of(game.permanent_object(helper).unwrap())
         .unwrap();
-    step_action(
-        &mut game,
-        Action::WaterbendTap {
-            player,
-            permanent: helper,
-        },
-    )
-    .unwrap();
+    let tap = Action::WaterbendTap {
+        player,
+        permanent: helper,
+    };
+    assert_eq!(game.action_description(&tap), None);
+    step_action(&mut game, tap).unwrap();
     while game.pending_choice.is_some() || game.state.suspended_decision.is_some() {
         assert_eq!(game.action_space().unwrap().actions.len(), 1);
         game.step(0).unwrap();

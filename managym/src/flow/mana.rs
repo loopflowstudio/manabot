@@ -42,7 +42,10 @@ use crate::{
         },
         game::{ActivationSource, Game, PendingChoice},
         knowledge::Announcement,
-        payment::{CostComponent, CostPermissionContext, GraveyardExile, Help, Operation, Payment},
+        payment::{
+            CostComponent, CostPermissionContext, GraveyardExile, Help, Operation, Payment,
+            RetainedHelpTaps,
+        },
         proposed_event::{CounterProvenance, EventBinding, EventCause, ProposedEvent},
         statics::{Asker, Characteristics, LayerBoard},
         turn::StepKind,
@@ -4782,18 +4785,19 @@ impl Game {
         }) {
             debug_assert_eq!(
                 entry.actions,
-                self.compute_announced_mana_actions(player, payment),
+                self.compute_announced_mana_actions(player, payment, None),
                 "stale staged announced_mana_actions"
             );
             return entry.actions;
         }
-        self.compute_announced_mana_actions(player, payment)
+        self.compute_announced_mana_actions(player, payment, Some(&self.state.help_taps))
     }
 
-    pub(crate) fn compute_announced_mana_actions(
+    pub(super) fn compute_announced_mana_actions(
         &self,
         player: PlayerId,
         payment: &Payment,
+        retained: Option<&RetainedHelpTaps>,
     ) -> Vec<Action> {
         let _scan = self.payment_scan();
         let cost = payment.mana().0;
@@ -4802,7 +4806,11 @@ impl Game {
         let explicit = extra || payment.waterbends() || model.coupled.is_some();
         let pool = self.pooled_mana(player);
         let mut actions = self.mana_ability_actions_with(&model, player, explicit);
-        let help = self.help_actions(player);
+        let help = self.help_actions(
+            player,
+            payment,
+            retained.filter(|_| model.coupled.is_none()),
+        );
         let (fixed_payable, can_pay) = self.automatic_payability(&model, &pool, player, cost);
         if !payment.waterbends() {
             if let PaymentTaps::Choose(taps) = self.useful_payment_taps(
