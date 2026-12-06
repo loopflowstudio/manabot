@@ -33,6 +33,7 @@ fn crossway_troublemakers_grants_attacking_vampires_keywords_and_offers_life_for
     let life = s.life(0);
     assert!(s.take_action_by_type(ActionType::PayCost));
     settle(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
     assert_eq!(s.life(0), life - 2);
 }

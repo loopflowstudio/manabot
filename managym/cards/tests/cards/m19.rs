@@ -1,6 +1,6 @@
 //! Tests for cards filed in `src/m19.rs`, in card order.
 
-use crate::support::{game::five_color_setup, inspect::pt_modifications, play::enter_and_settle};
+use crate::support::{game::five_color_setup, inspect::pt_modifications};
 use managym::flow::turn::StepKind;
 
 /// Leonin Vanguard's combat trigger checks for three creatures as it
@@ -24,12 +24,67 @@ fn leonin_vanguard_grows_and_gains_life_with_three_creatures() {
 /// Volley Veteran deals damage equal to its controller's Goblins, itself
 /// included, to target creature an opponent controls.
 #[test]
+fn leonin_vanguard_rechecks_the_threshold_but_keeps_a_resolved_bonus() {
+    use crate::support::{
+        game::{move_card, until_end_of_turn},
+        inspect::card_of,
+        play::settle,
+    };
+    use managym::state::{effect::Modification, zone::ZoneType};
+
+    for (initial, final_count, expected) in [(2, 3, 0), (3, 2, 0), (3, 3, 1)] {
+        let mut s = five_color_setup(&["Leonin Vanguard", "Gray Ogre"]);
+        let vanguard = s.force_permanent_on_battlefield(0, "Leonin Vanguard");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let third = if initial == 3 {
+            s.force_permanent_on_battlefield(0, "Gray Ogre")
+        } else {
+            s.force_permanent_on_battlefield(0, "Island")
+        };
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            usize::from(initial == 3)
+        );
+        if initial == 2 {
+            until_end_of_turn(&mut s, third, Modification::BecomeCreature);
+            until_end_of_turn(&mut s, third, Modification::pump(2, 2));
+            assert!(s.game().characteristics(third).is_creature());
+        }
+        if final_count == 2 {
+            let card = card_of(&s, third);
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        settle(&mut s);
+        s.assert_life(0, 20 + expected);
+        let card = card_of(&s, ogre);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        assert_eq!(pt_modifications(&s, vanguard), (expected, expected));
+    }
+}
+
+#[test]
 fn volley_veteran_deals_damage_equal_to_your_goblins() {
     use crate::support::inspect::permanent;
     let mut s = five_color_setup(&["Volley Veteran", "Fanatical Firebrand", "Hill Giant"]);
     s.force_permanent_on_battlefield(0, "Fanatical Firebrand");
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
-    enter_and_settle(&mut s, "Volley Veteran");
+    use crate::support::{
+        game::move_card,
+        inspect::card_of,
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    enter_until_target(&mut s, "Volley Veteran");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    let mut changed = s.clone();
+    let firebrand = changed.battlefield_permanents_named(0, "Fanatical Firebrand")[0];
+    let card = card_of(&changed, firebrand);
+    move_card(&mut changed, card, ZoneType::Graveyard);
+    settle(&mut changed);
+    assert_eq!(permanent(&changed, giant).damage, 1);
+    settle(&mut s);
     assert_eq!(permanent(&s, giant).damage, 2);
 }
 
@@ -90,6 +145,26 @@ fn token_producer_lathliss_dragon_queen() {
         let dragon = crate::support::inspect::permanent_named(&s, name);
         assert_eq!(s.game().characteristics(dragon).pt(), (6, 5));
     }
+}
+
+#[test]
+fn lathliss_makes_one_token_for_each_other_dragon_in_her_entry_batch() {
+    let mut s = five_color_setup(&[
+        "Genesis Wave",
+        "Lathliss, Dragon Queen",
+        "Shivan Dragon",
+        "Rapacious Dragon",
+    ]);
+    crate::resolve_genesis_wave_into(
+        &mut s,
+        &[
+            "Lathliss, Dragon Queen",
+            "Shivan Dragon",
+            "Rapacious Dragon",
+        ],
+        6,
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Dragon Token").len(), 2);
 }
 
 #[test]
@@ -283,6 +358,30 @@ fn foundations_5f_kargan_dragonrider() {
     let card = card_of(&s, dragon);
     move_card(&mut s, card, ZoneType::Graveyard);
     assert!(!keywords(&s, rider).has(Keyword::Flying));
+}
+
+#[test]
+fn kargan_dragonrider_gaining_flying_does_not_undo_a_block() {
+    use crate::support::{
+        game::{clear_summoning_sickness, enters_battlefield_with_triggers},
+        inspect::{keywords, permanent},
+        play::attack_with,
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Kargan Dragonrider", "Shivan Dragon", "Hill Giant"]);
+    let rider = s.force_permanent_on_battlefield(0, "Kargan Dragonrider");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    clear_summoning_sickness(&mut s, rider);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, rider);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    assert!(s.game().state.combat.as_ref().unwrap().is_blocked(rider));
+    enters_battlefield_with_triggers(&mut s, 0, "Shivan Dragon");
+    assert!(keywords(&s, rider).has(Keyword::Flying));
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(permanent(&s, giant).damage, 2);
+    s.assert_life(1, 20);
 }
 
 #[test]
