@@ -610,6 +610,13 @@ impl DamageTransform {
 }
 
 impl ReplacementEffect {
+    /// This object enters the battlefield tapped (CR 614.1c).
+    pub fn enters_tapped() -> Self {
+        Self::EntersTapped {
+            on: EntryScope::This,
+        }
+    }
+
     /// Whether this replacement prevents damage (CR 615.1).
     pub fn prevents_damage(&self) -> bool {
         match self {
@@ -639,11 +646,48 @@ impl ReplacementEffect {
 pub enum GraveyardMover {
     This,
     ThisPermanent,
-    Matching(CardPredicate),
-    /// "A card or token [owner] owns": any object put into that player's
-    /// graveyard from anywhere (Necrodominance), relative to the source's
-    /// controller. Ownership, not control, names the graveyard (CR 400.3).
-    OwnedBy(Actor),
+    /// A card (or a card or token, when `include_tokens` is set) put into a
+    /// graveyard from anywhere, filtered by `whose` (the graveyard's owner,
+    /// CR 400.3, or a permanent's or spell's controller) and `predicate`.
+    Matching {
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
+        predicate: Box<CardPredicate>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        include_tokens: bool,
+    },
+}
+
+impl GraveyardMover {
+    /// Matching cards (never tokens) put into a graveyard from anywhere.
+    pub fn cards(whose: Whose, predicate: CardPredicate) -> Self {
+        Self::Matching {
+            whose,
+            predicate: Box::new(predicate),
+            include_tokens: false,
+        }
+    }
+
+    /// Matching cards put into any graveyard from anywhere (Dryad Militant).
+    pub fn all_cards(predicate: CardPredicate) -> Self {
+        Self::cards(Whose::ANY, predicate)
+    }
+
+    /// Matching cards or tokens put into a graveyard from anywhere
+    /// (Rest in Peace).
+    pub fn cards_or_tokens(whose: Whose, predicate: CardPredicate) -> Self {
+        Self::Matching {
+            whose,
+            predicate: Box::new(predicate),
+            include_tokens: true,
+        }
+    }
+
+    /// "A card or token [owner] owns" (Necrodominance, Hades), relative to the
+    /// source's controller.
+    pub fn cards_or_tokens_owned_by(owner: Actor) -> Self {
+        Self::cards_or_tokens(Whose::owned_by(owner), CardPredicate::default())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -668,6 +712,8 @@ pub enum EntryScope {
         whose: Whose,
         predicate: Box<CardPredicate>,
     },
+    /// Matching permanents entering under the player this Aura enchants (CR 303.4).
+    EnchantedPlayer(Box<CardPredicate>),
 }
 
 impl EntryScope {
@@ -676,6 +722,18 @@ impl EntryScope {
             whose,
             predicate: Box::new(predicate),
         }
+    }
+
+    pub fn all(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::ANY, predicate)
+    }
+
+    pub fn opponents_control(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::controlled_by(Actor::Opponent), predicate)
+    }
+
+    pub fn enchanted_player(predicate: CardPredicate) -> Self {
+        Self::EnchantedPlayer(Box::new(predicate))
     }
 
     pub fn other_you_control(predicate: CardPredicate) -> Self {
@@ -881,8 +939,12 @@ pub enum ReplacementEffect {
         combat: Option<bool>,
         transform: DamageTransform,
     },
-    /// This object enters the battlefield tapped (CR 614.1c).
-    EntersTapped,
+    /// Matching permanents enter the battlefield tapped (CR 614.1c): `on`
+    /// names this object (own entry) or a scope a battlefield source applies
+    /// (CR 614.12).
+    EntersTapped {
+        on: EntryScope,
+    },
     /// This object enters tapped unless its entering controller meets the
     /// stated exception (CR 614.1c, 614.12).
     EntersTappedUnless(EntryUnless),
@@ -1827,17 +1889,6 @@ pub enum CombatRule {
     StationWithToughnessWhenGreater,
 }
 
-/// Whose control an entering permanent must enter under for an "enters
-/// tapped" static to apply, relative to the static's source.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
-pub enum EntersUnder {
-    AnyPlayer,
-    /// An opponent of the source's controller.
-    Opponent,
-    /// The player the source Aura enchants (CR 303.4).
-    EnchantedPlayer,
-}
-
 /// Which triggered abilities trigger an additional time (CR 603.2d), with
 /// an optional condition such as "as long as you have an enduring story".
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2028,14 +2079,6 @@ pub enum StaticAbility {
     },
     /// Matching objects entering the battlefield don't cause abilities to trigger (CR 603.6a).
     SuppressEntersTriggers(CardPredicate),
-    /// "[predicate] permanents enter tapped" when they enter under the
-    /// control of the player `under` names (CR 614.1c): Zhao, the Moon
-    /// Slayer's nonbasic lands for anyone, Authority of the Consuls'
-    /// creatures for opponents, Radiant Restraints' for the enchanted player.
-    EntersTapped {
-        under: EntersUnder,
-        predicate: CardPredicate,
-    },
     /// "As long as this has [threshold], [predicate] lands are [subtype]"
     /// (CR 305.7): they lose all other land types and abilities and have
     /// that basic land type's mana ability.
@@ -2116,7 +2159,7 @@ impl StaticAbility {
     pub fn coverage_rating(&self) -> AbilityRating {
         use crate::effect::Modification;
         match self {
-            Self::EntersTapped { .. } | Self::Protection(_) => AbilityRating::Application,
+            Self::Protection(_) => AbilityRating::Application,
             Self::AttachedHas(_)
             | Self::GrantsAnyColorManaAbility(_)
             | Self::HasActivatedAbilitiesOf { .. }

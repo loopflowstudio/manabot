@@ -196,10 +196,11 @@ fn esper_origins_reveals_a_sorcery_and_only_returns_from_exile_transformed() {
     // A creature-entry replacement must inspect the Saga face while it is still in exile.
     let land = s.force_permanent_on_battlefield(1, "Plains");
     let land_object = crate::support::inspect::card_of(&s, land);
-    s.game_mut().state[land_object].statics.push(
-        managym::state::card::StaticAbility::EntersTapped {
-            under: managym::state::card::EntersUnder::AnyPlayer,
-            predicate: managym::state::predicate::CardPredicate::creature(),
+    s.game_mut().state[land_object].replacement_effects.push(
+        managym::state::card::ReplacementEffect::EntersTapped {
+            on: managym::state::card::EntryScope::all(
+                managym::state::predicate::CardPredicate::creature(),
+            ),
         },
     );
     let grave = crate::support::game::plant_in_graveyard(&mut s, 0, "Esper Origins");
@@ -10885,7 +10886,7 @@ fn double_faced_cards_enter_front_up_unless_instructed_otherwise() {
 fn ragnarok_enters_as_a_new_object_with_only_the_combined_face() {
     use crate::support::game::until_end_of_turn;
     use managym::state::{
-        card::{EntersUnder, StaticAbility},
+        card::{EntryScope, ReplacementEffect},
         effect::Modification,
         game_object::AttachmentTarget,
         predicate::CardPredicate,
@@ -10918,13 +10919,12 @@ fn ragnarok_enters_as_a_new_object_with_only_the_combined_face() {
     for name in [RAGNAROK, FANG, VANILLE] {
         let mut entry = s.clone();
         entry.game_mut().state[source]
-            .statics
-            .push(StaticAbility::EntersTapped {
-                under: EntersUnder::AnyPlayer,
-                predicate: CardPredicate {
+            .replacement_effects
+            .push(ReplacementEffect::EntersTapped {
+                on: EntryScope::all(CardPredicate {
                     named: Some(name.into()),
                     ..Default::default()
-                },
+                }),
             });
         pay_for_meld(&mut entry);
         assert_eq!(

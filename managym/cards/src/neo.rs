@@ -23,7 +23,7 @@ fn uncharted_haven() -> CardDefinition {
             name: "Uncharted Haven".into(),
             types: CardTypes::new([CardType::Land]),
             replacement_effects: vec![
-                ReplacementEffect::EntersTapped,
+                ReplacementEffect::enters_tapped(),
                 ReplacementEffect::AsEntersChoose {
                     kind: EntryChoiceKind::Color,
                     look_at_opponent_hand: false,
