@@ -4134,3 +4134,37 @@ fn striking_palette_copies_the_next_spell_without_targets() {
         .count();
     assert_eq!(spells, 2, "the copy is added without any target choice");
 }
+
+#[test]
+fn repartee_graduation_day_inkwright_and_debater_respond_to_a_creature_targeting_spell() {
+    use crate::support::{game::move_to_hand, inspect::counters_of};
+    use managym::{agent::action::ActionSpaceKind, state::permanent::CounterKind};
+
+    let mut s = response_priority_setup(&[
+        "Graduation Day",
+        "Informed Inkwright",
+        "Rehearsed Debater",
+        "Runeclaw Bear",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Graduation Day");
+    s.force_permanent_on_battlefield(0, "Informed Inkwright");
+    let debater = s.force_permanent_on_battlefield(0, "Rehearsed Debater");
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    // Graduation Day's counter target is chosen as its trigger goes on the stack.
+    loop {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => assert!(s.choose_target(Target::Permanent(debater))),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            _ => break,
+        }
+    }
+    settle(&mut s);
+    assert_eq!(counters_of(&s, debater, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(pt(&s, debater), (5, 5)); // counter plus Repartee's +1/+1
+    assert_eq!(s.battlefield_permanents_named(0, "Inkling Token").len(), 1);
+}
