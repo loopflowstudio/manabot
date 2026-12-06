@@ -1077,6 +1077,15 @@ fn public_facts_payment_and_target_roles_match_public_spend() {
             .unwrap()
     };
     let source = offered_tap(&automatic, paid);
+    let finish = |game: &mut Game| {
+        assert_eq!(
+            fact_log(game).cursor(),
+            0,
+            "production has not cast the spell"
+        );
+        assert_eq!(game.pooled_mana(player).total(), 1);
+        choose(game, |action| matches!(action, Action::PayCost { .. }));
+    };
 
     let mut manual = root.rollback_snapshot();
     announce_bolt(&mut manual, opponent);
@@ -1086,6 +1095,7 @@ fn public_facts_payment_and_target_roles_match_public_spend() {
         &mut manual,
         |action| matches!(action, Action::TapForMana { permanent, .. } if *permanent == source),
     );
+    finish(&mut manual);
     assert_eq!(
         packed_groups(&manual, opponent),
         packed_groups(&automatic, opponent)
@@ -1096,6 +1106,7 @@ fn public_facts_payment_and_target_roles_match_public_spend() {
         &mut different,
         |action| matches!(action, Action::TapForMana { permanent, .. } if *permanent != source),
     );
+    finish(&mut different);
     assert_ne!(
         packed_groups(&manual, opponent).roles,
         packed_groups(&different, opponent).roles
@@ -1107,6 +1118,7 @@ fn public_facts_payment_and_target_roles_match_public_spend() {
         &mut different_target,
         |action| matches!(action, Action::TapForMana { permanent, .. } if *permanent == source),
     );
+    finish(&mut different_target);
     assert_ne!(
         packed_groups(&manual, opponent).roles,
         packed_groups(&different_target, opponent).roles

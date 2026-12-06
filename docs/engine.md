@@ -2127,9 +2127,9 @@ power and toughness X/X until end of turn.
 
 When Boiling Rock Rioter asks which Ally to tap, Scene keeps the ability's
 graveyard target in view. Harmonized Trio shows how many creatures still need
-to tap and links each creature that has already paid to the announced ability.
-Each tap commits before the next choice. The stacked ability keeps the links
-to the permanents that paid, and resolving the Trio prepares Brainstorm.
+to tap and links each reserved creature to the announced ability. The chosen
+creatures tap together when the chosen costs commit. The stacked ability keeps
+the links to the permanents that paid, and resolving the Trio prepares Brainstorm.
 
 Professor Zei's discard cost offers each card in hand. Solitary Cell's cost
 shows the legendary filter and offers only matching cards. The discard
@@ -3451,9 +3451,11 @@ are chosen. With five Mountains and no modifiers these are {4}{R} and {R}.
 The announced spell and the spell on the stack both show whether it was
 kicked, so the responding player can distinguish four damage from two.
 
-While paying for an announced spell or ability, Scene shows the mana still
-owed. A direct payment tap points to the permanent and shows the payment
-method and the pip it can pay. If several pips
+Scene keeps the full unspent cost in the question, including at a spend
+choice. A separate `remaining` program on the payer's node shows the pips
+not covered by eligible floating mana beside the whole pool. The balance
+never spends mana or removes offers. A direct payment tap points to the
+permanent and shows the payment method and the pip it can pay. If several pips
 are eligible for the same tap, as with a white creature convoking a spell
 that owes both {W} and {1}, Scene shows each possibility. The next prompt
 keeps the tapped permanent in view and offers the choice of which pip it pays.

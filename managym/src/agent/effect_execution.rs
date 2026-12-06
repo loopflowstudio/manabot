@@ -2457,12 +2457,11 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             }
             out.once_each_turn(*spends);
         }
-        // Mana output/cost and caller chains are already explicit relation frames;
-        // a naming scope is published only through v9's name candidates.
-        Decision::ManaUpfront { .. }
-        | Decision::ManaChoice { .. }
-        | Decision::Learn { .. }
-        | Decision::NameCard { .. } => {}
+        Decision::ManaUpfront { activation, .. } => {
+            out.receipt(&activation.chosen, None, || false);
+        }
+        // Output and caller chains already have relation frames. Naming has name candidates.
+        Decision::ManaChoice { .. } | Decision::Learn { .. } | Decision::NameCard { .. } => {}
     }
 }
 

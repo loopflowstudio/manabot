@@ -227,9 +227,9 @@
         "action": 0,
         "offers": "50429f8ef65337f0e76f8f986ec927be5b25f52d1064c1ce6b180d885802b4a2",
         "probabilities": [
-          0.33379387855529785,
-          0.33373793959617615,
-          0.332468181848526
+          0.33376049995422363,
+          0.3337559700012207,
+          0.33248353004455566
         ]
       },
       {
@@ -465,9 +465,9 @@
         "action": 2,
         "offers": "50429f8ef65337f0e76f8f986ec927be5b25f52d1064c1ce6b180d885802b4a2",
         "probabilities": [
-          0.3336988687515259,
-          0.3337719142436981,
-          0.3325292468070984
+          0.3336837887763977,
+          0.33378687500953674,
+          0.33252933621406555
         ]
       },
       {
@@ -791,6 +791,6 @@
     "seed": 353,
     "winner": 1
   },
-  "reason": "MTG-719 replaces target, choice and batch selector tokens with ObjectClause and keeps targeting separate. Retired vocabulary keys are classified in token_renames.rs.",
-  "revision": "d7c60ebd2380853928d5ed710074765c58466ce1"
+  "reason": "Manual mana production remains in the pool until payment commits. Payment observations now expose the eligible pool balance separately from the full owed cost.",
+  "revision": "3c4984f6936a11a62a2bf101ef521e18b48abfe6"
 }

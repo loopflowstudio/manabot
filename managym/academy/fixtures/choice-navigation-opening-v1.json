@@ -254,9 +254,9 @@
       "digest": "6a6e9f58efeb2370fcbc2d1aae062a5035fc749fc674cf64c2390f5f572a7b5f",
       "frame": {
         "protocol": 1,
-        "match_id": "0uDFe1khS8HwIgol8NMrKg",
+        "match_id": "Sx1-ImxzwTn52JfKrWX0BA",
         "revision": 76,
-        "frame_hash": "9ec71eb44d5ec2778faaf06f5a822904bace88a18a185bbf2aced7c6a3a23a44",
+        "frame_hash": "08bd6f340e4edb42e117f543db2becb474d8b6e757f3c1e57cc45f49357f3b81",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -3711,9 +3711,9 @@
       "digest": "9ba14cb6935749dcbe04f2ebeaa0d6a5b75786eaeabb10e7e0a38a6b1425ceaa",
       "frame": {
         "protocol": 1,
-        "match_id": "-yR4PRdujtln3PUBf5AUFw",
+        "match_id": "Y0Vg7JasyQFBg-T98ttkrA",
         "revision": 56,
-        "frame_hash": "ab3d70b815728aa0d364d7bb93a979022daebcbbf197b597fe4fb31a688ef684",
+        "frame_hash": "5659b448eeb0d3b353d4ccc4f6bd877408ee900ee675b43e2711757b88e6a1dd",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -6785,9 +6785,9 @@
       "digest": "4ac635f5efe8559e44c7cc5154daeff3ffeada6ae765e0a78275a8b2bbe0eaa3",
       "frame": {
         "protocol": 1,
-        "match_id": "bRNzC0iy7LmYYhPfx0gSvQ",
+        "match_id": "Y0nQPIgnvy17O5yZ5pA1gw",
         "revision": 9,
-        "frame_hash": "d3faf53d9e3f0a8e5088b092c1a034b9ae928e8f49cf5eb5b04779207e162cd5",
+        "frame_hash": "aa8d939ecf3b80514e29e8457713f1d8ff27b29a74b0b093a556f02d1e293ed5",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -9756,9 +9756,9 @@
       "digest": "49490d16759cdcdb9f2fced9a81e063299bf5983ab41cd51946eea5a1b181a68",
       "frame": {
         "protocol": 1,
-        "match_id": "fzk00n-NecmDIw9jkeH9jw",
+        "match_id": "J4I66XolJgceEXJNHwz1kw",
         "revision": 7,
-        "frame_hash": "27d0ffa968a6812055b80be4cd33cc45de35065d5ca49c97326b54236c1b390d",
+        "frame_hash": "a6d645a3208b243d165a40edb28f1da3ff9864d81d1fc0f8abaf3a0fd69dcc5a",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -12795,9 +12795,9 @@
       "digest": "ff57aa61cc523791d289f24e66e59fd62397da0667b2bdc68a2b5531b495b475",
       "frame": {
         "protocol": 1,
-        "match_id": "KwBLxbDqWF-0Qui8MB03xA",
+        "match_id": "7REXMJPWpDrK3L_AocmCZA",
         "revision": 84,
-        "frame_hash": "2e455e8348266340d0eeac7648ecddf4027543828e5d4d946bd3725f2b2ad5bd",
+        "frame_hash": "49cfb922de7b1c0a21059de83d079efabacfa2658a71584cfe2b0d35992ff22d",
         "content_hash": "legacy-content-unversioned",
         "asset_manifest_hash": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d",
         "status": "ready",
@@ -12806,7 +12806,7 @@
           "actor": 0,
           "kind": "pay_or_not",
           "title": "Payment",
-          "instruction": "Produce mana, pay part of the cost another way, or finish the announced payment. Mana produced now pays toward the cost as it is made; mana that cannot pay it, or is surplus, stays in the pool, and so does new mana when pooled mana of another class or color could pay the same pip, for the spend choice. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {1} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {1}. Each such payment commits immediately. The payment ends once no mana is owed."
+          "instruction": "Produce mana, pay part of the cost another way, or finish the announced payment. Produced mana stays in the pool until spending. Unusable and surplus mana remain floating. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {1} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {1}. Each such payment commits immediately. The payment ends once no mana is owed."
         },
         "projection": {
           "schedule": {
@@ -12853,7 +12853,7 @@
             ],
             "actor": 0,
             "stage": "payment",
-            "instruction": "Produce mana, pay part of the cost another way, or finish the announced payment. Mana produced now pays toward the cost as it is made; mana that cannot pay it, or is surplus, stays in the pool, and so does new mana when pooled mana of another class or color could pay the same pip, for the spend choice. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {1} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {1}. Each such payment commits immediately. The payment ends once no mana is owed.",
+            "instruction": "Produce mana, pay part of the cost another way, or finish the announced payment. Produced mana stays in the pool until spending. Unusable and surplus mana remain floating. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {1} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {1}. Each such payment commits immediately. The payment ends once no mana is owed.",
             "source": {
               "entity_id": 4,
               "subject": {
@@ -12900,6 +12900,10 @@
             ],
             "reserved_sacrifice": null,
             "mana_cost": "{3}{W}",
+            "mana_progress": {
+              "remaining": "{3}{W}",
+              "floating": "{0}"
+            },
             "chosen_mode": null,
             "announcing": "spell"
           },

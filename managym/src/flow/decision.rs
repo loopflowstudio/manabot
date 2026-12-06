@@ -65,7 +65,7 @@ pub struct ManaUpfrontActivation {
     /// and sacrificed with the other costs (CR 601.2h, 605.3b).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) sacrifice: Option<SacrificeCost>,
-    /// The permanents chosen so far for `sacrifice`, owed until it commits.
+    /// The permanents chosen for counted taps and sacrifices, owed until completion.
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub(crate) chosen: PaymentReceipt,
     pub(crate) output: Effect,
@@ -836,9 +836,6 @@ pub enum ManaProduction {
         tapped: ObjectId,
         produced: crate::state::mana::Mana,
         pending: Vec<PendingManaBonus>,
-        /// First unit of this production in the pool when paying an announced cost.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        commit_start: Option<usize>,
     },
 }
 
@@ -3092,11 +3089,7 @@ impl Game {
     }
 
     /// Apply a mana mode and retain its next decision, before advancing the caller.
-    pub(super) fn apply_mana_choice(
-        &mut self,
-        mut suspended: SuspendedResolution,
-        mode: usize,
-    ) -> Option<usize> {
+    pub(super) fn apply_mana_choice(&mut self, mut suspended: SuspendedResolution, mode: usize) {
         let Decision::ManaChoice {
             player,
             choices,
@@ -3114,14 +3107,6 @@ impl Game {
             && self.pending_choice.is_none()
             && self.mana_capture(player).is_some())
         .then(|| self.state.players[player.0].mana_pool.total());
-        // Bonus choices only append mana. Keep the boundary from
-        // before the original output until the whole production ends.
-        let start = match production {
-            ManaProduction::Output { .. } => resume
-                .is_none()
-                .then(|| self.state.players[player.0].mana_pool.unit_count()),
-            ManaProduction::Bonus { commit_start, .. } => *commit_start,
-        };
         let origin = match production {
             ManaProduction::Output { source, .. } => *source,
             ManaProduction::Bonus { source, .. } => Some(*source),
@@ -3147,7 +3132,7 @@ impl Game {
                 tapped: Some(tapped),
             } => {
                 let bonuses = self.production_bonuses(player, tapped);
-                self.resolve_mana_bonuses(player, *source, mana, bonuses, resume.take(), start)
+                self.resolve_mana_bonuses(player, *source, mana, bonuses, resume.take())
             }
             ManaProduction::Output { .. } => resume.take(),
             ManaProduction::Bonus {
@@ -3161,7 +3146,6 @@ impl Game {
                 produced,
                 std::mem::take(pending),
                 resume.take(),
-                start,
             ),
         };
         if let Some(before) = before {
@@ -3171,9 +3155,7 @@ impl Game {
         if let Some(next) = next {
             suspended.decision = *next;
             *self.state.suspended_decision_mut() = Some(suspended);
-            return None;
         }
-        start
     }
 
     pub(super) fn apply_replacement_order(
@@ -3686,8 +3668,8 @@ impl Game {
             }
             (Decision::ManaChoice { player, .. }, Action::ChooseMode { mode, .. }) => {
                 let player = *player;
-                let start = self.apply_mana_choice(suspended, *mode);
-                self.finish_mana_production(player, start)
+                self.apply_mana_choice(suspended, *mode);
+                self.resume_after_mana_production(player)
             }
             (
                 Decision::ChooseObject { .. },
