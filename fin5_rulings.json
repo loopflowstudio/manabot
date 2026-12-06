@@ -1,0 +1,554 @@
+{
+  "Snow Villiers": [
+    {
+      "oracle_id": "01cdaf69-f53a-4735-92f2-ef149de4d5c9",
+      "published_at": "2025-06-06",
+      "hash": "5fd499d779e9",
+      "comment": "The ability that defines Snow Villiers's power applies in all zones, not just the battlefield. As long as Snow Villiers is on the battlefield (and still a creature), that ability will count Snow Villiers itself."
+    }
+  ],
+  "Queen Brahne": [
+    {
+      "oracle_id": "0527b7b5-a55d-4720-af1f-17fc1178f4a6",
+      "published_at": "2025-06-06",
+      "hash": "b36044bb7491",
+      "comment": "The Wizard token's ability resolves before the spell that caused it to trigger. It resolves even if that spell is countered or otherwise leaves the stack."
+    }
+  ],
+  "Blazing Bomb": [
+    {
+      "oracle_id": "088acd15-029b-4091-960a-d5060a364ca9",
+      "published_at": "2025-06-06",
+      "hash": "2479a66460c0",
+      "comment": "Blazing Bomb's first ability resolves before the spell that caused it to trigger. It resolves even if that spell is countered or otherwise leaves the stack."
+    },
+    {
+      "oracle_id": "088acd15-029b-4091-960a-d5060a364ca9",
+      "published_at": "2025-06-06",
+      "hash": "ddf0d591bd28",
+      "comment": "Use Blazing Bomb's power as it last existed on the battlefield to determine how much damage its last ability deals."
+    }
+  ],
+  "Gran Pulse Ochu": [
+    {
+      "oracle_id": "09b71c95-7b5d-4cee-a505-e0dda72715b7",
+      "published_at": "2025-06-06",
+      "hash": "a080fd4f851a",
+      "comment": "The bonus from Gran Pulse Ochu's last ability is determined at the time it resolves. Once the ability resolves, the bonus applied by that instance of the ability doesn't change even if the number of permanent cards in your graveyard changes."
+    }
+  ],
+  "G'raha Tia": [
+    {
+      "oracle_id": "0c4603be-d71a-4d33-b62c-04ead1987dbe",
+      "published_at": "2025-06-06",
+      "hash": "f5f42f3cecc0",
+      "comment": "If G'raha Tia and one or more other creatures and/or artifacts you control die at the same time, its last ability will trigger once (as long as it hasn't already triggered this turn)."
+    }
+  ],
+  "Hope Estheim": [
+    {
+      "oracle_id": "187a110c-032a-42e1-be2d-3cfaaa9495f8",
+      "published_at": "2025-06-06",
+      "hash": "60768940f350",
+      "comment": "The value of X is calculated only once, as Hope's last ability resolves."
+    }
+  ],
+  "Tellah, Great Sage": [
+    {
+      "oracle_id": "1a080b26-c766-4f7c-9198-4974d2133f75",
+      "published_at": "2025-06-06",
+      "hash": "348b29f9483b",
+      "comment": "If Tellah is no longer on the battlefield when its ability resolves and eight or more mana was spent to cast the spell that caused its ability to trigger, the ability will still deal damage to each opponent."
+    },
+    {
+      "oracle_id": "1a080b26-c766-4f7c-9198-4974d2133f75",
+      "published_at": "2025-06-06",
+      "hash": "89ced7bb3bcb",
+      "comment": "Tellah's ability resolves before the spell that caused it to trigger. It resolves even if that spell is countered or otherwise leaves the stack."
+    }
+  ],
+  "Dark Confidant": [
+    {
+      "oracle_id": "2068185c-1b50-47d0-aa3f-bf505d199428",
+      "published_at": "2020-08-07",
+      "hash": "ee8b9edf995b",
+      "comment": "If a card in a player's library has {X} in its mana cost, X is considered to be 0."
+    },
+    {
+      "oracle_id": "2068185c-1b50-47d0-aa3f-bf505d199428",
+      "published_at": "2025-06-06",
+      "hash": "15c4f089f0cb",
+      "comment": "If a card in a player's library has {X} in its mana cost, X is 0 for the purpose of determining its mana value."
+    }
+  ],
+  "Sahagin": [
+    {
+      "oracle_id": "24310f49-2156-4c0d-b3b1-40ca3182474f",
+      "published_at": "2025-06-06",
+      "hash": "6c76b65e4c29",
+      "comment": "Once Sahagin has been blocked, casting a noncreature spell in order to cause Sahagin's ability to trigger won't cause Sahagin to become unblocked."
+    },
+    {
+      "oracle_id": "24310f49-2156-4c0d-b3b1-40ca3182474f",
+      "published_at": "2025-06-06",
+      "hash": "c02b6b5a393c",
+      "comment": "Sahagin's ability resolves before the spell that caused it to trigger. It resolves even if that spell is countered or otherwise leaves the stack."
+    }
+  ],
+  "Bartz and Boko": [
+    {
+      "oracle_id": "2d995c47-e548-4fc4-9182-fef46af20ca5",
+      "published_at": "2025-06-06",
+      "hash": "655bc38e8a54",
+      "comment": "Bartz and Boko's last ability targets only one creature, regardless of how many Birds you control."
+    }
+  ],
+  "Omega, Heartless Evolution": [
+    {
+      "oracle_id": "3173ca98-d46a-4de3-a95e-3eaad28d4017",
+      "published_at": "2025-06-06",
+      "hash": "9f7efb6760e1",
+      "comment": "The value of X is calculated only once, as Omega's ability resolves."
+    }
+  ],
+  "Minwu, White Mage": [
+    {
+      "oracle_id": "31ca9e12-8ad0-472e-8b2a-b7df26370d8c",
+      "published_at": "2025-06-06",
+      "hash": "57923fa03d31",
+      "comment": "If you gain an amount of life \"for each\" of something or \"equal to the number\" of something, that life is gained as one event and Minwu's last ability triggers only once."
+    },
+    {
+      "oracle_id": "31ca9e12-8ad0-472e-8b2a-b7df26370d8c",
+      "published_at": "2025-06-06",
+      "hash": "8068f8cb2cbb",
+      "comment": "In a Two-Headed Giant game, life gained by your teammate won't cause Minwu's last ability to trigger, even though it caused your team's life total to increase."
+    },
+    {
+      "oracle_id": "31ca9e12-8ad0-472e-8b2a-b7df26370d8c",
+      "published_at": "2025-06-06",
+      "hash": "910be66a8e9c",
+      "comment": "If Minwu or another Cleric you control is dealt lethal damage at the same time that you gain life, it will die before Minwu's last ability would resolve."
+    },
+    {
+      "oracle_id": "31ca9e12-8ad0-472e-8b2a-b7df26370d8c",
+      "published_at": "2025-06-06",
+      "hash": "9bd6a6b9a0f4",
+      "comment": "Minwu's last ability triggers just once for each life-gaining event, whether it's 1 life from Al Bhed Salvagers or 3 life from Balamb T-Rexaur."
+    },
+    {
+      "oracle_id": "31ca9e12-8ad0-472e-8b2a-b7df26370d8c",
+      "published_at": "2025-06-06",
+      "hash": "d5e7952a042b",
+      "comment": "Each creature with lifelink dealing combat damage causes a separate life-gaining event. For example, if two creatures you control with lifelink deal combat damage at the same time, Minwu's last ability will trigger twice. However, if a single creature you control with lifelink deals combat damage to multiple creatures, players, planeswalkers, and/or battles at the same time (perhaps because it has trample or was blocked by more than one creature), the ability will trigger only once."
+    }
+  ],
+  "Deadly Embrace": [
+    {
+      "oracle_id": "32ad99a9-b5ed-41a1-8060-22265f7c5da1",
+      "published_at": "2025-06-06",
+      "hash": "f504e603fe87",
+      "comment": "If the target creature is an illegal target as Deadly Embrace tries to resolve, it won't resolve and none of its effects will happen. You won't draw cards."
+    }
+  ],
+  "Cloud, Midgar Mercenary": [
+    {
+      "oracle_id": "33d2584b-bf29-4c22-bd45-14ba2fb98c0e",
+      "published_at": "2025-06-06",
+      "hash": "2ae143174978",
+      "comment": "If a triggered ability is linked to a second ability, additional instances of that triggered ability are also linked to that second ability. If the second ability refers to \"the exiled card,\" it refers to all cards exiled by instances of the triggered ability."
+    },
+    {
+      "oracle_id": "33d2584b-bf29-4c22-bd45-14ba2fb98c0e",
+      "published_at": "2025-06-06",
+      "hash": "71ddf46d7420",
+      "comment": "Cloud's last ability doesn't copy the triggered ability; it just causes the ability to trigger an additional time. Any choices made as you put the ability onto the stack, such as modes and targets, are made separately for each instance of the ability. Any choices made on resolution, such as whether to put counters on a permanent, are also made individually."
+    },
+    {
+      "oracle_id": "33d2584b-bf29-4c22-bd45-14ba2fb98c0e",
+      "published_at": "2025-06-06",
+      "hash": "ad92b11cc86d",
+      "comment": "Triggered abilities use the word \"when,\" \"whenever,\" or \"at.\" They're often written as \"[Trigger condition], [effect].\" Some keyword abilities are triggered abilities and will have \"when,\" \"whenever,\" or \"at\" in their reminder text."
+    },
+    {
+      "oracle_id": "33d2584b-bf29-4c22-bd45-14ba2fb98c0e",
+      "published_at": "2025-06-06",
+      "hash": "bd854c06c9da",
+      "comment": "In some cases involving linked abilities, an ability requires information about \"the exiled card.\" When this happens, the ability gets multiple answers. If these answers are being used to determine the value of a variable, the sum is used. For example, if Strata Scythe's imprint ability (\"When this Equipment enters, search your library for a land card, exile it, then shuffle.\") triggers twice (probably because it somehow entered attached to Cloud), up to two total land cards can be exiled. Strata Scythe's last ability will give the equipped creature +1/+1 for each land on the battlefield with the same name as either of the exiled cards."
+    }
+  ],
+  "Shantotto, Tactician Magician": [
+    {
+      "oracle_id": "381df197-5fb7-44ab-a31f-96c4993a0e53",
+      "published_at": "2025-06-06",
+      "hash": "957a97acc2da",
+      "comment": "Shantotto's ability resolves before the spell that caused it to trigger. It resolves even if that spell is countered or otherwise leaves the stack."
+    }
+  ],
+  "Slash of Light": [
+    {
+      "oracle_id": "3cc4d6f4-79b2-4210-84de-a0febf81eb67",
+      "published_at": "2025-06-06",
+      "hash": "acf3c27cfdb1",
+      "comment": "Use the number of creatures you control and the number of Equipment you control when Slash of Light resolves to determine how much damage is dealt."
+    }
+  ],
+  "Al Bhed Salvagers": [
+    {
+      "oracle_id": "43f81514-e812-4e17-9b1a-704c136d8ffd",
+      "published_at": "2025-06-06",
+      "hash": "869acc925e33",
+      "comment": "The term \"dies\" isn't exclusive to creatures. Al Bhed Salvagers's ability will trigger when an artifact is put into a graveyard from the battlefield, even if that artifact wasn't a creature."
+    },
+    {
+      "oracle_id": "43f81514-e812-4e17-9b1a-704c136d8ffd",
+      "published_at": "2025-06-06",
+      "hash": "927065af1002",
+      "comment": "If Al Bhed Salvagers dies at the same time as one or more other creatures and/or artifacts you control, its ability will trigger once for each of those permanents, including itself."
+    }
+  ],
+  "Cloud of Darkness": [
+    {
+      "oracle_id": "525f57df-7d4d-4089-9003-4b01005558dc",
+      "published_at": "2025-06-06",
+      "hash": "d880f56a8e4e",
+      "comment": "The value of X is calculated only once, as Cloud of Darkness's last ability resolves."
+    }
+  ],
+  "Golbez, Crystal Collector": [
+    {
+      "oracle_id": "533d5bf9-0912-451f-a3f4-3842b0a75b1d",
+      "published_at": "2025-06-06",
+      "hash": "3d966b55b018",
+      "comment": "If the target creature card is an illegal target as Golbez, Crystal Collector's last ability tries to resolve, it won't resolve and none of its effects will happen. Opponents won't lose life even if you control eight or more artifacts."
+    },
+    {
+      "oracle_id": "533d5bf9-0912-451f-a3f4-3842b0a75b1d",
+      "published_at": "2025-06-06",
+      "hash": "d2e5abcdeafb",
+      "comment": "Golbez, Crystal Collector's last ability checks at the moment it would trigger to see if you control four or more artifacts. If you don't, the ability won't trigger at all. If it does trigger, the ability will check again as it tries to resolve. If you don't control four or more artifacts at that time, the ability won't resolve and none of its effects will happen."
+    }
+  ],
+  "Ether": [
+    {
+      "oracle_id": "566533af-5e67-463f-ac33-dfcf1ec735c9",
+      "published_at": "2025-06-06",
+      "hash": "071a60bf61b6",
+      "comment": "Ether's ability is a mana ability. It doesn't use the stack and can't be responded to."
+    },
+    {
+      "oracle_id": "566533af-5e67-463f-ac33-dfcf1ec735c9",
+      "published_at": "2025-06-06",
+      "hash": "14bfa148ad11",
+      "comment": "You can't choose to pay any additional costs for the copy. However, effects based on any additional costs that were paid for the original spell are copied as though those same costs were paid for the copy too."
+    },
+    {
+      "oracle_id": "566533af-5e67-463f-ac33-dfcf1ec735c9",
+      "published_at": "2025-06-06",
+      "hash": "587976f81ec6",
+      "comment": "The copy is created on the stack, so it's not \"cast.\" Abilities that trigger when a player casts a spell won't trigger."
+    },
+    {
+      "oracle_id": "566533af-5e67-463f-ac33-dfcf1ec735c9",
+      "published_at": "2025-06-06",
+      "hash": "7c3226d1e684",
+      "comment": "If the spell has any targets, the copy will have the same targets unless you choose new ones. You may change any number of the targets, including all of them or none of them. The new targets must be legal."
+    },
+    {
+      "oracle_id": "566533af-5e67-463f-ac33-dfcf1ec735c9",
+      "published_at": "2025-06-06",
+      "hash": "863d75fe3514",
+      "comment": "After Ether's ability resolves, the next instant or sorcery spell you cast that turn will be copied whether or not it has targets and whether or not you spent the mana added by Ether's ability on that spell."
+    },
+    {
+      "oracle_id": "566533af-5e67-463f-ac33-dfcf1ec735c9",
+      "published_at": "2025-06-06",
+      "hash": "b82e19f5458c",
+      "comment": "If the spell that's copied has an X whose value was determined as it was cast, the copy will have the same value of X."
+    },
+    {
+      "oracle_id": "566533af-5e67-463f-ac33-dfcf1ec735c9",
+      "published_at": "2025-06-06",
+      "hash": "d26f5a8e1ec1",
+      "comment": "If the copied spell divides damage or distributes counters among a number of targets, the division and number of targets can't be changed. If you choose new targets, you must choose the same number of targets."
+    },
+    {
+      "oracle_id": "566533af-5e67-463f-ac33-dfcf1ec735c9",
+      "published_at": "2025-06-06",
+      "hash": "e8311f6d702d",
+      "comment": "If the spell that's copied is modal (that is, it says \"Choose one \u2014\" or the like), the copy will have the same mode or modes. You can't choose different ones."
+    }
+  ],
+  "Ride the Shoopuf": [
+    {
+      "oracle_id": "81b67745-0b1f-4433-963d-9b9653fb4d95",
+      "published_at": "2025-06-06",
+      "hash": "82cbbcb98ef1",
+      "comment": "Ride the Shoopuf's last ability doesn't have a duration. Once it resolves, it will remain in effect until the game ends, Ride the Shoopuf's leaves the battlefield, or some subsequent effect changes its characteristics, whichever comes first."
+    },
+    {
+      "oracle_id": "81b67745-0b1f-4433-963d-9b9653fb4d95",
+      "published_at": "2025-06-06",
+      "hash": "bb1b969ba2ca",
+      "comment": "If Ride the Shoopuf becomes a creature but you haven't controlled it continuously since your most recent turn began, you won't be able to attack with it that turn."
+    },
+    {
+      "oracle_id": "81b67745-0b1f-4433-963d-9b9653fb4d95",
+      "published_at": "2025-07-25",
+      "hash": "13142a1c4160",
+      "comment": "A landfall ability triggers whenever a land you control enters for any reason. It triggers whenever you play a land, as well as whenever a spell or ability puts a land onto the battlefield under your control."
+    },
+    {
+      "oracle_id": "81b67745-0b1f-4433-963d-9b9653fb4d95",
+      "published_at": "2025-07-25",
+      "hash": "4c755775b8e7",
+      "comment": "Whenever a land you control enters, each landfall ability of permanents you control will trigger. You can put them on the stack in any order. The last ability you put on the stack will be the first one to resolve. As a result, you can have those abilities resolve in the order of your choosing."
+    },
+    {
+      "oracle_id": "81b67745-0b1f-4433-963d-9b9653fb4d95",
+      "published_at": "2025-07-25",
+      "hash": "7e5f9c02980a",
+      "comment": "A landfall ability doesn't trigger if a permanent already on the battlefield becomes a land."
+    }
+  ],
+  "Cid, Timeless Artificer": [
+    {
+      "oracle_id": "87050537-99c9-4993-a770-4329b2e749e4",
+      "published_at": "2025-06-06",
+      "hash": "5bfc44cb6b1d",
+      "comment": "The second ability of Cid, Timeless Artificer lets you ignore the \"four-of\" rule in constructed play. It doesn't let you ignore format legality. For example, during a Magic: The Gathering\u2014FINAL FANTASY Limited event, you can't add copies of Cid, Timeless Artificer to your deck from your personal collection."
+    },
+    {
+      "oracle_id": "87050537-99c9-4993-a770-4329b2e749e4",
+      "published_at": "2025-06-06",
+      "hash": "5e94f74d8854",
+      "comment": "The second ability of Cid, Timeless Artificer also lets you ignore the \"singleton\" rule in formats like Commander."
+    }
+  ],
+  "Tifa Lockhart": [
+    {
+      "oracle_id": "878df304-9d6d-4ce9-b65b-1439c251f3e0",
+      "published_at": "2025-06-06",
+      "hash": "9c3633f9cbd9",
+      "comment": "To double Tifa Lockhart's power, it gets +X/+0, where X is Tifa Lockhart's power when the landfall ability resolves."
+    },
+    {
+      "oracle_id": "878df304-9d6d-4ce9-b65b-1439c251f3e0",
+      "published_at": "2025-07-25",
+      "hash": "13142a1c4160",
+      "comment": "A landfall ability triggers whenever a land you control enters for any reason. It triggers whenever you play a land, as well as whenever a spell or ability puts a land onto the battlefield under your control."
+    },
+    {
+      "oracle_id": "878df304-9d6d-4ce9-b65b-1439c251f3e0",
+      "published_at": "2025-07-25",
+      "hash": "4c755775b8e7",
+      "comment": "Whenever a land you control enters, each landfall ability of permanents you control will trigger. You can put them on the stack in any order. The last ability you put on the stack will be the first one to resolve. As a result, you can have those abilities resolve in the order of your choosing."
+    },
+    {
+      "oracle_id": "878df304-9d6d-4ce9-b65b-1439c251f3e0",
+      "published_at": "2025-07-25",
+      "hash": "7e5f9c02980a",
+      "comment": "A landfall ability doesn't trigger if a permanent already on the battlefield becomes a land."
+    }
+  ],
+  "Barret Wallace": [
+    {
+      "oracle_id": "913672bc-cc88-4964-a331-7dbce40f2bda",
+      "published_at": "2025-06-06",
+      "hash": "a20bc7b3c743",
+      "comment": "Use the number of equipped creatures you control at the time Barret Wallace's last ability resolves to determine how much damage to deal."
+    }
+  ],
+  "Galuf's Final Act": [
+    {
+      "oracle_id": "9268d369-173e-4325-98f6-348beeb8ba62",
+      "published_at": "2025-06-06",
+      "hash": "981bac53183d",
+      "comment": "Use the dying creature's power as it last existed on the battlefield to determine how many counters to put on the target creature."
+    }
+  ],
+  "Jenova, Ancient Calamity": [
+    {
+      "oracle_id": "9370f6bf-d6a0-4c5b-828f-7229f563cc07",
+      "published_at": "2025-06-06",
+      "hash": "0deb325b7e25",
+      "comment": "If Jenova isn't on the battlefield at the time its first ability resolves, use Jenova's power as it last existed on the battlefield to determine how many counters to put on the target creature."
+    },
+    {
+      "oracle_id": "9370f6bf-d6a0-4c5b-828f-7229f563cc07",
+      "published_at": "2025-06-06",
+      "hash": "5cfd6ea0f2e5",
+      "comment": "Use the power of the Mutant that died as it last existed on the battlefield to determine how many cards to draw with Jenova's last ability."
+    },
+    {
+      "oracle_id": "9370f6bf-d6a0-4c5b-828f-7229f563cc07",
+      "published_at": "2025-06-06",
+      "hash": "fa2355dd6ebf",
+      "comment": "If Jenova dies at the same time as one or more Mutants you control, its last ability will trigger for each of those Mutants (including itself if it somehow became a mutant)."
+    }
+  ],
+  "Self-Destruct": [
+    {
+      "oracle_id": "98bf6311-bc9b-4bf8-ac83-c041973b86d0",
+      "published_at": "2025-06-06",
+      "hash": "5b07dda4586b",
+      "comment": "If the target creature you control is an illegal target as Self-Destruct tries to resolve, the creature you control won't deal damage. If the creature you control is a legal target but the other target isn't, your creature will still deal damage to itself."
+    },
+    {
+      "oracle_id": "98bf6311-bc9b-4bf8-ac83-c041973b86d0",
+      "published_at": "2025-06-06",
+      "hash": "6b7efbc7fe74",
+      "comment": "The value of X is calculated only once, as Self-Destruct resolves."
+    }
+  ],
+  "Black Waltz No. 3": [
+    {
+      "oracle_id": "9c84c681-40c1-4ff3-86e6-48b4ab7491e5",
+      "published_at": "2025-06-06",
+      "hash": "88e9dfa49543",
+      "comment": "Black Waltz No. 3's last ability resolves before the spell that caused it to trigger. It resolves even if that spell is countered or otherwise leaves the stack."
+    }
+  ],
+  "The Prima Vista": [
+    {
+      "oracle_id": "a09d9754-a321-4018-a237-e613e915b642",
+      "published_at": "2025-06-06",
+      "hash": "819d4be01be4",
+      "comment": "The Prima Vista's second ability resolves before the spell that caused it to trigger. It resolves even if that spell is countered or otherwise leaves the stack."
+    }
+  ],
+  "Judgment Bolt": [
+    {
+      "oracle_id": "aad9f9f2-4c6b-48d0-80bd-77b73a9ea5f1",
+      "published_at": "2025-06-06",
+      "hash": "0c047b95af31",
+      "comment": "The value of X is calculated only once, as Judgment Bolt resolves."
+    }
+  ],
+  "Ultros, Obnoxious Octopus": [
+    {
+      "oracle_id": "b6f4b524-1081-4263-b7e4-9aee93131b31",
+      "published_at": "2025-06-06",
+      "hash": "dcb1f876fddc",
+      "comment": "Each of Ultros's abilities resolves before the spell that caused it to trigger. It resolves even if that spell is countered or otherwise leaves the stack."
+    }
+  ],
+  "Shambling Cie'th": [
+    {
+      "oracle_id": "d3f4aa87-a89e-43f8-abc3-712e6bf08889",
+      "published_at": "2025-06-06",
+      "hash": "6122411d4abe",
+      "comment": "Shambling Cie'th's ability resolves before the spell that caused it to trigger. It resolves even if that spell is countered or otherwise leaves the stack."
+    }
+  ],
+  "Aerith Gainsborough": [
+    {
+      "oracle_id": "dd9a6f6b-f9b7-4292-bc80-b7da326de032",
+      "published_at": "2025-06-06",
+      "hash": "3a7fcfb76356",
+      "comment": "If you gain an amount of life \"for each\" of something or \"equal to the number\" of something, that life is gained as one event and Aerith Gainsborough's second ability triggers only once."
+    },
+    {
+      "oracle_id": "dd9a6f6b-f9b7-4292-bc80-b7da326de032",
+      "published_at": "2025-06-06",
+      "hash": "5e65d5595620",
+      "comment": "If Aerith Gainsborough is dealt lethal damage at the same time that you gain life, it will die before its second ability would resolve. Its last ability will use the number of counters that were on it when it was last on the battlefield."
+    },
+    {
+      "oracle_id": "dd9a6f6b-f9b7-4292-bc80-b7da326de032",
+      "published_at": "2025-06-06",
+      "hash": "68b59d207d26",
+      "comment": "In the rare case where enough -1/-1 counters are put on Aerith Gainsborough at the same time to make its toughness 0 or less, the number of +1/+1 counters on it before it got those -1/-1 counters will be used to determine the value of X in Aerith Gainsborough's third ability. For example, if there are two +1/+1 counters on Aerith Gainsborough and it gets three -1/-1 counters, you'll put two +1/+1 counters on each legendary creature you control when Aerith Gainsborough's third ability resolves."
+    },
+    {
+      "oracle_id": "dd9a6f6b-f9b7-4292-bc80-b7da326de032",
+      "published_at": "2025-06-06",
+      "hash": "6a6a33273819",
+      "comment": "In a Two-Headed Giant game, life gained by your teammate won't cause Aerith Gainsborough's second ability to trigger, even though it caused your team's life total to increase."
+    },
+    {
+      "oracle_id": "dd9a6f6b-f9b7-4292-bc80-b7da326de032",
+      "published_at": "2025-06-06",
+      "hash": "94c75a591f4e",
+      "comment": "Aerith Gainsborough's second ability triggers just once for each life-gaining event, whether it's 1 life from Al Bhed Salvagers or 3 life from Balamb T-Rexaur."
+    },
+    {
+      "oracle_id": "dd9a6f6b-f9b7-4292-bc80-b7da326de032",
+      "published_at": "2025-06-06",
+      "hash": "e6e666097f17",
+      "comment": "Each creature with lifelink dealing combat damage causes a separate life-gaining event. For example, if two creatures you control with lifelink deal combat damage at the same time, Aerith Gainsborough's second ability will trigger twice. However, if a single creature you control with lifelink deals combat damage to multiple creatures, players, planeswalkers, and/or battles at the same time (perhaps because it has trample or was blocked by more than one creature), the ability will trigger only once."
+    }
+  ],
+  "Prompto Argentum": [
+    {
+      "oracle_id": "e13d7600-0924-42eb-9d65-aa18548624a7",
+      "published_at": "2025-06-06",
+      "hash": "db2ee9ccb5fd",
+      "comment": "Prompto's last ability resolves before the spell that caused it to trigger. It resolves even if that spell is countered or otherwise leaves the stack."
+    }
+  ],
+  "Nibelheim Aflame": [
+    {
+      "oracle_id": "eab5eef8-d180-4b08-a770-6b3a1df03745",
+      "published_at": "2025-06-06",
+      "hash": "0c848233d30a",
+      "comment": "If the target creature is an illegal target as Nibelheim Aflame tries to resolve, it won't resolve and none of its effects will happen. No damage will be dealt, and you won't discard and draw even if you cast Nibelheim Aflame from a graveyard."
+    },
+    {
+      "oracle_id": "eab5eef8-d180-4b08-a770-6b3a1df03745",
+      "published_at": "2025-06-06",
+      "hash": "609c641e0e00",
+      "comment": "A spell cast using flashback will always be exiled afterward, whether it resolves, is countered, or leaves the stack in some other way."
+    },
+    {
+      "oracle_id": "eab5eef8-d180-4b08-a770-6b3a1df03745",
+      "published_at": "2025-06-06",
+      "hash": "95eedbc1829c",
+      "comment": "\"Flashback [cost]\" means \"You may cast this card from your graveyard if the resulting spell is an instant or sorcery spell by paying [cost] rather than paying its mana cost\" and \"If the flashback cost was paid, exile this card instead of putting it anywhere else any time it would leave the stack.\""
+    },
+    {
+      "oracle_id": "eab5eef8-d180-4b08-a770-6b3a1df03745",
+      "published_at": "2025-06-06",
+      "hash": "a94cced1597b",
+      "comment": "You must still follow any timing restrictions and permissions, including those based on the card's type. For instance, you can cast a sorcery using flashback only when you could normally cast a sorcery."
+    },
+    {
+      "oracle_id": "eab5eef8-d180-4b08-a770-6b3a1df03745",
+      "published_at": "2025-06-06",
+      "hash": "b0c0a9f0be94",
+      "comment": "You can cast a spell using flashback even if it was somehow put into your graveyard without having been cast."
+    },
+    {
+      "oracle_id": "eab5eef8-d180-4b08-a770-6b3a1df03745",
+      "published_at": "2025-06-06",
+      "hash": "b542afbaf758",
+      "comment": "Use the power of the target creature as Nibelheim Aflame resolves to determine how much damage it deals to each other creature."
+    },
+    {
+      "oracle_id": "eab5eef8-d180-4b08-a770-6b3a1df03745",
+      "published_at": "2025-06-06",
+      "hash": "e0b1ee4c0f6a",
+      "comment": "If a card with flashback is put into your graveyard during your turn, you can cast it if it's legal to do so before any other player can take any actions."
+    },
+    {
+      "oracle_id": "eab5eef8-d180-4b08-a770-6b3a1df03745",
+      "published_at": "2025-06-06",
+      "hash": "e5077c3ca1ab",
+      "comment": "The creature is the source of the damage, not Nibelheim Aflame. For example, Nibelheim Aflame can have a white creature deal damage to a creature with protection from red."
+    },
+    {
+      "oracle_id": "eab5eef8-d180-4b08-a770-6b3a1df03745",
+      "published_at": "2025-06-06",
+      "hash": "f1c2ede49ae2",
+      "comment": "To determine the total cost of a spell, start with the mana cost or alternative cost (such as a flashback cost) you're paying, add any cost increases, then apply any cost reductions. The mana value of the spell is determined only by its mana cost, no matter what the total cost to cast the spell was."
+    }
+  ],
+  "Gigantoad": [
+    {
+      "oracle_id": "fa5e4aa5-e2cb-4c8c-91cb-554bec0f21d4",
+      "published_at": "2025-06-06",
+      "hash": "b774909c02c2",
+      "comment": "Because damage remains marked on a creature until the damage is removed as the turn ends, nonlethal damage dealt to Gigantoad may become lethal if the number of lands you control drops below seven during that turn."
+    }
+  ]
+}
