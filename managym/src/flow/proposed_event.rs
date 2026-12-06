@@ -2725,10 +2725,15 @@ impl Game {
                 ..
             } => !in_hand && source == object,
             ReplacementEffect::GraveyardInstead {
-                what: GraveyardMover::Matching { whose, predicate },
+                what:
+                    GraveyardMover::Matching {
+                        whose,
+                        predicate,
+                        include_tokens,
+                    },
                 ..
             } => {
-                matches!(face.kind(), ObjectKind::Card | ObjectKind::Token)
+                (face.is_card() || (*include_tokens && face.kind() == ObjectKind::Token))
                     && whose.matches(controller, mover_controller, || Some(face.owner))
                     && if in_hand {
                         self.printing_matches_predicate(object, predicate, Asker::Source(source))
@@ -4646,7 +4651,7 @@ mod tests {
 
         let emblem = game.create_emblem("emblem.chandra_torch_of_defiance", PlayerId(1));
         game.state[emblem].replacement_effects = vec![ReplacementEffect::GraveyardInstead {
-            what: GraveyardMover::all(CardPredicate::creature()),
+            what: GraveyardMover::all_cards(CardPredicate::creature()),
             to: Redirect::Exile,
         }];
         assert_eq!(arrivals(&game), [false, true]);
@@ -4735,5 +4740,73 @@ mod tests {
             let arrival = results[0].arrivals().next().unwrap();
             assert_eq!(branch.state.zones.zone_of(arrival), Some(ZoneType::Exile));
         }
+    }
+
+    #[test]
+    fn graveyard_mover_matching_respects_include_tokens_and_skips_spell_copies() {
+        use crate::state::{
+            ability::Actor,
+            card::{GraveyardMover, Redirect, ReplacementEffect},
+            predicate::CardPredicate,
+        };
+
+        let (mut game, ogre) = game_with_ogre();
+        let ogre_object = game.permanent_object(ogre).unwrap();
+        let token = game.create_token("token.saproling", PlayerId(0)).unwrap();
+        let token_object = game.permanent_object(token).unwrap();
+        let copy_id = game.state.id_gen_mut().next_id();
+        let spell_copy = game.create_spell_copy(
+            game.state[ogre_object].clone(),
+            copy_id,
+            PlayerId(0),
+            ZoneType::Stack,
+        );
+        let source = game
+            .scenario_force_battlefield(PlayerId(0), "Mountain", true)
+            .unwrap();
+        let source_object = game.permanent_object(source).unwrap();
+
+        let to_graveyard = |object_id, from| ProposedEvent::ZoneMove {
+            object_id,
+            from: Some(from),
+            to: ZoneType::Graveyard,
+            entry: ZoneEntry::default(),
+        };
+
+        // Cards-only mover (`include_tokens: false`): matches cards, never tokens or spell copies.
+        game.state[source_object].replacement_effects = vec![ReplacementEffect::GraveyardInstead {
+            what: GraveyardMover::all_cards(CardPredicate::default()),
+            to: Redirect::Exile,
+        }];
+        assert_eq!(
+            game.collect_replacements(&to_graveyard(ogre_object, ZoneType::Battlefield), None)
+                .len(),
+            1
+        );
+        assert!(game
+            .collect_replacements(&to_graveyard(token_object, ZoneType::Battlefield), None)
+            .is_empty());
+        assert!(game
+            .collect_replacements(&to_graveyard(spell_copy, ZoneType::Stack), None)
+            .is_empty());
+
+        // Card-or-token mover (`include_tokens: true`): matches cards and tokens, never spell copies.
+        game.state[source_object].replacement_effects = vec![ReplacementEffect::GraveyardInstead {
+            what: GraveyardMover::cards_or_tokens_owned_by(Actor::You),
+            to: Redirect::Exile,
+        }];
+        assert_eq!(
+            game.collect_replacements(&to_graveyard(ogre_object, ZoneType::Battlefield), None)
+                .len(),
+            1
+        );
+        assert_eq!(
+            game.collect_replacements(&to_graveyard(token_object, ZoneType::Battlefield), None)
+                .len(),
+            1
+        );
+        assert!(game
+            .collect_replacements(&to_graveyard(spell_copy, ZoneType::Stack), None)
+            .is_empty());
     }
 }

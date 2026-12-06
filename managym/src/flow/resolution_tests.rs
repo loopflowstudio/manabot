@@ -2314,7 +2314,7 @@ fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
             game.state[source]
                 .replacement_effects
                 .push(ReplacementEffect::GraveyardInstead {
-                    what: GraveyardMover::all(CardPredicate {
+                    what: GraveyardMover::all_cards(CardPredicate {
                         card_type: Some(CardType::Instant),
                         ..Default::default()
                     }),
@@ -3062,14 +3062,14 @@ fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
         source.state[object]
             .replacement_effects
             .push(ReplacementEffect::GraveyardInstead {
-                what: GraveyardMover::all(CardPredicate::creature()),
+                what: GraveyardMover::all_cards(CardPredicate::creature()),
                 to,
             });
         if to == Redirect::Exile {
             source.state[object]
                 .replacement_effects
                 .push(ReplacementEffect::GraveyardInstead {
-                    what: GraveyardMover::all(CardPredicate {
+                    what: GraveyardMover::all_cards(CardPredicate {
                         card_type: Some(CardType::Land),
                         ..Default::default()
                     }),

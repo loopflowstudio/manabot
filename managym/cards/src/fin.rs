@@ -5729,7 +5729,7 @@ fn emet_selch_unsundered() -> CardDefinition {
                 },
             )))],
             replacement_effects: vec![ReplacementEffect::GraveyardInstead {
-                what: managym_state::card::GraveyardMover::owned_by(Actor::You),
+                what: managym_state::card::GraveyardMover::cards_or_tokens_owned_by(Actor::You),
                 to: managym_state::card::Redirect::Exile,
             }],
             text_box: back_text.into(),

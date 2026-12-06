@@ -646,32 +646,47 @@ impl ReplacementEffect {
 pub enum GraveyardMover {
     This,
     ThisPermanent,
-    /// A card or token put into a graveyard from anywhere, filtered by
-    /// `whose` (the graveyard's owner, CR 400.3, or a permanent's or spell's
-    /// controller) and `predicate`.
+    /// A card (or a card or token, when `include_tokens` is set) put into a
+    /// graveyard from anywhere, filtered by `whose` (the graveyard's owner,
+    /// CR 400.3, or a permanent's or spell's controller) and `predicate`.
     Matching {
         #[serde(skip_serializing_if = "Whose::is_any")]
         whose: Whose,
         predicate: Box<CardPredicate>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        include_tokens: bool,
     },
 }
 
 impl GraveyardMover {
-    pub fn matching(whose: Whose, predicate: CardPredicate) -> Self {
+    /// Matching cards (never tokens) put into a graveyard from anywhere.
+    pub fn cards(whose: Whose, predicate: CardPredicate) -> Self {
         Self::Matching {
             whose,
             predicate: Box::new(predicate),
+            include_tokens: false,
         }
     }
 
-    pub fn all(predicate: CardPredicate) -> Self {
-        Self::matching(Whose::ANY, predicate)
+    /// Matching cards put into any graveyard from anywhere (Dryad Militant).
+    pub fn all_cards(predicate: CardPredicate) -> Self {
+        Self::cards(Whose::ANY, predicate)
     }
 
-    /// "A card or token [owner] owns" (Necrodominance), relative to the
+    /// Matching cards or tokens put into a graveyard from anywhere
+    /// (Rest in Peace).
+    pub fn cards_or_tokens(whose: Whose, predicate: CardPredicate) -> Self {
+        Self::Matching {
+            whose,
+            predicate: Box::new(predicate),
+            include_tokens: true,
+        }
+    }
+
+    /// "A card or token [owner] owns" (Necrodominance, Hades), relative to the
     /// source's controller.
-    pub fn owned_by(owner: Actor) -> Self {
-        Self::matching(Whose::owned_by(owner), CardPredicate::default())
+    pub fn cards_or_tokens_owned_by(owner: Actor) -> Self {
+        Self::cards_or_tokens(Whose::owned_by(owner), CardPredicate::default())
     }
 }
 

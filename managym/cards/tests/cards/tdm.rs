@@ -212,7 +212,7 @@ fn teval_thrill_discards_hill_giant_then_delves_it() {
     s.game_mut().state[ogre]
         .replacement_effects
         .push(ReplacementEffect::GraveyardInstead {
-            what: GraveyardMover::owned_by(Actor::Opponent),
+            what: GraveyardMover::cards_or_tokens_owned_by(Actor::Opponent),
             to: Redirect::Exile,
         });
     assert!(

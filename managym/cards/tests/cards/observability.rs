@@ -7884,6 +7884,11 @@ fn graveyard_replacements_encode_the_mover_destination_and_reveal_instruction() 
         if redirect == "OwnerLibrary" {
             assert!(tokens.contains(&(TokenKind::Field, name_value("reveal"))));
         }
+        if mover == "Matching" {
+            let includes_tokens =
+                tokens.contains(&(TokenKind::Field, name_value("include_tokens")));
+            assert_eq!(includes_tokens, name == "Necrodominance", "{name}");
+        }
     }
 }
 

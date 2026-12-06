@@ -387,7 +387,7 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
     s.game_mut().state[enchantment]
         .replacement_effects
         .push(ReplacementEffect::GraveyardInstead {
-            what: GraveyardMover::all(CardPredicate::default()),
+            what: GraveyardMover::all_cards(CardPredicate::default()),
             to: Redirect::Exile,
         });
     let creature = s.force_permanent_on_battlefield(1, "Gray Ogre");

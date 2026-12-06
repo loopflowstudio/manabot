@@ -820,8 +820,9 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Text, "Phyrexian Goblin", Some("Phyrexian Goblin Token")),
     // "Enters tapped" for permanents other than the source is a replacement
     // effect over an `EntryScope` (`ReplacementEffect::EntersTapped { on }`),
-    // not a static ability; graveyard replacements over cards and tokens are
-    // one `GraveyardMover::Matching { whose, predicate }`.
+    // not a static ability; graveyard replacements over cards (or cards and
+    // tokens when `include_tokens` is set) are one
+    // `GraveyardMover::Matching { whose, predicate, include_tokens }`.
     (Variant, "StaticAbility::EntersTapped", None),
     (Structure, "/StaticAbility::EntersTapped", None),
     (Variant, "EntersUnder::AnyPlayer", None),
@@ -1550,6 +1551,7 @@ mod tests {
         for live in [
             (Structure, "/ReplacementEffect::EntersTapped"),
             (Structure, "/EntryScope::EnchantedPlayer"),
+            (Field, "include_tokens"),
         ] {
             assert!(
                 PROGRAM_VOCABULARY.contains(&(live.0 as u16, name_value(live.1))),

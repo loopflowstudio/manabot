@@ -64,7 +64,7 @@ fn necrodominance() -> CardDefinition {
                 .into(),
             }],
             replacement_effects: vec![ReplacementEffect::GraveyardInstead {
-                what: GraveyardMover::owned_by(Actor::You),
+                what: GraveyardMover::cards_or_tokens_owned_by(Actor::You),
                 to: Redirect::Exile,
             }],
             text_box: text_box.into(),

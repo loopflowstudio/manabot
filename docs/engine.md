@@ -1891,36 +1891,41 @@ creature entering under your control a copy of Essence.
 
 `ReplacementEffect::GraveyardInstead { what: GraveyardMover, to: Redirect }`
 redirects objects that would be put into a graveyard (CR 400.6). Use
-`GraveyardMover::Matching { whose, predicate }` (constructors `matching`,
-`all`, `owned_by`) for battlefield permanents that redirect other objects:
+`GraveyardMover::Matching { whose, predicate, include_tokens }` for
+battlefield permanents that redirect other objects — `cards` / `all_cards`
+default to cards only (`include_tokens: false`), and `cards_or_tokens` /
+`cards_or_tokens_owned_by` opt tokens in (`include_tokens: true`) only when
+the card's Oracle text says "card or token":
 
 ```rust
-// Necrodominance: any card or token you own that would hit your graveyard is exiled instead.
+// Necrodominance: "If a card or token would be put into your graveyard from anywhere, exile it instead."
 ReplacementEffect::GraveyardInstead {
-    what: GraveyardMover::owned_by(Actor::You),
+    what: GraveyardMover::cards_or_tokens_owned_by(Actor::You),
     to: Redirect::Exile,
 }
 
-// Dryad Militant: any instant or sorcery card put into a graveyard from anywhere is exiled instead.
+// Dryad Militant: "If an instant or sorcery card would be put into a graveyard from anywhere, exile it instead."
 ReplacementEffect::GraveyardInstead {
-    what: GraveyardMover::all(CardPredicate::instant_or_sorcery()),
+    what: GraveyardMover::all_cards(CardPredicate::instant_or_sorcery()),
     to: Redirect::Exile,
 }
 ```
 
 With Necrodominance on the battlefield, a card you discard or a token you own
-that dies is exiled instead, while an opponent's cards still reach their
-graveyard. With Dryad Militant on the battlefield, an instant or sorcery card
-resolving, countered, milled, or discarded is exiled instead, while a spell
-copy still ceases to exist rather than being exiled (CR 707.10a).
+that would go to your graveyard is exiled instead (so your token never dies,
+CR 700.4), while an opponent's cards and tokens still reach their graveyard.
+With Dryad Militant on the battlefield, an instant or sorcery card resolving,
+countered, milled, or discarded is exiled instead, while tokens still die
+normally and spell copies still cease to exist rather than being exiled
+(CR 707.10a).
 
 - `GraveyardMover::This` watches the source from any zone;
   `GraveyardMover::ThisPermanent` watches only while the source is on the
   battlefield.
 - `GraveyardMover::Matching` functions from the battlefield and matches cards
-  and tokens (`ObjectKind::Card` and `ObjectKind::Token`), excluding spell
-  copies (CR 707.10a) and emblems (CR 114.4). Compose
-  `CardPredicate::nontoken()` when a rule applies only to cards.
+  (`ObjectKind::Card`) by default, adding tokens (`ObjectKind::Token`) only
+  when `include_tokens` is true, and always excluding spell copies (CR 707.10a)
+  and emblems (CR 114.4).
 - Ownership names the destination graveyard (CR 400.3). When `Whose` also
   restricts controller, a card in a zone without a controller (such as a hand
   or library) falls back to its owner (CR 108.4a).

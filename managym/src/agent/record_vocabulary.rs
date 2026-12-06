@@ -414,7 +414,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, GraveyardMover;
         This,
         ThisPermanent,
-        Matching { whose, predicate: predicate() },
+        Matching { whose, predicate: predicate(), include_tokens: true },
     );
     witnesses!(out, EntryCopyScope;
         This(ObjectClause::creature()),
