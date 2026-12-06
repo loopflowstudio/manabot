@@ -5986,7 +5986,11 @@ fn clive_counts_no_devotion_from_a_phased_out_permanent() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(s.game().is_phased_out(ogre));
     cast_clive(&mut s, true);
-    assert_eq!(hand(&s, 0).len(), 2, "Clive alone; the phased-out Ogre adds 0");
+    assert_eq!(
+        hand(&s, 0).len(),
+        2,
+        "Clive alone; the phased-out Ogre adds 0"
+    );
 }
 
 /// A hybrid {R/G} symbol counts once toward red devotion (CR 700.5).
@@ -6936,6 +6940,35 @@ fn summon_leviathan_bounces_the_rest_then_draws_when_sea_creatures_attack() {
     attack_with_group(&mut s, &[saga]);
     resolve_everything(&mut s);
     assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+/// The delayed trigger fires once per attacking sea creature and ignores
+/// other attackers (CR 603.2c).
+#[test]
+fn summon_leviathan_draws_once_per_attacking_sea_creature_only() {
+    let mut s = five_color_setup(&[
+        "Summon: Leviathan",
+        "Harbinger of the Tides",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let saga = s.force_permanent_on_battlefield(0, "Summon: Leviathan");
+    let merfolk = s.force_permanent_on_battlefield(0, "Harbinger of the Tides");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    reach_chapter(&mut s, saga, 2);
+    resolve_everything(&mut s);
+    for id in [saga, merfolk, ogre] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    let before = hand(&s, 0).len();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[saga, merfolk, ogre]);
+    resolve_everything(&mut s);
+    assert_eq!(
+        hand(&s, 0).len(),
+        before + 2,
+        "Leviathan and Merfolk, not Ogre"
+    );
 }
 
 #[test]

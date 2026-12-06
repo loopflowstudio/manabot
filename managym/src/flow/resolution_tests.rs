@@ -4234,7 +4234,10 @@ fn partly_paid_counter_removal_cost_cannot_be_declined() {
             .counter_count(CounterKind::PlusOnePlusOne),
         1
     );
-    assert!(!declines(&game), "one counter is gone; the payer is committed");
+    assert!(
+        !declines(&game),
+        "one counter is gone; the payer is committed"
+    );
 }
 
 #[test]
