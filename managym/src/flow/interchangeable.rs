@@ -1036,6 +1036,7 @@ impl<'a> ReferenceCensus<'a> {
                     self.walk_game_event(event);
                 }
             }
+            GameEvent::BatchBreak => {}
             GameEvent::PermanentTapped { permanent, .. }
             | GameEvent::PermanentUntapped { permanent }
             | GameEvent::CountersPut { permanent, .. }

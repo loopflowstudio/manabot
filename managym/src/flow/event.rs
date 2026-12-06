@@ -377,6 +377,10 @@ pub enum GameEvent {
     Simultaneous {
         events: Vec<GameEvent>,
     },
+    /// Ends the open simultaneous batch: events emitted after it are a
+    /// separate commit (CR 603.2c), e.g. two taps paid one after the other.
+    /// Trigger-only; the drain consumes it.
+    BatchBreak,
     /// One simultaneous state-based death batch in deterministic object order.
     PermanentsDied {
         objects: Vec<ObjectEventRef>,
@@ -465,6 +469,7 @@ pub enum EventKind {
     AbilityActivated,
     DeathBatch,
     Simultaneous,
+    BatchBreak,
     CardsDiscarded,
     BlocksAssigned,
     CardCycled,
@@ -507,6 +512,7 @@ impl GameEvent {
             GameEvent::AbilityActivated { .. } => EventKind::AbilityActivated,
             GameEvent::DeathBatch { .. } => EventKind::DeathBatch,
             GameEvent::Simultaneous { .. } => EventKind::Simultaneous,
+            GameEvent::BatchBreak => EventKind::BatchBreak,
             GameEvent::CardDrawn { .. } => EventKind::CardDrawn,
             GameEvent::PermanentTapped { .. } => EventKind::PermanentTapped,
             GameEvent::PermanentUntapped { .. } => EventKind::PermanentUntapped,

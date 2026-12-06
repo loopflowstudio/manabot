@@ -2639,6 +2639,7 @@ impl Observation {
             | GameEvent::AbilityActivated { .. }
             | GameEvent::DeathBatch { .. }
             | GameEvent::Simultaneous { .. }
+            | GameEvent::BatchBreak
             | GameEvent::PermanentTapped { .. }
             | GameEvent::PermanentUntapped { .. }
             | GameEvent::PermanentTransformed { .. }

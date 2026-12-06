@@ -592,6 +592,13 @@ impl Game {
     /// nothing here: triggered mana abilities wait for the mana ability to
     /// produce mana (CR 106.12a; `flow/mana.rs`).
     pub(crate) fn tap_permanent(&mut self, permanent_id: PermanentId, for_mana: bool) -> bool {
+        self.break_simultaneous_batch();
+        self.tap_in_batch(permanent_id, for_mana)
+    }
+
+    /// Tap a permanent as part of the open simultaneous batch: a declaration or
+    /// one multi-permanent instruction taps everything at once (CR 603.2c).
+    pub(crate) fn tap_in_batch(&mut self, permanent_id: PermanentId, for_mana: bool) -> bool {
         if !self.state.tap(permanent_id) {
             return false;
         }

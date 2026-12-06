@@ -5706,6 +5706,43 @@ fn death_to_our_enemies_deals_seven_on_the_fourth_counter() {
     assert_eq!(s.life(1), 20 - 3 - 7);
 }
 
+/// CR 603.2c: Rewrite History triggers once per simultaneous tap, so two
+/// mana creatures tapped one after the other to pay a spell trigger it twice.
+#[test]
+fn rewrite_history_triggers_per_sequential_mana_tap() {
+    use crate::support::game::clear_summoning_sickness;
+    let mut s =
+        five_color_unfunded_setup(&["Rewrite History", "Llanowar Elves", "Runeclaw Bear"]);
+    s.force_permanent_on_battlefield(0, "Rewrite History");
+    let elves: Vec<_> = (0..2)
+        .map(|_| {
+            let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+            clear_summoning_sickness(&mut s, elves);
+            elves
+        })
+        .collect();
+    s.game_mut().skip_trivial = false;
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
+    let bear = force_new_card_in_hand(&mut s, 0, "Runeclaw Bear");
+    cast_card(&mut s, bear);
+    for elf in elves {
+        if s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            break;
+        }
+        choose(
+            &mut s,
+            |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == elf),
+        );
+    }
+    // CR 603.3b: both triggers are put on the stack, and the player orders them.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(
+        s.action_space().actions.len(),
+        2,
+        "each sequential tap is its own commit"
+    );
+}
+
 /// Rewrite History: tapping two attackers loots once for the batch; the
 /// fourth counter returns an instant from the graveyard to hand.
 #[test]

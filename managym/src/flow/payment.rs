@@ -2279,6 +2279,7 @@ impl Game {
         for &permanent in &tapped {
             assert!(self.state.tap(permanent), "selected tap payer is untapped");
         }
+        self.break_simultaneous_batch();
         // Every tap has happened before any observer sees the event.
         for permanent in tapped {
             self.emit(GameEvent::PermanentTapped {
