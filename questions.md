@@ -39,6 +39,10 @@
 7. **Global `value_lambda=1.0` + `filter_scope="actor"` (`MTG-566`):** Deferred to Wave 2 stacking comparison once Wave 1 isolates state re-injection.
 8. **Lever B (Jace-style Pairwise-CE forks) & Piece 4 (Backward Schedule):** Deferred until Wave 1 reads out; before building Lever B, time one real `branch_credit` batch, weight soft targets inside the damped objective, and handle whole-declaration `DeclareAttacker` lethal lines.
 
+## Implementation pass 2
+
+- Brier uses collected same-seat progress from the first retained decision to the terminal decision. A singleton lands in decile 0, and unvisited bins are absent. Exact-quota terminal suffixes are scored on the observed segment, not as a full-game timeline. Use canonical signed outcome labels; other scalar terminal rewards are not reconstructed into outcomes. Wave 1 uses complete games and canonical rewards.
+
 ## Sync to `main`
 
 - Keep the MTG-788 plan, notes, and both concept-review pages in this checkout as ignored scratch files. The merge follows `main`'s removal of scratch from version control without losing the task's working context.

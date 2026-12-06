@@ -119,16 +119,7 @@ Probes run during `kickoff` resolved every open technical unknown:
 **Done in `348d00b4e2`.** Verified from `0a197bfafc` using `uv run --no-sync python scripts/verify_plan.py run --base 0a197bfafcd48246987be4dad30450e16cb86ac5` (292 passed, 119.299 s), plus the public API check and package boundaries (51 passed). Native tests cover pre-step capture, cap, restore/retry/resume and uniform eviction. The bounded late-filter probe supports keeping both arms (see §2.7), with trained-policy capture volume still to measure.
 
 ### Pass 2 — Lever A Learning Rule & Online Telemetry (`learning.py`, `targets.py`, `damped_policy.py`, `selection.py`)
-*Proves every positive-weight snapshot row reaches critic loss whatever its advantage, `snapshot_value_lambda=1.0` applies exclusively to snapshot trajectories, and online progress-aligned Brier and per-source critic rows log cleanly.*
-1. Add `snapshot_value_lambda` and `snapshot_critic_scope` to `DampedPolicyLearning` in `manabot/training/learning.py`.
-2. Splice `snapshot_value_lambda` targets onto snapshot rows in `manabot/training/updates/targets.py` (scalar and categorical WDL) before `replace_root_targets`.
-3. Expand `trained` in `manabot/training/updates/damped_policy.py` under `snapshot_critic_scope="all"`, update the `actor_teacher_only` guard, and attach per-source `critic_rows` + `fresh_critic_brier` to `diagnostics`.
-4. Implement `SourceDiagnostics.critic_rows` and game-weighted normalized-progress `fresh_critic_brier` in `manabot/training/updates/selection.py`.
-5. Add focused tests in `tests/training/test_state_reinjection_updates.py` proving:
-   - A snapshot trajectory whose rows all fall below the advantage filter (`actor_exposures == 0` for it) still contributes every positive-weight row to critic loss under `snapshot_critic_scope="all"` (`source_selection["snapshot"]["critic_rows"] == eligible`), and contributes none under `"filtered"`. One case uses a unanimous `group_size=4` group to show the same scope covers grouped roots.
-   - `snapshot_value_lambda=1.0` sets exact terminal targets on snapshot rows while fresh rows retain `value_lambda=0.8` (both scalar and categorical WDL).
-   - `fresh_critic_brier` weights each completed fresh game equally regardless of decision count and ignores snapshot trajectories and cut tails.
-   - `tests/training/test_warm_fork.py` and `tests/training/test_snapshot_rollouts.py` stay green.
+**Done in `5d84a1307c`.** Snapshot-only scalar/WDL targets, critic-only coverage, policy-teacher row isolation and fresh Brier/row metrics verified from `348d00b4e2` with `uv run --no-sync python scripts/verify_plan.py run --base 348d00b4e2d743f0c132d64db8aa27b084f20da6` (399 passed, 94.260 s), plus 22 focused tests (2 CUDA cases deferred) and the unchanged public API check. Next: the offline Value Lens.
 
 ### Pass 3 — Piece 1 Offline Real-Game Value Lens (`manabot/eval/value_lens.py`, `scripts/run_value_lens.py`)
 *Proves unbiased split-half `GapMSE` decomposition, independent pilot-vs-scoring separation, progress-decile stratification, root-pack caching, and Torch-free evaluation boundaries.*
