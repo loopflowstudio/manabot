@@ -1414,3 +1414,103 @@ fn evils_thrall_extends_control_only_beneath_a_greater_villain() {
         }
     }
 }
+
+#[test]
+fn captain_america_shield_replaces_damage_then_destruction_and_grants_hexproof() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{keywords, permanent, zone_of},
+        play::cast,
+    };
+    use managym::state::{
+        card::Keyword, game_object::Target, permanent::CounterKind, zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&[
+        "Captain America, Super-Soldier",
+        "Wonder Man, Hollywood Hero",
+        "Lightning Strike",
+        "Hero's Downfall",
+    ]);
+    let captain = enter_battlefield(&mut s, "Captain America, Super-Soldier");
+    let ally = enter_battlefield(&mut s, "Wonder Man, Hollywood Hero");
+    let object = card_of(&s, captain);
+    let shields = |s: &_| permanent(s, captain).counter_count(CounterKind::Shield);
+    assert_eq!(shields(&s), 1);
+    assert!(keywords(&s, ally).has(Keyword::Hexproof));
+    assert!(!keywords(&s, captain).has(Keyword::Hexproof));
+
+    // Damage: the shield is removed and no damage is dealt.
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Permanent(captain)));
+    settle(&mut s);
+    assert_eq!(shields(&s), 0);
+    assert_eq!(permanent(&s, captain).damage, 0);
+    assert!(!keywords(&s, ally).has(Keyword::Hexproof));
+
+    // Destruction: with a fresh shield the permanent stays, shield spent.
+    crate::support::game::set_counters(&mut s, captain, CounterKind::Shield, 1);
+    cast(&mut s, "Hero's Downfall");
+    assert!(s.choose_target(Target::Permanent(captain)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
+    assert_eq!(shields(&s), 0);
+
+    // Without a shield, destruction works.
+    cast(&mut s, "Hero's Downfall");
+    assert!(s.choose_target(Target::Permanent(captain)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn alien_invasion_makes_growing_hasty_aliens_that_must_attack() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{keywords, permanent},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, permanent::CounterKind},
+    };
+
+    let mut s = five_color_setup(&["Alien Invasion"]);
+    let invasion = enter_battlefield(&mut s, "Alien Invasion");
+    for turn in 0..2 {
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        settle(&mut s);
+        let aliens = s.battlefield_permanents_named(0, "Alien Token");
+        assert_eq!(aliens.len(), turn + 1, "turn {turn}");
+        let newest = *aliens.last().unwrap();
+        assert!(keywords(&s, newest).has(Keyword::Haste));
+        assert_eq!(permanent(&s, newest).counter_count(CounterKind::PlusOnePlusOne), turn as i32);
+        assert_eq!(
+            permanent(&s, invasion).counter_count(CounterKind::Invasion),
+            turn as i32 + 1
+        );
+        s.advance_to_active_step(0, StepKind::Upkeep);
+    }
+}
+
+#[test]
+fn super_adaptoid_copies_missing_keywords_as_counters_and_counts_legends() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        play::enter_and_settle,
+        inspect::{keywords, permanent},
+    };
+    use managym::state::{card::Keyword, permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Super-Adaptoid", "Hulk, Gamma Goliath"]);
+    enter_battlefield(&mut s, "Hulk, Gamma Goliath");
+    // Hulk is the only legal target, so the trigger takes it.
+    let object = enter_and_settle(&mut s, "Super-Adaptoid");
+    let adaptoid = s.game().state.permanent_of(object).unwrap();
+    let counters = |kind| permanent(&s, adaptoid).counter_count(kind);
+    assert_eq!(counters(CounterKind::Reach), 1);
+    assert_eq!(counters(CounterKind::Trample), 1);
+    assert_eq!(counters(CounterKind::Flying), 0);
+    let view = keywords(&s, adaptoid);
+    assert!(view.has(Keyword::Reach) && view.has(Keyword::Trample));
+    assert_eq!(s.game().characteristics(adaptoid).power, 2);
+}

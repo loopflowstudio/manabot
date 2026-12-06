@@ -12,7 +12,7 @@ use managym_state::{
     card::{
         default_token_name, ActivatedAbilityDefinition, BlockRestriction, CardType, CardTypes,
         Keyword, Keywords, ManaAbility, PrintedCharacteristics, Restriction, StaticAbility,
-        StaticScope, TokenDefinition,
+        StaticRestriction, StaticScope, TokenDefinition,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
@@ -58,6 +58,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         scion_of_the_deep(),
         soldier(),
         soldier_haste(),
+        alien_1_1_r_haste(),
         hero_3_2_w_vigilance(),
         robot_villain_2_2(),
         the_tiger_god(),
@@ -678,6 +679,24 @@ fn rabbit() -> TokenDefinition {
 }
 
 /// Frontline Heroism's Soldier has haste in its own characteristics.
+fn alien_1_1_r_haste() -> TokenDefinition {
+    let text_box = "Haste\nThis token attacks each combat if able.";
+    let base = face([CardType::Creature], &["Alien"], text_box);
+    TokenDefinition {
+        key: "token.alien_1_1_r_haste",
+        scryfall_id: None,
+        printed: PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Haste]),
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                unless: None,
+                kind: Restriction::AttacksEachCombat,
+            })],
+            ..creature(base, 1, 1, [Color::Red])
+        },
+    }
+}
+
 fn soldier_haste() -> TokenDefinition {
     let base = face([CardType::Creature], &["Soldier"], "Haste");
     TokenDefinition {

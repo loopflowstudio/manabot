@@ -80,6 +80,27 @@ pub enum CounterKind {
     Hone,
     /// CR 122.1b keyword counter.
     Indestructible,
+    /// CR 122.1b keyword counter.
+    Haste,
+    /// CR 122.1b keyword counter.
+    Flying,
+    /// CR 122.1b keyword counter.
+    FirstStrike,
+    /// CR 122.1b keyword counter.
+    Deathtouch,
+    /// CR 122.1b keyword counter.
+    Lifelink,
+    /// CR 122.1b keyword counter.
+    Menace,
+    /// CR 122.1b keyword counter.
+    Reach,
+    /// CR 122.1b keyword counter.
+    Vigilance,
+    /// CR 122.1c: if the permanent would be dealt damage or destroyed, remove
+    /// one of these instead.
+    Shield,
+    /// No rules meaning of its own; Alien Invasion counts it.
+    Invasion,
 }
 
 impl CounterKind {
@@ -123,6 +144,16 @@ impl CounterKind {
             CounterKind::Time => "time",
             CounterKind::Hone => "hone",
             CounterKind::Indestructible => "indestructible",
+            CounterKind::Haste => "haste",
+            CounterKind::Flying => "flying",
+            CounterKind::FirstStrike => "first_strike",
+            CounterKind::Deathtouch => "deathtouch",
+            CounterKind::Lifelink => "lifelink",
+            CounterKind::Menace => "menace",
+            CounterKind::Reach => "reach",
+            CounterKind::Vigilance => "vigilance",
+            CounterKind::Shield => "shield",
+            CounterKind::Invasion => "invasion",
         }
     }
 
@@ -140,11 +171,24 @@ impl CounterKind {
             Self::DoubleStrike => Some(Keyword::DoubleStrike),
             Self::Trample => Some(Keyword::Trample),
             Self::Indestructible => Some(Keyword::Indestructible),
+            Self::Haste => Some(Keyword::Haste),
+            Self::Flying => Some(Keyword::Flying),
+            Self::FirstStrike => Some(Keyword::FirstStrike),
+            Self::Deathtouch => Some(Keyword::Deathtouch),
+            Self::Lifelink => Some(Keyword::Lifelink),
+            Self::Menace => Some(Keyword::Menace),
+            Self::Reach => Some(Keyword::Reach),
+            Self::Vigilance => Some(Keyword::Vigilance),
             _ => None,
         }
     }
 
-    pub const ALL: [CounterKind; 37] = [
+    /// The counter that grants `keyword` (CR 122.1b), if one exists.
+    pub fn keyword_counter(keyword: Keyword) -> Option<CounterKind> {
+        Self::ALL.into_iter().find(|kind| kind.keyword() == Some(keyword))
+    }
+
+    pub const ALL: [CounterKind; 47] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -182,6 +226,16 @@ impl CounterKind {
         CounterKind::Time,
         CounterKind::Hone,
         CounterKind::Indestructible,
+        CounterKind::Haste,
+        CounterKind::Flying,
+        CounterKind::FirstStrike,
+        CounterKind::Deathtouch,
+        CounterKind::Lifelink,
+        CounterKind::Menace,
+        CounterKind::Reach,
+        CounterKind::Vigilance,
+        CounterKind::Shield,
+        CounterKind::Invasion,
     ];
 }
 

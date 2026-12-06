@@ -1436,6 +1436,7 @@ pub(crate) fn counter_description(kind: CounterKind) -> &'static str {
         CounterKind::MinusOneMinusOne => "-1/-1",
         CounterKind::DoubleStrike => "double strike",
         CounterKind::Indestructible => "indestructible",
+        CounterKind::FirstStrike => "first strike",
         _ => kind.name(),
     }
 }

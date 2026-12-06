@@ -11,7 +11,8 @@ use managym_state::{
     zone::ZoneType,
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
-        EntryChoiceKind, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility,
+        EntryChoiceKind, EntryScope, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility,
+        StaticKeywordGrant, StaticScope,
     },
     cost_modification::{CostModification, CostSubject},
     mana::{Mana, ManaCost},
@@ -1541,7 +1542,7 @@ fn widows_bite() -> CardDefinition {
 
 /// Counter-keyed MSH cards and durations.
 fn counter_cards() -> Vec<CardDefinition> {
-    vec![evils_thrall()]
+    vec![evils_thrall(), alien_invasion(), captain_america(), super_adaptoid()]
 }
 
 fn evils_thrall() -> CardDefinition {
@@ -1577,6 +1578,132 @@ fn evils_thrall() -> CardDefinition {
                 ),
             ],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn alien_invasion() -> CardDefinition {
+    let invasion = || ObjectSelector::This.property(ObjectProperty::Counters(CounterKind::Invasion), Aggregate::Sum);
+    CardDefinition {
+        key: "msh.alien_invasion",
+        scryfall_id: "f46a7158-5807-4750-a1f3-853aabb56b99",
+        printed: PrintedCharacteristics {
+            name: "Alien Invasion".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}{R}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(managym_state::ability::TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                program: vec![
+                    Effect::create_tokens("token.alien_1_1_r_haste", 1),
+                    Effect::put_counters(ObjectSelector::CreatedThisWay, CounterKind::PlusOnePlusOne, invasion()),
+                    Effect::put_counters(ObjectSelector::This, CounterKind::Invasion, 1),
+                ]
+                .into(),
+            }],
+            text_box: "At the beginning of combat on your turn, create a 1/1 red Alien creature token with haste and \"This token attacks each combat if able.\" Put a +1/+1 counter on it for each invasion counter on this enchantment, then put an invasion counter on this enchantment.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn captain_america() -> CardDefinition {
+    let shielded = || Condition::at_least(
+        ObjectSelector::This.property(ObjectProperty::Counters(CounterKind::Shield), Aggregate::Sum),
+        1,
+    );
+    CardDefinition {
+        key: "msh.captain_america_super_soldier",
+        scryfall_id: "33631d6c-c584-42ff-afe5-2647b5fb321f",
+        printed: PrintedCharacteristics {
+            name: "Captain America, Super-Soldier".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Soldier".into(), "Hero".into()],
+            power: Some(3),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::FirstStrike]),
+            replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                kind: CounterKind::Shield,
+                count: 1.into(),
+                condition: None,
+            }],
+            statics: vec![
+                StaticAbility::ControllerHas {
+                    modification: Box::new(Modification::Hexproof),
+                    condition: Some(shielded()),
+                },
+                StaticAbility::KeywordGrant(StaticKeywordGrant {
+                    scope: StaticScope::other_you_control(hero()),
+                    condition: Some(shielded()),
+                    keywords: Keywords::of(&[Keyword::Hexproof]),
+                }),
+            ],
+            text_box: "First strike\nCaptain America enters with a shield counter on him. (If he would be dealt damage or destroyed, remove a shield counter from him instead.)\nAs long as Captain America has a shield counter on him, you and other Heroes you control have hexproof.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn super_adaptoid() -> CardDefinition {
+    let legends = CardPredicate { supertype: Some("legendary".into()), ..CardPredicate::creature() };
+    let copy = |keyword: Keyword| Effect::If {
+        condition: Condition::AllOf(vec![
+            Condition::TargetMatches(CardPredicate::keyword(keyword)),
+            Condition::Not(Box::new(Condition::SourceMatches(CardPredicate::keyword(keyword)))),
+        ]),
+        then: vec![Effect::put_counters(
+            ObjectSelector::This,
+            CounterKind::keyword_counter(keyword).expect("keyword counter"),
+            1,
+        )],
+        otherwise: Vec::new(),
+    };
+    CardDefinition {
+        key: "msh.super_adaptoid",
+        scryfall_id: "fbbd8609-5a00-4188-96fe-77251579b88d",
+        printed: PrintedCharacteristics {
+            name: "Super-Adaptoid".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Robot".into(), "Villain".into()],
+            statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
+                power: Some(ObjectSelector::each_you_control(legends).count()),
+                toughness: Some(2.into()),
+            }])],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::AnyOf(vec![
+                    TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This },
+                    TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                ]),
+                intervening_if: None,
+                program: vec![Effect::another_target(TargetSpec::creature(), |_| {
+                    [
+                        Keyword::Haste,
+                        Keyword::Flying,
+                        Keyword::FirstStrike,
+                        Keyword::DoubleStrike,
+                        Keyword::Deathtouch,
+                        Keyword::Indestructible,
+                        Keyword::Lifelink,
+                        Keyword::Menace,
+                        Keyword::Reach,
+                        Keyword::Trample,
+                        Keyword::Vigilance,
+                    ]
+                    .map(copy)
+                    .into()
+                })]
+                .into(),
+            }],
+            text_box: "Super-Adaptoid's power is equal to the number of legendary creatures you control.\nWhenever Super-Adaptoid enters or attacks, choose another target creature. If that creature has haste and Super-Adaptoid doesn't, put a haste counter on Super-Adaptoid. Do the same for flying, first strike, double strike, deathtouch, indestructible, lifelink, menace, reach, trample, and vigilance.".into(),
             ..Default::default()
         },
         ..Default::default()
