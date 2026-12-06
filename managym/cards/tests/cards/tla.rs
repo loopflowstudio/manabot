@@ -18558,13 +18558,36 @@ fn cr_724_4_turn_controller_inspects_hand_and_face_down_permanent() {
     check_visibility(&s, false);
     s.advance_to_active_step(1, StepKind::Upkeep);
     check_visibility(&s, true);
+    let wisdom = force_new_card_in_hand(&mut s, 1, "Accumulate Wisdom");
+    s.set_player_mana_pool(1, "1U");
+    cast_card(&mut s, wisdom);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let library_cards: Vec<_> = offered_cards(&s)
+        .into_iter()
+        .map(|object| s.game().state[object].id.0 as i32)
+        .collect();
+    assert_eq!(library_cards.len(), 3);
+    let viewer = Observation::for_player(s.game(), PlayerId(0));
+    assert!(library_cards.iter().all(|id| viewer
+        .opponent_cards
+        .iter()
+        .any(|card| { card.zone == ZoneType::Library && card.id == *id })));
+    settle(&mut s);
     s.advance_to_active_step(0, StepKind::Upkeep);
     check_visibility(&s, false);
 }
 
 #[test]
 fn cr_724_5_turn_controller_chooses_spells_targets_and_resolution_choices() {
-    let mut s = bloodbending_setup(0, true);
+    let mut s = five_color_setup(&[
+        "Secret of Bloodbending",
+        "Lightning Strike",
+        "Accumulate Wisdom",
+        "Fire Nation Cadets",
+        "Aang, the Last Airbender",
+    ]);
+    cast_bloodbending(&mut s, 0, true);
+    let cadets = s.force_permanent_on_battlefield(1, "Fire Nation Cadets");
     s.advance_to_active_step(1, StepKind::Main);
     s.set_player_mana_pool(1, "1R");
     let strike = force_new_card_in_hand(&mut s, 1, "Lightning Strike");
@@ -18572,9 +18595,9 @@ fn cr_724_5_turn_controller_chooses_spells_targets_and_resolution_choices() {
     cast_card(&mut s, strike);
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
     assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert_eq!(top_spell(&s).controller, PlayerId(1));
     resolve_top(&mut s);
     s.assert_life(1, 17);
-    // The controlled player still owns and casts the spell.
     assert_eq!(zone_of(&s, strike), Some(ZoneType::Graveyard));
 
     s.set_player_mana_pool(1, "1U");
@@ -18586,6 +18609,27 @@ fn cr_724_5_turn_controller_chooses_spells_targets_and_resolution_choices() {
     select_card(&mut s, chosen);
     settle(&mut s);
     assert!(hand(&s, 1).contains(&now(&s, chosen)));
+
+    assert_eq!(permanent(&s, cadets).controller, PlayerId(1));
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    s.set_player_mana_pool(1, "2");
+    activate(&mut s, cadets, 0);
+    assert_eq!(top_activation(&s).controller, PlayerId(1));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(cadets).power, 2);
+
+    let aang = force_new_card_in_hand(&mut s, 1, "Aang, the Last Airbender");
+    s.set_player_mana_pool(1, "3W");
+    cast_card(&mut s, aang);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert!(s.choose_target(Target::Permanent(cadets)));
+    let Some(StackObject::TriggeredAbility(trigger)) = s.game().state.stack_objects.last() else {
+        panic!("Aang's airbend trigger");
+    };
+    assert_eq!(trigger.controller, PlayerId(1));
+    settle(&mut s);
+    assert!(s.game().state.permanents[cadets].is_none());
 }
 
 #[test]
@@ -18848,6 +18892,7 @@ fn secret_of_bloodbending_paid_controls_the_whole_next_turn_and_own_decisions() 
         let victim = 1 - caster;
         let mut s = bloodbending_setup(caster, true);
         s.advance_to_active_step(victim, StepKind::Upkeep);
+        assert_eq!(s.game().active_player(), PlayerId(victim));
         assert_eq!(
             s.game().decision_controller(PlayerId(victim)),
             PlayerId(caster)
@@ -18858,6 +18903,11 @@ fn secret_of_bloodbending_paid_controls_the_whole_next_turn_and_own_decisions() 
         );
         s.pass_priority();
         assert_eq!(s.action_space().player, Some(PlayerId(caster)));
+        assert!(s
+            .action_space()
+            .actions
+            .iter()
+            .all(|a| a.player() == PlayerId(caster)));
         assert_eq!(
             s.game().semantic_decision_frame().unwrap().actor,
             caster as u8
@@ -18948,6 +18998,23 @@ fn secret_of_bloodbending_delegated_spell_uses_victims_mana_and_replays_atomical
             .identity,
         before
     );
+
+    settle(&mut s);
+    let strike = force_new_card_in_hand(&mut s, 0, "Lightning Strike");
+    s.set_player_mana_pool(0, "");
+    s.set_player_mana_pool(1, "1R");
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert!(
+        !castable(&mut s, strike),
+        "the victim can't pay the controller's cost"
+    );
+    s.set_player_mana_pool(0, "1R");
+    cast_card(&mut s, strike);
+    target_opponent(&mut s);
+    assert_eq!(top_spell(&s).controller, PlayerId(0));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    assert_eq!(s.game().state.players[1].mana_pool.total(), 2);
 }
 
 #[test]
