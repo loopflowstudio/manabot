@@ -1392,7 +1392,8 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   (`PutsCounters { who, kind, on }`). Object events name a `TriggerSubject`
   instead. `TriggerSubject::matching(Actor::Opponent, CardPredicate::creature(), false)`
   matches a creature an opponent controls. The subject uses the same
-  `Whose` restriction as `ObjectClause` and static/entry scopes.
+  `Whose` restriction as `ObjectClause`, static and entry scopes, and
+  graveyard replacements.
   Object events include
   `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`,
   `Blocks { subject, attacker }`, `BecomesBlocked { subject, by }`,
@@ -1842,21 +1843,89 @@ Attachment, spell and combat relations have their own variants.
 [Scope types](../managym/state/src/card.rs)
 
 Entry replacements check the entering object's prospective controller and
-characteristics (CR 614.12). With `EntryScope::This` the source modifies its
-own entry; with `EntryCopyScope::This(clause)` it chooses a battlefield model
-matching that [`ObjectClause`](#object-clauses) without targeting (for example,
-Copy Artifact uses
+characteristics (CR 614.12). Every “enters tapped” rule uses
+`ReplacementEffect::EntersTapped { on: EntryScope }` rather than a static
+ability:
+
+```rust
+// Unhallowed Phalanx: modifies its own entry (EntryScope::This).
+ReplacementEffect::enters_tapped()
+
+// Authority of the Consuls: opponents' creatures enter tapped.
+ReplacementEffect::EntersTapped {
+    on: EntryScope::opponents_control(CardPredicate::creature()),
+}
+
+// Radiant Restraints: creatures entering under the enchanted player enter tapped (CR 303.4).
+ReplacementEffect::EntersTapped {
+    on: EntryScope::enchanted_player(CardPredicate::creature()),
+}
+```
+
+With `EntryScope::This` the source modifies its own entry; with
+`EntryCopyScope::This(clause)` it chooses a battlefield model matching that
+[`ObjectClause`](#object-clauses) without targeting (for example, Copy Artifact
+uses
 `EntryCopyScope::This(ObjectClause::permanent(CardPredicate::card_type(CardType::Artifact)))`).
-With `EntryScope::Matching` or `EntryCopyScope::Matching`, the
-source is already on the battlefield. Conditions and counts read “you” as
-the replacement source's controller.
+With `EntryScope::Matching` (`all`, `other_you_control`, `opponents_control`,
+`matching`), `EntryScope::EnchantedPlayer`, or `EntryCopyScope::Matching`, the
+source functions only while already on the battlefield. Orb of Dreams
+(`EntryScope::all(CardPredicate::default())`) therefore enters untapped itself
+and taps every permanent entering after it, and Radiant Restraints taps only
+creatures entering under the player it currently enchants (matching nothing if
+unattached). Conditions and counts read “you” as the replacement source's
+controller.
 
 Giada, Font of Hope uses `EntryScope::other_you_control` to put counters
 on each entering Angel. Giada enters alone with zero counters, and the next
 Angel you control enters with one. Essence of the Wild uses
 `EntryCopyScope::other_you_control(CardPredicate::creature())` to make each
 creature entering under your control a copy of Essence.
-[Giada](../managym/cards/src/psnc.rs) · [Essence of the Wild](../managym/cards/src/isd.rs)
+[Orb of Dreams](../managym/cards/src/bok.rs) ·
+[Authority of the Consuls](../managym/cards/src/kld.rs) ·
+[Radiant Restraints](../managym/cards/src/vow.rs) ·
+[Giada](../managym/cards/src/psnc.rs) ·
+[Essence of the Wild](../managym/cards/src/isd.rs)
+
+### Graveyard replacements
+
+`ReplacementEffect::GraveyardInstead { what: GraveyardMover, to: Redirect }`
+redirects objects that would be put into a graveyard (CR 400.6). Use
+`GraveyardMover::Matching { whose, predicate }` (constructors `matching`,
+`all`, `owned_by`) for battlefield permanents that redirect other objects:
+
+```rust
+// Necrodominance: any card or token you own that would hit your graveyard is exiled instead.
+ReplacementEffect::GraveyardInstead {
+    what: GraveyardMover::owned_by(Actor::You),
+    to: Redirect::Exile,
+}
+
+// Dryad Militant: any instant or sorcery card put into a graveyard from anywhere is exiled instead.
+ReplacementEffect::GraveyardInstead {
+    what: GraveyardMover::all(CardPredicate::instant_or_sorcery()),
+    to: Redirect::Exile,
+}
+```
+
+With Necrodominance on the battlefield, a card you discard or a token you own
+that dies is exiled instead, while an opponent's cards still reach their
+graveyard. With Dryad Militant on the battlefield, an instant or sorcery card
+resolving, countered, milled, or discarded is exiled instead, while a spell
+copy still ceases to exist rather than being exiled (CR 707.10a).
+
+- `GraveyardMover::This` watches the source from any zone;
+  `GraveyardMover::ThisPermanent` watches only while the source is on the
+  battlefield.
+- `GraveyardMover::Matching` functions from the battlefield and matches cards
+  and tokens (`ObjectKind::Card` and `ObjectKind::Token`), excluding spell
+  copies (CR 707.10a) and emblems (CR 114.4). Compose
+  `CardPredicate::nontoken()` when a rule applies only to cards.
+- Ownership names the destination graveyard (CR 400.3). When `Whose` also
+  restricts controller, a card in a zone without a controller (such as a hand
+  or library) falls back to its owner (CR 108.4a).
+
+[Necrodominance](../managym/cards/src/mh3.rs) · [Dryad Militant](../managym/cards/src/prtr.rs)
 
 ### Play permissions
 
