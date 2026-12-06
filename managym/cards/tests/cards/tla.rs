@@ -9072,6 +9072,62 @@ fn hybrid_draw_payoffs_use_draw_count_and_trigger_on_the_second_draw_only() {
     }
 }
 
+/// Foggy Swamp Spirit Keeper triggers on the second card drawn each turn, once
+/// per turn: a draw-three spell triggers it after resolving, and cards put into
+/// hand without "draw" (Master Piandao) are not draws.
+#[test]
+fn spirit_keeper_counts_only_draws_triggers_once_and_waits_for_the_spell() {
+    let mut s = five_color_setup(&["Foggy Swamp Spirit Keeper", "Waterbending Lesson"]);
+    s.force_permanent_on_battlefield(0, "Foggy Swamp Spirit Keeper");
+    let lesson = library_card(&s, 0, "Waterbending Lesson");
+    move_card(&mut s, lesson, ZoneType::Hand);
+    s.set_player_mana_pool(0, "3U");
+    cast(&mut s, "Waterbending Lesson");
+    resolve_top(&mut s);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "the trigger waits until the draw-three spell has finished resolving"
+    );
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Spirit Token").len(),
+        1,
+        "triggered on the second card only, not again on the third"
+    );
+
+    let mut s = five_color_setup(&[
+        "Foggy Swamp Spirit Keeper",
+        "Master Piandao",
+        "Abandon Attachments",
+    ]);
+    s.force_permanent_on_battlefield(0, "Foggy Swamp Spirit Keeper");
+    let master = s.force_permanent_on_battlefield(0, "Master Piandao");
+    s.game_mut().state.permanents[master]
+        .as_mut()
+        .unwrap()
+        .summoning_sick = false;
+    let top = pin_top(
+        &mut s,
+        &["Abandon Attachments", "Forest", "Island", "Swamp"],
+    );
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    s.declare_attack();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == top[0]),
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    settle(&mut s);
+    assert!(
+        s.battlefield_permanents_named(0, "Spirit Token").is_empty(),
+        "putting a card into hand was not a draw, so this is only the first draw"
+    );
+}
+
 #[test]
 fn messenger_hawk_accepts_either_hybrid_color_and_investigates_on_entry() {
     for pool in ["2U", "2B"] {
@@ -16418,7 +16474,8 @@ fn foggy_swamp_visions_copies_are_exact_printed_copies_with_x_zero() {
     assert_eq!(hydra.len(), 1);
     assert_eq!(counters_of(&s, hydra[0], CounterKind::PlusOnePlusOne), 1);
     assert!(
-        s.battlefield_permanents_named(0, "Guiding Hydra").is_empty(),
+        s.battlefield_permanents_named(0, "Guiding Hydra")
+            .is_empty(),
         "X is 0 for the copy, so it enters with no counters and dies as a 0/0"
     );
 }
