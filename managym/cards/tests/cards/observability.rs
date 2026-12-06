@@ -2435,6 +2435,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "msh",
             "ironheart_improvises_with_artifacts_and_grants_it_to_noncreature_spells",
         ),
+        AdditionalCost::Teamwork(_) => witnessed(
+            "AdditionalCost::Teamwork",
+            Seen::Actions("the cast offers teamwork when its tap is payable beside the mana and every kicked mode and target is legal; each tap is an action and a receipt reference"),
+            "Go Nuts!",
+            "msh",
+            "go_nuts_with_teamwork_chooses_both_and_maria_hill_trips_on_the_tap",
+        ),
         AdditionalCost::Delve => witnessed(
             "AdditionalCost::Delve",
             Seen::Actions("the cast is offered when the graveyard can pay; each exiled card is an action and a receipt reference"),
@@ -2645,6 +2652,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
         AdditionalCost::Replicate(ManaCost::parse("{R}")),
         AdditionalCost::Convoke,
         AdditionalCost::Improvise,
+        AdditionalCost::Teamwork(3),
         AdditionalCost::Delve,
         AdditionalCost::Pay(PaymentCost::AnyOf(vec![
             PaymentCost::Life(5),
