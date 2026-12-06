@@ -6257,19 +6257,30 @@ fn ajanis_anguish_uses_cast_x_and_grants_trample_only_to_its_team() {
 fn stingcaster_flashback_is_exact_expires_and_exiles_the_cast_spell() {
     use crate::support::{
         game::{enter_battlefield, five_color_setup, plant_in_graveyard},
-        inspect::{top_spell, zone_of},
+        inspect::{offered_targets_with_aliases, top_spell, zone_of},
         play::{cast_card, castable, settle},
     };
     use managym::{
         flow::turn::StepKind,
-        state::{game_object::PlayerId, target::Target, zone::ZoneType},
+        state::{game_object::PlayerId, mana::Color, target::Target, zone::ZoneType},
     };
 
-    let mut s = five_color_setup(&["Stingcaster Mage", "Lightning Bolt"]);
+    let mut s = five_color_setup(&["Stingcaster Mage", "Lightning Bolt", "Diviner of Victory"]);
     let first = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
     let other = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let diviner = plant_in_graveyard(&mut s, 0, "Diviner of Victory");
+    let card = &s.game().state[diviner];
+    assert_eq!(card.name, "Diviner of Victory");
+    assert!(card.types.is_creature());
+    assert_eq!(card.color_bits(), Color::Blue.bit());
+    assert_eq!(card.mana_value_with_x(0), 1);
+
     enter_battlefield(&mut s, "Stingcaster Mage");
     s.pass_priority();
+    let targets = offered_targets_with_aliases(&s);
+    assert_eq!(targets.len(), 2);
+    assert!(targets.contains(&Target::GraveyardCard(first)));
+    assert!(targets.contains(&Target::GraveyardCard(other)));
     assert!(s.choose_target(Target::GraveyardCard(first)));
     settle(&mut s);
     assert!(castable(&mut s, first));
