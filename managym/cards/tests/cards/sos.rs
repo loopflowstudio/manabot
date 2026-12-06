@@ -1015,11 +1015,7 @@ fn cast_copy(s: &mut Scenario, copy: ObjectId, target: Option<Target>) {
 
 #[test]
 fn encouraging_aviator_prepares_on_attack_and_jump_grants_flying() {
-    use crate::support::{
-        game::clear_summoning_sickness,
-        inspect::keywords,
-        play::attack_with,
-    };
+    use crate::support::{game::clear_summoning_sickness, inspect::keywords, play::attack_with};
     let mut s = response_priority_setup(&["Encouraging Aviator", "Gray Ogre"]);
     let aviator = s.force_permanent_on_battlefield(0, "Encouraging Aviator");
     clear_summoning_sickness(&mut s, aviator);
@@ -1051,7 +1047,10 @@ fn scathing_shadelock_prepares_each_first_main_and_venomous_words_pumps_deathtou
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     assert!(!is_prepared(&s, shadelock));
     s.advance_to_active_step(1, StepKind::Main);
-    assert!(!is_prepared(&s, shadelock), "the opponent's main phase is not ours");
+    assert!(
+        !is_prepared(&s, shadelock),
+        "the opponent's main phase is not ours"
+    );
     s.advance_to_active_step(0, StepKind::Main);
     settle(&mut s);
     assert!(is_prepared(&s, shadelock));
@@ -1158,7 +1157,10 @@ fn emeritus_of_truce_prepares_only_when_outnumbered_and_swords_exiles() {
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Battlefield, before + 2);
     let truce = s.battlefield_permanents_named(0, "Emeritus of Truce")[0];
-    assert!(is_prepared(&s, truce), "three opposing creatures outnumber two");
+    assert!(
+        is_prepared(&s, truce),
+        "three opposing creatures outnumber two"
+    );
     let swords = prepared_copy(&s, "Swords to Plowshares").expect("prepared");
     let doomed = card_of(&s, foes[0]);
     cast_copy(&mut s, swords, Some(Target::Permanent(foes[0])));

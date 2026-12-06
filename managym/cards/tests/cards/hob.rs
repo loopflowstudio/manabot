@@ -9361,3 +9361,77 @@ fn goblin_plate_mail_attaches_to_the_army_even_when_amass_puts_no_counters() {
         Some(card_of(&s, first))
     );
 }
+
+#[test]
+fn large_bear_enters_as_a_five_five_with_reach_trample_and_haste() {
+    use crate::support::inspect::keywords;
+    let mut s = five_color_setup(&["Large Bear"]);
+    enter_and_settle(&mut s, "Large Bear");
+    let bear = s.battlefield_permanents_named(0, "Large Bear")[0];
+    let keywords = keywords(&s, bear);
+    assert!(keywords.has(Keyword::Reach));
+    assert!(keywords.has(Keyword::Trample));
+    assert!(keywords.has(Keyword::Haste));
+    assert_eq!(s.game().characteristics(bear).pt(), (5, 5));
+}
+
+#[test]
+fn iron_hills_blacksmith_makes_an_axe_that_gives_plus_one_power_when_equipped() {
+    use crate::support::inspect::pt_modifications;
+    let mut s = five_color_setup(&["Iron Hills Blacksmith"]);
+    enter_and_settle(&mut s, "Iron Hills Blacksmith");
+    let smith = s.battlefield_permanents_named(0, "Iron Hills Blacksmith")[0];
+    assert!(crate::support::inspect::keywords(&s, smith).has(Keyword::DoubleStrike));
+    let axes = s.battlefield_permanents_named(0, "Axe");
+    assert_eq!(axes.len(), 1);
+    assert_eq!(pt_modifications(&s, smith), (0, 0));
+    s.set_player_mana_pool(0, "CC");
+    activate(&mut s, axes[0], 0);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(smith)));
+    }
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(smith).pt(), (2, 1));
+}
+
+#[test]
+fn long_lake_nuisance_recruits_on_entry_and_flies() {
+    use crate::support::{game::pin_top, inspect::hand};
+    let mut s = five_color_setup(&["Long Lake Nuisance", "Gray Ogre"]);
+    pin_top(&mut s, &["Gray Ogre"]);
+    enter_with_triggers(&mut s, "Long Lake Nuisance");
+    discard_named(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert!(hand(&s, 0).is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Human Soldier Token")
+            .len(),
+        1
+    );
+    let nuisance = s.battlefield_permanents_named(0, "Long Lake Nuisance")[0];
+    assert!(crate::support::inspect::keywords(&s, nuisance).has(Keyword::Flying));
+}
+
+#[test]
+fn down_down_to_goblin_town_discards_a_nonland_then_amasses_then_drains() {
+    use crate::support::{game::force_new_card_in_hand, inspect::hand};
+    let mut s = five_color_setup(&["Down, Down to Goblin-town", "Gray Ogre", "Plains"]);
+    force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 1, "Plains");
+    enter_and_settle(&mut s, "Down, Down to Goblin-town");
+    assert_eq!(hand(&s, 1).len(), 1, "the nonland was discarded");
+    assert_eq!(s.game().state[hand(&s, 1)[0]].name, "Plains");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    assert_eq!(army_counters(&s, 0), vec![1], "chapter II amasses 1");
+    let (life0, life1) = (s.life(0), s.life(1));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    assert_eq!(
+        (s.life(0), s.life(1)),
+        (life0 + 1, life1 - 1),
+        "chapter III drains"
+    );
+}

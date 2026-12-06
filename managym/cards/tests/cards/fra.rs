@@ -14654,11 +14654,7 @@ fn through_upkeep(
     spell: &str,
 ) -> Option<managym::state::game_object::ObjectId> {
     use crate::support::play::settle;
-    use managym::state::{
-        effect::Modification,
-        game_object::PlayerId,
-        zone::ZoneType,
-    };
+    use managym::state::{effect::Modification, game_object::PlayerId, zone::ZoneType};
     s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
     s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
     settle(s);
@@ -14691,14 +14687,20 @@ fn paradox_shaper_prepares_at_upkeep_mills_three_and_bottoms_a_graveyard_card() 
         game::plant_in_graveyard,
         play::{activate, cast_card, castable, settle},
     };
-    use managym::{flow::turn::StepKind, state::{game_object::Target, zone::ZoneType}};
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
     let (mut s, shaper) = unprepared_upkeep_creature("Paradox Shaper");
     assert!(is_unprepared(&s, shaper));
     let omit = through_upkeep(&mut s, shaper, "Omit Variables").expect("upkeep prepares it");
     s.advance_to_active_step(0, StepKind::Main);
     s.set_player_mana_pool(0, "UB");
     assert!(castable(&mut s, omit));
-    let (library, graveyard) = (s.zone_size(0, ZoneType::Library), s.zone_size(0, ZoneType::Graveyard));
+    let (library, graveyard) = (
+        s.zone_size(0, ZoneType::Library),
+        s.zone_size(0, ZoneType::Graveyard),
+    );
     cast_card(&mut s, omit);
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Library, library - 3);
@@ -14706,7 +14708,10 @@ fn paradox_shaper_prepares_at_upkeep_mills_three_and_bottoms_a_graveyard_card() 
     assert!(is_unprepared(&s, shaper), "casting the copy unprepares it");
 
     let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-    let (library, graveyard) = (s.zone_size(0, ZoneType::Library), s.zone_size(0, ZoneType::Graveyard));
+    let (library, graveyard) = (
+        s.zone_size(0, ZoneType::Library),
+        s.zone_size(0, ZoneType::Graveyard),
+    );
     s.set_player_mana_pool(0, "CC");
     s.game_mut().scenario_refresh_priority().unwrap();
     activate(&mut s, shaper, 0);
@@ -14719,7 +14724,10 @@ fn paradox_shaper_prepares_at_upkeep_mills_three_and_bottoms_a_graveyard_card() 
 #[test]
 fn stingerquill_voxmancer_prepares_at_upkeep_and_vicious_verse_pings_an_opponent() {
     use crate::support::play::{cast_card, settle};
-    use managym::{flow::turn::StepKind, state::game_object::{PlayerId, Target}};
+    use managym::{
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+    };
     let (mut s, voxmancer) = unprepared_upkeep_creature("Stingerquill Voxmancer");
     let verse = through_upkeep(&mut s, voxmancer, "Vicious Verse").expect("upkeep prepares it");
     s.advance_to_active_step(0, StepKind::Main);
@@ -14746,6 +14754,9 @@ fn woodwork_prodigy_prepares_at_upkeep_and_soul_tether_makes_a_heartwood() {
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, tether);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Heartwood Token").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Heartwood Token").len(),
+        1
+    );
     assert!(is_unprepared(&s, prodigy));
 }

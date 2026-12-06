@@ -14485,3 +14485,28 @@ fn copy_of_disturbed_aura_is_a_double_faced_token() {
     assert!(token.is_transformed());
     assert_eq!(token.mana_value_with_x(0), 2);
 }
+
+#[test]
+fn falkenrath_celebrants_creates_two_blood_tokens_and_has_menace() {
+    let mut s = five_color_setup(&["Falkenrath Celebrants"]);
+    play::enter_and_settle(&mut s, "Falkenrath Celebrants");
+    let celebrants = s.battlefield_permanents_named(0, "Falkenrath Celebrants")[0];
+    assert_eq!(s.battlefield_permanents_named(0, "Blood Token").len(), 2);
+    assert!(keywords(&s, celebrants).has(Keyword::Menace));
+}
+
+#[test]
+fn bloody_betrayal_steals_untaps_and_hastes_the_creature_and_makes_blood() {
+    let mut s = five_color_setup(&["Bloody Betrayal", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "RRR");
+    let spell = force_new_card_in_hand(&mut s, 0, "Bloody Betrayal");
+    cast_card(&mut s, spell);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Blood Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), vec![ogre]);
+    assert!(keywords(&s, ogre).has(Keyword::Haste));
+}
