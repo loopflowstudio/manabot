@@ -1866,6 +1866,45 @@ fn captain_america_two_shields_spend_one_per_event() {
     assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
 }
 
+/// A shield counter only replaces damage and destruction (CR 122.1c): being
+/// sacrificed as a cost or dying to 0 toughness leaves it unspent.
+#[test]
+fn captain_america_shield_does_not_stop_sacrifice_or_zero_toughness() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{permanent, zone_of},
+        play::{cast, select_card, spend_colorless, target_opponent},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    // Sacrifice (Fling's cost).
+    let mut s = five_color_setup(&["Captain America, Super-Soldier", "Fling"]);
+    let captain = enter_battlefield(&mut s, "Captain America, Super-Soldier");
+    let object = card_of(&s, captain);
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Fling");
+    target_opponent(&mut s);
+    if zone_of(&s, object) != Some(ZoneType::Graveyard) {
+        select_card(&mut s, object);
+    }
+    spend_colorless(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+
+    // Zero toughness (Widow's Bite's -2/-2 on the 3/2).
+    let mut s = five_color_setup(&["Captain America, Super-Soldier", "Widow's Bite"]);
+    let captain = enter_battlefield(&mut s, "Captain America, Super-Soldier");
+    let object = card_of(&s, captain);
+    assert_eq!(permanent(&s, captain).counter_count(CounterKind::Shield), 1);
+    cast(&mut s, "Widow's Bite");
+    if offers_teamwork(&s) {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(captain)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+}
+
 #[test]
 fn alien_invasion_makes_growing_hasty_aliens_that_must_attack() {
     use crate::support::{
