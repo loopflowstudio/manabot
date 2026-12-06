@@ -8409,7 +8409,10 @@ fn sold_out() -> CardDefinition {
             spell_effects: vec![
                 Effect::exile(ObjectSelector::Target(TargetSpec::creature())),
                 Effect::If {
-                    condition: Condition::TargetDealtDamageThisTurn,
+                    condition: Condition::TargetMatches(CardPredicate {
+                        dealt_damage_this_turn: true,
+                        ..Default::default()
+                    }),
                     then: vec![Effect::create_tokens("token.clue", 1)],
                     otherwise: vec![],
                 },

@@ -353,6 +353,7 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/Condition::SacrificedThisTurnAtLeast", None),
     (Variant, "Condition::SourceCountersAtLeast", None),
     (Structure, "/Condition::SourceCountersAtLeast", None),
+    (Variant, "Condition::TargetDealtDamageThisTurn", None),
     (Variant, "LayerCount::CardsInHand", None),
     (Variant, "LayerCount::ChosenPlayerControls", None),
     (Structure, "/LayerCount::ChosenPlayerControls", None),
@@ -1481,6 +1482,25 @@ mod tests {
                     "duplicate successor: {old} -> {new}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn target_damage_condition_retires_without_reassigning_its_checkpoint_row() {
+        let old = "Condition::TargetDealtDamageThisTurn";
+        assert!(!PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value(old))));
+        assert!(token_renames().any(|entry| entry == (Variant, old, None)));
+        for (kind, name) in [
+            (Variant, "Condition::TargetMatches"),
+            (Structure, "/Condition::TargetMatches"),
+            (Structure, "CardPredicate"),
+            (Structure, "/CardPredicate"),
+            (Field, "dealt_damage_this_turn"),
+        ] {
+            assert!(
+                PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(name))),
+                "{name}"
+            );
         }
     }
 
