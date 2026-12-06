@@ -764,7 +764,7 @@ fn sorcery_transform(cost: &str) -> managym_state::card::ActivatedAbilityDefinit
 }
 
 fn hero_mdfcs() -> Vec<CardDefinition> {
-    vec![jennifer_walters(), king_tchalla()]
+    vec![jennifer_walters(), king_tchalla(), bruce_banner(), tony_stark()]
 }
 
 /// "During your turn, your opponents can't cast spells."
@@ -889,6 +889,160 @@ fn king_tchalla() -> CardDefinition {
                 },
             ],
             text_box: "Flash\nDouble strike\nPrevent all damage that would be dealt to Black Panther.\nWhenever Black Panther deals combat damage to a player, draw a card.".into(),
+            ..Default::default()
+        })),
+    }
+}
+
+fn bruce_banner() -> CardDefinition {
+    let enrage = Ability::Triggered {
+        condition: TriggerCondition::IsDealtDamage {
+            subject: TriggerSubject::This,
+            kind: managym_state::ability::DamageKind::Any,
+        },
+        intervening_if: None,
+        program: vec![
+            Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
+            Effect::If {
+                condition: Condition::at_least(
+                    ObjectSelector::This
+                        .matching(CardPredicate {
+                            attacking: true,
+                            ..Default::default()
+                        })
+                        .count(),
+                    1,
+                ),
+                then: vec![
+                    Effect::untap(ObjectSelector::This),
+                    Effect::AdditionalCombatPhase { attackers: None },
+                ],
+                otherwise: Vec::new(),
+            },
+        ]
+        .into(),
+    };
+    CardDefinition {
+        key: "msh.bruce_banner",
+        scryfall_id: "e0dbbdcf-84e1-494f-8b8c-0a094f603fa9",
+        printed: PrintedCharacteristics {
+            name: "Bruce Banner".into(),
+            modal_back: true,
+            mana_cost: Some(ManaCost::parse("{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Scientist".into(), "Hero".into()],
+            power: Some(1),
+            toughness: Some(1),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{X}{X}"),
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    restrictions: ActivationRestrictions::sorcery(),
+                    effects: vec![Effect::draw_cards(EffectValue::X)],
+                    ..Default::default()
+                },
+                sorcery_transform("{2}{R}{R}{G}{G}"),
+            ],
+            text_box: "{X}{X}, {T}: Draw X cards. Activate only as a sorcery.\n{2}{R}{R}{G}{G}: Transform Bruce Banner. Activate only as a sorcery.".into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "The Incredible Hulk".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}{R}{G}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Gamma".into(), "Berserker".into(), "Hero".into()],
+            power: Some(8),
+            toughness: Some(8),
+            keywords: Keywords::of(&[Keyword::Reach, Keyword::Trample]),
+            abilities: vec![enrage],
+            text_box: "Reach, trample\nEnrage \u{2014} Whenever The Incredible Hulk is dealt damage, put a +1/+1 counter on him. If he's attacking, untap him and there is an additional combat phase after this phase.".into(),
+            ..Default::default()
+        })),
+    }
+}
+
+fn tony_stark() -> CardDefinition {
+    let artifact = || CardPredicate::card_type(CardType::Artifact);
+    let look = Effect::SelectCards {
+        may: true,
+        distinct_names: false,
+        random: false,
+        from: ObjectSelector::LibraryTop(Box::new(4.into())),
+        predicate: artifact(),
+        max_mana_value: None,
+        min: 0,
+        max: 1.into(),
+        effects: vec![
+            Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+            Effect::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom),
+        ],
+        if_declined: vec![Effect::put_in_library(
+            ObjectSelector::Unselected,
+            LibraryEnd::BottomRandom,
+        )],
+    };
+    let drop_artifact = Ability::Triggered {
+        condition: TriggerCondition::beginning_of(managym_state::ability::TurnStep::Combat, Actor::You),
+        intervening_if: None,
+        program: vec![Effect::SelectCards {
+            may: true,
+            distinct_names: false,
+            random: false,
+            from: ObjectSelector::Zone(ZoneType::Hand),
+            predicate: artifact(),
+            max_mana_value: None,
+            min: 0,
+            max: 1.into(),
+            effects: vec![
+                Effect::put_onto_battlefield(ObjectSelector::Selected, false),
+                Effect::Attach {
+                    attachment: ObjectSelector::Selected
+                        .matching(CardPredicate::subtype("Equipment")),
+                    what: ObjectSelector::This,
+                    optional: false,
+                },
+            ],
+            if_declined: Vec::new(),
+        }]
+        .into(),
+    };
+    CardDefinition {
+        key: "msh.tony_stark",
+        scryfall_id: "4cea42fd-035e-4b8f-8b1d-ff363b694f14",
+        printed: PrintedCharacteristics {
+            name: "Tony Stark".into(),
+            modal_back: true,
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Artificer".into(), "Hero".into()],
+            power: Some(1),
+            toughness: Some(3),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{1}"),
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![look],
+                    ..Default::default()
+                },
+                sorcery_transform("{4}{U}{R}"),
+            ],
+            text_box: "{1}, {T}: Look at the top four cards of your library. You may reveal an artifact card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\n{4}{U}{R}: Transform Tony Stark. Activate only as a sorcery.".into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "The Invincible Iron Man".into(),
+            mana_cost: Some(ManaCost::parse("{4}{U}{R}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Hero".into()],
+            power: Some(5),
+            toughness: Some(5),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Haste]),
+            abilities: vec![drop_artifact],
+            text_box: "Flying, haste\nAt the beginning of combat on your turn, you may put an artifact card from your hand onto the battlefield. If it's an Equipment, attach it to The Invincible Iron Man.".into(),
             ..Default::default()
         })),
     }

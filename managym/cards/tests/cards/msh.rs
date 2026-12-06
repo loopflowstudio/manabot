@@ -1287,3 +1287,88 @@ fn king_tchalla_draws_on_a_second_draw_only() {
     // Second Think Twice drew one, and the second draw drew another.
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 2 + 3);
 }
+
+/// Bruce Banner's {X}{X}, {T} draws X cards at sorcery speed.
+#[test]
+fn bruce_banner_draws_x_cards_for_two_x() {
+    use crate::support::{game::clear_summoning_sickness, play::activate};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Bruce Banner"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let bruce = s.force_permanent_on_battlefield(0, "Bruce Banner");
+    clear_summoning_sickness(&mut s, bruce);
+    s.set_player_mana_pool(0, "UUUU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, bruce, 0);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+    assert!(tapped(&s, bruce));
+}
+
+fn hulk(s: &mut crate::support::game::Scenario) -> managym::state::game_object::PermanentId {
+    use managym::flow::zones::TransformCause;
+    let hulk = s.force_permanent_on_battlefield(0, "Bruce Banner");
+    s.game_mut()
+        .transform_permanent(hulk, TransformCause::Instruction);
+    hulk
+}
+
+/// Enrage always adds a counter; only an attacking Hulk untaps and earns an
+/// additional combat phase.
+#[test]
+fn the_incredible_hulk_enrage_grows_and_extra_combats_only_when_attacking() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::counters,
+        play::{attack_with, bolt},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Bruce Banner", "Lightning Bolt"]);
+    let hulk = hulk(&mut s);
+    assert_eq!(s.game().state[card_of(&s, hulk)].name, "The Incredible Hulk");
+    bolt(&mut s, hulk);
+    settle(&mut s);
+    assert_eq!(counters(&s, hulk), 1);
+    assert!(s.game().state.turn.additional_combats.is_empty());
+
+    clear_summoning_sickness(&mut s, hulk);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, hulk);
+    assert!(tapped(&s, hulk));
+    bolt(&mut s, hulk);
+    settle(&mut s);
+    assert_eq!(counters(&s, hulk), 2);
+    assert!(!tapped(&s, hulk));
+    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+}
+
+/// Tony Stark digs four deep for an artifact and buries the rest.
+#[test]
+fn tony_stark_takes_an_artifact_from_the_top_four() {
+    use crate::support::{
+        game::{clear_summoning_sickness, pin_library_top},
+        play::activate,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Tony Stark", "Sol Ring", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let tony = s.force_permanent_on_battlefield(0, "Tony Stark");
+    clear_summoning_sickness(&mut s, tony);
+    pin_library_top(&mut s, 0, &["Gray Ogre", "Sol Ring"]);
+    s.set_player_mana_pool(0, "U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, tony, 0);
+    for _ in 0..10 {
+        let frame = s.game().semantic_decision_frame().unwrap();
+        if let Some(i) = frame.offers.iter().position(|o| o.label.contains("Sol Ring")) {
+            s.step_action(i);
+            break;
+        }
+        s.pass_priority();
+    }
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
