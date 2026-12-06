@@ -28,6 +28,10 @@ fn enigma_drake_counts_instants_and_sorceries_in_your_graveyard() {
     assert_eq!(s.game().characteristics(drake).pt(), (2, 4));
     let in_hand = force_new_card_in_hand(&mut s, 0, "Enigma Drake");
     assert_eq!(s.game().object_pt(in_hand), (2, 4));
+    for zone in [ZoneType::Graveyard, ZoneType::Exile, ZoneType::Library] {
+        let current = move_card(&mut s, in_hand, zone);
+        assert_eq!(s.game().object_pt(current), (2, 4), "{zone:?}");
+    }
 }
 
 #[test]
