@@ -1,0 +1,33 @@
+{
+  "9ed2d2f3-e1b0-41e0-a29d-31624e5e9004": {
+    "colors": {
+      "engine": ["W"],
+      "scryfall": [],
+      "reason": "Scryfall omits the white color of the 4/4 HOB Bird Soldier token."
+    }
+  },
+  "d791c7af-1ba7-45ab-ad0c-be9ebc9e51f9": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "The Zombie's creator sets its power."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "The Zombie's creator sets its toughness."
+    }
+  },
+  "e04ca01e-d2ff-45ce-bf6f-9f756808c8fb": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "The Dragon Illusion's creator sets its power."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "The Dragon Illusion's creator sets its toughness."
+    }
+  }
+}

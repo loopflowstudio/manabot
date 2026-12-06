@@ -1754,6 +1754,8 @@ def test_oracle_identity_and_classification_select_the_offline_guard(
     ("path", "academy_tests"),
     [
         ("managym/cards/tests/cards/check_scryfall.py", ()),
+        ("managym/tests/fixtures/scryfall_exceptions.json", ()),
+        ("scripts/refresh_card_fixture.py", ()),
         ("managym/academy/card_faces.py", ("tests/academy/test_card_faces.py",)),
     ],
 )
@@ -1763,6 +1765,16 @@ def test_printed_face_checks_select_focused_python_tests(
     plan = verify_plan.build_plan(ROOT, (path,))
     assert plan.python == (*academy_tests, "tests/infra/test_check_scryfall.py")
     assert not plan.rust
+    assert plan.cargo_metadata is None
+    assert plan.extension_command() is not None
+
+
+def test_scryfall_snapshot_selects_both_offline_verifiers() -> None:
+    path = "managym/tests/fixtures/scryfall_cards.json"
+    plan = verify_plan.build_plan(ROOT, (path,))
+    assert plan.python == ("tests/infra/test_check_scryfall.py",)
+    assert plan.rust == (verify_plan.rust_binary("conformance_tests"),)
+    assert plan.gate_jobs == {path: ("rust", "python_unit", "semantic_conformance")}
     assert plan.cargo_metadata is None
     assert plan.extension_command() is not None
 
