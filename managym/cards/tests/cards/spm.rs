@@ -35,7 +35,11 @@ fn supportive_parents_repeats_only_with_distinct_shared_creatures() {
         &mut s,
         |action| matches!(action, Action::CastSpell { object, .. } if *object == spell),
     );
-    for (source, taps, color) in [(first, [first, third], 1), (first, [second, fourth], 3)] {
+    for (activation, (source, taps, color)) in
+        [(first, [first, third], 1), (first, [second, fourth], 3)]
+            .into_iter()
+            .enumerate()
+    {
         command(
             &mut s,
             |action| matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == source),
@@ -56,15 +60,19 @@ fn supportive_parents_repeats_only_with_distinct_shared_creatures() {
                 |action| matches!(action, Action::SelectCard { object: selected, .. } if *selected == object),
             );
         }
-        // Costs produce no mana, and the first output already paid the spell.
-        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        // The first activation's output is still floating as the second
+        // activation pays its own costs. The spell has not spent either unit.
+        assert_eq!(
+            s.game().state.players[0].mana_pool.total(),
+            activation as u16
+        );
         command(
             &mut s,
             |action| matches!(action, Action::ChooseMode { mode, .. } if *mode == color),
         );
     }
-    // Both outputs paid the parent spell as they were made. Badgermole Cub
-    // adds no green mana.
+    // Both units pay the parent spell after production. Badgermole Cub adds
+    // no green mana.
     assert_eq!(s.game().state.players[0].mana_pool, Mana::default());
     assert_eq!(top_spell(&s).spent.amounts(), [0, 1, 0, 1, 0, 0]);
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
