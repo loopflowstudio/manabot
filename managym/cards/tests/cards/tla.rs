@@ -13736,6 +13736,24 @@ fn wan_shi_tong_grows_and_draws_when_an_opponent_searches() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
 
+/// Searching an opponent's library (The Rise of Sozin) is not their search:
+/// Wan Shi Tong stays put whoever controls him.
+#[test]
+fn wan_shi_tong_ignores_searches_of_an_opponents_library() {
+    for owner in [0, 1] {
+        let mut s = five_color_setup(&["The Rise of Sozin", "Wan Shi Tong, Librarian", "Gray Ogre"]);
+        enter_saga(&mut s, "The Rise of Sozin");
+        let wan = s.force_permanent_on_battlefield(owner, "Wan Shi Tong, Librarian");
+        next_main_phase(&mut s);
+        target_opponent(&mut s);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        sozin_name(&mut s, "Gray Ogre");
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(counters(&s, wan), 0, "player 0 searched player 1's library");
+    }
+}
+
 /// Declare player 0's `attackers` and pass priority until a decision other
 /// than priority (the first attack trigger's choice).
 fn attack_until_decision(s: &mut Scenario, attackers: &[PermanentId]) {
