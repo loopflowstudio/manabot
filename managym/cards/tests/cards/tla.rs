@@ -16329,6 +16329,27 @@ fn zuko_conflicted_takes_each_mode_once_then_switches_sides() {
     assert_eq!(s.life(1), theirs - 2);
 }
 
+#[test]
+fn zuko_conflicted_stays_dead_if_destroyed_in_response_to_exile_mode() {
+    let mut s = five_color_setup(&["Zuko, Conflicted"]);
+    let zuko = s.force_permanent_on_battlefield(0, "Zuko, Conflicted");
+    let card = card_of(&s, zuko);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 3);
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::TriggeredAbility(_)]
+    ));
+
+    let life = s.life(0);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.life(0), life - 2, "the ability still resolves");
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
 /// Bumi chooses up to as many modes as Lesson cards in your graveyard.
 #[test]
 fn bumi_chooses_up_to_one_mode_per_lesson_in_your_graveyard() {

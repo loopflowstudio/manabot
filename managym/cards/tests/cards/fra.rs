@@ -12658,6 +12658,29 @@ fn blessed_ghoul_returns_from_the_graveyard_with_either_hybrid_half() {
 }
 
 #[test]
+fn blessed_ghoul_stays_exiled_if_removed_in_response() {
+    use crate::support::{
+        game::{five_color_setup, move_card, plant_in_graveyard},
+        inspect::zone_of,
+        play::{activate_card, settle},
+    };
+    use managym::state::{stack_object::StackObject, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Blessed Ghoul"]);
+    let ghoul = plant_in_graveyard(&mut s, 0, "Blessed Ghoul");
+    s.set_player_mana_pool(0, "2W");
+    activate_card(&mut s, ghoul, 0);
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::ActivatedAbility(_)]
+    ));
+
+    move_card(&mut s, ghoul, ZoneType::Exile);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ghoul), Some(ZoneType::Exile));
+}
+
+#[test]
 fn charge_the_sanctum_pumps_the_team_or_empowers_one_creature() {
     use crate::support::{
         game::five_color_setup,
