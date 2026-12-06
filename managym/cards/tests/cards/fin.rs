@@ -16045,3 +16045,31 @@ fn zell_dincht_returns_a_land_at_your_end_step() {
     resolve_everything(&mut s);
     assert_eq!(zone_of(&s, land_card), Some(ZoneType::Hand));
 }
+
+fn search_vehicle(from_graveyard: bool) -> (Scenario, ObjectId) {
+    let mut s = five_color_setup(&["From Father to Son", "The Regalia", "Gray Ogre"]);
+    let vehicle = crate::support::inspect::library_card(&s, 0, "The Regalia");
+    if from_graveyard {
+        let spell = plant_in_graveyard(&mut s, 0, "From Father to Son");
+        s.set_player_mana_pool(0, "4WWW");
+        cast_card(&mut s, spell);
+    } else {
+        s.set_player_mana_pool(0, "1W");
+        cast(&mut s, "From Father to Son");
+    }
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    if s.action_space().actions.iter().any(|a| matches!(a, managym::agent::action::Action::SelectCard { .. })) {
+        select_card(&mut s, vehicle);
+    }
+    settle(&mut s);
+    (s, vehicle)
+}
+
+#[test]
+fn from_father_to_son_puts_the_vehicle_in_hand_from_hand_and_onto_the_battlefield_from_flashback() {
+    let (s, vehicle) = search_vehicle(false);
+    assert_eq!(zone_of(&s, now(&s, vehicle)), Some(ZoneType::Hand));
+    let (s, vehicle) = search_vehicle(true);
+    assert_eq!(zone_of(&s, now(&s, vehicle)), Some(ZoneType::Battlefield));
+}
