@@ -8,3 +8,5 @@
    - **Reversible:** delete the `("fin", …)` entry; then file a "Close Oracle rulings for FIN 4–7" Task, since `795ee9` does not name FIN.
 
 2. **How do the FIN face rulings apply to Fang and Vanille?** Keep the shared ruling classification on both cards, as Oracle attaches that conditional advice to them too. The broader witness checks that neither has a transforming back face and that each uses its own front characteristics until meld. Ragnarok remains covered by the separate meld witnesses. Treat Hades' graveyard replacement as an actual move to exile, not an exception to front-face restoration.
+
+3. **Can the Gandalf, Party Guest example be played as printed?** That card is not built. Use Burglar's Plot with a fixture permission that checks the same type and mana-value ceiling, proving both sides of the ceiling and both free and alternate mana costs. Use a separate exact grant on an opponent-owned card already in exile to set up a different owner and caster. This isolates the Adventure's own exile grant when the card returns as a new object.
