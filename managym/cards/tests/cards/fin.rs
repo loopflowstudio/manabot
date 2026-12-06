@@ -7933,6 +7933,36 @@ fn ardyn_exiles_a_graveyard_creature_into_a_five_five_demon_copy_with_ardyns_key
     assert!(kw.has(Keyword::Menace) && kw.has(Keyword::Lifelink) && kw.has(Keyword::Haste));
 }
 
+/// The target leaving the graveyard in response means Ardyn does nothing.
+#[test]
+fn ardyn_makes_no_token_when_the_target_leaves_in_response() {
+    let mut s = five_color_setup(&["Ardyn, the Usurper", "Hill Gigas"]);
+    s.force_permanent_on_battlefield(0, "Ardyn, the Usurper");
+    let card = plant_in_graveyard(&mut s, 0, "Hill Gigas");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(s.choose_target(Target::GraveyardCard(card)));
+    move_card(&mut s, card, ZoneType::Library);
+    resolve_everything(&mut s);
+    assert!(battlefield_tokens(&s, 0).is_empty());
+}
+
+/// Becoming a 5/5 Demon keeps the other types a copy has (CR 707.9d).
+#[test]
+fn ardyn_keeps_noncreature_types_of_an_exiled_artifact_creature() {
+    let mut s = five_color_setup(&["Ardyn, the Usurper", "Iron Giant"]);
+    s.force_permanent_on_battlefield(0, "Ardyn, the Usurper");
+    let card = plant_in_graveyard(&mut s, 0, "Iron Giant");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(s.choose_target(Target::GraveyardCard(card)));
+    resolve_everything(&mut s);
+    let copies = battlefield_tokens(&s, 0);
+    assert_eq!(copies.len(), 1);
+    let face = s.game().characteristics(copies[0]);
+    assert_eq!(face.pt(), (5, 5));
+    assert!(face.types.is_artifact());
+    assert_eq!(face.creature_types.listed(), vec!["Demon"]);
+}
+
 #[test]
 fn ardyn_copies_the_front_face_of_an_exiled_transforming_creature() {
     let mut s = five_color_setup(&["Ardyn, the Usurper", "Garland, Knight of Cornelia"]);
