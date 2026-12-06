@@ -931,16 +931,14 @@ impl Projection<'_> {
     ) -> Result<(), SceneReadError> {
         for (slot, target) in targets.iter().enumerate() {
             let requirement = requirements.get(slot).copied().unwrap_or(0);
-            let edge = self.bind_target(
+            self.bind_target(
                 source,
                 text,
                 requirement,
                 *target,
                 answer(AnswerLabel::Target),
+                divisions.get(slot),
             )?;
-            if let Some(&amount) = divisions.get(slot).filter(|&&amount| amount > 0) {
-                edge.literal.extend(number(amount));
-            }
         }
         Ok(())
     }
@@ -952,10 +950,15 @@ impl Projection<'_> {
         requirement: usize,
         target: Target,
         role: Relation,
-    ) -> Result<&mut Edge, SceneReadError> {
+        division: Option<&i32>,
+    ) -> Result<(), SceneReadError> {
         let (span, operand) = text.binding(requirement, &self.nodes[source].programs[0])?;
         let target = self.target(target);
-        Ok(self.instruction_edge(source, (span.start, span.end), role, target, operand))
+        let edge = self.instruction_edge(source, (span.start, span.end), role, target, operand);
+        if let Some(&amount) = division.filter(|&&amount| amount > 0) {
+            edge.literal.extend(number(amount));
+        }
+        Ok(())
     }
 }
 

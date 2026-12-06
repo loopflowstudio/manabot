@@ -1761,37 +1761,17 @@ let clause = Effect::another_target(target, |spec| {
 });
 ```
 
-Use `TargetRequirement.division` to announce a divided amount (CR 601.2d,
-602.2b). Assign at least one to each chosen target before advancing to the
-next clause or paying costs; when only one legal split remains (one target,
-one share per remaining target, or the last target), the engine assigns it
-automatically. Copies and retargeted stack objects retain the allocations in
-slot order. At resolution, `EffectValue::TargetDivision` reads each legal
-recipient's allocation, and an illegal target loses its share.
+Set `TargetRequirement.division` to the amount a player divides among the
+clause's targets (CR 601.2d, 602.2b). Each target receives at least one.
+The engine assigns any forced shares before advancing to the next clause or
+payment. Copies keep the amounts in slot order through retargeting.
+At resolution, `EffectValue::TargetDivision` reads each legal recipient's
+share. An illegal target loses its share.
 
-```rust
-// Biogenic Upgrade: distribute three +1/+1 counters among 1-3 target
-// creatures, then double the +1/+1 counters on each of those creatures.
-let counters = CounterKind::PlusOnePlusOne;
-let targets = ObjectSelector::Targets(TargetSpec::creature());
-let counters_on_target = ObjectSelector::Target(TargetSpec::creature())
-    .property(ObjectProperty::Counters(counters), Aggregate::Sum);
-let targeting = vec![TargetRequirement {
-    max: 3,
-    division: Some(EffectValue::Fixed(3)),
-    ..TargetRequirement::one(TargetSpec::creature())
-}];
-let spell_effects = vec![
-    Effect::put_counters(targets.clone(), counters, EffectValue::TargetDivision),
-    Effect::put_counters(targets, counters, counters_on_target),
-];
-```
-
-Targeting two creatures with Biogenic Upgrade prompts once for the first
-creature's share (`1` or `2`), assigns the remainder to the second creature,
-places those counters in one batch, and then doubles each legal target's
-resulting +1/+1 counters. Targeting one or three creatures skips the prompt
-because only `[3]` or `[1, 1, 1]` is legal.
+Biogenic Upgrade divides three counters. With two targets, the player assigns
+one or two to the first and the second gets the remainder. With one or three
+targets, the split is forced. After placing the counters, the spell doubles
+the +1/+1 counters on each legal target.
 [Biogenic Upgrade definition](../managym/cards/src/rna.rs)
 
 | Object selector | Legal announced slots it reads |

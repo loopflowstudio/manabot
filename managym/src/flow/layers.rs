@@ -3471,10 +3471,13 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             .filter(|&slot| slot != usize::MAX);
         let key = GrantKey::new(grantor, ctx.timestamp, static_slot);
         let acquired = Some(key);
-        let activation_grant = Some(AbilityGrant {
-            key,
-            attachment: None,
-        });
+        let acquire = |ability: ActivatedAbilityDefinition| ActivatedAbilityDefinition {
+            acquired: Some(AbilityGrant {
+                key,
+                attachment: None,
+            }),
+            ..ability
+        };
         match operation {
             Operation::LandType(subtype) => {
                 if !self.view(id).is_land() {
@@ -3489,12 +3492,10 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     details.added_subtypes.push(subtype.clone());
                 }
                 self.lose_all_abilities(id);
-                self.view_mut(id).details_mut().activated_abilities.extend(
-                    intrinsic_mana_ability(|name| name == subtype).map(|mut ability| {
-                        ability.acquired = activation_grant;
-                        ability
-                    }),
-                );
+                self.view_mut(id)
+                    .details_mut()
+                    .activated_abilities
+                    .extend(intrinsic_mana_ability(|name| name == subtype).map(acquire));
                 self.object_mut(id).dirty |= DIRTY_TYPES | DIRTY_ACTIVATIONS;
             }
             Operation::Inherit => {
@@ -3508,18 +3509,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 };
                 let has_activated = !definition.activated_abilities.is_empty();
                 let details = self.view_mut(id).details_mut();
-                if has_activated {
-                    details.activated_abilities.extend(
-                        definition
-                            .activated_abilities
-                            .iter()
-                            .cloned()
-                            .map(|mut ability| {
-                                ability.acquired = activation_grant;
-                                ability
-                            }),
-                    );
-                }
+                details
+                    .activated_abilities
+                    .extend(definition.activated_abilities.iter().cloned().map(acquire));
                 details.triggered_abilities.extend(
                     definition.abilities.iter().cloned().enumerate().map(
                         |(ability_index, ability)| EffectiveTrigger {
@@ -3659,10 +3651,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             types.iter().any(|subtype| subtype == name)
                                 && !view.subtypes.iter().any(|subtype| subtype == name)
                         })
-                        .map(|mut ability| {
-                            ability.acquired = activation_grant;
-                            ability
-                        })
+                        .map(acquire)
                     } else {
                         None
                     };

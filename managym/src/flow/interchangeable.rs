@@ -45,10 +45,7 @@ use crate::{
     state::{
         ability::{AbilitySet, ContextRead, Effect, GrantKey, LinkedAbilitySource},
         binding::ObjectBinding,
-        card::{
-            AbilityGrant, ActivatedAbilityDefinition, CardDefId, CardType, SpellProfile,
-            StaticAbility,
-        },
+        card::{AbilityGrant, CardDefId, CardType, SpellProfile, StaticAbility},
         effect::{Affected, ContinuousEffect, Modification},
         game_object::{
             AttachmentTarget, CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId,
@@ -1085,14 +1082,10 @@ impl<'a> ReferenceCensus<'a> {
             x: _,
         } = targeting;
         self.walk_activation_source(*source);
-        self.walk_announced_ability(ability);
+        self.mark_ability_grant(ability.acquired);
         for &target in &targets.chosen {
             self.mark_target(target);
         }
-    }
-
-    fn walk_announced_ability(&mut self, ability: &ActivatedAbilityDefinition) {
-        self.mark_ability_grant(ability.acquired);
     }
 
     fn walk_spell_targeting(&mut self, targeting: &SpellTargeting) {
@@ -1151,7 +1144,7 @@ impl<'a> ReferenceCensus<'a> {
                 copiable_ability: _,
             } => {
                 self.mark_permanent(*permanent);
-                self.walk_announced_ability(ability);
+                self.mark_ability_grant(ability.acquired);
             }
             PendingChoice::ChooseTargets {
                 targeting,
@@ -1210,7 +1203,7 @@ impl<'a> ReferenceCensus<'a> {
                 x: _,
             } => {
                 self.walk_activation_source(*source);
-                self.walk_announced_ability(ability);
+                self.mark_ability_grant(ability.acquired);
                 for &target in targets {
                     self.mark_target(target);
                 }

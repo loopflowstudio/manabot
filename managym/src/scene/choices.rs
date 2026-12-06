@@ -965,25 +965,22 @@ impl<'game> Projection<'game> {
             .get(slot)
             .copied()
             .ok_or_else(|| SceneReadError::projection("missing inherited target"))?;
-        let requirement = item.target_clause(slot);
-        let divisions = item.target_divisions();
-        for (slot, target, role) in std::iter::once((slot, inherited, AnswerLabel::Inherited))
-            .chain(
-                chosen
-                    .iter()
-                    .copied()
-                    .enumerate()
-                    .map(|(slot, target)| (slot, target, AnswerLabel::Selected)),
+        let mut bind = |slot, target, label| {
+            self.bind_target(
+                node,
+                &text,
+                item.target_clause(slot),
+                target,
+                answer(label),
+                item.target_divisions().get(slot),
             )
-        {
-            let edge =
-                self.bind_target(node, &text, item.target_clause(slot), target, answer(role))?;
-            if let Some(&amount) = divisions.get(slot).filter(|&&amount| amount > 0) {
-                edge.literal.extend(number(amount));
-            }
+        };
+        bind(slot, inherited, AnswerLabel::Inherited)?;
+        for (slot, &target) in chosen.iter().enumerate() {
+            bind(slot, target, AnswerLabel::Selected)?;
         }
         self.ask_on(node);
-        self.ask_target(&text, requirement)?;
+        self.ask_target(&text, item.target_clause(slot))?;
         self.offers(actions, |view, action| {
             let (role, target) = match action {
                 Action::ChooseTarget { target, .. } => (None, *target),
