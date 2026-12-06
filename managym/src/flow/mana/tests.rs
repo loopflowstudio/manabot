@@ -451,7 +451,7 @@ pub(in crate::flow::mana) fn tapping_ability(outputs: Vec<Mana>) -> ManaActivati
         tap_source: true,
         chosen: None,
         limited: false,
-        sacrifice_source: false,
+        source_departure: None,
         counter_cost: None,
         cost: ManaCost::default(),
         outputs: outputs.into(),
@@ -1156,7 +1156,7 @@ fn payment_search_preserves_witnesses_and_counted_tap_membership() {
     let mut model = forests(4);
     let mut sacrifice = tapping_ability(vec![Mana::parse("U"), Mana::parse("R")]);
     sacrifice.tap_source = false;
-    sacrifice.sacrifice_source = true;
+    sacrifice.source_departure = Some(How::Sacrificed);
     for source in Arc::make_mut(&mut model.sources) {
         source.abilities.push(sacrifice.clone());
         source.waterbend = true;
@@ -1337,7 +1337,7 @@ fn payment_bound_does_not_search_subsets_of_alternative_taps() {
 fn payment_bound_keeps_non_tapping_production_after_a_tap() {
     let mut sacrifice = tapping_ability(vec![Mana::parse("U")]);
     sacrifice.tap_source = false;
-    sacrifice.sacrifice_source = true;
+    sacrifice.source_departure = Some(How::Sacrificed);
     let model = PaymentModel {
         scan: None,
         coupled: None,
@@ -2643,7 +2643,7 @@ fn witness_sibling_pruning_matches_identity_search_on_duplicate_filters() {
         tap_source: true,
         chosen: None,
         limited: false,
-        sacrifice_source: false,
+        source_departure: None,
         counter_cost: None,
         cost: ManaCost::parse("1"),
         outputs: vec![Mana::parse("W"), Mana::parse("U")].into(),

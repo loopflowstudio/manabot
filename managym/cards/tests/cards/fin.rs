@@ -11376,3 +11376,24 @@ fn sandworm_lets_the_controller_search_even_when_the_land_survives() {
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
     assert!(s.game().state.permanents[mountain].is_some(), "survived");
 }
+
+/// Ether is a mana ability (CR 605.1a): it exiles itself as a cost without
+/// the stack, adds {U}, and the next instant or sorcery cast this turn is
+/// copied.
+#[test]
+fn ether_exiles_itself_for_mana_and_copies_the_next_instant() {
+    let mut s = five_color_setup(&["Ether", "Lightning Bolt"]);
+    let ether = s.force_permanent_on_battlefield(0, "Ether");
+    let ether_card = card_of(&s, ether);
+    s.set_player_mana_pool(0, "R");
+    activate(&mut s, ether, 0);
+    settle(&mut s);
+    assert!(s.game().state.stack_objects.is_empty(), "no stack object");
+    assert_eq!(zone_of(&s, ether_card), Some(ZoneType::Exile));
+    let life = s.game().state.players[1].life;
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.game().state.players[1].life, life - 6, "bolt and its copy");
+}

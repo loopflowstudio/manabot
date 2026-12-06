@@ -1008,6 +1008,7 @@ fn is_mana_suffix_effect(effect: &Effect) -> bool {
             | Effect::DrainLife { .. }
             | Effect::LoseLife { .. }
             | Effect::DealDamageToPlayer { .. }
+            | Effect::CreateDelayedTrigger { .. }
             | Effect::PutCounters {
                 on: ObjectSelector::This,
                 ..
@@ -1256,7 +1257,6 @@ impl ActivatedAbilityDefinition {
             || self.loyalty_cost().is_some()
             || self.tap_cost().is_some() && self.sacrifice().is_some()
             || self.has_graveyard_exile_cost()
-            || self.pays_with(&ObjectSelector::This, How::Exiled)
             || self.pays_with(&ObjectSelector::This, How::Returned)
             || self.discards_source()
             || self.discards_card()
@@ -1266,7 +1266,7 @@ impl ActivatedAbilityDefinition {
         {
             return None;
         }
-        let finite = self.sacrifices_source()
+        let finite = self.source_departure().is_some()
             || self.taps_source()
             || self.is_use_limited()
             || self.tap_cost().is_some_and(|cost| cost.count > 0)
@@ -1474,6 +1474,22 @@ impl ActivatedAbilityDefinition {
     /// "Sacrifice this": the activation consumes its source.
     pub fn sacrifices_source(&self) -> bool {
         self.pays_with(&ObjectSelector::This, How::Sacrificed)
+    }
+
+    /// "Exile this": the activation consumes its source.
+    pub fn exiles_source(&self) -> bool {
+        self.pays_with(&ObjectSelector::This, How::Exiled)
+    }
+
+    /// How the activation's own cost removes its source from the battlefield.
+    pub fn source_departure(&self) -> Option<How> {
+        if self.sacrifices_source() {
+            Some(How::Sacrificed)
+        } else if self.exiles_source() {
+            Some(How::Exiled)
+        } else {
+            None
+        }
     }
 
     /// "Exile [the permanent granting this ability]".

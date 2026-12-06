@@ -57,6 +57,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         jecht_reluctant_guardian(),
         summon_primal_odin(),
         summon_gf_cerberus(),
+        ether(),
         summon_titan(),
         terra_magical_adept(),
         exdeath_void_warlock(),
@@ -4905,6 +4906,41 @@ fn summon_primal_odin() -> CardDefinition {
         ],
         "Sacrifice after III.)\nI \u{2014} Gungnir \u{2014} Destroy target creature an opponent controls.\nII \u{2014} Zantetsuken \u{2014} This creature gains \"Whenever this creature deals combat damage to a player, that player loses the game.\"\nIII \u{2014} Hall of Sorrow \u{2014} Draw two cards. Each player loses 2 life.",
     )
+}
+
+fn ether() -> CardDefinition {
+    CardDefinition {
+        key: "fin.ether",
+        scryfall_id: "896ee6e9-15a9-4974-b576-50f4759fac38",
+        printed: PrintedCharacteristics {
+            name: "Ether".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}")),
+            types: CardTypes::new([CardType::Artifact]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Exiled),
+                ],
+                effects: vec![
+                    Effect::add_mana(Mana::parse("U")),
+                    Effect::CreateDelayedTrigger {
+                        x: None,
+                        remember: None,
+                        event: DelayedEvent::YouCastSpell(Box::new(
+                            CardPredicate::instant_or_sorcery(),
+                        )),
+                        frequency: DelayedFrequency::Once,
+                        expiry: DelayedExpiry::ThisTurn,
+                        program: vec![Effect::CopyTriggeringObject].into(),
+                    },
+                ],
+                ..Default::default()
+            }],
+            text_box: "{T}, Exile this artifact: Add {U}. When you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn summon_gf_cerberus() -> CardDefinition {

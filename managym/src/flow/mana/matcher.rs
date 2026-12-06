@@ -164,7 +164,7 @@ fn fixed_fee_unit_tap(ability: &ManaActivation) -> bool {
     ability.tap_source
         && ability.chosen.is_none()
         && !ability.limited
-        && !ability.sacrifice_source
+        && !ability.source_departure.is_some()
         && ability.life_cost == 0
         && ability.life_delta == 0
         && ability.counter_cost.is_none()
@@ -185,7 +185,7 @@ fn counted_unit_cost(ability: &ManaActivation) -> Option<&ChosenObjects> {
     (cost.how == How::Tapped
         && cost.remaining > 0
         && ability.cost.mana_value == 0
-        && !ability.sacrifice_source
+        && !ability.source_departure.is_some()
         && ability.life_cost == 0
         && ability.life_delta == 0
         && !ability.facts.life

@@ -472,7 +472,7 @@ impl PurposeProjection {
             if x.tap_source != y.tap_source
                 || x.chosen != y.chosen
                 || x.limited != y.limited
-                || x.sacrifice_source != y.sacrifice_source
+                || x.source_departure.is_some() != y.source_departure.is_some()
                 || x.counter_cost != y.counter_cost
                 || x.life_cost != y.life_cost
                 || x.life_delta != y.life_delta
@@ -880,7 +880,7 @@ struct ManaActivation {
     /// Distinct other permanents the activation taps or sacrifices.
     chosen: Option<ChosenObjects>,
     limited: bool,
-    sacrifice_source: bool,
+    source_departure: Option<How>,
     counter_cost: Option<ManaCounterCost>,
     cost: ManaCost,
     outputs: ManaChoices,
@@ -930,7 +930,7 @@ impl ManaActivation {
         self.tap_source
             && self.cost.mana_value == 0
             && self.chosen.is_none()
-            && !self.sacrifice_source
+            && self.source_departure.is_none()
             && !self.limited
             && self.life_cost == 0
             && self.life_delta == 0
@@ -1982,7 +1982,7 @@ impl PaymentModel<'_> {
                 source
                     .abilities
                     .iter()
-                    .any(|ability| ability.sacrifice_source)
+                    .any(|ability| ability.source_departure.is_some())
             })
             .map(|source| source.permanent)
             .chain(
@@ -2041,7 +2041,7 @@ impl PaymentModel<'_> {
                     || reservation.sacrifice && !source.owed
                     || source.abilities.iter().any(|ability| {
                         reservation.tap && ability.tap_source
-                            || reservation.sacrifice && ability.sacrifice_source
+                            || reservation.sacrifice && ability.source_departure.is_some()
                     }))
         }) else {
             return;
@@ -2059,7 +2059,7 @@ impl PaymentModel<'_> {
         }
         source.abilities.retain(|ability| {
             !(reservation.tap && ability.tap_source
-                || reservation.sacrifice && ability.sacrifice_source)
+                || reservation.sacrifice && ability.source_departure.is_some())
         });
     }
 
@@ -2195,7 +2195,7 @@ impl PaymentModel<'_> {
             return 0;
         }
         // A tapped, sacrificed or limited source activates at most once.
-        let cap = if ability.tap_source || ability.sacrifice_source || ability.limited {
+        let cap = if ability.tap_source || ability.source_departure.is_some() || ability.limited {
             1
         } else {
             usize::MAX
@@ -2518,7 +2518,7 @@ impl PaymentModel<'_> {
                         if ability.tap_source {
                             next.resources.untapped[index] = false;
                         }
-                        if ability.sacrifice_source {
+                        if ability.source_departure.is_some() {
                             next.resources.present[index] = false;
                         }
                         if ability.limited {
@@ -3010,7 +3010,7 @@ impl PaymentModel<'_> {
                     // mode can enter after the fee, even for a non-tapping
                     // filter. Any further non-tapping activations are omitted
                     // supply and prevent an unconditional NO.
-                    !ability.sacrifice_source
+                    !ability.source_departure.is_some()
                         && ability.counter_cost.is_none()
                         && !ability.facts.sacrifices
                         && !ability.facts.counters
@@ -3119,7 +3119,7 @@ impl PaymentModel<'_> {
             model.reserve_mana_activation(
                 source.permanent,
                 ability.tap_source,
-                ability.sacrifice_source,
+                ability.source_departure.is_some(),
                 ability.counter_cost.map(|cost| (cost.kind, cost.amount)),
             );
             if ability.limited {
@@ -3739,7 +3739,7 @@ impl Game {
                         model.reserve_mana_activation(
                             *permanent,
                             activation.tap_source,
-                            activation.sacrifice_source,
+                            activation.source_departure.is_some(),
                             activation.remove_counters,
                         );
                         for object in activation.sacrificed() {
@@ -4024,7 +4024,7 @@ impl Game {
                         }
                         let chosen = self.mana_cost_choice(&board, player, permanent, ability);
                         let remove_counters = ability.remove_counters();
-                        let sacrifice_source = ability.sacrifices_source();
+                        let source_departure = ability.source_departure();
                         let life_cost = ability.life_cost();
                         let life_delta = self.mana_suffix_life_delta(player, source.object, suffix);
                         // A sacrifice takes the rules its permanent supplies.
@@ -4045,7 +4045,7 @@ impl Game {
                             automatic,
                             tap_source,
                             limited: ability.is_use_limited() || remove_counters.is_some(),
-                            sacrifice_source,
+                            source_departure,
                             chosen,
                             counter_cost: remove_counters.map(|(kind, amount)| ManaCounterCost {
                                 kind,
@@ -4064,7 +4064,7 @@ impl Game {
                                 counters: remove_counters.is_some()
                                     || ability.add_counters().is_some(),
                                 life: life_cost > 0 || !suffix.is_empty(),
-                                sacrifices: sacrifice_source || ability.sacrifice().is_some(),
+                                sacrifices: source_departure.is_some() || ability.sacrifice().is_some(),
                                 rule_source,
                                 unverified_suffix: life_delta.is_none(),
                                 reads: board
@@ -6256,7 +6256,7 @@ impl Game {
                 .map(|(kind, count)| (kind, i32::from(count))),
         ];
         let has_counter_cost = counter_costs.iter().any(Option::is_some);
-        if !has_counter_cost && !activation.sacrifice_source && sacrifices.is_empty() {
+        if !has_counter_cost && !activation.source_departure.is_some() && sacrifices.is_empty() {
             self.complete_mana_output(output);
             return;
         }
@@ -6279,9 +6279,12 @@ impl Game {
             let events = sacrifices.into_iter().chain(counters);
             costs.batch = Some(self.event_batch(EventBinding::None, events));
         }
-        if activation.sacrifice_source {
+        if let Some(how) = activation.source_departure {
             // The departure's last known information includes the cost counters.
-            costs.queue.push_back(Effect::sacrifice_this());
+            costs.queue.push_back(match how {
+                How::Exiled => Effect::exile(ObjectSelector::This),
+                _ => Effect::sacrifice_this(),
+            });
         }
         costs.completion = FrameCompletion::ManaOutput(Box::new(output));
         self.run_frame(costs);
@@ -6397,7 +6400,7 @@ impl Game {
                 tap_source: true,
                 chosen: None,
                 limited: false,
-                sacrifice_source: false,
+                source_departure: None,
                 counter_cost: None,
                 cost: ManaCost::default(),
                 outputs: outputs.into(),
