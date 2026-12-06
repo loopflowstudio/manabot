@@ -86,6 +86,15 @@ fn live_permanents(game: &Game) -> impl Iterator<Item = (PermanentId, ObjectId)>
         .filter(|(id, _)| !game.is_phased_out(*id))
 }
 
+fn settled_probe_clone(game: &Game) -> Game {
+    let mut branch = game.clone();
+    // Quiet setup edits can leave day/night and state triggers to reconcile.
+    // An empty event batch settles them too, so do it before the baseline.
+    branch.process_game_events();
+    branch.settle_event_boundary();
+    branch
+}
+
 fn silent(game: &mut Game, name: &str, write: impl FnOnce(&mut Game)) -> Result<(), String> {
     let before = checkpoint(game)?;
     write(game);
@@ -95,9 +104,7 @@ fn silent(game: &mut Game, name: &str, write: impl FnOnce(&mut Game)) -> Result<
 /// Check legal no-ops against the whole checkpoint. The returned names are
 /// the cases actually exercised on this clone, not cases skipped by setup.
 fn check_noop_write_silence(game: &Game) -> Result<BTreeSet<&'static str>, String> {
-    let mut game = game.clone();
-    // Finish processing prior writes before measuring an isolated write.
-    game.process_game_events();
+    let mut game = settled_probe_clone(game);
     let mut checked = BTreeSet::new();
     macro_rules! check {
         ($name:expr, $write:expr) => {{
@@ -367,8 +374,7 @@ fn check_replacements(game: &Game, seed: u64) -> Result<ReplacementChecks, Strin
         }
     }
 
-    let mut branch = game.clone();
-    branch.process_game_events();
+    let mut branch = settled_probe_clone(game);
     branch.apply_continuous(
         None,
         player,
@@ -398,7 +404,7 @@ fn check_replacements(game: &Game, seed: u64) -> Result<ReplacementChecks, Strin
 mod tests {
     use super::*;
     use crate::{
-        flow::game::CastChoices,
+        flow::{game::CastChoices, state_edit::GameStateEdit},
         state::{
             ability::{Actor, DayNight, ObjectClause},
             card::{
@@ -518,6 +524,27 @@ mod tests {
                 .counter_count(CounterKind::Time),
             2
         );
+    }
+
+    #[test]
+    fn quiet_daybound_setup_is_not_a_probe_write() {
+        let (mut game, _, _) = fixture();
+        game.edit_game_state(&[GameStateEdit::MoveToBattlefield {
+            player: 0,
+            name: "Fearful Villager".into(),
+            zone: None,
+            controller: None,
+            ready: true,
+            tapped: false,
+            attached_to: None,
+        }])
+        .unwrap();
+        assert_eq!(game.state.turn.day_night, None);
+        let before = checkpoint(&game).unwrap();
+
+        check_sampled_proposals(&game, 24301, 0).unwrap();
+
+        assert_eq!(checkpoint(&game).unwrap(), before);
     }
 
     #[test]
