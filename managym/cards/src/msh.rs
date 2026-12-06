@@ -41,6 +41,19 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         wakandan_royal_guard(),
         falcon_winged_wonder(),
         dark_deed(),
+        agent_13_sharon_carter(),
+        agent_phil_coulson(),
+        agent_of_atlas(),
+        agents_of_hydra(),
+        agents_of_shield(),
+        black_widow_double_agent(),
+        futurist_forge(),
+        ghost_spectral_saboteur(),
+        guerrilla_gorilla(),
+        hero_in_training(),
+        hire_a_crew(),
+        hydra_infiltration(),
+        kree_commandos(),
         hour_of_defeat(),
         arc_reactor(),
     ]
@@ -2343,6 +2356,308 @@ fn hour_of_defeat() -> CardDefinition {
     )
 }
 
+/// "Whenever a creature you control attacks alone, [program]."
+fn your_creature_attacks_alone(program: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition: attacks_alone(TriggerSubject::matching(
+            Actor::You,
+            CardPredicate::creature(),
+            false,
+        )),
+        intervening_if: None,
+        program: program.into(),
+    }
+}
+
+fn agent_13_sharon_carter() -> CardDefinition {
+    legendary_creature(
+        "msh.agent_13_sharon_carter",
+        "107cb521-9806-47dc-92d8-b43112b63caa",
+        "Agent 13, Sharon Carter",
+        "{2}{W}",
+        &["Human", "Spy", "Hero"],
+        (3, 2),
+        PrintedCharacteristics {
+            abilities: vec![your_creature_attacks_alone(vec![Effect::create_tokens(
+                "token.clue",
+                1,
+            )])],
+            text_box: "Whenever a creature you control attacks alone, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn agent_phil_coulson() -> CardDefinition {
+    legendary_creature(
+        "msh.agent_phil_coulson",
+        "1383e587-df58-4b45-9067-b9399e90b9ed",
+        "Agent Phil Coulson",
+        "{1}{W}",
+        &["Human", "Spy", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::each_other_you_control(hero()),
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+                ..Default::default()
+            }],
+            text_box: "Vigilance\n{T}: Put a +1/+1 counter on each other Hero you control.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn agent_of_atlas() -> CardDefinition {
+    creature_card(
+        "msh.agent_of_atlas",
+        "a9db550e-ed1f-4973-a7f5-ec2e6adb8e6b",
+        "Agent of Atlas",
+        "{1}{W}",
+        &["Human", "Spy", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            abilities: vec![Ability::prowess()],
+            text_box: "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn agents_of_hydra() -> CardDefinition {
+    creature_card(
+        "msh.agents_of_hydra",
+        "857fef2e-df1f-4ec6-a262-f6fa52389cf9",
+        "Agents of HYDRA",
+        "{1}{B}",
+        &["Human", "Spy", "Villain"],
+        (1, 1),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::This),
+                intervening_if: None,
+                program: vec![Effect::create_tokens("token.villain", 1)].into(),
+            }],
+            text_box: "When this creature dies, create a 2/1 black Villain creature token with menace. (It can't be blocked except by two or more creatures.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn agents_of_shield() -> CardDefinition {
+    creature_card(
+        "msh.agents_of_shield",
+        "d9b5e156-0764-44e0-b0c7-de2561ea9e04",
+        "Agents of S.H.I.E.L.D.",
+        "{2}{W}",
+        &["Human", "Spy", "Hero"],
+        (2, 4),
+        PrintedCharacteristics {
+            abilities: vec![your_creature_attacks_alone(vec![Effect::until_end_of_turn(
+                ObjectSelector::Triggering,
+                Modification::pump(1, 1),
+            )])],
+            text_box: "Whenever a creature you control attacks alone, that creature gets +1/+1 until end of turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn black_widow_double_agent() -> CardDefinition {
+    legendary_creature(
+        "msh.black_widow_double_agent",
+        "aa8dbbb9-36a5-48e0-9e30-aeed0fb5d522",
+        "Black Widow, Double Agent",
+        "{1}{W}{B}",
+        &["Human", "Hero", "Villain"],
+        (3, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            abilities: vec![your_creature_attacks_alone(vec![Effect::until_end_of_turn(
+                ObjectSelector::Triggering,
+                Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike, Keyword::Menace])),
+            )])],
+            text_box: "Deathtouch\nWhenever a creature you control attacks alone, it gains first strike and menace until end of turn. (It can't be blocked except by two or more creatures.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn futurist_forge() -> CardDefinition {
+    CardDefinition {
+        key: "msh.futurist_forge",
+        scryfall_id: "a50feebf-c660-43f1-9fae-75294703b346",
+        printed: PrintedCharacteristics {
+            name: "Futurist Forge".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Artifact]),
+            abilities: vec![Ability::enters(vec![Effect::draw_cards(1.into())])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{3}{U}"),
+                costs: vec![PaymentCost::source(How::Sacrificed)],
+                effects: vec![Effect::draw_cards(2.into())],
+                ..Default::default()
+            }],
+            text_box: "When this artifact enters, draw a card.\n{3}{U}, Sacrifice this artifact: Draw two cards.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn ghost_spectral_saboteur() -> CardDefinition {
+    legendary_creature(
+        "msh.ghost_spectral_saboteur",
+        "c22bb4d5-6b6f-4c43-b005-48ae4042739d",
+        "Ghost, Spectral Saboteur",
+        "{2}{U/B}",
+        &["Human", "Rogue", "Villain"],
+        (2, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flash]),
+            statics: vec![StaticAbility::CantBeBlockedIf(Condition::Always)],
+            text_box: "Flash\nIntangibility — Ghost can't be blocked.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn guerrilla_gorilla() -> CardDefinition {
+    let target = TargetSpec::from(ObjectClause::permanent(CardPredicate {
+        any_of: vec![
+            CardPredicate { card_type: Some(CardType::Artifact), ..CardPredicate::noncreature() },
+            CardPredicate { card_type: Some(CardType::Enchantment), ..CardPredicate::noncreature() },
+        ],
+        ..Default::default()
+    }));
+    creature_card(
+        "msh.guerrilla_gorilla",
+        "af6bc9d2-5783-489a-8963-af65f54f4f17",
+        "Guerrilla Gorilla",
+        "{1}{G}",
+        &["Ape", "Soldier", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Reach]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                restrictions: ActivationRestrictions::sorcery(),
+                costs: vec![PaymentCost::source(How::Sacrificed)],
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(target.clone()),
+                    effects: vec![Effect::destroy(ObjectSelector::Target(target))],
+                }],
+                ..Default::default()
+            }],
+            text_box: "Reach\nSacrifice this creature: Destroy target noncreature artifact or noncreature enchantment. Activate only as a sorcery.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn hero_in_training() -> CardDefinition {
+    creature_card(
+        "msh.hero_in_training",
+        "927cbdf6-987d-44c7-bafa-b2adee672ac2",
+        "Hero in Training",
+        "{2}{W}",
+        &["Human", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![
+                Effect::draw_cards(1.into()),
+                Effect::If {
+                    condition: Condition::compare(
+                        ObjectSelector::each_other_you_control(hero()).count(),
+                        CompareOp::Ge,
+                        1,
+                    ),
+                    then: vec![Effect::gain_life(2)],
+                    otherwise: vec![],
+                },
+            ])],
+            text_box: "When this creature enters, draw a card. If you control another Hero, you gain 2 life.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn hire_a_crew() -> CardDefinition {
+    instant_spell(
+        "msh.hire_a_crew",
+        "50a6aa80-79a3-46f3-9cc1-5bf663b64976",
+        "Hire a Crew",
+        "{2}{R}",
+        "Create a 2/1 black Villain creature token with menace, then creatures you control get +1/+0 until end of turn. (A creature with menace can't be blocked except by two or more creatures.)",
+        vec![
+            Effect::create_tokens("token.villain", 1),
+            Effect::until_end_of_turn(
+                ObjectSelector::each_you_control(CardPredicate::creature()),
+                Modification::pump(1, 0),
+            ),
+        ],
+    )
+}
+
+fn hydra_infiltration() -> CardDefinition {
+    let opponent = TargetSpec::opponent();
+    CardDefinition {
+        key: "msh.hydra_infiltration",
+        scryfall_id: "c2e446e1-e384-4d5f-8099-544f78c08510",
+        printed: PrintedCharacteristics {
+            name: "HYDRA Infiltration".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![
+                Ability::enters(vec![on_target(
+                    opponent.clone(),
+                    vec![Effect::ForPlayer {
+                        player: PlayerSelector::Target(Box::new(opponent.clone())),
+                        effects: vec![Effect::Discard {
+                            what: ObjectSelector::You,
+                            count: 2,
+                        }],
+                    }],
+                )]),
+                your_creature_attacks_alone(vec![on_target(
+                    opponent.clone(),
+                    vec![
+                        Effect::LoseLife {
+                            player: PlayerSelector::Target(Box::new(opponent)),
+                            amount: 1.into(),
+                        },
+                        Effect::gain_life(1),
+                    ],
+                )]),
+            ],
+            text_box: "When this enchantment enters, target opponent discards two cards.\nWhenever a creature you control attacks alone, target opponent loses 1 life and you gain 1 life.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn kree_commandos() -> CardDefinition {
+    creature_card(
+        "msh.kree_commandos",
+        "401f9ccf-f30c-4777-9a5b-4c340e724fff",
+        "Kree Commandos",
+        "{2}{W}",
+        &["Kree", "Soldier", "Villain"],
+        (2, 1),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
+            abilities: vec![Ability::prowess()],
+            text_box: "Flying, vigilance\nProwess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
 fn arc_reactor() -> CardDefinition {
     CardDefinition {
         key: "msh.arc_reactor",
@@ -2443,12 +2758,25 @@ fn legendary_creature(
     cost: &str,
     subtypes: &[&str],
     pt: (i32, i32),
+    printed: PrintedCharacteristics,
+) -> CardDefinition {
+    let mut card = creature_card(key, scryfall_id, name, cost, subtypes, pt, printed);
+    card.printed.supertypes = vec!["Legendary".into()];
+    card
+}
+
+fn creature_card(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    subtypes: &[&str],
+    pt: (i32, i32),
     mut printed: PrintedCharacteristics,
 ) -> CardDefinition {
     printed.name = name.into();
     printed.mana_cost = Some(ManaCost::parse(cost));
     printed.types = CardTypes::new([CardType::Creature]);
-    printed.supertypes = vec!["Legendary".into()];
     printed.subtypes = subtypes.iter().map(|s| s.to_string()).collect();
     printed.power = Some(pt.0);
     printed.toughness = Some(pt.1);

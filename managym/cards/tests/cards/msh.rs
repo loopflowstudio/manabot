@@ -3708,3 +3708,252 @@ fn arc_reactor_enters_tapped_and_taps_for_three_colorless() {
         Action::TapForMana { permanent, .. } if *permanent == reactor
     )));
 }
+
+/// Attack with `attackers` (all of them, or just the first) and settle the
+/// attack triggers; returns the table.
+fn declare_attack(names: &[&str], extra: &[&str], alone: bool) -> (Table, Vec<PermanentId>) {
+    use crate::support::{
+        game::five_color_setup,
+        play::{attack_with, attack_with_group, pass_until},
+    };
+    let mut deck: Vec<&str> = names.to_vec();
+    deck.extend_from_slice(extra);
+    let mut s = five_color_setup(&deck);
+    let attackers: Vec<_> = names
+        .iter()
+        .map(|n| s.force_permanent_on_battlefield(0, n))
+        .collect();
+    for id in &attackers {
+        ready(&mut s, *id);
+    }
+    for name in extra {
+        s.force_permanent_on_battlefield(0, name);
+    }
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    if alone {
+        attack_with(&mut s, attackers[0]);
+    } else {
+        attack_with_group(&mut s, &attackers);
+    }
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    (s, attackers)
+}
+
+/// Agents of S.H.I.E.L.D. pumps the lone attacker (any creature you control,
+/// including itself); two attackers do nothing (CR 506.5).
+#[test]
+fn agents_of_shield_pumps_only_a_lone_attacker() {
+    for alone in [true, false] {
+        let (s, ids) = declare_attack(&["Gray Ogre", "Agents of S.H.I.E.L.D."], &[], alone);
+        assert_eq!(pt(&s, ids[0]), if alone { (3, 3) } else { (2, 2) }, "alone={alone}");
+    }
+}
+
+/// Agent 13 investigates once when a creature you control attacks alone.
+#[test]
+fn agent_13_investigates_for_a_lone_attacker_only() {
+    for alone in [true, false] {
+        let (s, _) = declare_attack(&["Gray Ogre", "Agent 13, Sharon Carter"], &[], alone);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Clue Token").len(),
+            usize::from(alone),
+            "alone={alone}"
+        );
+    }
+}
+
+/// Black Widow grants first strike and menace to the lone attacker.
+#[test]
+fn black_widow_double_agent_grants_first_strike_and_menace_when_alone() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    for alone in [true, false] {
+        let (s, ids) = declare_attack(&["Gray Ogre", "Black Widow, Double Agent"], &[], alone);
+        let k = keywords(&s, ids[0]);
+        assert_eq!(k.has(Keyword::FirstStrike), alone, "alone={alone}");
+        assert_eq!(k.has(Keyword::Menace), alone, "alone={alone}");
+    }
+}
+
+/// HYDRA Infiltration drains one per lone attack.
+#[test]
+fn hydra_infiltration_drains_on_a_lone_attack() {
+    let (s, _) = declare_attack(&["Gray Ogre", "Hill Giant"], &["HYDRA Infiltration"], true);
+    assert_eq!(s.life(1), 19);
+    assert_eq!(s.life(0), 21);
+    let (s, _) = declare_attack(&["Gray Ogre", "Hill Giant"], &["HYDRA Infiltration"], false);
+    assert_eq!(s.life(1), 20);
+}
+
+/// Hero in Training always draws; it gains 2 only with another Hero.
+#[test]
+fn hero_in_training_gains_life_only_with_another_hero() {
+    use crate::support::{game::five_color_setup, play::{cast, spend_colorless}};
+    for other in [false, true] {
+        let mut s = five_color_setup(&["Hero in Training", "Agent of Atlas"]);
+        if other {
+            s.force_permanent_on_battlefield(0, "Agent of Atlas");
+        }
+        let hand = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+        cast(&mut s, "Hero in Training");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.life(0), if other { 22 } else { 20 }, "other={other}");
+        assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Hand), hand + 1, "other={other}");
+    }
+}
+
+/// Hire a Crew makes the Villain first, so the new token gets the +1/+0 too.
+#[test]
+fn hire_a_crew_pumps_the_token_it_just_made() {
+    use crate::support::{game::five_color_setup, play::{cast, spend_colorless}};
+    let mut s = five_color_setup(&["Hire a Crew", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Hire a Crew");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let villain = s.battlefield_permanents_named(0, "Villain Token");
+    assert_eq!(villain.len(), 1);
+    assert_eq!(pt(&s, villain[0]), (3, 1));
+    assert_eq!(pt(&s, ogre), (3, 2));
+}
+
+/// Agent Phil Coulson's tap puts a counter on each other Hero, not himself or
+/// a non-Hero.
+#[test]
+fn agent_phil_coulson_counters_each_other_hero() {
+    use crate::support::{game::five_color_setup, play::activate};
+    let mut s = five_color_setup(&["Agent Phil Coulson", "Agent of Atlas", "Gray Ogre"]);
+    let phil = s.force_permanent_on_battlefield(0, "Agent Phil Coulson");
+    let atlas = s.force_permanent_on_battlefield(0, "Agent of Atlas");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    ready(&mut s, phil);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, phil, 0);
+    settle(&mut s);
+    assert_eq!(pt(&s, atlas), (3, 3));
+    assert_eq!(pt(&s, phil), (2, 2));
+    assert_eq!(pt(&s, ogre), (2, 2));
+}
+
+/// Agents of HYDRA leave a 2/1 Villain behind when they die.
+#[test]
+fn agents_of_hydra_leave_a_villain_when_they_die() {
+    use crate::support::{game::five_color_setup, play::{cast, spend_colorless}};
+    let mut s = five_color_setup(&["Agents of HYDRA", "Dark Deed"]);
+    let agents = s.force_permanent_on_battlefield(0, "Agents of HYDRA");
+    cast(&mut s, "Dark Deed");
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(agents)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Agents of HYDRA").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Villain Token").len(), 1);
+}
+
+/// Agent of Atlas and Kree Commandos have prowess: a noncreature spell pumps.
+#[test]
+fn prowess_creatures_grow_for_a_noncreature_spell() {
+    use crate::support::{game::five_color_setup, play::{cast, spend_colorless}};
+    let mut s = five_color_setup(&["Agent of Atlas", "Kree Commandos", "Dark Deed", "Gray Ogre"]);
+    let atlas = s.force_permanent_on_battlefield(0, "Agent of Atlas");
+    let kree = s.force_permanent_on_battlefield(0, "Kree Commandos");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Dark Deed");
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(pt(&s, atlas), (3, 3));
+    assert_eq!(pt(&s, kree), (3, 2));
+}
+
+/// Futurist Forge draws on entry, then can be sacrificed for two more.
+#[test]
+fn futurist_forge_draws_on_entry_and_when_sacrificed() {
+    use crate::support::{game::five_color_setup, play::{activate, cast, spend_colorless}};
+    use managym::state::zone::ZoneType::Hand;
+    let mut s = five_color_setup(&["Futurist Forge"]);
+    let hand = s.zone_size(0, Hand);
+    cast(&mut s, "Futurist Forge");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, Hand), hand + 1);
+    let forge = s.battlefield_permanents_named(0, "Futurist Forge")[0];
+    s.set_player_mana_pool(0, "3U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, forge, 0);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Futurist Forge").is_empty());
+    assert_eq!(s.zone_size(0, Hand), hand + 3);
+}
+
+/// Guerrilla Gorilla destroys a noncreature artifact or enchantment as a
+/// sorcery, and cannot target a creature (artifact creature included).
+#[test]
+fn guerrilla_gorilla_destroys_noncreature_artifacts_and_enchantments() {
+    use crate::support::{game::five_color_setup, play::activate};
+    let mut s = five_color_setup(&["Guerrilla Gorilla", "Glider Staff", "Gray Ogre"]);
+    let gorilla = s.force_permanent_on_battlefield(0, "Guerrilla Gorilla");
+    let staff = s.force_permanent_on_battlefield(1, "Glider Staff");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    activate(&mut s, gorilla, 0);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(staff)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Glider Staff").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Guerrilla Gorilla").is_empty());
+}
+
+/// Ghost has flash and can't be blocked, where an identical Ogre can be.
+#[test]
+fn ghost_spectral_saboteur_has_flash_and_cannot_be_blocked() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{attack_with, pass_until},
+    };
+    for name in ["Ghost, Spectral Saboteur", "Gray Ogre"] {
+        let mut s = five_color_setup(&["Ghost, Spectral Saboteur", "Gray Ogre"]);
+        let attacker = s.force_permanent_on_battlefield(0, name);
+        assert_eq!(
+            keywords(&s, attacker).has(managym::state::card::Keyword::Flash),
+            name.starts_with("Ghost")
+        );
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        ready(&mut s, attacker);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, attacker);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        let blockable = s.action_space().kind == ActionSpaceKind::DeclareBlocker
+            && has_action(&s, |a| {
+                matches!(a, Action::DeclareBlocker { attacker: Some(a), .. } if *a == attacker)
+            });
+        assert_eq!(blockable, name == "Gray Ogre", "{name}");
+    }
+}
+
+/// HYDRA Infiltration's entry trigger makes the target opponent discard two.
+#[test]
+fn hydra_infiltration_makes_the_opponent_discard_two_on_entry() {
+    use crate::support::{game::five_color_setup, play::{cast, spend_colorless}};
+    use managym::state::zone::ZoneType::{Graveyard, Hand};
+    let mut s = five_color_setup(&["HYDRA Infiltration", "Gray Ogre"]);
+    for _ in 0..3 {
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    }
+    cast(&mut s, "HYDRA Infiltration");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let (hand, yard) = (s.zone_size(1, Hand), s.zone_size(1, Graveyard));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert!(hand >= 2, "opponent starts with a hand to discard");
+    assert_eq!(s.zone_size(1, Hand), hand - 2);
+    assert_eq!(s.zone_size(1, Graveyard), yard + 2);
+}
