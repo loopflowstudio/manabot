@@ -625,7 +625,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         AdventureExile,
         ExileIfWouldDie {
-            controlled_by: Actor::You,
+            whose,
             predicate: creature(),
             then: vec![Effect::gain_life(1)],
             linked: true,
@@ -635,7 +635,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         DiscardedInstead { by: Actor::You, to: ZoneType::Exile },
         EntersPrepared,
         DrawInstead { who: Actor::You, except_first_in_draw_step: true, effects: vec![] },
-        ConniveInstead { controlled_by: Actor::You, predicate: creature(), effects: vec![] },
+        ConniveInstead { whose, predicate: creature(), effects: vec![] },
         PreventCombatDamage,
         ModifyLifeGain { who: Actor::You, multiplier: 1, additional: 1 },
         ModifyMill { who: Actor::Opponent, multiplier: 1, additional: 4 },
