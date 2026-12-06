@@ -1,0 +1,192 @@
+<header>
+  <h1>MTG-710 Card &amp; Concept Review — FIN 5: history and characteristic queries</h1>
+  <p>
+    Reviews the <strong>FIN 5 card batch</strong> (53 new <code>fin</code> definitions, 1 <code>rav</code> reprint
+    <code>Dark Confidant</code>, and 4 shared engine changes) serving the single <code>managym</code> rules authority
+    shared by human play in Academy, self-play training/v11 observations, and deterministic replay/search forks on one
+    macOS development checkout.
+  </p>
+</header>
+
+<section>
+  <h2>Domain vs. code concepts</h2>
+  <p>
+    The four engine mechanisms are conceptually clean, orthogonal, and well-scoped. One pre-existing engine inventory
+    test fails because <code>Ether</code> joined the mana-suffix set, one card (<code>Judgment Bolt</code>) splits a
+    single simultaneous damage event into two sequential batches, and three cited Oracle rulings / external-engine
+    scenarios lack assertions in their witness tests.
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Area</th>
+        <th>Domain model (CR / external precedent)</th>
+        <th>Current code</th>
+        <th>Alignment</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Exile-self mana &amp; delayed-trigger suffix (<code>Ether</code>)</td>
+        <td>CR 605.1a / 605.3b / 601.2g–i; Phase Food Chain (never auto-exile, no dies/sacrifice trigger, resolves off stack before spell is cast).</td>
+        <td><code>source_departure: Option&lt;How&gt;</code> unifies self-sacrifice and self-exile across <code>card.rs</code>, <code>decision.rs</code>, <code>mana.rs</code>, <code>coupled.rs</code>, <code>matcher.rs</code>, and <code>scene/choices.rs</code>.</td>
+        <td><strong>Mostly aligned, 3 gaps:</strong> (1) <code>registered_mana_activations_consume_finite_payment_resources</code> fails on <code>Ether</code>; (2) <code>PurposeProjection::sources_equivalent</code> collapses <code>Sacrificed</code> and <code>Exiled</code> via <code>.is_some()</code>; (3) tests omit no-dies-trigger and Auto-mode Island-over-Ether checks.</td>
+      </tr>
+      <tr>
+        <td>Entry-time counter count (<code>Torgal, A Fine Hound</code>)</td>
+        <td>CR 608.2h / 614.1c; XMage evaluates Dog/Wolf count as Human enters (fixing Forge's eager lock) under Torgal's controller.</td>
+        <td><code>Modification::EntersWithCounters { count: Box&lt;EffectValue&gt; }</code> + <code>ReplacementCandidate.effect_controller</code> in <code>proposed_event.rs</code>.</td>
+        <td><strong>Aligned.</strong> Evaluates live at entry time under the resolving effect's controller, even if Torgal departed or the spell changed controllers.</td>
+      </tr>
+      <tr>
+        <td>Host-to-attachment trigger doubling (<code>Cloud, Midgar Mercenary</code>)</td>
+        <td>CR 603.2d / 603.10a / 607.2a; XMage &amp; Phase latch pre-departure LKI, allow independent targets/modes per trigger, and never double delayed triggers.</td>
+        <td><code>StaticScope::AttachedToThis(Box&lt;CardPredicate&gt;)</code> wired through <code>statics.rs</code>, <code>layers.rs</code>, and <code>record_vocabulary.rs</code>; pre-latched in <code>snapshot_lookback_sources</code>.</td>
+        <td><strong>Engine aligned, witness gap:</strong> cited witness for ruling <code data-no-check>71ddf46d7420</code> only tests untargeted/non-modal triggers and omits Phase's delayed-trigger non-doubling check.</td>
+      </tr>
+      <tr>
+        <td>Multi-source damage &amp; deletion (<code>Bartz and Boko</code>, <code>Self-Destruct</code>, <code>Nibelheim Aflame</code>)</td>
+        <td>CR 120.2 / 120.3 / 608.2b: each creature is its own source in one simultaneous damage batch; illegal source deals 0.</td>
+        <td><code>Effect::DealDamage</code> multi-source <code>by</code> + <code>GameValueEnv.affected_object</code>; deleted <code>Effect::TargetCreaturesDealPowerDamageToLastTarget</code> (<code>EFFECT_VARIANTS</code> 109 → 108, retired in <code>token_renames.rs</code>, 6 callers migrated).</td>
+        <td><strong>Aligned.</strong> All 6 migrated callers and 3 new FIN cards compose cleanly through one verb.</td>
+      </tr>
+      <tr>
+        <td>Simultaneous creature + controller damage (<code>Judgment Bolt</code>)</td>
+        <td>CR 120.2 / 608.2c: “deals 5 damage to target creature and X damage to that creature's controller” is one simultaneous damage event.</td>
+        <td>Two sequential instructions (<code>Effect::deal_damage</code> then <code>Effect::DealDamageToPlayer</code>) in <code>managym/cards/src/fin.rs</code>.</td>
+        <td><strong>Mismatch.</strong> Emits two separate <code>EventBatch</code>es instead of wrapping in <code>Effect::Simultaneously</code> (compare <code>vow.end_the_festivities</code>).</td>
+      </tr>
+      <tr>
+        <td>Intervening-if resolution recheck (<code>Golbez, Crystal Collector</code>)</td>
+        <td>CR 603.4 / ruling <code data-no-check>d2e5abcdeafb</code>: checks 4+ artifacts both when triggering and again on resolution.</td>
+        <td><code>intervening_if: Some(Condition::at_least(artifacts, 4))</code> is correctly authored.</td>
+        <td><strong>Engine aligned, witness gap:</strong> cited test never drops from 4 to 3 artifacts in response to verify resolution-time recheck.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Biggest mismatch &amp; recommendation</h2>
+  <p>
+    <code>Judgment Bolt</code> models one simultaneous two-recipient damage event as two sequential effects. Under
+    lifelink or “the next time a source would deal damage” replacements/prevention, sequential batches fire two
+    damage/life-gain events instead of one. Declare the target requirement on <code>PrintedCharacteristics</code> and
+    wrap both instructions in <code>Effect::Simultaneously</code>, matching <code>vow.end_the_festivities</code>.
+  </p>
+
+  <lf-component name="before-after">
+    <div slot="before">
+      <h4>Current: two sequential damage batches</h4>
+      <lf-diff path="managym/cards/src/fin.rs" lines="6416-6438">
+        <lf-note line="6425">Separate effects produce two sequential EventBatches (violating CR 120.2 / 608.2c for lifelink and next-damage replacements).</lf-note>
+      </lf-diff>
+    </div>
+    <div slot="after">
+      <h4>Canonical pattern: single <code>Effect::Simultaneously</code> batch</h4>
+      <lf-file path="managym/cards/src/vow.rs" lines="9292-9308"></lf-file>
+      <pre><code>// Proposed Judgment Bolt (declared targeting + ClauseTarget(0) inside Simultaneously):
+targeting: vec![TargetRequirement::one(TargetSpec::creature())],
+spell_effects: vec![Effect::Simultaneously {
+    effects: vec![
+        Effect::deal_damage(5, ObjectSelector::ClauseTarget(0)),
+        Effect::DealDamageToPlayer {
+            player: PlayerSelector::TargetController,
+            amount: ObjectSelector::each_you_control(CardPredicate::subtype("Equipment")).count(),
+            by: None,
+        },
+    ],
+}],</code></pre>
+    </div>
+  </lf-component>
+</section>
+
+<section>
+  <h2>Findings &amp; review targets</h2>
+
+  <lf-component name="decision" id="f1" title="CI blocker: registered_mana_activations_consume_finite_payment_resources fails on Ether" recommendation="Fix here">
+    <p><strong>Scope:</strong> This work (trivial, blocks Rust Tests CI).</p>
+    <p>
+      Running <code>cargo test -p managym-engine --lib</code> fails 1 of 906 tests because <code>Ether</code> is now a
+      registered mana ability with a suffix (<code>CreateDelayedTrigger</code>), moving the expected suffix list from 3
+      cards to 4:
+    </p>
+    <pre><code>assertion `left == right` failed
+  left: ["Ether", "Foreboding Statue", "Tarnished Citadel", "The Great Henge"]
+ right: ["Foreboding Statue", "Tarnished Citadel", "The Great Henge"]</code></pre>
+    <lf-file path="managym/src/flow/mana/tests.rs" lines="2113-2123"></lf-file>
+    <p>
+      <strong>Action:</strong> Add <code>"Ether"</code> to the expected array in
+      <code>managym/src/flow/mana/tests.rs</code> and verify <code>cargo test -p managym-engine --lib</code> passes
+      completely.
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f2" title="CR 120.2 / 608.2c: Judgment Bolt deals damage sequentially instead of simultaneously" recommendation="Fix here">
+    <p><strong>Scope:</strong> This work (small; changes catalog digest so requires extension rebuild, conformance re-record, and Academy fixture refresh).</p>
+    <p>
+      Wrap <code>Judgment Bolt</code>'s <code>DealDamage</code> and <code>DealDamageToPlayer</code> in
+      <code>Effect::Simultaneously</code> (using declared <code>targeting</code> + <code>ObjectSelector::ClauseTarget(0)</code>,
+      since <code>effect_target_requirements</code> does not recurse into <code>Effect::Simultaneously</code>). Add a
+      lifelink / single-event assertion to <code>judgment_bolt_deals_five_and_equipment_count_to_controller</code>.
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f3" title="Missing ruling &amp; external-engine witness assertions (Cloud, Golbez, Ether)" recommendation="Fix here">
+    <p><strong>Scope:</strong> This work (test-only additions in <code>managym/cards/tests/cards/fin.rs</code>).</p>
+    <ul>
+      <li>
+        <strong>Cloud, Midgar Mercenary (ruling <code data-no-check>71ddf46d7420</code> + Phase <code>triggers.rs:18593</code>):</strong>
+        extend <code>cloud_midgar_mercenary_while_equipped_doubles_cloud_and_attached_equipment_only</code> (or add a
+        sibling witness) to exercise a <em>targeted</em> or <em>modal</em> trigger on equipped Cloud / attached
+        Equipment making two independent target/mode choices, and confirm a delayed triggered ability created by Cloud
+        or its attached Equipment triggers only once (CR 603.2d).
+      </li>
+      <li>
+        <strong>Golbez, Crystal Collector (ruling <code data-no-check>d2e5abcdeafb</code>, CR 603.4):</strong>
+        extend <code>golbez_crystal_collector_surveil_and_four_eight_artifact_end_step</code> to remove an artifact in
+        response to the end-step trigger (dropping from 4 to 3 artifacts) and assert the ability fails its
+        resolution-time intervening-if check and returns nothing.
+      </li>
+      <li>
+        <strong>Ether (Phase <code>mana_payment.rs</code> Food Chain invariant + plan scenario 1):</strong>
+        assert that (a) activating Ether does <em>not</em> fire a dies/sacrifice trigger (such as
+        <code>Al Bhed Salvagers</code>), and (b) in <code>Auto</code> mana mode with both an Island and Ether
+        untapped, casting <code>Opt</code> taps the Island and leaves Ether untapped on the battlefield.
+      </li>
+    </ul>
+  </lf-component>
+
+  <lf-component name="decision" id="f4" title="Mana feasibility equivalence &amp; negation hygiene on source_departure" recommendation="Fix here">
+    <p><strong>Scope:</strong> This work (tiny, 5 one-line edits in <code>mana.rs</code> and <code>matcher.rs</code>).</p>
+    <lf-diff path="managym/src/flow/mana.rs" lines="471-482">
+      <lf-note line="475">Compare <code>x.source_departure != y.source_departure</code> directly rather than collapsing <code>How::Sacrificed</code> (reaches graveyard) and <code>How::Exiled</code> (leaves directly to exile) via <code>.is_some()</code>.</lf-note>
+    </lf-diff>
+    <p>
+      Also replace <code>!ability.source_departure.is_some()</code> / <code>!activation.source_departure.is_some()</code>
+      with <code>.is_none()</code> at <code>managym/src/flow/mana.rs</code> (lines 3013, 6259) and
+      <code>managym/src/flow/mana/matcher.rs</code> (lines 167, 188).
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f5" title="Deferred: non-mana followup_probe &amp; source_departure(Returned) docstring" recommendation="Drop">
+    <p><strong>Scope:</strong> Separate outcome / polish note (low cost, pre-existing outside FIN 5).</p>
+    <ul>
+      <li><code>managym/src/flow/mana.rs</code> line 7016 still checks <code>ability.sacrifices_source()</code> instead of <code>ability.source_leaves()</code> in <code>followup_probe</code> (non-mana activated abilities).</li>
+      <li><code>ActivatedAbilityDefinition::source_departure()</code> in <code>managym/state/src/card.rs</code> says "removes its source from the battlefield" in its doc comment, though it intentionally covers only mana-supported departures (<code>Sacrificed</code> / <code>Exiled</code>), not <code>Returned</code>.</li>
+      <li><em>Speculative note:</em> Cloud equipped with an Equipment granting a triggered <em>mana</em> ability ("Whenever equipped creature is tapped for mana…") goes through <code>mana.rs::tap_bonuses</code> rather than <code>triggers.rs::additional_trigger_times</code>; no such Equipment exists in FIN or Standard.</li>
+    </ul>
+  </lf-component>
+</section>
+
+<section>
+  <h2>Cross-consumer &amp; ledger verification summary</h2>
+  <ul>
+    <li><strong>Oracle rulings ledger (<code>fin</code>):</strong> <code>oracle_rulings_ledger</code> passed; <code>scripts/rulings_census.py --set fin</code> reported 210 FIN cards, 695 rulings (649 tested, 0 ignored, 8 needs, 38 out-of-scope; 0 missing, 0 stale). All 80 new FIN 5 / RAV rulings were audited against their tests (gaps captured in finding <code>f3</code>).</li>
+    <li><strong>Release-note mechanic rulings:</strong> <code>mechanic_rulings</code> passed (FIN is not closing in this batch; 5 batches remain under <code>MTG-708</code>).</li>
+    <li><strong>Cross-consumer Python &amp; Academy checks:</strong> <code>tests/model/test_record_coverage.py</code>, <code>tests/academy/test_academy_drift_gates.py</code>, <code>tests/academy/test_choice_navigation.py</code>, <code>tests/academy/test_learn_setup.py</code>, <code>tests/model/test_pinned_pilot.py</code>, and <code>scripts/public_api.py check</code> all passed against <code>b314a6171</code>.</li>
+    <li><strong>Rust suites verified:</strong> <code>rules_tests</code>, <code>scenario_tests</code>, <code>conformance_tests</code>, <code>managym-cards</code> (<code>fin</code>, <code>n_r</code> <code>rav::</code>, <code>catalog</code>, <code>observability</code>) passed; <code>managym-engine --lib</code> hit the 1 failure in finding <code>f1</code>.</li>
+    <li><strong>Host-deferred checks (CI / cache):</strong> <code>scripts/judge_qa_census.py check</code> (local Cranial Insertion cache absent under <code>.cache/judge_qa/</code>; note <code>rav.dark_confidant</code> could match 2021–2025 quiz columns once cached), <code>scripts/card_tests.py</code> (no <code>cargo-nextest</code>), <code>cargo clippy</code>, and <code>cargo fmt --check</code> (components not installed on this toolchain).</li>
+  </ul>
+</section>

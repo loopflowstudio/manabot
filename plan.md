@@ -144,6 +144,44 @@
 - `uv run --no-sync pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q` — **PASS** (23/23)
 - `uv run --no-sync python scripts/cards/coverage.py report --set fin` — **PASS** (203/305 Standard admitted/indexed/verified, Problems: None)
 - `scripts/card_tests.py` — **DEFERRED to CI** (`cargo-nextest` is not installed on this host; `card_test_ownership` verified 17 targets with `fin -> fin`, `rav -> n_r`, and all target tests ran directly via `cargo test`).
+- `uv run --no-sync pytest tests/model/test_record_coverage.py tests/academy/test_academy_drift_gates.py tests/academy/test_choice_navigation.py tests/academy/test_learn_setup.py -q` — **PASS** (50/50)
+- `uv run --no-sync python scripts/public_api.py check` — **PASS**
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib -- --test-threads=2)` — **FAIL** (905/906; `flow::mana::tests::registered_mana_activations_consume_finite_payment_resources` fails on `Ether` suffix list — tracked in `## Review targets`)
+- `uv run --no-project python scripts/judge_qa_census.py check` — **DEFERRED** (local `.cache/judge_qa/` archive absent; run fetch + check if network/cache is available before merge, especially for `rav.dark_confidant` in Cranial Insertion quiz columns).
+
+---
+
+## Review targets
+
+**Progress:** targets 1, 2 (Judgment Bolt simultaneous via declared target + `ClauseTarget(0)`; lifelink witness skipped), and 4 done in the review-fix commit. Remaining: target 3 (Cloud/Golbez/Ether witness tests) then target 5 (rebuild extension, record-conformance, refresh_academy_fixtures, rerun handoff checks, update tested SHA).
+
+Concrete blocking/rules/witness targets from `card-review` pass 1 (`.lf/scratch/concept-review.html`) for the next `card-implement` pass:
+
+1. **Fix failing `managym-engine` mana-suffix inventory test (`managym/src/flow/mana/tests.rs:2121`):**
+   - Update `registered_mana_activations_consume_finite_payment_resources` expected `suffixes` array to `["Ether", "Foreboding Statue", "Tarnished Citadel", "The Great Henge"]` and confirm `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib -- --test-threads=2)` passes 906/906.
+2. **Make `Judgment Bolt` deal creature + controller damage simultaneously (CR 120.2 / 608.2c, `managym/cards/src/fin.rs:6416-6438`):**
+   - Declare `targeting: vec![TargetRequirement::one(TargetSpec::creature())]` on `Judgment Bolt`'s `PrintedCharacteristics` and wrap `Effect::deal_damage(5, ObjectSelector::ClauseTarget(0))` + `Effect::DealDamageToPlayer { player: PlayerSelector::TargetController, amount: ..., by: None }` in `Effect::Simultaneously { effects: vec![...] }` (matching `vow.end_the_festivities` at `managym/cards/src/vow.rs:9293`).
+   - Add a witness assertion in `judgment_bolt_deals_five_and_equipment_count_to_controller` proving both recipients receive damage in one simultaneous event (e.g., granting lifelink to the spell and verifying a `GainsLife` listener triggers once for `5 + X` life).
+3. **Close missing ruling & external-engine witness assertions in `managym/cards/tests/cards/fin.rs`:**
+   - **Cloud, Midgar Mercenary (ruling `71ddf46d7420`, CR 603.2d; Phase `triggers.rs:18593`):** extend `cloud_midgar_mercenary_while_equipped_doubles_cloud_and_attached_equipment_only` (or add a dedicated test referenced by `oracle_rulings.jsonl`) to exercise a targeted or modal triggered ability on equipped Cloud / an attached Equipment choosing two independent targets or modes across the doubled instances, and verify a delayed triggered ability created by Cloud or its attached Equipment is **not** doubled.
+   - **Golbez, Crystal Collector (ruling `d2e5abcdeafb`, CR 603.4):** extend `golbez_crystal_collector_surveil_and_four_eight_artifact_end_step` to remove an artifact in response to the end-step trigger (4 → 3 artifacts) and assert the intervening-if recheck at resolution prevents returning the creature card.
+   - **Ether (Phase `mana_payment.rs` Food Chain invariant + plan scenario 1):** extend `ether_exiles_itself_for_mana_and_copies_the_next_instant` (or sibling test) to verify (a) activating Ether does **not** trigger dies/sacrifice triggers (e.g. `Al Bhed Salvagers`), and (b) in `Auto` mana mode with both an untapped Island and Ether, casting `Opt` taps the Island and leaves Ether on the battlefield untapped.
+4. **Tighten `source_departure` equivalence & `.is_none()` hygiene (`managym/src/flow/mana.rs`, `managym/src/flow/mana/matcher.rs`):**
+   - In `PurposeProjection::sources_equivalent` (`managym/src/flow/mana.rs:475`), compare `x.source_departure != y.source_departure` instead of `x.source_departure.is_some() != y.source_departure.is_some()` so self-sacrifice (graveyard) and self-exile are not conflated.
+   - Replace `!*.source_departure.is_some()` with `*.source_departure.is_none()` at `mana.rs:3013`, `mana.rs:6259`, `matcher.rs:167`, and `matcher.rs:188`.
+5. **Refresh cross-consumer artifacts & handoff checks after `Judgment Bolt` catalog change:**
+   - Rebuild and atomically install the native extension (`scripts/build_managym_extension.py`), re-record conformance receipts in place (`./scripts/record-conformance`), refresh Academy fixtures (`scripts/refresh_academy_fixtures.py`), and re-run the card-batch handoff checks plus `test_record_coverage.py`, `test_pinned_pilot.py`, and `managym-engine --lib`, updating the tested commit SHA in `plan.md`.
+
+---
+
+## Deferred findings
+
+Below-bar items for `ship-review` / separate follow-ups:
+
+- `managym/src/flow/mana.rs:7016` (`followup_probe`, pre-existing non-mana activated ability helper) checks `ability.sacrifices_source()` instead of `ability.source_leaves()`.
+- `ActivatedAbilityDefinition::source_departure()` doc comment (`managym/state/src/card.rs:1488`) describes removing the source from the battlefield in general while only returning `How::Sacrificed` / `How::Exiled` (not `How::Returned`).
+- Speculative note: Cloud equipped with an Equipment granting a triggered *mana* ability ("Whenever equipped creature is tapped for mana…") routes through `mana.rs::tap_bonuses` rather than `triggers.rs::additional_trigger_times`; no such Equipment exists in FIN or Standard.
+- Host-unavailable tooling deferred to CI: `cargo-nextest` (`scripts/card_tests.py`), `cargo clippy --all-targets --all-features -- -D warnings`, `cargo fmt --all -- --check`, and `scripts/judge_qa_census.py check` (requires `.cache/judge_qa/`).
 
 ---
 
