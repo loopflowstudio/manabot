@@ -5554,7 +5554,9 @@ fn brynhildr_card_is_playable_during_turns_you_put_a_lore_counter() {
 #[test]
 fn an_ordinary_play_grant_does_not_ask_for_a_lore_counter() {
     use managym::state::permission::{PlayDuration, PlayTerms};
-    let mut s = five_color_setup(&["Lightning Bolt", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Lightning Bolt", "Summon: Brynhildr"]);
+    let saga_permanent = s.force_permanent_on_battlefield(0, "Summon: Brynhildr");
+    set_counters(&mut s, saga_permanent, CounterKind::Lore, 1);
     let instant = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     let top = pin_top(&mut s, &["Lightning Bolt"])[0];
     s.game_mut().state[instant].targeting = Vec::new();
@@ -5584,6 +5586,11 @@ fn an_ordinary_play_grant_does_not_ask_for_a_lore_counter() {
         .cast_permissions[0]
         .clone();
     assert!(!permission.put_lore_counter_on_source);
+    assert_eq!(
+        counters_of(&s, saga_permanent, CounterKind::Lore),
+        1,
+        "a Saga on the battlefield is not the grant's source"
+    );
 }
 
 #[test]
@@ -6250,10 +6257,10 @@ fn kefka_hides_the_first_pick_from_the_second_chooser() {
             let before = [0, 1].map(|player| held(&world, player));
             command(&mut world, |a| matches!(a, Action::SelectCard { .. }));
             settle(&mut world);
-            for player in 0..2 {
+            for (player, held_before) in before.iter().enumerate() {
                 world.assert_zone_size(player, ZoneType::Graveyard, 1);
                 // Only the discard left the hand and library; draws stay within.
-                assert_eq!(held(&world, player), before[player] - 1);
+                assert_eq!(held(&world, player), held_before - 1);
             }
         }
     }
@@ -7136,7 +7143,7 @@ fn gf_cerberus_copies_your_next_instant_once_in_double_and_twice_in_triple() {
         );
         assert_eq!(
             s.life(0),
-            20 - 3 * (copies as i32 - 1).max(0),
+            20 - 3 * (copies - 1).max(0),
             "chapter {chapter}"
         );
     }
@@ -7288,6 +7295,64 @@ fn esper_terra_grants_haste_to_each_new_copy_as_an_effect() {
         keywords(&s, second).has(Keyword::Haste),
         "chapter II gives the new token haste again"
     );
+}
+
+/// Haste on Terra's token is an effect, not a copiable value (CR 707.2): an
+/// independent copy of the token does not have it.
+#[test]
+fn an_independent_copy_of_terras_token_does_not_copy_its_haste() {
+    let mut s = five_color_setup(&[
+        "Terra, Magical Adept",
+        "Summon: Knights of Round",
+        "Clone",
+        "Lightning Bolt",
+    ]);
+    let original = s.force_permanent_on_battlefield(0, "Summon: Knights of Round");
+    awaken(&mut s, "Terra, Magical Adept", "RRGGGG");
+    assert!(s.choose_target(Target::Permanent(original)));
+    resolve_top(&mut s);
+    crate::support::play::choose_entry_value(&mut s, "0");
+    resolve_everything(&mut s);
+    let token = battlefield_tokens(&s, 0)
+        .into_iter()
+        .find(|t| name_of(&s, *t) == "Summon: Knights of Round")
+        .expect("token copy of the Saga");
+    assert!(keywords(&s, token).has(Keyword::Haste));
+
+    s.set_player_mana_pool(0, "UUUU");
+    let clone = crate::support::play::cast_clone_as(&mut s, token);
+    let copy = permanent_of(&s, clone).expect("the Clone entered");
+    assert_eq!(name_of(&s, copy), "Summon: Knights of Round");
+    assert!(!keywords(&s, copy).has(Keyword::Haste));
+    assert!(keywords(&s, copy).has(Keyword::Indestructible));
+}
+
+/// A token copy of a transformed permanent is a transforming token entering
+/// with the same face up (CR 707.8a).
+#[test]
+fn esper_terra_copying_a_transformed_saga_enters_as_the_back_face() {
+    let mut s = five_color_setup(&[
+        "Terra, Magical Adept",
+        "Crystal Fragments",
+        "Lightning Bolt",
+    ]);
+    let alexander = awaken(&mut s, "Crystal Fragments", "WWWWWWW");
+    assert_eq!(name_of(&s, alexander), "Summon: Alexander");
+    settle(&mut s);
+    awaken(&mut s, "Terra, Magical Adept", "RRGGGG");
+    assert!(s.choose_target(Target::Permanent(alexander)));
+    resolve_top(&mut s);
+    crate::support::play::choose_entry_value(&mut s, "0");
+    resolve_everything(&mut s);
+    let copy = battlefield_tokens(&s, 0)
+        .into_iter()
+        .find(|t| name_of(&s, *t) == "Summon: Alexander")
+        .expect("a token copy of the back face");
+    assert!(
+        shown(&s, copy).is_transformed(),
+        "a token copy of a transforming permanent keeps its face up"
+    );
+    assert!(keywords(&s, copy).has(Keyword::Haste));
 }
 
 fn power_of(s: &Scenario, id: PermanentId) -> i32 {
