@@ -8934,3 +8934,47 @@ fn planisphere_counts_noncreature_casts_but_not_creature_casts() {
     settle(&mut s);
     assert_eq!(counters_of(&s, hero, CounterKind::PlusOnePlusOne), 1);
 }
+
+/// Paladin's Arms grants ward {1}: an opponent's spell aimed at the equipped
+/// Hero is countered unless that player pays {1}.
+#[test]
+fn paladins_arms_grants_ward_to_the_hero() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_lands},
+        inspect::permanent,
+        play::cast_only,
+    };
+    use managym::{
+        agent::action::{ActionSpaceKind, ActionType},
+        flow::turn::StepKind,
+        state::game_object::PlayerId,
+    };
+    for pay in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Paladin's Arms", "Lightning Strike"]);
+        enter_and_settle(&mut s, "Paladin's Arms");
+        let hero = s.battlefield_permanents_named(0, "Hero Token")[0];
+        force_lands(&mut s, 1, "Mountain", 4);
+        clear_hand(&mut s, 0);
+        clear_hand(&mut s, 1);
+        s.force_card_in_hand(1, "Lightning Strike");
+        s.advance_to_active_step(1, StepKind::Main);
+        cast_only(&mut s);
+        s.choose_target_named("Hero Token");
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        assert!(s.take_action_by_type(if pay {
+            ActionType::PayCost
+        } else {
+            ActionType::DeclineChoice
+        }));
+        s.pass_priority();
+        s.pass_priority();
+        let alive = s.battlefield_permanents_named(0, "Hero Token").len();
+        assert_eq!(alive, if pay { 0 } else { 1 });
+        if !pay {
+            assert_eq!(permanent(&s, hero).damage, 0);
+        }
+    }
+}
