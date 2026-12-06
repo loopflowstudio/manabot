@@ -7,8 +7,10 @@ Run the offline guard and scoped census in the
 [Oracle rulings ledger guide](../../managym/README.md#oracle-rulings-ledger).
 The census names the upstream snapshot and exits nonzero if a ruling or a
 zero-ruling entry is missing, if either is stale, or if a `needs` card now exists.
-During the backfill, compare the missing counts before and after the slice.
-A finished batch has zero missing and zero stale.
+A finished batch has zero missing and zero stale. Add a newly closed set and
+its live ruling count to `CLOSED_SETS`. The offline guard checks that count
+and covers both authored cards and reprints. It cannot detect upstream
+edits by itself.
 
 Use `--dump-missing` to write JSONL stubs to stdout. Verify any prefilled
 witness against the ruling text and the CR before retaining it, paraphrase the

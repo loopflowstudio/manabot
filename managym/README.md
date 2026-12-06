@@ -702,8 +702,8 @@ stale ledger rows: 0
 
 The ledger tracks Wizards of the Coast Oracle (Gatherer) rulings attached
 to built cards in `managym_cards::catalog()`. Built cards audited to have
-zero WotC rulings are listed separately. During the backfill, the live
-census shows uncovered cards and rulings.
+zero WotC rulings are listed separately. VOW and FRA are closed, including
+their reprints. The live census shows what remains in any set.
 [Oracle rulings ledger](tests/fixtures/oracle_rulings.jsonl) ·
 [Zero-ruling audited cards](tests/fixtures/oracle_rulings_none.txt) ·
 [Card Oracle IDs](cards/src/oracle_ids.tsv) ·
@@ -715,7 +715,7 @@ Run the offline guard and the live Scryfall census from the repository root:
 ```bash
 (cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci \
   --ignore-default-filter --test rules_tests -E 'test(oracle_rulings)' --test-threads 2)
-uv run --no-project python scripts/rulings_census.py --set vow
+uv run --no-project python scripts/rulings_census.py --set vow --set fra
 ```
 
 The census prints the snapshot and shows tested, ignored, blocked, and
@@ -767,7 +767,11 @@ row ordering, `(card, ruling_hash)` uniqueness, cross-card consistency for
 shared `ruling_hash` values, `cards/src/oracle_ids.tsv` parity with
 `catalog()`, disjointness between `oracle_rulings.jsonl` and
 `oracle_rulings_none.txt` and test references without network access.
-After the backfill it will also require `ledger ⊔ none == catalog()`.
+For each set in `CLOSED_SETS`, it also requires every authored or reprinted
+card to appear in exactly one of the two files and checks the pinned ruling
+count. The count catches a dropped ruling even when its card still has other
+rows. The live census verifies exact ruling identities. After the census for
+a newly closed set passes, add its code and ruling count to `CLOSED_SETS`.
 
 `scripts/rulings_census.py` is stdlib-only and runs outside CI (locally and
 during card-batch authoring/review). On every run it fetches Scryfall's ~5 MB

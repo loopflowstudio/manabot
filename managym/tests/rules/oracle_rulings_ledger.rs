@@ -8,8 +8,8 @@ const LEDGER: &str = include_str!("../fixtures/oracle_rulings.jsonl");
 const NONE: &str = include_str!("../fixtures/oracle_rulings_none.txt");
 const ORACLE_IDS: &str = include_str!("../../cards/src/oracle_ids.tsv");
 
-// Remove this in the final catalog pass, once all built cards are audited.
-const REQUIRE_COMPLETE_CATALOG: bool = false;
+// Deduplicated WotC ruling counts from the scoped live census, including reprints.
+const CLOSED_SETS: &[(&str, usize)] = &[("fra", 703), ("vow", 363)];
 
 #[derive(Deserialize)]
 struct Ruling {
@@ -185,12 +185,22 @@ fn oracle_rulings_ledger_is_valid() {
         ledger_cards.insert(card);
     }
 
-    if REQUIRE_COMPLETE_CATALOG {
-        classified_cards.extend(ledger_cards);
+    classified_cards.extend(ledger_cards);
+    for &(set, expected) in CLOSED_SETS {
+        let scope = managym_cards::cards_printed_in(set)
+            .unwrap_or_else(|| panic!("{set}: closed Oracle ruling set has no built cards"));
+        let missing: Vec<_> = scope.difference(&classified_cards).collect();
         assert!(
-            classified_cards == catalog,
-            "cards not yet audited for Oracle rulings: {:?}",
-            catalog.difference(&classified_cards).collect::<Vec<_>>(),
+            missing.is_empty(),
+            "{set}: cards not yet audited for Oracle rulings: {missing:?}",
+        );
+        let actual = rows
+            .iter()
+            .filter(|row| scope.contains(row.card.as_str()))
+            .count();
+        assert_eq!(
+            actual, expected,
+            "{set}: pinned Oracle ruling count differs. Verify the live census before updating CLOSED_SETS",
         );
     }
 }
