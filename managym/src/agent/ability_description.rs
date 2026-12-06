@@ -5,7 +5,8 @@ use crate::state::ability::{TriggerEvent, TriggerProgram, TriggerRuleBody};
 use crate::state::permission::{LeaveStack, PlayCost, PlayDuration};
 
 use crate::cards::content_pack::default_content_pack;
-use crate::state::ability::Modes;
+use crate::state::ability::{Modes, WhenKicked};
+use crate::state::payment::Toward;
 use crate::state::{
     ability::{
         Ability, Actor, Aggregate, ArithmeticOp, AttachHost, AttackSize, CastFrom, CastManaValue,
@@ -168,10 +169,17 @@ fn modes_description(triggering: TriggerText, rule: &Modes) -> String {
         min,
         up_to,
         unchosen,
-        ..
+        when_kicked,
     } = rule;
+    let kicked_rider = match when_kicked {
+        Some(WhenKicked::ChooseAll) => {
+            ". If this spell was cast using teamwork, choose all of them instead"
+        }
+        Some(WhenKicked::Instead) => ". If this spell was cast using teamwork, use the second instead",
+        None => "",
+    };
     format!(
-        "Choose {} — {}",
+        "Choose {} — {}{kicked_rider}",
         match (min, up_to, unchosen) {
             (min, Some(EffectValue::Fixed(max)), _) if *min > 0 && *min == *max as usize => {
                 format!("{min}")
@@ -359,8 +367,13 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::Prepared { condition } => {
             format!("{} (a prepared spell)", condition_description(condition, attached))
         }
-        TriggerCondition::BecomesTapped { subject, .. } => {
-            format!("When {} becomes tapped", subject_description(subject, attached))
+        TriggerCondition::BecomesTapped { subject, toward } => {
+            let paying = match toward {
+                None => String::new(),
+                Some(Toward::Teamwork) => " to pay a teamwork cost".into(),
+                Some(other) => format!(" to pay a {} cost", format!("{other:?}").to_lowercase()),
+            };
+            format!("When {} becomes tapped{paying}", subject_description(subject, attached))
         }
         TriggerCondition::BecomesUntapped { subject } => {
             format!("When {} becomes untapped", subject_description(subject, attached))
@@ -3420,6 +3433,22 @@ mod tests {
 
     /// Consign to Memory and Mind Twist read as printed, with X in the
     /// announced-value wording every X spell uses.
+    #[test]
+    fn teamwork_taps_and_kicked_mode_riders_read_as_printed() {
+        let tapped = TriggerCondition::BecomesTapped {
+            subject: TriggerSubject::This,
+            toward: Some(Toward::Teamwork),
+        };
+        assert!(condition_description(&tapped, "it").ends_with("to pay a teamwork cost"));
+        let both = Modes {
+            modes: vec![Vec::new(), Vec::new()],
+            when_kicked: Some(WhenKicked::ChooseAll),
+            ..Default::default()
+        };
+        assert!(modes_description(TriggerText::symbolic("spell"), &both)
+            .contains("If this spell was cast using teamwork, choose all of them instead"));
+    }
+
     #[test]
     fn stack_kind_targets_and_random_discard_read_as_printed() {
         let consign = Effect::Counter {
