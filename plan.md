@@ -121,17 +121,15 @@ float32 references on CUDA for all seven arms) are verified; Target 2
 (`mini-r2` u100 early readout from `efec347c4326`) is assessed and
 recommended to skip (assumption 30). Remaining concrete targets:
 
-1. **Fix scoring concurrency and quote sizing before any TLA match plays:**
-   remove `workers=1` from `EvalJob` in `experiments/tla_scene_allocation.py`
-   so Etude 0.5.3 runs 4 parallel CUDA workers via `_lanes`, size
-   `ScoringSelection` defaults (`max_hours=2.0`, `max_usd=Decimal("3.40")`)
-   so a solo `--rent rp-l40s-s6` (~USD 1.09/h, SM 8.9 CUDA BF16) quote passes
-   under the remaining ~USD 8.50 budget, update the scoring quote command in
-   `experiments/reports/tla_scene_allocation.md` and unit tests, and keep
-   `experiments/tla_scene_allocation.py` untouched once the first TLA match
-   starts so `Environment.files` stays identical across TLA stages. In the same edit, delete the dead
-   `ParityProbeConfig` / `probe_parity` probe job (superseded by the per-job
-   setup gates) and its tests, so the scoring source is final.
+1. **Scoring declaration fixed** in `9b49effb62`. Before the first quote,
+   put the scoring changes on the paid training revision `90b35f24ddd8` in
+   an isolated Loopflow checkout. The sync at `9fe7ef5458` changed TLA/FDN
+   card definitions and Scene observation code, so a green declaration test
+   against this checkout's older installed extension does not establish
+   that a rental rebuilt at this HEAD uses the paid world. Confirm the
+   engine card digest and reopen real v11 and Scene checkpoints on the
+   training engine. Keep the scorer fixed after the first match so
+   `Environment.files` stays identical across TLA stages.
 2. **Confirm `-u800` closure, milestones, and rental cleanup:** preserve every
    delivered raw milestone from the seven live `-u800@40902` runs on
    `rp-pro6000-s8-975f9fb2dd91`, verify rental deletion and settled cost on
@@ -188,15 +186,12 @@ recommended to skip (assumption 30). Remaining concrete targets:
     the archived source, an explicit compatible device/precision, distinct
     match identities, and one selected checkpoint per EvalJob.
 
+13. **Done — L40S scoring declaration** (`9b49effb62`, base `9fe7ef54583e7f91e153cde1300a63905a2e0cdb`): all eight allocation tests passed in 22.70 s, the scoring regression also passed on Etude 0.5.3 in 4.86 s, and three package-boundary checks passed in 1.47 s. Etude 0.5.3 `check` and launcher help, Ruff and diff checks passed. The public API check fails at the pre-existing `managym.UnfundedMana` stub/runtime difference. `uv run --no-sync python scripts/verify_plan.py run --base 9fe7ef54583e7f91e153cde1300a63905a2e0cdb` stopped before the required native rebuild (no Maturin, 0.15 s); matching-runtime API and integration checks are deferred. No dry quote because the running roster declares no EvalJob. No scoring launched and no training definitions or run pins changed.
+
 ## Remaining passes
 
-13. **Next — scoring declaration fix (Target 1, now, while u800 trains):**
-    edit `experiments/tla_scene_allocation.py` (drop `workers=1` at the
-    `EvalJob`, `ScoringSelection` defaults 2.0 h / USD 3.40, delete the probe
-    job), update `tests/eval/test_tla_scene_allocation.py` and the scoring
-    quote command in the report; run the allocation tests, `etude check`,
-    public API and Ruff; dry `--quote` one stage on `--rent rp-l40s-s6` only
-    if the launcher accepts quotes while the cohort is active.
 14. **Closure and scoring (Targets 2–3, after ~05:00 UTC Dec 7):** read R2
-    milestones, rental deletion and settlement; score the four stages one
-    quote at a time; publish report, ledger and the u4000 recommendation.
+    milestones, rental deletion and settlement. Verify the scorer from
+    Target 1 on the paid engine before spending, then quote and score
+    `equal-time`, `equal-update`, `trajectory-native`, and `fdn-top`, one
+    stage at a time. Publish report, ledger and the u4000 recommendation.

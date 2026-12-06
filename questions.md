@@ -121,7 +121,13 @@
     Removing `workers=1` lets Etude 0.5.3's `_lanes` spawn 4 parallel CUDA
     workers (`max(1, min(4, cpus // 3))`), and targeting `--rent rp-l40s-s6`
     (~USD 1.09/h live, USD 1.50/h cap, 12 vCPUs, 48 GB VRAM, SM 8.9 CUDA BF16
-    FlashAttention) with `max_hours=2.0, max_usd=Decimal("3.40")` fits all
-    four stages cleanly inside the remaining ~USD 8.50 reserve. Land this edit
-    before any TLA match plays so `Environment.files` stays identical across
-    `equal-time`, `equal-update`, and `trajectory-native`.
+    FlashAttention) with `max_hours=2.0, max_usd=Decimal("3.40")` is priced
+    to cover one stage at a time. Actual runtime, settled spend and the next
+    reservation determine whether all four stages fit the ~USD 8.50 reserve.
+    Keep the scoring source fixed once the first TLA match plays.
+32. **Use the paid engine for all four stages (reversible before first match).**
+    Apply the scorer changes from `9b49effb62` on the `90b35f24ddd8` base.
+    Do not score on the synced `9fe7ef5458` engine, which changes TLA/FDN card
+    definitions and Scene projection. Reopen at least one checkpoint per
+    policy family against the paid card digest before the first quote. Keep
+    the branch synced to main for the eventual report and code review only.
