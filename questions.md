@@ -10,3 +10,4 @@
 - Pass 58: Adamantoise KeepMarkedDamage test committed. Remaining: Absolute Virtue/Curse falloff, Masamune DoJ, Quina tapped Frog; then rebuild .so, pytest, review.jsonl.
 - Pass 59: Absolute Virtue/Curse falloff test committed (advance a step to run SBAs after a forced entry). Remaining: Masamune DoJ, Quina tapped Frog; then rebuild .so, pytest, review.jsonl.
 - Pass 60: Masamune DoJ look-back test committed. Remaining: Quina tapped Frog; then rebuild .so, pytest, review.jsonl.
+- Pass 61: Quina tapped Frog test committed. Remaining: rebuild .so, pytest, review.jsonl.
