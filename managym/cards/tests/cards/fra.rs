@@ -3969,6 +3969,168 @@ fn face_yourself_copies_creatures_with_haste_and_conditional_sacrifice() {
 }
 
 #[test]
+fn face_yourself_copies_token_and_clone_values_without_battlefield_changes() {
+    use crate::support::{
+        game::{set_counters, until_end_of_turn},
+        inspect::{counters, keywords, permanent, permanent_of, tapped},
+        play::{cast, cast_clone_as, pass_until, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            card::{CardType, Keyword},
+            effect::Modification,
+            game_object::{PlayerId, Target},
+            mana::Color,
+            permanent::CounterKind,
+        },
+    };
+
+    let mut s = auto_setup(&[
+        "Face Yourself",
+        "Croaking Counterpart",
+        "Clone",
+        "Gray Ogre",
+        "Rune-Sealed Wall",
+        "Embercleave",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let wall = s.force_permanent_on_battlefield(1, "Rune-Sealed Wall");
+    cast(&mut s, "Croaking Counterpart");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let frog = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    let clone = cast_clone_as(&mut s, wall);
+    let clone = permanent_of(&s, clone).unwrap();
+
+    cast(&mut s, "Embercleave");
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(clone)));
+    settle(&mut s);
+    s.game_mut().state.permanents[clone].as_mut().unwrap().tap();
+    set_counters(&mut s, clone, CounterKind::PlusOnePlusOne, 2);
+    until_end_of_turn(&mut s, clone, Modification::AddTypes(vec![CardType::Land]));
+    until_end_of_turn(&mut s, frog, Modification::SetColors([Color::Red].into()));
+    assert!(keywords(&s, clone).has(Keyword::DoubleStrike));
+
+    cast(&mut s, "Face Yourself");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    let copies = |name, source| {
+        let [copy] = s
+            .battlefield_permanents_named(0, name)
+            .into_iter()
+            .filter(|&id| id != source)
+            .collect::<Vec<_>>()[..]
+        else {
+            panic!("expected one new {name} token");
+        };
+        copy
+    };
+    let view = s.game().characteristics(copies("Gray Ogre", frog));
+    assert!(view.has_subtype("Frog"));
+    assert_eq!(view.pt(), (1, 1));
+    assert_eq!(
+        view.colors.iter().copied().collect::<Vec<_>>(),
+        [Color::Green]
+    );
+
+    let copy = copies("Rune-Sealed Wall", clone);
+    let view = s.game().characteristics(copy);
+    assert_eq!(view.pt(), s.game().characteristics(wall).pt());
+    assert!(view.keywords.has(Keyword::Defender) && view.keywords.has(Keyword::Haste));
+    assert!(!view.keywords.has(Keyword::DoubleStrike) && !view.is_land());
+    assert_eq!(counters(&s, copy), 0);
+    assert!(!tapped(&s, copy));
+    let cleave = s.battlefield_permanents_named(0, "Embercleave")[0];
+    assert_eq!(
+        permanent(&s, cleave).attached_object(),
+        s.game().permanent_object(clone)
+    );
+}
+
+#[test]
+fn face_yourself_resolves_entry_choices_and_creates_all_copies_together() {
+    use crate::support::{
+        game::set_counters,
+        inspect::{counters, hand},
+        play::{cast, choose_entry_value, resolve_top, settle},
+    };
+    use managym::state::{game_object::PlayerId, permanent::CounterKind, target::Target};
+
+    let mut s = auto_setup(&[
+        "Face Yourself",
+        "Good-Fortune Unicorn",
+        "Wall of Omens",
+        "Graft Surgeon",
+        "Adaptive Automaton",
+    ]);
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(1, "Good-Fortune Unicorn");
+    }
+    s.force_permanent_on_battlefield(1, "Wall of Omens");
+    s.force_permanent_on_battlefield(1, "Adaptive Automaton");
+    let surgeon = s.force_permanent_on_battlefield(1, "Graft Surgeon");
+    set_counters(&mut s, surgeon, CounterKind::PlusOnePlusOne, 5);
+
+    cast(&mut s, "Face Yourself");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let hand_before = hand(&s, 0).len();
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Frog");
+    let [surgeon] = s.battlefield_permanents_named(0, "Graft Surgeon")[..] else {
+        panic!("one surgeon copy");
+    };
+    assert_eq!(counters(&s, surgeon), 1, "the copy's own entry counter");
+    settle(&mut s);
+    assert_eq!(
+        hand(&s, 0).len(),
+        hand_before + 1,
+        "the Wall's entry trigger"
+    );
+    let [first, second] = s.battlefield_permanents_named(0, "Good-Fortune Unicorn")[..] else {
+        panic!("two Unicorn copies");
+    };
+    for unicorn in [first, second] {
+        assert_eq!(
+            counters(&s, unicorn),
+            1,
+            "each Unicorn sees the other enter"
+        );
+    }
+    assert_eq!(counters(&s, surgeon), 3, "both Unicorns see the surgeon");
+    let automaton = s.battlefield_permanents_named(0, "Adaptive Automaton")[0];
+    assert!(s.game().characteristics(automaton).has_subtype("Frog"));
+}
+
+#[test]
+fn face_yourself_copies_an_x_creature_with_x_zero() {
+    use crate::support::{
+        inspect::{counters, permanent_of},
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::{game_object::PlayerId, target::Target};
+
+    let mut s = auto_setup(&["Face Yourself", "Wildwood Scourge", "Wilt-Leaf Liege"]);
+    s.force_permanent_on_battlefield(0, "Wilt-Leaf Liege");
+    let original = cast(&mut s, "Wildwood Scourge");
+    choose_mode(&mut s, 3);
+    settle(&mut s);
+    let original = permanent_of(&s, original).unwrap();
+    assert_eq!(counters(&s, original), 3);
+
+    cast(&mut s, "Face Yourself");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    let copies = s.battlefield_permanents_named(0, "Wildwood Scourge");
+    assert_eq!(copies.len(), 2);
+    let copy = copies.into_iter().find(|&id| id != original).unwrap();
+    assert_eq!(counters(&s, copy), 0);
+    assert_eq!(s.game().characteristics(copy).pt(), (2, 2));
+}
+
+#[test]
 fn face_yourself_projects_the_sacrifice_condition_through_resolution() {
     use crate::support::{
         game::force_new_card_in_hand,
@@ -6154,33 +6316,69 @@ fn chandra_uses_announced_x_and_her_emblem_draws_after_she_leaves() {
 #[test]
 fn hall_of_echoes_copies_only_copiable_values_and_cleanup_restores_legend_rule() {
     use crate::support::{
-        game::{enter_battlefield, five_color_setup, set_counters},
-        play::{activate, cast_clone_as, pay_rest, settle},
+        game::{enter_battlefield, set_counters},
+        inspect::{card_of, counters, permanent, permanent_of, tapped, zone_of},
+        play::{activate, cast, cast_clone_as, pass_until, resolve_top, select_card, settle},
     };
     use managym::{
         agent::{action::ActionSpaceKind, observation::Observation},
-        flow::turn::StepKind,
+        flow::{event::GameEvent, turn::StepKind},
         state::{
+            card::Keyword,
             game_object::{PlayerId, Target},
             permanent::CounterKind,
+            zone::ZoneType,
         },
     };
 
-    let mut s = five_color_setup(&["Hall of Echoes", "Loot, the Anomaly", "Clone"]);
+    let mut s = auto_setup(&[
+        "Hall of Echoes",
+        "Loot, the Anomaly",
+        "Clone",
+        "Embercleave",
+    ]);
     let hall = enter_battlefield(&mut s, "Hall of Echoes");
     let object = s.game().permanent_object(hall).unwrap();
     let loot = enter_battlefield(&mut s, "Loot, the Anomaly");
+    let loot_card = card_of(&s, loot);
+    let mut no_exemption = s.clone();
+    let clone_card = cast(&mut no_exemption, "Clone");
+    resolve_top(&mut no_exemption);
+    assert!(no_exemption.choose_target(Target::Permanent(loot)));
+    assert_eq!(
+        no_exemption.action_space().kind,
+        ActionSpaceKind::LegendRule
+    );
+    assert!(no_exemption.game().state.stack_objects.is_empty());
+    select_card(&mut no_exemption, loot_card);
+    assert_eq!(
+        zone_of(&no_exemption, clone_card),
+        Some(ZoneType::Graveyard)
+    );
+
+    cast(&mut s, "Embercleave");
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(loot)));
+    settle(&mut s);
+    s.game_mut().state.permanents[loot].as_mut().unwrap().tap();
     set_counters(&mut s, loot, CounterKind::PlusOnePlusOne, 2);
     activate(&mut s, hall, 0);
     assert!(s.choose_target(Target::Permanent(loot)));
-    pay_rest(&mut s);
-    settle(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(zone_of(&s, loot_card), Some(ZoneType::Battlefield));
     let view = s.game().characteristics(hall);
     assert_eq!(
         (view.name.as_str(), view.power, view.toughness),
         ("Loot, the Anomaly", -2, 4)
     );
     assert!(view.is_legendary && !view.is_land());
+    assert!(!view.keywords.has(Keyword::DoubleStrike));
+    assert_eq!(counters(&s, hall), 0);
+    assert!(!tapped(&s, hall));
+    let cleave = s.battlefield_permanents_named(0, "Embercleave")[0];
+    assert_eq!(permanent(&s, cleave).attached_object(), Some(loot_card));
     for viewer in [PlayerId(0), PlayerId(1)] {
         let observation = Observation::for_player(s.game(), viewer);
         let hall_row = observation
@@ -6193,43 +6391,73 @@ fn hall_of_echoes_copies_only_copiable_values_and_cleanup_restores_legend_rule()
         assert_eq!(hall_row.characteristics.name, "Loot, the Anomaly");
     }
 
-    let clone = cast_clone_as(&mut s, hall);
-    let clone = crate::support::inspect::now(&s, clone);
-    let clone = s.game().state.permanent_of(clone).unwrap();
+    let clone_card = cast_clone_as(&mut s, hall);
+    let clone = permanent_of(&s, clone_card).unwrap();
     let view = s.game().characteristics(clone);
     assert_eq!(
         (view.name.as_str(), view.power, view.toughness),
         ("Loot, the Anomaly", -2, 4)
     );
     assert!(view.is_legendary);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Loot, the Anomaly"),
+        [loot, clone]
+    );
     s.advance_to_active_step(0, StepKind::End);
-    s.pass_priority();
-    s.pass_priority();
+    s.drain_events();
+    resolve_top(&mut s);
+    assert_eq!(s.current_step(), StepKind::Cleanup);
     assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
     assert_eq!(s.game().characteristics(hall).name, "Hall of Echoes");
     assert_eq!(s.game().permanent_object(hall), Some(object));
-    settle(&mut s);
+    select_card(&mut s, loot_card);
+    assert_eq!(zone_of(&s, clone_card), Some(ZoneType::Graveyard));
     assert_eq!(
-        s.battlefield_permanents_named(0, "Loot, the Anomaly").len(),
-        1
+        s.battlefield_permanents_named(0, "Loot, the Anomaly"),
+        [loot]
     );
+    assert_eq!(s.current_step(), StepKind::Cleanup);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert!(s.game().state.stack_objects.is_empty());
+    s.pass_priority();
+    assert_eq!(s.current_step(), StepKind::Cleanup);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    s.pass_priority();
+    let cleanup_steps = s
+        .drain_events()
+        .into_iter()
+        .filter(|event| {
+            matches!(
+                event,
+                GameEvent::StepStarted {
+                    step: StepKind::Cleanup
+                }
+            )
+        })
+        .count();
+    assert_eq!(cleanup_steps, 2);
 }
 
 #[test]
 fn hall_of_echoes_uses_the_last_resolved_copy_in_each_fork() {
     use crate::support::{
         game::{enter_battlefield, five_color_setup},
-        play::{activate, pay_rest, settle},
+        inspect::permanent_of,
+        play::{activate, cast_clone_as, pay_rest, settle},
     };
     use managym::state::game_object::Target;
 
-    let mut s = five_color_setup(&["Hall of Echoes", "Gray Ogre", "Rune-Sealed Wall"]);
+    let mut s = five_color_setup(&["Hall of Echoes", "Gray Ogre", "Rune-Sealed Wall", "Clone"]);
     let hall = enter_battlefield(&mut s, "Hall of Echoes");
     let object = s.game().permanent_object(hall).unwrap();
     let ogre = enter_battlefield(&mut s, "Gray Ogre");
+    let clone = cast_clone_as(&mut s, ogre);
+    let clone = permanent_of(&s, clone).unwrap();
     let wall = enter_battlefield(&mut s, "Rune-Sealed Wall");
     // Both activations go on the stack while Hall still has its printed ability.
-    for target in [ogre, wall] {
+    for target in [clone, wall] {
         activate(&mut s, hall, 0);
         assert!(s.choose_target(Target::Permanent(target)));
         pay_rest(&mut s);
@@ -6244,6 +6472,34 @@ fn hall_of_echoes_uses_the_last_resolved_copy_in_each_fork() {
         .retain(|record| record.timestamp != latest);
     assert_eq!(fork.characteristics(hall).name, "Rune-Sealed Wall");
     assert_eq!(original.characteristics(hall).name, "Gray Ogre");
+}
+
+#[test]
+fn hall_of_echoes_does_not_enter_when_it_copies_a_creature() {
+    use crate::support::{
+        game::enter_battlefield,
+        inspect::{counters, hand, permanent_of},
+        play::{activate, cast, settle},
+    };
+    use managym::state::target::Target;
+
+    let mut s = auto_setup(&["Hall of Echoes", "Gray Ogre", "Prime Speaker Zegana"]);
+    let hall = enter_battlefield(&mut s, "Hall of Echoes");
+    let object = s.game().permanent_object(hall);
+    enter_battlefield(&mut s, "Gray Ogre");
+    let zegana = cast(&mut s, "Prime Speaker Zegana");
+    settle(&mut s);
+    let zegana = permanent_of(&s, zegana).unwrap();
+    assert_eq!(counters(&s, zegana), 2);
+    assert_eq!(hand(&s, 0).len(), 3);
+
+    activate(&mut s, hall, 0);
+    assert!(s.choose_target(Target::Permanent(zegana)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(hall).name, "Prime Speaker Zegana");
+    assert_eq!(s.game().permanent_object(hall), object);
+    assert_eq!(counters(&s, hall), 0);
+    assert_eq!(hand(&s, 0).len(), 3);
 }
 
 #[test]
