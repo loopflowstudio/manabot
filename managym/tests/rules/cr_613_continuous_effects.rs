@@ -2717,3 +2717,39 @@ fn cr_305_7_blood_moon_replaces_a_nonbasic_lands_abilities_until_it_leaves() {
     assert!(!restored.has_subtype("Mountain"));
     assert_eq!(restored.activated_abilities, own_mana);
 }
+
+#[test]
+fn second_confiscate_wins_until_it_leaves() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card},
+        inspect::permanent,
+        play::{cast, cast_card, settle, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["Confiscate", "Quakestrider Ceratops"]);
+    let ceratops = s.force_permanent_on_battlefield(1, "Quakestrider Ceratops");
+    let later = force_new_card_in_hand(&mut s, 1, "Confiscate");
+    cast(&mut s, "Confiscate");
+    assert!(s.choose_target(Target::Permanent(ceratops)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(permanent(&s, ceratops).controller, PlayerId(0));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "4UU");
+    cast_card(&mut s, later);
+    assert!(s.choose_target(Target::Permanent(ceratops)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(permanent(&s, ceratops).controller, PlayerId(1));
+
+    move_card(&mut s, later, ZoneType::Graveyard);
+    assert_eq!(permanent(&s, ceratops).controller, PlayerId(0));
+}
