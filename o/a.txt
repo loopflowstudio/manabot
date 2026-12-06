@@ -1,0 +1,31 @@
+3b72c9e9-1cb2-4374-873a-53af293d86d0 Luke Cage, Power Man {3}{W} Legendary Creature — Human Hero 2 5 ['Unbreakable Skin']
+Unbreakable Skin — Whenever Luke Cage attacks alone, he gets +2/+0 and gains indestructible until end of turn. (Damage and effects that say "destroy" don't destroy him.)
+
+802e663e-9529-46da-8af4-eb9ca07971b1 Machinesmith Automaton {2}{R} Artifact Creature — Robot Villain 2 2 ['Trample']
+Trample
+Whenever another artifact you control enters, put a +1/+1 counter on this creature.
+
+e94ccedb-1d27-4098-8823-d8d99b30387c Madame Hydra {2}{B}{R} Legendary Creature — Human Villain 2 3 []
+Whenever you cast a Villain spell, create a 2/1 black Villain creature token with menace. (It can't be blocked except by two or more creatures.)
+
+2c89acf5-20f0-4441-b96f-2c5cacd685fb Okoye, Dora Milaje Leader {3}{W} Legendary Creature — Human Warrior Hero 3 2 []
+When Okoye enters, create two 1/1 white Soldier creature tokens.
+Attacking creature tokens you control have first strike.
+
+4122ae40-800d-4b6b-93c9-aa503c33f1a9 Panther Pounce {W} Instant None None ['Investigate']
+Target player investigates. Target creature gets +1/+0 and gains flying until end of turn. Untap it. (To investigate, create a Clue token. It's an artifact with "{2}, Sacrifice this token: Draw a card.")
+
+928dfa54-1ead-4eff-a538-36cb94f05b78 Pym Particles {U} Sorcery None None []
+Target creature gains vigilance until end of turn and can't be blocked this turn.
+Draw a card.
+
+11fc8221-756a-4919-9272-38793e9c1ad9 Super-Skrull {1}{B}{B}{B} Legendary Creature — Skrull Shapeshifter Villain 4 5 ['Flying']
+Flying
+{2}{W}: Create a 0/4 colorless Wall creature token with defender.
+{3}{G}: Super-Skrull gets +4/+4 until end of turn.
+{4}{R}: Super-Skrull deals 4 damage to target creature.
+{5}{U}: Target player draws four cards.
+
+35e11911-799c-4d82-9109-3ca27964bef0 U.S.Agent, John Walker {3}{W/B} Legendary Creature — Human Soldier Hero 3 2 []
+When U.S.Agent enters, create a colorless Equipment artifact token named Sturdy Shield with "Equipped creature gets +1/+2" and equip {2}. Attach it to U.S.Agent.
+

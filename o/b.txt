@@ -1,0 +1,56 @@
+1467d7c9-00d8-43f1-b4e7-a279d2b10503 Patriot, Shield Wielder {1}{W} Legendary Creature — Human Hero 2 2 []
+{2}, {T}: Another target creature you control gets +2/+0 and gains hexproof until end of turn. (It can't be the target of spells or abilities your opponents control.)
+
+5c21a120-4ec7-46ec-974a-2204edb92abb Project Deathlok Soldier {B} Artifact Creature — Zombie Soldier 1 2 []
+{2}{B}: Return this card from your graveyard to your hand.
+
+92dad216-ef8e-4af2-a3c6-1d215721c478 Quake, Agent of S.H.I.E.L.D. {2}{W} Legendary Creature — Inhuman Spy Hero 3 3 ['Seismic Takedown']
+Seismic Takedown — Whenever you cast a noncreature spell, tap target creature or land.
+
+c3d0f02f-dfaf-47b6-8053-514417f4dfe2 S.H.I.E.L.D. Deployment Drone {2}{U} Artifact Creature — Robot 2 2 ['Flying']
+Flying
+When this creature enters, create a 1/1 white Soldier creature token.
+
+4938e23f-b5da-493b-9904-af61a3733ba0 S.H.I.E.L.D. Spy Kit {W} Artifact — Equipment None None ['Equip', 'Scry']
+Equipped creature gets +1/+1.
+Whenever equipped creature attacks alone, untap it and scry 1. (Look at the top card of your library. You may put that card on the bottom.)
+Equip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)
+
+709ffd07-706c-471f-b74d-4637afa11686 Stark Industries Executive {R} Creature — Human Advisor 1 2 ['Treasure']
+{2}, {T}: Create a Treasure token. (It's an artifact with "{T}, Sacrifice this token: Add one mana of any color.")
+
+db4557ad-4141-4dae-870e-a587506f4914 Stolen Stark Tech {1}{B} Artifact — Equipment None None ['Equip', 'Flash']
+Flash
+When this Equipment enters, attach it to target creature you control. That creature gains indestructible until end of turn. (Damage and effects that say "destroy" don't destroy it.)
+Equipped creature gets +1/+0.
+Equip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)
+
+e87f3a26-c2e5-47c7-b19d-bc01cb794805 Super Suit {1}{U} Artifact — Equipment None None ['Equip', 'Flash']
+Flash
+When this Equipment enters, attach it to target creature you control. Untap that creature.
+Equipped creature gets +1/+2.
+Equip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)
+
+04a38b92-619e-4fe8-b0cb-6fa31f0824ff The Coming of Galactus {2}{B}{B}{G} Enchantment — Saga None None ['Trample']
+(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)
+I — Destroy up to one target nonland permanent.
+II, III — Each opponent loses 2 life.
+IV — Create Galactus, a legendary 16/16 black Elder Alien creature token with flying, trample, and "Whenever Galactus attacks, destroy target land."
+
+3f56c0e7-5b07-48e3-b0ca-5d09ddc8de9a The Sentry, Golden Guardian {3}{W} Legendary Creature — Human Hero 5 5 ['Flying', 'Indestructible', 'Vigilance']
+Flying, vigilance, indestructible
+When The Sentry enters, target opponent creates The Void, a legendary 5/5 black Horror Villain creature token with flying, indestructible, and "The Void attacks each combat if able."
+
+d8b94ebb-0b3a-4e68-8c0c-3a61ac32f3ef The Unbeatable Squirrel Girl {1}{G}{G}{G} Legendary Creature — Squirrel Human Hero 4 4 ['I LOVE Squirrels!']
+Do You Like Squirrels? — Whenever The Unbeatable Squirrel Girl enters or attacks, create a 1/1 green Squirrel creature token.
+I LOVE Squirrels! — {1}{G}{G}{G}: Create X 1/1 green Squirrel creature tokens, where X is the number of Squirrels you control.
+
+4fe5952d-f50f-443a-b960-657fc4bc1965 Vibranium Energy Daggers {1} Artifact — Equipment None None ['Indestructible', 'Equip']
+Indestructible (Effects that say "destroy" don't destroy this Equipment.)
+Equipped creature gets +2/+2.
+Equip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)
+
+d8f91212-2ff5-4024-8f14-86bb5c4a9754 Yellowjacket, Heartless Marauder {1}{B} Legendary Creature — Human Rogue Villain 1 2 ['Flying']
+Flying
+Whenever another Villain you control enters, Yellowjacket gets +1/+0 and gains lifelink until end of turn.
+
