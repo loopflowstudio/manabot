@@ -173,3 +173,20 @@ Left open:
   R² (−0.04) trailed the shrunk prefix (+0.60). These diagnose the short
   smoke, not the quality of a 4,000-step fit. No frozen corpora were scored
   and no remote jobs were launched.
+
+### Pass 4 measurement defaults
+- Reserve the existing hashed 10% of source train for validation and a separate
+  salted 900-pool TLA-train slice for dev. Keep TLA native off that slice, too,
+  so its step-2000 dev comparison is out of sample. Exact EM is final-only
+  and still fits the original target train split.
+- Guilds use the top two positive pips with stable WUBRG ties. The pre-run
+  -0.01 nats/nonbasic expectation is a point prediction, not a gate.
+- Local Etude always stages production job inputs even with a CPU smoke
+  config overlay. The offline fixture uses an ephemeral declaration derived
+  from the real jobs, swapping in their smoke configs and omitting corpus
+  inputs. Use a temporary ETUDE_HOME as well as ETUDE_TRACK_DIR to avoid the
+  shared mini-heart server. Inspect real declarations separately.
+- The manifest-validated inputs are monolithic JSON. Admission reads those bytes as a unit, but only training rows become DeckExamples until the fold's final scoring phase.
+- Pass start: `d98ed26d021e1383c9a23104134e4b589e9fb8ff`. Standalone smoke: 80.89 s wall, 1.10 GiB peak RSS on this host. Local Etude: TLA in 57.78 s and FDN rotation in 27.55 s. The report smoke passed. All 90 learned score matrices reconciled the basic, nonbasic and order KL terms, and 26 checkpoint records carried the expected step-10/20 tags. TLA smoke dev/final IDs were disjoint. No frozen scores or rentals.
+- Final receipt for `42f28fe944`: `uv run --no-sync python scripts/verify_plan.py run --base d98ed26d021e1383c9a23104134e4b589e9fb8ff` passed 251 tests, 236.036 s elapsed (25.654 s on the earlier pre-commit scope). `uv run --no-sync python scripts/public_api.py check` matched the snapshot.
+- Directed legacy order-NLL and checkpoint round-trip tests plus `tests/test_package_boundaries.py`: 54 passed in 226.36 s.

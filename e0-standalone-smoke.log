@@ -1,0 +1,217 @@
+Fitting tla flat (seed 0, 20 steps)
+Fitting tla format (seed 0, 20 steps)
+Fitting tla color (seed 0, 20 steps)
+Fitting tla b1 (seed 0, 20 steps)
+Fitting tla b2 (seed 0, 20 steps)
+Fitting tla aux-only (seed 0, 20 steps)
+Fitting tla b1-residual (seed 0, 20 steps)
+Fitting tla b2-residual (seed 0, 20 steps)
+Fitting tla target-native (seed 0, 20 steps)
+
+TLA step-10 dev · FDN IWAE nats/draw
+Arm                   K=0     K=4     K=8    K=12    K=16    K=20    K=28   Pooled     Basic  Nonbasic  Order KL  CE basic  CE other
+flat                4.508   4.507   4.472   4.442   4.415   4.407   4.189    4.450     1.820     6.401     0.001     1.980     6.350
+format              4.456   4.461   4.424   4.393   4.363   4.371   4.158    4.403     1.808     6.329     0.001     1.990     6.267
+color               4.457   4.463   4.426   4.395   4.366   4.374   4.160    4.405     1.806     6.334     0.001     1.982     6.276
+b1                  4.456   4.461   4.424   4.394   4.364   4.371   4.158    4.404     1.807     6.330     0.001     1.989     6.268
+b2                  4.457   4.463   4.426   4.396   4.366   4.374   4.160    4.406     1.805     6.335     0.001     1.980     6.277
+aux-only            4.456   4.461   4.424   4.394   4.364   4.372   4.158    4.404     1.807     6.330     0.001     1.988     6.268
+b1-residual         4.456   4.461   4.424   4.394   4.364   4.371   4.158    4.404     1.807     6.330     0.001     1.989     6.268
+b2-residual         4.457   4.461   4.424   4.394   4.364   4.372   4.158    4.404     1.805     6.332     0.001     1.988     6.269
+
+TLA step-10 dev · VOW IWAE nats/draw
+Arm                   K=0     K=4     K=8    K=12    K=16    K=20    K=28   Pooled     Basic  Nonbasic  Order KL  CE basic  CE other
+flat                4.474   4.461   4.504   4.433   4.438   4.464   4.496    4.466     1.816     6.408     0.000     1.992     6.374
+format              4.452   4.439   4.470   4.397   4.401   4.416   4.450    4.434     1.848     6.329     0.000     2.053     6.278
+color               4.454   4.442   4.473   4.400   4.405   4.420   4.455    4.438     1.846     6.336     0.000     2.044     6.288
+b1                  4.452   4.439   4.470   4.398   4.401   4.416   4.451    4.435     1.846     6.331     0.000     2.052     6.279
+b2                  4.454   4.443   4.474   4.400   4.405   4.420   4.455    4.438     1.845     6.337     0.000     2.043     6.289
+aux-only            4.452   4.439   4.470   4.398   4.402   4.416   4.451    4.435     1.846     6.331     0.000     2.051     6.279
+b1-residual         4.452   4.439   4.470   4.398   4.401   4.416   4.451    4.435     1.846     6.331     0.000     2.052     6.279
+b2-residual         4.452   4.440   4.471   4.398   4.402   4.416   4.451    4.435     1.845     6.332     0.000     2.051     6.280
+
+TLA step-10 dev · FRA IWAE nats/draw
+Arm                   K=0     K=4     K=8    K=12    K=16    K=20    K=28   Pooled     Basic  Nonbasic  Order KL  CE basic  CE other
+flat                4.491   4.470   4.464   4.407   4.421   4.414   4.229    4.437     1.813     6.418     0.000     1.956     6.377
+format              4.428   4.401   4.397   4.339   4.350   4.357   4.179    4.372     1.780     6.329     0.000     1.939     6.275
+color               4.429   4.402   4.398   4.341   4.351   4.359   4.181    4.374     1.779     6.332     0.000     1.930     6.283
+b1                  4.428   4.401   4.397   4.339   4.350   4.357   4.179    4.372     1.779     6.330     0.000     1.938     6.276
+b2                  4.429   4.402   4.399   4.341   4.352   4.359   4.182    4.374     1.777     6.334     0.000     1.929     6.284
+aux-only            4.428   4.402   4.397   4.340   4.350   4.358   4.179    4.373     1.779     6.330     0.000     1.937     6.277
+b1-residual         4.428   4.401   4.397   4.339   4.350   4.357   4.179    4.372     1.779     6.330     0.000     1.938     6.276
+b2-residual         4.429   4.402   4.398   4.340   4.350   4.358   4.179    4.373     1.778     6.331     0.000     1.937     6.277
+
+TLA step-10 dev · TLA IWAE nats/draw
+Arm                   K=0     K=4     K=8    K=12    K=16    K=20    K=28   Pooled     Basic  Nonbasic  Order KL  CE basic  CE other
+flat                6.875   6.872   6.752   6.614   6.686   6.962   6.831    6.798     1.214    10.972     0.002     1.352    10.876
+format              5.513   5.482   5.456   5.426   5.407   5.429   5.428    5.458     4.946     5.841     0.000     5.218     5.839
+color               5.507   5.478   5.452   5.422   5.406   5.429   5.430    5.455     4.937     5.841     0.000     5.199     5.840
+b1                  5.512   5.481   5.455   5.425   5.406   5.428   5.427    5.457     4.943     5.841     0.000     5.216     5.839
+b2                  5.506   5.477   5.451   5.421   5.405   5.428   5.429    5.453     4.935     5.841     0.000     5.196     5.840
+aux-only            5.512   5.481   5.455   5.425   5.406   5.427   5.426    5.457     4.943     5.841     0.000     5.214     5.840
+b1-residual         5.512   5.481   5.455   5.425   5.406   5.428   5.427    5.457     4.943     5.841     0.000     5.215     5.839
+b2-residual         5.511   5.480   5.455   5.424   5.405   5.427   5.427    5.456     4.941     5.841     0.000     5.213     5.839
+target-native       4.416   4.401   4.327   4.244   4.278   4.415   4.444    4.358     1.979     6.136     0.001     2.182     6.101
+color − format K=pooled seed 0: -0.003 [-0.004, -0.002]
+color − format K=pooled seed mean: -0.003 [-0.004, -0.002]
+b1 − format K=pooled seed 0: -0.001 [-0.001, -0.001]
+b1 − format K=pooled seed mean: -0.001 [-0.001, -0.001]
+b2 − format K=pooled seed 0: -0.004 [-0.005, -0.003]
+b2 − format K=pooled seed mean: -0.004 [-0.005, -0.003]
+aux-only − format K=pooled seed 0: -0.001 [-0.001, -0.001]
+aux-only − format K=pooled seed mean: -0.001 [-0.001, -0.001]
+b1-residual − format K=pooled seed 0: -0.001 [-0.001, -0.001]
+b1-residual − format K=pooled seed mean: -0.001 [-0.001, -0.001]
+b2-residual − format K=pooled seed 0: -0.002 [-0.002, -0.002]
+b2-residual − format K=pooled seed mean: -0.002 [-0.002, -0.002]
+target-native − format K=pooled seed 0: -1.100 [-1.244, -0.904]
+target-native − format K=pooled seed mean: -1.100 [-1.244, -0.904]
+b2 − b1 K=pooled seed 0: -0.003 [-0.004, -0.002]
+b2 − b1 K=pooled seed mean: -0.003 [-0.004, -0.002]
+BG B2 − color seed 0: -0.001 (n=2)
+RG B2 − color seed 0: -0.001 (n=1)
+UB B2 − color seed 0: -0.001 (n=1)
+WB B2 − color seed 0: -0.001 (n=1)
+WU B2 − color seed 0: -0.001 (n=1)
+tla color seed 0 revealed-only {'set': 'tla', 'reveal': 0, 'pip_r2': -0.046310531186148696, 'prefix_pip_r2': -0.05427234153377403}
+tla color seed 0 revealed-only {'set': 'tla', 'reveal': 4, 'pip_r2': -0.04998301877831324, 'prefix_pip_r2': 0.4057032567672685}
+tla color seed 0 revealed-only {'set': 'tla', 'reveal': 8, 'pip_r2': -0.051003825340722564, 'prefix_pip_r2': 0.5915067138756072}
+tla color seed 0 revealed-only {'set': 'tla', 'reveal': 12, 'pip_r2': -0.05198375675191258, 'prefix_pip_r2': 0.7783023063386937}
+tla color seed 0 revealed-only {'set': 'tla', 'reveal': 16, 'pip_r2': -0.052504009938936, 'prefix_pip_r2': 0.8369262158754859}
+tla color seed 0 revealed-only {'set': 'tla', 'reveal': 20, 'pip_r2': -0.05183006994255224, 'prefix_pip_r2': 0.8898898134323575}
+tla color seed 0 revealed-only {'set': 'tla', 'reveal': 28, 'pip_r2': -0.05294203701165934, 'prefix_pip_r2': 0.9300992011879293}
+tla b1 seed 0 revealed-only {'set': 'tla', 'reveal': 0, 'pip_r2': -0.04161143403554579, 'prefix_pip_r2': -0.05427234153377403, 'macro_r2': -0.34148561769806807, 'prefix_macro_r2': -0.3461663983939507}
+tla b1 seed 0 revealed-only {'set': 'all', 'reveal': 0, 'set_nmi': 0.0, 'true_profile_kmeans_nmi': 0.2526458292437043, 'marginal_entropy': 2.768240451812744, 'effective_prototypes': 15.930578713811899, 'mean_row_entropy': 2.768240451812744, 'cross_set_correlation': -0.16521896421909332}
+tla b1 seed 0 revealed-only {'set': 'tla', 'reveal': 4, 'pip_r2': -0.041593411101963795, 'prefix_pip_r2': 0.4057032567672685, 'macro_r2': -0.34146043150588556, 'prefix_macro_r2': -0.723908547228614}
+tla b1 seed 0 revealed-only {'set': 'all', 'reveal': 4, 'set_nmi': 0.0, 'true_profile_kmeans_nmi': 0.2526458292437043, 'marginal_entropy': 2.7678658962249756, 'effective_prototypes': 15.924612943864235, 'mean_row_entropy': 2.767854690551758, 'cross_set_correlation': 0.148410364985466}
+tla b1 seed 0 revealed-only {'set': 'tla', 'reveal': 8, 'pip_r2': -0.04158760003973705, 'prefix_pip_r2': 0.5915067138756072, 'macro_r2': -0.3414490243034314, 'prefix_macro_r2': -0.2795581725575027}
+tla b1 seed 0 revealed-only {'set': 'all', 'reveal': 8, 'set_nmi': 0.0, 'true_profile_kmeans_nmi': 0.2526458292437043, 'marginal_entropy': 2.767652988433838, 'effective_prototypes': 15.921222830601202, 'mean_row_entropy': 2.767638921737671, 'cross_set_correlation': 0.038568995893001556}
+tla b1 seed 0 revealed-only {'set': 'tla', 'reveal': 12, 'pip_r2': -0.041581208703700634, 'prefix_pip_r2': 0.7783023063386937, 'macro_r2': -0.3414415742113066, 'prefix_macro_r2': -0.18734316931443495}
+tla b1 seed 0 revealed-only {'set': 'all', 'reveal': 12, 'set_nmi': 0.0, 'true_profile_kmeans_nmi': 0.2526458292437043, 'marginal_entropy': 2.767507314682007, 'effective_prototypes': 15.918903695260406, 'mean_row_entropy': 2.767490863800049, 'cross_set_correlation': -0.29441869258880615}
+tla b1 seed 0 revealed-only {'set': 'tla', 'reveal': 16, 'pip_r2': -0.04157215887557486, 'prefix_pip_r2': 0.8369262158754859, 'macro_r2': -0.3414343697393605, 'prefix_macro_r2': 0.16935979028584214}
+tla b1 seed 0 revealed-only {'set': 'all', 'reveal': 16, 'set_nmi': 0.0, 'true_profile_kmeans_nmi': 0.2526458292437043, 'marginal_entropy': 2.7673349380493164, 'effective_prototypes': 15.916159884736496, 'mean_row_entropy': 2.7673168182373047, 'cross_set_correlation': 0.12251552194356918}
+tla b1 seed 0 revealed-only {'set': 'tla', 'reveal': 20, 'pip_r2': -0.041569039390916496, 'prefix_pip_r2': 0.8898898134323575, 'macro_r2': -0.3414353213231871, 'prefix_macro_r2': 0.30702034921411236}
+tla b1 seed 0 revealed-only {'set': 'all', 'reveal': 20, 'set_nmi': 0.0, 'true_profile_kmeans_nmi': 0.2526458292437043, 'marginal_entropy': 2.7671022415161133, 'effective_prototypes': 15.912456680387528, 'mean_row_entropy': 2.7670845985412598, 'cross_set_correlation': -0.040679968893527985}
+tla b1 seed 0 revealed-only {'set': 'tla', 'reveal': 28, 'pip_r2': -0.041560451657427055, 'prefix_pip_r2': 0.9300992011879293, 'macro_r2': -0.34143134342441783, 'prefix_macro_r2': 0.738370323290346}
+tla b1 seed 0 revealed-only {'set': 'all', 'reveal': 28, 'set_nmi': 0.0, 'true_profile_kmeans_nmi': 0.2526458292437043, 'marginal_entropy': 2.766418218612671, 'effective_prototypes': 15.901575917337922, 'mean_row_entropy': 2.7663986682891846, 'cross_set_correlation': 0.3565603792667389}
+tla b2 seed 0 revealed-only {'set': 'tla', 'reveal': 0, 'pip_r2': -0.046261515717473056, 'prefix_pip_r2': -0.05427234153377403, 'macro_r2': -0.34367277215306347, 'prefix_macro_r2': -0.3461663983939507}
+tla b2 seed 0 revealed-only {'set': 'all', 'reveal': 0, 'set_nmi': 0.0, 'true_profile_kmeans_nmi': 0.16882082489802674, 'marginal_entropy': 2.075988531112671, 'effective_prototypes': 7.972423553742985, 'mean_row_entropy': 2.075988292694092, 'cross_set_correlation': -0.00779337715357542}
+tla b2 seed 0 revealed-only {'set': 'tla', 'reveal': 4, 'pip_r2': -0.049911824549150996, 'prefix_pip_r2': 0.4057032567672685, 'macro_r2': -0.3436262345088015, 'prefix_macro_r2': -0.723908547228614}
+tla b2 seed 0 revealed-only {'set': 'all', 'reveal': 4, 'set_nmi': 0.0, 'true_profile_kmeans_nmi': 0.16882082489802674, 'marginal_entropy': 2.0769591331481934, 'effective_prototypes': 7.980165360771349, 'mean_row_entropy': 2.076944351196289, 'cross_set_correlation': 0.05407802388072014}
+tla b2 seed 0 revealed-only {'set': 'tla', 'reveal': 8, 'pip_r2': -0.05092632139887732, 'prefix_pip_r2': 0.5915067138756072, 'macro_r2': -0.3436037683508837, 'prefix_macro_r2': -0.2795581725575027}
+tla b2 seed 0 revealed-only {'set': 'all', 'reveal': 8, 'set_nmi': 0.0, 'true_profile_kmeans_nmi': 0.16882082489802674, 'marginal_entropy': 2.0771665573120117, 'effective_prototypes': 7.981820811582754, 'mean_row_entropy': 2.077145576477051, 'cross_set_correlation': -0.161919966340065}
+tla b2 seed 0 revealed-only {'set': 'tla', 'reveal': 12, 'pip_r2': -0.05189790837560637, 'prefix_pip_r2': 0.7783023063386937, 'macro_r2': -0.34357986476481095, 'prefix_macro_r2': -0.18734316931443495}
+tla b2 seed 0 revealed-only {'set': 'all', 'reveal': 12, 'set_nmi': 0.0, 'true_profile_kmeans_nmi': 0.16882082489802674, 'marginal_entropy': 2.076936721801758, 'effective_prototypes': 7.979986516524914, 'mean_row_entropy': 2.0769124031066895, 'cross_set_correlation': -0.42857080698013306}
+tla b2 seed 0 revealed-only {'set': 'tla', 'reveal': 16, 'pip_r2': -0.05242247024866753, 'prefix_pip_r2': 0.8369262158754859, 'macro_r2': -0.3435573175740032, 'prefix_macro_r2': 0.16935979028584214}
+tla b2 seed 0 revealed-only {'set': 'all', 'reveal': 16, 'set_nmi': 0.0, 'true_profile_kmeans_nmi': 0.16882082489802674, 'marginal_entropy': 2.076385021209717, 'effective_prototypes': 7.975585167464347, 'mean_row_entropy': 2.076359272003174, 'cross_set_correlation': -0.21031610667705536}
+tla b2 seed 0 revealed-only {'set': 'tla', 'reveal': 20, 'pip_r2': -0.05175169339758101, 'prefix_pip_r2': 0.8898898134323575, 'macro_r2': -0.34353579869513595, 'prefix_macro_r2': 0.30702034921411236}
+tla b2 seed 0 revealed-only {'set': 'all', 'reveal': 20, 'set_nmi': 0.0, 'true_profile_kmeans_nmi': 0.16882082489802674, 'marginal_entropy': 2.0755271911621094, 'effective_prototypes': 7.968746404527983, 'mean_row_entropy': 2.075502395629883, 'cross_set_correlation': -0.11522939056158066}
+tla b2 seed 0 revealed-only {'set': 'tla', 'reveal': 28, 'pip_r2': -0.05287235138419555, 'prefix_pip_r2': 0.9300992011879293, 'macro_r2': -0.3434840166906563, 'prefix_macro_r2': 0.738370323290346}
+tla b2 seed 0 revealed-only {'set': 'all', 'reveal': 28, 'set_nmi': 0.05882991624474405, 'true_profile_kmeans_nmi': 0.16882082489802674, 'marginal_entropy': 2.073003053665161, 'effective_prototypes': 7.948657557097133, 'mean_row_entropy': 2.072974681854248, 'cross_set_correlation': 0.1867198348045349}
+tla aux-only seed 0 revealed-only {'set': 'tla', 'reveal': 0, 'pip_r2': -0.042279784696342304, 'prefix_pip_r2': -0.05427234153377403, 'macro_r2': -0.3417900817297228, 'prefix_macro_r2': -0.3461663983939507}
+tla aux-only seed 0 revealed-only {'set': 'tla', 'reveal': 4, 'pip_r2': -0.04232295017869858, 'prefix_pip_r2': 0.4057032567672685, 'macro_r2': -0.34122139418688513, 'prefix_macro_r2': -0.723908547228614}
+tla aux-only seed 0 revealed-only {'set': 'tla', 'reveal': 8, 'pip_r2': -0.04225954191705861, 'prefix_pip_r2': 0.5915067138756072, 'macro_r2': -0.34066060831739775, 'prefix_macro_r2': -0.2795581725575027}
+tla aux-only seed 0 revealed-only {'set': 'tla', 'reveal': 12, 'pip_r2': -0.042132894783927455, 'prefix_pip_r2': 0.7783023063386937, 'macro_r2': -0.34010426525407955, 'prefix_macro_r2': -0.18734316931443495}
+tla aux-only seed 0 revealed-only {'set': 'tla', 'reveal': 16, 'pip_r2': -0.042103317092710535, 'prefix_pip_r2': 0.8369262158754859, 'macro_r2': -0.33959668501756934, 'prefix_macro_r2': 0.16935979028584214}
+tla aux-only seed 0 revealed-only {'set': 'tla', 'reveal': 20, 'pip_r2': -0.04234792603387261, 'prefix_pip_r2': 0.8898898134323575, 'macro_r2': -0.3391395490914646, 'prefix_macro_r2': 0.30702034921411236}
+tla aux-only seed 0 revealed-only {'set': 'tla', 'reveal': 28, 'pip_r2': -0.04250439633793612, 'prefix_pip_r2': 0.9300992011879293, 'macro_r2': -0.33852231910729724, 'prefix_macro_r2': 0.738370323290346}
+
+TLA held-out · FDN IWAE nats/draw
+Arm                   K=0     K=4     K=8    K=12    K=16    K=20    K=28   Pooled     Basic  Nonbasic  Order KL  CE basic  CE other
+flat                4.536   4.505   4.470   4.437   4.453   4.502   4.662    4.499     1.845     6.494     0.001     2.064     6.450
+format              4.487   4.458   4.425   4.396   4.412   4.458   4.600    4.452     1.730     6.499     0.001     1.987     6.422
+color               4.489   4.460   4.428   4.399   4.415   4.461   4.603    4.455     1.729     6.505     0.001     1.976     6.432
+b1                  4.486   4.458   4.425   4.396   4.411   4.458   4.600    4.452     1.730     6.499     0.001     1.987     6.421
+b2                  4.489   4.460   4.428   4.399   4.415   4.461   4.603    4.455     1.728     6.505     0.001     1.977     6.432
+aux-only            4.486   4.458   4.425   4.396   4.412   4.458   4.600    4.452     1.729     6.499     0.001     1.987     6.421
+b1-residual         4.486   4.458   4.425   4.396   4.411   4.458   4.600    4.452     1.730     6.499     0.001     1.987     6.421
+b2-residual         4.486   4.458   4.425   4.396   4.411   4.458   4.600    4.452     1.729     6.499     0.001     1.987     6.421
+
+TLA held-out · VOW IWAE nats/draw
+Arm                   K=0     K=4     K=8    K=12    K=16    K=20    K=28   Pooled     Basic  Nonbasic  Order KL  CE basic  CE other
+flat                4.459   4.468   4.452   4.493   4.467   4.449   4.693    4.479     1.865     6.333     0.001     2.070     6.291
+format              4.456   4.462   4.446   4.492   4.465   4.445   4.689    4.475     1.777     6.388     0.001     2.021     6.316
+color               4.458   4.465   4.449   4.496   4.469   4.449   4.693    4.478     1.777     6.394     0.001     2.010     6.326
+b1                  4.456   4.462   4.446   4.492   4.465   4.445   4.689    4.475     1.777     6.388     0.001     2.021     6.316
+b2                  4.458   4.465   4.449   4.496   4.469   4.449   4.693    4.478     1.776     6.394     0.001     2.011     6.326
+aux-only            4.456   4.462   4.446   4.492   4.465   4.445   4.690    4.475     1.777     6.389     0.001     2.021     6.316
+b1-residual         4.456   4.462   4.446   4.492   4.465   4.445   4.689    4.475     1.777     6.388     0.001     2.021     6.316
+b2-residual         4.456   4.463   4.446   4.492   4.465   4.444   4.689    4.475     1.777     6.388     0.001     2.022     6.315
+
+TLA held-out · FRA IWAE nats/draw
+Arm                   K=0     K=4     K=8    K=12    K=16    K=20    K=28   Pooled     Basic  Nonbasic  Order KL  CE basic  CE other
+flat                4.487   4.489   4.454   4.447   4.462   4.361   4.389    4.454     1.829     6.381     0.001     2.029     6.330
+format              4.461   4.466   4.438   4.421   4.445   4.341   4.361    4.431     1.763     6.391     0.001     2.005     6.310
+color               4.463   4.469   4.441   4.424   4.449   4.344   4.364    4.434     1.762     6.396     0.001     1.995     6.319
+b1                  4.461   4.466   4.438   4.421   4.445   4.340   4.360    4.431     1.762     6.391     0.001     2.005     6.309
+b2                  4.463   4.469   4.441   4.424   4.449   4.344   4.363    4.434     1.762     6.396     0.001     1.996     6.319
+aux-only            4.460   4.466   4.438   4.421   4.445   4.341   4.361    4.431     1.762     6.391     0.001     2.005     6.310
+b1-residual         4.461   4.466   4.438   4.421   4.445   4.340   4.360    4.431     1.762     6.391     0.001     2.005     6.310
+b2-residual         4.460   4.466   4.438   4.421   4.445   4.340   4.360    4.431     1.762     6.391     0.001     2.005     6.309
+
+TLA held-out · TLA IWAE nats/draw
+Arm                   K=0     K=4     K=8    K=12    K=16    K=20    K=28   Pooled     Basic  Nonbasic  Order KL  CE basic  CE other
+Uniform             5.849   5.849   5.849   5.849   5.849   5.849   5.849    5.849
+EM (64)             4.394   4.357   4.353   4.366   4.353   4.367   4.386    4.368
+flat                6.771   6.736   6.794   6.817   6.723   6.744   6.775    6.766     1.181    10.899     0.002     1.348    10.800
+format              5.444   5.408   5.385   5.369   5.344   5.349   5.350    5.388     4.766     5.849     0.000     5.119     5.850
+color               5.440   5.404   5.381   5.367   5.342   5.347   5.351    5.385     4.758     5.850     0.000     5.098     5.850
+b1                  5.444   5.408   5.384   5.369   5.344   5.348   5.350    5.388     4.765     5.849     0.000     5.119     5.850
+b1-feedback-off     5.446   5.410   5.386   5.371   5.346   5.350   5.352    5.390     4.770     5.849     0.000     5.124     5.850
+b2                  5.440   5.404   5.381   5.366   5.342   5.347   5.351    5.385     4.757     5.850     0.000     5.098     5.850
+b2-feedback-off     5.442   5.406   5.384   5.369   5.345   5.350   5.354    5.388     4.764     5.849     0.000     5.104     5.850
+aux-only            5.444   5.408   5.384   5.369   5.343   5.347   5.349    5.388     4.764     5.849     0.000     5.118     5.850
+b1-residual         5.444   5.408   5.384   5.369   5.344   5.348   5.350    5.388     4.765     5.849     0.000     5.119     5.850
+b2-residual         5.444   5.408   5.384   5.369   5.344   5.348   5.350    5.388     4.765     5.849     0.000     5.120     5.850
+target-native       4.591   4.557   4.566   4.566   4.534   4.540   4.465    4.556     1.917     6.510     0.001     2.175     6.450
+flat − Uniform K=0 seed 0: +0.922 [+0.903, +0.940]
+flat − Uniform K=0 seed mean: +0.922 [+0.903, +0.940]
+format − flat K=0 seed 0: -1.327 [-1.344, -1.309]
+format − flat K=0 seed mean: -1.327 [-1.344, -1.309]
+color − format K=pooled seed 0: -0.003 [-0.003, -0.003]
+color − format K=pooled seed mean: -0.003 [-0.003, -0.003]
+b1 − format K=pooled seed 0: -0.000 [-0.000, -0.000]
+b1 − format K=pooled seed mean: -0.000 [-0.000, -0.000]
+b2 − format K=pooled seed 0: -0.003 [-0.004, -0.003]
+b2 − format K=pooled seed mean: -0.003 [-0.004, -0.003]
+aux-only − format K=pooled seed 0: -0.001 [-0.001, -0.001]
+aux-only − format K=pooled seed mean: -0.001 [-0.001, -0.001]
+b1-residual − format K=pooled seed 0: -0.000 [-0.000, -0.000]
+b1-residual − format K=pooled seed mean: -0.000 [-0.000, -0.000]
+b2-residual − format K=pooled seed 0: -0.000 [-0.000, -0.000]
+b2-residual − format K=pooled seed mean: -0.000 [-0.000, -0.000]
+target-native − format K=pooled seed 0: -0.832 [-0.920, -0.739]
+target-native − format K=pooled seed mean: -0.832 [-0.920, -0.739]
+b1 − b1-feedback-off K=pooled seed 0: -0.002 [-0.002, -0.002]
+b1 − b1-feedback-off K=pooled seed mean: -0.002 [-0.002, -0.002]
+b2 − b2-feedback-off K=pooled seed 0: -0.003 [-0.003, -0.003]
+b2 − b2-feedback-off K=pooled seed mean: -0.003 [-0.003, -0.003]
+b2 − b1 K=pooled seed 0: -0.003 [-0.004, -0.003]
+b2 − b1 K=pooled seed mean: -0.003 [-0.004, -0.003]
+BG B2 − color seed 0: -0.001 (n=1)
+BR B2 − color seed 0: -0.000 (n=4)
+RG B2 − color seed 0: -0.000 (n=1)
+UG B2 − color seed 0: -0.000 (n=1)
+UR B2 − color seed 0: -0.000 (n=3)
+WB B2 − color seed 0: -0.000 (n=1)
+WG B2 − color seed 0: -0.000 (n=2)
+WR B2 − color seed 0: -0.000 (n=1)
+WU B2 − color seed 0: -0.000 (n=2)
+       80.89 real        47.56 user         0.94 sys
+          1183006720  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               92007  page reclaims
+                   1  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   1  messages sent
+                   1  messages received
+                   1  signals received
+                 530  voluntary context switches
+               97090  involuntary context switches
+            72568482  instructions retired
+            28165306  cycles elapsed
+             8077744  peak memory footprint

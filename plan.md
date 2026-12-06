@@ -384,29 +384,10 @@ Explicit member selection, per-member priors, training-only dropout, and the `fo
 
 B1, B2, centered non-land macro supervision, revealed-only diagnostics, and the auxiliary/feedback/residual controls are in place. The synthetic smoke reproduced Pass 2 exactly at K=0 and showed nearly identical marginal and per-row entropy after 20 steps. This validates the comparison path, not prototype separation or cross-set efficacy.
 
-### Pass 4 — Etude Declaration Verification, Pre-Run Report, & Docs (No Remote Launch)
-- Finish scoring in `experiments/cross_set_deck_belief.py` and
-  `manabot/backends/torch/deck_hypothesis.py`: basic/nonbasic IWAE contributions
-  plus the separate KL correction, first-draw CE using the actual remaining
-  slot count at `t=0` (not `next_card`, which reads one slot), within-guild
-  B2-minus-color, set-NMI against true-profile k-means, per-seed paired deltas,
-  and step-2000 source-validation plus fixed unused-TLA-train dev scores.
-  Keep the 873 held-out TLA pools out of intermediate reads and scoring.
-- Declare four seeds and keep `format`, `b1`, `b2`, and target-native in each
-  rotation. Do not repeat `flat` there. The standalone runner currently fits
-  the full TLA arm table for any target, so move arm selection into the fold.
-- Verify `experiments/cross_set_deck_belief.py`'s `training_jobs()` and
-  `report()` declarations in unit tests (`workers=1`, `threads=1`,
-  `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, valid corpus `Input` specs,
-  `max_usd <= $1.50` per job, local smoke config) plus an offline local
-  `uv run --extra artifacts etude train` smoke pass into a temporary
-  `ETUDE_TRACK_DIR` (no GitHub push or remote rental).
-- Add the pre-run opening paragraph of `experiments/reports/cross_set_deck_belief.md`
-  (question, arms, measures, confounds, USD 3.00 cap, `colab-g4-s8` 1-slot
-  tuck-in plan) and the short cross-set section in `docs/belief-and-memory.md`.
-- **Gate:** Full local verification passes (`pytest`, `public_api.py check`,
-  `--smoke`, local `etude train` smoke in temp `ETUDE_TRACK_DIR`), zero remote
-  jobs launched, zero untracked `experiments/data/` files.
+### Pass 4 — Complete in `42f28fe944`
+
+Split ordered scores, first-draw CE, four-seed folds, step-2000 dev and final checkpoints, paired diagnostics, Etude declarations and the pre-run report are in place. The 16-pool TLA smoke retained a large K=0 format-versus-flat delta (−1.327 [−1.344, −1.309] nats/draw with the new source holdback). Its small aggregate B2-vs-B1 difference did not extend to nonbasics. Review the committed experiment and report next. Full-capacity timing and frozen scoring remain post-merge.
+
 
 ## Documentation Written (Pre-Implementation)
 
