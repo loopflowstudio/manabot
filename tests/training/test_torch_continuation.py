@@ -8,8 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from etude.train.read import read
-from etude.train.state import RestoredState, read_state
-from etude.train.tracking import Stopped, TrainingRun
+from etude.train.state import RestoredState
 import numpy as np
 import pytest
 
@@ -22,8 +21,14 @@ from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.policy.checkpoint import read_safetensors, write_safetensors
 from manabot.training.loops import self_play as loop
 from manabot.training.rollout.collection import Collector
-from tests.fixtures.self_play import bounded_self_play, same_arrays
-from tests.fixtures.training_records import recording
+from tests.fixtures.self_play import (
+    attempt,
+    bounded_self_play,
+    latest,
+    same_arrays,
+    stop_after,
+    train,
+)
 
 
 @pytest.fixture
@@ -41,57 +46,6 @@ def settings() -> loop.SelfPlay:
             ),
         }
     )
-
-
-def attempt(root: Path, *, resume: bool = False) -> TrainingRun:
-    return recording(
-        experiment="test",
-        run="portable",
-        seed=19,
-        clocks=loop.CLOCKS,
-        directory=root / "track",
-        resume=resume,
-    )
-
-
-def latest(root: Path) -> RestoredState:
-    saved = read_state(root / "out/state")
-    assert saved is not None
-    return saved
-
-
-def train(
-    root: Path,
-    settings: loop.SelfPlay,
-    *,
-    updates: int,
-    resume: bool = False,
-) -> Path:
-    with (
-        patch.dict(os.environ, ETUDE_OUT=str(root / "out")),
-        attempt(root, resume=resume) as run,
-    ):
-        return loop.self_play(settings, run, updates=updates)
-
-
-def stop_after(root: Path, settings: loop.SelfPlay, update: int) -> None:
-    stop = root / "stop"
-    with (
-        patch.dict(os.environ, ETUDE_OUT=str(root / "out"), ETUDE_STOP_FILE=str(stop)),
-        pytest.raises(Stopped),
-        attempt(root) as run,
-    ):
-        steps = run.steps
-
-        def request_stop(clock: str, *, to: int) -> Iterator[int]:
-            for current in steps(clock, to=to):
-                yield current
-                if current == update:
-                    stop.touch()
-
-        with patch.object(run, "steps", request_stop):
-            loop.self_play(settings, run, updates=update + 1)
-    assert latest(root).record.at["updates"] == update
 
 
 @contextmanager

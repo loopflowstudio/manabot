@@ -428,6 +428,12 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "EffectValue::SpellManaValue", None),
     (Structure, "/EffectValue::SpellManaValue", None),
     (Variant, "EffectValue::TargetPower", None),
+    (
+        Variant,
+        "EffectValue::TargetShare",
+        Some("EffectValue::TargetDivision"),
+    ),
+    (Text, "target shares", Some("target divisions")),
     (Variant, "EffectValue::TargetToughness", None),
     (Variant, "EffectValue::TriggeringManaValue", None),
     (Variant, "EffectValue::TriggeringPower", None),

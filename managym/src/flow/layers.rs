@@ -19,8 +19,8 @@ use crate::{
             PropertyValue, Scope, ValueNeeds,
         },
         card::{
-            AbilityGrant, ActivatedAbilityDefinition, ActivationZone, CardType, CardTypes,
-            InheritedAbilitySource, Keyword, Keywords, StateBasedAction, StaticAbility,
+            AbilityGrant, ActivatedAbilityDefinition, ActivationZone, AttachedGrant, CardType,
+            CardTypes, InheritedAbilitySource, Keyword, Keywords, StateBasedAction, StaticAbility,
             StaticScope,
         },
         effect::Modification,
@@ -1204,6 +1204,9 @@ impl SourcePlan {
             layers |= part_layer.bit();
             match operation {
                 Operation::Modify(modification) => reads.modification(modification),
+                Operation::AttachedActivated { ability, .. } => reads
+                    .state
+                    .merge(mana_ability_reads(ability).unwrap_or_default()),
                 Operation::InheritedActivated { predicate, .. } => {
                     reads.inherited_abilities(predicate)
                 }
@@ -1433,6 +1436,10 @@ enum Operation<N = EffectValue> {
     Inherit,
     CatalogTrigger(Box<crate::state::ability::Ability>),
     ExemptStateBasedAction(StateBasedAction),
+    AttachedActivated {
+        ability: Box<ActivatedAbilityDefinition>,
+        index: usize,
+    },
     /// The activated abilities of matching cards in the inherited zone.
     InheritedActivated {
         source: InheritedAbilitySource,
@@ -1461,6 +1468,7 @@ impl<N> Operation<N> {
             Self::Inherit
             | Self::CatalogTrigger(_)
             | Self::ExemptStateBasedAction(_)
+            | Self::AttachedActivated { .. }
             | Self::InheritedActivated { .. } => 0,
             Self::Modify(m) => match m {
                 Modification::Control => CONTROL,
@@ -2171,7 +2179,7 @@ fn build_seed(
     let nodes: Vec<SeedNode> = statics
         .iter()
         .filter_map(|entry| {
-            let plan = build_source_plan(node_source, source, permanent.chosen.as_deref(), entry)?;
+            let plan = build_source_plan(source, permanent.chosen.as_deref(), entry)?;
             Some(SeedNode {
                 source: node_source,
                 key: entry.key.clone(),
@@ -3464,7 +3472,15 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             .is_static
             .then_some(ctx.key.as_slice()[1])
             .filter(|&slot| slot != usize::MAX);
-        let acquired = Some(GrantKey::new(grantor, ctx.timestamp, static_slot));
+        let key = GrantKey::new(grantor, ctx.timestamp, static_slot);
+        let acquired = Some(key);
+        let acquire = |ability: ActivatedAbilityDefinition| ActivatedAbilityDefinition {
+            acquired: Some(AbilityGrant {
+                key,
+                attachment: None,
+            }),
+            ..ability
+        };
         match operation {
             Operation::LandType(subtype) => {
                 if !self.view(id).is_land() {
@@ -3479,12 +3495,10 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     details.added_subtypes.push(subtype.clone());
                 }
                 self.lose_all_abilities(id);
-                self.view_mut(id).details_mut().activated_abilities.extend(
-                    intrinsic_mana_ability(|name| name == subtype).map(|mut ability| {
-                        ability.acquired = acquired;
-                        ability
-                    }),
-                );
+                self.view_mut(id)
+                    .details_mut()
+                    .activated_abilities
+                    .extend(intrinsic_mana_ability(|name| name == subtype).map(acquire));
                 self.object_mut(id).dirty |= DIRTY_TYPES | DIRTY_ACTIVATIONS;
             }
             Operation::Inherit => {
@@ -3498,18 +3512,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 };
                 let has_activated = !definition.activated_abilities.is_empty();
                 let details = self.view_mut(id).details_mut();
-                if has_activated {
-                    details.activated_abilities.extend(
-                        definition
-                            .activated_abilities
-                            .iter()
-                            .cloned()
-                            .map(|mut ability| {
-                                ability.acquired = acquired;
-                                ability
-                            }),
-                    );
-                }
+                details
+                    .activated_abilities
+                    .extend(definition.activated_abilities.iter().cloned().map(acquire));
                 details.triggered_abilities.extend(
                     definition.abilities.iter().cloned().enumerate().map(
                         |(ability_index, ability)| EffectiveTrigger {
@@ -3550,7 +3555,10 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                                 return;
                             }
                             let face = &game.state[donor];
-                            let set = acquired.map(|key| key.donated_by(donor));
+                            let set = Some(AbilityGrant {
+                                key: key.donated_by(donor),
+                                attachment: None,
+                            });
                             // Abilities that function only from another zone do
                             // nothing on the battlefield (CR 113.6).
                             activated.extend(
@@ -3573,6 +3581,23 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     details.mana_abilities.extend(mana);
                     self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
                 }
+            }
+            Operation::AttachedActivated { ability, .. }
+            | Operation::Modify(Modification::GrantActivated(ability)) => {
+                let attachment = match operation {
+                    Operation::AttachedActivated { index, .. } => Some(AttachedGrant {
+                        grantor: ctx.source.object,
+                        index: *index,
+                    }),
+                    _ => None,
+                };
+                let mut granted = (**ability).clone();
+                granted.acquired = Some(AbilityGrant { key, attachment });
+                self.view_mut(id)
+                    .details_mut()
+                    .activated_abilities
+                    .push(granted);
+                self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
             }
             Operation::CatalogTrigger(ability) => {
                 self.view_mut(id)
@@ -3629,10 +3654,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             types.iter().any(|subtype| subtype == name)
                                 && !view.subtypes.iter().any(|subtype| subtype == name)
                         })
-                        .map(|mut ability| {
-                            ability.acquired = acquired;
-                            ability
-                        })
+                        .map(acquire)
                     } else {
                         None
                     };
@@ -3787,15 +3809,6 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             program: true,
                         });
                 }
-                Modification::GrantActivated(ability) => {
-                    let mut granted = (**ability).clone();
-                    granted.acquired = acquired;
-                    self.view_mut(id)
-                        .details_mut()
-                        .activated_abilities
-                        .push(granted);
-                    self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
-                }
                 Modification::GrantTriggered(ability) => {
                     self.view_mut(id)
                         .details_mut()
@@ -3934,7 +3947,6 @@ impl<I: LayerInput> Eval<'_, '_, I> {
 }
 
 fn build_source_plan(
-    source: NodeSource,
     object: &Object,
     chosen: Option<&EntryChoice>,
     entry: &StaticEntry,
@@ -4017,15 +4029,13 @@ fn build_source_plan(
                 .attached_grants()
                 .position(|a| a == ability)
                 .unwrap_or(0);
-            let mut granted = ability.clone();
-            granted.granted_by = Some(AbilityGrant {
-                grantor: source.object,
-                index,
-            });
-            add(
+            plan.parts.push((
                 Layer::Ability,
-                Modification::GrantActivated(Box::new(granted)),
-            );
+                Operation::AttachedActivated {
+                    ability: Box::new(ability.clone()),
+                    index,
+                },
+            ));
         }
         StaticAbility::TriggeredGrant(grant) => {
             plan.scope = grant.scope.clone();
@@ -4068,7 +4078,7 @@ fn build_dynamic_node(
     entry: &StaticEntry,
     timestamp: EffectTimestamp,
 ) -> Option<DynamicNode> {
-    let plan = build_source_plan(source, object, chosen, entry)?;
+    let plan = build_source_plan(object, chosen, entry)?;
     Some(DynamicNode {
         origin: entry.origin,
         source,

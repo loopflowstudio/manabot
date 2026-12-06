@@ -708,6 +708,71 @@ Evaluation is outside training and does not consume the training clock. Saved
 regimes with `schedule_clock="run_elapsed_budget"` divided elapsed wall time by
 a budget; they run only from the revision [saved regimes](#saved-regimes) names.
 
+### Deck schedules
+
+Pair a grouped `UniformDecks` source with `SelfPlay.deck_schedule` to change the
+mix of fresh games during training. The schedule types are internal to manabot.
+The learner, optimizer and iteration schedule continue across stage boundaries.
+
+```python
+from manabot.training.deck_schedule import (
+    DeckSchedule,
+    DeckStage,
+    active_group_weights,
+)
+from manabot.training.decks import UniformDecks
+from managym import Deck
+
+fdn = (Deck({"Plains": 40}), Deck({"Mountain": 40}))
+vow = (Deck({"Island": 40}), Deck({"Swamp": 40}))
+source = UniformDecks(
+    decks=fdn + vow,
+    sampling="uniform-independent-v1",
+    group_sizes=(len(fdn), len(vow)),
+    decklists="closed",
+)
+schedule = DeckSchedule(
+    groups=("fdn", "vow"),
+    stages=(
+        DeckStage(name="fdn", weights=(1.0, 0.0), updates=200),
+        DeckStage(name="fdn-vow", weights=(0.25, 0.75), updates=None, blend_updates=10),
+    ),
+    same_group_prob=1.0,
+)
+for update in (200, 201, 205, 210):
+    print(update, [round(w, 4) for w in active_group_weights(schedule, update)])
+# 200 [1.0, 0.0]
+# 201 [0.925, 0.075]
+# 205 [0.625, 0.375]
+# 210 [0.25, 0.75]
+```
+
+Pass `deck_source=source` and `deck_schedule=schedule` to `SelfPlay`. The source
+owns the decks and uses `uniform-independent-v1` sampling. The schedule names
+each source group in roster order. Its `same_group_prob` defaults to 1, which
+pairs both seats within a group. Use 0 for independent seat draws.
+[Weighted roster sampling](engine-python.md#weighted-and-matched-group-deck-rosters)
+
+Each stage gives one nonnegative finite weight per group with a finite positive
+sum. Only the last stage has `updates=None` and continues indefinitely.
+The first stage uses its normalized target immediately. Each later stage
+interpolates between normalized targets over its first `blend_updates` updates
+(default 10, at most the stage length). Zero switches immediately.
+
+The update row records the zero-based `deck_schedule/stage` and target
+`deck_schedule/weight/<group>`. Realized exposure follows the decks actually in
+play. A game's first attempted decision counts one ordered `deck_schedule/pairs/<seat0>/<seat1>`
+and two seat starts under `deck_schedule/started/<group>`. Each nontrivial
+attempt counts toward the acting seat's `deck_schedule/decisions/<group>`,
+including recovered failures. Replay and snapshot branches are excluded.
+Group labels are URL-escaped.
+
+The saved update clock determines the next weights. Saving deals any settled
+slots at the upcoming mix. Resume replays retained games with their original
+decks before installing that mix for fresh deals. An opening saved before its
+first decision counts as a start when played. Resume refuses an added,
+removed or changed schedule.
+
 ### Learning from both seats
 
 `SelfPlay.learning_seats` defaults to `"both"` for current-self and
@@ -1095,7 +1160,8 @@ Rows use flat names: `loss`, `numerical/...`, `combat/...`,
 allocations (`memory/allocated_mps_bytes`,
 `memory/driver_allocated_mps_bytes`), process RSS (`coordinates/rss_bytes`), per-update
 peak device memory (`coordinates/vram_peak_bytes`), one-minute host load
-(`coordinates/host_load_1m`) and
+(`coordinates/host_load_1m`), target weights and realized exposure for
+[deck schedules](#deck-schedules), and
 `selection_groups/<action type>/<terminal distance>/rows`. Completed self-play
 outcomes are a row table, logged once per update with Etude's
 `run.log_table("self_play_outcomes", rows, **clocks(counts))`. Each row has `deck`
@@ -1570,7 +1636,9 @@ for warm-Adam forks.
 
 Before installing the learner tensors from a rolling save, resume validates
 model settings, learning settings (`Counts.learning`, read through the learning
-schema so older saves receive defaults for omitted fields), saved column readings,
+schema so older saves receive defaults for omitted fields), admitted collection
+settings (including `deck_schedule`, refusing an added, removed, or modified
+schedule), saved column readings,
 observation settings (compared semantically through
 `ObservationConfig.from_checkpoint` so older saves that omitted default
 observation fields still match), precision, EMA presence, lookup-buffer

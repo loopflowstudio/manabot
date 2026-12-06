@@ -2076,7 +2076,6 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         }
         EffectValue::CardsDrawnThisWay => "the number of cards drawn this way".into(),
         EffectValue::CountersRemovedThisWay => "the number of counters removed this way".into(),
-        EffectValue::TargetShare => "the share assigned to that target".into(),
         EffectValue::ExcessDamage => "the excess damage dealt this way".into(),
         EffectValue::TriggeringAmount if triggering.amount > 0 => {
             format!("that many ({})", triggering.amount)
@@ -2680,29 +2679,36 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             let names = if *distinct_names { " with different names" } else { "" };
             format!("Choose {min}–{} {}{names}{mv} from {}: {}. If none chosen: {}", value_description(triggering, max), predicate_description(predicate, "cards"), selector_description(triggering, from), effects_description_in(triggering, effects), effects_description_in(triggering, if_declined))
         }
-        TargetClause { requirement, effects } => bounded_return_description(triggering, requirement, effects).unwrap_or_else(|| format!(
-            "Choose {}–{} {}{}{}{}{} for this clause: {}",
-            requirement.min,
-            if requirement.max_x {
-                "X".to_string()
+        TargetClause { requirement, effects } => bounded_return_description(triggering, requirement, effects).unwrap_or_else(|| {
+            let count = if requirement.max_x {
+                format!("{}–X", requirement.min)
+            } else if requirement.max == TargetRequirement::ANY_NUMBER {
+                if requirement.min == 0 {
+                    "any number of".to_string()
+                } else {
+                    format!("at least {}", requirement.min)
+                }
             } else {
-                requirement.max.to_string()
-            },
-            target_description(&requirement.spec),
-            requirement.together.map_or("", together_description),
-            relation_description(requirement.relation),
-            requirement
-                .max_mana_value
-                .as_ref()
-                .map(|max| format!(" with mana value at most {}", value_description(triggering, max)))
-                .unwrap_or_default(),
-            requirement
-                .division
-                .as_ref()
-                .map(|total| format!(" dividing {}", value_description(triggering, total)))
-                .unwrap_or_default(),
-            effects_description_in(triggering, effects)
-        )),
+                format!("{}–{}", requirement.min, requirement.max)
+            };
+            format!(
+                "Choose {count} {}{}{}{}{} for this clause: {}",
+                target_description(&requirement.spec),
+                requirement.together.map_or("", together_description),
+                relation_description(requirement.relation),
+                requirement
+                    .max_mana_value
+                    .as_ref()
+                    .map(|max| format!(" with mana value at most {}", value_description(triggering, max)))
+                    .unwrap_or_default(),
+                requirement
+                    .division
+                    .as_ref()
+                    .map(|total| format!(" dividing {}", value_description(triggering, total)))
+                    .unwrap_or_default(),
+                effects_description_in(triggering, effects)
+            )
+        }),
         ChooseValue { kind: crate::state::card::EntryChoiceKind::Number { min, max }, effects } => format!("Choose a number from {min} to {max}. {}", effects_description_in(triggering, effects)),
         ChooseValue { kind: crate::state::card::EntryChoiceKind::LifeToPay, effects } => format!("You may pay any amount of life. If you do, {}", effects_description_in(triggering, effects)),
         ChooseValue { kind, effects } => format!("Choose a {kind:?}. {}", effects_description_in(triggering, effects)),
@@ -3973,5 +3979,37 @@ mod tests {
             "{text}"
         );
         assert!(!text.contains("that spell to its owner's hand"), "{text}");
+    }
+
+    #[test]
+    fn unbounded_target_clauses_say_any_number_of_targets() {
+        let catalog = default_content_pack();
+        let face = &catalog
+            .definition(catalog.definition_id("Chandra, Flameshaper").unwrap())
+            .unwrap()
+            .printed;
+        let chandra = effects_description(&face.activated_abilities[2].effects);
+        assert!(
+            chandra.starts_with(
+                "Choose any number of target (creature or planeswalker) permanent dividing 8 for this clause:"
+            ),
+            "{chandra}"
+        );
+        assert!(!chandra.contains("2147483647"), "{chandra}");
+
+        let at_least_one = effects_description(&[Effect::TargetClause {
+            requirement: TargetRequirement {
+                min: 1,
+                max: TargetRequirement::ANY_NUMBER,
+                ..TargetRequirement::one(TargetSpec::creature())
+            },
+            effects: vec![Effect::untap(ObjectSelector::Targets(
+                TargetSpec::creature(),
+            ))],
+        }]);
+        assert!(
+            at_least_one.starts_with("Choose at least 1 target creature for this clause:"),
+            "{at_least_one}"
+        );
     }
 }

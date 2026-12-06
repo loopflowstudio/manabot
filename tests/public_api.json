@@ -4324,13 +4324,17 @@
             "kind": "method",
             "signature": "(self, active=...)"
           },
+          "set_group_weights": {
+            "kind": "method",
+            "signature": "(self, weights)"
+          },
           "set_observation_layout": {
             "kind": "method",
             "signature": "(self, state, layout, action_overflow=...)"
           },
           "set_training_decks": {
             "kind": "method",
-            "signature": "(self, decks, distinct=..., *, group_sizes=...)"
+            "signature": "(self, decks, distinct=..., *, group_sizes=..., group_weights=..., same_group_prob=...)"
           },
           "set_uniform_roster": {
             "kind": "method",

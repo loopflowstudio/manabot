@@ -849,7 +849,6 @@ impl TargetAudit {
                     | "TargetDealtDamageThisTurn"
                     | "TargetCardExiled"
                     | "TargetControlledByYou"
-                    | "TargetShare"
                     | "TargetDivision"
             )
         {

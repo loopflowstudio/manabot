@@ -3341,15 +3341,25 @@ def test_biogenic_shares_are_announced_in_text_and_visible_on_both_tables() -> N
     _choose(env, "(Gray Ogre)")
     _choose(env, "(Hill Giant)")
     decision = capture_text_decision(env)
-    assert "Stage: target shares." in decision.text
-    _assert_policy_input_holds_the_decision(env, decision)
+    assert "Stage: divide. Assign this target's share" in decision.text
+    assert len(decision.actions) == 2
+    observation = _assert_policy_input_holds_the_decision(env, decision)
+    assert {action.division_amount for action in observation.action_space.actions} == {
+        1,
+        2,
+    }
+    [announcement] = [
+        frame for frame in observation.continuation if frame.division_remaining
+    ]
+    assert announcement.division_remaining == 3
     share = next(
         a for a in decision.actions if "Assign 2 to Gray Ogre" in a.description
     )
-    branch = _replay_text_choice(env, share.reference)
-    assert "2 assigned to Gray Ogre" in capture_text_decision(branch).text
-    _choose(branch, "Assign 1 to Hill Giant")
+    branch = _replay_text_choice(env.snapshot().restore(), share.reference)
     if not branch.observation_for_player(0).stack_objects:
+        payment = decision_surface_view(branch, 0)["decision_context"]
+        assert payment["stage"] == "payment"
+        assert any("1 assigned to Hill Giant" in fact for fact in payment["pending"])
         _choose(branch, "Pay the offered cost")
     for viewer in (0, 1):
         [spell] = decision_surface_view(branch, viewer)["stack_objects"]
@@ -3399,9 +3409,6 @@ def test_restored_retarget_assignment_binds_viewer_frames(
     _choose(copy_env, "(Gray Ogre)")
     _choose(copy_env, "(Hill Giant)")
     _choose(copy_env, "(Llanowar Elves)")
-    _choose(copy_env, "Assign 1 to Gray Ogre")
-    _choose(copy_env, "Assign 1 to Hill Giant")
-    _choose(copy_env, "Assign 1 to Llanowar Elves")
     _choose(copy_env, "Pay the offered cost")
     while decision_surface_view(copy_env, 0)["decision_context"]["stage"] != "retarget":
         _choose(copy_env, "Pass")

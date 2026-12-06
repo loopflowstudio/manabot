@@ -87,3 +87,18 @@ Read when the change touches experiment launches or reports (`experiments/`).
   (`fork-segment-070`, `fork-round-010`); reusing an `ETUDE_HOME` whose
   `cache/` holds the parent skips the fetch. Read `learning_rate`, `tau` and
   `advantage_scale` from the track to check the parent-matched schedule.
+- Deck-schedule screens (`four_set_curriculum.py`, `tla_nested_curriculum.py`):
+  run each job with `ETUDE_TRACK_DIR=.runs/<x>/track uv run --no-sync etude
+  train <file> --job <arm> --seed <seed> --config
+  '{"device":"cpu","updates":1,"checkpoint_every":1,"streams":2,"workers":1,"threads":1,"rows":64}'`,
+  one at a time (4–6 GB peak, up to 4 minutes on a loaded laptop). Then `uv run
+  --extra artifacts --extra evaluation etude smoke <file> --step eval --step
+  report --source <track> --keep`: one E1 run takes 10–20 minutes (640
+  matches), all six E2 runs about 30. The smoke's one-game deals leave the
+  second seed's endpoint jobs `not smoked (no checkpoints)`; check real match
+  counts by lowering `eval_jobs` over `_curriculum_state` from
+  `tests/eval/test_experiment_files.py`. Open the kept report HTML and read
+  each chart's subtitle: it must say `plays.score`. A one-update smoke only
+  reaches stage 0; reach blends and resume with a small recipe built from
+  `tla_trophy.settings` and a narrow model, comparing `--until updates=2` then
+  `--resume --until updates=4` with an uninterrupted run, tensor for tensor.

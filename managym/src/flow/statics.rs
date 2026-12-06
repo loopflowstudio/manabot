@@ -2604,7 +2604,8 @@ impl Game {
     pub(crate) fn can_tap_grantor(&self, ability: &ActivatedAbilityDefinition) -> bool {
         !ability.taps_grantor()
             || ability
-                .granted_by
+                .acquired
+                .and_then(|grant| grant.attachment)
                 .and_then(|grant| self.state.permanent_of(grant.grantor))
                 .and_then(|id| self.state.permanents[id].as_ref())
                 .is_some_and(|grantor| !grantor.tapped)
