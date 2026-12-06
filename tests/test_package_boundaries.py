@@ -864,6 +864,7 @@ def test_active_training_configs_serialize_without_exclude_if() -> None:
     assert violations == [], f"Active training fields must not use exclude_if: {violations}"
 
     allowed_exclude_if = {
+        "ArchetypeSettings",  # Preserve unbridged checkpoint metadata bytes.
         "AuthoredMatchup",
         "BaselineReport",
         "Counts",
