@@ -529,6 +529,99 @@ fn teamwork_is_offered_among_more_than_sixteen_mana_creatures() {
     );
 }
 
+/// Whether tapping `object` is currently offered as teamwork payment.
+fn offers_tap(s: &Table, object: ObjectId) -> bool {
+    has_action(
+        s,
+        |a| matches!(a, Action::SelectCard { object: o, .. } if *o == object),
+    )
+}
+
+/// Cast Go Nuts! with `{G}` coming only from the board's mana creatures and
+/// stop at the first teamwork tap choice.
+fn go_nuts_at_tap_choice(s: &mut Table, mine: PermanentId) {
+    let foe = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    hand_card(s, "Go Nuts!", "");
+    choose(s, |a| matches!(a, Action::PayCost { .. }));
+    for target in [mine, mine, foe] {
+        choose(
+            s,
+            |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == target),
+        );
+    }
+}
+
+/// Tapped creatures stay untapped on the board until the selection ends, so
+/// the offer must account for creatures already chosen.
+#[test]
+fn teamwork_does_not_offer_the_last_mana_creature_after_selected_ones() {
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear"]);
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let mut elves = Vec::new();
+    for _ in 0..2 {
+        let e = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        crate::support::game::clear_summoning_sickness(&mut s, e);
+        elves.push(e);
+    }
+    go_nuts_at_tap_choice(&mut s, bear);
+    let (first, second) = (card_of(&s, elves[0]), card_of(&s, elves[1]));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object: o, .. } if *o == first),
+    );
+    assert!(
+        !offers_tap(&s, second),
+        "tapping both Elves leaves no {{G}} for the spell"
+    );
+    assert!(offers_tap(&s, card_of(&s, bear)));
+}
+
+/// A 1/1 mana creature cannot be chosen when the power it leaves behind is
+/// still short because the remaining creatures must pay the mana.
+#[test]
+fn teamwork_does_not_offer_a_tap_that_strands_the_remaining_power() {
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear"]);
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let mut elves = Vec::new();
+    for _ in 0..2 {
+        let e = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        crate::support::game::clear_summoning_sickness(&mut s, e);
+        elves.push(e);
+    }
+    go_nuts_at_tap_choice(&mut s, bear);
+    let (first, second) = (card_of(&s, elves[0]), card_of(&s, elves[1]));
+    // Identical Elves are one offer.
+    assert!(offers_tap(&s, first) || offers_tap(&s, second));
+    let bear_object = card_of(&s, bear);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object: o, .. } if *o == bear_object),
+    );
+    // Owed 1 remains: an Elves covers it while the other pays {G}.
+    assert!(offers_tap(&s, first) || offers_tap(&s, second));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object: o, .. } if *o == first),
+    );
+    assert!(!offers_tap(&s, second));
+}
+
+/// Sixteen identical mana creatures collapse into one kind: the offer is
+/// found without enumerating subsets or cloning the game per subset.
+#[test]
+fn sixteen_identical_mana_creatures_check_quickly() {
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear"]);
+    for _ in 0..16 {
+        let e = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        crate::support::game::clear_summoning_sickness(&mut s, e);
+    }
+    s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let started = std::time::Instant::now();
+    hand_card(&mut s, "Go Nuts!", "");
+    assert!(offers_teamwork(&s));
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+}
+
 fn gone(s: &Table, permanent: PermanentId) -> bool {
     s.game().state.permanents[permanent].is_none()
 }
