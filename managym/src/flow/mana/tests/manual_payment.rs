@@ -4,10 +4,11 @@ mod coupled_boards;
 use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::state::{ability::PaymentCost, payment::How};
 use crate::{
-    agent::action::{Action, AgentError},
+    agent::action::{Action, ActionSpaceKind, AgentError},
     flow::{
         decision::{
-            Decision, EffectFrame, ManaProduction, ManaUpfrontActivation, SuspendedResolution,
+            CastOffer, Decision, EffectFrame, ManaProduction, ManaUpfrontActivation, OfferedCards,
+            SuspendedResolution,
         },
         game::{ActivationSource, Game, PendingChoice},
         mana::{preview::PaymentPreviewState, Obligation},
@@ -114,6 +115,89 @@ fn cast_only_card(game: &mut Game, player: PlayerId, name: &str) {
         .position(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
         .unwrap_or_else(|| panic!("missing cast for {name}"));
     game.step(cast).unwrap();
+}
+
+#[test]
+fn resolving_cast_payornot_mana_ability() {
+    let deck = std::collections::BTreeMap::from([
+        ("Forest".into(), 38),
+        ("Tarnished Citadel".into(), 1),
+        ("Gray Ogre".into(), 1),
+    ]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        419,
+        false,
+    );
+    game.keep_opening_hands();
+    let player = game.next_player(game.active_player());
+    game.restart_priority_round();
+    game.scenario_clear_hand(player);
+    let citadel = game
+        .scenario_force_battlefield(player, "Tarnished Citadel", true)
+        .unwrap();
+    game.scenario_force_card_in_hand(player, "Gray Ogre")
+        .unwrap();
+    let ogre = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("2"), None);
+    game.continue_resolution(
+        EffectFrame::new(player, vec![Effect::gain_life(1)]),
+        Some(Decision::CastDuringResolution {
+            player,
+            offer: CastOffer::new(OfferedCards::Zone(ZoneType::Hand)),
+            spends: None,
+        }),
+    );
+    game.tick().unwrap();
+    step_action(
+        &mut game,
+        Action::SelectCard {
+            player,
+            object: ogre,
+        },
+    )
+    .unwrap();
+    let space = game.action_space().unwrap();
+    assert_eq!(space.kind, ActionSpaceKind::PayOrNot);
+    assert_eq!(space.player, Some(player));
+    assert_ne!(game.state.priority.holder, player);
+    assert!(game.state.suspended_decision.is_none());
+    assert!(game.state.cast_caller.is_some());
+
+    let activate = Action::ActivateAbility {
+        player,
+        permanent: citadel,
+        ability_index: 0,
+    };
+    let mut automatic = game.clone();
+    automatic.mana_payment[player.0] = ManaPayment::Auto;
+    assert_eq!(
+        automatic.automatic_payment_action(space).unwrap(),
+        Some(activate.clone())
+    );
+
+    step_action(&mut game, activate).unwrap();
+    step_action(&mut game, Action::ChooseMode { player, mode: 3 }).unwrap();
+    automatic.tick().unwrap();
+
+    for game in [game, automatic] {
+        assert!(game.pending_choice.is_none());
+        assert!(game.state.cast_caller.is_none());
+        assert!(matches!(
+            game.state.stack_objects.as_slice(),
+            [StackObject::Spell(spell)]
+                if spell.controller == player && game.state[spell.object].name == "Gray Ogre"
+        ));
+        assert_eq!(
+            game.state.players[player.0].life, 18,
+            "Citadel deals 3 and the caller gains 1"
+        );
+    }
 }
 
 #[test]
