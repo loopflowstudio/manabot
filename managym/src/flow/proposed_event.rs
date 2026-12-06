@@ -712,9 +712,17 @@ impl ReplacementCandidate {
                     action.into()
                 }
             }
-            ReplacementEffect::ModifyLifeGain { additional, .. } => {
-                format!("Gain {additional} additional life")
-            }
+            ReplacementEffect::ModifyLifeGain {
+                multiplier,
+                additional,
+                ..
+            } => match (*multiplier, *additional) {
+                (1, additional) => format!("Gain {additional} additional life"),
+                (multiplier, 0) => format!("Gain {multiplier} times as much life"),
+                (multiplier, additional) => {
+                    format!("Gain {multiplier} times as much life plus {additional}")
+                }
+            },
             ReplacementEffect::DiscardedInstead { to, .. } => {
                 format!("Discard into {to:?} instead")
             }
@@ -3393,9 +3401,13 @@ impl Game {
             }
             (
                 ProposedEvent::LifeChange { delta, .. },
-                ReplacementEffect::ModifyLifeGain { additional, .. },
+                ReplacementEffect::ModifyLifeGain {
+                    multiplier,
+                    additional,
+                    ..
+                },
             ) => {
-                *delta = delta.saturating_add(*additional);
+                *delta = delta.saturating_mul(*multiplier).saturating_add(*additional);
             }
             (
                 ProposedEvent::ZoneMove {
@@ -4120,6 +4132,7 @@ mod tests {
         game.state[source].replacement_effects = vec![
             ReplacementEffect::ModifyLifeGain {
                 who: Actor::AnyPlayer,
+                multiplier: 1,
                 additional: 1,
             };
             2

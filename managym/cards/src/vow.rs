@@ -6681,6 +6681,7 @@ fn heron_of_hope() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             replacement_effects: vec![ReplacementEffect::ModifyLifeGain {
                 who: Actor::You,
+                multiplier: 1,
                 additional: 1,
             }],
             activated_abilities: vec![gains_until_end_of_turn("{1}{W}", Keyword::Lifelink)],

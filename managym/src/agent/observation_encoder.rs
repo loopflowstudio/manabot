@@ -1691,6 +1691,7 @@ mod tests {
                     game.state[object].replacement_effects =
                         vec![ReplacementEffect::ModifyLifeGain {
                             who: Actor::You,
+                            multiplier: 1,
                             additional,
                         }];
                     replacements

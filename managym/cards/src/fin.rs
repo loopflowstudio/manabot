@@ -117,6 +117,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         magitek_armor(),
         adventurers_airship(),
         the_earth_crystal(),
+        the_wind_crystal(),
         summoners_grimoire(),
         white_mages_staff(),
         sages_nouliths(),
@@ -7120,6 +7121,47 @@ fn the_earth_crystal() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: "Green spells you cast cost {1} less to cast.\nIf one or more +1/+1 counters would be put on a creature you control, twice that many +1/+1 counters are put on that creature instead.\n{4}{G}{G}, {T}: Distribute two +1/+1 counters among one or two target creatures you control.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn the_wind_crystal() -> CardDefinition {
+    CardDefinition {
+        key: "fin.the_wind_crystal",
+        scryfall_id: "19bd0885-baaa-40f2-9c59-b1ea53807540",
+        printed: PrintedCharacteristics {
+            name: "The Wind Crystal".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}{W}")),
+            types: CardTypes::new([CardType::Artifact]),
+            supertypes: vec!["Legendary".into()],
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate {
+                    colors_any: vec![Color::White],
+                    ..Default::default()
+                }),
+                1,
+            )
+            .into()],
+            replacement_effects: vec![ReplacementEffect::ModifyLifeGain {
+                who: Actor::You,
+                multiplier: 2,
+                additional: 0,
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{4}{W}{W}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::creature()),
+                    Modification::AddKeywords(Keywords::of(&[
+                        Keyword::Flying,
+                        Keyword::Lifelink,
+                    ])),
+                )],
+                ..Default::default()
+            }],
+            text_box: "White spells you cast cost {1} less to cast.\nIf you would gain life, you gain twice that much life instead.\n{4}{W}{W}, {T}: Creatures you control gain flying and lifelink until end of turn.".into(),
             ..Default::default()
         },
         ..Default::default()

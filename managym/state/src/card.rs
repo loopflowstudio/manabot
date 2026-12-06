@@ -857,8 +857,11 @@ pub enum ReplacementEffect {
     /// the face it turns to. Nothing uses the stack, and a permanent entering
     /// transformed has not transformed (CR 712.14a).
     AsTransforms(TransformAction),
+    /// Life gained becomes `gained * multiplier + additional` (CR 614.1a).
     ModifyLifeGain {
         who: super::ability::Actor,
+        #[serde(skip_serializing_if = "is_one_multiplier")]
+        multiplier: i32,
         additional: i32,
     },
     ModifyDamage {
@@ -3156,4 +3159,8 @@ mod keyword_tests {
             assert!(!Keywords::default().has(keyword));
         }
     }
+}
+
+fn is_one_multiplier(multiplier: &i32) -> bool {
+    *multiplier == 1
 }

@@ -600,7 +600,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         EntersPrepared,
         DrawInstead { who: Actor::You, except_first_in_draw_step: true, effects: vec![] },
         PreventCombatDamage,
-        ModifyLifeGain { who: Actor::You, additional: 1 },
+        ModifyLifeGain { who: Actor::You, multiplier: 1, additional: 1 },
         ModifyDamage {
             source: DamageSource::any(Actor::You),
             recipient: DamageRecipient::any(Actor::You),

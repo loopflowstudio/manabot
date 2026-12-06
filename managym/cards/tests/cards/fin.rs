@@ -9353,3 +9353,33 @@ fn the_earth_crystal_doubles_distributed_counters() {
     resolve_everything(&mut s);
     assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 4);
 }
+
+/// The Wind Crystal doubles life gained, including from lifelink damage.
+#[test]
+fn the_wind_crystal_doubles_lifelink_gain() {
+    use crate::support::play::attack_with;
+    let mut s = five_color_setup(&["The Wind Crystal", "Healer's Hawk"]);
+    s.force_permanent_on_battlefield(0, "The Wind Crystal");
+    let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
+    clear_summoning_sickness(&mut s, hawk);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, hawk);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(0, 22);
+    s.assert_life(1, 19);
+}
+
+/// The Wind Crystal's activation gives each creature flying and lifelink.
+#[test]
+fn the_wind_crystal_grants_flying_and_lifelink_to_creatures() {
+    let mut s = five_color_setup(&["The Wind Crystal", "Gray Ogre"]);
+    let crystal = s.force_permanent_on_battlefield(0, "The Wind Crystal");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, crystal);
+    s.set_player_mana_pool(0, "4WW");
+    activate(&mut s, crystal, 0);
+    settle(&mut s);
+    resolve_everything(&mut s);
+    let kw = keywords(&s, ogre);
+    assert!(kw.has(Keyword::Flying) && kw.has(Keyword::Lifelink));
+}
