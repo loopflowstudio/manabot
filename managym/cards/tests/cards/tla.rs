@@ -17458,12 +17458,17 @@ fn the_legend_of_roku_lets_its_exiled_cards_be_played_through_your_next_turn() {
     assert_eq!(s.battlefield_permanents_named(0, "Dragon Token").len(), 1);
 }
 
-/// A controller-untap lock doesn't affect the Waterskin's other untap step.
+/// The Waterskin untaps normally, and a controller-untap lock only stops that untap.
 #[test]
 fn benders_waterskin_untaps_during_the_other_players_untap_step() {
     let mut s =
         five_color_unfunded_setup(&["Bender's Waterskin", "Puppet Crafting", "Starlight Snare"]);
     let skin = s.force_permanent_on_battlefield(1, "Bender's Waterskin");
+    s.game_mut().state.permanents[skin].as_mut().unwrap().tapped = true;
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(!tapped(&s, skin), "untapped in the controller's untap step");
+
+    s.advance_to_active_step(0, StepKind::Main);
     enchant(&mut s, "Puppet Crafting", "1G", skin);
     enchant(&mut s, "Starlight Snare", "2U", skin);
     assert!(tapped(&s, skin));
