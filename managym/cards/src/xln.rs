@@ -1,7 +1,7 @@
 //! Ixalan.
 use managym_state::ability::PaymentCost;
 use managym_state::ability::{
-    Ability, Condition, Effect, ObjectSelector, PlayerSelector, Scope, TargetRequirement,
+    Ability, BoundController, Condition, Effect, ObjectSelector, PlayerSelector, TargetRequirement,
     TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
@@ -84,8 +84,8 @@ fn rivers_rebuke() -> CardDefinition {
             name: "River's Rebuke".into(),
             mana_cost: Some(ManaCost::parse("{4}{U}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::return_to_hand(ObjectSelector::each(
-                Scope::TargetPlayerControls,
+            spell_effects: vec![Effect::return_to_hand(ObjectSelector::each_controlled_by(
+                BoundController::TargetPlayer,
                 CardPredicate::nonland(),
             ))],
             text_box: "Return all nonland permanents target player controls to their owner's hand."
@@ -254,8 +254,8 @@ fn settle_the_wreckage() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{W}{W}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
-                Effect::exile(ObjectSelector::each(
-                    Scope::TargetPlayerControls,
+                Effect::exile(ObjectSelector::each_controlled_by(
+                    BoundController::TargetPlayer,
                     CardPredicate {
                         attacking: true,
                         ..CardPredicate::creature()

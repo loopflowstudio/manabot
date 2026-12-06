@@ -845,14 +845,10 @@ impl Game {
             })
             .map(StackObject::as_target);
 
-        let battlefield = SEATS
+        let battlefield = spec
+            .permanent_clause()
             .into_iter()
-            .filter(move |&seat| {
-                spec.branches().any(|branch| {
-                    branch.targets_zone(ZoneType::Battlefield)
-                        && branch.whose.controlled_by.includes(controller, seat)
-                })
-            })
+            .flat_map(move |clause| clause.battlefield_seats(controller))
             .flat_map(|seat| self.iter_battlefield_permanents(seat))
             .map(Target::Permanent);
         players.chain(graveyards).chain(stack).chain(battlefield)

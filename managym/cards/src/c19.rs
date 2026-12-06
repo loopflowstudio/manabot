@@ -1,6 +1,6 @@
 //! Commander 2019.
 use managym_state::{
-    ability::{Ability, Actor, Effect, ObjectSelector, Scope, TriggerCondition, TriggerSubject},
+    ability::{Ability, Effect, ObjectClause, ObjectSelector, TriggerCondition, TriggerSubject},
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
     mana::ManaCost,
     predicate::CardPredicate,
@@ -33,10 +33,9 @@ fn dockside_extortionist() -> CardDefinition {
                 },
                 program: vec![Effect::create_tokens(
                     "token.treasure",
-                    ObjectSelector::each(
-                        Scope::controlled_by(Actor::Opponent),
+                    ObjectSelector::each(ObjectClause::permanent_opponent_controls(
                         artifacts_and_enchantments,
-                    )
+                    ))
                     .count(),
                 )]
                 .into(),

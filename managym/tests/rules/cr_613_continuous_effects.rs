@@ -48,18 +48,15 @@ fn copy_until_end_of_turn(
 ) {
     use crate::support::play::{cast_card, resolve_top, spend_colorless};
     use managym::state::{
-        ability::{Effect, Scope},
+        ability::{Effect, ObjectClause},
         predicate::CardPredicate,
     };
 
     let named = |name: &str| {
-        ObjectSelector::each(
-            Scope::BATTLEFIELD,
-            CardPredicate {
-                named: Some(name.into()),
-                ..Default::default()
-            },
-        )
+        ObjectSelector::each(ObjectClause::permanent(CardPredicate {
+            named: Some(name.into()),
+            ..Default::default()
+        }))
     };
     let spell = move_to_hand(s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::BecomeCopy {
@@ -2102,7 +2099,7 @@ fn white_anthem(s: &mut Scenario) {
 fn cr_611_2c_resolved_boost_keeps_the_original_white_creatures() {
     use crate::support::play::{cast_card, resolve_top, spend_colorless};
     use managym::state::{
-        ability::{Effect, ObjectSelector, Scope},
+        ability::{Effect, ObjectClause, ObjectSelector},
         mana::Color,
     };
 
@@ -2121,7 +2118,7 @@ fn cr_611_2c_resolved_boost_keeps_the_original_white_creatures() {
     );
     let spell = move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::ApplyContinuous {
-        affected: ObjectSelector::each(Scope::BATTLEFIELD, white_creatures()),
+        affected: ObjectSelector::each(ObjectClause::permanent(white_creatures())),
         modification: Modification::pump(1, 1),
         duration: EffectDuration::EndOfTurn,
     }];
@@ -2326,7 +2323,7 @@ fn cr_613_6_color_and_power_parts_apply_in_their_layers() {
 fn cr_613_6_base_stats_apply_to_the_artifacts_animated_in_layer_four() {
     use crate::support::play::{cast_card, resolve_top, spend_colorless};
     use managym::state::{
-        ability::{Effect, ObjectSelector, Scope},
+        ability::{Effect, ObjectClause, ObjectSelector},
         card::CardType,
         predicate::CardPredicate,
     };
@@ -2336,10 +2333,9 @@ fn cr_613_6_base_stats_apply_to_the_artifacts_animated_in_layer_four() {
     indefinitely(&mut s, creature, Modification::pump(1, 1));
     let spell = move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::Remember {
-        what: ObjectSelector::each(
-            Scope::BATTLEFIELD,
+        what: ObjectSelector::each(ObjectClause::permanent(
             CardPredicate::card_type(CardType::Artifact).and_not(CardPredicate::creature()),
-        ),
+        )),
     }];
     s.game_mut().state[spell].spell_effects.extend(
         [

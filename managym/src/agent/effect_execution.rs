@@ -2200,12 +2200,12 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             out.decision_instructions(decision);
         }
         Decision::ChooseObject {
-            predicate,
+            clause,
             excluded,
             optional,
             ..
         } => {
-            out.field("choice", &(predicate, optional));
+            out.field("choice", &(clause, optional));
             out.decision_instructions(decision);
             for id in excluded {
                 out.target("excluded", Target::Permanent(*id));
@@ -3240,7 +3240,9 @@ mod tests {
                     out,
                     &Decision::ChooseObject {
                         player,
-                        predicate: predicate.clone(),
+                        clause: crate::state::ability::ObjectClause::permanent_you_control(
+                            predicate.clone(),
+                        ),
                         excluded: Vec::new(),
                         optional: false,
                         effect: Box::new(effect),
