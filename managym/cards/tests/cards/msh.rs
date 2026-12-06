@@ -1905,6 +1905,75 @@ fn captain_america_shield_does_not_stop_sacrifice_or_zero_toughness() {
     assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
 }
 
+/// CR 615.12 + 122.1c + 704.5g: unpreventable lethal damage still spends one
+/// shield counter, and the lethal-damage check then destroys without spending
+/// the second.
+#[test]
+fn unpreventable_lethal_damage_spends_one_shield_then_destroys() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, set_counters},
+        inspect::zone_of,
+        play::cast,
+    };
+    use managym::state::{
+        effect::{Affected, EffectDuration, Modification},
+        game_object::Target,
+        permanent::CounterKind,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Captain America, Super-Soldier", "Lightning Strike"]);
+    let captain = enter_battlefield(&mut s, "Captain America, Super-Soldier");
+    let object = card_of(&s, captain);
+    set_counters(&mut s, captain, CounterKind::Shield, 2);
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [Affected::Player(PlayerId(0))],
+        Modification::DamageCantBePrevented,
+        EffectDuration::EndOfTurn,
+    );
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Permanent(captain)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+}
+
+/// CR 616.1: with Black Panther's prevention and a shield counter both
+/// applying, the affected player's order decides which one is used.
+#[test]
+fn black_panther_ordered_before_the_shield_keeps_the_counter() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::permanent,
+        play::cast,
+    };
+    use managym::{
+        flow::zones::TransformCause,
+        state::{game_object::Target, permanent::CounterKind},
+    };
+
+    for (pick, shields) in [(0, 1), (1, 0)] {
+        let mut s = five_color_setup(&["King T'Challa", "Lightning Strike"]);
+        let panther = s.force_permanent_on_battlefield(0, "King T'Challa");
+        s.game_mut()
+            .transform_permanent(panther, TransformCause::Instruction);
+        set_counters(&mut s, panther, CounterKind::Shield, 1);
+        cast(&mut s, "Lightning Strike");
+        assert!(s.choose_target(Target::Permanent(panther)));
+        crate::support::play::spend_colorless(&mut s);
+        resolve_top(&mut s);
+        choose_mode(&mut s, pick);
+        settle(&mut s);
+        assert_eq!(permanent(&s, panther).damage, 0, "pick={pick}");
+        assert_eq!(
+            permanent(&s, panther).counter_count(CounterKind::Shield),
+            shields,
+            "pick={pick}"
+        );
+    }
+}
+
 #[test]
 fn alien_invasion_makes_growing_hasty_aliens_that_must_attack() {
     use crate::support::{
