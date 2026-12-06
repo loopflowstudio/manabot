@@ -5,24 +5,18 @@ import json
 import pytest
 
 import managym
-from managym.card_capture import CapturedCards
+from managym.card_capture import CapturedCards, captured_cards
 from managym.export_arena import CardMapping, export_capture
 
 
-def _offers(env: managym.Env) -> set[str]:
+def _offers(env: managym.Env) -> dict[str, int]:
     decision = env.decision()
     assert decision is not None
-    return {offer.label for offer in decision.offers}
+    return {offer.label: offer.id for offer in decision.offers}
 
 
 def _choose(env: managym.Env, label: str) -> None:
-    decision = env.decision()
-    assert decision is not None
-    env.submit(next(offer.id for offer in decision.offers if offer.label == label))
-
-
-def _capture(env: managym.Env) -> CapturedCards:
-    return CapturedCards.model_validate_json(env.card_capture_json())
+    env.submit(_offers(env)[label])
 
 
 def _omit_move(env: managym.Env, sequence: int) -> None:
@@ -95,14 +89,19 @@ def test_interrupted_and_resumed_token_entry(
         target=target,
         opposing_permanents=opposition,
     )
-    _choose(env, "Cast Self-Reflection")
-    assert _offers(env) == {entry_offer, other_offer}
+    plain = env.snapshot().restore()
+    for game in (env, plain):
+        _choose(game, "Cast Self-Reflection")
+    assert env.state_digest() == plain.state_digest()
+    assert _offers(env).keys() == {entry_offer, other_offer}
 
-    interrupted = _capture(env)
+    interrupted = captured_cards(env)
     assert all(card.origin != "generated" for card in interrupted.final_cards)
 
-    _choose(env, entry_offer)
-    resumed = _capture(env)
+    for game in (env, plain):
+        _choose(game, entry_offer)
+    assert env.state_digest() == plain.state_digest()
+    resumed = captured_cards(env)
     (token,) = [card for card in resumed.final_cards if card.origin == "generated"]
     assert (token.name, token.zone, token.incarnation) == (target, "Battlefield", 0)
     (entry,) = [
@@ -142,16 +141,18 @@ def test_outside_game_entry_keeps_the_original_sideboard(
     for choice in choices:
         _choose(env, choice)
 
-    captured = _capture(env)
+    captured = captured_cards(env)
     outside = {
         card.name: card for card in captured.capture.initial if card.origin == "outside"
     }
     assert outside.keys() == sideboard.keys()
     assert all(card.zone is None and card.incarnation == 0 for card in outside.values())
-    physical = outside[brought_in]
-    (entry,) = [move for move in captured.capture.moves if move.cause == "outside"]
+    (entry,) = [
+        move for move in captured.capture.moves if move.card.origin == "outside"
+    ]
+    assert entry.cause == "outside"
     assert (entry.from_, entry.card.zone, entry.card.incarnation) == (None, "Hand", 0)
-    assert entry.card.copy_id == physical.copy_id
+    assert entry.card.copy_id == outside[brought_in].copy_id
     assert entry.card in captured.final_cards
     (untouched,) = [card for name, card in outside.items() if name != brought_in]
     assert untouched in captured.final_cards
@@ -159,7 +160,7 @@ def test_outside_game_entry_keeps_the_original_sideboard(
     log = export_capture(
         captured, 0, CardMapping(printings=()), match_id="sideboard", winner=None
     )
-    connect, *_ = log.splitlines()[1:]
+    connect = log.splitlines()[1]
     (message,) = json.loads(connect.removeprefix("[UnityCrossThreadLogger]"))[
         "greToClientEvent"
     ]["greToClientMessages"]

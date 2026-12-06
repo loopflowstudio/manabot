@@ -455,8 +455,7 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::flow::decision::{Decision, EffectFrame};
-    use crate::flow::proposed_event::{EventBatch, EventBinding, ProposedEvent, TokenSource};
+    use crate::flow::proposed_event::{EventBinding, ProposedEvent, TokenSource};
     use crate::flow::state_edit::{GameStateEdit, PermanentDestination};
     use crate::state::{ability::Effect, game_object::Target, player::PlayerConfig};
     use std::collections::BTreeMap;
@@ -498,100 +497,6 @@ mod tests {
             .collect()
     }
 
-    fn token_copy_batch(game: &Game, source: ObjectId, controller: PlayerId) -> EventBatch {
-        game.event_batch(
-            EventBinding::None,
-            [ProposedEvent::CreateTokens {
-                definition: Box::new(TokenSource::Copy {
-                    values: game.copiable_values(source),
-                    exceptions: Vec::new(),
-                }),
-                controller,
-                count: 1,
-                entry: Default::default(),
-            }],
-        )
-    }
-
-    #[test]
-    fn suspended_token_entry_only_appears_after_commit() {
-        for order_replacements in [false, true] {
-            let source = if order_replacements {
-                "Gray Ogre"
-            } else {
-                "Sakashima of a Thousand Faces"
-            };
-            let (player, opponent) = (PlayerId(0), PlayerId(1));
-            let mut game = Game::new_capturing(
-                vec![
-                    PlayerConfig::new(
-                        "a",
-                        BTreeMap::from([("Island".into(), 20), (source.into(), 1)]),
-                    ),
-                    PlayerConfig::new(
-                        "b",
-                        BTreeMap::from([
-                            ("Forest".into(), 20),
-                            ("Orb of Dreams".into(), 1),
-                            ("Authority of the Consuls".into(), 1),
-                        ]),
-                    ),
-                ],
-                7,
-                true,
-            );
-            game.keep_opening_hands();
-            let permanent = game
-                .scenario_force_battlefield(player, source, true)
-                .unwrap();
-            let source = game.permanent_object(permanent).unwrap();
-            if order_replacements {
-                for name in ["Orb of Dreams", "Authority of the Consuls"] {
-                    game.scenario_force_battlefield(opponent, name, true)
-                        .unwrap();
-                }
-            }
-            let mut plain = game.clone();
-            for run in [&mut game, &mut plain] {
-                let mut frame = EffectFrame::new(player, vec![]);
-                frame.batch = Some(token_copy_batch(run, source, player));
-                run.run_frame(frame);
-                run.tick().unwrap();
-            }
-            assert_eq!(
-                game.state.deterministic_hash(),
-                plain.state.deterministic_hash()
-            );
-            let token = game.state.zones.latest().last().unwrap();
-            let decision = &game.state.suspended_decision.as_ref().unwrap().decision;
-            if order_replacements {
-                assert!(
-                    matches!(decision, Decision::OrderReplacement { candidates, .. } if candidates.len() == 2)
-                );
-            } else {
-                assert!(
-                    matches!(decision, Decision::EnterAsCopy { object_id, .. } if *object_id == token)
-                );
-            }
-            assert!(copy_moves(&game, token).next().is_none());
-            assert!(!snapshots(&game)
-                .iter()
-                .any(|card| card.copy == token.slot()));
-
-            game.step(0).unwrap();
-            plain.step(0).unwrap();
-            assert_eq!(
-                game.state.deterministic_hash(),
-                plain.state.deterministic_hash()
-            );
-            assert_eq!(
-                copy_history(&game, token),
-                [(None, Some(ZoneType::Battlefield), 0)]
-            );
-            assert!(snapshots(&game).contains(&snapshot(&game, token)));
-        }
-    }
-
     #[test]
     fn prevented_aura_copy_stays_out_of_capture_beside_a_ceased_token() {
         let player = PlayerId(0);
@@ -599,19 +504,29 @@ mod tests {
         configs[0].deck.main.insert("Pacifism".into(), 1);
         let mut game = Game::new_capturing(configs, 7, true);
         game.keep_opening_hands();
-        let source = game.state.players[0]
-            .deck
-            .iter()
-            .map(|&card| game.state.object_of(card))
-            .find(|&object| game.state[object].name == "Pacifism")
+        let (aura, _) = game
+            .state
+            .latest_objects()
+            .find(|(_, card)| card.name == "Pacifism")
             .unwrap();
-        let batch = token_copy_batch(&game, source, player);
+        let batch = game.event_batch(
+            EventBinding::None,
+            [ProposedEvent::CreateTokens {
+                definition: Box::new(TokenSource::Copy {
+                    values: game.copiable_values(aura),
+                    exceptions: Vec::new(),
+                }),
+                controller: player,
+                count: 1,
+                entry: Default::default(),
+            }],
+        );
         assert!(game
             .complete_immediate_batch(batch)
             .iter()
             .all(|event| !event.committed));
         let prevented = game.state.zones.latest().last().unwrap();
-        assert_ne!(prevented, source);
+        assert!(game.state.card_id(prevented).is_none());
 
         let permanent = game.create_token("token.ally", player).unwrap();
         let token = game.permanent_object(permanent).unwrap();
@@ -634,46 +549,6 @@ mod tests {
             ]
         );
         assert!(final_cards.contains(&snapshot(&game, token)));
-    }
-
-    #[test]
-    fn learn_records_the_entry_of_an_existing_sideboard_copy() {
-        use crate::agent::action::Action;
-
-        let player = PlayerId(0);
-        let mut configs = configs_with_card("Island");
-        configs[0]
-            .deck
-            .sideboard
-            .insert("Firebending Lesson".into(), 1);
-        let mut game = Game::new_capturing(configs, 7, true);
-        game.keep_opening_hands();
-        let lesson = game.state.object_of(game.state.players[0].sideboard[0]);
-        let capture = game.card_capture.as_ref().unwrap();
-        let initial = capture
-            .initial
-            .iter()
-            .find(|card| card.copy == lesson.slot())
-            .unwrap();
-        assert_eq!(
-            (initial.origin.as_str(), initial.zone, initial.incarnation),
-            ("outside", None, 0)
-        );
-
-        game.run_frame(EffectFrame::new(player, vec![Effect::Learn]));
-        game.publish_action_space(game.suspended_decision_action_space().unwrap());
-        game.execute_decision_action(&Action::LearnTakeLesson {
-            player,
-            object: lesson,
-        })
-        .unwrap();
-        assert_eq!(
-            copy_history(&game, lesson),
-            [(None, Some(ZoneType::Hand), 0)]
-        );
-        let entry = copy_moves(&game, lesson).next().unwrap();
-        assert_eq!(entry.cause, "outside");
-        assert!(snapshots(&game).contains(&entry.object));
     }
 
     #[test]
