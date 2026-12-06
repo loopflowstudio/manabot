@@ -2930,11 +2930,12 @@ prepare spell, if it has one. A prepared Goblin Glasswright copying Quill-Blade
 Laureate loses Craft with Pride on phase-out and gets Twofold Intent on
 phase-in. If it phases in as Gray Ogre, it stays prepared with no copy.
 
-Casting the copy ends preparation when payment commits, even if the spell is
-later countered. Leaving the battlefield also ends preparation, and the next
-state-based check removes the exiled copy. A returning Angel creates a fresh
-copy. A Command bound to the departed Angel is stale even at the current
-decision revision.
+Casting the copy ends preparation when payment commits, even if another
+permission supplies an alternative cost or the spell is later countered.
+Leaving the battlefield also ends preparation, and the next state-based
+check removes the exiled copy. A returning Angel creates a fresh copy.
+A Command bound to the departed Angel is stale even at the current decision
+revision.
 
 Skycoach Waypoint can target any creature. When its ability resolves, an
 unprepared creature with a prepare spell becomes prepared and creates its copy.
@@ -3162,8 +3163,10 @@ authority before priority is published: collect triggers from committed events,
 commit one simultaneous batch of state-based actions, repeat until none fire,
 put waiting triggers on the stack in APNAP order, and publish priority only
 when nothing remains. State-based actions discovered together share one
-pre-batch trigger snapshot and commit in `ObjectId` order; a stale id
-is rejected rather than followed after a zone change.
+pre-batch trigger snapshot. A departure's last known information still sees
+both kinds of opposing counters removed in that batch (CR 704.8). Departures
+commit in `ObjectId` order; a stale id is rejected rather than followed after
+a zone change.
 
 A player who casts a spell, activates an ability, or takes a special action
 while holding priority keeps it and resets the pass count (CR 117.3c).

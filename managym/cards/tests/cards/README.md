@@ -76,11 +76,14 @@ Local verification and CI require that test to pass in their nextest JUnit repor
   When renaming a `cards::<set>::<test>`, update its references in the
   [CR example](../../../tests/fixtures/cr_examples.jsonl),
   [external scenario](../../../tests/fixtures/external_scenarios.jsonl),
+  [Oracle rulings](../../../tests/fixtures/oracle_rulings.jsonl),
   [release-note rulings](../../../tests/fixtures/mechanic_rulings.jsonl), and
-  [judge Q&A](../../../tests/fixtures/judge_qa.jsonl) ledgers. An ignored
-  witness needs a bug Task in `#[ignore = "<id>: <reason>"]` (legacy
-  `MTG-<n>` or six lowercase hex digits). Removing the attribute restores
-  active coverage.
+  [judge Q&A](../../../tests/fixtures/judge_qa.jsonl) ledgers. A witness may
+  cover multiple cards that share the same Oracle ruling, and both rulings
+  ledgers can reference the same witness. An ignored witness needs a bug Task
+  in `#[ignore = "<id>: <reason>"]` (legacy `MTG-<n>` or six lowercase hex
+  digits). Removing the attribute restores active coverage without a ledger
+  edit.
 - A set file is flat and in the card order of its set file's `cards()`. A
   setup used by one card's tests sits just before them; tests that exercise a
   mechanic across many cards follow at the end.

@@ -375,3 +375,23 @@ fn cr_510_3_and_4_active_player_gets_priority_after_each_damage_step() {
         assert_priority(&s, 0, 0);
     }
 }
+
+#[test]
+#[ignore = "8d3663: payment completion gives priority to the active player instead of the caster"]
+fn cr_117_3c_nonactive_player_keeps_priority_after_casting() {
+    use crate::support::{inspect::top_spell, play::cast_card};
+    use managym::state::{player::ManaPayment, target::Target};
+
+    let mut s = five_color_unfunded_setup(&["Lightning Bolt"]);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.game_mut().mana_payment[1] = ManaPayment::Auto;
+    s.set_player_mana_pool(1, "R");
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+
+    assert_eq!(top_spell(&s).controller, PlayerId(1));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+}

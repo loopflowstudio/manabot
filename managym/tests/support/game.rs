@@ -8,14 +8,15 @@
 // or off the battlefield), and whether they move through the game's zone-change
 // authority (firing enter triggers) or edit the zone tables silently.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use managym::{
     flow::turn::StepKind,
     state::{
         ability::{Ability, ObjectSelector},
+        card::PrintedCharacteristics,
         effect::{Affected, EffectDuration, Modification},
-        game_object::{ObjectId, PermanentId, PlayerId},
+        game_object::{Object, ObjectId, PermanentId, PlayerId},
         mana::Mana,
         permanent::{CounterKind, Permanent},
         player::{ManaPayment, PlayerConfig},
@@ -30,7 +31,7 @@ use managym_engine as managym;
 use managym::{agent::env::GameSnapshot, Env};
 
 use crate::inspect::{
-    find_owned_card, find_owned_card_off_battlefield, library_card, now, owned_card,
+    card_of, find_owned_card, find_owned_card_off_battlefield, library_card, now, owned_card,
     permanent_named,
 };
 
@@ -457,6 +458,27 @@ pub fn enter_battlefield(s: &mut Scenario, name: &str) -> PermanentId {
     let id = s.game_mut().move_object(id, ZoneType::Battlefield);
     s.game_mut().scenario_refresh_priority().unwrap();
     s.game().state.permanent_of(id).unwrap()
+}
+
+/// Install an isolated layer witness without registering a card in the world.
+/// Keep the fixture permanent and its exact object identity.
+pub fn layer_fixture(
+    s: &mut Scenario,
+    name: &str,
+    definition: PrintedCharacteristics,
+) -> PermanentId {
+    let id = s.force_permanent_on_battlefield(0, name);
+    let object_id = card_of(s, id);
+    let old = &s.game().state[object_id];
+    let object = Object::from_definition(
+        old.id,
+        old.owner,
+        old.definition_id,
+        Arc::new(definition),
+        old.kind(),
+    );
+    s.game_mut().state[object_id] = object;
+    id
 }
 
 /// Put an owned hand or library copy onto the battlefield through the
