@@ -1,0 +1,209 @@
+<h1>Ship review: Key <code>scryfall_cards.json</code> by printing ID with token and inset faces</h1>
+
+<p><strong>Outcome:</strong> <code>managym/tests/fixtures/scryfall_cards.json</code> is now a
+printing-ID-keyed snapshot of Scryfall's native printing records for all 2,145 non-fixture catalog
+<code>card</code>, <code>meld_result</code>, and printed <code>token</code> definitions (including
+103 printed tokens and 80 Adventure/Omen/Prepare inset faces — "insets" are secondary spell faces
+printed in a frame inside a main card). Offline CI verifies every printing's structure and shell
+fields in Python and every face's Oracle text and keyword flags in Rust.</p>
+
+<h2>What changes for the person</h2>
+
+<p>Card authors no longer edit or append to a name-keyed <code>scryfall_cards.json</code> by hand.
+After adding cards, meld results, or printed tokens and rebuilding the native extension, run one
+command:</p>
+
+<pre><code>uv run python scripts/refresh_card_fixture.py
+# or offline against a local Scryfall Default Cards archive:
+uv run python scripts/refresh_card_fixture.py --bulk .cache/scryfall/default-cards.jsonl.gz</code></pre>
+
+<p>Output on a clean refresh:</p>
+
+<pre><code>wrote managym/tests/fixtures/scryfall_cards.json (2145 printings)</code></pre>
+
+<p>If any catalog printing cannot be fetched (network error, missing ID, or absent from bulk),
+the script prints <code>&lt;label&gt;: missing Scryfall printing &lt;id&gt;</code> to stderr for
+every missing printing, exits <code>1</code>, and leaves the existing snapshot untouched.</p>
+
+<p>To check live or bulk Scryfall drift without rewriting the snapshot:</p>
+
+<pre><code>uv run python managym/cards/tests/cards/check_scryfall.py --bulk .cache/scryfall/default-cards.jsonl.gz
+# checked 2145 definitions, 0 problems</code></pre>
+
+<h2>Steer resolution</h2>
+
+<ol>
+  <li><strong>All three <code>scryfall_exceptions.json</code> entries verified against printed
+  token scans and creating-card Oracle text:</strong> none is a token definition bug. Each entry is
+  kept with explicit evidence in its <code>reason</code>:
+    <ul>
+      <li><code data-no-check>9ed2d2f3-e1b0-41e0-a29d-31624e5e9004</code>
+      (<code>token.bird_soldier_4_4_w_flying</code>, <code>thob</code> T 0001): the printed token
+      has a white frame (collector number T 0001, white slot) and <em>The Eagles Are Coming!</em>
+      (<code>hob</code> #205) Oracle text specifies a <code>"4/4 white Bird Soldier creature token
+      with flying"</code>. Scryfall's <code>"colors": []</code> is an upstream omission.</li>
+      <li><code data-no-check>d791c7af-1ba7-45ab-ad0c-be9ebc9e51f9</code> (<code>token.zombie_x_u</code>,
+      <code>tc14</code> #11): <em>Geralf, Visionary Stitcher</em> (<code>vow</code> #61) creates
+      an <code>"X/X blue Zombie creature token"</code> and overrides the <code>0/0</code> template
+      at creation via <code>Effect::create_sized_token</code> (CR 111.3, fixed once — not a
+      characteristic-defining ability, "CDA"). The physical <code>tc14</code> #11 token prints
+      <code>★/★</code> with an empty text box, which Scryfall encodes as <code>"*"</code>.</li>
+      <li><code data-no-check>e04ca01e-d2ff-45ce-bf6f-9f756808c8fb</code>
+      (<code>token.dragon_illusion_x_r_flying_haste</code>, <code>tvow</code> #9):
+      <em>Manaform Hellkite</em> (<code>vow</code> #170) creates an <code>"X/X red Dragon Illusion
+      creature token with flying and haste"</code> via <code>Effect::create_sized_token</code>
+      (CR 111.3, not a CDA). The physical <code>tvow</code> #9 token prints <code>★/★</code> with
+      <code>"Flying, haste"</code> and no CDA text.</li>
+    </ul>
+  </li>
+  <li><strong>Refresh failure on missing printings:</strong>
+  <code>scripts/refresh_card_fixture.py</code> already prints every unresolved printing to stderr,
+  exits <code>1</code>, and refuses to write a partial snapshot. The prior PR description misread
+  <code>managym/cards/tests/cards/README.md</code> ("leaves the previous snapshot in place") as
+  silently retaining stale entries. The README wording and PR description are updated, and a live
+  fetch-failure regression test is added in <code>tests/infra/test_check_scryfall.py</code>.</li>
+</ol>
+
+<h2>How it works</h2>
+
+<h3>Verifier ownership &amp; schema</h3>
+
+<p>Each fact has one comparer. No check is duplicated across Python and Rust.</p>
+
+<table>
+  <thead>
+    <tr><th>Fact</th><th>Owner</th><th>Source</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Printing identity, layout, back/inset pairing, inset color derivation, CR 111.4 token naming, double-faced-token face selection</td>
+      <td><code>check_scryfall.problems()</code></td>
+      <td>Snapshot (CI), live/bulk (drift)</td>
+    </tr>
+    <tr>
+      <td>Shell fields: <code>name</code>, <code>type_line</code>, <code>mana_cost</code>, <code>colors</code>, <code>power</code>, <code>toughness</code>, <code>loyalty</code>, <code>defense</code></td>
+      <td><code>check_scryfall.problems()</code></td>
+      <td>Same</td>
+    </tr>
+    <tr>
+      <td>Known field exceptions &amp; stale-exception checks</td>
+      <td><code>check_scryfall.problems()</code> + <code>scryfall_exceptions.json</code></td>
+      <td>Same</td>
+    </tr>
+    <tr>
+      <td>Snapshot key set equals catalog printing IDs (no missing, no stale)</td>
+      <td><code>tests/infra/test_check_scryfall.py</code></td>
+      <td>Snapshot</td>
+    </tr>
+    <tr>
+      <td>Rules text (<code>text_box</code> vs <code>oracle_text</code>) and keyword flags per face</td>
+      <td><code>managym/tests/conformance_tests.rs</code></td>
+      <td>Snapshot</td>
+    </tr>
+    <tr>
+      <td>Catalog printing selection &amp; Scryfall I/O (batched <code>/cards/collection</code> or <code>--bulk</code>)</td>
+      <td><code>check_scryfall.printing_rows</code> &amp; <code>check_scryfall.printings</code> (imported by refresher)</td>
+      <td>—</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Snapshot schema (<code>managym/tests/fixtures/scryfall_cards.json</code>):</strong>
+JSON object sorted by lowercase Scryfall printing UUID (2,145 entries: 1,836 <code>normal</code>,
+103 <code>token</code>, 89 <code>transform</code>, 49 <code>prepare</code>, 31
+<code>adventure</code>, 25 <code>saga</code>, 6 <code>meld</code>, 6 <code>modal_dfc</code>).
+Each entry is a strict subset of Scryfall's native printing JSON: top-level <code>id</code>,
+<code>set</code>, <code>layout</code>, <code>keywords</code>, present face fields, and optional
+<code>card_faces</code>. Absent fields are omitted rather than coerced to <code>[]</code> or
+<code>""</code> so inset faces keep Scryfall's distinction between omitted <code>colors</code>
+(derive from mana cost + color indicator) and explicit <code>colors: []</code>.</p>
+
+<lf-diff path="scripts/refresh_card_fixture.py" lines="34-79">
+  <lf-note line="38">Strict subset projection of Scryfall's native printing JSON — no synthetic fields and no null coercion.</lf-note>
+  <lf-note line="69">Fails loudly on any missing catalog printing without overwriting the snapshot.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/cards/tests/cards/check_scryfall.py" lines="141-165">
+  <lf-note line="149">Pins both engine and Scryfall normalized values; if Scryfall fixes a bug or the engine changes, CI flags the exception as stale.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/tests/conformance_tests.rs" lines="218-277">
+  <lf-note line="244">Tokens match by printed name (allowing the engine's CR 111.4 <code> Token</code> suffix); ambiguous multi-face token names fail explicitly.</lf-note>
+  <lf-note line="262">Non-cleave insets (Adventure, Omen, Prepare) are now verified for Oracle text and keywords against <code>card_faces[1]</code>.</lf-note>
+</lf-diff>
+
+<lf-file path="managym/tests/fixtures/scryfall_exceptions.json" lines="1-33"></lf-file>
+
+<h2>Trade-offs, Engine Budget &amp; security</h2>
+
+<ul>
+  <li><strong>Settled default — split verifiers by fact:</strong> Python's
+  <code>check_scryfall.problems()</code> owns printing structure, shell fields, and
+  <code>scryfall_exceptions.json</code>; Rust's <code>conformance_tests.rs</code> drops its
+  duplicate mana/color/type-line/P&amp;T/loyalty comparators and owns Oracle text and keywords for
+  every face (including tokens and insets). New multi-face layouts only need to be taught to
+  <code>problems()</code> once.</li>
+  <li><strong>Settled default — batched live refresh with <code>--bulk</code> offline mode:</strong>
+  <code>refresh_card_fixture.py</code> defaults to batched <code>POST /cards/collection</code>
+  (75 IDs per request, 0.15 s pacing, ~29 POSTs / ~5 s) shared with <code>check_scryfall.py</code>,
+  rather than downloading the ~78 MB bulk archive by default.</li>
+  <li><strong>Settled default — generic User-Agent:</strong> both scripts share
+  <code>manabot-research/0.1</code> without a personal contact email.</li>
+  <li><strong>Intentional behavior change:</strong> stale snapshot entries now fail in
+  <code>tests/infra/test_check_scryfall.py</code> rather than in <code>cargo nextest</code>. CI
+  routes <code>scryfall_cards.json</code> to both <code>rust</code> and <code>python_unit</code>
+  (and <code>semantic_conformance</code>), and <code>docs/development.md</code> lists the Python
+  test in card-batch handoff checks.</li>
+  <li><strong>Engine Budget &amp; engine state:</strong> zero files under
+  <code>managym/src/</code>, <code>managym/state/</code>, or <code>managym/cards/src/</code>
+  changed; <code>content_digest</code>, engine hot paths, conformance receipts, and Academy
+  fixtures are untouched. <code>CI/Engine Budget</code> passed on PR #846 (12m20s).</li>
+  <li><strong>Security:</strong> offline CI makes zero network requests. Maintenance scripts only
+  query public read-only Scryfall endpoints with no credentials or user data;
+  <code>lf security-review</code> is not needed.</li>
+</ul>
+
+<h2>Outside findings</h2>
+
+<lf-component name="decision" id="f1" title="1. Two Rust-only comparison normalizations (face_keywords and Pridemate self-name)" recommendation="Drop">
+  <p><code>face_keywords</code> attributes whole-printing keyword tags to the face that actually
+  prints them (needed for cards like <em>Odric, Blood-Cursed</em> that mention keywords in ability
+  text), and <code>same_text</code> accepts a token's own printed name in place of
+  <code>this token</code> in a trailing <code>on …</code> clause (M20 <em>Ajani's Pridemate</em>
+  token). Both have directed unit tests and leave the snapshot and engine untouched. Right-sized
+  today; only generalize to a CR 201.5 name substitution in <code>normalize_text</code> if a second
+  self-reference shape appears.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. scryfall_exceptions.json applies only to front and token faces" recommendation="Drop">
+  <p><code>problems()</code> passes a printing's exceptions to front and token faces, not back or
+  inset faces. No back or inset discrepancy exists across all 2,145 printings. Speculative today;
+  key under face name if one ever arises.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Stale snapshot entries are a Python-only check" recommendation="Drop">
+  <p>Accepted by the single key-set equality design: CI runs both Python unit tests and Rust
+  conformance tests whenever <code>scryfall_cards.json</code> changes, and
+  <code>docs/development.md</code> includes <code>tests/infra/test_check_scryfall.py</code> in
+  card-batch handoff checks.</p>
+</lf-component>
+
+<h2>Open questions (optional future work, non-blocking)</h2>
+
+<div data-choice="q1" data-label="Q1 one comparer">
+  <p><strong>1. Port Oracle text and keywords into Python so one comparer owns everything?</strong>
+  <em>Cost:</em> ~1 day, separate Task. <em>Effect:</em> removes the remaining Rust conformance
+  normalizations (<code>face_keywords</code>, <code>same_text</code>) and puts all Scryfall checks
+  in one file, at the cost of losing cargo-only Oracle text feedback during Rust card authoring.</p>
+  <button data-value="a">1a. Keep text and keywords in Rust (recommended)</button>
+  <button data-value="b">1b. File a Task to unify everything in Python</button>
+</div>
+
+<div data-choice="q2" data-label="Q2 drift check CLI">
+  <p><strong>2. Fold live/bulk drift checks into <code>refresh_card_fixture.py --check</code>?</strong>
+  <em>Cost:</em> small, separate Task. <em>Effect:</em> one CLI instead of two, at the cost of
+  either dropping <code>--set</code>/<code>--key</code> single-card live filters or moving them
+  onto the refresher.</p>
+  <button data-value="a">2a. Keep check_scryfall.py CLI (recommended)</button>
+  <button data-value="b">2b. File a Task to merge into refresh_card_fixture.py --check</button>
+</div>

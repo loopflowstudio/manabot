@@ -1,4 +1,4 @@
-at: bc4f4bcd0dca151a8912f6df433794730b02fba1
+at: 20c57323f82c3ff7833c0a797f3311618ab3c997
 first:
   - path: managym/cards/tests/cards/check_scryfall.py
     why: Printing structure and shell-field verifier
