@@ -1,5 +1,6 @@
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::{
-    ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+    ability::{Ability, Effect, LibraryEnd, ObjectSelector, TriggerCondition, TriggerSubject},
     card::{CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics},
     mana::ManaCost,
     predicate::CardPredicate,
@@ -31,10 +32,11 @@ fn tireless_provisioner() -> CardDefinition {
                         ..Default::default()
                     }),
                 },
-                effects: vec![Effect::choose_one(vec![
+                program: vec![Effect::choose_one(vec![
                     vec![Effect::create_tokens("token.food", 1)],
                     vec![Effect::create_tokens("token.treasure", 1)],
-                ])],
+                ])]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -68,7 +70,6 @@ fn vile_entomber() -> CardDefinition {
 }
 
 fn carth_the_lion() -> CardDefinition {
-    use managym_state::{ability::EffectValue, card::StaticAbility};
     let planeswalker = CardPredicate::card_type(CardType::Planeswalker);
     let text_box = "Whenever Carth enters or a planeswalker you control dies, look at the top seven cards of your library. You may reveal a planeswalker card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\nPlaneswalkers' loyalty abilities you activate cost an additional [+1] to activate.";
     CardDefinition {
@@ -82,29 +83,30 @@ fn carth_the_lion() -> CardDefinition {
             subtypes: vec!["Human".into(), "Warrior".into()],
             power: Some(3),
             toughness: Some(5),
-            statics: vec![StaticAbility::LoyaltyAbilitiesCostAdditional(1)],
+            statics: vec![CostModification::loyalty(
+                CostSubject::activated(planeswalker.clone()),
+                1,
+            )
+            .into()],
             abilities: [
                 TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                TriggerCondition::Dies {
-                    subject: TriggerSubject::you_control(planeswalker.clone()),
-                },
+                TriggerCondition::dies(TriggerSubject::you_control(planeswalker.clone())),
             ]
             .into_iter()
             .map(|condition| Ability::Triggered {
                 condition,
                 intervening_if: None,
-                effects: vec![Effect::LookAndSelect {
-                    random_order: true,
-                    reveal: true,
-                    to_battlefield: false,
-                    look: EffectValue::Fixed(7),
-                    min_select: 0,
-                    max_select: 1,
-                    predicate: planeswalker.clone(),
-                    max_mana_value: None,
-                }],
+                program: vec![Effect::look_at_top(
+                    7,
+                    planeswalker.clone(),
+                    0,
+                    1,
+                    Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                    LibraryEnd::BottomRandom,
+                )]
+                .into(),
             })
             .collect(),
             text_box: text_box.into(),

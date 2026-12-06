@@ -8,13 +8,16 @@ Aim for faithful cards and a clear, simple, elegant, performant engine. Plan a
 unification slice whenever the cohort extends a split vocabulary or edits a
 cramped owner.
 
-1. Read the cohort, its interaction examples and the set ledger. Check each
-   card against the native rules types (`managym/state/`) and catalog
-   (`managym/cards/`), not the ledger's tags. Sort the batch into cards that
-   compose from today's types, cards waiting on a small shared primitive, and
-   cards waiting on an authority another Task owns. Mark the last group
-   pending in the ledger with the missing authority; write no one-off
-   shortcuts for them.
+1. Read the cohort and its interaction examples. For work on a target list, run
+   the [coverage report](../../managym/cards/tests/cards/README.md#coverage)
+   with `--missing`, for example
+   `uv run python scripts/cards/coverage.py report --set hob --missing`.
+   The report prints the full card judgment. Use its Oracle ID when editing
+   or removing its row in `.lf/wave/coverage/review.jsonl`. Review blank cohorts before assignment. Check each card against
+   the native rules types (`managym/state/`) and catalog (`managym/cards/`).
+   Group cards that compose from today's types, cards that need a small shared primitive, and
+   cards that need an authority another Task owns. Record the missing authority
+   and owning Task in the plan, and add any new rules judgment to the review row.
 2. For each new or reshaped shared mechanism, name the Comprehensive Rule,
    its single engine owner, and its wire and observation shapes. Compose selectors, conditions,
    triggers, effects and replacements independently. Reshape an existing type
@@ -48,11 +51,11 @@ cramped owner.
    one-card slices (unless one card alone exercises a new primitive) and avoid
    oversized multi-primitive slices that saturate context. List the slices in
    build order, riskiest primitive first.
-4. For each slice, list the
-   [card test roots](../../managym/cards/tests/cards/README.md) for changed set
-   files and the focused `cargo test` filters for any engine or state tests.
-   Name the interactions that show its cards working together and any native,
-   Python, LLM-text or learning-token surfaces it changes.
+4. For each slice, search XMage and Forge tests by card and mechanic. For each
+   relevant edge case, cite the upstream test and name the existing or planned
+   Rust test that checks its outcome. Include cross-card interactions. List the
+   [card test roots](../../managym/cards/tests/cards/README.md), focused engine
+   or state filters and changed native, Python, LLM-text or learning-token surfaces.
    Preserve complete offers, replay and fork identity, viewer privacy and
    frozen input versions.
    Under `## Stress shapes`, give each potentially expensive board one line

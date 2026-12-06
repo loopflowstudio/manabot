@@ -426,6 +426,7 @@ fn heuristic_per_seat_scalar_vector_parity_and_terminal_rewards() {
 
 #[test]
 fn heuristic_builtin_steps_retain_live_event_parity() {
+    use crate::agent::observation_encoder::{object_coordinates, ObservationEncoderConfig};
     use crate::agent::player_policy::PlayerPolicy;
     let setup = crate::cards::setups::authored_setup("elemental-world-v2").unwrap();
     let players = ["elemental_ur", "elemental_gw"]
@@ -437,7 +438,20 @@ fn heuristic_builtin_steps_retain_live_event_parity() {
     builtins.reset(players.clone()).unwrap();
     let (mut obs, _) = manual.reset(players).unwrap();
     let mut selectors = [Heuristic::default(), Heuristic::default()];
+    let limits = ObservationEncoderConfig::default().layout.limits;
     for _ in 0..256 {
+        let coordinates = object_coordinates(&obs, limits).unwrap();
+        for id in obs.action_space.focus.iter().chain(
+            obs.action_space
+                .actions
+                .iter()
+                .flat_map(|action| &action.focus),
+        ) {
+            assert!(
+                coordinates.contains_key(id),
+                "focus {id} has no visible row"
+            );
+        }
         let chooser = obs.agent.player_index as usize;
         let index = selectors[chooser].select_action(&obs, None).unwrap();
         let expected = manual.step(index as i64).unwrap();
@@ -586,6 +600,17 @@ fn heuristic_typed_profiles_preserve_kicker_and_lesson_damage() {
             .spell
             .counter
     );
+}
+
+#[test]
+fn heuristic_counter_tax_reads_the_announced_x() {
+    let tax = |name: &str, x: i32| profile(definition(name), 0).unwrap().spell.counter_tax(x);
+    assert_eq!(tax("Counterspell", 3), None);
+    assert_eq!(tax("It'll Quench Ya!", 0), Some(2));
+    // Syncopate counters "unless its controller pays {X}": a tax of X, and
+    // with X = 0 a tax every controller pays.
+    assert_eq!(tax("Syncopate", 0), Some(0));
+    assert_eq!(tax("Syncopate", 4), Some(4));
 }
 
 fn priority_offers(obs: &mut Observation, spells: &[i32]) {

@@ -5,6 +5,7 @@ import torch
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.verify.scene_modes import choose, pay
 from manabot.verify.text_observation import priority_root
+from managym import StackObjectKindEnum
 from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import (
@@ -38,6 +39,7 @@ def links(scene: _Scene, source: int, role: str) -> list[int]:
                     "Selected": "selected",
                     "InheritedTarget": "inherited",
                     "Resolves": "resolving",
+                    "Ability": "ability",
                 }[role],
             )
         )
@@ -181,9 +183,12 @@ def test_pending_copy_keeps_its_own_targets_until_committing() -> None:
     first = observe(env)
     pending = about(first)
     [original] = links(first, pending, "CopiedFrom")
+    [trigger] = links(first, first.ask.holder, "Ability")
     assert columns(first, pending)["is_copy"] == 1
     assert columns(first, pending)["stack_depth"] == 0
-    assert columns(first, original)["stack_depth"] == 1
+    assert columns(first, trigger)["stack_depth"] == 1
+    assert printing(names, first, trigger) == "Teach by Example"
+    assert columns(first, original)["stack_depth"] == 2
     assert first.nodes[pending].programs == first.nodes[original].programs
     assert all(edge.slot == 0 for edge in offer_edges(first))
     [old_first] = links(first, pending, "InheritedTarget")
@@ -213,7 +218,9 @@ def test_pending_copy_keeps_its_own_targets_until_committing() -> None:
     ]
     assert focused_target(keep) == old_second
     observation = env.observation_for_player(actor)
-    [original_entry] = observation.stack_objects
+    trigger_entry, original_entry = observation.stack_objects
+    assert trigger_entry.kind == StackObjectKindEnum.TRIGGERED_ABILITY
+    assert original_entry.kind == StackObjectKindEnum.SPELL
     env.step(keep.offered)
     copy_entry, still_original = env.observation_for_player(actor).stack_objects
     assert (
@@ -255,12 +262,18 @@ def test_pending_copy_reads_the_face_after_the_original_leaves() -> None:
     choose(env, "(Lightning Bolt)")
     resolve(env)
     resolve(env)
-    assert not env.observation_for_player(actor).stack_objects
+    [trigger] = env.observation_for_player(actor).stack_objects
+    assert trigger.kind == StackObjectKindEnum.TRIGGERED_ABILITY
 
-    pending = observe(env)
+    pending = observe(env, card_frames=True)
     copy = about(pending)
-    assert printing(definition_names(env), pending, copy) == "Lightning Bolt"
-    assert columns(pending, copy)["is_copy"] == 1
+    [ability] = links(pending, pending.ask.holder, "Ability")
+    names = definition_names(env)
+    assert printing(names, pending, copy) == "Lightning Bolt"
+    assert printing(names, pending, ability) == "Teach by Example"
+    assert columns(pending, ability)["stack_depth"] == 1
+    frame = columns(pending, copy)
+    assert frame["is_copy"] == frame["is_instant"] == frame["mana_value"] == 1
     assert not links(pending, copy, "CopiedFrom")
     assert ask_text(pending) == pending.nodes[copy].programs[0]
     choose(env, "(Wind Drake)")

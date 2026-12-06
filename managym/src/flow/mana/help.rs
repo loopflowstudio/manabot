@@ -178,16 +178,24 @@ impl Game {
         if let Some(coupled) = &model.coupled {
             let pool = self.pooled_mana(player);
             let obligations = self.payment_obligations_for(player, &model);
-            candidates.retain(|&object| {
-                coupled
-                    .plan(
-                        pool.clone(),
-                        obligations.clone(),
-                        SourcePolicy::All,
-                        Some(PaymentCandidate::DelveExile(object)),
-                    )
-                    .is_some()
-            });
+            let reads = self.with_layer_board(|board| board.arithmetic.reads.graveyard);
+            let mut payable = FastHashMap::default();
+            return reads
+                .payment_keys(self, &candidates)
+                .filter_map(|(object, key)| {
+                    let can_exile = *payable.entry(key).or_insert_with(|| {
+                        coupled
+                            .plan(
+                                pool.clone(),
+                                obligations.clone(),
+                                SourcePolicy::All,
+                                Some(PaymentCandidate::DelveExile(object)),
+                            )
+                            .is_some()
+                    });
+                    can_exile.then_some(object)
+                })
+                .collect();
         }
         candidates
     }
@@ -242,7 +250,6 @@ impl Game {
         permissions: CostPermissionContext,
         candidates: &[PermanentId],
     ) -> Vec<(PermanentId, Vec<TapPayment>)> {
-        let _scan = self.board_scan();
         let help = permissions.help.for_remaining_cost(cost);
         let model_for = |tapped: Option<PermanentId>| {
             let mut model = self.payment_model_with_help(player, None, help);

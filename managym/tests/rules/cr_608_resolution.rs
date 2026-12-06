@@ -1,6 +1,7 @@
 //! Directed resolution boundaries, with explicit proposals for known gaps.
 //! Synthetic effects isolate rules obligations without changing card admission.
 
+use managym::state::ability::{InlineTrigger, TriggerEvent};
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::{
@@ -13,18 +14,21 @@ use managym::{
         effect::Modification,
         game_object::{AbilitySource, ObjectId, PlayerId},
         predicate::CardPredicate,
+        stack_object::StackObject,
         zone::ZoneType,
     },
 };
 
-use crate::support::game::move_card;
 use crate::support::inspect::{now, zone_of};
-use crate::support::{game::*, play::select_card};
+use crate::support::{
+    game::*,
+    play::{flicker_permanent, select_card},
+};
 
 fn queue_effects(s: &mut Scenario, source: ObjectId, effects: Vec<Effect>) {
     let source_ref = s.game().state.live(now(s, source));
     s.game_mut().state.pending_triggers.push(PendingTrigger {
-        inline_effects: Some(effects),
+        inline: Some(Box::new(InlineTrigger::new(TriggerEvent::Delayed, effects))),
         ..PendingTrigger::new(
             TriggerId(0),
             PlayerId(0),
@@ -60,8 +64,13 @@ fn cr_704_4_sba_waits_for_suspended_resolution_to_finish() {
         ],
     );
     s.pass_priority(); // place the trigger
+    let id = s.game().state.stack_objects[0].id();
     s.pass_priority();
     s.pass_priority(); // resolve to the choice
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::TriggeredAbility(trigger)] if trigger.id == id
+    ));
     assert_eq!(s.game().state.players[0].life, 0);
     assert!(s.game().state.loss(0).is_none());
     assert_ne!(s.action_space().kind, ActionSpaceKind::Priority);
@@ -76,6 +85,29 @@ fn cr_704_4_sba_waits_for_suspended_resolution_to_finish() {
     assert!(s.game().state.loss(0).is_none());
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     assert!(s.game().state.stack_objects.is_empty());
+}
+
+/// CR 725.1b: an activated ability ending the turn clears itself and the
+/// spell beneath it. The spell goes to exile without resolving.
+#[test]
+fn cr_608_activated_end_the_turn_clears_the_stack() {
+    use crate::support::play::{activate, cast, resolve_top};
+    use managym::state::{game_object::Target, player::ManaPayment};
+
+    let mut s = five_color_setup(&["Sundial of the Infinite", "Lightning Bolt"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let sundial = s.force_permanent_on_battlefield(0, "Sundial of the Infinite");
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    activate(&mut s, sundial, 0);
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::Spell(_), StackObject::ActivatedAbility(_)]
+    ));
+    resolve_top(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    assert_eq!(s.life(1), 20);
 }
 
 /// CR 115.10b, 603.5: "you may" is a choice on resolution, not a target
@@ -148,6 +180,64 @@ fn chosen_selector_offers_the_choice_for_any_verb() {
     assert!(permanents[second].as_ref().unwrap().tapped);
     assert!(!permanents[first].as_ref().unwrap().tapped);
     assert!(s.game().state.stack_objects.is_empty());
+}
+
+/// CR 115.10a: choosing or affecting an object does not by itself target it.
+#[test]
+fn chosen_and_each_reach_creatures_with_targeting_protection() {
+    use crate::support::{
+        inspect::{card_of, counters, offered_targets, permanent},
+        play::{cast, resolve_top},
+    };
+    use managym::state::{
+        ability::{Actor, Scope},
+        game_object::Target,
+        permanent::CounterKind,
+    };
+
+    let mut s = five_color_setup(&["Gray Ogre", "Progenitus", "Lightning Bolt"]);
+    let own = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let protected = s.force_permanent_on_battlefield(0, "Progenitus");
+    let opponent = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    for id in [own, opponent] {
+        until_end_of_turn(
+            &mut s,
+            id,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+        );
+    }
+    cast(&mut s, "Lightning Bolt");
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Permanent(own)));
+    assert!(!targets.contains(&Target::Permanent(protected)));
+    assert!(!targets.contains(&Target::Permanent(opponent)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_top(&mut s);
+
+    let source = card_of(&s, own);
+    let each = ObjectSelector::each(Scope::controlled_by(Actor::You), CardPredicate::creature());
+    queue_effects(
+        &mut s,
+        source,
+        vec![
+            Effect::tap(ObjectSelector::chosen(CardPredicate::creature())),
+            Effect::put_counters(each, CounterKind::PlusOnePlusOne, 1),
+        ],
+    );
+    s.pass_priority();
+    s.pass_priority();
+    s.pass_priority();
+    let choices = &s.action_space().actions;
+    assert!(choices
+        .iter()
+        .any(|action| matches!(action, Action::SelectCard { object, .. } if *object == source)));
+    let picked = card_of(&s, protected);
+    select_card(&mut s, picked);
+    assert!(permanent(&s, protected).tapped);
+    assert!(!permanent(&s, own).tapped);
+    assert_eq!(counters(&s, own), 1);
+    assert_eq!(counters(&s, protected), 1);
+    assert_eq!(counters(&s, opponent), 0);
 }
 
 /// Stopping a nested counter choice ends that instruction's object binding.
@@ -297,69 +387,6 @@ fn each_selector_earthbends_every_selected_land() {
     assert!(s.game().state.stack_objects.is_empty());
 }
 
-/// CR 603.6/603.7c, 400.7e: finding the first destination object is allowed;
-/// following it through a second zone change is not. Direct zone movement
-/// isolates the obligation; it does not assert an admitted-deck sequence.
-#[test]
-#[ignore = "audit proposal: earthbend return must retain destination incarnation"]
-fn audit_earthbend_return_does_not_follow_a_second_zone_change() {
-    let mut s = Scenario::new(
-        deck(&[("Mountain", 24), ("Gray Ogre", 16)]),
-        deck(&[("Mountain", 40)]),
-        608_400,
-    );
-    s.advance_to_active_step(0, StepKind::Main);
-    let land = s.force_permanent_on_battlefield(0, "Mountain");
-    let object = s.game().state.permanents[land].as_ref().unwrap().object;
-    queue_effects(
-        &mut s,
-        object,
-        vec![Effect::Earthbend {
-            count: EffectValue::Fixed(1),
-            what: ObjectSelector::Target(TargetSpec::LandYouControl),
-        }],
-    );
-    s.pass_priority();
-    assert!(s.choose_target(managym::state::game_object::Target::Permanent(land)));
-    s.pass_priority();
-    s.pass_priority();
-    let object = move_card(&mut s, object, ZoneType::Graveyard);
-    s.pass_priority(); // the return is now on the stack
-    assert_eq!(s.game().state.stack_objects.len(), 1);
-    let object = move_card(&mut s, object, ZoneType::Exile);
-    s.pass_priority();
-    s.pass_priority();
-    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
-}
-
-/// CR 704.5h: surviving a deathtouch SBA check does not keep a destruction
-/// obligation alive until cleanup. The keyword removal is a synthetic fixture.
-#[test]
-#[ignore = "audit proposal: clear deathtouch history after an SBA check"]
-fn audit_deathtouch_does_not_reapply_after_surviving_an_sba_check() {
-    let mut s = Scenario::new(
-        deck_of("Mountain", "Gray Ogre"),
-        deck(&[("Mountain", 40)]),
-        608_705,
-    );
-    s.advance_to_active_step(0, StepKind::Main);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let permanent = s.game_mut().state.permanents[ogre].as_mut().unwrap();
-    let object = permanent.object;
-    permanent.damage = 1;
-    permanent.deathtouch_damage = true;
-    let indestructible = Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible]));
-    until_end_of_turn(&mut s, ogre, indestructible.clone());
-    s.pass_priority();
-    assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
-    s.game_mut()
-        .state
-        .effects
-        .retain(|effect| effect.modification != indestructible);
-    s.pass_priority();
-    assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
-}
-
 /// CR 608.2b: target legality is checked as resolution starts, not again
 /// after each instruction changes the target's characteristics.
 #[test]
@@ -378,10 +405,10 @@ fn audit_target_gaining_hexproof_during_resolution_is_still_affected() {
         object,
         vec![
             Effect::until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
                 Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
             ),
-            Effect::deal_damage(1, ObjectSelector::Target(TargetSpec::Creature)),
+            Effect::deal_damage(1, ObjectSelector::Target(TargetSpec::creature())),
         ],
     );
     s.pass_priority();
@@ -483,7 +510,7 @@ fn cr_608_2j_a_white_black_creature_is_black_and_not_nonblack() {
     ] {
         let mut branch = s.clone();
         branch.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::each(
-            Scope::Battlefield,
+            Scope::BATTLEFIELD,
             predicate,
         ))];
         cast_card(&mut branch, spell);
@@ -491,4 +518,108 @@ fn cr_608_2j_a_white_black_creature_is_black_and_not_nonblack() {
         settle(&mut branch);
         assert_eq!(zone_of(&branch, card), Some(expected_zone));
     }
+}
+
+#[test]
+fn cr_608_2h_entry_trigger_reads_current_or_last_known_toughness() {
+    use crate::support::{
+        inspect::{card_of, permanent_of},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::ability::{Ability, Aggregate, ObjectProperty, TriggerSubject};
+
+    let mut s = response_priority_setup(&["Sol Ring", "Gray Ogre", "Giant Growth", "Unsummon"]);
+    let source = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let source = card_of(&s, source);
+    inject_ability(
+        &mut s,
+        source,
+        Ability::when_enters(
+            TriggerSubject::another_you_control(CardPredicate::creature()),
+            vec![Effect::gain_life(
+                ObjectSelector::Triggering.property(ObjectProperty::Toughness, Aggregate::Sum),
+            )],
+        ),
+    );
+    let card = cast(&mut s, "Gray Ogre");
+    resolve_top(&mut s);
+    let ogre = permanent_of(&s, card).expect("Gray Ogre entered");
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+
+    cast(&mut s, "Giant Growth");
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(ogre).toughness, 5);
+
+    let mut live = s.clone();
+    settle(&mut live);
+    live.assert_life(0, 25);
+
+    flicker_permanent(&mut s, ogre);
+    let returned = permanent_of(&s, card).expect("Gray Ogre returned");
+    assert_ne!(returned, ogre);
+    assert_eq!(s.game().characteristics(returned).toughness, 2);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    s.assert_life(0, 22);
+    resolve_top(&mut s);
+    s.assert_life(0, 27);
+}
+
+#[test]
+fn cr_608_2c_declining_an_optional_mode_keeps_the_next_mode() {
+    use crate::support::{
+        inspect::top_spell,
+        play::{cast_card, choose_mode, resolve_top},
+    };
+    use managym::{
+        agent::action::ActionType,
+        state::{ability::Modes, card::CardType},
+    };
+
+    let mut s = response_priority_setup(&["Opt", "Gray Ogre"]);
+    let creature = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let land = move_to_hand(&mut s, "Forest");
+    let spell = move_to_hand(&mut s, "Opt");
+    // Choose two: the land instruction offers a choice during resolution,
+    // while the following pump affects every creature the caster controls.
+    s.game_mut().state[spell].spell_effects = vec![Effect::Modal(Modes {
+        modes: vec![
+            vec![Effect::gain_life(1)],
+            vec![Effect::SelectCards {
+                from: ObjectSelector::Zone(ZoneType::Hand),
+                predicate: CardPredicate::card_type(CardType::Land),
+                max_mana_value: None,
+                min: 1,
+                max: EffectValue::Fixed(1),
+                may: true,
+                distinct_names: false,
+                random: false,
+                effects: vec![Effect::move_to(
+                    ObjectSelector::Selected,
+                    ZoneType::Battlefield,
+                )],
+                if_declined: vec![],
+            }],
+            Effect::pump_and_grant_until_end_of_turn(
+                ObjectSelector::each_you_control(CardPredicate::creature()),
+                1,
+                1,
+                Keyword::Reach,
+            ),
+        ],
+        min: 2,
+        up_to: Some(EffectValue::Fixed(2)),
+        ..Default::default()
+    })];
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 1);
+    assert_eq!(top_spell(&s).chosen_modes, [1, 2]);
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(creature).pt(), (2, 2));
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Hand));
+    let view = s.game().characteristics(creature);
+    assert_eq!(view.pt(), (3, 3));
+    assert!(view.keywords.has(Keyword::Reach));
+    s.assert_life(0, 20);
 }

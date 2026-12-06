@@ -88,6 +88,11 @@ pub enum FactKind {
     ChosenSubtype = 19,
     ChosenName = 20,
     ChosenOpponent = 21,
+    ChosenParity = 22,
+    /// A source that dealt a player combat damage this turn, joined to the
+    /// player, as it was then (CR 510.2): source_definition its shown
+    /// definition, value 1 if it was legendary.
+    CombatDamageSource = 23,
 }
 
 impl FactKind {
@@ -99,7 +104,7 @@ impl FactKind {
         }
     }
 
-    pub const ALL: [FactKind; 20] = [
+    pub const ALL: [FactKind; 22] = [
         FactKind::Counter,
         FactKind::AddedSubtype,
         FactKind::SetName,
@@ -120,6 +125,8 @@ impl FactKind {
         FactKind::ChosenSubtype,
         FactKind::ChosenName,
         FactKind::ChosenOpponent,
+        FactKind::ChosenParity,
+        FactKind::CombatDamageSource,
     ];
 }
 
@@ -544,13 +551,15 @@ pub fn encode_rows(
 
     let mut next = continuation_rows;
     for source in obs.agent_permanents.iter().chain(&obs.opponent_permanents) {
-        for &target in &source.damaged_permanents {
-            check_capacity("damage relations", next + 1, limits.relations)?;
+        let pairs = (source.damaged_permanents.iter().map(|&target| (11, target)))
+            .chain(source.crewed_vehicles.iter().map(|&vehicle| (12, vehicle)));
+        for (kind, target) in pairs {
+            check_capacity("turn history relations", next + 1, limits.relations)?;
             let mut row = [Cell::ZERO; relation::WIDTH];
             // A standalone pair owns its pooling group, separate from pending work.
             row[relation::FRAME] =
                 Integer((obs.continuation.len() + next - continuation_rows + 1) as i64);
-            row[relation::KIND] = Integer(11);
+            row[relation::KIND] = Integer(kind);
             row[relation::SOURCE] = link(Some(source.id));
             row[relation::REFERENCE] = link(Some(target));
             row[relation::VALID] = Integer(1);
@@ -610,6 +619,12 @@ fn turn_state_row(player: &PlayerData, turn: &TurnData) -> [Cell; TURN_STATE_DIM
         Integer(i64::from(history.plus_one_counters_put_on_creatures));
     row[turn_state::SEARCHED_LIBRARY] = flag(history.searched_library);
     row[turn_state::NONCOMBAT_DAMAGE_TAKEN] = Integer(i64::from(history.noncombat_damage_taken));
+    row[turn_state::COMBAT_DAMAGE_TAKEN] = Integer(i64::from(history.combat_damage_taken));
+    row[turn_state::EQUIP_ABILITIES_ACTIVATED] =
+        Integer(i64::from(history.equip_abilities_activated));
+    row[turn_state::MAX_ATTACK_BATCH_POWER] = Integer(i64::from(history.max_attack_batch_power));
+    row[turn_state::COMBAT_PHASES] = Integer(i64::from(history.combat_phases));
+    row[turn_state::END_STEPS] = Integer(i64::from(history.end_steps));
     row[turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN] =
         Integer(i64::from(player.noncombat_damage_taken_last_turn));
     row[turn_state::LIFE_LOST] = Scalar(player.turn_history.life_lost as f32 / 20.0);
@@ -729,6 +744,7 @@ fn encode_player_features(player: &PlayerData, turn: &TurnData, out: &mut [Cell]
     out[player::HAND_ONLY] = flag(player.hand_only_until.is_some());
     out[player::HEXPROOF] = flag(player.hexproof);
     out[player::NO_MAXIMUM_HAND_SIZE] = flag(player.no_maximum_hand_size);
+    out[player::ENDURING_STORY] = flag(player.enduring_story);
     out[player::STEP_FIRST_STRIKE_COMBAT_DAMAGE] =
         flag(turn.step == StepKind::FirstStrikeCombatDamage);
     out[player::TURN] = Scalar(turn.turn_number as f32 / 20.0);
@@ -747,6 +763,7 @@ fn encode_player_features(player: &PlayerData, turn: &TurnData, out: &mut [Cell]
     }
     out[player::EXTRA_TURNS] = Integer(player.extra_turns as i64);
     out[player::ADDITIONAL_COMBATS] = Integer(player.additional_combats as i64);
+    out[player::ADDITIONAL_END_STEPS] = Integer(i64::from(player.additional_end_steps));
 }
 
 /// Facts every card row of one observation reads.
@@ -983,7 +1000,10 @@ struct Fact {
     id: i32,
     detail: i32,
     values: [i64; 2],
-    effect: Option<(i64, i32, Option<i32>)>,
+    /// Duration code and timestamp of the effect that states this fact.
+    effect: Option<(i64, i32)>,
+    /// Registry key of the definition the fact cites.
+    source_definition: Option<i32>,
 }
 
 /// The facts `PlayerData`, `CardData` and `PermanentData` state as open
@@ -991,6 +1011,19 @@ struct Fact {
 /// cards, agent permanents, opponent permanents).
 fn facts(obs: &Observation) -> Vec<Fact> {
     let mut out = Vec::new();
+    for player in [&obs.agent, &obs.opponent] {
+        for &(definition, legendary) in &player.combat_damage_sources {
+            out.push(Fact {
+                object: player.id,
+                kind: FactKind::CombatDamageSource,
+                id: 0,
+                detail: 0,
+                values: [i64::from(legendary), 0],
+                effect: None,
+                source_definition: definition,
+            });
+        }
+    }
     let mut push = |object: i32, kind: FactKind, id: i32, value: i64| {
         out.push(Fact {
             object,
@@ -999,6 +1032,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
             detail: 0,
             values: [value, 0],
             effect: None,
+            source_definition: None,
         })
     };
     for player in [&obs.agent, &obs.opponent] {
@@ -1097,6 +1131,10 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                         "ChosenOpponent::OtherPlayer"
                     }),
                 )),
+                EntryChoice::Parity(parity) => Some((
+                    FactKind::ChosenParity,
+                    name_value(&format!("Parity::{parity:?}")),
+                )),
                 EntryChoice::CardName(s) => default_content_pack()
                     .catalog_name(s)
                     .map(|name| (FactKind::ChosenName, name_value(name))),
@@ -1174,6 +1212,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                     detail: value,
                     values: [kind as i64, ordinal as i64],
                     effect: None,
+                    source_definition: None,
                 });
             }
         }
@@ -1185,6 +1224,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                 detail: name_value(attackers),
                 values: [0; 2],
                 effect: None,
+                source_definition: None,
             });
         }
     }
@@ -1198,7 +1238,8 @@ fn facts(obs: &Observation) -> Vec<Fact> {
             id: name_value("CopyEffect"),
             detail: 0,
             values: [0; 2],
-            effect: Some((2, permanent.timestamp(), Some(copy.registry_key))),
+            effect: Some((2, permanent.timestamp())),
+            source_definition: Some(copy.registry_key),
         });
         for exception in &copy.exceptions {
             copy_exception_facts(permanent.id, exception, &mut out);
@@ -1212,7 +1253,8 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                 id: name_value(&format!("CounterKind::{kind}")),
                 detail: 0,
                 values: [0; 2],
-                effect: Some((0, timestamp, None)),
+                effect: Some((0, timestamp)),
+                source_definition: None,
             });
         }
     }
@@ -1226,6 +1268,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                 detail: value,
                 values: [kind as i64, ordinal as i64],
                 effect: None,
+                source_definition: None,
             });
         }
     }
@@ -1246,6 +1289,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                     detail: name_value(detail),
                     values: [token_kind as i64, ordinal as i64],
                     effect: None,
+                    source_definition: None,
                 });
             }
         }
@@ -1262,6 +1306,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                     detail: value,
                     values: [kind as i64, ordinal as i64],
                     effect: None,
+                    source_definition: None,
                 });
             }
         }
@@ -1281,6 +1326,7 @@ fn permission_facts(obs: &Observation, out: &mut Vec<Fact>) {
                 detail: value,
                 values: [i64::from(kind), ordinal as i64],
                 effect: None,
+                source_definition: None,
             });
         }
     };
@@ -1344,7 +1390,8 @@ fn copy_exception_facts(object: i32, effect: &ContinuousEffectData, out: &mut Ve
             id,
             detail: token_value,
             values: [token_kind as i64, ordinal as i64],
-            effect: Some((duration, effect.timestamp, effect.source_registry_key)),
+            effect: Some((duration, effect.timestamp)),
+            source_definition: effect.source_registry_key,
         });
     }
     for detail in if details.is_empty() { vec![0] } else { details } {
@@ -1354,7 +1401,8 @@ fn copy_exception_facts(object: i32, effect: &ContinuousEffectData, out: &mut Ve
             id,
             detail,
             values,
-            effect: Some((duration, effect.timestamp, effect.source_registry_key)),
+            effect: Some((duration, effect.timestamp)),
+            source_definition: effect.source_registry_key,
         });
     }
 }
@@ -1409,11 +1457,12 @@ fn encode_facts(
                 .values
                 .map(|n| Cell::Payload(n, fact.kind.payload_divisor())),
         );
-        if let Some((duration, timestamp, source)) = fact.effect {
+        if let Some((duration, timestamp)) = fact.effect {
             row[fact::DURATION] = Integer(duration);
             row[fact::TIMESTAMP] = Integer(ranks[&timestamp]);
-            row[fact::SOURCE_DEFINITION] = Integer(source.map_or(0, |key| i64::from(key) + 1));
         }
+        row[fact::SOURCE_DEFINITION] =
+            Integer(fact.source_definition.map_or(0, |key| i64::from(key) + 1));
         row[fact::VALID] = Integer(1);
         out.write(Table::Facts, 0, slot, &row)?;
     }
@@ -1573,6 +1622,260 @@ mod tests {
         InputRows::read(obs, config)
     }
 
+    fn focus_game() -> crate::flow::game::Game {
+        use crate::{flow::game::Game, state::player::PlayerConfig};
+        let deck =
+            std::collections::BTreeMap::from([("Mountain".into(), 20), ("Gray Ogre".into(), 20)]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("first", deck.clone()),
+                PlayerConfig::new("second", deck),
+            ],
+            31,
+            false,
+        );
+        game.keep_opening_hands();
+        game
+    }
+
+    fn step_focus_action(
+        game: &mut crate::flow::game::Game,
+        matches: impl Fn(&crate::agent::action::Action) -> bool,
+    ) {
+        let space = game.action_space().unwrap();
+        let index = space
+            .actions
+            .iter()
+            .position(matches)
+            .unwrap_or_else(|| panic!("expected action in {space:?}"));
+        game.step(index).unwrap();
+    }
+
+    #[test]
+    fn pending_ability_focus_after_sacrificing_food() {
+        use crate::{
+            agent::action::Action,
+            flow::decision::Decision,
+            state::{
+                ability::{Actor, Effect},
+                card::ReplacementEffect,
+                mana::Mana,
+                player::ManaFloats,
+            },
+        };
+
+        for (modal, mana) in [(false, false), (true, false), (false, true)] {
+            let mut game = focus_game();
+            let player = game.state.priority.holder;
+            let food = game.create_token("token.food", player).unwrap();
+            let source = game.permanent_object(food).unwrap();
+            let source_id = game.state[source].id.0 as i32;
+            let mut replacements = Vec::new();
+            if mana {
+                let activation = &mut game.state[source].activated_abilities[0];
+                activation.mana_cost = ManaCost::default();
+                activation.effects = vec![Effect::add_mana(Mana::parse("R")), Effect::gain_life(3)];
+                game.mana_floats[player.0] = ManaFloats::All;
+            }
+            if modal {
+                game.state[source].activated_abilities[0].effects = vec![Effect::choose_one(vec![
+                    vec![Effect::gain_life(1)],
+                    vec![Effect::gain_life(2)],
+                ])];
+            } else {
+                for (name, additional) in [("Gray Ogre", 1), ("Mountain", 2)] {
+                    let permanent = game.scenario_force_battlefield(player, name, true).unwrap();
+                    let object = game.permanent_object(permanent).unwrap();
+                    game.state[object].replacement_effects =
+                        vec![ReplacementEffect::ModifyLifeGain {
+                            who: Actor::You,
+                            additional,
+                        }];
+                    replacements
+                        .push(game.state.permanents[permanent].as_ref().unwrap().id.0 as i32);
+                }
+            }
+            game.state
+                .mana_pool_mut(player)
+                .add(&Mana::parse("RR"), None);
+            game.refresh_priority_actions(player);
+            step_focus_action(&mut game, |action| {
+                matches!(action,
+                Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == food)
+            });
+            if game.pending_choice.is_some() {
+                step_focus_action(&mut game, |action| matches!(action, Action::PayCost { .. }));
+            }
+            assert!(
+                game.state.live(source).is_none(),
+                "Food was sacrificed as a cost"
+            );
+            let ability = game
+                .state
+                .stack_objects
+                .last()
+                .map(|entry| entry.id().0 as i32);
+            assert_eq!(ability.is_none(), mana);
+            if !mana {
+                for _ in 0..2 {
+                    step_focus_action(&mut game, |action| {
+                        matches!(action, Action::PassPriority { .. })
+                    });
+                }
+            }
+            let decision = &game.state.suspended_decision.as_ref().unwrap().decision;
+            assert!(if modal {
+                matches!(decision, Decision::Modal { .. })
+            } else {
+                matches!(decision, Decision::OrderReplacement { .. })
+            });
+            let obs = Observation::for_player(&game, player);
+            assert_eq!(obs.action_space.focus, ability.as_slice());
+            let config = ObservationEncoderConfig::default();
+            let coordinates = super::object_coordinates(&obs, config.layout.limits).unwrap();
+            if !mana {
+                assert!(
+                    !coordinates.contains_key(&source_id),
+                    "SBA retired Food's graveyard appearance before priority"
+                );
+            }
+            let rows = encode(&obs, &config).unwrap();
+            assert_eq!(obs.action_space.actions.len(), 2);
+            let mut focused = Vec::new();
+            for (index, option) in obs.action_space.actions.iter().enumerate() {
+                let [target] = option.focus[..] else {
+                    panic!("expected a single focus row, got {option:?}");
+                };
+                assert_eq!(
+                    rows.row("action_focus", index)[0],
+                    coordinates[&target] as f32
+                );
+                focused.push(target);
+            }
+            if modal {
+                let ability = ability.unwrap();
+                assert_eq!(focused, [ability, ability]);
+            } else {
+                focused.sort_unstable();
+                assert_eq!(focused, replacements);
+            }
+            crate::scene::project(&game).unwrap();
+            game.step(0).unwrap();
+            assert!(game.state.stack_objects.is_empty());
+        }
+    }
+
+    #[test]
+    fn pending_ability_focus_respects_the_chooser_and_has_no_off_stack_fallback() {
+        use crate::{
+            flow::{decision::EffectFrame, turn::PlayerControl},
+            state::{
+                ability::{Effect, PlayerControlDuration},
+                game_object::PlayerId,
+            },
+        };
+        let (player, owner) = (PlayerId(0), PlayerId(1));
+        let mut game = focus_game();
+        let source = game.state.zones.zone_objects(ZoneType::Hand, owner)[0];
+        let id = game.state[source].id.0 as i32;
+        let mut frame = EffectFrame::new(
+            player,
+            vec![Effect::choose_one(vec![
+                vec![Effect::gain_life(1)],
+                vec![Effect::gain_life(2)],
+            ])],
+        );
+        frame.bind_source(Some(source), Some(source));
+        game.run_frame(frame);
+
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        let hidden = Observation::for_player(&game, player);
+        assert!(hidden.action_space.focus.is_empty());
+        assert!(hidden
+            .action_space
+            .actions
+            .iter()
+            .all(|action| action.focus.is_empty()));
+        assert!(!super::object_coordinates(
+            &hidden,
+            ObservationEncoderConfig::default().layout.limits
+        )
+        .unwrap()
+        .contains_key(&id));
+
+        game.state.turn.player_controls.push(PlayerControl {
+            player,
+            controller: owner,
+            duration: PlayerControlDuration::NextTurn,
+            active: true,
+        });
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        assert_eq!(game.action_space().unwrap().player, Some(owner));
+        let visible = Observation::for_player(&game, owner);
+        assert_eq!(visible.action_space.focus, [id]);
+        assert_eq!(visible.action_space.actions.len(), 2);
+        assert!(visible
+            .action_space
+            .actions
+            .iter()
+            .all(|action| action.focus == [id]));
+        assert!(Observation::for_player(&game, player)
+            .action_space
+            .actions
+            .is_empty());
+    }
+
+    #[test]
+    fn pending_ability_focus_does_not_name_an_unplaced_token_entrant() {
+        use crate::{
+            agent::action::Action,
+            flow::{
+                decision::{Decision, EffectFrame},
+                proposed_event::{EventBinding, ZoneEntry},
+            },
+            state::{
+                ability::Scope,
+                card::{EntryCopyScope, ReplacementEffect},
+                predicate::CardPredicate,
+            },
+        };
+        let mut game = focus_game();
+        let player = game.active_player();
+        game.scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let token = game.prepare_token("token.food", player, None).unwrap();
+        game.state.entry_object_mut(token).replacement_effects =
+            vec![ReplacementEffect::EntersAsCopy {
+                on: EntryCopyScope::This {
+                    scope: Scope::BATTLEFIELD,
+                    predicate: CardPredicate::creature(),
+                },
+                exceptions: Vec::new(),
+                additional_counters: None,
+            }];
+        let entry = game.zone_move_proposal(token, ZoneType::Battlefield, ZoneEntry::default());
+        let mut frame = EffectFrame::new(player, Vec::new());
+        frame.batch = Some(game.event_batch(EventBinding::None, [entry]));
+        game.run_frame(frame);
+        assert!(matches!(
+            game.state.suspended_decision.as_ref().unwrap().decision,
+            Decision::EnterAsCopy { object_id, .. } if object_id == token
+        ));
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        let obs = Observation::for_player(&game, player);
+        assert!(obs.action_space.focus.is_empty());
+        let decline = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .position(|action| matches!(action, Action::Decline { .. }))
+            .unwrap();
+        assert!(obs.action_space.actions[decline].focus.is_empty());
+        game.step(decline).unwrap();
+        assert!(game.state.permanent_of(game.state.now(token)).is_some());
+    }
+
     #[test]
     fn selector_encoding_is_exact_and_rejects_overflow() {
         use super::MAX_ACTION_SELECTOR;
@@ -1638,6 +1941,29 @@ mod tests {
         assert_eq!(batch.tables["facts"].offsets, [0, 2]);
         assert_eq!(batch.tables["card_turn_state"].offsets, [0, 1, 2]);
         assert_eq!(batch.tables["card_turn_state"].values, [0, 0]);
+    }
+
+    #[test]
+    fn effect_provenance_and_cited_definitions_fill_separate_fact_columns() {
+        let mut obs = sample_observation();
+        obs.agent_permanents[0].keyword_counter_timestamps = [("Trample".into(), 7)].into();
+        obs.opponent.combat_damage_sources = vec![(Some(4), true)];
+        let encoded = encode(&obs, &ObservationEncoderConfig::default()).unwrap();
+        let rows = encoded.rows("facts");
+        let of_kind = |kind: super::FactKind| {
+            rows.iter()
+                .find(|row| row[fact::KIND] == f32::from(kind as u8))
+                .unwrap()
+        };
+        let counter = of_kind(super::FactKind::KeywordCounterTimestamp);
+        assert!(
+            counter[fact::TIMESTAMP] > 0.0,
+            "a counter keeps its timestamp rank"
+        );
+        assert_eq!(counter[fact::SOURCE_DEFINITION], 0.0);
+        let hit = of_kind(super::FactKind::CombatDamageSource);
+        assert_eq!(hit[fact::TIMESTAMP], 0.0);
+        assert_eq!(hit[fact::SOURCE_DEFINITION], 5.0, "registry key + 1");
     }
 
     #[test]
@@ -1775,6 +2101,7 @@ mod tests {
                 spells_cast_last_turn: 0,
                 extra_turns: 0,
                 additional_combats: 0,
+                additional_end_steps: 0,
                 combat_mana: 0,
                 mana: [0; 6],
                 lesson_mana: [0; 6],
@@ -1782,9 +2109,11 @@ mod tests {
                 pooled_mana_classes: Vec::new(),
                 hand_only_until: None,
                 spent_graveyard_types: vec![],
+                combat_damage_sources: vec![],
                 counters: Default::default(),
                 hexproof: false,
                 no_maximum_hand_size: false,
+                enduring_story: false,
                 effects: Vec::new(),
             },
             agent_sideboard: Vec::new(),
@@ -1818,6 +2147,7 @@ mod tests {
                 spells_cast_last_turn: 0,
                 extra_turns: 0,
                 additional_combats: 0,
+                additional_end_steps: 0,
                 combat_mana: 0,
                 mana: [0; 6],
                 lesson_mana: [0; 6],
@@ -1825,9 +2155,11 @@ mod tests {
                 pooled_mana_classes: Vec::new(),
                 hand_only_until: None,
                 spent_graveyard_types: vec![],
+                combat_damage_sources: vec![],
                 counters: Default::default(),
                 hexproof: false,
                 no_maximum_hand_size: false,
+                enduring_story: false,
                 effects: Vec::new(),
             },
             opponent_cards: vec![make_card(221, ZoneType::Hand, false, 1, 1, 1)],
@@ -2077,7 +2409,7 @@ mod tests {
                 from_prepared: true,
                 flashback: false,
                 spell: Some(crate::agent::observation::SpellData::from_legacy_card(
-                    spell,
+                    spell, 0,
                 )),
             },
             StackObjectData {

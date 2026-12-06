@@ -64,6 +64,23 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
             aggregate,
         } => env.property(of, *property, *aggregate),
         EffectValue::Objects { of, in_zone } => env.objects(of, *in_zone),
+        EffectValue::GraveyardsAtLeast { cards } => {
+            let game = env.game();
+            Some(
+                game.state
+                    .players
+                    .iter()
+                    .enumerate()
+                    .filter(|(seat, _)| {
+                        game.state
+                            .zones
+                            .zone_objects(ZoneType::Graveyard, PlayerId(*seat))
+                            .len()
+                            >= usize::from(*cards)
+                    })
+                    .count() as i32,
+            )
+        }
         EffectValue::Player { who, quantity } => Some(
             env.players(who)?
                 .map(|player| env.player_quantity(player, *quantity))
@@ -163,7 +180,7 @@ pub(super) fn assert_read_availability(env: &impl ValueEnv, bindings: ValueNeeds
     use crate::agent::ability_description::value_tests::effect_value_witnesses;
 
     let each_with_bound = ObjectSelector::Each {
-        of: crate::state::ability::Scope::Battlefield,
+        of: crate::state::ability::Scope::BATTLEFIELD,
         predicate: CardPredicate::default(),
         except: None,
         max_mana_value: Some(Box::new(ObjectSelector::Affected.count())),

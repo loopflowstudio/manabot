@@ -3,7 +3,7 @@
 use crate::support::{
     cards::blink_with_ascension,
     game::{controlled_permanents_named, five_color_setup, move_to_hand, Scenario},
-    inspect::{card_of, now, permanent_of, zone_of},
+    inspect::{card_of, now, permanent, permanent_of, zone_of},
     play::{cast, cast_card, resolve_top, settle, spend_colorless},
 };
 use managym::{
@@ -14,6 +14,7 @@ use managym::{
         card::CardType,
         effect::Modification,
         game_object::Target,
+        stack_object::StackObject,
         zone::ZoneType,
     },
 };
@@ -60,7 +61,12 @@ fn emperor_crocodile_capture_survives_clone_entry_choice_and_exact_restore() {
             .map(|s| &s.decision),
         Some(Decision::EnterAsCopy { .. })
     ));
-    assert!(s.game().state.stack_objects.is_empty());
+    let [StackObject::TriggeredAbility(blink)] = s.game().state.stack_objects.as_slice() else {
+        panic!("Airbender Ascension's trigger stays on the stack during Clone's choice")
+    };
+    let ascension = s.battlefield_permanents_named(0, "Airbender Ascension")[0];
+    assert_eq!(blink.source_ref(), Some(permanent(&s, ascension).object));
+    let blink_id = blink.id;
     assert_eq!(zone_of(&s, clone), Some(ZoneType::Exile));
     let [capture] = s.game().state.pending_triggers.as_slice() else {
         panic!("one Crocodile occurrence while Clone is in exile")
@@ -68,8 +74,15 @@ fn emperor_crocodile_capture_survives_clone_entry_choice_and_exact_restore() {
     assert_eq!(capture.source_ref(), Some(crocodile));
 
     s.assert_exact_restore(|line| {
+        assert_eq!(line.game().state.stack_objects[0].id(), blink_id);
         assert!(line.choose_target(Target::Permanent(ogre)));
         assert_ne!(permanent_of(line, clone).expect("Clone returned"), copy);
+        assert!(line
+            .game()
+            .state
+            .stack_objects
+            .iter()
+            .all(|item| item.id() != blink_id));
         settle(line);
         assert_eq!(zone_of(line, crocodile), Some(ZoneType::Graveyard));
     });

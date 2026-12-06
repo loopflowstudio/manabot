@@ -16,6 +16,7 @@ use managym::{
         turn::{PhaseKind, StepKind},
     },
     state::{
+        ability::{Effect, ObjectSelector, TargetSpec},
         game_object::{ObjectId, PermanentId, PlayerId},
         payment::{How, Toward},
         player::ManaPayment,
@@ -452,7 +453,6 @@ pub fn selection_command(s: &Scenario, object: ObjectId) -> Command {
         command_id: format!("select-{}-{offer_id}", frame.revision),
         expected_revision: frame.revision,
         offer_id,
-        answers: vec![],
         object_preconditions: frame
             .object_candidates
             .into_iter()
@@ -557,6 +557,18 @@ pub fn cast(s: &mut Scenario, name: &str) -> ObjectId {
     let id = move_to_hand(s, name);
     let actual = cast_card_returning(s, id);
     now(s, actual)
+}
+
+pub fn earthbend_forest(s: &mut Scenario) -> PermanentId {
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    cast(s, "Badgermole Cub");
+    spend_colorless(s);
+    pass_until(s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(forest)));
+    settle(s);
+    assert!(s.game().characteristics(forest).is_animated);
+    assert_eq!(s.game().state.delayed_triggers.len(), 1);
+    forest
 }
 
 pub fn cast_clone_as(s: &mut Scenario, creature: PermanentId) -> ObjectId {
@@ -915,6 +927,15 @@ pub fn move_and_settle(s: &mut Scenario, id: ObjectId, zone: ZoneType) -> Object
 // Passing and resolving
 // ---------------------------------------------------------------------------
 
+/// Pay Colossus Hammer's equip cost and resolve the attachment.
+pub fn equip_hammer(s: &mut Scenario, hammer: PermanentId, target: PermanentId) {
+    s.set_player_mana_pool(0, "8");
+    activate(s, hammer, 0);
+    assert!(s.choose_target(Target::Permanent(target)));
+    spend_colorless(s);
+    settle(s);
+}
+
 /// Player 0 casts a Lightning Bolt at `target` (floating {R} when its pool
 /// is empty) and both players pass, so it resolves; triggers it causes wait
 /// for the caller.
@@ -927,6 +948,20 @@ pub fn bolt(s: &mut Scenario, target: PermanentId) {
     assert!(s.choose_target(Target::Permanent(target)));
     s.pass_priority();
     s.pass_priority();
+}
+
+/// Cast a modified Unsummon that exiles a creature and immediately returns it.
+pub fn flicker_permanent(s: &mut Scenario, target: PermanentId) {
+    let spell = move_to_hand(s, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![
+        Effect::exile(ObjectSelector::Target(TargetSpec::creature())),
+        Effect::return_to_owner(ObjectSelector::Moved, false, None),
+    ];
+    cast_card(s, spell);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+    resolve_top(s);
 }
 
 /// Both players pass priority once.
@@ -1040,7 +1075,6 @@ pub fn command(
         command_id: format!("scenario-{}", frame.revision),
         expected_revision: frame.revision,
         offer_id: frame.offers[index].id.0,
-        answers: Vec::new(),
         object_preconditions: Vec::new(),
     };
     let before = witness(s.game());
@@ -1076,8 +1110,8 @@ pub fn counter_stacked_ability(s: &mut Scenario) {
         .activated_abilities
         .push(ActivatedAbilityDefinition {
             effects: vec![Effect::Counter {
-                what: ObjectSelector::Target(TargetSpec::Ability),
-                exile: false,
+                what: ObjectSelector::Target(TargetSpec::ability()),
+                exile_if: None,
             }],
             ..Default::default()
         });

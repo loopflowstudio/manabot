@@ -55,7 +55,7 @@ eligible for deck entry.
 `managym.set_cards(["tla", "lea"])` selects cards with a printing in the chosen
 sets, including reprints.
 
-## Learning projection
+## Learning catalog
 
 Current execution uses world **w17** and `current/learning_schema.json` (schema
 **10**). `managym.catalog_tokens()` walks every catalog definition
@@ -77,20 +77,16 @@ raw["keys"][row]            # "token.spirit", "tla.aang_s_iceberg", or None
 raw["registry_names"][row]  # "Spirit": the printed name, possibly shared
 ```
 
-The `semantic_only` mode masks opaque `CardDefId` inputs;
-`identity` exposes them for controlled ablations. The projection reads only
-viewer-safe `managym.Observation`; mutable counters, damage, control and other
-match facts remain in observation tensors.
-
-Datasets and checkpoints persist `BoundSemanticPack.artifact_header()`. Loaders
-reject mismatched schema, content, layout and identity-mode provenance. Older
-worlds' artifacts run from the git revision that produced them.
+`manabot.policy.catalog.bind_policy_catalog` binds the world pool's catalog
+and builds the policy's card-token tables from it. The schema file's object
+roles and identity modes are retained only because checkpoints record its
+digest (`learning_schema_sha256`).
 
 ```bash
 uv run --extra dev pytest -q \
   tests/semantic/test_current_content.py \
-  tests/semantic/test_learning_projection.py \
-  tests/semantic/test_learning_projection_env.py \
+  tests/semantic/test_learning_catalog.py \
+  tests/semantic/test_learning_catalog_env.py \
   tests/model/test_policy_catalog.py
 ```
 

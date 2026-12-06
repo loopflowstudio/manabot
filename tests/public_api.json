@@ -30,7 +30,7 @@
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, *, device, seed, precision=...)"
+            "signature": "(self, *, device, seed, precision=..., layout=...)"
           },
           "check_packed": {
             "kind": "staticmethod",
@@ -80,7 +80,7 @@
           },
           "check_observation": {
             "kind": "method",
-            "signature": "(self, obs, *, belief=...)"
+            "signature": "(self, obs, *, layout=..., belief=...)"
           },
           "clear_cache": {
             "kind": "method",
@@ -122,7 +122,7 @@
           },
           "inference_scope": {
             "kind": "method",
-            "signature": "(self, *, cache_catalog=...)"
+            "signature": "(self, *, cache_catalog=..., layout=...)"
           },
           "memory_gates": {
             "kind": "method",
@@ -141,11 +141,11 @@
           },
           "prepare": {
             "kind": "method",
-            "signature": "(self, obs, *, inference=..., belief=..., memory_roots=..., program_definitions=...)"
+            "signature": "(self, obs, *, inference=..., layout=..., belief=..., memory_roots=..., program_definitions=...)"
           },
           "prepare_admitted": {
             "kind": "method",
-            "signature": "(self, obs, *, inference=..., belief=..., needs=..., memory_roots=...)"
+            "signature": "(self, obs, *, inference=..., layout=..., belief=..., needs=..., memory_roots=...)"
           },
           "resident_bytes": {
             "kind": "property"
@@ -173,7 +173,7 @@
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, agent, *, cache_catalog=...)"
+            "signature": "(self, agent, *, cache_catalog=..., layout=...)"
           },
           "cache_programs": {
             "kind": "method",
@@ -857,7 +857,7 @@
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, observation_selection, actions, logprobs, rewards, dones, values, next_obs, next_done, action_data, outcome_probabilities=..., assignments=..., target_residuals=..., trajectories=..., episode_source=..., snapshot_id=..., branch_group_id=..., is_root_decision=..., sample_weight=..., observation_needs=...)"
+            "signature": "(self, observation_selection, actions, logprobs, rewards, dones, values, next_obs, next_done, action_data, outcome_probabilities=..., assignments=..., target_residuals=..., trajectories=..., episode_source=..., snapshot_id=..., branch_group_id=..., is_root_decision=..., sample_weight=..., observation_needs=..., clock_readings=..., layout=...)"
           },
           "action_columns": {
             "kind": "method",
@@ -895,6 +895,10 @@
             "kind": "method",
             "signature": "(self, validator)"
           },
+          "clock_readings": {
+            "kind": "field",
+            "required": false
+          },
           "concatenate": {
             "kind": "classmethod",
             "signature": "(cls, batches)"
@@ -908,6 +912,10 @@
             "required": false
           },
           "is_root_decision": {
+            "kind": "field",
+            "required": false
+          },
+          "layout": {
             "kind": "field",
             "required": false
           },
@@ -1562,6 +1570,9 @@
             "kind": "attribute"
           },
           "own_turn_only": {
+            "kind": "attribute"
+          },
+          "pay_life": {
             "kind": "attribute"
           },
           "play_lands": {
@@ -2497,6 +2508,12 @@
           "acting_player": {
             "kind": "property"
           },
+          "decision_memory_enabled": {
+            "kind": "property"
+          },
+          "decision_memory_include_own": {
+            "kind": "property"
+          },
           "from_replay_json": {
             "kind": "staticmethod",
             "signature": "(raw)"
@@ -2510,6 +2527,9 @@
             "signature": "(self, options=...)"
           },
           "seed": {
+            "kind": "property"
+          },
+          "skip_trivial": {
             "kind": "property"
           },
           "state_digest": {
@@ -2665,6 +2685,9 @@
             "kind": "attribute"
           },
           "split_second": {
+            "kind": "attribute"
+          },
+          "storied": {
             "kind": "attribute"
           },
           "trample": {
@@ -3203,6 +3226,9 @@
           "creature_types": {
             "kind": "attribute"
           },
+          "crewed_vehicles": {
+            "kind": "attribute"
+          },
           "damage": {
             "kind": "attribute"
           },
@@ -3338,6 +3364,12 @@
           "additional_combats": {
             "kind": "attribute"
           },
+          "additional_end_steps": {
+            "kind": "attribute"
+          },
+          "combat_damage_sources": {
+            "kind": "attribute"
+          },
           "combat_mana": {
             "kind": "attribute"
           },
@@ -3345,6 +3377,9 @@
             "kind": "attribute"
           },
           "effects": {
+            "kind": "attribute"
+          },
+          "enduring_story": {
             "kind": "attribute"
           },
           "extra_turns": {
@@ -3472,7 +3507,19 @@
           "cards_from_library_to_graveyard": {
             "kind": "attribute"
           },
+          "combat_damage_taken": {
+            "kind": "attribute"
+          },
+          "combat_phases": {
+            "kind": "attribute"
+          },
           "creatures_died": {
+            "kind": "attribute"
+          },
+          "end_steps": {
+            "kind": "attribute"
+          },
+          "equip_abilities_activated": {
             "kind": "attribute"
           },
           "exhaust_abilities_activated": {
@@ -3494,6 +3541,9 @@
             "kind": "attribute"
           },
           "mana_spent_casting": {
+            "kind": "attribute"
+          },
+          "max_attack_batch_power": {
             "kind": "attribute"
           },
           "noncombat_damage_taken": {
@@ -4318,6 +4368,10 @@
             "signature": "(self)"
           },
           "take_statistics": {
+            "kind": "method",
+            "signature": "(self)"
+          },
+          "winner_indices": {
             "kind": "method",
             "signature": "(self)"
           }

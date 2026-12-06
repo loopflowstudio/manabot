@@ -20,13 +20,10 @@ from dataclasses import dataclass
 import random
 from typing import Literal
 
-from manabot.env.observation import (
-    ObservationSpace,
-)
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig, ObservationConfig
-from manabot.policy.protocol import BackendPolicy
+from manabot.policy.protocol import BackendPolicy, FreshPolicies
 from manabot.policy.spans import BatchRow, ObservationSelection
-from manabot.training.state.backend import FreshPolicies
 import managym
 
 _BASICS = ("Plains", "Island", "Swamp", "Mountain", "Forest")

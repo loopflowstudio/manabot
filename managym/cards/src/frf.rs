@@ -52,11 +52,12 @@ fn flamewake_phoenix() -> CardDefinition {
                     .count(),
                     1,
                 )),
-                effects: vec![Effect::OptionalPayment {
+                program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::parse("{R}")),
                     if_paid: vec![Effect::put_onto_battlefield(ObjectSelector::This, false)],
                     if_declined: vec![],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -86,9 +87,9 @@ fn humble_defector() -> CardDefinition {
                 effects: vec![
                     Effect::draw_cards(EffectValue::Fixed(2)),
                     Effect::TargetClause {
-                        requirement: TargetRequirement::one(TargetSpec::Opponent),
+                        requirement: TargetRequirement::one(TargetSpec::opponent()),
                         effects: vec![Effect::GainControl {
-                            player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
+                            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                             what: ObjectSelector::This,
                             duration: EffectDuration::Indefinite,
                         }],
@@ -114,16 +115,14 @@ fn valorous_stance() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::choose_one(vec![
                 vec![Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
                 )],
                 vec![Effect::destroy(ObjectSelector::Target(
-                    TargetSpec::Permanent {
-                        predicate: CardPredicate {
-                            min_toughness: Some(4),
-                            ..CardPredicate::creature()
-                        },
-                    },
+                    TargetSpec::permanent(CardPredicate {
+                        min_toughness: Some(4),
+                        ..CardPredicate::creature()
+                    }),
                 ))],
             ])],
             text_box: text_box.into(),

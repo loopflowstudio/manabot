@@ -232,10 +232,11 @@ fn a_countered_x_spell_keeps_its_stack_mana_value_for_its_cast_trigger() {
         Ability::Triggered {
             condition: TriggerCondition::casts(Actor::Opponent, CardPredicate::default()),
             intervening_if: Some(Condition::compare(mana_value.clone(), CompareOp::Eq, 5)),
-            effects: vec![Effect::LoseLife {
+            program: vec![Effect::LoseLife {
                 player: PlayerSelector::TriggeringPlayer,
                 amount: mana_value,
-            }],
+            }]
+            .into(),
         },
     );
     let spell = force_new_card_in_hand(&mut s, 0, "Exsanguinate");
@@ -477,4 +478,63 @@ fn cr_713_8c_mimic_vat_makes_one_choice_for_both_meld_cards() {
             assert_eq!(zone_of(&branch, card), Some(zone));
         }
     }
+}
+
+/// A Clone imprinted on Mimic Vat makes a token that chooses what to copy as
+/// it enters; a card that left the graveyard before the trigger resolves
+/// cannot be imprinted.
+#[test]
+fn mimic_vat_clone_token_copies_anew_and_a_moved_card_is_not_imprinted() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, permanent_of, zone_of},
+        play::{activate, bolt, cast_clone_as, resolve_top, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Mimic Vat",
+        "Clone",
+        "Hill Giant",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let vat = s.force_permanent_on_battlefield(0, "Mimic Vat");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+
+    let mut moved = s.clone();
+    let ogre_card = card_of(&moved, ogre);
+    bolt(&mut moved, ogre);
+    assert_eq!(zone_of(&moved, ogre_card), Some(ZoneType::Graveyard));
+    assert!(
+        !moved.game().state.stack_objects.is_empty()
+            || !moved.game().state.pending_triggers.is_empty()
+    );
+    move_card(&mut moved, ogre_card, ZoneType::Exile);
+    settle(&mut moved);
+    let permanents = moved.zone_size(0, ZoneType::Battlefield);
+    activate(&mut moved, vat, 0);
+    spend_colorless(&mut moved);
+    settle(&mut moved);
+    assert_eq!(moved.zone_size(0, ZoneType::Battlefield), permanents);
+
+    let clone_card = cast_clone_as(&mut s, giant);
+    let clone = permanent_of(&s, clone_card).unwrap();
+    bolt(&mut s, clone);
+    s.pass_priority();
+    s.advance_until(
+        |s| s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal,
+        "expected Mimic Vat's imprint choice".into(),
+    );
+    choose_mode(&mut s, 0);
+    assert_eq!(zone_of(&s, clone_card), Some(ZoneType::Exile));
+    activate(&mut s, vat, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(token.len(), 1);
+    assert_eq!(zone_of(&s, clone_card), Some(ZoneType::Exile));
 }

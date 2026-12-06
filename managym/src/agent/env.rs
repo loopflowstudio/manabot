@@ -1500,11 +1500,15 @@ impl Env {
 
     #[cfg(feature = "python")]
     #[doc(hidden)]
-    pub fn scene(&self, limit: usize) -> Result<crate::Scene, crate::SceneReadError> {
+    pub fn scene(
+        &self,
+        limit: usize,
+        card_frames: bool,
+    ) -> Result<crate::Scene, crate::SceneReadError> {
         let game = self.game.as_ref().ok_or_else(|| {
             crate::scene::SceneReadError::projection("Scene requires an active game")
         })?;
-        crate::scene::project_with_offer_limit(game, limit)?.admit()
+        crate::scene::project_with_offer_limit(game, limit, card_frames)?.admit()
     }
 
     /// Manifest of the catalog this match runs on.
@@ -1741,6 +1745,18 @@ impl Env {
             .action_space()
             .ok_or_else(|| AgentError("no active action space".to_string()))?;
         Ok(action_space.actions.len())
+    }
+
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn acting_player_clocks(&self) -> Option<[i64; 3]> {
+        let turn = &self.game.as_ref()?.state.turn;
+        let seat = self.current_agent_index()?;
+        Some([
+            i64::from(turn.own_turn_round(seat)),
+            i64::from(turn.phase_segments_completed[seat]),
+            i64::from(turn.turn_number),
+        ])
     }
 
     /// Player index holding the current decision, if any.
@@ -2223,7 +2239,6 @@ fn choice_capture_tracks_live_commitments_and_resets() {
         command_id: "choice-capture".into(),
         expected_revision: frame.revision,
         offer_id: frame.offers[0].id.0,
-        answers: vec![],
         object_preconditions: vec![],
     };
     env.execute_semantic_command(&command).unwrap();

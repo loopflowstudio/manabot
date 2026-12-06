@@ -17,6 +17,7 @@ if _spec is not None and _spec.origin in (None, "namespace"):
     )
 
 _engine = import_module("managym")
+# compatibility: remove in 0.4.0 (manabot.managym engine alias)
 sys.modules[__name__] = _engine
 for _name in (
     "_managym",

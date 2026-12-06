@@ -1,17 +1,16 @@
-# v0.3.1
+# v0.3.2
 
 ## managym
 
-- Token-heavy games can now represent 256 permanents per player and 256 relation rows by default, up from 40 and 64. Configure row limits with `ObservationLimits`. Training with the default `historical_mean` aggregation can slow down at the larger capacity. Existing runs can retain their previous limits.
-- The built-in scripted opponent uses `native-v4`. Start a new tournament to compare it with other opponents. Tournaments registered with `native-v3` need their original engine.
-- Players choose simultaneous replacement effects in active-player order. Constructed deck validation honors Hare Apparent’s printed exception to the four-copy limit.
-- Run `managym academy opponents` to list built-in and discovered opponents from the command line.
+- Full Innistrad: Crimson Vow (`VOW`), Reality Fracture (`FRA`, including Special Guests and `Limited.of_boosters(["fra"])` Play Boosters), the remaining Foundations (`FDN`) Special Guests, and initial Hobbit (`HOB`) card batches are playable, adding daybound/nightbound, Blood tokens, exploit, cleave, disturb, training, player Auras, amass, and alternative casting and attachment rules.
+- All 278 Comprehensive Rules worked examples are accounted for in engine tests. Resolving stack abilities continue through their final step (CR 608.2), empty declare-blockers and combat-damage steps are skipped when nothing attacks, Delve mana payment no longer hangs on graveyard-reading boards, and the default observation fact limit is raised to 2,048.
+- Runtime v11 program tokens are derived from exhaustive witnesses and double-faced copy records omit overridden back faces, preventing missing-vocabulary failures during self-play and evaluation.
+- Academy batches search across worlds with Quick and Thorough presets, records public between-decision game history, and validates WebSocket origins.
 
 ## manabot
 
-- Closed-decklist self-play can train models of the opponent’s deck and hidden hand from completed games. Search can sample from those predictions using the acting player’s observations.
-- Self-play prepares policy inputs in Rust. The new opt-in `batch_closure="exact-quota"` keeps streams collecting to a decision quota. The default remains `complete-games`.
-- MLX compiles the Adam optimizer step by default. Use `Adam(compiled=False)` for eager execution. Training diagnostics now include per-module norms and optional attention stabilizers.
-- Evaluation jobs can use synchronous `play` and `play_batch` callbacks with Etude SDK 0.5.1.
+- Torch is the training backend (CUDA self-play enables Inductor `torch.compile`, aligned `bf16`, and fused Adam by default; MLX stays available for fast Apple Silicon evaluation), and evaluation, search, and Academy share one fixed-weight policy path.
+- Self-play keeps warm-Adam learner milestones by default and forks them cleanly across card additions and token renames or removals. `UniformDecks` supports balanced multi-set deck sampling via `group_sizes`, and saved runs record full settings and inputs for reproducible recovery.
+- Adds the Scene policy input with card rules stats and disclosed sideboards, per-update peak VRAM reporting, and exact-build replay for failed self-play games.
 
-`manabot==0.3.1` installs the matching `managym==0.3.1` engine.
+`manabot==0.3.2` installs the matching `managym==0.3.2` engine.

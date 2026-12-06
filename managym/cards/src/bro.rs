@@ -59,9 +59,7 @@ fn demolition_field() -> CardDefinition {
                 ],
                 effects: vec![
                     Effect::destroy(ObjectSelector::Target(
-                        TargetSpec::PermanentOpponentControls {
-                            predicate: CardPredicate::nonbasic_land(),
-                        },
+                        TargetSpec::permanent_opponent_controls(CardPredicate::nonbasic_land()),
                     )),
                     Effect::ForPlayer {
                         player: PlayerSelector::TargetController,
@@ -98,11 +96,12 @@ fn unearth(cost: &str) -> ActivatedAbilityDefinition {
             returned(Modification::AddKeywords(Keywords::of(&[Keyword::Haste]))),
             returned(Modification::ExileIfWouldLeave),
             Effect::CreateDelayedTrigger {
+                x: None,
                 remember: Some(ObjectSelector::Moved),
                 event: DelayedEvent::EndStep { your_turn: false },
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,
-                effects: vec![Effect::exile(ObjectSelector::Remembered)],
+                program: vec![Effect::exile(ObjectSelector::Remembered)].into(),
             },
         ],
         ..Default::default()
@@ -111,9 +110,7 @@ fn unearth(cost: &str) -> ActivatedAbilityDefinition {
 
 fn cityscape_leveler() -> CardDefinition {
     let text_box = "Trample\nWhen you cast this spell and whenever this creature attacks, destroy up to one target nonland permanent. Its controller creates a tapped Powerstone token.\nUnearth {8}";
-    let nonland = TargetSpec::Permanent {
-        predicate: CardPredicate::nonland(),
-    };
+    let nonland = TargetSpec::permanent(CardPredicate::nonland());
     // The token's creator is the target's controller as it last existed, so
     // an indestructible or already-destroyed permanent's controller still
     // gets one.
@@ -150,12 +147,12 @@ fn cityscape_leveler() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::YouCastThis,
-                    effects: level(),
+                    program: level().into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                    effects: level(),
+                    program: level().into(),
                 },
             ],
             activated_abilities: vec![unearth("{8}")],
@@ -205,9 +202,7 @@ fn goblin_firebomb() -> CardDefinition {
                     PaymentCost::source(How::Sacrificed),
                 ],
                 effects: vec![Effect::destroy(ObjectSelector::Target(
-                    TargetSpec::Permanent {
-                        predicate: CardPredicate::default(),
-                    },
+                    TargetSpec::permanent(CardPredicate::default()),
                 ))],
                 ..Default::default()
             }],
@@ -235,11 +230,13 @@ fn bushwhack() -> CardDefinition {
                 )],
                 vec![
                     Effect::TargetClause {
-                        requirement: TargetRequirement::one(TargetSpec::CreatureYouControl),
+                        requirement: TargetRequirement::one(TargetSpec::creature_you_control()),
                         effects: vec![],
                     },
                     Effect::TargetClause {
-                        requirement: TargetRequirement::one(TargetSpec::CreatureOpponentControls),
+                        requirement: TargetRequirement::one(
+                            TargetSpec::creature_opponent_controls(),
+                        ),
                         effects: vec![Effect::fight_last_target()],
                     },
                 ],
@@ -263,12 +260,10 @@ fn deadly_riposte() -> CardDefinition {
             spell_effects: vec![
                 Effect::deal_damage(
                     3,
-                    ObjectSelector::Target(TargetSpec::Permanent {
-                        predicate: CardPredicate {
-                            tapped: true,
-                            ..CardPredicate::creature()
-                        },
-                    }),
+                    ObjectSelector::Target(TargetSpec::permanent(CardPredicate {
+                        tapped: true,
+                        ..CardPredicate::creature()
+                    })),
                 ),
                 Effect::gain_life(2),
             ],
@@ -282,12 +277,10 @@ fn deadly_riposte() -> CardDefinition {
 fn obliterating_bolt() -> CardDefinition {
     let text_box = "Obliterating Bolt deals 4 damage to target creature or planeswalker. If that creature or planeswalker would die this turn, exile it instead.";
     let target = || {
-        ObjectSelector::Target(TargetSpec::Permanent {
-            predicate: CardPredicate {
-                card_types_any: vec![CardType::Creature, CardType::Planeswalker],
-                ..Default::default()
-            },
-        })
+        ObjectSelector::Target(TargetSpec::permanent(CardPredicate {
+            card_types_any: vec![CardType::Creature, CardType::Planeswalker],
+            ..Default::default()
+        }))
     };
     CardDefinition {
         key: "bro.obliterating_bolt",

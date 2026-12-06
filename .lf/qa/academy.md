@@ -14,6 +14,7 @@
 ## Browser and Playwright checks
 
 - Finish `svelte-kit sync`, `npm run check`, and `npm run build` *before* launching Playwright or Vite dev servers (rebuilds mid-run trigger reloads and invalidate revision probes).
+- Choose unused `ACADEMY_API_PORT` and `ACADEMY_FRONTEND_PORT` to avoid Playwright reusing a server from another checkout. Point `VIRTUAL_ENV` at this checkout's environment.
 - Run from `academy/ui/`:
   - Unit & type checks: `npm run check && npm test`
   - Focused e2e: `npx playwright test e2e/laptop-comfort.spec.ts` (and `play.spec.ts`, `watch.spec.ts`, `replay.spec.ts`, `grouped-decisions.spec.ts`, `partition-piles.spec.ts`).
@@ -22,9 +23,10 @@
 
 ## Manual visual and reconnect inspection
 
-- Verify all four `Board.svelte` modes (**Play**, **Watch**, **Replay**, **Study**) at **1280×800** and **1440×900**:
+- Verify **Play**, **Watch**, and **Replay** at **1280×800** and **1440×900**:
   - Zero page scroll, battlefields >= 400 px combined, floating overlays closed by default.
   - Hand stays uncovered (no strip, chart, or tray overlaps it), hover never shifts layout, and no raw `{W}`/`{T}` mana symbols appear in visible text.
   - Offers appear once per panel; cards are ringed/lifted only for live offers; grouped combat/scry/surveil/partition drafts keep raw single-step offers collapsed until expanded.
 - **Real WebSocket drop / reconnect:** put a local TCP forwarder between browser and uvicorn, drop the socket mid-decision, reconnect, and verify pending decision recovery, stale-revision rejection, and `/?game=<id>` resume from `play.sqlite` after a server restart.
+- Match offer captions without anchoring to their first word (shortcuts prefix the caption). A press during the opponent read-out only dismisses it. Wait for `[data-testid=action-option]:enabled:not([aria-disabled])` before sending a decision.
 - **Two-tab isolation:** open `/?game=<id>` in two tabs, submit in one, and verify the other rejects stale revisions without overwriting `sessionStorage['academy.tab.<game>']`.

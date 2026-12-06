@@ -7,12 +7,25 @@ counts before dividing so games contribute in proportion to opportunities.
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, replace
 
+from manabot.policy.cast_timing import cast_timing
 from managym import ActionSpaceEnum as Space
 from managym.card_capture import CapturedCards, TurnMana
 from managym.enums import ActionEnum as Action
 from managym.recording import PlayerSetup
 from managym.replay import RecordedDecision, ReplayStop
 from managym.statistics import Reducer
+
+
+@dataclass
+class CastTiming:
+    """Priority decisions offering both a spell and a pass, grouped by timing."""
+
+    main1_offers: int = 0
+    main1_casts: int = 0
+    main2_offers: int = 0
+    main2_casts: int = 0
+    opponent_turn_offers: int = 0
+    opponent_turn_casts: int = 0
 
 
 @dataclass
@@ -40,6 +53,7 @@ class PlayCounts:
     turns: int = 0
     attackers_committed: int | None = None
     blockers_committed: int | None = None
+    cast_timing: CastTiming | None = None
 
 
 def checkpoint_counts(
@@ -47,6 +61,10 @@ def checkpoint_counts(
 ) -> dict[str, int | float]:
     """Select the native seat and label it as Etude's checkpoint participant."""
     row = {k: v for k, v in asdict(pair[game_seat]).items() if v is not None}
+    timing = row.pop("cast_timing", None)
+    if timing is not None:
+        row.update(timing)
+        row["main_phase_casts"] = timing["main1_casts"] + timing["main2_casts"]
     # Etude selects a score's cohort by its non-null numerator. Give each
     # corrected rate a numerator present only alongside its committed total.
     if "attackers_committed" in row:
@@ -66,7 +84,10 @@ class Play(Reducer[PlayCounts]):
     """Deduplicate own-turn opportunities across priority windows."""
 
     def start(self, setup: list[PlayerSetup]) -> None:
-        self.seats = (PlayCounts(0), PlayCounts(1))
+        self.seats = (
+            PlayCounts(0, cast_timing=CastTiming()),
+            PlayCounts(1, cast_timing=CastTiming()),
+        )
         self.turn = 0
         self.offered: set[int] = set()
         self.taken: set[int] = set()
@@ -98,6 +119,26 @@ class Play(Reducer[PlayCounts]):
         if chosen == Action.PRIORITY_CAST_SPELL:
             row.casts += 1
             row.casts_off_turn += int(not obs.agent.is_active)
+        offers = {int(action.action_type) for action in actions}
+        bucket = cast_timing(
+            obs.agent.is_active,
+            obs.turn.phase,
+            Action.PRIORITY_CAST_SPELL in offers,
+            Action.PRIORITY_PASS_PRIORITY in offers,
+        )
+        if bucket is not None:
+            timing = row.cast_timing
+            assert timing is not None
+            cast = int(chosen == Action.PRIORITY_CAST_SPELL)
+            if bucket == "opponent_turn":
+                timing.opponent_turn_offers += 1
+                timing.opponent_turn_casts += cast
+            elif bucket == "main1":
+                timing.main1_offers += 1
+                timing.main1_casts += cast
+            else:
+                timing.main2_offers += 1
+                timing.main2_casts += cast
         if not obs.agent.is_active:
             return
         if self.turn != obs.turn.turn_number:
@@ -105,7 +146,6 @@ class Play(Reducer[PlayCounts]):
             self.offered.clear()
             self.taken.clear()
 
-        offers = {int(action.action_type) for action in actions}
         new = offers - self.offered
         row.land_turns += Action.PRIORITY_PLAY_LAND in new
         row.cast_turns += Action.PRIORITY_CAST_SPELL in new

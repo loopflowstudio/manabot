@@ -73,6 +73,11 @@ pub enum CounterKind {
     Suspect,
     /// No rules meaning of its own; Wedding Announcement counts it.
     Invitation,
+    /// Vanishing (CR 702.63a) puts, removes and counts these.
+    Time,
+    /// Each one on an Equipment gives the creature it equips +1/+0 (layer
+    /// 7c), whatever abilities the Equipment has.
+    Hone,
 }
 
 impl CounterKind {
@@ -113,7 +118,18 @@ impl CounterKind {
             CounterKind::Croak => "croak",
             CounterKind::Suspect => "suspect",
             CounterKind::Invitation => "invitation",
+            CounterKind::Time => "time",
+            CounterKind::Hone => "hone",
         }
+    }
+
+    /// Counters whose layer 7c power/toughness change the layers apply
+    /// (CR 613.4c): +1/+1, -1/-1, and hone on an Equipment.
+    pub fn modifies_pt(self) -> bool {
+        matches!(
+            self,
+            Self::PlusOnePlusOne | Self::MinusOneMinusOne | Self::Hone
+        )
     }
 
     pub fn keyword(self) -> Option<Keyword> {
@@ -124,7 +140,7 @@ impl CounterKind {
         }
     }
 
-    pub const ALL: [CounterKind; 34] = [
+    pub const ALL: [CounterKind; 36] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -159,6 +175,8 @@ impl CounterKind {
         CounterKind::Croak,
         CounterKind::Suspect,
         CounterKind::Invitation,
+        CounterKind::Time,
+        CounterKind::Hone,
     ];
 }
 
@@ -257,7 +275,29 @@ pub enum EntryChoice {
     CreatureType(String),
     CardName(String),
     Opponent(PlayerId),
-    Number(u8),
+    Number(u32),
+    /// "Choose odd or even" (CR 107.1b: zero is even).
+    Parity(Parity),
+}
+
+/// Whether a number is odd or even (CR 107.1b).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum Parity {
+    Odd,
+    Even,
+}
+
+impl Parity {
+    /// Offer order: "choose odd or even".
+    pub const ALL: [Parity; 2] = [Parity::Odd, Parity::Even];
+
+    pub fn of(number: u32) -> Self {
+        if number.is_multiple_of(2) {
+            Self::Even
+        } else {
+            Self::Odd
+        }
+    }
 }
 
 /// Damage that still matters after marked damage is removed.
@@ -331,6 +371,8 @@ pub struct Permanent {
     pub tapped: bool,
     pub summoning_sick: bool,
     pub damage: i32,
+    /// Whether a source with deathtouch dealt damage since the last SBA check
+    /// (CR 704.5h). Unlike marked damage, this expires at that check.
     pub deathtouch_damage: bool,
     #[serde(flatten)]
     pub damage_history: PermanentDamageHistory,
@@ -343,6 +385,7 @@ pub struct Permanent {
     #[serde(skip_serializing_if = "Counters::is_empty")]
     pub counters: Counters,
     /// Keyword-counter timestamps, renewed on additions (CR 613.7c).
+    /// An unmapped counter entered with the permanent at timestamp `id`.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub keyword_counter_timestamps: std::collections::BTreeMap<CounterKind, PublicId>,
     /// Its timestamp (CR 613.7d/e): when it entered, renewed when an Aura or

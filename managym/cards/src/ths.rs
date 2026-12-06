@@ -40,7 +40,7 @@ fn lightning_strike() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::deal_damage(
                 3,
-                ObjectSelector::Target(TargetSpec::AnyTarget),
+                ObjectSelector::Target(TargetSpec::any_target()),
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -60,15 +60,13 @@ fn ordeal_of_nylea() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{G}")),
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],
-            targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
-            spell_effects: vec![Effect::AttachSourceTo {
-                what: ObjectSelector::Target(TargetSpec::Creature),
-            }],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             abilities: vec![
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::attacks(TriggerSubject::Attached, Per::Object),
-                    effects: vec![
+                    program: vec![
                         Effect::put_counters(
                             ObjectSelector::Attached,
                             CounterKind::PlusOnePlusOne,
@@ -85,18 +83,20 @@ fn ordeal_of_nylea() -> CardDefinition {
                             then: vec![Effect::sacrifice_this()],
                             otherwise: Vec::new(),
                         },
-                    ],
+                    ]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::Sacrificed {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::search_library(
+                    program: vec![Effect::search_library(
                         CardPredicate::basic_land(),
                         EffectValue::Fixed(2),
                         vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
-                    )],
+                    )]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -190,9 +190,7 @@ fn heros_downfall() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}{B}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate::creature_or_planeswalker(),
-                },
+                TargetSpec::permanent(CardPredicate::creature_or_planeswalker()),
             ))],
             text_box: text_box.into(),
             ..Default::default()

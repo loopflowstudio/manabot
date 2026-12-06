@@ -22,6 +22,7 @@ macro_rules! scene_words {
 }
 
 scene_words!(AnswerLabel {
+    Ability => field("ability"),
     Accepting => field("accepting"),
     Beheld => field("beheld"),
     By => field("by"),
@@ -81,7 +82,6 @@ scene_words!(AskTerm {
     Discard => variant("Effect::Discard"),
     ExileLinked => variant("Effect::ExileLinked"),
     Learn => variant("Effect::Learn"),
-    LookAndSelect => variant("Effect::LookAndSelect"),
     ManifestDread => variant("Effect::ManifestDread"),
     MayPay => variant("Effect::MayPay"),
     Modal => variant("Effect::Modal"),

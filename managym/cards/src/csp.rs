@@ -42,10 +42,11 @@ fn dark_depths() -> CardDefinition {
                 condition: TriggerCondition::NoCounters {
                     kind: CounterKind::Ice,
                 },
-                effects: vec![
+                program: vec![
                     Effect::sacrifice_this(),
                     Effect::if_you_do(vec![Effect::create_tokens("token.marit_lage", 1)]),
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -67,7 +68,7 @@ fn flashfreeze() -> CardDefinition {
                     colors_any: vec![Color::Red, Color::Green],
                     ..Default::default()
                 })),
-                exile: false,
+                exile_if: None,
             }],
             text_box: "Counter target red or green spell.".into(),
             ..Default::default()
@@ -86,12 +87,10 @@ fn deathmark() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{B}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        colors_any: vec![Color::Green, Color::White],
-                        ..CardPredicate::creature()
-                    },
-                },
+                TargetSpec::permanent(CardPredicate {
+                    colors_any: vec![Color::Green, Color::White],
+                    ..CardPredicate::creature()
+                }),
             ))],
             text_box: text_box.into(),
             ..Default::default()

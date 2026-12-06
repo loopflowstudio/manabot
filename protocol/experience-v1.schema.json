@@ -1297,6 +1297,10 @@
         "own_turn_only": {
           "type": "boolean"
         },
+        "pay_life": {
+          "description": "Casting a spell with it pays life equal to the spell's mana value rather than its mana cost.",
+          "type": "boolean"
+        },
         "play_lands": {
           "description": "A land face may be played with it (\"you may play\"); otherwise it casts spells only.",
           "type": "boolean"
@@ -1536,6 +1540,14 @@
             "type": "string"
           }
         },
+        "crewed_vehicles": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        },
         "damage": {
           "type": "integer",
           "format": "int32"
@@ -1746,10 +1758,38 @@
           "format": "uint32",
           "minimum": 0
         },
+        "additional_end_steps": {
+          "description": "Additional end steps still to come this turn.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "battlefield": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/LegacyPermanentView"
+          }
+        },
+        "combat_damage_sources": {
+          "description": "Each source that dealt this player combat damage this turn, as it was\nthen: its shown definition's registry key and whether it was legendary.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint32",
+                "minimum": 0
+              },
+              {
+                "type": "boolean"
+              }
+            ]
           }
         },
         "combat_mana": {
@@ -1778,6 +1818,10 @@
           "items": {
             "$ref": "#/$defs/ContinuousEffectView"
           }
+        },
+        "enduring_story": {
+          "description": "The enduring story designation (CR 702.195a).",
+          "type": "boolean"
         },
         "exile": {
           "type": "array",
@@ -2215,7 +2259,8 @@
         "cant_attack_or_block",
         "doesnt_untap",
         "must_attack",
-        "cant_attack_alone"
+        "cant_attack_alone",
+        "cant_attack"
       ]
     },
     "PlayerControlView": {
@@ -2285,7 +2330,31 @@
           "format": "uint32",
           "minimum": 0
         },
+        "combat_damage_taken": {
+          "description": "Applied combat damage (CR 510.2), including damage when life totals\ncannot change. With `noncombat_damage_taken`, all damage dealt to\nthis player this turn (CR 120.3).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "combat_phases": {
+          "description": "Combat phases begun during this player's turn (CR 500.8, 500.11):\na skipped phase never begins.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "creatures_died": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "end_steps": {
+          "description": "End steps begun during this player's turn (CR 500.8, 513.1).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "equip_abilities_activated": {
+          "description": "Equip abilities this player activated (CR 702.6a, 602.2i), counted\nas each is put on the stack.",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -2325,6 +2394,12 @@
         },
         "mana_spent_casting": {
           "description": "Mana spent by this player to cast spells this turn.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "max_attack_batch_power": {
+          "description": "The greatest total power of the creatures this player declared as\nattackers in one declaration this turn (CR 508.1a).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -3593,6 +3668,12 @@
             "$ref": "#/$defs/CombatView"
           }
         },
+        "additional_end_steps": {
+          "description": "Additional end steps to follow the current one (CR 500.8).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "current_combat": {
           "anyOf": [
             {
@@ -3703,7 +3784,7 @@
           "type": "boolean"
         },
         "from_prepared": {
-          "description": "A spell cast from a prepared copy; its stack copies are not.",
+          "description": "A prepare spell, including copies of a prepare spell.",
           "type": "boolean"
         },
         "id": {

@@ -89,17 +89,23 @@ fn mirrorwing_dragon_redirects_copies_onto_the_casters_creatures() {
     s.assert_life(1, 17);
 }
 
-/// CR 707.10d. The caster orders the copies even though the opponent controls
-/// the Dragon. Choosing a recipient leaves the stack intact until the order is complete.
+/// CR 707.10d. The caster orders the copies of a departed spell even though
+/// the opponent controls the Dragon. No copy joins the stack before the order
+/// is complete.
 #[test]
 fn mirrorwing_dragon_copies_resolve_in_the_casters_chosen_order() {
     use crate::support::{
-        inspect::{card_of, offered_cards},
+        game::move_card,
+        inspect::{card_of, offered_cards, zone_of},
         play::{resolve_top, selection_command},
     };
     use managym::{
-        agent::action::Action, decision::SemanticError, flow::event::GameEvent,
-        search_state::witness, state::game_object::PlayerId,
+        agent::action::Action,
+        cards::tokens::{name_value, TokenKind},
+        decision::SemanticError,
+        flow::event::GameEvent,
+        search_state::witness,
+        state::{game_object::PlayerId, stack_object::StackObject, zone::ZoneType},
     };
 
     let mut s = five_color_setup(&["Mirrorwing Dragon", "Lightning Bolt", "Gray Ogre"]);
@@ -108,15 +114,32 @@ fn mirrorwing_dragon_copies_resolve_in_the_casters_chosen_order() {
         s.force_permanent_on_battlefield(0, "Gray Ogre"),
         s.force_permanent_on_battlefield(0, "Gray Ogre"),
     ];
-    cast(&mut s, "Lightning Bolt");
+    let bolt = cast(&mut s, "Lightning Bolt");
     assert!(s.choose_target(Target::Permanent(dragon)));
+    move_card(&mut s, bolt, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.game_mut().scenario_refresh_priority().unwrap();
     resolve_top(&mut s); // Mirrorwing trigger resolves until it needs the order.
     let frame = s.game().semantic_decision_frame().unwrap();
     assert_eq!(frame.actor, 0);
-    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let stack = &s.game().state.stack_objects;
+    assert!(matches!(
+        stack.as_slice(),
+        [StackObject::TriggeredAbility(trigger)] if trigger.departed_spell.is_some()
+    ));
     assert_eq!(
         s.game().decision_context(PlayerId(0)).unwrap().stage,
         "order_spell_copies"
+    );
+    let kicker = (TokenKind::Text as u16, name_value("last known kicker"));
+    assert_eq!(
+        s.game()
+            .continuation_frames(PlayerId(0))
+            .iter()
+            .filter(|frame| frame.effect_execution.contains(&kicker))
+            .count(),
+        2,
+        "both the stacked trigger and its suspended frame show the departed copy choices"
     );
     assert!(frame
         .offers
@@ -168,8 +191,8 @@ fn mirrorwing_dragon_copies_resolve_in_the_casters_chosen_order() {
             .is_empty());
         assert_eq!(line.game().state.events.len(), prior_events);
         assert_eq!(
-            line.game().state.stack_objects.len(),
-            1,
+            &line.game().state.stack_objects,
+            stack,
             "no copy published yet"
         );
         let before = witness(line.game());
@@ -216,10 +239,10 @@ fn mirrorwing_dragon_copies_resolve_in_the_casters_chosen_order() {
                 .game_mut()
                 .execute_semantic_command(&last_choice)
                 .unwrap();
-            assert_eq!(branch.game().state.stack_objects.len(), 3);
+            assert_eq!(branch.game().state.stack_objects.len(), 2);
             let stack = &branch.game().state.stack_objects;
-            assert_eq!(stack[2].targets(), [Target::Permanent(mine[first])]);
-            assert_eq!(stack[1].targets(), [Target::Permanent(mine[1 - first])]);
+            assert_eq!(stack[1].targets(), [Target::Permanent(mine[first])]);
+            assert_eq!(stack[0].targets(), [Target::Permanent(mine[1 - first])]);
             let targeted: Vec<_> = branch
                 .game()
                 .state
@@ -366,9 +389,7 @@ fn cr_713_8_chittering_host_dies_once_and_puts_two_cards_in_graveyard() {
     let witnesses = ["Forest", "Island"].map(|name| s.force_permanent_on_battlefield(0, name));
     for (id, (condition, effect)) in witnesses.into_iter().zip([
         (
-            TriggerCondition::Dies {
-                subject: TriggerSubject::any(CardPredicate::creature()),
-            },
+            TriggerCondition::dies(TriggerSubject::any(CardPredicate::creature())),
             Effect::gain_life(1),
         ),
         (
@@ -387,7 +408,7 @@ fn cr_713_8_chittering_host_dies_once_and_puts_two_cards_in_graveyard() {
             Ability::Triggered {
                 condition,
                 intervening_if: None,
-                effects: vec![effect],
+                program: vec![effect].into(),
             },
         );
     }

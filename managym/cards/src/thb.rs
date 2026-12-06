@@ -45,11 +45,12 @@ fn nessian_hornbeetle() -> CardDefinition {
                     CompareOp::Ge,
                     1,
                 )),
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
                     1,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -70,9 +71,7 @@ fn soul_guide_lantern() -> CardDefinition {
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
                 vec![Effect::exile(ObjectSelector::Target(
-                    TargetSpec::GraveyardCard {
-                        predicate: CardPredicate::default(),
-                    },
+                    TargetSpec::graveyard_card(CardPredicate::default()),
                 ))],
             )],
             activated_abilities: vec![

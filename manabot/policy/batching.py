@@ -39,8 +39,6 @@ def concatenate(rows: list[Prepared[np.ndarray]]) -> Prepared[np.ndarray]:
             or row.relation_features.shape[1:] != first.relation_features.shape[1:]
             or row.facts.kinds.shape[1:] != first.facts.kinds.shape[1:]
             or row.legal.shape[1:] != first.legal.shape[1:]
-            or row.packed_attention is not None
-            or row.compact_attention is not None
             or row.facts.compact
             or row.attention_columns is not None
             or row.live_index is not None

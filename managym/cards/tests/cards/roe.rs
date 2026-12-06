@@ -744,3 +744,189 @@ fn cr_707_5_clone_triggers_wall_of_omens_on_entry() {
     assert!(copy.keywords.has(Keyword::Defender));
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
+
+mod splinter_twin {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand, Scenario},
+        inspect::{can_activate, counters_of, current_object, keywords, permanent},
+        play::{
+            activate, bolt, cast, cast_card, choose_mode, resolve_top, settle, spend_colorless,
+        },
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            card::{Keyword, StaticAbility},
+            game_object::{PermanentId, Target},
+            permanent::CounterKind,
+            stack_object::StackObject,
+        },
+    };
+
+    fn setup() -> Scenario {
+        five_color_setup(&[
+            "Splinter Twin",
+            "Gray Ogre",
+            "Consign to Memory",
+            "Flesh Duplicate",
+            "Lightning Bolt",
+        ])
+    }
+
+    /// Cast Splinter Twin from player 0's hand onto `creature`.
+    fn enchant(s: &mut Scenario, creature: PermanentId) {
+        cast(s, "Splinter Twin");
+        assert!(s.choose_target(Target::Permanent(creature)));
+        settle(s);
+        let twin = s.battlefield_permanents_named(0, "Splinter Twin")[0];
+        let enchanted = permanent(s, creature).object;
+        assert_eq!(permanent(s, twin).attached_object(), Some(enchanted));
+    }
+
+    /// Player 0's tokens named `name`.
+    fn tokens(s: &Scenario, name: &str) -> Vec<PermanentId> {
+        s.battlefield_permanents_named(0, name)
+            .into_iter()
+            .filter(|&id| !s.game().state[permanent(s, id).object].is_card())
+            .collect()
+    }
+
+    /// The enchanted creature taps to make a hasty token copy of itself
+    /// (CR 707.9b exception), which lacks the granted ability (CR 707.2: the
+    /// Aura's grant is not a copiable value) and is exiled at the beginning
+    /// of the next end step.
+    #[test]
+    fn copies_the_enchanted_creature_until_the_next_end_step() {
+        let mut s = setup();
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        enchant(&mut s, ogre);
+        activate(&mut s, ogre, 0);
+        settle(&mut s);
+        assert!(permanent(&s, ogre).tapped);
+        let token = tokens(&s, "Gray Ogre");
+        assert_eq!(token.len(), 1);
+        let view = s.game().characteristics(token[0]);
+        assert!(keywords(&s, token[0]).has(Keyword::Haste));
+        assert_eq!(view.pt(), (2, 2));
+        assert!(view.activated_abilities.is_empty());
+
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert!(tokens(&s, "Gray Ogre").is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), vec![ogre]);
+    }
+
+    /// The ability copies the creature as it last existed (CR 707.4,
+    /// 113.7a) when the creature dies in response.
+    #[test]
+    fn copies_last_known_information_after_the_creature_dies() {
+        let mut s = setup();
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        enchant(&mut s, ogre);
+        activate(&mut s, ogre, 0);
+        bolt(&mut s, ogre);
+        assert!(s.game().state.permanents[ogre].is_none());
+        settle(&mut s);
+        assert_eq!(tokens(&s, "Gray Ogre").len(), 1);
+    }
+
+    /// An opponent's enchanted creature gives its controller the ability.
+    #[test]
+    fn the_enchanted_creatures_controller_activates_it() {
+        let mut s = setup();
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, theirs);
+        enchant(&mut s, theirs);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_activate(&s, theirs));
+        let card = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        cast_card(&mut s, card);
+        spend_colorless(&mut s);
+        s.pass_priority();
+        assert!(can_activate(&s, theirs));
+    }
+
+    /// Consign to Memory counters the delayed exile trigger (CR 603.7), so
+    /// the token stays.
+    #[test]
+    fn countering_the_delayed_trigger_keeps_the_token() {
+        let mut s = setup();
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        enchant(&mut s, ogre);
+        activate(&mut s, ogre, 0);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::End);
+        let trigger = s
+            .game()
+            .state
+            .stack_objects
+            .iter()
+            .find(|object| matches!(object, StackObject::TriggeredAbility(_)))
+            .map(|object| Target::StackAbility(object.id()))
+            .expect("the delayed trigger is on the stack");
+        s.set_player_mana_pool(1, "U");
+        let consign = force_new_card_in_hand(&mut s, 1, "Consign to Memory");
+        s.pass_priority();
+        cast_card(&mut s, consign);
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(trigger));
+        settle(&mut s);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert_eq!(tokens(&s, "Gray Ogre").len(), 1);
+    }
+
+    /// A token copy of a Flesh Duplicate copies its vanishing 3 exception
+    /// (CR 707.9b), so it enters with three time counters (CR 702.63a).
+    #[test]
+    fn a_copy_of_flesh_duplicate_keeps_vanishing() {
+        let mut s = setup();
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = force_new_card_in_hand(&mut s, 0, "Flesh Duplicate");
+        cast_card(&mut s, card);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let flesh = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+        clear_summoning_sickness(&mut s, flesh);
+        enchant(&mut s, flesh);
+        activate(&mut s, flesh, 0);
+        settle(&mut s);
+        let token = tokens(&s, "Gray Ogre");
+        assert_eq!(token.len(), 1);
+        assert!(current_object(&s, permanent(&s, token[0]).object)
+            .statics
+            .contains(&StaticAbility::Vanishing(3)));
+        assert_eq!(counters_of(&s, token[0], CounterKind::Time), 3);
+    }
+}
+
+/// CR 113.7a: Splinter Twin's granted ability resolves after its source dies
+/// in response, copying the creature's last known information.
+#[test]
+fn splinter_twin_copies_a_creature_killed_in_response() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::card_of,
+        play::{activate, bolt, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Splinter Twin", "Runeclaw Bear", "Lightning Bolt"]);
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let bear_card = card_of(&s, bear);
+    clear_summoning_sickness(&mut s, bear);
+    let twin = cast(&mut s, "Splinter Twin");
+    assert!(s.choose_target(Target::Permanent(bear)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    activate(&mut s, bear, 0);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    bolt(&mut s, bear);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bear_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, twin), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Runeclaw Bear").len(), 1);
+}

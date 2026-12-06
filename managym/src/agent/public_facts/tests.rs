@@ -1,4 +1,6 @@
 use super::groups::{PublicGroupHeader, PublicGroupKind, PublicGroupSlice};
+use crate::state::permission::{PlayDuration, PlayTerms};
+
 use super::*;
 use crate::{
     agent::action::{Action, ActionSpaceKind},
@@ -347,6 +349,49 @@ fn public_facts_passes_ignore_hidden_legality_and_dispatch() {
 }
 
 #[test]
+fn public_facts_empty_combat_omits_blockers_and_damage() {
+    for skip_trivial in [false, true] {
+        let mut game = ready_game(skip_trivial, DecklistMode::Closed);
+        let active = game.active_player();
+        game.scenario_force_card_in_hand(active, "Lightning Bolt")
+            .unwrap();
+        game.scenario_refresh_priority().unwrap();
+        game.enable_public_facts();
+
+        for step in [
+            StepKind::Main,
+            StepKind::BeginningOfCombat,
+            StepKind::DeclareAttackers,
+            StepKind::EndOfCombat,
+        ] {
+            assert_eq!(game.visible_step(), step);
+            assert!(game
+                .action_space()
+                .unwrap()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::CastSpell { .. })));
+            pass(&mut game);
+            if !skip_trivial {
+                pass(&mut game);
+            }
+        }
+        assert_eq!(game.visible_step(), StepKind::PostcombatMain);
+        let skipped = [StepKind::DeclareBlockers, StepKind::CombatDamage];
+        assert!(!game.state.events.iter().any(|event| matches!(event,
+            GameEvent::StepStarted { step } if skipped.contains(step))));
+        let facts = &fact_log(&game).facts;
+        assert!(facts
+            .iter()
+            .any(|fact| fact.kind == PublicFactKind::AttackersDeclared));
+        assert!(facts
+            .iter()
+            .all(|fact| fact.kind != PublicFactKind::BlockersDeclared
+                && !skipped.contains(&fact.step)));
+    }
+}
+
+#[test]
 fn public_facts_projection_survives_resampling() {
     let mut root = ready_game(false, DecklistMode::Open);
     let viewer = root.active_player();
@@ -443,6 +488,36 @@ fn public_facts_pass_groups_cross_steps_and_preserve_cursors() {
     pass(&mut game);
     std::mem::swap(&mut snapshot, &mut game);
     assert_eq!(game.public_facts.unwrap().cursor(), 3);
+}
+
+#[test]
+fn public_facts_step_counters_fold_passes_but_scheduled_end_steps_cut() {
+    for seat in [PlayerId(0), PlayerId(1)] {
+        let mut game = ready_game(false, DecklistMode::Closed);
+        game.state.turn.active_player = seat;
+        let other = game.non_active_player();
+        game.enable_public_facts();
+        // PostcombatMain -> End: the end step begins between empty passes,
+        // and so did this turn's combat phase.
+        game.state.turn.current_phase = 3;
+        game.record_public_pass(seat);
+        game.record_public_pass(other);
+        game.state.turn.history[seat.0].combat_phases += 1;
+        game.state.turn.history[seat.0].end_steps += 1;
+        game.state.turn.current_phase = 4;
+        game.record_public_pass(seat);
+        let slice = full_slice(&game, seat);
+        let [run] = &slice.group_header[..] else {
+            panic!("expected one pass run on seat {}'s turn", seat.0);
+        };
+        assert_eq!((run.first_fact, run.last_fact, run.board), (0, 2, 0));
+
+        game.state.turn.additional_end_steps += 1;
+        game.record_public_pass(other);
+        let slice = full_slice(&game, seat);
+        assert_eq!(slice.group_header.len(), 2);
+        assert_eq!(slice.group_header[1].board, 1);
+    }
 }
 
 #[test]
@@ -1575,10 +1650,12 @@ fn public_facts_does_not_cut_during_a_face_down_exile_move() {
         assert!(branch.is_face_down_in_exile(exiled));
         branch.change_life(player, -1);
         assert!(fact_log(&branch).boards.is_empty());
-        branch
-            .state
-            .cast_permissions
-            .grant(PlayGrant::new(exiled, player));
+        branch.state.cast_permissions.grant(PlayGrant::new(
+            exiled,
+            player,
+            PlayDuration::WhileInZone,
+            PlayTerms::default(),
+        ));
         branch.record_public_pass(player);
         let log = fact_log(&branch);
         assert_eq!(log.cursor(), 1);

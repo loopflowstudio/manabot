@@ -269,6 +269,17 @@ def test_writer_programs_names_and_player_columns_survive_catalog_growth(
     assert np.isfinite(loaded.evaluate(prepared)[0]).all()
 
     if not legacy_file:
+        fork = BACKEND.runtime.create_policy(space, loaded.config, pretrained=loaded)
+        assert fork is not loaded
+        fork_path = tmp_path / "fork.safetensors"
+        save_checkpoint(fork, space, fork_path, player_configs=None)
+        restored_fork, _ = load_checkpoint(str(fork_path))
+        for policy in (fork, restored_fork):
+            np.testing.assert_array_equal(
+                policy.evaluate_probabilities(policy.prepare(batch))[0],
+                loaded.evaluate_probabilities(prepared)[0],
+            )
+
         carried = tmp_path / "carried.safetensors"
         write_container(carried, read_container(path))
         restored, _ = load_checkpoint(str(carried))
@@ -464,7 +475,7 @@ def test_new_token_name_text_starts_from_its_old_spelling() -> None:
 @pytest.mark.parametrize(
     ("kind", "before", "after"),
     [
-        ("field", "exile_instants_and_sorceries", "exile_instead_of_graveyard"),
+        ("variant", "PlayWindow::ThisTurn", "PlayDuration::ThisTurn"),
         ("text", "cascade mana value limit", "spell mana value limit"),
         ("variant", "EffectValue::CardsInHand", "PlayerQuantity::CardsInHand"),
         ("variant", "EffectValue::SpellsCastThisTurn", "EffectValue::TurnHistory"),
@@ -498,6 +509,30 @@ def test_program_keeps_each_retired_discard_and_offset_vector() -> None:
 
     np.testing.assert_array_equal(table[running["tokens"][0]], weights[1:])
     assert report.retired_keys == 3
+
+
+def test_program_keeps_retired_cost_vectors_and_adds_a_new_modifier_row() -> None:
+    writer = token_program(
+        [
+            catalog_key(TOKEN_KINDS[kind], spelling)
+            for kind, spelling in [
+                ("variant", "StaticAbility::SpellsCostLess"),
+                ("structure", "/StaticAbility::SpellsCostLess"),
+                ("field", "cost_reduction_per"),
+            ]
+        ]
+    )
+    running = token_program(
+        [catalog_key(TOKEN_KINDS["variant"], "StaticAbility::CostModification")]
+    )
+    weights = np.arange(8, dtype=np.float32).reshape(-1, 2)
+    rows, report = rebind_program_tokens(len(weights), writer, running, 2, {0: 0})
+
+    table = rows.weights(weights)
+    np.testing.assert_array_equal(table[running["tokens"][0]], weights[1:])
+    assert report.retired_keys == 3
+    assert report.renamed_keys == 0
+    assert report.new_tokens == 1
 
 
 def test_champion_checkpoint_token_vocabulary_binds() -> None:

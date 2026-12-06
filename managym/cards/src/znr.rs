@@ -1,7 +1,8 @@
 //! Zendikar Rising.
 use managym_state::ability::Modes;
+use managym_state::ability::TriggerProgram;
 use managym_state::ability::{
-    Ability, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
+    Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
     PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
@@ -61,7 +62,7 @@ fn felidar_retreat() -> CardDefinition {
                     card_type: Some(CardType::Land),
                     ..Default::default()
                 }),
-                vec![Effect::TriggerModes(Modes {
+                TriggerProgram::Modes(Modes {
                     min: 0,
                     up_to: None,
                     unchosen: false,
@@ -75,7 +76,7 @@ fn felidar_retreat() -> CardDefinition {
                             ),
                         ],
                     ],
-                })],
+                }),
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -87,12 +88,10 @@ fn felidar_retreat() -> CardDefinition {
 fn feed_the_swarm() -> CardDefinition {
     let text_box = "Destroy target creature or enchantment an opponent controls. You lose life equal to that permanent's mana value.";
     let target = || {
-        ObjectSelector::Target(TargetSpec::PermanentOpponentControls {
-            predicate: CardPredicate {
-                card_types_any: vec![CardType::Creature, CardType::Enchantment],
-                ..Default::default()
-            },
-        })
+        ObjectSelector::Target(TargetSpec::permanent_opponent_controls(CardPredicate {
+            card_types_any: vec![CardType::Creature, CardType::Enchantment],
+            ..Default::default()
+        }))
     };
     CardDefinition {
         key: "znr.feed_the_swarm",
@@ -142,21 +141,19 @@ fn broken_wings() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{G}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        any_of: vec![
-                            CardPredicate {
-                                card_types_any: vec![CardType::Artifact, CardType::Enchantment],
-                                ..Default::default()
-                            },
-                            CardPredicate {
-                                keyword: Some(Keyword::Flying),
-                                ..CardPredicate::creature()
-                            },
-                        ],
-                        ..Default::default()
-                    },
-                },
+                TargetSpec::permanent(CardPredicate {
+                    any_of: vec![
+                        CardPredicate {
+                            card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+                            ..Default::default()
+                        },
+                        CardPredicate {
+                            keyword: Some(Keyword::Flying),
+                            ..CardPredicate::creature()
+                        },
+                    ],
+                    ..Default::default()
+                }),
             ))],
             text_box: "Destroy target artifact, enchantment, or creature with flying.".into(),
             ..Default::default()
@@ -260,12 +257,13 @@ fn nullpriest_of_oblivion() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: Some(Condition::Kicked),
-                effects: vec![Effect::put_onto_battlefield(
-                    ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
-                        predicate: CardPredicate::creature(),
-                    }),
+                program: vec![Effect::put_onto_battlefield(
+                    ObjectSelector::Target(TargetSpec::graveyard_card_you_own(
+                        CardPredicate::creature(),
+                    )),
                     false,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -317,7 +315,7 @@ fn glasspool_mimic() -> CardDefinition {
             modal_back: true,
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
                 on: managym_state::card::EntryCopyScope::This {
-                    scope: Scope::YouControl,
+                    scope: Scope::controlled_by(Actor::You),
                     predicate: CardPredicate::creature(),
                 },
                 exceptions: vec![CopyException::AddSubtypes(vec![

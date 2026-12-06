@@ -9,7 +9,7 @@ Run locally with `uv run etude smoke experiments/mana_taps.py`.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from decimal import Decimal
 from functools import cache
 import gzip
@@ -18,7 +18,6 @@ import os
 from pathlib import Path
 import random
 from statistics import median
-from tempfile import mkdtemp
 from time import perf_counter
 from typing import TYPE_CHECKING, Literal
 
@@ -32,7 +31,7 @@ from etude.eval.records import (
     Seating,
     checkpoint_player,
 )
-from etude.eval.result import Result, Row
+from etude.eval.result import Emit, Result, Row, Tables
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
 from etude.records import ArtifactRef
 from etude.report import Curve, Matches, Report, Score, Series
@@ -43,20 +42,13 @@ from experiments import mana_taps
 from experiments.tla_corpus import Corpus
 from experiments.tla_frontier import HEURISTIC, learning, model
 from manabot.data import load_manifest
-from manabot.eval.admission import register_anchor
-from manabot.eval.agents import (
-    registration,
-    resident_policies,
-    scalar_players,
-)
-from manabot.eval.evaluation import EvaluationRequest, evaluate
-from manabot.eval.models import EvaluationKey
+from manabot.eval.batch_play import play_deals
+from manabot.eval.pairing import PairingSpec, leg_directory
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import ObservationConfig
-from manabot.infra.identity import StrictModel, canonical_sha256
+from manabot.infra.identity import StrictModel
 from manabot.sim.heuristic import heuristic_source_paths
 from manabot.sim.matchup import DeckMatchup
-from manabot.sim.registration import ETUDE_COMPUTE_CLASS
 from manabot.training.decks import UniformDecks
 from manabot.training.panels import ML, PERF
 from manabot.training.state.game_errors import GameErrorPolicy
@@ -155,7 +147,6 @@ def settings(arm: Arm) -> SelfPlay:
         ),
         device=arm.device,
         precision="float32" if local else "bf16",
-        bucketed_shapes=True,
         checkpoint_every=25,
     )
 
@@ -306,7 +297,7 @@ def paired_evaluation(
                 off[update],
             )
     return EvalJob(
-        play=mana_taps.play,
+        play_batch=mana_taps.play_batch,
         checkpoints=exports,
         tournament=Benchmark(
             name="mana-taps-raw" if raw else "mana-taps-paired",
@@ -368,129 +359,75 @@ def spot_check(record: GameRecord, leg: int, replay_sha256: str) -> list[Row]:
     ]
 
 
-def play(match: Match[Deals]) -> Result:
+def pairing_spec(match: Match[Deals]) -> PairingSpec:
+    """One fixed pair's four-leg deal; the first pair keeps its records."""
     conditions = Deals.model_validate(match.config)
     if match.index is None or conditions != deals():
         raise ValueError("expected an indexed match on the fixed trophy pairs")
+    if not isinstance(match.players[0], CheckpointPlayer):
+        raise ValueError("the candidate must be a checkpoint")
     source = corpus()
     assert source.entry_ids is not None
     first, second = conditions.pairs[match.index]
-    deal = conditions.first_seed + match.index
-    matchup = DeckMatchup(
-        population_sha256=POPULATION,
-        entries=(source.entry_ids[first], source.entry_ids[second]),
-        lists=(source.decks[first], source.decks[second]),
-    )
-    a, b = match.players
-    if not isinstance(a, CheckpointPlayer):
-        raise ValueError("the candidate must be a checkpoint")
-    policies = resident_policies()
-    agents = scalar_players(match, policies=policies)
-    candidate = registration(
-        a,
-        name="candidate",
-        role="challenger",
-        match=matchup.match(),
-        content_suite=matchup.content_suite,
-        read=policies.read,
-    )
-    paths = {"candidate": str(a.checkpoint.path)}
-    if isinstance(b, CheckpointPlayer):
-        opponent = registration(
-            b,
-            name="opponent",
-            role="anchor",
-            match=matchup.match(),
-            content_suite=matchup.content_suite,
-            read=policies.read,
-        )
-        paths["opponent"] = str(b.checkpoint.path)
-    else:
-        opponent = register_anchor(
-            candidate, "heuristic", player_id="opponent"
-        ).model_copy(update={"player_spec": dict(HEURISTIC)})
-    key = EvaluationKey(
-        world="w17",
-        content_suite=matchup.content_suite,
-        viewer_boundary="acting-viewer",
-        arena_version="mana-taps-paired",
-        rating_model_version="unrated",
-        rating_prior_sha256=canonical_sha256({}),
-        anchor_cohort_sha256=opponent.identity_sha256,
-        evaluation_compute_envelope_id=ETUDE_COMPUTE_CLASS,
-    )
-    root = (
-        Path(os.environ.get("ETUDE_OUTPUT_DIR") or ROOT / ".runs/mana-taps")
-        / "arena"
-        / match.key
-    )
-    root.mkdir(parents=True, exist_ok=True)
-    directory = Path(mkdtemp(dir=root)) / "evaluation"
-    result = evaluate(
-        EvaluationRequest(
-            key=key,
-            candidate=candidate,
-            opponent=opponent,
-            checkpoint_paths=paths,
-            deal_seeds=(deal,),
-            authored_matchup=matchup,
-            game_seconds=600,
-            purpose="mana-taps-tla",
+    return PairingSpec(
+        matchup=DeckMatchup(
+            population_sha256=POPULATION,
+            entries=(source.entry_ids[first], source.entry_ids[second]),
+            lists=(source.decks[first], source.decks[second]),
         ),
-        out_dir=directory,
-        agents=dict(
-            zip(
-                ("candidate", "opponent"),
-                agents,
-                strict=True,
-            )
-        ),
+        deal=conditions.first_seed + match.index,
+        matchup_mode="cross",
+        game_seconds=600,
+        arena="mana-taps-paired",
+        keep_game_logs=match.index == 0,
     )
-    rows: list[Row] = []
-    by_leg = {r.leg: r for r in result.rows}
-    complete = deal in result.complete_deals()
-    for leg in range(4):
-        row = by_leg.get(leg)
-        score = row.score_a if row and complete else None
-        for seat in (0, 1):
-            game_seat = (leg + seat) % 2
-            rows.append(
-                {
-                    "seat": seat,
-                    "game": leg,
-                    "game_seat": game_seat,
-                    "deck": matchup.decks(leg)[game_seat],
-                    "deal_seed": deal,
-                    "score": score if seat == 0 or score is None else 1 - score,
-                    "valid": bool(row and row.valid),
-                    "complete_deal": complete,
-                    "failure": row.failure if row else result.error or "missing leg",
-                }
-            )
-    # The first fixed pair supplies four matched spot checks per seating.
-    # Keep each replay with its Etude match so a worker's scratch path is never required.
+
+
+def with_spot_checks(match: Match[Deals], result: Result) -> Result:
+    """Add the first pair's four matched spot checks and their records as blobs."""
+    if match.index != 0 or not all(row["valid"] for row in result.tables["plays"]):
+        return result
+    spec = pairing_spec(match)
+    output = os.environ.get("ETUDE_OUTPUT_DIR")
+    if not output:
+        raise ValueError("mana spot checks read retained records from ETUDE_OUTPUT_DIR")
+    directory = leg_directory(match, Path(output))
     spots: list[Row] = []
     blobs: list[bytes] = []
-    if match.index == 0 and complete:
-        for path in sorted({r.trace_path for r in result.rows}):
-            with (directory / path).open("rb") as shard:
-                for line in shard:
-                    record = GameRecord.model_validate_json(line)
-                    leg = record.context["evaluation"]["leg"]
-                    if record.sha256 != (by_leg[leg].model_extra or {})["trace_sha256"]:
-                        raise ValueError("spot check differs from scored replay")
-                    body = gzip.compress(line, mtime=0)
-                    spots.extend(
-                        spot_check(record, leg, hashlib.sha256(body).hexdigest())
-                    )
-                    blobs.append(body)
-    return Result(tables={"games": rows, "mana_spot_checks": spots}, blobs=blobs)
+    for leg in spec.leg_numbers:
+        line = (directory / f"{spec.deal}.{leg}.jsonl").read_bytes()
+        body = gzip.compress(line, mtime=0)
+        spots.extend(
+            spot_check(
+                GameRecord.model_validate_json(line),
+                leg,
+                hashlib.sha256(body).hexdigest(),
+            )
+        )
+        blobs.append(body)
+    return replace(
+        result,
+        tables={**result.tables, "mana_spot_checks": spots},
+        blobs=[*result.blobs, *blobs],
+    )
+
+
+def play_batch(matches: Sequence[Match[Deals]], emit: Emit[Deals]) -> None:
+    def checked(match: Match[Deals], result: Tables | Result | Exception) -> None:
+        if isinstance(result, Result):
+            try:
+                result = with_spot_checks(match, result)
+            except Exception as error:
+                result = error
+        emit(match, result)
+
+    play_deals(matches, checked, pairing_spec)
 
 
 def report() -> Report:
     return Report(
         clock="updates",
-        score=Score(table="games", value="score", reference=0.5, unit="games"),
+        score=Score(table="plays", value="score", reference=0.5, unit="games"),
         evals=(
             Curve(title="EMA against the heuristic", matches=Matches(tag="heuristic")),
             Curve(

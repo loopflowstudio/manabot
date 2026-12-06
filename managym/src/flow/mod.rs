@@ -1,14 +1,17 @@
+pub(crate) mod ability_coverage;
 pub mod action;
 mod block_requirements;
 pub mod card_capture;
 pub mod cast_permission;
 pub mod combat;
 pub mod combat_actions;
+mod cost_modification;
 pub mod damage;
 mod day_night;
 pub mod decision;
 pub mod decision_group;
 pub mod effects;
+mod enduring_story;
 pub mod event;
 pub mod functioning_abilities;
 pub mod game;
@@ -36,6 +39,7 @@ pub mod stabilization;
 pub mod state_edit;
 pub mod statics;
 pub mod statistics;
+pub mod targeting;
 pub mod tick;
 pub mod trigger;
 pub mod triggers;
@@ -45,3 +49,5 @@ pub mod zones;
 
 #[cfg(test)]
 mod naming_tests;
+#[cfg(test)]
+mod step_skip_tests;

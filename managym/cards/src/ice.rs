@@ -26,7 +26,7 @@ fn pyroclasm() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::deal_damage(
                 2,
-                ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()),
+                ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -52,12 +52,13 @@ fn mystic_remora() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
-                    effects: vec![
+                    program: vec![
                         Effect::put_counters(ObjectSelector::This, CounterKind::Age, 1),
                         Effect::CumulativeUpkeep {
                             each: ManaCost::parse("{1}"),
                         },
-                    ],
+                    ]
+                    .into(),
                 },
                 // The caster decides whether to pay; unpaid, the caster's
                 // opponent (this ability's controller, 1v1) may draw.
@@ -67,7 +68,7 @@ fn mystic_remora() -> CardDefinition {
                         Actor::Opponent,
                         CardPredicate::noncreature(),
                     ),
-                    effects: vec![Effect::ForPlayer {
+                    program: vec![Effect::ForPlayer {
                         player: PlayerSelector::TriggeringPlayer,
                         effects: vec![Effect::OptionalPayment {
                             cost: PaymentCost::Mana(ManaCost::parse("{4}")),
@@ -77,7 +78,8 @@ fn mystic_remora() -> CardDefinition {
                                 effects: vec![you_may_draw],
                             }],
                         }],
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),

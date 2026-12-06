@@ -1,6 +1,7 @@
 //! Compile small, typed estimates from the public card programs once per pack.
 
 use crate::state::ability::Modes;
+use crate::state::ability::TriggerProgram;
 use std::sync::OnceLock;
 
 use crate::{
@@ -9,8 +10,8 @@ use crate::{
     state::{
         ability::{
             effect_target_requirements, Ability, Actor, ArithmeticOp, CastFrom, Condition, Effect,
-            EffectValue, KeywordAction, ObjectSelector, PlayerSelector, Scope, TargetRequirement,
-            TargetSpec, TriggerCondition, TriggerSubject,
+            EffectValue, KeywordAction, ObjectSelector, PaymentCost, PlayerSelector, Scope,
+            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
         },
         card::{
             ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, Keyword, Keywords,
@@ -86,19 +87,14 @@ impl Damage {
                 self.add(right, repeat);
             }
             EffectValue::Objects { of, in_zone: None } => match of.as_ref() {
-                ObjectSelector::Each {
-                    of: Scope::YouControl,
-                    predicate,
-                    ..
-                } if predicate.card_type == Some(CardType::Creature) => {
-                    self.creatures += repeat;
-                }
-                ObjectSelector::Each {
-                    of: Scope::YouControl,
-                    predicate,
-                    ..
-                } if predicate.card_type == Some(CardType::Land) => {
-                    self.lands += repeat;
+                ObjectSelector::Each { of, predicate, .. }
+                    if *of == Scope::controlled_by(Actor::You) =>
+                {
+                    match predicate.card_type {
+                        Some(CardType::Creature) => self.creatures += repeat,
+                        Some(CardType::Land) => self.lands += repeat,
+                        _ => {}
+                    }
                 }
                 ObjectSelector::ZoneMatching {
                     zone: ZoneType::Graveyard,
@@ -163,7 +159,9 @@ pub(super) struct Effects {
     pub(super) bite: bool,
     pub(super) bite_sources: usize,
     pub(super) counter: bool,
-    pub(super) counter_tax: i32,
+    /// "Unless its controller pays [cost]": the printed price, with any {X}
+    /// read at the announced value by [`Effects::counter_tax`].
+    counter_tax: Option<&'static PaymentCost>,
     pub(super) attach: bool,
     pub(super) fetch: bool,
     pub(super) animates_source: bool,
@@ -179,6 +177,15 @@ pub(super) struct Effects {
 }
 
 impl Effects {
+    /// The mana a soft counter asks for when X was announced as `x` (CR
+    /// 107.3a), or `None` for a hard counter or a nonmana price. Syncopate
+    /// with X = 0 asks for nothing, which its target's controller always pays.
+    pub(super) fn counter_tax(&self, x: i32) -> Option<i32> {
+        let x = u8::try_from(x.max(0)).unwrap_or(u8::MAX);
+        let cost = self.counter_tax?.with_x(x).mana()?;
+        Some(i32::from(cost.mana_value))
+    }
+
     fn compile(effects: &'static [Effect], kicked: bool) -> Self {
         let mut result = Self::default();
         for effect in effects {
@@ -198,9 +205,20 @@ impl Effects {
             }
         }
         if result.clauses.is_empty() {
-            result.targeting = effect_target_requirements(effects);
+            result.targeting = effect_target_requirements(effects).into_owned();
         }
         result
+    }
+
+    fn add_modes(&mut self, rule: &'static Modes, kicked: bool) {
+        let Modes { modes, .. } = rule;
+        for mode in modes {
+            let mode = Self::compile(mode, kicked);
+            for part in mode.parts() {
+                self.mana |= part.mana;
+            }
+            self.modes.push(mode);
+        }
     }
 
     pub(super) fn parts(&self) -> impl Iterator<Item = &Self> {
@@ -306,22 +324,34 @@ impl Effects {
                         repeat * estimate(count) as i32,
                     );
                 }
-                Effect::Modal(Modes { modes, .. }) | Effect::TriggerModes(Modes { modes, .. }) => {
-                    for mode in modes {
-                        let mode = Self::compile(mode, kicked);
-                        for part in mode.parts() {
-                            self.mana |= part.mana;
-                        }
-                        self.modes.push(mode);
-                    }
+                Effect::Modal(rule) => {
+                    self.add_modes(rule, kicked);
                 }
                 Effect::SelectCards {
                     from,
                     predicate,
+                    max,
                     effects,
                     if_declined,
                     ..
                 } => {
+                    // "Look at the top N cards. Put up to `max` of them into
+                    // your hand (or onto the battlefield) and the rest on the
+                    // bottom" selects cards; moving the rest removes nothing.
+                    if let (ObjectSelector::LibraryTop(_), Some(to)) =
+                        (from, selected_destination(effects))
+                    {
+                        let count = match max {
+                            EffectValue::Fixed(n) => *n as f32,
+                            _ => 1.0,
+                        };
+                        if to == ZoneType::Battlefield {
+                            self.tokens += weight * count;
+                        } else {
+                            self.cards += weight * count * 0.85;
+                        }
+                        continue;
+                    }
                     self.fetch |= *from == ObjectSelector::Zone(ZoneType::Library)
                         && predicate.card_type == Some(CardType::Land);
                     self.visit(effects, kicked, weight, repeat);
@@ -366,10 +396,10 @@ impl Effects {
                     self.mark(what, Polarity::Harmful);
                     self.counter = true;
                 }
-                Effect::CounterUnlessPays { cost } => {
+                Effect::CounterUnlessPays { cost, .. } => {
                     self.polarity.include(Polarity::Harmful);
                     self.counter = true;
-                    self.counter_tax = cost.mana().map_or(0, |cost| i32::from(cost.mana_value));
+                    self.counter_tax = Some(cost);
                 }
                 Effect::Destroy { what } => self.remove(what, Removal::Destroy),
                 Effect::Airbend { what } => self.remove(what, Removal::Airbend),
@@ -392,14 +422,9 @@ impl Effects {
                 } => self.remove(what, Removal::Destroy),
                 Effect::Move { what, to, .. }
                     if matches!(to, ZoneType::Hand | ZoneType::Battlefield)
-                        && matches!(
-                            what.target_spec(),
-                            Some(
-                                TargetSpec::GraveyardCard { .. }
-                                    | TargetSpec::GraveyardCardYouOwn { .. }
-                                    | TargetSpec::GraveyardCardYouOwnWithinSourcePower { .. }
-                            )
-                        ) =>
+                        && what
+                            .target_spec()
+                            .is_some_and(|spec| spec.accepts_zone(ZoneType::Graveyard)) =>
                 {
                     self.mark(what, Polarity::Beneficial);
                     self.recurs_to_battlefield |= *to == ZoneType::Battlefield;
@@ -488,7 +513,7 @@ impl Effects {
                     }
                     self.lasting |= *duration != EffectDuration::EndOfTurn;
                 }
-                Effect::AttachSourceTo { what } => {
+                Effect::Attach { what, .. } => {
                     self.mark(what, Polarity::Beneficial);
                     self.attach = true;
                 }
@@ -510,17 +535,6 @@ impl Effects {
                     CastFrom::LibraryTop if window.free => self.casts_top_free = true,
                     _ => {}
                 },
-                Effect::LookAndSelect {
-                    max_select,
-                    to_battlefield,
-                    ..
-                } => {
-                    if *to_battlefield {
-                        self.tokens += weight * *max_select as f32;
-                    } else {
-                        self.cards += weight * *max_select as f32 * 0.85;
-                    }
-                }
                 Effect::CreateToken {
                     count: EffectValue::X,
                     ..
@@ -531,6 +545,10 @@ impl Effects {
                     self.tokens += weight * repeat as f32 * estimate(count)
                 }
                 Effect::ManifestDread => self.tokens += weight,
+                // An Army grows by N counters: about one 2/2 per two.
+                Effect::Amass { count, .. } => {
+                    self.tokens += weight * repeat as f32 * estimate(count) / 2.0
+                }
                 Effect::Scry { count } | Effect::Surveil { count } => {
                     self.filters_draws = true;
                     self.cards += 0.22 * weight * *count as f32
@@ -541,6 +559,11 @@ impl Effects {
                 Effect::AddMana { mana, .. } => self.mana |= mana_bits(mana),
                 Effect::AddOneColorManaValue { .. } | Effect::AddManaPerColor { .. } => {
                     self.mana |= 0b01_1111
+                }
+                Effect::AddManaCombination { colors, .. } => {
+                    for color in colors {
+                        self.mana |= color.bit();
+                    }
                 }
                 _ => (),
             }
@@ -612,9 +635,16 @@ impl Profile {
         };
         for ability in &p.abilities {
             let Ability::Triggered {
-                condition, effects, ..
+                condition, program, ..
             } = ability;
-            let trigger = Effects::compile(effects, false);
+            let trigger = match program {
+                TriggerProgram::Effects(effects) => Effects::compile(effects, false),
+                TriggerProgram::Modes(modes) => {
+                    let mut trigger = Effects::default();
+                    trigger.add_modes(modes, false);
+                    trigger
+                }
+            };
             profile.rewards_filtering |= trigger.parts().any(|e| e.casts_top_free)
                 && matches!(
                     condition,
@@ -817,4 +847,17 @@ pub(super) fn profile(key: i32, spell_profile: u8) -> Option<&'static Profile> {
             .filter(|(id, _)| code == *id)
             .map(|(_, p)| p),
     }
+}
+
+/// Where a selection from the library's top puts the chosen cards, when it
+/// takes them into the hand or onto the battlefield.
+fn selected_destination(effects: &[Effect]) -> Option<ZoneType> {
+    effects.iter().find_map(|effect| match effect {
+        Effect::Move {
+            what: ObjectSelector::Selected,
+            to: to @ (ZoneType::Hand | ZoneType::Battlefield),
+            ..
+        } => Some(*to),
+        _ => None,
+    })
 }

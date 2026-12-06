@@ -1,4 +1,7 @@
 //! Dragon's Maze.
+use std::sync::Arc;
+
+use managym_state::permission::{PlayScope, PlayTerms, StaticPlay};
 use managym_state::{
     ability::{Condition, Effect, EffectValue, ObjectSelector, PaymentCost, TargetSpec},
     card::{
@@ -68,7 +71,7 @@ fn unflinching_courage() -> CardDefinition {
                     Modification::pump(2, 2),
                 ],
             )],
-            spell_effects: vec![Effect::enchant(TargetSpec::Creature)],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             name: "Unflinching Courage".into(),
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],
@@ -100,10 +103,13 @@ fn melek_izzet_paragon() -> CardDefinition {
             toughness: Some(4),
             statics: vec![
                 StaticAbility::RevealLibraryTop,
-                StaticAbility::CastFromLibraryTop {
-                    predicate: CardPredicate::instant_or_sorcery(),
-                    once_each_turn: false,
-                },
+                StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                    PlayScope::LibraryTop { owner: Actor::You },
+                    PlayTerms {
+                        predicate: CardPredicate::instant_or_sorcery(),
+                        ..PlayTerms::default()
+                    },
+                ))),
             ],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::FromZone {
@@ -114,7 +120,7 @@ fn melek_izzet_paragon() -> CardDefinition {
                     )),
                 },
                 intervening_if: None,
-                effects: vec![Effect::CopyTriggeringObject],
+                program: vec![Effect::CopyTriggeringObject].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

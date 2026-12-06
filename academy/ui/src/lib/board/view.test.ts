@@ -186,18 +186,21 @@ describe('where decisions land', () => {
   });
 
   it('attacks by clicking the creature asked about; declining stays a button', () => {
-    const canonical = retained.find(({ frame }) => frame.action_space === 'DECLARE_ATTACKER')!.frame;
-    const frame = structuredClone(canonical);
-    const creature = frame.offers[0].focus[0];
-    const subject = { entity_id: 1, subject: { kind: 'object' as const, id: { entity: creature, incarnation: 0 } }, display_id: creature, label: 'Flyer' };
-    // As the authority names them: the attacker is the declaration's source; its decline names it as a choice.
-    frame.offers[0].subjects = [{ role: 'source', object: subject }];
-    frame.offers[1].subjects = [{ role: 'choice', object: subject }];
+    const frame = structuredClone(navigation.DECLARE_BLOCKER.frame);
+    const creature = frame.offers[0].subjects![0].object;
+    frame.action_space = 'DECLARE_ATTACKER';
+    frame.projection.decision_context = undefined;
+    frame.offers = [
+      { ...frame.offers[0], id: 0, verb: 'declare_attackers', action_type: 'DECLARE_ATTACKER',
+        label: `Attack with ${creature.label}`, focus: [creature.display_id], subjects: [{ role: 'source', object: creature }] },
+      { ...frame.offers[0], id: 1, verb: 'declare_attackers', action_type: 'DECLARE_ATTACKER',
+        label: `Do not attack with ${creature.label}`, focus: [creature.display_id], subjects: [{ role: 'choice', object: creature }] },
+    ];
     const view = boardView(frame, PLAYERS);
-    const attacker = permanents(view).find(item => item.permanent.id === creature)!;
+    const attacker = permanents(view).find(item => item.permanent.id === creature.display_id)!;
     expect(attacker.offers.map(placed => placed.offer.label)).toEqual([frame.offers[0].label]);
     expect(view.buttons.map(placed => placed.offer.label)).toEqual([frame.offers[1].label]);
-    expect(view.asked.has(creature)).toBe(true);
+    expect(view.asked.has(creature.display_id)).toBe(true);
   });
 
   it('keeps combat damage amounts as buttons and asks about the attacker and blocker', () => {
@@ -1043,8 +1046,9 @@ describe('handFan', () => {
 
 describe('stack provenance', () => {
   const spell = { id: 1, kind: 'spell', controller: 0, label: 'Soul Tether' };
-  it('tells a prepared spell from its copy and names flashback', () => {
-    expect(stackProvenance({ ...spell, from_prepared: true })).toEqual(['prepared']);
+  it('names a prepare spell even when it spent no mana, and names flashback separately', () => {
+    expect(stackProvenance({ ...spell, from_prepared: true })).toEqual(['prepare spell']);
+    expect(stackProvenance({ ...spell, from_prepared: true, mana_spent: 3 })).toEqual(['prepare spell']);
     expect(stackProvenance(spell)).toEqual([]);
     expect(stackProvenance({ ...spell, flashback: true })).toEqual(['flashback']);
   });

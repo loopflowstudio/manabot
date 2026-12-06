@@ -118,6 +118,11 @@ pub struct Player {
     #[serde(skip_serializing_if = "super::permanent::Counters::is_empty")]
     pub counters: super::permanent::Counters,
     pub drew_when_empty: bool,
+    /// The enduring story designation (CR 702.195a): once a storied
+    /// permanent's controller controls three or more artifacts, legendaries
+    /// and/or Sagas, they have it for the rest of the game.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub enduring_story: bool,
     pub mana_pool: ManaPool,
 }
 
@@ -137,6 +142,7 @@ impl Player {
             starting_life: DEFAULT_STARTING_LIFE,
             counters: Default::default(),
             drew_when_empty: false,
+            enduring_story: false,
             mana_pool: ManaPool::default(),
         }
     }

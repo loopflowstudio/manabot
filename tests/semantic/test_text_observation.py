@@ -77,6 +77,64 @@ def test_every_native_continuation_stage_is_admitted() -> None:
     assert native <= _STAGES, sorted(native - _STAGES)
 
 
+def test_prepared_designation_reaches_text() -> None:
+    """The prepared record carries no description, so the text agent
+    renders it by name; an unknown name would fail every later decision."""
+    deck = {"Plains": 6, "Island": 5, "Swamp": 4, "Mountain": 5, "Forest": 4}
+    deck["Goblin Glasswright"] = 16
+    players = [managym.PlayerConfig(name, deck) for name in ("a", "b")]
+    env = managym.Env(seed=100)
+    obs, _ = env.reset(managym.GameSetup(players, mana_payment=("auto", "auto")))
+    rng = random.Random(100)
+    for _ in range(400):
+        viewer = env.observation_for_player(env.current_agent_index())
+        if any(
+            effect.modification == "Prepared"
+            for permanent in viewer.agent_permanents
+            for effect in permanent.effects
+        ):
+            break
+        actions = obs.action_space.actions
+        casts = [
+            i
+            for i, action in enumerate(actions)
+            if action.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL
+        ]
+        obs, *_ = env.step(rng.choice(casts) if casts else rng.randrange(len(actions)))
+    else:
+        pytest.fail("no permanent became prepared")
+    text = capture_text_decision(env).text
+    assert re.search(
+        r"Effect \d+: prepared;.*affects P\d+ \(Goblin Glasswright\)", text
+    )
+
+
+def test_waiting_mana_trigger_reaches_text() -> None:
+    """Molten Tide's "whenever you tap a Mountain for mana" waits as delayed
+    event 9; capture admission must accept it and the text names it."""
+    deck = {"Mountain": 24, "Pyre Rhymer": 16}
+    players = [managym.PlayerConfig(name, deck) for name in ("a", "b")]
+    env = managym.Env(seed=100)
+    obs, _ = env.reset(managym.GameSetup(players, mana_payment=("auto", "auto")))
+    rng = random.Random(100)
+    for _ in range(400):
+        frames = json.loads(obs.continuation_json())
+        if any(frame["kind"] == 10 and frame["decision"] == 9 for frame in frames):
+            break
+        actions = obs.action_space.actions
+        casts = [
+            i
+            for i, action in enumerate(actions)
+            if action.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL
+        ]
+        obs, *_ = env.step(rng.choice(casts) if casts else rng.randrange(len(actions)))
+    else:
+        pytest.fail("Molten Tide's trigger never waited")
+    text = capture_text_decision(env).text
+    assert "waits for its controller to tap a matching permanent for mana" in text
+    assert "Whenever you tap a Mountain land for mana, Add {R}." in text
+
+
 def test_crew_finish_is_visible_next_to_further_taps() -> None:
     env = priority_root((), ("Cultivator's Caravan", "Hill Giant", "Gray Ogre"))
     _choose(env, "Activate ability of")
@@ -538,11 +596,38 @@ def test_simple_choice_mana_taps_follow_native_description_in_text() -> None:
     assert herbalist.description.startswith("Tap for mana P1 (Hermitic Herbalist). ")
 
 
-def test_x_cost_definition_renders_its_x() -> None:
-    """A visible {X} card renders instead of failing capture validation."""
-    env = priority_root(("Black Sun's Zenith",), ("Swamp", "Swamp"))
-    text = capture_text_decision(env).text
-    assert "Black Sun's Zenith. Sorcery; cost {X}{B}{B};" in text
+def test_matching_printed_costs_appear_once_on_the_definition() -> None:
+    env = priority_root(("Black Sun's Zenith",), ("Gray Ogre",) + ("Swamp",) * 3)
+    lines = capture_text_decision(env).text.splitlines()
+    for name, copies, mana_value, printed in (
+        ("Black Sun's Zenith", 1, 2, "cost {X}{B}{B}"),
+        ("Swamp", 3, 0, "no mana cost"),
+        ("Gray Ogre", 1, 3, "cost {2}{R}"),
+    ):
+        occurrences = [
+            line for line in lines if re.match(rf"[CP]\d+ \({re.escape(name)}\)", line)
+        ]
+        [definition] = [line for line in lines if f" — {name}." in line]
+        assert len(occurrences) == copies
+        for occurrence in occurrences:
+            assert f"; mana value {mana_value};" in occurrence
+            assert "; cost " not in occurrence and "; no mana cost" not in occurrence
+        assert f"; {printed};" in definition
+
+    _choose(env, "Cast ")
+    _choose(env, "X = 1")
+    decision = capture_text_decision(env)
+    stack, _ = _stack_and_continuation(env)
+    assert "mana value 3" in stack and "; cost " not in stack
+    payload = json.loads(decision.capture_json)
+    [spell] = payload["observation"]["viewer_state"]["stack_objects"]
+    del spell["x_symbols"]
+    legacy = render_decision(_redigest(payload)).text.splitlines()
+    [legacy_spell] = [
+        line for line in legacy if line.startswith("S1 (Black Sun's Zenith):")
+    ]
+    assert "; cost " not in legacy_spell
+    assert "Black Sun's Zenith. Sorcery; cost {X}{B}{B};" in "\n".join(legacy)
 
 
 def _viewer_observation(decision: TextDecision) -> managym.Observation:
@@ -700,6 +785,31 @@ def _redigest(payload: dict[str, object]) -> str:
     return json.dumps(payload)
 
 
+def test_printed_zero_and_costs_specific_to_an_occurrence_remain_visible() -> None:
+    env = priority_root((), ("Swamp", "Gray Ogre"))
+    payload = json.loads(capture_text_decision(env).capture_json)
+    swamp, ogre = payload["observation"]["viewer_state"]["agent_permanents"]
+    # Exercise the two meanings of the same zero-valued occurrence payload.
+    payload["definitions"][str(swamp["registry_key"])]["mana_cost"] = swamp["card"][
+        "mana_cost"
+    ]
+    ogre["card"]["mana_cost"] = {"cost": [0, 0, 1, 0, 0, 0], "mana_value": 1}
+    lines = render_decision(_redigest(payload)).text.splitlines()
+    [swamp_definition] = [line for line in lines if " — Swamp." in line]
+    [swamp_line] = [line for line in lines if line.startswith("P1 (Swamp)")]
+    [ogre_line] = [line for line in lines if line.startswith("P2 (Gray Ogre)")]
+    assert "; cost {0};" in swamp_definition and "; cost " not in swamp_line
+    assert "; cost {B}; mana value 1;" in ogre_line
+
+    ogre["registry_key"] = -1
+    ogre["card"]["registry_key"] = -1
+    text = render_decision(_redigest(payload)).text
+    [unbound] = [
+        line for line in text.splitlines() if line.startswith("P2 (Gray Ogre)")
+    ]
+    assert unbound.startswith("P2 (Gray Ogre):") and "; cost {B};" in unbound
+
+
 def test_effect_derived_characteristics_appear_only_when_present() -> None:
     env = priority_root((), ("Mountain", "Gray Ogre"))
     decision = capture_text_decision(env)
@@ -810,6 +920,7 @@ def test_esper_origins_text_follows_the_spell_onto_its_saga_face() -> None:
     for from_graveyard in (False, True):
         _choose(env, "Cast ")
         stack, _ = _stack_and_continuation(env)
+        assert "; cost " not in stack and "mana value 2" in stack
         assert ("; cast from graveyard" in stack) == from_graveyard
         assert ("; cast with flashback" in stack) == from_graveyard
         _choose(env, "Pass priority")
@@ -866,9 +977,8 @@ def test_steel_hellkite_announces_x_and_shows_its_combat_hit_on_the_stack() -> N
         assert row[column("stack", "combat_damage_to_me")] == (viewer == 1)
 
 
-def test_a_prepared_spell_is_told_apart_from_its_copy() -> None:
-    """Codie copies a spell cast from a prepared copy. The text and Academy's
-    stack entries name the prepared original; the copy is not one."""
+def test_prepare_spell_identity_does_not_imply_mana_was_spent_to_cast() -> None:
+    """Text and Academy show two prepare spells, but only the original spent mana."""
     env = priority_root(
         ("Konstrari Improviser",),
         ("Forest",) * 3 + ("Mountain",) * 3 + ("Codie, Ravenous Codex",),
@@ -887,9 +997,11 @@ def test_a_prepared_spell_is_told_apart_from_its_copy() -> None:
     stack = text.split("Stack (native order, top to bottom):\n", 1)[1].split("\n\n")[0]
     tethers = [line for line in stack.splitlines() if "(Soul Tether)" in line]
     assert len(tethers) == 2
-    assert ["cast from a prepared copy" in line for line in tethers] == [False, True]
+    assert all("; prepare spell" in line for line in tethers)
+    assert ["mana to cast" in line for line in tethers] == [False, True]
     entries = decision_surface_view(env, 0)["stack_objects"]
-    assert [entry.get("from_prepared", False) for entry in entries] == [False, True]
+    assert [entry["from_prepared"] for entry in entries] == [True, True]
+    assert [entry.get("mana_spent", 0) for entry in entries] == [0, 3]
 
 
 def test_a_taken_optional_cost_is_named_for_what_the_card_offers() -> None:
@@ -1257,7 +1369,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "text_box": "Rules:",
         "power": "power/toughness",
         "toughness": "power/toughness",
-        "mana_cost": "cost",
+        "mana_cost": "cost on the bound definition or on the occurrence",
         "card_types": "type flags",
         "keywords": "effective keywords or spell/card keywords",
         "is_legendary": "legendary",
@@ -1316,6 +1428,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "ability_resolutions": "ability N resolved",
         "combat_damage_to_players": "seats dealt combat damage by the source this turn",
         "damaged_permanents": "dealt damage to each named permanent this turn",
+        "crewed_vehicles": "crewed each named Vehicle this turn",
         "used_abilities": "used-up abilities",
         "dealt_damage_this_turn": "dealt damage this turn",
         "dealt_combat_damage": "has dealt combat damage since entering",
@@ -1362,7 +1475,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "x": "X =",
         "granted_keywords": "granted keywords",
         "kicked": "kicked",
-        "from_prepared": "cast from a prepared copy",
+        "from_prepared": "prepare spell",
         "flashback": "cast with flashback",
     },
     managym.PlayerTurnHistory: {
@@ -1378,6 +1491,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
         "searched_library": "searched their library",
         "noncombat_damage_taken": "took N noncombat damage",
+        "combat_damage_taken": "took N combat damage",
         "bent": "bent",
         "life_gained": "gained N life",
         "creatures_died": "they controlled die",
@@ -1386,6 +1500,10 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "warped_this_turn": "cast a spell for warp",
         "loyalty_abilities_activated": "activated N loyalty abilities",
         "exhaust_abilities_activated": "began N exhaust activations",
+        "equip_abilities_activated": "activated N equip abilities",
+        "max_attack_batch_power": "attacked with up to N total power at once",
+        "combat_phases": "began N combat phases",
+        "end_steps": "began N end steps",
         "mana_spent_casting": "spent N mana casting spells",
         "life_gains": "gained life N times",
         "life_lost": "lost N life",
@@ -1411,15 +1529,18 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "keeps_red_mana": "Keeps unspent red mana",
         "hexproof": "Has hexproof",
         "no_maximum_hand_size": "Has no maximum hand size",
+        "enduring_story": "Has an enduring story",
         "turn_history": "This turn:",
         "noncombat_damage_taken_last_turn": "Took N noncombat damage last turn.",
         "spells_cast": "cast N spells",
         "spells_cast_last_turn": "Last turn: cast N spells",
         "extra_turns": "extra turn",
         "additional_combats": "additional combat phase",
+        "additional_end_steps": "additional end step",
         "restricted_mana": "Restricted mana for",
         "pooled_mana_classes": "Of the mana above",
         "spent_graveyard_types": "graveyard play this turn",
+        "combat_damage_sources": "Dealt combat damage this turn by",
         "hand_only_until": "Can cast spells only from hand",
         "effects": "Effect:",
     },
@@ -1622,6 +1743,7 @@ def test_turn_and_lifetime_history_reaches_text_and_native_rows() -> None:
         "surveilled": True,
         "searched_library": True,
         "noncombat_damage_taken": 3,
+        "combat_damage_taken": 2,
     }
     state["agent"]["noncombat_damage_taken_last_turn"] = 4
 
@@ -1630,14 +1752,15 @@ def test_turn_and_lifetime_history_reaches_text_and_native_rows() -> None:
     assert "Took 4 noncombat damage last turn." in decision.text
     assert (
         "This turn: put 2 cards into their graveyard from their library; "
-        "scried; surveilled; searched their library; took 3 noncombat damage."
-        in decision.text
+        "scried; surveilled; searched their library; took 3 noncombat damage; "
+        "took 2 combat damage." in decision.text
     )
     observation = _viewer_observation(decision)
     arrays = observation_arrays(ObservationSpace(), observation)
     turn = arrays["player_turn_state"][0]
     assert turn[column("player_turn_state", "noncombat_damage_taken_last_turn")] == 4
     assert turn[column("player_turn_state", "cards_from_library_to_graveyard")] == 2
+    assert turn[column("player_turn_state", "combat_damage_taken")] == 2
     combat_damage = column("agent_permanents", "dealt_combat_damage")
     assert arrays["agent_permanents"][0, combat_damage] == 1
 
@@ -3354,9 +3477,9 @@ def test_restored_retarget_assignment_binds_viewer_frames(
         assert "retarget" not in decision_surface_view(branch, 1)["decision_context"]
 
         obs = branch.observation_for_player(0)
-        original = next(
-            entry for entry in obs.stack_objects if entry.characteristics is not None
-        )
+        ability, original = obs.stack_objects
+        assert ability.kind == managym.StackObjectKindEnum.TRIGGERED_ABILITY
+        assert obs.action_space.focus == [ability.stack_object_id]
         assert retarget["subject"] == {
             "kind": "copy",
             "label": "Biogenic Upgrade",
@@ -3397,7 +3520,7 @@ def test_restored_retarget_assignment_binds_viewer_frames(
             )
         assert "retarget" not in retained["projection"]["decision_context"]
         assert retained["frame_hash"] == (
-            "fbc61b2608649eafe8d3c1638290993beb780dd602f5c700a54ad83c188fa9e6"
+            "eb558b8d3455da8204b5a1b3824ce5ea194e106565909a60fd0ea485ac1424b9"
         )
 
         _choose(branch, "Keep P11 (Llanowar Elves)")
@@ -3651,12 +3774,13 @@ def test_retarget_keep_binds_same_name_stack_entries(tmp_path: Path) -> None:
         branch = branch.snapshot().restore()
         observation = branch.observation_for_player(0)
         retarget = decision_surface_view(branch, 0)["decision_context"]["retarget"]
-        counter = next(
-            item
-            for item in observation.stack_objects
-            if item.characteristics is not None
-            and item.characteristics.name == "Counterspell"
-        )
+        trigger, counter, *stacked_bolts = observation.stack_objects
+        assert trigger.kind == managym.StackObjectKindEnum.TRIGGERED_ABILITY
+        assert counter.characteristics is not None
+        assert counter.characteristics.name == "Counterspell"
+        assert [entry.stack_object_id for entry in stacked_bolts] == [
+            entry.stack_object_id for entry in bolts
+        ]
         assert retarget["subject"] == {
             "kind": "copy",
             "label": "Counterspell",
@@ -3670,7 +3794,7 @@ def test_retarget_keep_binds_same_name_stack_entries(tmp_path: Path) -> None:
 
         text = capture_text_decision(branch)
         assert "Choose target 1 for a copy of Counterspell" in text.text
-        keep_text = f"Keep S{keep_at + 2} (Lightning Bolt)"
+        keep_text = f"Keep S{keep_at + 3} (Lightning Bolt)"
         assert keep_text in text.text
 
         academy = GameSession(trace_dir=tmp_path)

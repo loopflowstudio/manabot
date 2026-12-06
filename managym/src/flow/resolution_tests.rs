@@ -1,6 +1,9 @@
 //! Bounded CR 608.2b witnesses. Synthetic programs isolate resolution semantics;
 //! they do not assert these combinations are reachable in an admitted deck.
 
+use crate::state::cost_modification::{CostModification, CostSubject};
+use crate::state::permission::{PlayCost, PlayDuration, PlayFace, PlayKeyword, PlayTerms};
+
 use std::collections::BTreeMap;
 
 use sha2::{Digest, Sha256};
@@ -16,8 +19,9 @@ use crate::{
     flow::{event::GameEvent, game::Game, statics::Asker, turn::StepKind},
     state::{
         ability::{
-            Aggregate, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
-            LibraryEnd, ObjectProperty, ObjectSelector, TargetRequirement, TargetSpec, ValueNeeds,
+            AbilityKey, Aggregate, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
+            EffectValue, InlineTrigger, LibraryEnd, ObjectProperty, ObjectSelector,
+            TargetRequirement, TargetSpec, TriggerEvent, TriggerProgram, ValueNeeds,
         },
         card::{ActivatedAbilityDefinition, CardType, EntryScope, Keyword, Keywords},
         effect::{CopyException, EffectDuration, Modification},
@@ -61,6 +65,116 @@ fn fixture(controller: PlayerId) -> (Game, PermanentId, PermanentId) {
         .scenario_force_battlefield(opponent, "Gray Ogre", true)
         .unwrap();
     (game, first, second)
+}
+
+#[test]
+fn departed_spell_is_shared_through_placement_copy_and_reflexive_resolution() {
+    use crate::flow::trigger::TriggerPlacement;
+    use crate::state::game_object::AbilitySource;
+    use std::sync::Arc;
+
+    let player = PlayerId(0);
+    let (mut game, ogre, _) = fixture(player);
+    let source = AbilitySource::exact(game.permanent_object(ogre).unwrap());
+    stack(&mut game, Entry::Spell, player, vec![], vec![], vec![]);
+    let spell = game.state.stack_objects[0].source_object();
+    let context = Some(Target::StackSpell(spell));
+    let copy_program =
+        || InlineTrigger::new(TriggerEvent::Delayed, vec![Effect::CopyTriggeringObject]);
+    for _ in 0..3 {
+        game.enqueue_inline_trigger(source, player, copy_program(), context);
+    }
+    let placing = game.state.pending_triggers_mut().pop();
+    let remaining = vec![game.state.pending_triggers_mut().pop().unwrap()];
+    *game.state.trigger_placement_mut() = Some(Box::new(TriggerPlacement {
+        remaining,
+        placing,
+        active: player,
+        group: 0,
+    }));
+    game.enqueue_inline_trigger(source, player, copy_program(), None);
+    stack(
+        &mut game,
+        Entry::Triggered,
+        player,
+        vec![Effect::WhenYouDo {
+            x: None,
+            program: vec![Effect::CopyTriggeringObject].into(),
+        }],
+        vec![],
+        vec![],
+    );
+    let StackObject::TriggeredAbility(parent) = &mut game.state.stack_objects[1] else {
+        unreachable!();
+    };
+    parent.context = context;
+    let parent_id = parent.id;
+    game.move_object(spell, ZoneType::Graveyard);
+
+    let StackObject::TriggeredAbility(parent) = &game.state.stack_objects[0] else {
+        unreachable!();
+    };
+    let copy = parent.departed_spell.as_ref().unwrap();
+    let placement = game.state.trigger_placement.as_ref().unwrap();
+    for waiting in [
+        &game.state.pending_triggers[0],
+        &placement.remaining[0],
+        placement.placing.as_ref().unwrap(),
+    ] {
+        assert!(Arc::ptr_eq(waiting.departed_spell.as_ref().unwrap(), copy));
+    }
+    assert!(game.state.pending_triggers[1].departed_spell.is_none());
+    let copy = Arc::downgrade(copy);
+    assert_eq!(copy.strong_count(), 4);
+
+    let hash = game.state.deterministic_hash();
+    let mut fork = game.clone();
+    fork.state.pending_triggers[0].departed_spell = None;
+    assert_ne!(hash, fork.state.deterministic_hash());
+    drop(fork);
+    game.state.pending_triggers_mut().clear();
+    game.state
+        .trigger_placement_mut()
+        .as_mut()
+        .unwrap()
+        .remaining
+        .clear();
+    assert!(game.flush_triggers().is_none());
+    assert_eq!(copy.strong_count(), 2, "placement moves the snapshot");
+
+    let Target::StackAbility(duplicate) = game
+        .copy_stack_object(Target::StackAbility(parent_id), player)
+        .unwrap()
+    else {
+        unreachable!();
+    };
+    assert_eq!(
+        copy.strong_count(),
+        3,
+        "an ability copy shares the snapshot"
+    );
+    game.counter_ability(parent_id, None);
+    assert_eq!(copy.strong_count(), 2);
+    game.resolve_top_of_stack();
+    assert_eq!(
+        copy.strong_count(),
+        2,
+        "the reflexive trigger replaces its parent as owner"
+    );
+    assert!(game
+        .stack_index_of(Target::StackAbility(duplicate))
+        .is_none());
+    assert!(game.flush_triggers().is_none());
+    game.resolve_top_of_stack();
+    assert!(matches!(
+        game.state.stack_objects.last(),
+        Some(StackObject::Spell(_))
+    ));
+    assert_eq!(
+        copy.strong_count(),
+        1,
+        "the last ordinary trigger still owns the snapshot"
+    );
 }
 
 fn stack(
@@ -126,6 +240,7 @@ fn stack(
             })
         }
         Entry::Triggered => StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+            inherited_from: None,
             source_face: Some(game.state[source_object].copiable_definition()),
             kicked: false,
             triggering_amount: 0,
@@ -143,11 +258,12 @@ fn stack(
             ability_index: 0,
             targets,
             target_req_indices: indices,
+            target_divisions: Vec::new(),
             context: None,
+            departed_spell: None,
             player: None,
             chosen_modes: Vec::new(),
-            inline_effects: Some(effects),
-            intervening_if: None,
+            inline: Some(Box::new(InlineTrigger::new(TriggerEvent::Delayed, effects))),
             acquired: None,
             x: 0,
             spent: Default::default(),
@@ -165,7 +281,7 @@ fn clause(spec: TargetSpec, effects: Vec<Effect>) -> Effect {
 }
 
 fn damage() -> Effect {
-    Effect::deal_damage(1, ObjectSelector::Target(TargetSpec::Creature))
+    Effect::deal_damage(1, ObjectSelector::Target(TargetSpec::creature()))
 }
 
 fn hexproof_keywords() -> Keywords {
@@ -235,10 +351,10 @@ fn resolution_keeps_eligibility_after_hexproof_and_across_choice_clones() {
                 entry,
                 controller,
                 vec![clause(
-                    TargetSpec::Creature,
+                    TargetSpec::creature(),
                     vec![
                         Effect::until_end_of_turn(
-                            ObjectSelector::Target(TargetSpec::Creature),
+                            ObjectSelector::Target(TargetSpec::creature()),
                             Modification::AddKeywords(hexproof_keywords()),
                         ),
                         pause(),
@@ -307,7 +423,7 @@ fn resolution_all_invalid_suppresses_every_effect_but_mixed_slots_remain_fixed()
                     entry,
                     controller,
                     vec![Effect::TargetClause {
-                        requirement: TargetRequirement::up_to(2, TargetSpec::Creature),
+                        requirement: TargetRequirement::up_to(2, TargetSpec::creature()),
                         effects: vec![
                             pause(),
                             Effect::ForEachTarget {
@@ -358,11 +474,11 @@ fn resolution_same_object_can_be_illegal_for_only_one_clause() {
                 entry,
                 controller,
                 vec![
-                    clause(TargetSpec::CreatureOpponentControls, vec![damage()]),
+                    clause(TargetSpec::creature_opponent_controls(), vec![damage()]),
                     clause(
-                        TargetSpec::Creature,
+                        TargetSpec::creature(),
                         vec![Effect::put_counters(
-                            ObjectSelector::Target(TargetSpec::Creature),
+                            ObjectSelector::Target(TargetSpec::creature()),
                             CounterKind::PlusOnePlusOne,
                             2,
                         )],
@@ -391,9 +507,7 @@ fn resolution_characteristics_changed_by_earlier_instruction_do_not_retarget() {
             let land = game
                 .scenario_force_battlefield(controller, "Mountain", true)
                 .unwrap();
-            let spec = TargetSpec::PermanentYouControl {
-                predicate: CardPredicate::noncreature(),
-            };
+            let spec = TargetSpec::permanent_you_control(CardPredicate::noncreature());
             stack(
                 &mut game,
                 entry,
@@ -435,7 +549,7 @@ fn resolution_zero_optional_targets_and_untargeted_effects_resolve() {
                 let (mut game, _, _) = fixture(controller);
                 let effects = vec![if targeted {
                     Effect::TargetClause {
-                        requirement: TargetRequirement::up_to(1, TargetSpec::Creature),
+                        requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
                         effects: vec![damage(), Effect::gain_life(7)],
                     }
                 } else {
@@ -461,9 +575,9 @@ fn resolution_does_not_follow_departed_permanent_or_graveyard_incarnation() {
                 entry,
                 controller,
                 vec![clause(
-                    TargetSpec::Creature,
+                    TargetSpec::creature(),
                     vec![
-                        Effect::return_to_hand(ObjectSelector::Target(TargetSpec::Creature)),
+                        Effect::return_to_hand(ObjectSelector::Target(TargetSpec::creature())),
                         pause(),
                         damage(),
                     ],
@@ -506,9 +620,7 @@ fn resolution_does_not_follow_departed_permanent_or_graveyard_incarnation() {
                 .0;
             let object_id = game.move_object(object_id, ZoneType::Graveyard);
             let original = game.state.now(object_id);
-            let spec = TargetSpec::GraveyardCardYouOwn {
-                predicate: CardPredicate::default(),
-            };
+            let spec = TargetSpec::graveyard_card_you_own(CardPredicate::default());
             stack(
                 &mut game,
                 entry,
@@ -576,8 +688,8 @@ fn resolution_positional_power_damage_never_substitutes_an_illegal_victim() {
                 _ => unreachable!(),
             };
             game.state[spell_card].targeting = vec![
-                TargetRequirement::up_to(2, TargetSpec::CreatureYouControl),
-                TargetRequirement::one(TargetSpec::CreatureOpponentControls),
+                TargetRequirement::up_to(2, TargetSpec::creature_you_control()),
+                TargetRequirement::one(TargetSpec::creature_opponent_controls()),
             ];
             hexproof(&mut game, victim, invalid_victim);
             if !invalid_victim {
@@ -611,13 +723,13 @@ fn resolution_eligibility_distinguishes_identical_present_observations() {
                 controller,
                 vec![
                     clause(
-                        TargetSpec::Creature,
+                        TargetSpec::creature(),
                         vec![Effect::until_end_of_turn(
-                            ObjectSelector::Target(TargetSpec::Creature),
+                            ObjectSelector::Target(TargetSpec::creature()),
                             Modification::AddKeywords(hexproof_keywords()),
                         )],
                     ),
-                    clause(TargetSpec::Creature, vec![pause(), damage()]),
+                    clause(TargetSpec::creature(), vec![pause(), damage()]),
                 ],
                 vec![Target::Permanent(first), Target::Permanent(second)],
                 vec![0, 1],
@@ -701,6 +813,7 @@ fn counter_spell_cannot_affect_an_ability() {
     let source_object = game.state.permanents[source].as_ref().unwrap().object;
     let id = game.state.id_gen.next_id();
     game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+        inherited_from: None,
         source_face: Some(game.state[source_object].copiable_definition()),
         kicked: false,
         triggering_amount: 0,
@@ -718,14 +831,18 @@ fn counter_spell_cannot_affect_an_ability() {
         ability_index: 0,
         targets: Vec::new(),
         target_req_indices: Vec::new(),
+        target_divisions: Vec::new(),
         context: Some(Target::StackAbility(ability)),
+        departed_spell: None,
         player: None,
         chosen_modes: Vec::new(),
-        intervening_if: None,
-        inline_effects: Some(vec![Effect::Counter {
-            what: ObjectSelector::Target(TargetSpec::Spell),
-            exile: false,
-        }]),
+        inline: Some(Box::new(InlineTrigger::new(
+            TriggerEvent::Delayed,
+            vec![Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::spell()),
+                exile_if: None,
+            }],
+        ))),
         acquired: None,
         x: 0,
         spent: Default::default(),
@@ -749,7 +866,7 @@ fn counter_ability_counters_an_ability_and_cannot_target_a_spell() {
         vec![0],
     );
     let ability = game.state.stack_objects[0].id();
-    let spec = TargetSpec::Ability;
+    let spec = TargetSpec::ability();
     assert_eq!(
         game.legal_targets_for_spec(&spec, PlayerId(0)),
         vec![Target::StackAbility(ability)]
@@ -760,7 +877,7 @@ fn counter_ability_counters_an_ability_and_cannot_target_a_spell() {
         PlayerId(0),
         vec![Effect::Counter {
             what: ObjectSelector::Target(spec.clone()),
-            exile: false,
+            exile_if: None,
         }],
         vec![Target::StackAbility(ability)],
         vec![0],
@@ -783,7 +900,103 @@ fn counter_ability_counters_an_ability_and_cannot_target_a_spell() {
     )));
 }
 
-/// A spell target spec offers no ability: none is legal for `TargetSpec::Spell`.
+#[test]
+fn counter_uses_every_legal_slot_in_the_named_clause() {
+    let (mut game, first, _) = fixture(PlayerId(0));
+    for entry in [
+        Entry::Activated,
+        Entry::Triggered,
+        Entry::Triggered,
+        Entry::Spell,
+    ] {
+        stack(
+            &mut game,
+            entry,
+            PlayerId(1),
+            vec![damage()],
+            vec![Target::Permanent(first)],
+            vec![0],
+        );
+    }
+    let targets: Vec<_> = game
+        .state
+        .stack_objects
+        .iter()
+        .map(StackObject::as_target)
+        .collect();
+    let [unselected_clause, first_ability, second_ability, spell] = targets[..] else {
+        unreachable!();
+    };
+    let spec = TargetSpec::spell_or_ability();
+    stack(
+        &mut game,
+        Entry::Spell,
+        PlayerId(0),
+        vec![
+            clause(spec.clone(), vec![]),
+            Effect::TargetClause {
+                requirement: TargetRequirement::up_to(3, spec),
+                effects: vec![Effect::Counter {
+                    what: ObjectSelector::ClauseTarget(1),
+                    exile_if: None,
+                }],
+            },
+        ],
+        vec![unselected_clause, spell, first_ability, second_ability],
+        vec![0, 1, 1, 1],
+    );
+    game.resolve_top_of_stack();
+    assert_eq!(game.state.stack_objects.len(), 1);
+    assert_eq!(game.state.stack_objects[0].as_target(), unselected_clause);
+}
+
+#[test]
+fn except_target_excludes_the_whole_active_legal_clause_only() {
+    use crate::state::ability::{Except, Scope};
+    let player = PlayerId(0);
+    let (mut game, first, second) = fixture(player);
+    let protected = game
+        .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+        .unwrap();
+    let other_clause = game
+        .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+        .unwrap();
+    let spec = TargetSpec::creature();
+    stack(
+        &mut game,
+        Entry::Spell,
+        player,
+        vec![
+            clause(spec.clone(), vec![]),
+            Effect::TargetClause {
+                requirement: TargetRequirement::up_to(3, spec),
+                effects: vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::Each {
+                        of: Scope::BATTLEFIELD,
+                        predicate: CardPredicate::creature(),
+                        except: Some(Except::Target),
+                        max_mana_value: None,
+                        exact_mana_value: None,
+                    },
+                )],
+            },
+        ],
+        [other_clause, first, protected, second]
+            .map(Target::Permanent)
+            .to_vec(),
+        vec![0, 1, 1, 1],
+    );
+    hexproof(&mut game, protected, true);
+    game.resolve_top_of_stack();
+    assert_eq!(
+        [first, second, protected, other_clause]
+            .map(|id| game.state.permanents[id].as_ref().unwrap().damage),
+        [0, 0, 1, 1],
+    );
+}
+
+/// A spell target spec offers no ability: none is legal for `TargetSpec::spell()`.
 #[test]
 fn counter_spell_cannot_target_an_ability() {
     let (mut game, first, _) = fixture(PlayerId(0));
@@ -797,13 +1010,47 @@ fn counter_spell_cannot_target_an_ability() {
     );
     let ability = game.state.stack_objects[0].id();
     assert!(game
-        .legal_targets_for_spec(&TargetSpec::Spell, PlayerId(0))
+        .legal_targets_for_spec(&TargetSpec::spell(), PlayerId(0))
         .is_empty());
     assert!(!game.test_target_is_legal(
         Target::StackAbility(ability),
-        &TargetSpec::Spell,
+        &TargetSpec::spell(),
         PlayerId(0)
     ));
+}
+
+#[test]
+fn spell_and_ability_target_offers_share_newest_first_order() {
+    let (mut game, first, _) = fixture(PlayerId(0));
+    let target = Target::Permanent(first);
+    for (entry, player) in [
+        (Entry::Spell, PlayerId(0)),
+        (Entry::Triggered, PlayerId(1)),
+        (Entry::Spell, PlayerId(1)),
+    ] {
+        stack(
+            &mut game,
+            entry,
+            player,
+            vec![damage()],
+            vec![target],
+            vec![0],
+        );
+    }
+    let oldest = game.state.stack_objects[0].as_target();
+    let middle = game.state.stack_objects[1].as_target();
+    let newest = game.state.stack_objects[2].as_target();
+    assert_eq!(
+        game.legal_targets_for_spec(&TargetSpec::spell_or_ability(), PlayerId(0)),
+        vec![newest, middle, oldest]
+    );
+    assert_eq!(
+        game.legal_targets_for_spec(
+            &TargetSpec::spell_or_ability_with_single_target(),
+            PlayerId(0)
+        ),
+        vec![newest, middle, oldest]
+    );
 }
 
 /// The selector is evaluated at creation; expiry and a response-time blink
@@ -820,16 +1067,18 @@ fn delayed_capture_survives_placement_and_choice_forks_without_following_reentry
                 Entry::Triggered,
                 controller,
                 vec![Effect::CreateDelayedTrigger {
+                    x: None,
                     event: DelayedEvent::EndStep { your_turn: false },
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::Never,
-                    remember: Some(ObjectSelector::Target(TargetSpec::Creature)),
-                    effects: vec![
+                    remember: Some(ObjectSelector::Target(TargetSpec::creature())),
+                    program: vec![
                         pause(),
                         Effect::Tap {
                             what: ObjectSelector::Remembered,
                         },
-                    ],
+                    ]
+                    .into(),
                 }],
                 vec![Target::Permanent(subject)],
                 vec![0],
@@ -925,17 +1174,19 @@ fn delayed_capture_keeps_event_context_and_original_controller_after_source_chan
             Entry::Triggered,
             controller,
             vec![Effect::CreateDelayedTrigger {
+                x: None,
                 event: DelayedEvent::YouCastSpell(Box::default()),
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::ThisTurn,
-                remember: Some(ObjectSelector::Target(TargetSpec::Creature)),
-                effects: vec![
+                remember: Some(ObjectSelector::Target(TargetSpec::creature())),
+                program: vec![
                     pause(),
                     Effect::Tap {
                         what: ObjectSelector::Remembered,
                     },
                     Effect::gain_life(3),
-                ],
+                ]
+                .into(),
             }],
             vec![Target::Permanent(subject)],
             vec![0],
@@ -1004,13 +1255,14 @@ fn delayed_capture_projects_only_viewer_visible_incarnations() {
         Entry::Triggered,
         PlayerId(0),
         vec![
-            Effect::return_to_hand(ObjectSelector::Target(TargetSpec::Creature)),
+            Effect::return_to_hand(ObjectSelector::Target(TargetSpec::creature())),
             Effect::CreateDelayedTrigger {
+                x: None,
                 event: DelayedEvent::EndStep { your_turn: false },
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,
                 remember: Some(ObjectSelector::Moved),
-                effects: vec![Effect::exile(ObjectSelector::Remembered)],
+                program: vec![Effect::exile(ObjectSelector::Remembered)].into(),
             },
         ],
         vec![Target::Permanent(subject)],
@@ -1044,11 +1296,12 @@ fn delayed_capture_projects_only_viewer_visible_incarnations() {
 fn completed_private_capture(player: PlayerId) -> Game {
     let (mut root, _, _) = fixture(player);
     let capture = Effect::CreateDelayedTrigger {
+        x: None,
         event: DelayedEvent::EndStep { your_turn: false },
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::Never,
         remember: Some(ObjectSelector::Selected),
-        effects: vec![pause(), Effect::exile(ObjectSelector::Remembered)],
+        program: vec![pause(), Effect::exile(ObjectSelector::Remembered)].into(),
     };
     stack(
         &mut root,
@@ -1057,6 +1310,7 @@ fn completed_private_capture(player: PlayerId) -> Game {
         vec![Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: CardPredicate::default(),
             max_mana_value: None,
@@ -1129,9 +1383,15 @@ fn hidden_selection_completed_capture_stays_in_sampled_hand() {
                         .captured_bindings()
                         .map(|binding| binding.object)
                         .collect();
-                    assert_eq!(objects.len(), 2, "stage {stage}");
-                    assert_eq!(objects[0], objects[1], "aliases, stage {stage}");
+                    // The resolving trigger retains its capture both on the
+                    // stack and in the suspended frame.
+                    let resolving_alias = usize::from(root.state.suspended_decision.is_some());
+                    assert_eq!(objects.len(), 2 + resolving_alias, "stage {stage}");
                     let object = objects[0];
+                    assert!(
+                        objects.iter().all(|&alias| alias == object),
+                        "aliases, stage {stage}"
+                    );
                     assert_eq!(branch.state.live(branch.state.now(object)), Some(object));
                     assert_eq!(
                         branch.state.zones.zone_of(branch.state.now(object)),
@@ -1204,6 +1464,7 @@ fn hidden_selection_moved_capture_uses_its_new_zone() {
         vec![Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: CardPredicate::default(),
             max_mana_value: None,
@@ -1213,11 +1474,12 @@ fn hidden_selection_moved_capture_uses_its_new_zone() {
             effects: vec![
                 Effect::put_in_library(ObjectSelector::Selected, LibraryEnd::Bottom),
                 Effect::CreateDelayedTrigger {
+                    x: None,
                     event: DelayedEvent::EndStep { your_turn: false },
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::Never,
                     remember: Some(ObjectSelector::Moved),
-                    effects: vec![Effect::exile(ObjectSelector::Remembered)],
+                    program: vec![Effect::exile(ObjectSelector::Remembered)].into(),
                 },
             ],
         }],
@@ -1316,6 +1578,7 @@ fn hidden_selection_from_remembered_keeps_decision_and_child_aliases() {
         trigger.effects = crate::flow::trigger::DelayedEffects::new(vec![Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             from: ObjectSelector::Remembered,
             predicate: CardPredicate::default(),
             max_mana_value: None,
@@ -1422,11 +1685,12 @@ fn delay_life_gain(
         Entry::Triggered,
         PlayerId(0),
         vec![Effect::CreateDelayedTrigger {
+            x: None,
             event,
             frequency,
             expiry,
             remember: None,
-            effects: vec![Effect::gain_life(3)],
+            program: vec![Effect::gain_life(3)].into(),
         }],
         vec![],
         vec![],
@@ -1584,8 +1848,8 @@ fn delayed_lifetime_countered_first_occurrence_does_not_rearm() {
         Entry::Spell,
         PlayerId(1),
         vec![Effect::Counter {
-            what: ObjectSelector::Target(TargetSpec::Ability),
-            exile: false,
+            what: ObjectSelector::Target(TargetSpec::ability()),
+            exile_if: None,
         }],
         vec![Target::StackAbility(ability)],
         vec![0],
@@ -1641,11 +1905,12 @@ fn delayed_lifetime_death_watchers_retire_on_exact_object_departure() {
                 Entry::Triggered,
                 PlayerId(0),
                 vec![Effect::CreateDelayedTrigger {
+                    x: None,
                     event: DelayedEvent::Dies,
                     frequency,
                     expiry: DelayedExpiry::Never,
-                    remember: Some(ObjectSelector::Target(TargetSpec::Creature)),
-                    effects: vec![Effect::gain_life(3)],
+                    remember: Some(ObjectSelector::Target(TargetSpec::creature())),
+                    program: vec![Effect::gain_life(3)].into(),
                 }],
                 vec![Target::Permanent(subject)],
                 vec![0],
@@ -1678,7 +1943,7 @@ fn nested_iteration_retains_choices_scopes_and_finalizes_once() {
         let choose_damage = Effect::choose_one(vec![
             vec![damage()],
             vec![Effect::put_counters(
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
                 CounterKind::PlusOnePlusOne,
                 1,
             )],
@@ -1688,7 +1953,7 @@ fn nested_iteration_retains_choices_scopes_and_finalizes_once() {
             Entry::Spell,
             controller,
             vec![Effect::TargetClause {
-                requirement: TargetRequirement::up_to(2, TargetSpec::Creature),
+                requirement: TargetRequirement::up_to(2, TargetSpec::creature()),
                 effects: vec![
                     Effect::ForEachTarget {
                         effects: vec![Effect::ForEachTarget {
@@ -1755,10 +2020,10 @@ fn nested_iteration_defers_state_based_actions_until_root_completion() {
         Entry::Spell,
         controller,
         vec![Effect::TargetClause {
-            requirement: TargetRequirement::up_to(2, TargetSpec::Creature),
+            requirement: TargetRequirement::up_to(2, TargetSpec::creature()),
             effects: vec![Effect::ForEachTarget {
                 effects: vec![
-                    Effect::deal_damage(2, ObjectSelector::Target(TargetSpec::Creature)),
+                    Effect::deal_damage(2, ObjectSelector::Target(TargetSpec::creature())),
                     pause(),
                 ],
             }],
@@ -1806,7 +2071,6 @@ fn bound_command(game: &Game, action: Action) -> Command {
         command_id: format!("choice-{}", frame.revision),
         expected_revision: frame.revision,
         offer_id: frame.offers[index].id.0,
-        answers: vec![],
         object_preconditions: vec![],
     }
 }
@@ -2620,8 +2884,9 @@ fn hypothesize_decklist_library_only_search_redraws_unseen_hand_and_manifest() {
             vec![Effect::SelectCards {
                 may: false,
                 distinct_names: false,
+                random: false,
                 from: ObjectSelector::TargetPlayersZone {
-                    spec: Box::new(TargetSpec::Opponent),
+                    spec: Box::new(TargetSpec::opponent()),
                     zone: ZoneType::Library,
                 },
                 predicate: CardPredicate::default(),
@@ -2734,16 +2999,14 @@ fn hypothesize_decklist_private_look_can_decline_after_eligible_card_disappears(
     source.keep_opening_hands();
     source.run_frame(EffectFrame::new(
         owner,
-        vec![Effect::LookAndSelect {
-            max_mana_value: None,
-            look: 3.into(),
-            min_select: 1,
-            max_select: 1,
-            predicate: CardPredicate::creature(),
-            reveal: false,
-            to_battlefield: false,
-            random_order: true,
-        }],
+        vec![Effect::look_at_top(
+            3,
+            CardPredicate::creature(),
+            1,
+            1,
+            Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+            LibraryEnd::BottomRandom,
+        )],
     ));
     source.publish_action_space(source.suspended_decision_action_space().unwrap());
     assert!(source
@@ -3259,12 +3522,13 @@ fn destruction_count_survives_a_child_returning_one_of_the_destroyed_creatures()
         player,
         vec![
             Effect::destroy(ObjectSelector::each(
-                Scope::Battlefield,
+                Scope::BATTLEFIELD,
                 CardPredicate::creature(),
             )),
             Effect::SelectCards {
                 may: false,
                 distinct_names: false,
+                random: false,
                 from: ObjectSelector::Moved,
                 predicate: CardPredicate::creature(),
                 max_mana_value: None,
@@ -3300,6 +3564,7 @@ fn selected_cards_bind_exact_objects_and_keep_the_callers_mill_result() {
         let select = |min, max, effects| Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             max_mana_value: None,
             from: ObjectSelector::CardsThisWay,
             predicate: CardPredicate::default(),
@@ -3447,7 +3712,7 @@ fn keyword_completion_captures_triggers_before_the_callers_suffix_removes_source
             any_of: vec![KeywordAction::Scry, KeywordAction::Surveil],
         },
         intervening_if: None,
-        effects: vec![Effect::gain_life(1)],
+        program: vec![Effect::gain_life(1)].into(),
     }];
     game.resolve_top_of_stack();
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
@@ -3477,6 +3742,52 @@ fn keyword_completion_captures_triggers_before_the_callers_suffix_removes_source
         game.state.players[0].life, 20,
         "queued occurrence has not resolved"
     );
+}
+
+#[test]
+fn replaced_draws_finish_in_player_order_and_count_toward_the_same_instruction() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{
+            ability::{Actor, PlayerSelector},
+            card::ReplacementEffect,
+        },
+    };
+
+    let (mut game, _, _) = fixture(PlayerId(0));
+    let active = game.active_player();
+    let other = PlayerId(1 - active.0);
+    let source = game
+        .scenario_force_battlefield(active, "Mountain", true)
+        .unwrap();
+    let source = game.permanent_object(source).unwrap();
+    game.state[source].replacement_effects = vec![ReplacementEffect::DrawInstead {
+        who: Actor::You,
+        except_first_in_draw_step: false,
+        effects: vec![Effect::draw_cards(2.into())],
+    }];
+    let life = game.state.players[other.0].life;
+    game.drain_events();
+    game.run_frame(EffectFrame::new(
+        other,
+        vec![
+            Effect::DrawCards {
+                who: PlayerSelector::EachPlayer,
+                count: 2.into(),
+            },
+            Effect::gain_life(EffectValue::CardsDrawnThisWay),
+        ],
+    ));
+    let players: Vec<_> = game
+        .drain_events()
+        .into_iter()
+        .filter_map(|event| match event {
+            GameEvent::CardDrawn { player, .. } => Some(player),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(players, [active, active, active, active, other, other]);
+    assert_eq!(game.state.players[other.0].life, life + 6);
 }
 
 fn counter_replacement_drivers(game: &mut Game, player: PlayerId) {
@@ -3509,7 +3820,9 @@ fn retained_batch_counter_order_is_affected_players_choice_and_commits_once() {
             vec![
                 Effect::put_counters(
                     ObjectSelector::Each {
-                        of: crate::state::ability::Scope::OpponentsControl,
+                        of: crate::state::ability::Scope::controlled_by(
+                            crate::state::ability::Actor::Opponent,
+                        ),
                         predicate: CardPredicate {
                             card_type: Some(CardType::Creature),
                             ..Default::default()
@@ -3645,7 +3958,7 @@ fn retained_batch_rechecks_new_entry_replacements_without_reapplying_identity() 
 }
 
 #[test]
-fn retained_batch_inspection_finishes_entry_before_more_selection_or_ordering() {
+fn retained_batch_inspection_finishes_entry_before_ordering() {
     use crate::flow::decision::{Decision, EffectFrame};
 
     let player = PlayerId(0);
@@ -3659,27 +3972,28 @@ fn retained_batch_inspection_finishes_entry_before_more_selection_or_ordering() 
         game.run_frame(EffectFrame::new(
             player,
             vec![
-                Effect::LookAndSelect {
-                    max_mana_value: None,
-                    look: EffectValue::Fixed(4),
-                    predicate: CardPredicate::default(),
-                    min_select: 0,
+                Effect::look_at_top(
+                    4,
+                    CardPredicate::default(),
+                    0,
                     max_select,
-                    reveal: false,
-                    to_battlefield: true,
-                    random_order: false,
-                },
+                    Effect::put_onto_battlefield(ObjectSelector::Selected, false),
+                    LibraryEnd::Bottom,
+                ),
                 Effect::gain_life(3),
             ],
         ));
-        game.publish_action_space(game.suspended_decision_action_space().unwrap());
-        checked_command(
-            &mut game,
-            Action::SelectCard {
-                player,
-                object: entrant,
-            },
-        );
+        // The chosen cards enter together once the selection is complete.
+        for object in &looked[..max_select] {
+            game.publish_action_space(game.suspended_decision_action_space().unwrap());
+            checked_command(
+                &mut game,
+                Action::SelectCard {
+                    player,
+                    object: *object,
+                },
+            );
+        }
         assert_eq!(
             game.state.zones.zone_of(game.state.now(entrant)),
             Some(ZoneType::Library)
@@ -3693,19 +4007,6 @@ fn retained_batch_inspection_finishes_entry_before_more_selection_or_ordering() 
             game.state.zones.zone_of(game.state.now(entrant)),
             Some(ZoneType::Battlefield)
         );
-        if max_select == 2 {
-            assert!(matches!(
-                game.state.suspended_decision.as_ref().unwrap().decision,
-                Decision::LookAndSelect { .. }
-            ));
-            checked_command(
-                &mut game,
-                Action::SelectCard {
-                    player,
-                    object: looked[1],
-                },
-            );
-        }
         assert!(matches!(
             game.state.suspended_decision.as_ref().unwrap().decision,
             Decision::OrderLibrary {
@@ -3764,7 +4065,7 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
         condition: crate::state::ability::TriggerCondition::BecomesTapped {
             subject: crate::state::ability::TriggerSubject::This,
         },
-        effects: vec![Effect::gain_life(9)],
+        program: vec![Effect::gain_life(9)].into(),
         intervening_if: None,
     }];
     let returned = exiled_counter_entry(&mut game, player);
@@ -4092,6 +4393,7 @@ fn hidden_selection_child_and_saved_caller_share_one_sampled_binding() {
             Effect::SelectCards {
                 may: false,
                 distinct_names: false,
+                random: false,
                 from: ObjectSelector::Zone(ZoneType::Hand),
                 predicate: CardPredicate::default(),
                 max_mana_value: None,
@@ -4361,7 +4663,13 @@ fn hidden_selection_merchant_bottoms_source_before_linked_return_and_shuffles_af
         exiled_object: returned_ref,
         returns: true,
     });
-    let Ability::Triggered { effects, .. } = &game.state[source].abilities[1];
+    let Ability::Triggered {
+        program: TriggerProgram::Effects(effects),
+        ..
+    } = &game.state[source].abilities[1]
+    else {
+        panic!("expected an effect list")
+    };
     let mut effects = effects.clone();
     effects.push(Effect::gain_life(3));
     let mut frame = EffectFrame::new(player, effects);
@@ -4449,6 +4757,7 @@ fn hidden_selection_public_entry_is_pinned_through_both_samplers() {
             vec![Effect::SelectCards {
                 may: false,
                 distinct_names: false,
+                random: false,
                 from: ObjectSelector::Zone(zone),
                 predicate: CardPredicate::creature(),
                 max_mana_value: None,
@@ -4785,16 +5094,14 @@ fn hidden_selection_library_inspections_preserve_known_prefixes_and_refresh_unkn
     for effect in [
         Effect::Scry { count: 3 },
         Effect::Surveil { count: 3 },
-        Effect::LookAndSelect {
-            max_mana_value: None,
-            random_order: false,
-            reveal: false,
-            to_battlefield: false,
-            look: 3.into(),
-            min_select: 1,
-            max_select: 1,
-            predicate: CardPredicate::default(),
-        },
+        Effect::look_at_top(
+            3,
+            CardPredicate::default(),
+            1,
+            1,
+            Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+            LibraryEnd::Bottom,
+        ),
     ] {
         let player = PlayerId(0);
         let viewer = PlayerId(1);
@@ -4854,6 +5161,112 @@ fn hidden_selection_library_inspections_preserve_known_prefixes_and_refresh_unkn
                 .any(|object| object.zone == ZoneType::Library));
             let action = branch.action_space().unwrap().actions[0].clone();
             checked_command(&mut branch, action);
+        }
+    }
+}
+
+/// A look at the library's top keeps its predicate in the selection
+/// domain: an opponent's resampled prefix offers exactly the cards that
+/// qualify, and declines when none does.
+#[test]
+fn hidden_library_top_selection_rereads_candidates_in_a_resampled_prefix() {
+    use crate::flow::decision::{Decision, EffectFrame, SelectionDomain};
+    let player = PlayerId(0);
+    let viewer = PlayerId(1);
+    let (mut root, _, _) = fixture(player);
+    let creature = |game: &Game, object: ObjectId| game.state[object].name == "Gray Ogre";
+    let top = root.library_top_objects(player, 3);
+    assert!(top.iter().any(|&object| creature(&root, object)));
+    root.run_frame(EffectFrame::new(
+        player,
+        vec![Effect::look_at_top(
+            3,
+            CardPredicate::creature(),
+            1,
+            1,
+            Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+            LibraryEnd::Bottom,
+        )],
+    ));
+    root.publish_action_space(root.suspended_decision_action_space().unwrap());
+    let (mut empty, mut offered) = (false, false);
+    for seed in 0..64 {
+        let mut branch = root.clone();
+        branch.determinize(viewer, seed).unwrap();
+        let Decision::SelectCards {
+            from: Some(SelectionDomain::LibraryTop(_)),
+            pool,
+            candidates,
+            min,
+            ..
+        } = &branch.state.suspended_decision.as_ref().unwrap().decision
+        else {
+            panic!("a pending look at the library's top");
+        };
+        assert_eq!(*pool, branch.library_top_objects(player, 3));
+        let qualifying: Vec<_> = pool
+            .iter()
+            .copied()
+            .filter(|&object| creature(&branch, object))
+            .collect();
+        assert_eq!(*candidates, qualifying);
+        let actions = &branch.action_space().unwrap().actions;
+        let declines = actions
+            .iter()
+            .any(|action| matches!(action, Action::Decline { .. }));
+        if qualifying.is_empty() {
+            empty = true;
+            assert_eq!(*min, 0);
+            assert!(declines, "a prefix with no creature declines");
+        } else {
+            offered = true;
+            assert_eq!(*min, 1);
+            assert!(!declines);
+            for object in qualifying {
+                assert!(actions.contains(&Action::SelectCard { player, object }));
+            }
+        }
+        if empty && offered {
+            return;
+        }
+    }
+    panic!("sampled prefixes cover both a creature and none");
+}
+
+/// A resolved mana-value bound joins the selection predicate; a bound
+/// below zero admits no card, and zero admits only lands.
+#[test]
+fn selection_mana_value_bound_below_zero_admits_no_card() {
+    use crate::flow::decision::{Decision, EffectFrame};
+    let player = PlayerId(0);
+    for (limit, offered) in [(-1, false), (0, true)] {
+        let (mut game, _, _) = fixture(player);
+        game.run_frame(EffectFrame::new(
+            player,
+            vec![Effect::SelectCards {
+                may: false,
+                distinct_names: false,
+                random: false,
+                from: ObjectSelector::Zone(ZoneType::Library),
+                predicate: CardPredicate::default(),
+                max_mana_value: Some(Box::new(EffectValue::Fixed(limit))),
+                min: 1,
+                max: 1.into(),
+                effects: Vec::new(),
+                if_declined: Vec::new(),
+            }],
+        ));
+        let pending = game
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|suspended| &suspended.decision);
+        assert_eq!(pending.is_some(), offered, "limit {limit}");
+        if let Some(Decision::SelectCards { candidates, .. }) = pending {
+            assert!(!candidates.is_empty());
+            assert!(candidates
+                .iter()
+                .all(|&object| game.state[object].name == "Mountain"));
         }
     }
 }
@@ -5007,7 +5420,7 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                         }]
                         .into(),
                         effects: vec![Effect::Tap {
-                            what: ObjectSelector::Targets(TargetSpec::Creature),
+                            what: ObjectSelector::Targets(TargetSpec::creature()),
                         }],
                     })
                 }
@@ -5157,16 +5570,14 @@ fn hidden_knowledge_private_selection_does_not_disclose_departing_position() {
         assert_eq!(root.state.players[player.0].known_library.public.len(), 3);
         root.run_frame(EffectFrame::new(
             player,
-            vec![Effect::LookAndSelect {
-                max_mana_value: None,
-                random_order: false,
-                reveal: false,
-                to_battlefield: false,
-                look: 3.into(),
-                min_select: 1,
-                max_select: 2,
-                predicate: CardPredicate::default(),
-            }],
+            vec![Effect::look_at_top(
+                3,
+                CardPredicate::default(),
+                1,
+                2,
+                Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+                LibraryEnd::Bottom,
+            )],
         ));
         root.publish_action_space(root.suspended_decision_action_space().unwrap());
         let inspected = root.library_top_objects(player, 3);
@@ -5180,6 +5591,7 @@ fn hidden_knowledge_private_selection_does_not_disclose_departing_position() {
                     object: *selected,
                 },
             );
+            checked_command(&mut branch, Action::Decline { player });
             assert!(branch.state.zones.contains(
                 branch.state.zones.successor(*selected).unwrap(),
                 ZoneType::Hand,
@@ -5377,16 +5789,14 @@ fn hidden_knowledge_public_prefix_survives_a_pending_inspection() {
         game.run_frame(EffectFrame::new(
             owner,
             vec![if reveal {
-                Effect::LookAndSelect {
-                    max_mana_value: None,
-                    look: 3.into(),
-                    min_select: 1,
-                    max_select: 2,
-                    predicate: CardPredicate::default(),
-                    reveal: true,
-                    to_battlefield: false,
-                    random_order: false,
-                }
+                Effect::look_at_top(
+                    3,
+                    CardPredicate::default(),
+                    1,
+                    2,
+                    Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                    LibraryEnd::Bottom,
+                )
             } else {
                 Effect::Surveil { count: 3 }
             }],
@@ -5457,16 +5867,14 @@ fn hidden_knowledge_forced_single_bottom_is_remembered() {
         let definition = game.state[top].definition_id;
         game.run_frame(EffectFrame::new(
             owner,
-            vec![Effect::LookAndSelect {
-                max_mana_value: None,
-                look: 1.into(),
-                min_select: 0,
-                max_select: 1,
-                predicate: CardPredicate::default(),
-                reveal: false,
-                to_battlefield: false,
-                random_order: false,
-            }],
+            vec![Effect::look_at_top(
+                1,
+                CardPredicate::default(),
+                0,
+                1,
+                Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+                LibraryEnd::Bottom,
+            )],
         ));
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         checked_command(&mut game, Action::Decline { player: owner });
@@ -5627,7 +6035,7 @@ fn venom_connoisseur_only_resolved_triggers_advance_their_source() {
     let counts = &game.state.turn.ability_resolutions_this_turn;
     assert_eq!(counts.len(), 1);
     assert_eq!(
-        counts[&(original, game.state[returned].definition_id, 0)],
+        counts[&AbilityKey::printed(original, game.state[returned].definition_id, 0)],
         1
     );
     trigger(&mut game);
@@ -5646,8 +6054,9 @@ fn venom_connoisseur_only_resolved_triggers_advance_their_source() {
     );
     game.resolve_top_of_stack();
     let ability = game.state[returned].definition_id;
-    let count =
-        |game: &Game, source| game.state.turn.ability_resolutions_this_turn[&(source, ability, 0)];
+    let count = |game: &Game, source| {
+        game.state.turn.ability_resolutions_this_turn[&AbilityKey::printed(source, ability, 0)]
+    };
     assert_eq!((count(&game, original), count(&game, returned)), (1, 1));
     let ally = game
         .iter_battlefield_permanents(player)
@@ -5657,6 +6066,31 @@ fn venom_connoisseur_only_resolved_triggers_advance_their_source() {
     game.resolve_top_of_stack();
     assert_eq!((count(&game, original), count(&game, returned)), (2, 1));
     assert!(game.characteristics(ally).keywords.has(Keyword::Deathtouch));
+}
+
+#[test]
+fn delayed_trigger_does_not_report_its_sources_printed_slot_zero_count() {
+    use crate::agent::observation::Observation;
+    use crate::state::game_object::AbilitySource;
+
+    let (mut game, source) = history_game("Venom Connoisseur");
+    let player = PlayerId(0);
+    let object = game.permanent_object(source).unwrap();
+    game.create_token("token.ally", player);
+    game.process_game_events();
+    assert!(game.flush_triggers().is_none());
+    game.resolve_top_of_stack();
+    assert_eq!(game.state.turn.ability_resolutions_this_turn.len(), 1);
+
+    game.enqueue_inline_trigger(
+        AbilitySource::exact(object),
+        player,
+        InlineTrigger::new(TriggerEvent::Delayed, vec![Effect::gain_life(1)]),
+        None,
+    );
+    assert!(game.flush_triggers().is_none());
+    let obs = Observation::for_player(&game, player);
+    assert_eq!(obs.stack_objects[0].ability_resolutions, 0);
 }
 
 #[test]
@@ -5678,8 +6112,8 @@ fn separate_printed_abilities_on_one_source_each_resolve_for_the_first_time() {
     }
     let face = game.state[source].definition_id;
     let counts = &game.state.turn.ability_resolutions_this_turn;
-    assert_eq!(counts.get(&(source, face, 0)), Some(&1));
-    assert_eq!(counts.get(&(source, face, 1)), Some(&1));
+    assert_eq!(counts.get(&AbilityKey::printed(source, face, 0)), Some(&1));
+    assert_eq!(counts.get(&AbilityKey::printed(source, face, 1)), Some(&1));
 }
 
 /// CR 725.1a-f. A loss-of-toughness or lethal-damage SBA must happen
@@ -5746,7 +6180,7 @@ fn end_turn_resumes_its_state_based_check_before_cleanup() {
     spell(&mut game, "Time Stop");
     let grant_frame = crate::flow::decision::EffectFrame::new(
         player,
-        Effect::exile_top_to_play(1, crate::state::ability::PlayWindow::ThisTurn),
+        Effect::exile_top_to_play(1, crate::state::permission::PlayDuration::ThisTurn),
     );
     game.run_frame(grant_frame);
     let playable = game
@@ -5810,16 +6244,14 @@ fn snapshot_shuffle_keeps_inspections_and_random_bottom_placements_until_a_rules
         let (mut game, _, _) = fixture(owner);
         game.run_frame(EffectFrame::new(
             owner,
-            vec![Effect::LookAndSelect {
-                max_mana_value: None,
-                look: 12.into(),
-                min_select: 0,
-                max_select: 1,
-                predicate: CardPredicate::default(),
-                reveal: false,
-                to_battlefield: false,
-                random_order: true,
-            }],
+            vec![Effect::look_at_top(
+                12,
+                CardPredicate::default(),
+                0,
+                1,
+                Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+                LibraryEnd::BottomRandom,
+            )],
         ));
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         let inspected = game.library_top_objects(owner, 12);
@@ -5935,7 +6367,7 @@ fn snapshot_shuffle_preserves_a_visible_top_after_the_look_permission_ends() {
     assert!(!game.looks_at_library_top(owner));
     // An unrelated bottom placement forgets bounded facts, including the top.
     let bottom = game.library_top_objects(owner, 2)[1];
-    game.put_on_bottom_of_library(bottom);
+    game.reorder_in_library(bottom, LibraryEnd::Bottom);
     assert!(game.library_facts(owner, owner).is_empty());
     game.shuffle_unseen_libraries(7);
     assert_eq!(game.library_top_objects(owner, 1), top);
@@ -5984,6 +6416,7 @@ fn snapshot_constrained_determinize_retry_preserves_live_capture() {
         vec![Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: CardPredicate {
@@ -6194,6 +6627,7 @@ fn hidden_selection_manifest_fill_leaves_the_committed_library_cards() {
         vec![Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate: CardPredicate {
@@ -6293,6 +6727,7 @@ fn sole_forest_manifest_selecting(card_type: CardType, library: &[&str], picked:
         vec![Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate: CardPredicate {
@@ -6448,9 +6883,18 @@ fn record_foretold(game: &mut Game, exiled: ObjectId, player: PlayerId, after_tu
         ..FaceDownExile::new(exiled)
     });
     game.state.cast_permissions.grants.push(PlayGrant {
-        after_turn,
-        foretold: true,
-        ..PlayGrant::new(exiled, player)
+        granted_turn: after_turn,
+        keyword: Some(PlayKeyword::Foretold),
+        ..PlayGrant::new(
+            exiled,
+            player,
+            PlayDuration::WhileInZone,
+            PlayTerms {
+                cost: PlayCost::Foretell,
+                face: PlayFace::FrontOnly,
+                ..PlayTerms::default()
+            },
+        )
     });
 }
 
@@ -6577,6 +7021,7 @@ fn constrained_foretold_deals_match_labeled_library_frequencies() {
         vec![Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate: CardPredicate::default(),
@@ -6619,14 +7064,14 @@ fn sampled_foretold_cards_permute_between_distinct_grants() {
         .zones
         .exchange_face_down_exile(owner, &[(slots[0], slots[1]), (slots[1], slots[0])]);
     for grant in &mut swapped.state.cast_permissions.grants {
-        grant.object = slots[1 - grant.after_turn.unwrap() as usize];
+        grant.object = slots[1 - grant.after_turn().unwrap() as usize];
     }
     let assignment = |game: &Game| {
         game.state
             .cast_permissions
             .grants
             .iter()
-            .map(|grant| (grant.after_turn, grant.object))
+            .map(|grant| (grant.after_turn(), grant.object))
             .collect::<Vec<_>>()
     };
     let mut first_stayed = 0;
@@ -6752,10 +7197,12 @@ fn sampled_foretold_and_unrestricted_slots_share_the_same_deal() {
         },
     );
     root.let_look_at_face_down(exiled, owner, None);
-    root.state
-        .cast_permissions
-        .grants
-        .push(PlayGrant::new(exiled, owner));
+    root.state.cast_permissions.grants.push(PlayGrant::new(
+        exiled,
+        owner,
+        PlayDuration::WhileInZone,
+        PlayTerms::default(),
+    ));
     let mut bolt_fills = [0; 4];
     for seed in 0..HIDDEN_DEAL_DRAWS {
         let mut branch = root.clone();
@@ -6832,6 +7279,11 @@ fn a_departed_manifests_token_copy_captures_through_replacement_pauses() {
         use crate::agent::{
             observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
         };
+        let space = game.action_space().unwrap();
+        assert!(
+            space.focus.is_empty(),
+            "off-stack focus cannot name the departed manifest"
+        );
         game.capture_decision(player, 8).expect("captures");
         for viewer in [player, PlayerId(1)] {
             InputRows::read(
@@ -7094,10 +7546,12 @@ fn hypothesize_decklist_reads_a_face_up_pending_entry_from_face_down_exile() {
         },
     );
     game.let_look_at_face_down(exiled, owner, None);
-    game.state
-        .cast_permissions
-        .grants
-        .push(PlayGrant::new(exiled, owner));
+    game.state.cast_permissions.grants.push(PlayGrant::new(
+        exiled,
+        owner,
+        PlayDuration::WhileInZone,
+        PlayTerms::default(),
+    ));
     assert!(game.hides_face_down_exile(exiled, viewer));
     assert!(!game.sees_printing(exiled, viewer));
     for face in [EntryFace::Front, EntryFace::Manifested] {
@@ -7199,12 +7653,166 @@ fn effect_value_keeps_target_lki_and_filters_aggregates_by_source_name() {
     ] {
         assert_eq!(
             game.effect_value(
-                &ObjectSelector::Target(TargetSpec::Creature)
+                &ObjectSelector::Target(TargetSpec::creature())
                     .property(property, Aggregate::Sum)
                     .plus(1),
                 &frame
             ),
             expected + 1
+        );
+    }
+
+    // The departed slot still supplies LKI to its own clause, and an
+    // occupied but illegal slot cannot contribute even when it is live.
+    let illegal = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    frame.targets.extend([
+        ResolutionTarget {
+            target: Target::Permanent(first),
+            requirement: 0,
+            legal: true,
+            share: 0,
+            division: 0,
+        },
+        ResolutionTarget {
+            target: Target::Permanent(first),
+            requirement: 1,
+            legal: true,
+            share: 0,
+            division: 0,
+        },
+        ResolutionTarget {
+            target: Target::Permanent(illegal),
+            requirement: 1,
+            legal: false,
+            share: 0,
+            division: 0,
+        },
+    ]);
+    for (selector, power) in [
+        (ObjectSelector::Target(TargetSpec::creature()), 4),
+        (ObjectSelector::Targets(TargetSpec::creature()), 6),
+        (ObjectSelector::ClauseTarget(1), 2),
+        (ObjectSelector::AllTargets, 8),
+    ] {
+        assert_eq!(
+            game.effect_value(
+                &selector.property(ObjectProperty::Power, Aggregate::Sum),
+                &frame
+            ),
+            power
+        );
+    }
+}
+
+#[test]
+fn per_recipient_amount_keeps_cross_clause_property_and_recipient_shares() {
+    use super::{EffectFrame, ResolutionTarget};
+
+    let player = PlayerId(0);
+    let (mut game, first, second) = fixture(player);
+    game.apply_continuous(
+        None,
+        player,
+        [game.affected_permanent(first).unwrap()],
+        Modification::ModifyPt {
+            power: 2,
+            toughness: 0,
+        },
+        EffectDuration::EndOfTurn,
+    );
+    let mut frame = EffectFrame::new(player, vec![]);
+    frame.targets = [first, second]
+        .into_iter()
+        .enumerate()
+        .map(|(requirement, id)| ResolutionTarget {
+            target: Target::Permanent(id),
+            requirement,
+            legal: true,
+            share: [1, 2][requirement],
+            division: [2, 3][requirement],
+        })
+        .collect();
+    let recipient = Some(frame.targets[1]);
+    let power = ObjectSelector::Target(TargetSpec::creature())
+        .property(ObjectProperty::Power, Aggregate::Sum);
+    for (amount, expected) in [
+        (power, 4),
+        (EffectValue::TargetShare, 2),
+        (EffectValue::TargetDivision, 3),
+    ] {
+        assert_eq!(
+            game.effect_value_in(&amount, &frame, recipient, Asker::Frame(&frame)),
+            expected,
+            "{amount:?}"
+        );
+    }
+}
+
+#[test]
+fn per_recipient_amount_on_resolved_damage_and_counters() {
+    let player = PlayerId(0);
+    let spec = TargetSpec::creature();
+    let power =
+        ObjectSelector::Target(spec.clone()).property(ObjectProperty::Power, Aggregate::Sum);
+    let counter = CounterKind::PlusOnePlusOne;
+    for same_clause in [false, true] {
+        let (mut game, first, second) = fixture(player);
+        // Keep both recipients alive so we can inspect marked damage.
+        for (id, power) in [(first, 2), (second, 0)] {
+            game.apply_continuous(
+                None,
+                player,
+                [game.affected_permanent(id).unwrap()],
+                Modification::ModifyPt {
+                    power,
+                    toughness: 4,
+                },
+                EffectDuration::EndOfTurn,
+            );
+        }
+        let recipient = if same_clause {
+            ObjectSelector::Targets(spec.clone())
+        } else {
+            ObjectSelector::ClauseTarget(1)
+        };
+        let effects = vec![
+            Effect::deal_damage(power.clone(), recipient.clone()),
+            Effect::put_counters(recipient, counter, power.clone()),
+        ];
+        let (program, indices, expected) = if same_clause {
+            (
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(2, spec.clone()),
+                    effects,
+                }],
+                vec![0, 0],
+                [(4, 4), (2, 2)],
+            )
+        } else {
+            (
+                vec![clause(spec.clone(), effects), clause(spec.clone(), vec![])],
+                vec![0, 1],
+                [(0, 0), (4, 4)],
+            )
+        };
+        stack(
+            &mut game,
+            Entry::Spell,
+            player,
+            program,
+            vec![Target::Permanent(first), Target::Permanent(second)],
+            indices,
+        );
+        game.resolve_top_of_stack();
+        assert_eq!(
+            [first, second].map(|id| {
+                let permanent = game.state.permanents[id].as_ref().unwrap();
+                (permanent.damage, permanent.counter_count(counter))
+            }),
+            expected,
+            "same clause: {same_clause}"
         );
     }
 }
@@ -7357,11 +7965,10 @@ fn prepared_seed_sutures_survive_priority_and_counter_independently() {
     }
 }
 
-/// A departed copy is the face it copied (CR 603.10a, 707.2): a Clone that
-/// left as a Gray Ogre matches mana value 3, not Clone's 4, and its last
-/// known name is the copy's without a separate record.
+/// Copy exceptions and the copied mana value belong to the exact appearance,
+/// even after the same physical card returns as a different copy.
 #[test]
-fn departed_copy_matches_predicates_as_the_copied_face() {
+fn departed_copy_with_exception_keeps_its_face_predicates_and_hash() {
     let deck = BTreeMap::from([
         ("Gray Ogre".into(), 12),
         ("Clone".into(), 4),
@@ -7385,9 +7992,31 @@ fn departed_copy_matches_predicates_as_the_copied_face() {
     let ogre = game.permanent_object(ogre).unwrap();
     let clone = game.permanent_object(clone).unwrap();
     let copied = game.state[ogre].clone();
-    game.state[clone].become_copy_of(&copied, &[]);
-    game.move_object(clone, ZoneType::Graveyard);
-    let lki = game.object_lki(clone).expect("departed copy").clone();
+    let face = copied.definition_id;
+    let mut plain = game.clone();
+    plain.state[clone].become_copy_of(&copied, &[]);
+    plain.move_object(clone, ZoneType::Graveyard);
+    game.state[clone].become_copy_of(
+        &copied,
+        &[CopyException::AddSubtypes(vec!["Lesson".into()])],
+    );
+    let graveyard = game.move_object(clone, ZoneType::Graveyard);
+    assert_ne!(game.object_lki(clone), plain.object_lki(clone));
+    assert_ne!(
+        game.state.deterministic_hash(),
+        plain.state.deterministic_hash()
+    );
+
+    let mountain = game
+        .library_from_top(PlayerId(0))
+        .find(|&object| game.state[object].name == "Mountain")
+        .unwrap();
+    let mountain = game.state[mountain].clone();
+    let returned = game.move_object(graveyard, ZoneType::Battlefield);
+    game.state[returned].become_copy_of(&mountain, &[]);
+    assert_eq!(game.object_mana_value(returned), 0);
+    assert_eq!(game.object_mana_value(clone), 3);
+    let lki = game.object_lki(clone).unwrap();
     assert_eq!(lki.battlefield.name, "Gray Ogre");
     assert_eq!(lki.copiable.as_ref().unwrap().definition.name, "Gray Ogre");
     let mana_value = |min: u8, max: u8| CardPredicate {
@@ -7395,13 +8024,133 @@ fn departed_copy_matches_predicates_as_the_copied_face() {
         max_mana_value: Some(max),
         ..CardPredicate::creature()
     };
-    assert!(game.lki_matches_predicate(&lki, &mana_value(3, 3), Asker::Source(lki.object)));
-    assert!(!game.lki_matches_predicate(&lki, &mana_value(4, 4), Asker::Source(lki.object)));
+    assert!(game.lki_matches_predicate(lki, &mana_value(3, 3), Asker::Source(clone)));
+    assert!(!game.lki_matches_predicate(lki, &mana_value(4, 4), Asker::Source(clone)));
+    let lesson = CardPredicate {
+        subtypes_any: vec!["Lesson".into()],
+        ..CardPredicate::default()
+    };
+    assert!(game.lki_matches_predicate(lki, &lesson, Asker::Rules));
+    assert!(!plain.recorded_object_matches_predicate(clone, &lesson, Asker::Rules));
+    assert_eq!(
+        game.source_face(clone, face).unwrap().subtypes,
+        ["Ogre", "Lesson"]
+    );
+    assert_eq!(plain.source_face(clone, face).unwrap().subtypes, ["Ogre"]);
+}
+
+#[test]
+fn departed_transformed_token_keeps_its_front_face_mana_value() {
+    use crate::flow::zones::TransformCause;
+
+    let player = PlayerId(0);
+    let deck = BTreeMap::from([("Cecil, Dark Knight".into(), 4), ("Swamp".into(), 36)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        712_2026,
+        false,
+    );
+    game.keep_opening_hands();
+    let cecil = game
+        .scenario_force_battlefield(player, "Cecil, Dark Knight", true)
+        .unwrap();
+    let front = game.permanent_object(cecil).unwrap();
+    let values = game.copiable_values(front);
+    let entrant = game.prepare_token_copy(&values, player, &[]);
+    assert!(game.state.object(entrant).is_err());
+    assert_eq!(game.object_mana_value(entrant), 1);
+    let token = game.move_object(entrant, ZoneType::Battlefield);
+    let permanent = game.lookup_current_permanent(token).unwrap();
+    game.transform_permanent(permanent, TransformCause::Instruction);
+    assert_eq!(game.state[token].name, "Cecil, Redeemed Paladin");
+    assert!(game.state[token].mana_cost.is_none());
+    assert_eq!(game.object_mana_value(token), 1);
+    game.move_object(token, ZoneType::Graveyard);
+    let lki = game.object_lki(token).unwrap();
+    assert_eq!(lki.battlefield.name, "Cecil, Redeemed Paladin");
+    assert_eq!(game.object_mana_value(token), 1);
+    assert!(game.lki_matches_predicate(lki, &CardPredicate::token(), Asker::Rules));
+}
+
+#[test]
+fn departed_spell_keeps_announced_x_but_its_other_appearances_do_not() {
+    use crate::{flow::game::CastChoices, state::mana::ManaCost};
+
+    let player = PlayerId(0);
+    let (mut game, _, _) = fixture(player);
+    let bolt = fixture_card(&game, player, "Lightning Bolt");
+    let hand = game.move_object(bolt, ZoneType::Hand);
+    game.state[hand].mana_cost = Some(ManaCost::parse("{X}{R}"));
+    let spell = game.push_spell_to_stack(
+        hand,
+        player,
+        vec![],
+        vec![],
+        CastChoices {
+            x: 3,
+            ..CastChoices::default()
+        },
+    );
+    assert_eq!(game.object_mana_value(spell), 4);
+    let card = game.move_object(spell, ZoneType::Graveyard);
+    assert_eq!(game.object_mana_value(card), 1);
+    assert_eq!(game.object_mana_value(hand), 1);
+    assert_eq!(game.object_mana_value(spell), 4);
+}
+
+/// The source leaving ends the Layer 1 effect, but not until both members
+/// of the destruction have captured what they were (CR 603.10a, 608.2h).
+#[test]
+fn simultaneous_departure_keeps_copiable_values_before_source_leaves() {
+    use crate::flow::{
+        decision::{EffectFrame, FrameCompletion},
+        proposed_event::{EventBinding, ProposedEvent},
+    };
+
+    let player = PlayerId(1);
+    let (mut game, source, _) = fixture(PlayerId(0));
+    let source = game.permanent_object(source).unwrap();
+    let ally = game.create_token("token.ally", player).unwrap();
+    let ally = game.permanent_object(ally).unwrap();
+    let mut frame = EffectFrame::new(
+        player,
+        vec![Effect::BecomeCopy {
+            what: ObjectSelector::Selected,
+            of: ObjectSelector::This,
+            exceptions: vec![CopyException::AddSubtypes(vec!["Lesson".into()])],
+            retain_ability: false,
+            duration: Some(EffectDuration::WhileSourceOnBattlefield),
+        }],
+    );
+    frame.bind_source(Some(source), Some(source));
+    frame.selected = vec![ally];
+    frame.completion = FrameCompletion::Continue;
+    game.run_frame(frame);
+    assert_eq!(game.copiable_printed(ally).subtypes, ["Ogre", "Lesson"]);
+
+    let batch = game.event_batch(
+        EventBinding::Destroyed,
+        [source, ally].map(|target| ProposedEvent::Destroy { target }),
+    );
+    game.complete_immediate_batch(batch);
+    assert!(game.state.effects.copy_on(ally).is_none());
+    let lki = game.object_lki(ally).unwrap();
+    assert_eq!(lki.battlefield.subtypes, ["Ogre", "Lesson"]);
+    assert_eq!(
+        game.copiable_values_or_lki(ally)
+            .unwrap()
+            .definition
+            .subtypes,
+        ["Ogre", "Lesson"]
+    );
 }
 
 #[test]
 fn transferred_seed_suture_keeps_owner_and_follows_source_controller() {
-    use crate::state::{ability::LinkedGrant, mana::Mana};
+    use crate::state::mana::Mana;
 
     let (mut game, sources, copies) = prepared_seed_sutures();
     let owner = game.active_player();
@@ -7417,8 +8166,21 @@ fn transferred_seed_suture_keeps_owner_and_follows_source_controller() {
         .unwrap()
         .0;
     let fixed_spell = game.move_object(fixed_spell, ZoneType::Exile);
-    game.grant_exile_linked(fixed_spell, owner, sources[0], LinkedGrant::FlashAnyMana);
-    assert!(game.live_grants(owner, fixed_spell).next().is_some());
+    game.grant_exile_linked(
+        fixed_spell,
+        owner,
+        sources[0],
+        PlayDuration::WhileControllingSource,
+        PlayTerms {
+            own_turn_only: true,
+            flash: true,
+            spending: Some(crate::state::mana::ManaSpending::AnyType),
+            ..PlayTerms::default()
+        },
+    );
+    assert!(game
+        .play_grants_on(fixed_spell)
+        .any(|(_, caster)| caster == owner));
     for viewer in [owner, caster] {
         let obs = crate::agent::observation::Observation::for_player(&game, viewer);
         for (object, follows) in [(copies[0], true), (fixed_spell, false)] {
@@ -7448,7 +8210,7 @@ fn transferred_seed_suture_keeps_owner_and_follows_source_controller() {
     game.finish_action_step().unwrap();
     assert!(cast_offer(&game, copies[0]).is_none());
     assert!(cast_offer(&game, copies[1]).is_some());
-    assert!(game.live_grants(owner, fixed_spell).next().is_none());
+    assert!(game.play_grants_on(fixed_spell).next().is_none());
 
     game.state.turn.active_player = caster;
     game.state.priority.holder = caster;
@@ -7458,7 +8220,7 @@ fn transferred_seed_suture_keeps_owner_and_follows_source_controller() {
         .unwrap();
     game.finish_action_step().unwrap();
     assert!(game.state.stack_objects.is_empty());
-    assert!(game.live_grants(caster, fixed_spell).next().is_none());
+    assert!(game.play_grants_on(fixed_spell).next().is_none());
     assert!(cast_offer(&game, copies[1]).is_none());
     assert_eq!(game.state[copies[0]].owner, owner);
     for viewer in [owner, caster] {
@@ -7627,7 +8389,7 @@ fn preparation_resolution_waypoint_preserves_existing_link_after_payment() {
         snapshots(&fork),
         CaptureMode::Cards,
     )));
-    fork.prepare_inset(source);
+    fork.prepare(angel);
     assert_eq!(fork.card_capture.as_ref().unwrap().moves.len(), 1);
     let grants = fork.state.cast_permissions.grants.clone();
     let exile = fork
@@ -7700,8 +8462,13 @@ fn preparation_resolution_upkeep_checks_each_sources_live_link_twice() {
         let player = game.active_player();
         let permanent = game.scenario_force_battlefield(player, name, true).unwrap();
         let source = game.permanent_object(permanent).unwrap();
-        let crate::state::ability::Ability::Triggered { effects, .. } =
-            &mut game.state[source].abilities[0];
+        let crate::state::ability::Ability::Triggered {
+            program: TriggerProgram::Effects(effects),
+            ..
+        } = &mut game.state[source].abilities[0]
+        else {
+            panic!("expected an effect list")
+        };
         effects.push(Effect::OnNthResolutionThisTurn {
             n: 1,
             effect: Box::new(Effect::gain_life(1)),
@@ -7713,13 +8480,13 @@ fn preparation_resolution_upkeep_checks_each_sources_live_link_twice() {
         assert_eq!(game.state.pending_triggers.len(), 1, "{name}");
         game.flush_triggers();
         let mut prepared = game.clone();
-        prepared.prepare_inset(source);
+        prepared.prepare(permanent);
         let grants = prepared.state.cast_permissions.grants.clone();
         prepared.resolve_top_of_stack();
         assert_eq!(prepared.state.cast_permissions.grants, grants);
         // Idempotent preparation alone would also preserve the grant. The
         // rules count a resolution only on the branch passing the second check.
-        let ability = (source, game.state[source].definition_id, 0);
+        let ability = AbilityKey::printed(source, game.state[source].definition_id, 0);
         assert!(!prepared
             .state
             .turn
@@ -7768,6 +8535,8 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                     permanent_defenders: None,
                     player,
                     attackers: vec![permanent],
+                    total_power: 0,
+                    earlier_max_power: 0,
                 });
             }
             "Scathing Shadelock" => game.emit(GameEvent::StepStarted {
@@ -7830,11 +8599,11 @@ fn preparation_resolution_tomekeeper_modes_target_a_creature_before_resolution()
     for mode in [0, 1] {
         let mut game = root.clone();
         if mode == 1 {
-            game.prepare_inset(source);
+            game.prepare(angel);
         }
         game.choose_trigger_mode(player, mode).unwrap();
         assert!(game.flush_triggers().is_some());
-        game.choose_trigger_target(player, Target::Permanent(angel))
+        game.trigger_target_action(player, Some(Target::Permanent(angel)))
             .unwrap();
         game.flush_triggers();
         assert_eq!(game.state.stack_objects.len(), 1);
@@ -7859,7 +8628,7 @@ fn emeritus_of_truce_resolves_for_the_bound_player_and_source() {
     for recipient in [player, opponent] {
         let mut pending = root.clone();
         pending
-            .choose_trigger_target(player, Target::Player(recipient))
+            .trigger_target_action(player, Some(Target::Player(recipient)))
             .unwrap();
         pending.flush_triggers();
         for blink in [false, true] {
@@ -7869,7 +8638,7 @@ fn emeritus_of_truce_resolves_for_the_bound_player_and_source() {
                 let returned = game.move_object(exile, ZoneType::Battlefield);
                 game.collect_waiting_triggers();
                 game.flush_triggers().unwrap();
-                game.choose_trigger_target(player, Target::Player(opponent))
+                game.trigger_target_action(player, Some(Target::Player(opponent)))
                     .unwrap();
                 game.flush_triggers();
                 assert_eq!(game.state.stack_objects.len(), 2);
@@ -7878,7 +8647,7 @@ fn emeritus_of_truce_resolves_for_the_bound_player_and_source() {
                 // Leave a qualifying but unprepared new appearance on one fork.
                 // Idempotent prepare would otherwise hide a stale source lookup.
                 if recipient == opponent {
-                    game.unprepare_inset(returned);
+                    game.unprepare(returned);
                 }
             }
             let grants = game.state.cast_permissions.grants.clone();
@@ -7956,7 +8725,6 @@ fn full_board_with_four_of_each_emblem_per_seat() {
             }
         }
     }
-    let _scan = game.board_scan();
     for seat in [PlayerId(0), PlayerId(1)] {
         assert_eq!(
             game.state.zones.size(ZoneType::Command, seat),
@@ -8081,13 +8849,10 @@ fn effect_value_counts_sacrificed_tokens_with_their_departure_characteristics() 
 #[test]
 fn effect_value_reads_an_attachment_in_static_amounts() {
     use crate::state::ability::{Aggregate, ObjectProperty};
-    use crate::state::game_object::AbilitySource;
 
     let controller = PlayerId(0);
     let (mut game, source, creature) = fixture(PlayerId(1));
     let object = game.permanent_object(source).unwrap();
-    let mut frame = super::EffectFrame::new(controller, vec![]);
-    frame.source_identity = Some(AbilitySource::new(object, Some(object)));
     let value = ObjectSelector::Matching {
         of: Box::new(ObjectSelector::Attached),
         predicate: CardPredicate::creature(),
@@ -8096,7 +8861,7 @@ fn effect_value_reads_an_attachment_in_static_amounts() {
     .non_negative();
 
     assert_eq!(game.bound_value(&value, controller, Some(object), None), 0);
-    game.attach_source_to(&frame, creature);
+    game.attach_permanent_to(source, creature);
     assert_eq!(game.bound_value(&value, controller, Some(object), None), 2);
     game.move_object(
         game.permanent_object(creature).unwrap(),
@@ -8133,11 +8898,12 @@ fn effect_value_delayed_counter_binds_only_departed_source_properties() {
             Entry::Triggered,
             controller,
             vec![Effect::CreateDelayedTrigger {
+                x: None,
                 event: DelayedEvent::EndStep { your_turn: false },
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,
                 remember: None,
-                effects: vec![entry],
+                program: vec![entry].into(),
             }],
             vec![],
             vec![],
@@ -8150,10 +8916,15 @@ fn effect_value_delayed_counter_binds_only_departed_source_properties() {
         }
         game.resolve_top_of_stack();
 
+        let TriggerProgram::Effects(effects) =
+            &game.state.delayed_triggers[0].effects.body().program
+        else {
+            panic!("expected an effect list")
+        };
         let [Effect::Move {
             with_counter: Some(entry),
             ..
-        }] = game.state.delayed_triggers[0].effects.effects()
+        }] = effects.as_slice()
         else {
             unreachable!()
         };
@@ -8262,11 +9033,7 @@ fn effect_value_prices_the_great_henge_by_greatest_creature_power() {
 #[test]
 fn effect_value_prices_own_and_granted_discounts_with_their_sources() {
     use crate::flow::game::CastChoices;
-    use crate::state::{
-        ability::Condition,
-        card::{SpellCostReduction, StaticAbility},
-        mana::ManaCost,
-    };
+    use crate::state::{ability::Condition, mana::ManaCost};
 
     let player = PlayerId(0);
     let (mut game, _, _) = fixture(player);
@@ -8282,20 +9049,23 @@ fn effect_value_prices_own_and_granted_discounts_with_their_sources() {
         .find(|object| game.state[*object].name == "Lightning Bolt")
         .unwrap();
     game.state[spell].mana_cost = Some(ManaCost::parse("{2}{R}"));
-    game.state[spell].statics = vec![StaticAbility::CostsLess {
-        amount: source_value.clone(),
-        condition: Some(Condition::at_least(source_value.clone(), 3)),
-    }];
+    game.state[spell].statics =
+        vec![
+            CostModification::reduce(CostSubject::This, source_value.clone())
+                .when(Condition::at_least(source_value.clone(), 3))
+                .into(),
+        ];
     let ogre = game
         .scenario_force_battlefield(player, "Gray Ogre", true)
         .unwrap();
     let ogre = game.permanent_object(ogre).unwrap();
-    game.state[ogre].statics = vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-        first_on_own_turn: false,
-        predicate: CardPredicate::creature(),
-        condition: Condition::at_least(source_value.clone(), 3),
-        generic: source_value.minus(2),
-    })];
+    let condition = Condition::at_least(source_value.clone(), 3);
+    game.state[ogre].statics = vec![CostModification::reduce(
+        CostSubject::spells(CardPredicate::creature()),
+        source_value.minus(2),
+    )
+    .when(condition)
+    .into()];
 
     let cost = game
         .effective_spell_cost(player, spell, CastChoices::default(), None)
@@ -8367,16 +9137,14 @@ fn namesake_predicate_keeps_departed_source_while_library_choice_is_pending() {
 
     let mut frame = EffectFrame::new(
         player,
-        vec![Effect::LookAndSelect {
-            look: 40.into(),
-            min_select: 1,
-            max_select: 1,
-            predicate: CardPredicate::namesake(),
-            max_mana_value: None,
-            reveal: false,
-            to_battlefield: false,
-            random_order: true,
-        }],
+        vec![Effect::look_at_top(
+            40,
+            CardPredicate::namesake(),
+            1,
+            1,
+            Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+            LibraryEnd::BottomRandom,
+        )],
     );
     frame.bind_source(Some(source), None);
     game.run_frame(frame);
@@ -8397,4 +9165,325 @@ fn namesake_predicate_keeps_departed_source_while_library_choice_is_pending() {
     checked_command(&mut game, action);
     let moved = game.state.now(object);
     assert_eq!(game.state.zones.zone_of(moved), Some(ZoneType::Hand));
+}
+
+#[test]
+fn random_bottom_of_one_revealed_top_returns_its_new_appearance() {
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    let top = game.reveal_library_top(owner).unwrap();
+    game.state
+        .library_top_exposure_mut(owner)
+        .revealed
+        .insert(top);
+    let mut placed = [top];
+    let definition = game.state[top].definition_id;
+    game.place_library_order(owner, &mut placed, LibraryEnd::BottomRandom);
+    let library = game.state.zones.zone_objects(ZoneType::Library, owner);
+    assert_ne!(placed[0], top);
+    assert_eq!(placed[0], library[0]);
+    assert_eq!(
+        game.state.players[owner.0]
+            .known_library
+            .public
+            .get(&(library.len() - 1)),
+        Some(&definition)
+    );
+}
+
+/// Keep only the top `keep` cards of `owner`'s library.
+fn trim_library(game: &mut Game, owner: PlayerId, keep: usize) {
+    let rest: Vec<_> = game.library_from_top(owner).skip(keep).collect();
+    for object in rest {
+        game.move_object(object, ZoneType::Exile);
+    }
+}
+
+fn appearance(game: &Game, object: ObjectId) -> ObjectId {
+    game.state.object_of(game.state.card_id(object).unwrap())
+}
+
+#[test]
+fn instruction_reveal_retires_on_a_shuffle_even_at_its_old_rank() {
+    use crate::flow::decision::EffectFrame;
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    trim_library(&mut game, owner, 1);
+    let top = game.library_from_top(owner).next().unwrap();
+    game.run_frame(EffectFrame::new(
+        owner,
+        vec![Effect::RevealLibraryTop, Effect::ShuffleLibrary],
+    ));
+    let after = appearance(&game, top);
+    assert_eq!(game.library_from_top(owner).next(), Some(after));
+    assert_ne!(
+        after, top,
+        "a shuffled revealed card is a new object (CR 701.20d)"
+    );
+    assert!(game.state.library_top_exposure.is_none());
+}
+
+#[test]
+fn instruction_reveals_end_with_their_instruction() {
+    use crate::flow::decision::EffectFrame;
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    trim_library(&mut game, owner, 1);
+    let top = game.library_from_top(owner).next().unwrap();
+    game.run_frame(EffectFrame::new(owner, vec![Effect::RevealLibraryTop]));
+    assert!(!game.has_instruction_reveals());
+    assert!(game.state.library_top_exposure.is_none());
+    game.shuffle_library(owner);
+    assert_eq!(
+        appearance(&game, top),
+        top,
+        "a later shuffle sees no reveal"
+    );
+}
+
+#[test]
+fn a_privately_seen_card_keeps_its_appearance_when_reordered() {
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    let top = game.library_from_top(owner).next().unwrap();
+    let mut placed = [top];
+    game.place_library_order(owner, &mut placed, LibraryEnd::BottomRandom);
+    assert_eq!(placed, [top]);
+    assert_eq!(
+        game.state.zones.zone_objects(ZoneType::Library, owner)[0],
+        top
+    );
+}
+
+#[test]
+fn a_revealed_card_shifted_by_another_placement_stays_revealed() {
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    let top = game.library_from_top(owner).next().unwrap();
+    let buried = game.library_from_top(owner).nth(5).unwrap();
+    game.reveal_in_library(&[top]);
+    let mut placed = [buried];
+    game.place_library_order(owner, &mut placed, LibraryEnd::Top);
+    assert_eq!(placed, [buried]);
+    assert_eq!(game.library_from_top(owner).nth(1), Some(top));
+    assert!(game.was_revealed_in_library(owner, top));
+}
+
+#[test]
+fn bottom_placement_retires_revealed_cards_by_where_the_whole_operation_leaves_them() {
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    let library = |game: &Game| {
+        game.state
+            .zones
+            .zone_objects(ZoneType::Library, owner)
+            .to_vec()
+    };
+    let (lowest, second) = (library(&game)[0], library(&game)[1]);
+    game.reveal_in_library(&[lowest, second]);
+
+    // Put back in their order: each is placed, neither moves.
+    let mut same = [second, lowest];
+    game.place_library_order(owner, &mut same, LibraryEnd::Bottom);
+    assert_eq!(same, [second, lowest]);
+    assert_eq!(library(&game)[..2], [lowest, second]);
+
+    // Swapped: both are reordered.
+    let mut swapped = [lowest, second];
+    game.place_library_order(owner, &mut swapped, LibraryEnd::Bottom);
+    assert_ne!(swapped[0], lowest);
+    assert_ne!(swapped[1], second);
+    assert_eq!(library(&game)[..2], [swapped[1], swapped[0]]);
+    assert_eq!(game.state.card_id(swapped[0]), game.state.card_id(lowest));
+
+    // Placed first at the bottom, then pushed up by the next placement.
+    let top = game.library_from_top(owner).next().unwrap();
+    let bottom = library(&game)[0];
+    game.reveal_in_library(&[bottom]);
+    let mut pushed = [bottom, top];
+    game.place_library_order(owner, &mut pushed, LibraryEnd::Bottom);
+    assert_ne!(pushed[0], bottom);
+    assert_eq!(library(&game)[..2], [top, pushed[0]]);
+}
+
+#[test]
+fn a_replacement_shuffle_retires_a_card_revealed_earlier_in_the_instruction() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::card::{GraveyardMover, Redirect, ReplacementEffect},
+    };
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    let find = |game: &Game, name: &str| {
+        game.library_from_top(owner)
+            .find(|object| game.state[*object].name == name)
+            .unwrap()
+    };
+    let (ogre, mountain) = (find(&game, "Gray Ogre"), find(&game, "Mountain"));
+    for object in [ogre, mountain] {
+        game.state
+            .zones
+            .reposition(ZoneType::Library, owner, object, usize::MAX);
+    }
+    game.state[ogre]
+        .replacement_effects
+        .push(ReplacementEffect::GraveyardInstead {
+            what: GraveyardMover::This,
+            to: Redirect::OwnerLibrary {
+                end: None,
+                reveal: true,
+            },
+        });
+    game.run_frame(EffectFrame::new(
+        owner,
+        vec![Effect::RevealUntil {
+            predicate: CardPredicate::creature(),
+            effects: vec![Effect::move_to(
+                ObjectSelector::Selected,
+                ZoneType::Graveyard,
+            )],
+        }],
+    ));
+    let after = appearance(&game, mountain);
+    assert_eq!(game.state.zones.zone_of(after), Some(ZoneType::Library));
+    assert_ne!(
+        after, mountain,
+        "the passed card was revealed when shuffled"
+    );
+    assert_eq!(
+        game.state.zones.zone_of(appearance(&game, ogre)),
+        Some(ZoneType::Library)
+    );
+}
+
+#[test]
+fn random_bottom_arrivals_take_the_bottom_in_one_hidden_order() {
+    let player = PlayerId(1);
+    let (mut root, _, _) = fixture(player);
+    let hand = root
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, player)
+        .to_vec();
+    assert!(hand.len() > 1);
+    let cards: std::collections::BTreeSet<_> = hand
+        .iter()
+        .map(|object| root.state.card_id(*object).unwrap())
+        .collect();
+    stack(
+        &mut root,
+        Entry::Triggered,
+        player,
+        vec![Effect::put_in_library(
+            ObjectSelector::Zone(ZoneType::Hand),
+            LibraryEnd::BottomRandom,
+        )],
+        Vec::new(),
+        Vec::new(),
+    );
+    let mut fork = root.clone();
+    for game in [&mut root, &mut fork] {
+        game.resolve_top_of_stack();
+    }
+    let library = root.state.zones.zone_objects(ZoneType::Library, player);
+    assert_eq!(
+        library,
+        fork.state.zones.zone_objects(ZoneType::Library, player)
+    );
+    let bottom: std::collections::BTreeSet<_> = library
+        .iter()
+        .take(hand.len())
+        .map(|object| root.state.card_id(*object).unwrap())
+        .collect();
+    assert_eq!(bottom, cards, "the arrivals take the bottom together");
+    assert!(
+        root.state.players[player.0].known_library.is_empty(),
+        "nobody learns a random order"
+    );
+}
+
+fn shuffle_and_place_selected(game: &mut Game, owner: PlayerId, selected: ObjectId, reveal: bool) {
+    use crate::flow::decision::EffectFrame;
+    let reveal = reveal.then_some(Effect::Reveal {
+        what: ObjectSelector::Selected,
+    });
+    let place = Effect::shuffle_and_place(ObjectSelector::Selected, LibraryEnd::Top);
+    let mut frame = EffectFrame::new(owner, reveal.into_iter().chain([place]).collect());
+    frame.selected = vec![selected];
+    game.run_frame(frame);
+}
+
+#[test]
+fn cr_701_24b_shuffle_and_place_shuffles_only_the_other_cards() {
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    trim_library(&mut game, owner, 8);
+    let chosen = game.library_from_top(owner).nth(4).unwrap();
+    let cards = |game: &Game| -> Vec<_> {
+        game.library_from_top(owner)
+            .map(|object| game.state.card_id(object).unwrap())
+            .collect()
+    };
+    // The same seed shuffling a library of only the other seven cards.
+    let mut direct = game.clone();
+    direct.move_object(chosen, ZoneType::Exile);
+    direct.shuffle_library(owner);
+
+    shuffle_and_place_selected(&mut game, owner, chosen, false);
+    let after = cards(&game);
+    assert_eq!(after[0], game.state.card_id(chosen).unwrap());
+    assert_eq!(after[1..], cards(&direct));
+    assert_eq!(
+        game.library_from_top(owner).next(),
+        Some(chosen),
+        "an unrevealed card keeps its appearance"
+    );
+}
+
+#[test]
+fn cr_701_24b_shuffle_and_place_retires_the_shuffled_reveals_and_a_moved_selection() {
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    trim_library(&mut game, owner, 8);
+    let top = game.library_from_top(owner).next().unwrap();
+    let buried = game.library_from_top(owner).nth(4).unwrap();
+
+    // Selecting the card already on top: it never moves, so it stays the
+    // same object; the shuffled card revealed earlier is a new one.
+    let mut stays = game.clone();
+    stays.reveal_in_library(&[buried]);
+    shuffle_and_place_selected(&mut stays, owner, top, true);
+    assert_eq!(stays.library_from_top(owner).next(), Some(top));
+    assert_ne!(appearance(&stays, buried), buried);
+    assert!(stays.state.library_top_exposure.is_none());
+
+    // A revealed buried card placed on top changed rank, as did the
+    // shuffled top card revealed earlier (CR 701.20d).
+    game.reveal_in_library(&[top]);
+    shuffle_and_place_selected(&mut game, owner, buried, true);
+    let placed = appearance(&game, buried);
+    assert_eq!(game.library_from_top(owner).next(), Some(placed));
+    assert_ne!(placed, buried);
+    assert_ne!(appearance(&game, top), top);
+    assert!(game.state.library_order_pins[owner.0].contains(&placed));
+}
+
+#[test]
+fn cr_701_24b_shuffle_and_place_without_a_selection_shuffles_everything() {
+    use crate::flow::decision::EffectFrame;
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    let mut direct = game.clone();
+    direct.shuffle_library(owner);
+    game.run_frame(EffectFrame::new(
+        owner,
+        vec![Effect::shuffle_and_place(
+            ObjectSelector::Selected,
+            LibraryEnd::Top,
+        )],
+    ));
+    assert_eq!(
+        game.library_from_top(owner).collect::<Vec<_>>(),
+        direct.library_from_top(owner).collect::<Vec<_>>()
+    );
 }

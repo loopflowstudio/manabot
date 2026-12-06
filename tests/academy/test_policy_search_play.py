@@ -12,8 +12,8 @@ import managym
 from managym import search
 from managym.academy import server
 from managym.academy.opponent import set_policy_registry
-from managym.academy.trace import GameConfig, load_trace, prepare_trace_payload
-from managym.academy.watch import WatchRequest, create_watch, inspect_watch, step_watch
+from managym.academy.trace import GameConfig, load_trace
+from managym.academy.watch import WatchRequest, create_watch, step_watch
 from managym.bots import passive_policy
 from managym.policy import (
     PolicyDecision,
@@ -23,6 +23,8 @@ from managym.policy import (
     PolicyView,
 )
 from managym.search import SearchConfig
+from tests.academy.recordings import choice_at, recording_index
+from tests.academy.socket_messages import commit_action_index
 from tests.academy.test_policy_runtime import IndependentFactory
 from tests.semantic.test_policy_search import Clock, IndependentSession, _runner
 
@@ -50,7 +52,7 @@ class SearchFactory:
         return session
 
 
-def test_search_flag_cannot_bypass_missing_evaluator_and_forks(
+def test_search_flag_cannot_bypass_missing_batch_evaluator(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     class IncorrectFlagFactory(IndependentFactory):
@@ -72,7 +74,7 @@ def test_search_flag_cannot_bypass_missing_evaluator_and_forks(
             )
         assert failure.value.status_code == 400
         assert failure.value.detail["code"] == "mirror_unavailable"
-        assert "isolated forks" in failure.value.detail["message"]
+        assert "batched policy and value evaluator" in failure.value.detail["message"]
         assert factory.sessions[0].closed
         assert set(server.LIVE_GAMES) == original
     finally:
@@ -105,7 +107,7 @@ def test_independent_adapter_search_plays_watches_and_retains_private_evidence(
             )
             if any(event.bot_decision is not None for event in game.trace.events):
                 break
-            game.hero_action(passive_policy(game.env, game.obs))
+            commit_action_index(game, passive_policy(game.env, game.obs))
         assert game.trace is not None and game.trace.config.opponent is not None
         assert game.trace.config.opponent["sha256"] != key
         assert game.trace.config.opponent["base_sha256"] == key
@@ -120,17 +122,14 @@ def test_independent_adapter_search_plays_watches_and_retains_private_evidence(
         assert outputs["belief"]["model"] == "managym.determinize/physical-deal/v2"
         assert sum(outputs["probabilities"]) == pytest.approx(1)
         assert outputs["probabilities"][outputs["action"]] > 0
+        index = recording_index(game.match_id)
         assert all(
-            "bot_decision" not in event
-            for event in prepare_trace_payload(saved)["events"]
-            if event["actor"] == "villain"
+            position["actor"] == game.human_seat
+            for position in index["positions"]
+            if position["kind"] == "choice"
         )
         assert game.record_players is not None
         assert game.record_players[1].version == game.trace.config.opponent["sha256"]
-        with pytest.raises(HTTPException) as refusal:
-            inspect_watch(game.match_id, 0)
-        assert refusal.value.status_code == 409
-        assert refusal.value.detail == "not_a_bot_watch"
 
         created = create_watch(
             WatchRequest(
@@ -140,20 +139,20 @@ def test_independent_adapter_search_plays_watches_and_retains_private_evidence(
         try:
             for revision in range(6):
                 step_watch(created["id"], revision)
-                row = inspect_watch(created["id"], revision)
-                assert row["mirror"] == [asdict(spec), None]
-                assert row["identities"][0]["inference"]["runtime"]["config"][
+                row = choice_at(created["id"], revision)
+                index = recording_index(created["id"])
+                assert index["mirror"] == [asdict(spec), None]
+                assert index["players"][0]["inference"]["runtime"]["config"][
                     "mirror"
                 ] == asdict(spec)
                 assert (
                     "mirror"
-                    not in row["identities"][1]["inference"]["runtime"]["config"]
+                    not in index["players"][1]["inference"]["runtime"]["config"]
                 )
                 if row["outputs"] and row["outputs"].get("mirror"):
                     assert row["outputs"]["mirror"]["worlds"] == 1
                     assert (
-                        row["identities"][0]["version"]
-                        != row["identities"][1]["version"]
+                        index["players"][0]["version"] != index["players"][1]["version"]
                     )
                     break
             else:
@@ -195,7 +194,7 @@ def test_play_search_timeout_survives_reconnect_and_stop_changes(
             if game.mirror_retry:
                 break
             assert game.env is not None and game.obs is not None
-            game.hero_action(passive_policy(game.env, game.obs))
+            commit_action_index(game, passive_policy(game.env, game.obs))
         assert game.mirror_retry is not None
         assert game.env is not None and game.trace is not None
         original = game.env.state_digest()
@@ -204,9 +203,8 @@ def test_play_search_timeout_survives_reconnect_and_stop_changes(
         assert game.mirror_retry["code"] == "mirror_deadline_exceeded"
         recovered = game._wire_message(reason="reconnect")
         assert recovered["mirror_retry"] == game.mirror_retry
-        assert recovered["frame"]["prompt"] is None
-        assert recovered["frame"]["offers"] == []
-        assert recovered["actions"] == []
+        assert recovered["recovery"]["frame"]["prompt"] is None
+        assert recovered["recovery"]["frame"]["offers"] == []
         game.set_stops(None, None, None)
         assert len(game.trace.events) == events
         assert game.env.state_digest() == original
@@ -220,8 +218,7 @@ def test_play_search_timeout_survives_reconnect_and_stop_changes(
         assert game.mirror_retry is None
         assert game.revision > revision
         assert len(game.trace.events) > events
-        assert not live.evaluations
-        assert all(child.closed for child in live.children)
+        assert live.evaluations
     finally:
         game.close("test")
         runner.close()
@@ -315,10 +312,10 @@ def test_first_watch_search_timeout_survives_inspection_and_retries_same_choice(
         with pytest.raises(search.SearchError) as failure:
             step_watch(created["id"], 0)
         assert failure.value.reason == "mirror_deadline_exceeded"
-        with pytest.raises(HTTPException) as pending:
-            inspect_watch(created["id"], 0)
-        assert pending.value.detail["code"] == "mirror_deadline_exceeded"
-        assert pending.value.detail["revision"] == 0
+        index = recording_index(created["id"])
+        assert index["mirror_retry"]["code"] == "mirror_deadline_exceeded"
+        assert index["revision"] == 0
+        assert [position["key"] for position in index["positions"]] == ["latest"]
         assert game.env.state_digest() == original
         assert game.trace is not None and len(game.trace.events) == 0
         factory.sessions[0].clock = None
@@ -361,16 +358,10 @@ def test_watch_latest_reconnect_preserves_timeout_history_and_explicit_retry(
         assert response.status_code == 409
         assert response.json()["detail"]["code"] == "mirror_deadline_exceeded"
         assert game._bot_decision is None
-        for ordinal in (-1, 0, -1):
-            recovered = client.get(f"{url}/decisions/{ordinal}")
+        for key in ("choice:2", "choice:0", "choice:2"):
+            recovered = client.get(f"/api/traces/{created['id']}/positions/{key}")
             assert recovered.status_code == 200
-            row = recovered.json()
-            assert (
-                row["decision"]
-                == inspect_watch(created["id"], 2 if ordinal == -1 else 0)["decision"]
-            )
-            assert row["mirror_retry"] == game.mirror_retry
-            assert row["mirror_retry"]["expected_revision"] == 3
+            assert recovered.json()["key"] == key
             assert game.revision == 3 and game.env.state_digest() == original
         index_url = f"/api/traces/{created['id']}/recording"
         index = client.get(index_url)
@@ -379,7 +370,6 @@ def test_watch_latest_reconnect_preserves_timeout_history_and_explicit_retry(
         assert index.json()["mirror"] == [asdict(SearchConfig())] * 2
         assert index.json()["can_produce"]
         assert len(index.json()["positions"]) == 7
-        assert client.get(f"{url}/decisions/-2").status_code == 400
         stale = client.post(f"{url}/step", json={"revision": 2})
         assert stale.status_code == 409
         assert game.env.state_digest() == original
@@ -387,8 +377,8 @@ def test_watch_latest_reconnect_preserves_timeout_history_and_explicit_retry(
         response = client.post(f"{url}/step", json={"revision": 3, "retry": True})
         assert response.status_code == 200
         assert response.json()["revision"] == 4
-        recovered = client.get(f"{url}/decisions/-1").json()
-        assert recovered["count"] == 4 and recovered["mirror_retry"] is None
+        recovered = client.get(index_url).json()
+        assert recovered["total"] == 9 and recovered["mirror_retry"] is None
     finally:
         server.end_game(created["id"], "test")
         set_policy_registry(None)
@@ -418,7 +408,7 @@ def test_completed_play_search_inspection_needs_no_provider(
             assert game.env is not None and game.obs is not None
             if game.obs.game_over:
                 break
-            game.hero_action(passive_policy(game.env, game.obs))
+            commit_action_index(game, passive_policy(game.env, game.obs))
         else:
             pytest.fail("Fixture did not finish its ordinary native game")
         trace = load_trace(game.match_id)
@@ -428,8 +418,9 @@ def test_completed_play_search_inspection_needs_no_provider(
             if event.get("bot_decision")
         )
         set_policy_registry(PolicyRegistry(providers={}))
-        inspected = inspect_watch(game.match_id, ordinal, None)
-        assert inspected["finished"] and inspected["source_kind"] == "play"
+        inspected = choice_at(game.match_id, ordinal, None)
+        index = recording_index(game.match_id)
+        assert index["status"] == "completed" and index["source_kind"] == "play"
         assert inspected["outputs"] == trace["events"][ordinal]["bot_decision"]
         assert inspected["outputs"]["mirror"]["worlds"] == 1
     finally:

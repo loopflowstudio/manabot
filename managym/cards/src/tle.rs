@@ -77,7 +77,7 @@ fn the_cabbage_merchant() -> CardDefinition {
                         Actor::Opponent,
                         CardPredicate::noncreature(),
                     ),
-                    effects: vec![Effect::create_tokens("token.food", 1)],
+                    program: vec![Effect::create_tokens("token.food", 1)].into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -86,7 +86,7 @@ fn the_cabbage_merchant() -> CardDefinition {
                         to: Some(Actor::You),
                         per: Per::Object,
                     },
-                    effects: vec![Effect::Sacrifice {
+                    program: vec![Effect::Sacrifice {
                         who: managym_state::ability::PlayerSelector::You,
                         optional: false,
                         exploit: false,
@@ -95,7 +95,8 @@ fn the_cabbage_merchant() -> CardDefinition {
                             token: true,
                             ..Default::default()
                         }),
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -142,9 +143,9 @@ fn explosive_shot() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::deal_damage(
                 4,
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
             )],
-            targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -169,7 +170,7 @@ fn kindly_customer() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -195,7 +196,7 @@ fn koala_sheep() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::gain_life(3)],
+                program: vec![Effect::gain_life(3)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -273,9 +274,9 @@ fn zukos_offense() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::deal_damage(
                 2,
-                ObjectSelector::Target(TargetSpec::AnyTarget),
+                ObjectSelector::Target(TargetSpec::any_target()),
             )],
-            targeting: vec![TargetRequirement::one(TargetSpec::AnyTarget)],
+            targeting: vec![TargetRequirement::one(TargetSpec::any_target())],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -656,16 +657,17 @@ fn iroh_firebending_instructor() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::until_end_of_turn(
+                program: vec![Effect::until_end_of_turn(
                     ObjectSelector::each(
-                        Scope::Battlefield,
+                        Scope::BATTLEFIELD,
                         CardPredicate {
                             attacking: true,
                             ..CardPredicate::creature()
                         },
                     ),
                     Modification::pump(1, 1),
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -693,11 +695,12 @@ fn katara_heroic_healer() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::each_other_you_control(CardPredicate::creature()),
                     CounterKind::PlusOnePlusOne,
                     1,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -752,10 +755,11 @@ fn toucan_puffin() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                program: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::creature_you_control()),
                     Modification::pump(2, 0),
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -799,7 +803,7 @@ fn allied_teamwork() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::create_tokens("token.ally", 1)],
+                program: vec![Effect::create_tokens("token.ally", 1)].into(),
             }],
             statics: vec![StaticAbility::continuous(
                 StaticScope::YouControl(CardPredicate::subtype("Ally")),
@@ -825,12 +829,12 @@ fn sokka_s_sword_training() -> CardDefinition {
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::pump(2, 2),
                 ),
                 Effect::create_tokens("token.clue", 1),
             ],
-            targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -888,10 +892,11 @@ fn toph_greatest_earthbender() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::Earthbend {
+                program: vec![Effect::Earthbend {
                     count: EffectValue::ManaSpentToCast { color: None },
-                    what: ObjectSelector::Target(TargetSpec::LandYouControl),
-                }],
+                    what: ObjectSelector::Target(TargetSpec::land_you_control()),
+                }]
+                .into(),
             }],
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
                 scope: StaticScope::YouControl(CardPredicate {
@@ -919,17 +924,14 @@ fn uncle_s_musings() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{G}{G}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
-                Effect::SelectCards {
-                    may: false,
-                    distinct_names: false,
-                    from: ObjectSelector::Zone(ZoneType::Graveyard),
-                    predicate: CardPredicate::permanent(),
-                    max_mana_value: None,
-                    min: 0,
-                    max: EffectValue::ColorsSpentToCast,
-                    effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                    if_declined: vec![],
-                },
+                Effect::select_cards(
+                    ObjectSelector::Zone(ZoneType::Graveyard),
+                    CardPredicate::permanent(),
+                    0,
+                    EffectValue::ColorsSpentToCast,
+                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    vec![],
+                ),
                 Effect::exile(ObjectSelector::This),
             ],
             text_box: text_box.into(),

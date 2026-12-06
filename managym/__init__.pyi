@@ -321,6 +321,12 @@ class GameSnapshot:
     def seed(self) -> int: ...
     @property
     def state_digest(self) -> str: ...
+    @property
+    def skip_trivial(self) -> bool: ...
+    @property
+    def decision_memory_enabled(self) -> bool: ...
+    @property
+    def decision_memory_include_own(self) -> bool: ...
     def restore(self, options: RestoreOptions | None = None) -> Env: ...
     def metadata(self) -> SnapshotMetadata: ...
     def to_replay_json(self) -> str: ...
@@ -331,6 +337,8 @@ class RestoreOptions:
     @property
     def forced_first_action(self) -> int | None: ...
     def __init__(self) -> None: ...
+    @staticmethod
+    def _rollout() -> RestoreOptions: ...
     @staticmethod
     def exact(
         *,
@@ -500,7 +508,7 @@ class Env:
     def winner_index(self) -> Optional[int]: ...
     def action_count(self) -> int: ...
     # Scenario / state-injection helpers — test & measurement harnesses only
-    # (manabot/verify/competency.py). Bypass the rules engine: no events,
+    # (manabot/env/target_practice.py). Bypass the rules engine: no events,
     # no triggers, no costs. Inject at a priority decision, then call
     # scenario_refresh() once.
     def scenario_naming_vocabulary(self) -> list[NameCandidate]:
@@ -766,6 +774,7 @@ class VectorEnv:
         """Current games with resolved open/closed disclosure, never mixed."""
     def current_matchup_indices(self) -> list[tuple[int, int]]: ...
     def current_agent_indices(self) -> list[int]: ...
+    def winner_indices(self) -> list[int]: ...
     def reset_seeds_into_buffers(self, seeds: list[int]) -> None: ...
     def skip_trivial_counts(self) -> List[int]: ...
     def get_last_info(self) -> List[Dict[str, Any]]: ...
@@ -1080,6 +1089,7 @@ class Keywords:
     split_second: bool
     daybound: bool
     nightbound: bool
+    storied: bool
 
 class Player:
     player_index: int
@@ -1102,6 +1112,7 @@ class Player:
     counters: dict[str, int]
     hexproof: bool
     no_maximum_hand_size: bool
+    enduring_story: bool
     # What this player has done this turn.
     turn_history: PlayerTurnHistory
     noncombat_damage_taken_last_turn: int
@@ -1112,12 +1123,17 @@ class Player:
     extra_turns: int
     # Additional combat phases still to come this turn (active player only).
     additional_combats: int
+    # Additional end steps still to come this turn (active player only).
+    additional_end_steps: int
     combat_mana: int
     mana: tuple[int, int, int, int, int, int]
     lesson_mana: tuple[int, int, int, int, int, int]
     restricted_mana: List[RestrictedMana]
     pooled_mana_classes: list[PooledManaClass]
     spent_graveyard_types: list[tuple[int, str]]
+    # Each source that dealt this player combat damage this turn, as it was
+    # then: its shown definition's registry key and whether it was legendary.
+    combat_damage_sources: list[tuple[Optional[int], bool]]
     hand_only_until: Optional[int]
     # Continuous effects on this player, in timestamp order.
     effects: list[ContinuousEffect]
@@ -1149,6 +1165,11 @@ class PlayerTurnHistory:
     plus_one_counters_put_on_creatures: int
     searched_library: bool
     noncombat_damage_taken: int
+    combat_damage_taken: int
+    equip_abilities_activated: int
+    max_attack_batch_power: int
+    combat_phases: int
+    end_steps: int
     life_lost: int
 
 class RestrictedMana:
@@ -1187,6 +1208,8 @@ class CastPermission:
     face_down: bool
     # "You may play": a land face may be played; otherwise only spells are cast.
     play_lands: bool
+    # Casting with it pays life equal to mana value rather than the mana cost.
+    pay_life: bool
     condition: Optional[str]
 
 class ObservationCharacteristics:
@@ -1336,6 +1359,7 @@ class Permanent:
     face_down: bool
     combat_damage_to_players: list[int]
     damaged_permanents: list[int]
+    crewed_vehicles: list[int]
     ability_resolutions: list[tuple[int, int]]
     used_abilities: list[int]
     entered_this_turn: bool
@@ -1431,7 +1455,7 @@ class StackObject:
     def cast_from_graveyard(self) -> bool: ...
     # Whether a spell's kicker cost was paid.
     kicked: bool
-    # A spell cast from a prepared copy; its stack copies are not.
+    # A prepare spell, including copies of a prepare spell.
     @property
     def from_prepared(self) -> bool: ...
     # A spell cast with flashback (exiled as it leaves the stack).

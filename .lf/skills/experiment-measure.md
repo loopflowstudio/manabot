@@ -15,14 +15,14 @@ by integrating verified gains into the workload's default.
 1. Read [training and evaluation performance](../../docs/workflows.md#training-and-evaluation-performance),
    `experiments/reports/training-update-time.md` and the relevant run
    receipts first. Separate observations from suspected causes. Stay on this
-   Task's workload and model sizes. Keep frozen worlds, observation versions
+   Task's workload, model sizes, and run length. For standing CUDA runs, choose by games per dollar and consider L40S and G4. Keep frozen worlds, observation versions
    and recipes fixed. Never induce load.
 2. Fix the comparison on one machine before running: exact host identity (not
    just the GPU label), revisions, build, device, model size, precision,
    input capacities, vocabulary, recipe or checkpoint, seeds, warmup,
    included updates and repetitions. For backend comparisons, use the fastest
    measured incumbent configuration for that workload. Interleave runs to
-   expose host drift. State whether the goal is one seed's progress or
+   expose host drift. When startup differs, measure cold start and warm update time, then estimate break-even and total time at the planned run length. State whether the goal is one seed's progress or
    aggregate throughput; for packed runs measure both from overlapping
    post-warmup samples and matched solo ordinals.
 3. Read the **Update time** Perf series and per-update rows. Split collection
@@ -43,7 +43,7 @@ by integrating verified gains into the workload's default.
      keeping `performance.json`.
 5. Keep behavior digests beside timings: raw and EMA weights, optimizer state
    and sampled games for deterministic training; matched decisions for
-   evaluation; declared tolerances for nondeterminism. Precision, policy-lag
+   evaluation; declared tolerances for nondeterminism and rounding. Check fused-kernel outputs and gradients on identical inputs at training precision. Precision, policy-lag
    or batch-composition changes need separate learning runs outside this
    workflow.
 6. Write the bottleneck, slices, **Delete — do not maintain** list, focused

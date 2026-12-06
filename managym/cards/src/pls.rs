@@ -1,10 +1,8 @@
 //! Planeshift.
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::{
-    ability::{Condition, Effect, EffectValue, ObjectSelector},
-    card::{
-        CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
-        SpellCostReduction, StaticAbility,
-    },
+    ability::{Effect, EffectValue, ObjectSelector},
+    card::{CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics},
     mana::{Color, ManaCost},
     predicate::CardPredicate,
 };
@@ -47,15 +45,14 @@ fn thunderscape_familiar() -> CardDefinition {
             toughness: Some(1),
 
             keywords: Keywords::of(&[Keyword::FirstStrike]),
-            statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                predicate: CardPredicate {
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate {
                     colors_any: vec![Color::Black, Color::Green],
                     ..Default::default()
-                },
-                condition: Condition::Always,
-                generic: 1.into(),
-                first_on_own_turn: false,
-            })],
+                }),
+                1,
+            )
+            .into()],
             text_box: "First strike\nBlack spells and green spells you cast cost {1} less to cast."
                 .into(),
             ..Default::default()

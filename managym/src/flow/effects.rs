@@ -16,16 +16,17 @@
 //     control, then their untap step phases their permanents in (CR 702.26a).
 
 use crate::{
-    cards::content_pack::default_content_pack,
     experience::PresentationRule,
     flow::game::Game,
     state::{
-        card::{CardDefId, Keyword, Keywords, PrintedCharacteristics},
-        effect::{Affected, ContinuousEffect, EffectDuration, Modification},
+        card::{CardDefId, Keyword, Keywords, StaticAbility},
+        effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::Color,
     },
 };
+
+use super::turn::StepKind;
 
 impl Game {
     /// Record a continuous effect with a new timestamp. Every object in a set
@@ -42,7 +43,7 @@ impl Game {
     }
 
     /// [`Game::apply_continuous`], naming the exact source object a
-    /// `WhileYouControlSource` duration follows.
+    /// source-bound duration follows.
     pub(crate) fn record_continuous(
         &mut self,
         source: Option<ObjectId>,
@@ -60,6 +61,13 @@ impl Game {
                     .and_then(|id| self.state.permanents[id].as_ref())
                     .is_some_and(|permanent| permanent.controller == controller)
             }) else {
+                return;
+            };
+            Some(source)
+        } else if duration == EffectDuration::WhileSourceOnBattlefield {
+            let Some(source) =
+                source_object.filter(|source| self.lookup_current_permanent(*source).is_ok())
+            else {
                 return;
             };
             Some(source)
@@ -110,6 +118,9 @@ impl Game {
         for object in phased_out {
             if let Ok(id) = self.lookup_current_permanent(object) {
                 self.remove_permanent_from_combat(id);
+                if self.is_prepared(object) {
+                    self.remove_prepared_copy(object);
+                }
             }
         }
         if changes_control {
@@ -117,7 +128,7 @@ impl Game {
         }
     }
 
-    /// Earthbend's animation (CR 702.182a): the object becomes a 0/0 creature
+    /// Earthbend's animation (CR 701.66a): the object becomes a 0/0 creature
     /// with haste in addition to its other types, as three records of one
     /// timestamp (layers 4, 7b and 6) that last as long as the object does.
     pub fn animate_permanent(
@@ -177,15 +188,6 @@ impl Game {
     /// The definition whose activated and triggered abilities the permanent
     /// has from its latest `HasAbilitiesOfSource` record (Koh). Callers that
     /// offer or fire those abilities check ability loss themselves.
-    pub(crate) fn inherited_definition(
-        &self,
-        permanent_id: PermanentId,
-    ) -> Option<&'static PrintedCharacteristics> {
-        default_content_pack()
-            .definition(self.inherited_definition_id(permanent_id)?)
-            .map(|row| &*row.printed)
-    }
-
     pub(crate) fn inherited_definition_id(&self, permanent_id: PermanentId) -> Option<CardDefId> {
         self.effects_on(permanent_id)
             .filter(|effect| effect.modification == Modification::HasAbilitiesOfSource)
@@ -252,34 +254,70 @@ impl Game {
             .any(|effect| effect.modification == Modification::KeepUnspentMana(color))
     }
 
-    /// Whether an effect removed `player`'s maximum hand size.
+    /// Whether a resolved effect grants `player` an unlimited hand size.
     pub fn has_no_maximum_hand_size_effect(&self, player: PlayerId) -> bool {
         self.player_effects(player)
-            .any(|effect| effect.modification == Modification::NoMaximumHandSize)
+            .any(|effect| effect.modification == Modification::MaxHandSize(MaxHandSize::Unlimited))
     }
 
     /// `player`'s maximum hand size (CR 402.2): seven, changed by every
-    /// effect that changes it and never below zero, or `None` when an effect
-    /// or static ability says they have none.
+    /// effect that changes it in timestamp order (CR 613.11), never below
+    /// zero, or `None` while the latest setting says they have none. A
+    /// later "is N" replaces an earlier "no maximum", and a change applies
+    /// only while there is a maximum to change.
     pub fn maximum_hand_size(&self, player: PlayerId) -> Option<usize> {
-        if self.has_no_maximum_hand_size_effect(player)
-            || self.has_functioning_static(Some(player), |_, ability| {
-                matches!(
-                    ability,
-                    crate::state::card::StaticAbility::NoMaximumHandSize
-                )
-            })
-        {
-            return None;
-        }
-        let delta: i32 = self
-            .player_effects(player)
-            .filter_map(|effect| match effect.modification {
-                Modification::ModifyMaxHandSize(delta) => Some(delta),
-                _ => None,
-            })
-            .sum();
-        Some((7 + delta).max(0) as usize)
+        let mut changes = Vec::new();
+        self.for_each_functioning_static(Some(player), |source, ability| {
+            let StaticAbility::ControllerHas {
+                modification,
+                condition,
+            } = ability
+            else {
+                return;
+            };
+            let Modification::MaxHandSize(change) = **modification else {
+                return;
+            };
+            if condition.as_ref().is_some_and(|condition| {
+                !self.check_source_condition(condition, player, source.object)
+            }) {
+                return;
+            }
+            let timestamp = source
+                .permanent
+                .and_then(|id| self.state.permanents[id].as_ref())
+                .map_or_else(
+                    || self.state[source.object].id,
+                    |permanent| permanent.timestamp,
+                );
+            changes.push((timestamp, change));
+        });
+        changes.extend(self.player_effects(player).filter_map(|effect| {
+            let Modification::MaxHandSize(change) = effect.modification else {
+                return None;
+            };
+            Some((effect.timestamp, change))
+        }));
+        changes.sort_by_key(|&(timestamp, _)| timestamp);
+        let maximum = changes
+            .into_iter()
+            .fold(Some(7_i64), |maximum, (_, change)| match change {
+                MaxHandSize::Set(size) => Some(i64::from(size)),
+                MaxHandSize::Adjust(delta) => maximum.map(|size| size + i64::from(delta)),
+                MaxHandSize::Unlimited => None,
+            });
+        maximum.map(|size| size.max(0) as usize)
+    }
+
+    /// Whether `player` skips `step` of their turns ("Skip your draw step",
+    /// CR 614.10).
+    pub(crate) fn skips_step(&self, player: PlayerId, step: StepKind) -> bool {
+        let Some(step) = super::triggers::turn_step(step) else {
+            return false;
+        };
+        self.has_functioning_static(Some(player), |_, ability| {
+            *ability == crate::state::card::StaticAbility::SkipStep(step)
+        })
     }
 
     /// Whether damage can be prevented: no effect says it can't (CR 615.12).
@@ -326,9 +364,28 @@ impl Game {
     pub fn player_has(&self, player: PlayerId, modification: &Modification) -> bool {
         self.player_effects(player)
             .any(|effect| &effect.modification == modification)
-            || self.with_layer_board(|board| {
-                board.player_modifications[player.0].contains(modification)
+            || self.static_player_rules(player, modification) > 0
+    }
+
+    /// How many battlefield statics give `player` this rule now: each
+    /// unconditional one, and each conditional one whose source's condition
+    /// holds for that player.
+    pub(super) fn static_player_rules(
+        &self,
+        player: PlayerId,
+        modification: &Modification,
+    ) -> usize {
+        // A condition can read the board again while counting other permanents.
+        let board = self.layer_board();
+        board.player_modifications[player.0]
+            .iter()
+            .filter(|rule| {
+                &rule.modification == modification
+                    && rule.condition.as_ref().is_none_or(|condition| {
+                        self.check_source_condition(condition, player, rule.source)
+                    })
             })
+            .count()
     }
 
     pub(super) fn life_budget(&self, player: PlayerId) -> super::mana::LifeBudget {
@@ -402,13 +459,15 @@ impl Game {
             })
             .collect();
         let is_phased = |object: ObjectId| phased.iter().any(|(other, ..)| *other == object);
-        let mut phasing_in: Vec<ObjectId> = phased
-            .iter()
-            .filter(|(_, controller, attached)| {
-                *controller == player && !attached.is_some_and(is_phased)
-            })
-            .map(|(object, ..)| *object)
-            .collect();
+        let mut phasing_in = Vec::new();
+        for &(object, controller, attached) in &phased {
+            if controller == player
+                && !attached.is_some_and(is_phased)
+                && !phasing_in.contains(&object)
+            {
+                phasing_in.push(object);
+            }
+        }
         let mut index = 0;
         while index < phasing_in.len() {
             let host = phasing_in[index];
@@ -424,6 +483,11 @@ impl Game {
                 && matches!(effect.affected, Affected::Object(object) if phasing_in.contains(&object))
         });
         self.refresh_control();
+        for object in phasing_in {
+            if self.is_prepared(object) {
+                self.create_prepared_copy(object);
+            }
+        }
     }
 
     /// `player`'s turn begins: their "until your next turn" records and
@@ -480,12 +544,16 @@ impl Game {
     }
 
     /// CR 400.7: the object that left is a new object; effects on it end,
-    /// as do effects lasting while their controller controls it.
+    /// as do effects lasting while it remains on the battlefield or while
+    /// their controller controls it.
     pub(crate) fn end_effects_on(&mut self, object: ObjectId) {
         self.end_effects(|effect| {
             effect.affects_object(object)
-                || (effect.duration == EffectDuration::WhileYouControlSource
-                    && effect.source_object == Some(object))
+                || (matches!(
+                    effect.duration,
+                    EffectDuration::WhileYouControlSource
+                        | EffectDuration::WhileSourceOnBattlefield
+                ) && effect.source_object == Some(object))
         });
     }
 
@@ -520,7 +588,7 @@ impl Game {
         }
     }
 
-    fn end_effects(&mut self, ends: impl Fn(&ContinuousEffect) -> bool) -> bool {
+    pub(super) fn end_effects(&mut self, ends: impl Fn(&ContinuousEffect) -> bool) -> bool {
         if !self.state.effects.iter().any(&ends) {
             return false;
         }

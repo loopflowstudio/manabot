@@ -33,7 +33,7 @@ fn emperor_crocodile() -> CardDefinition {
                     0,
                 )),
                 intervening_if: None,
-                effects: vec![Effect::sacrifice_this()],
+                program: vec![Effect::sacrifice_this()].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -44,9 +44,9 @@ fn emperor_crocodile() -> CardDefinition {
 
 fn splinter() -> CardDefinition {
     let text_box = "Exile target artifact. Search its controller's graveyard, hand, and library for all cards with the same name as that artifact and exile them. Then that player shuffles.";
-    let artifact = ObjectSelector::Target(TargetSpec::Permanent {
-        predicate: CardPredicate::card_type(CardType::Artifact),
-    });
+    let artifact = ObjectSelector::Target(TargetSpec::permanent(CardPredicate::card_type(
+        CardType::Artifact,
+    )));
     CardDefinition {
         key: "uds.splinter",
         scryfall_id: "eb32175c-f2e6-460b-b4bf-dd85cac3eb4f",

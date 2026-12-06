@@ -1,11 +1,8 @@
 """Returns and advantage selection over host NumPy rows.
 
-The recursions here run on the host in every backend: a complete-game rollout
-is one packed column of tens of thousands of rows whose trajectories advance
-together (`reverse_waves`), which is launch latency on a device, not work. Both
-backends wrap the GAE and categorical estimators. Update diagnostics in
-`manabot.training.updates.selection` read the host selection functions directly.
-Torch's device-side advantage selection (`torch.quantile`) matches `quantile` bit for bit.
+The recursions advance independent trajectories together on the host, in as
+many waves as the longest trajectory has rows. Torch's device-side advantage
+selection (`torch.quantile`) matches `quantile` bit for bit.
 
 Rows are [T,E]: T same-viewer transitions of E packed columns. An end flag
 belongs to its own row's reward. A terminal ends both bootstrap and trace.
@@ -13,6 +10,7 @@ A horizon cut ends the trace with a frozen value from that viewer.
 """
 
 from collections.abc import Iterator
+from dataclasses import dataclass, field
 import math
 from typing import Literal
 
@@ -20,98 +18,134 @@ import numpy as np
 from numpy.typing import NDArray
 
 
-def terminal_distances(
-    ends: NDArray[np.bool_], segment_ends: NDArray[np.bool_] | None = None
-) -> NDArray[np.int64]:
-    """[T,E] distances to the next end (terminal=0, censored=-1), reset at each end."""
-    count = len(ends)
-    steps = np.arange(count)[:, None]
-    # The nearest end at or after each row, by a running minimum toward the start.
-    boundaries = ends if segment_ends is None else ends | segment_ends
-    following = np.minimum.accumulate(np.where(boundaries, steps, count)[::-1], axis=0)[
-        ::-1
-    ]
-    observed = following < count
-    if segment_ends is not None:
-        observed &= np.take_along_axis(ends, following.clip(max=count - 1), axis=0)
-    return np.where(observed, following - steps, -1)
+@dataclass(frozen=True)
+class TrajectoryBoundaries:
+    """Same-viewer endpoints in [T,E] order, with frozen observation indexes at cuts."""
+
+    terminals: NDArray[np.bool_]
+    bootstrap_indexes: NDArray[np.intp]
+    cuts: NDArray[np.bool_] = field(init=False)
+    last: NDArray[np.bool_] = field(init=False)
+    last_step: NDArray[np.int64] = field(init=False)
+
+    def __post_init__(self) -> None:
+        terminals = np.array(self.terminals, copy=True)
+        indexes = np.asarray(self.bootstrap_indexes)
+        if terminals.ndim != 2 or not terminals.size or terminals.dtype != np.bool_:
+            raise ValueError("terminals must be nonempty boolean [T,E] rows")
+        if (
+            indexes.shape != terminals.shape
+            or not np.issubdtype(indexes.dtype, np.signedinteger)
+            or (indexes < -1).any()
+        ):
+            raise ValueError("bootstrap indexes must be signed integers >= -1, shaped like terminals")
+        indexes = indexes.astype(np.intp, copy=True)
+        cuts = indexes >= 0
+        last = terminals | cuts
+        if (terminals & cuts).any() or not last[-1].all():
+            raise ValueError("each trajectory must finish at a terminal or a bootstrap cut")
+        steps = np.arange(len(last), dtype=np.int64)[:, None]
+        last_step = np.minimum.accumulate(
+            np.where(last, steps, len(last))[::-1], axis=0
+        )[::-1]
+        for name, array in (
+            ("terminals", terminals),
+            ("bootstrap_indexes", indexes),
+            ("cuts", cuts),
+            ("last", last),
+            ("last_step", last_step),
+        ):
+            array.setflags(write=False)
+            object.__setattr__(self, name, array)
+
+    @classmethod
+    def of_columns(cls, terminals: NDArray[np.bool_]) -> "TrajectoryBoundaries":
+        """Map each open column's last row to its own frozen viewer observation."""
+        indexes = np.full(terminals.shape, -1, dtype=np.intp)
+        if terminals.ndim == 2 and terminals.size and terminals.dtype == np.bool_:
+            indexes[-1] = np.where(terminals[-1], -1, np.arange(terminals.shape[1]))
+        return cls(terminals, indexes)
+
+    def terminal_distances(self) -> NDArray[np.int64]:
+        """Transitions to an observed terminal, or -1 for a cut trajectory."""
+        observed = np.take_along_axis(self.terminals, self.last_step, axis=0)
+        return np.where(observed, self.last_step - np.arange(len(self.last))[:, None], -1)
+
+    def reverse_waves(self) -> Iterator[tuple[NDArray[np.intp], NDArray[np.intp]]]:
+        """Yield (time, column) rows from each trajectory's endpoint backward."""
+        steps, columns = np.nonzero(self.last)
+        while steps.size:
+            yield steps, columns
+            previous = steps - 1
+            continues = (steps > 0) & ~self.last[previous, columns]
+            steps, columns = previous[continues], columns[continues]
+
+    @property
+    def bootstrapped_tail_fraction(self) -> float:
+        """Share of trajectories whose terminal outcome was censored by a cut."""
+        return float(np.count_nonzero(self.cuts) / np.count_nonzero(self.last))
 
 
-def reverse_waves(
-    ends: NDArray[np.bool_],
-) -> Iterator[tuple[NDArray[np.intp], NDArray[np.intp]]]:
-    """Yield (time, column) rows of [T,E] flags, each after the row it reads.
-
-    A trajectory ends at an end flag or a column's last row. Wave k holds the
-    row k from the end of every trajectory with more than k rows.
-    """
-    last = ends.copy()
-    last[-1] = True
-    waves = terminal_distances(last).ravel()
-    steps, columns = np.unravel_index(np.argsort(waves, kind="stable"), ends.shape)
-    bounds = np.cumsum(np.bincount(waves))[:-1]
-    return zip(np.split(steps, bounds), np.split(columns, bounds), strict=True)
-
-
-def bootstrap_cuts(
-    ends: NDArray[np.bool_], indexes: NDArray[np.intp], count: int
-) -> NDArray[np.bool_]:
-    """Validate explicit cut coordinates and return their [T,E] mask."""
-    if indexes.shape != ends.shape or not np.issubdtype(
-        indexes.dtype, np.signedinteger
-    ):
-        raise ValueError("bootstrap indexes must be signed integers shaped like ends")
-    cuts = indexes >= 0
-    if np.any(indexes < -1) or np.any(indexes >= count):
+def _cut_predictions(
+    bootstrap: NDArray[np.floating], boundaries: TrajectoryBoundaries
+) -> NDArray[np.floating]:
+    indexes = boundaries.bootstrap_indexes[boundaries.cuts]
+    if (indexes >= len(bootstrap)).any():
         raise ValueError("bootstrap index outside frozen observations")
-    if (ends & cuts).any() or not (ends[-1] | cuts[-1]).all():
-        raise ValueError("each trajectory must finish at a terminal or a bootstrap cut")
-    return cuts
+    return bootstrap[indexes]
+
+
+def counter_decay(
+    lam: float, counter: np.ndarray, last: np.ndarray, dtype: np.dtype
+) -> np.ndarray:
+    """Trace weight to the next same-seat row. Endpoints never read across games or cuts."""
+    if counter.shape != last.shape or not np.issubdtype(counter.dtype, np.signedinteger):
+        raise ValueError("clock counter must be signed integers shaped like trajectory rows")
+    elapsed = np.zeros_like(counter)
+    np.subtract(counter[1:], counter[:-1], out=elapsed[:-1], where=~last[:-1])
+    if (elapsed < 0).any():
+        raise ValueError("clock counter decreased within a trajectory")
+    return np.power(lam, elapsed).astype(dtype)
 
 
 def transition_gae(
     rewards: NDArray[np.floating],
     values: NDArray[np.floating],
-    ends: NDArray[np.bool_],
+    boundaries: TrajectoryBoundaries,
     next_value: NDArray[np.floating],
     gamma: float,
     lam: float,
-    bootstrap_indexes: NDArray[np.intp] | None = None,
+    counter: np.ndarray | None = None,
 ) -> tuple[NDArray[np.floating], NDArray[np.floating]]:
     """GAE (Schulman et al. 2016): advantages and lambda returns, both [T,E].
 
-    `rewards`, `values` and `ends` are [T,E]; terminal rewards credit their own
-    episode. `next_value` [E] is read only where a column's last row is not an
-    end. With explicit cuts, nonnegative entries of `bootstrap_indexes` [T,E]
-    address the corresponding frozen viewer values in `next_value` [M].
+    Terminal rewards credit their own episode. Cuts index frozen viewer values
+    in `next_value` [M].
     """
     if (
-        rewards.ndim != 2
+        rewards.shape != boundaries.last.shape
         or values.shape != rewards.shape
-        or ends.shape != rewards.shape
-        or not len(rewards)
-        or (bootstrap_indexes is not None and next_value.ndim != 1)
-        or (bootstrap_indexes is None and next_value.size != rewards.shape[1])
+        or next_value.ndim != 1
     ):
         raise ValueError(
-            "transition_gae requires rewards, values and ends [T,E] and next_value [E]; "
-            f"got {rewards.shape}, {values.shape}, {ends.shape} and {next_value.shape}"
+            "transition_gae requires rewards, values and boundaries [T,E] and next_value [M]; "
+            f"got {rewards.shape}, {values.shape}, {boundaries.last.shape} and {next_value.shape}"
         )
-    ends = ends.astype(bool)
-    live = (~ends).astype(rewards.dtype)
-    if bootstrap_indexes is None:
-        boundaries = ends
-        following = np.concatenate([values[1:], next_value.reshape(1, -1)])
-    else:
-        cuts = bootstrap_cuts(ends, bootstrap_indexes, len(next_value))
-        boundaries = ends | cuts
-        following = np.concatenate([values[1:], np.zeros_like(values[:1])])
-        following[cuts] = next_value[bootstrap_indexes[cuts]]
+    live = (~boundaries.terminals).astype(rewards.dtype)
+    following = np.concatenate(
+        [values[1:], np.zeros_like(values[:1], dtype=next_value.dtype)]
+    )
+    following[boundaries.cuts] = _cut_predictions(next_value, boundaries)
     deltas = rewards + gamma * live * following - values
-    carried = gamma * lam * (~boundaries).astype(rewards.dtype)
+    decay = (
+        lam
+        if counter is None
+        else counter_decay(lam, counter, boundaries.last, rewards.dtype)
+    )
+    carried = gamma * decay * (~boundaries.last).astype(rewards.dtype)
     # The extra zero row is the empty tail past each column's last row.
     advantages = np.zeros((len(rewards) + 1, rewards.shape[1]), rewards.dtype)
-    for steps, columns in reverse_waves(boundaries):
+    for steps, columns in boundaries.reverse_waves():
         advantages[steps, columns] = (
             deltas[steps, columns]
             + carried[steps, columns] * advantages[steps + 1, columns]
@@ -122,10 +156,10 @@ def transition_gae(
 def categorical_lambda_returns(
     probabilities: NDArray[np.floating],
     rewards: NDArray[np.floating],
-    ends: NDArray[np.bool_],
+    boundaries: TrajectoryBoundaries,
     bootstrap: NDArray[np.floating],
     trace_lambda: float,
-    bootstrap_indexes: np.ndarray | None = None,
+    counter: np.ndarray | None = None,
 ) -> NDArray[np.floating]:
     """Undiscounted outcome mixtures [T,E,3], ordered loss/draw/win.
 
@@ -139,11 +173,9 @@ def categorical_lambda_returns(
         raise ValueError("outcome probabilities require [T,E,3]")
     if (
         rewards.shape != probabilities.shape[:2]
-        or ends.shape != rewards.shape
+        or boundaries.last.shape != rewards.shape
         or bootstrap.ndim != 2
         or bootstrap.shape[-1] != 3
-        or (bootstrap_indexes is None and bootstrap.shape != probabilities.shape[1:])
-        or not len(rewards)
         or not 0 <= trace_lambda <= 1
     ):
         raise ValueError("invalid outcome target shapes or lambda")
@@ -157,32 +189,32 @@ def categorical_lambda_returns(
             raise ValueError(f"outcome {name} must be distributions over 3 outcomes")
     if not np.isin(rewards, (-1, 0, 1)).all():
         raise ValueError("outcome rewards must be signed win/loss/draw")
-    ends = ends.astype(bool, copy=False)
-    if (rewards[~ends] != 0).any():
+    terminals = boundaries.terminals
+    if (rewards[~terminals] != 0).any():
         raise ValueError("nonterminal outcome reward must be zero")
 
     dtype = np.result_type(probabilities, bootstrap)
     targets = np.empty(probabilities.shape, dtype=dtype)
-    prediction_weight = 1 - trace_lambda
-    targets[ends] = np.eye(3, dtype=dtype)[(rewards[ends] + 1).astype(np.intp)]
-    boundaries = ends
-    if bootstrap_indexes is None:
-        tail = ~ends[-1]
-        prediction = bootstrap[tail].astype(dtype, copy=False)
-        # Preserve the rectangular estimator's floating-point interpolation.
-        targets[-1, tail] = prediction_weight * prediction + trace_lambda * prediction
-    else:
-        cuts = bootstrap_cuts(ends, bootstrap_indexes, len(bootstrap))
-        targets[cuts] = bootstrap[bootstrap_indexes[cuts]]
-        boundaries = ends | cuts
-    waves = reverse_waves(boundaries)
+    targets[terminals] = np.eye(3, dtype=dtype)[(rewards[terminals] + 1).astype(np.intp)]
+    targets[boundaries.cuts] = _cut_predictions(bootstrap, boundaries)
+    trace_weights = (
+        None
+        if counter is None
+        else counter_decay(trace_lambda, counter, boundaries.last, dtype)
+    )
+    waves = boundaries.reverse_waves()
     next(waves)  # Each endpoint already has its outcome or frozen viewer prediction.
     for steps, columns in waves:
         following = steps + 1, columns
         prediction = probabilities[following].astype(dtype, copy=False)
-        targets[steps, columns] = (
-            prediction_weight * prediction + trace_lambda * targets[following]
+        weight = (
+            trace_lambda
+            if trace_weights is None
+            else trace_weights[steps, columns, None]
         )
+        targets[steps, columns] = (1 - weight) * prediction + weight * targets[
+            following
+        ]
     return targets
 
 

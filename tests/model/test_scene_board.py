@@ -5,12 +5,12 @@ import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.scene.input import SceneInput
-from manabot.verify.representation import advance_to_next_turn
 from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
+from tests.fixtures.representation import advance_to_next_turn
 from tests.fixtures.scene_nodes import (
     about,
     answer,
@@ -66,6 +66,22 @@ def test_hand_nodes_include_unplayable_cards_and_conceal_opponent_printings() ->
         torch.testing.assert_close(
             getattr(positions[0], field.name), getattr(positions[1], field.name)
         )
+
+
+def test_empty_combat_passes_predict_end_of_combat() -> None:
+    env = priority_root(("Opt",), ("Island",))
+    for _ in range(4):  # Pass through first main and beginning of combat.
+        choose(env, "Pass priority")
+
+    scene = observe(env)
+    turn = columns(scene, scene.turn)
+    assert turn["step"] == int(managym.StepEnum.COMBAT_DECLARE_ATTACKERS) + 1
+    assert turn["step_after_passes"] == int(managym.StepEnum.COMBAT_END) + 1
+    for _ in range(2):
+        choose(env, "Pass priority")
+
+    scene = observe(env)
+    assert columns(scene, scene.turn)["step"] == turn["step_after_passes"]
 
 
 def test_pass_and_declarations_describe_the_combat_that_follows() -> None:

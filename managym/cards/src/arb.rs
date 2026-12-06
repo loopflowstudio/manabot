@@ -20,9 +20,7 @@ fn maelstrom_pulse() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}{G}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::destroy(ObjectSelector::TargetAndSameName(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate::nonland(),
-                },
+                TargetSpec::permanent(CardPredicate::nonland()),
             ))],
             text_box: text_box.into(),
             ..Default::default()

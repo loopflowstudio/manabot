@@ -83,9 +83,20 @@ fn cityscape_leveler_cast_trigger_names_its_spell_on_the_stack_as_source() {
     let (StackObject::Spell(spell), trigger) = (&stack[0], &stack[1]) else {
         panic!("the spell is under its cast trigger");
     };
+    let StackObject::TriggeredAbility(cast_trigger) = trigger else {
+        panic!("expected the printed cast trigger");
+    };
+    assert!(cast_trigger.inline.is_none());
+    assert_eq!(cast_trigger.ability_index, 0);
     let spell = spell.object;
     let key = format!("stack_source:{}", trigger.id().0);
     let observation = Observation::for_player(s.game(), PlayerId(0));
+    let description = observation.stack_objects[0].description.as_deref().unwrap();
+    assert!(
+        description.starts_with("Cityscape Leveler — When you cast this spell:"),
+        "{description}"
+    );
+    assert!(observation.continuation[0].program.is_empty());
     let shown = observation
         .stack_objects
         .iter()
@@ -179,6 +190,18 @@ fn unearthed_cityscape_leveler_is_exiled_at_the_next_end_step() {
     settle_targeting(&mut s, Target::Player(PlayerId(1)));
     assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
     s.advance_to_step(StepKind::End);
+    let obs = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    let description = obs
+        .stack_objects
+        .last()
+        .unwrap()
+        .description
+        .as_deref()
+        .unwrap();
+    assert!(
+        description.starts_with("Cityscape Leveler — delayed ability:"),
+        "{description}"
+    );
     settle_targeting(&mut s, Target::Player(PlayerId(1)));
     assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
 }

@@ -438,7 +438,8 @@ def test_banked_branch_round_trips_through_replay_and_academy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from managym.academy import trace
-    from managym.academy.watch import import_game, inspect_watch
+    from managym.academy.watch import import_game
+    from tests.academy.recordings import choice_at, recording_index
 
     monkeypatch.setattr(trace, "TRACES_DIR", tmp_path / "academy")
     shuffle_seed = 77665544332211
@@ -540,13 +541,13 @@ print(json.dumps([before, position_evidence(env)]))
     imported = import_game(json.loads(raw))
     assert (imported["stop"], imported["count"]) == ("interrupted", committed)
     for ordinal in range(committed):
-        shown = inspect_watch(imported["id"], ordinal)
+        shown = choice_at(imported["id"], ordinal)
         assert shown["observation"]["opponent"]["hand"] == []
-        revealed = inspect_watch(imported["id"], ordinal, reveal=True)
+        revealed = choice_at(imported["id"], ordinal, reveal=True)
         assert revealed["observation"]["opponent"]["hand"]
         assert revealed["decision"] == shown["decision"]
         for view in (shown, revealed):
-            assert view["source_kind"] is None
+            assert recording_index(imported["id"])["source_kind"] is None
             assert str(shuffle_seed) not in json.dumps(view)
             assert "987654321123" not in json.dumps(view)
 
@@ -655,7 +656,8 @@ def test_watch_publishes_the_determinized_offers(
 ) -> None:
     from managym.academy import trace
     from managym.academy.recording import Recording
-    from managym.academy.watch import import_game, inspect_watch
+    from managym.academy.watch import import_game
+    from tests.academy.recordings import choice_at
 
     monkeypatch.setattr(trace, "TRACES_DIR", tmp_path)
     multi_land = managym.GameSetup(
@@ -683,9 +685,9 @@ def test_watch_publishes_the_determinized_offers(
     assert len(offers) != len(original.action_space.actions)
     branch.step(len(offers) - 1)
     imported = import_game(json.loads(branch.snapshot().to_replay_json()))
-    shown = inspect_watch(imported["id"], imported["count"] - 1)
+    shown = choice_at(imported["id"], imported["count"] - 1)
     assert len(shown["decision"]["frame"]["offers"]) == len(offers)
-    assert shown["decision"]["offer"]["label"] == "Pass priority"
+    assert shown["label"] == "Pass priority"
     # Review marks the re-dealt decision, and only it, without the seed.
     recording = Recording(imported["id"], trace.load_trace(imported["id"]))
     choices = [
@@ -837,7 +839,8 @@ def test_pending_adventure_target_command_survives_cold_restore() -> None:
 
 
 def test_pending_exude_toxin_x_replays_payment_and_resolution_shuffle() -> None:
-    env = managym.Env(seed=42)
+    # Keep both priority stops, including a seat whose only action is to pass.
+    env = managym.Env(seed=42, skip_trivial=False)
     env.reset(
         managym.GameSetup(
             [
@@ -896,7 +899,6 @@ def test_pending_exude_toxin_x_replays_payment_and_resolution_shuffle() -> None:
     before = json.loads(env.search_witness_json())["rng_continuation"]
     space = ObservationSpace()
     for branch in (env, restored):
-        assert "cost {X}{B}{B}; mana value 3" in capture_text_decision(branch).text
         for viewer in (0, 1):
             obs = branch.observation_for_player(viewer)
             row = observation_arrays(space, obs)["stack"][0]
@@ -907,11 +909,37 @@ def test_pending_exude_toxin_x_replays_payment_and_resolution_shuffle() -> None:
             assert item.characteristics.name == "Exude Toxin"
             assert item.characteristics.mana_cost.mana_value == 2
             assert item.effective_mana_value == 3
+            wire = obs.toJSON()
+            assert "effective_mana_value" not in json.loads(wire)["stack_objects"][0]
+            restored_observation = managym.Observation.from_json(wire)
+            assert restored_observation.stack_objects[0].effective_mana_value == 3
+            assert restored_observation.toJSON() == wire
+            item.x = 2
+            assert item.effective_mana_value == 4
         assert (
             sum(p.tapped for p in branch.observation_for_player(0).agent_permanents)
             == 3
         )
-    replay_priority_until_stack_empty(env, restored)
+    first = env.current_agent_index()
+    assert first is not None
+    for viewer in (first, 1 - first):
+        for branch in (env, restored):
+            assert branch.current_agent_index() == viewer
+            lines = capture_text_decision(branch).text.splitlines()
+            [spell_line] = [
+                line for line in lines if line.startswith("S1 (Exude Toxin):")
+            ]
+            assert (
+                "X = 1;" in spell_line and "cost {X}{B}{B}; mana value 3" in spell_line
+            )
+        frame = decision_frame(env)
+        [passed] = [o for o in frame.offers if o["verb"] == "pass_priority"]
+        assert_replayed_command(
+            env,
+            restored,
+            Command(f"pass-{viewer}", frame.revision, passed["id"]).to_json(),
+        )
+    assert not env.observation_for_player(0).stack_objects
     assert json.loads(env.search_witness_json())["rng_continuation"] != before
     assert env.search_witness_json() == restored.search_witness_json()
     assert env.state_digest() == restored.state_digest()

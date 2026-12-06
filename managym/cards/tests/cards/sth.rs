@@ -103,3 +103,33 @@ fn cr_707_10_fling_copy_uses_the_original_sacrifice() {
     resolve_top(&mut s);
     s.assert_life(1, 10);
 }
+
+/// Mulch puts the revealed lands into the hand and the rest into the
+/// graveyard.
+#[test]
+fn mulch_keeps_the_lands_of_the_top_four() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{now, zone_of},
+        play::{cast, spend_colorless},
+    };
+    use managym::state::zone::ZoneType::{Graveyard, Hand};
+    for top in [
+        ["Forest", "Gray Ogre", "Island", "Hill Giant"],
+        ["Gray Ogre", "Hill Giant", "Gray Ogre", "Hill Giant"],
+    ] {
+        let mut s = five_color_setup(&["Mulch", "Gray Ogre", "Hill Giant"]);
+        let cards = pin_top(&mut s, &top);
+        cast(&mut s, "Mulch");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        for (name, card) in top.iter().zip(cards) {
+            let expected = if ["Forest", "Island"].contains(name) {
+                Hand
+            } else {
+                Graveyard
+            };
+            assert_eq!(zone_of(&s, now(&s, card)), Some(expected), "{name}");
+        }
+    }
+}
