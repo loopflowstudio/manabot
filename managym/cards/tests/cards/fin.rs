@@ -9489,6 +9489,24 @@ fn absolute_virtue_protects_its_controller_from_opponents_only() {
     assert!(s.choose_target(Target::Player(PlayerId(0))));
 }
 
+/// An opponent's Curse already on a player falls off as a state-based action
+/// once that player gains protection from its controller (CR 704.5m, 702.16k).
+#[test]
+fn absolute_virtue_knocks_an_opponents_curse_off_its_controller() {
+    let mut s = five_color_unfunded_setup(&["Curse of Hospitality", "Absolute Virtue"]);
+    s.set_player_mana_pool(0, "2R");
+    let card = cast(&mut s, "Curse of Hospitality");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let curse = permanent_of(&s, card).expect("the Curse resolves");
+    assert_eq!(permanent(&s, curse).attached_player(), Some(PlayerId(1)));
+    s.force_permanent_on_battlefield(1, "Absolute Virtue");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(permanent_of(&s, card), None);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
 /// Tonberry enters tapped with a stun counter and has first strike and
 /// deathtouch only on its controller's turn.
 #[test]
