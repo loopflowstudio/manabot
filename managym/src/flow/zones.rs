@@ -533,11 +533,7 @@ impl Game {
         let next = owed
             .pop_front()
             .map(|player| ProposedEvent::Draw { player, draw_step });
-        let mut batch = self.event_batch(EventBinding::Draw { owed, start }, next);
-        if let (Some(applied), Some(draw)) = (&frame.draw_applied, batch.events.first_mut()) {
-            draw.applied.clone_from(applied);
-        }
-        batch
+        self.event_with_inherited_replacements(frame, EventBinding::Draw { owed, start }, next)
     }
 
     /// Each seat's cards drawn this turn, where a draw instruction starts
@@ -770,6 +766,29 @@ impl Game {
             .effects
             .on(source)
             .any(|effect| effect.modification == Modification::Prepared)
+    }
+
+    pub(super) fn is_harnessed(&self, source: ObjectId) -> bool {
+        self.state
+            .effects
+            .on(source)
+            .any(|effect| effect.modification == Modification::Harnessed)
+    }
+
+    /// CR 701.64a: harnessing an already harnessed permanent does nothing.
+    pub(super) fn harness(&mut self, id: PermanentId) {
+        let permanent = self.live_permanent(id);
+        let (source, controller) = (permanent.object, permanent.controller);
+        if self.is_harnessed(source) {
+            return;
+        }
+        self.apply_continuous(
+            None,
+            controller,
+            [Affected::Object(source)],
+            Modification::Harnessed,
+            EffectDuration::Indefinite,
+        );
     }
 
     pub(super) fn remove_prepared_copy(&mut self, source: ObjectId) {

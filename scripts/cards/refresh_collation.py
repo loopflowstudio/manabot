@@ -11,7 +11,10 @@ holds two boosters: `paper` and `arena` (the string "paper" when identical).
 
 MTGJSON is data to check, not authority: a departure from it goes in
 `OVERRIDES` with the 17Lands metric that motivated it
-(scripts/cards/validate_collation.py).
+(scripts/cards/validate_collation.py). An override either sets
+`balance_colors` or rescales printing weights by `rarity_weights` before
+they collapse to Oracle IDs, or does both. Each source must report the pinned
+`MTGJSON_VERSION` before its data is used.
 """
 
 import argparse
@@ -20,7 +23,7 @@ from functools import reduce
 import gzip
 import hashlib
 import json
-from math import gcd
+from math import gcd, lcm
 from pathlib import Path
 import subprocess
 
@@ -28,8 +31,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / ".cache/mtgjson"
 OUT = ROOT / "managym/cards/src/collation"
 ORACLE_IDS = ROOT / "managym/cards/src/oracle_ids.tsv"
-MTGJSON_VERSION = "5.3.0+20261205"
-MTGJSON_DATE = "2026-12-05"
+MTGJSON_VERSION = "5.3.0+20261206"
 URL = "https://mtgjson.com/api/v5/{}.json.gz"
 
 # set -> (paper booster, Arena booster) names in MTGJSON.
@@ -42,7 +44,7 @@ BOOSTERS = {
     "vow": ("draft", "arena"),
 }
 
-# (set, "paper"|"arena", sheet) -> {flag: value}, each with its evidence.
+# (set, "paper"|"arena", sheet) -> {option: value}, each with its evidence.
 # MTGJSON flags `balanceColors` only on VOW's commons, but in every Arena
 # Premier Draft the unopened packs' commons cover all five colors
 # (tests/fixtures/collation/17lands_p1p1_sample.json, 10,000 packs per set).
@@ -60,20 +62,48 @@ OVERRIDES: dict[tuple[str, str, str], dict] = {
         ("hob", "paper"),
         ("hob", "arena"),
     ]
+} | {
+    # Paper wildcard: https://magic.wizards.com/en/news/feature/collecting-avatar-the-last-airbender
+    # https://github.com/Senryoku/Draftmancer/blob/2c5e5ba865e9d1ef16b2eae78a940f548ad86fa8/src/BoosterFactory.ts#L3910
+    # In 24,022 non-TLE Arena packs (https://www.17lands.com/public_datasets),
+    # the two slots' joint rarity counts fit the paper wildcard and a different
+    # foil replacement mix (chi-squared 0.20 vs 545.5 for MTGJSON's weights).
+    ("tla", "arena", "wildcard"): {
+        "rarity_weights": {"common": 42, "uncommon": 750, "rare_or_mythic": 208},
+    },
+    ("tla", "arena", "foilReplacement"): {
+        "rarity_weights": {"common": 580, "uncommon": 280, "rare_or_mythic": 140},
+    },
 }
-USED_OVERRIDES: set[tuple[str, str, str]] = set()
+
+RARITY_BUCKET = {
+    "common": "common",
+    "uncommon": "uncommon",
+    "rare": "rare_or_mythic",
+    "mythic": "rare_or_mythic",
+}
 
 
 def fetch(code: str) -> tuple[dict, str]:
     path = CACHE / MTGJSON_VERSION / f"{code.upper()}.json.gz"
-    if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
+    cached = path.exists()
+    if cached:
+        raw = path.read_bytes()
+    else:
         # curl: framework Python lacks a CA bundle (managym/cards/AGENTS.md).
-        subprocess.run(
-            ["curl", "-sfL", "-o", str(path), URL.format(code.upper())], check=True
+        raw = subprocess.check_output(["curl", "-fsSL", URL.format(code.upper())])
+    payload = json.loads(gzip.decompress(raw))
+    version = payload["meta"]["version"]
+    if version != MTGJSON_VERSION:
+        raise SystemExit(
+            f"{code.upper()}: MTGJSON snapshot {version} does not match pinned "
+            f"{MTGJSON_VERSION} ({path if cached else URL.format(code.upper())}); "
+            "use a matching cached snapshot or deliberately bump MTGJSON_VERSION"
         )
-    raw = path.read_bytes()
-    return json.loads(gzip.decompress(raw))["data"], hashlib.sha256(raw).hexdigest()
+    if not cached:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(raw)
+    return payload, hashlib.sha256(raw).hexdigest()
 
 
 def admitted_oracle_ids() -> set[str]:
@@ -88,18 +118,27 @@ def reduce_weights(entries: list[list[int]], column: int) -> list[list[int]]:
     return entries
 
 
-def build_set(code: str, admitted: set[str]) -> dict:
-    data, digest = fetch(code)
+def build_set(code: str) -> dict:
+    payload, digest = fetch(code)
+    data = payload["data"]
     files = {code.upper(): digest}
     printings = {card["uuid"]: card for card in data["cards"]}
     for aux in data["booster"][BOOSTERS[code][0]]["sourceSetCodes"]:
         if aux.upper() == code.upper():
             continue
-        aux_data, aux_digest = fetch(aux)
+        aux_payload, aux_digest = fetch(aux)
         files[aux.upper()] = aux_digest
-        printings.update({card["uuid"]: card for card in aux_data["cards"]})
+        printings.update({card["uuid"]: card for card in aux_payload["data"]["cards"]})
 
     by_name = {name: data["booster"][name] for name in BOOSTERS[code]}
+    sheet_keys = {
+        (code, label, sheet)
+        for label, name in zip(("paper", "arena"), BOOSTERS[code])
+        for sheet in by_name[name]["sheets"]
+    }
+    unmatched = sorted(key for key in OVERRIDES.keys() - sheet_keys if key[0] == code)
+    if unmatched:
+        raise SystemExit(f"OVERRIDES entries match no sheet: {unmatched}")
     # Booster-scoped rarity: a showcase printing outside the booster can
     # carry another rarity, so weigh only printings a sheet draws.
     rarity_weight: dict[str, Counter] = defaultdict(Counter)
@@ -128,19 +167,16 @@ def build_set(code: str, admitted: set[str]) -> dict:
     boosters = {}
     for label, name in zip(("paper", "arena"), BOOSTERS[code]):
         boosters[label] = build_booster(code, label, by_name[name], printings, index)
+        boosters[label]["mtgjson"] = name
     if signature(boosters["arena"]) == signature(boosters["paper"]):
         boosters["arena"] = "paper"
-    for label, booster in boosters.items():
-        if isinstance(booster, str):
-            continue
-        booster["mtgjson"] = BOOSTERS[code][label == "arena"]
 
     return {
         "schema_version": 1,
         "set": code,
         "source": {
-            "mtgjson_version": MTGJSON_VERSION,
-            "mtgjson_date": MTGJSON_DATE,
+            "mtgjson_version": payload["meta"]["version"],
+            "mtgjson_date": payload["meta"]["date"],
             "files": dict(sorted(files.items())),
         },
         "cards": cards,
@@ -160,23 +196,61 @@ def signature(booster: dict) -> str:
     )
 
 
+def rescale_rarity(cards, printings, rarity_weights, key) -> dict[str, int]:
+    buckets = {}
+    totals: Counter = Counter()
+    for uuid, weight in cards.items():
+        rarity = printings[uuid]["rarity"]
+        if rarity not in RARITY_BUCKET:
+            raise ValueError(
+                f"{key}: printing {uuid} has unsupported rarity {rarity!r}"
+            )
+        bucket = buckets[uuid] = RARITY_BUCKET[rarity]
+        totals[bucket] += weight
+    if rarity_weights.keys() != totals.keys() or any(
+        type(weight) is not int or weight <= 0 for weight in rarity_weights.values()
+    ):
+        raise ValueError(
+            f"{key}: expected positive integer weights for {sorted(totals)}"
+        )
+    scale = lcm(*totals.values())
+    factors = {
+        bucket: weight * (scale // totals[bucket])
+        for bucket, weight in rarity_weights.items()
+    }
+    return {uuid: weight * factors[buckets[uuid]] for uuid, weight in cards.items()}
+
+
+def build_sheet(
+    sheet, printings, index, key, *, balance_colors=None, rarity_weights=None
+) -> dict:
+    cards = sheet["cards"]
+    if rarity_weights is not None:
+        cards = rescale_rarity(cards, printings, rarity_weights, key)
+    merged: Counter = Counter()
+    for uuid, weight in cards.items():
+        oid = printings[uuid]["identifiers"]["scryfallOracleId"]
+        merged[index[oid]] += weight
+    entries = reduce_weights(sorted([i, w] for i, w in merged.items()), 1)
+    if sum(w for _, w in entries) >= 2**64:
+        raise ValueError(f"{key}: sheet weight exceeds u64")
+    if balance_colors is None:
+        balance_colors = bool(sheet.get("balanceColors"))
+    return {
+        "balance_colors": balance_colors,
+        "fixed": bool(sheet.get("fixed")),
+        "allow_duplicates": bool(sheet.get("allowDuplicates")),
+        "cards": entries,
+    }
+
+
 def build_booster(code, label, booster, printings, index) -> dict:
     sheets = {}
     for name, sheet in sorted(booster["sheets"].items()):
-        merged: Counter = Counter()
-        for uuid, weight in sheet["cards"].items():
-            oid = printings[uuid]["identifiers"]["scryfallOracleId"]
-            merged[index[oid]] += weight
-        entries = reduce_weights(sorted([i, w] for i, w in merged.items()), 1)
-        sheets[name] = {
-            "balance_colors": bool(sheet.get("balanceColors")),
-            "fixed": bool(sheet.get("fixed")),
-            "allow_duplicates": bool(sheet.get("allowDuplicates")),
-            "cards": entries,
-        }
-        if (code, label, name) in OVERRIDES:
-            USED_OVERRIDES.add((code, label, name))
-            sheets[name].update(OVERRIDES[(code, label, name)])
+        key = (code, label, name)
+        sheets[name] = build_sheet(
+            sheet, printings, index, key, **OVERRIDES.get(key, {})
+        )
     # Identical sheets (foil land vs land) share one table; each draw stays
     # independent, so variants list draws rather than merging counts.
     canonical: dict[str, str] = {}
@@ -211,7 +285,7 @@ def main() -> None:
     admitted = admitted_oracle_ids()
     OUT.mkdir(parents=True, exist_ok=True)
     for code in args.sets or sorted(BOOSTERS):
-        collation = build_set(code, admitted)
+        collation = build_set(code)
         missing = [c for c in collation["cards"] if c["oracle_id"] not in admitted]
         (OUT / f"{code}.json").write_text(
             json.dumps(collation, separators=(",", ":"), sort_keys=True) + "\n",
@@ -219,11 +293,6 @@ def main() -> None:
         )
         total = len(collation["cards"])
         print(f"{code}: {total - len(missing)}/{total} cards admitted")
-        unmatched = sorted(
-            key for key in OVERRIDES if key[0] == code and key not in USED_OVERRIDES
-        )
-        if unmatched:
-            raise SystemExit(f"OVERRIDES entries match no sheet: {unmatched}")
 
 
 if __name__ == "__main__":

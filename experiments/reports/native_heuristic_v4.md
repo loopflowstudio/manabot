@@ -1,38 +1,27 @@
 # Native heuristic v4 on TLA trophy decks
 
-Can a viewer-safe native heuristic beat sampled `w160l8` on held-out TLA trophy
-deals? The target is a score above 50% over 160 four-leg deals (640 games) with
-closed decklists, counting a draw as half a win. A score of 50% or less refutes
-the prediction, and any invalid game leaves the acceptance check incomplete.
-The performance targets on the M4 Max are a mean selector time below 50 µs,
-a maximum below 1 ms, and 128 self-play games in under 5 seconds. All scoring
-runs locally with a USD 0 rental cap.
+**Keep the per-clause native selector as a fast opponent.** The pre-review
+v4 beat v3 in 105 of 128 games, but the final per-clause version scored only
+33.9% against trained `w160l8` over 640 held-out games. On the M4 Max it
+selected an action in 4.37 µs on average and finished a 128-game self-play
+panel in 0.74 seconds.
 
-## Setup
+## What changed in play
 
-The initial selector was frozen at `aaf9c251b` before opening the held-out
-split. Code review and directed tests led to the prompt and payment fixes at
-`3194a6635` and the per-clause targeting and source identity fixes at
-`adabd641c`. The checkpoint is `tla_trophies_colab_500k_v2/w160l8@40902`,
-`policies/00002000-raw.safetensors` with SHA-256
-`26ff27b76cffd9a1076d5224b81886560262ee48a575c9cde5b9026520951f37`. It plays its
-sampled float32 policy on MLX. Each deal crosses the two decks and both seats.
-The heuristic considers the first 64 legal choices. The vector arena runs the
-scalar heuristic adapter to retain both seats' decisions for replay and
-behaviour counts. The 95% intervals resample whole four-game deals.
+The selector sees the acting player's view under closed decklists and
+considers the first 64 legal choices. The matchup used the sampled
+float32 update-2000 `w160l8` policy on MLX. Each held-out trophy deal crosses
+both deck assignments and both seats. Intervals resample whole deals.
 
-## Against w160l8
+| Held-out deals | Games | Wins–losses | Invalid | v4 score (95% interval) |
+| ---: | ---: | ---: | ---: | ---: |
+| 32 | 128 | 48–80 | 0 | 37.5% (28.9–46.1%) |
+| 160 | 640 | 217–423 | 0 | 33.9% (30.5–37.3%) |
 
-| Held-out deals | Games | Wins | Losses | Draws | Invalid | v4 score (95% interval) |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 32 | 128 | 48 | 80 | 0 | 0 | 37.5% (28.9–46.1%) |
-| 160 | 640 | 217 | 423 | 0 | 0 | 33.9% (30.5–37.3%) |
+The full panel reproduced all 128 screen outcomes and replay-checked
+143,994 decisions. Neither panel had a draw.
 
-The 160-deal run reproduced all 128 outcomes from the initial batch and passed
-replay checks for 143,994 decisions. The full result missed the strength target
-by 16.1 percentage points.
-
-| Behaviour over 640 games | native-v4 | w160l8 |
+| Behavior over 640 games | Native v4 | Trained `w160l8` |
 | --- | ---: | ---: |
 | Played a land on an eligible turn | 100.0% | 98.7% |
 | Cast a spell on an eligible turn | 91.3% | 94.8% |
@@ -40,95 +29,49 @@ by 16.1 percentage points.
 | Declared an offered blocker | 60.4% | 60.0% |
 | Lost a committed attacker without a trade | 2.1% | 3.3% |
 
-Before review, the screen was 48W–80L and the full run was 211W–429L (33.0%).
-The prompt and payment revision went 47W–81L in the screen and 210W–430L
-(32.8%) in the full run. The per-clause revision changed 25 of the 128 game
-outcomes from that screen. Its source digest changed the checkpoint sampling
-seed for every game in the screen, so the change in score includes sampling
-variation.
+The heuristic gave up attackers less often, but it also attacked much
+less often. That does not show that more attacks alone would close the
+strength gap. On the training replay sample, priority choices accounted
+for 80.1% of positive one-step critic loss, with main priority alone at
+45.8%. That makes priority a better place to investigate than the nearly
+identical block rate. The critic ranks immediate alternatives, not
+counterfactual game outcomes.
 
-Replaying the original screen's commands compared the prompt and payment
-revision with its predecessor at identical positions. They differed on 27
-of 514 target choices and two of 148 Waterbend choices. They agreed on all
-42 resolution payments and 14 ChooseObject decisions. Mana-upfront tap
-prompts were absent in this sample.
+Prompt and payment fixes changed 27 of 514 target choices and two of 148
+Waterbend choices at identical replayed positions, while agreeing on all
+42 resolution payments and 14 ChooseObject decisions. Audit fixes and
+priority tuning lifted the score from 17.2% to 29.7% on 64 matched training
+deals (+12.5 points, 95% interval 6.6–18.8). On held-out deals, the
+per-clause change also altered the source digest used to seed checkpoint
+sampling, so its score change cannot be attributed to targeting alone.
+A later refactor reproduced all 77,634 heuristic choices on the retained
+games.
 
-On 64 matched training deals, the audit fixes and priority tuning lifted the
-score from 17.2% to 29.7%, a paired gain of 12.5 points (95% interval 6.6–18.8).
-The tuned selector still attacked less often on held-out deals. On the
-training replay sample, priority accounted for 80.1% of positive one-step
-critic loss, with main priority accounting for 45.8%. The critic ranks
-immediate alternatives, and the behaviour rates describe surfaced choices.
-The measured playing strength applies to this checkpoint and TLA trophy pool.
+## The speed result
 
-## Against native-v3
+| M4 Max self-play panel | Wall for 128 games | Mean selector | p99 | Maximum wall |
+| --- | ---: | ---: | ---: | ---: |
+| Per-clause, held-out deals | 0.74 s | 4.37 µs | 41.77 µs | 515 µs |
+| Earlier selector, training-deal repeat | 1.34 s | 7.11 µs | 54.53 µs | 1.67 ms |
 
-The pre-review `native-v4` selector at `83cf2c76e` won 105 of 128 games against
-`native-v3` (82.0%) on the first 32 held-out deals. Every leg finished with
-closed decklists and a 64-action cap for both selectors. The original v3
-checkpoint baseline in the plan was 13 wins in 128 games (10.2%). Its per-game
-receipts were unavailable for a paired analysis.
+The held-out timing covered 34,792 calls through the Python binding.
+The training-deal wall outlier used 294 µs of thread CPU. The largest
+thread CPU sample was 571 µs on an attack declaration with 47 permanents.
+Typical selection is cheap, but the samples do not establish a universal
+wall-time ceiling.
 
-## Selector latency
+## What to try next
 
-The per-clause selector finished 128 self-play games on the first 32 held-out
-deals in 0.74 s on the M4 Max. Across 34,792 calls through the Python binding,
-the mean was 4.37 µs, p99 was 41.77 µs, and the maximum was 515 µs. All three
-speed targets held in this sample. The prompt and payment revision completed
-the same 128 setups in 0.77 s with a 4.61 µs mean and a 496 µs maximum.
+Use v4 for a cheap, versioned evaluation opponent and keep the learned
+checkpoint as the stronger comparison. Revisit after a priority change
+can be isolated on matched positions and rescored on paired held-out
+deals. Remeasure latency tails on wide boards if the selector moves onto
+a latency-critical path.
 
-Before the review fixes, the same 128 self-play setups finished in 0.79 s.
-The first priority call took 502 µs, and a repeat at the same position took
-3.1 µs. Across 34,159 warm calls through the Python binding, the mean was
-4.50 µs, p99 was 44.29 µs, and the maximum was 144 µs (147 µs of thread CPU) on
-an attack declaration with 44 permanents. This sample met all three speed
-targets.
+## Evidence
 
-The repeat on 32 training deals finished in 1.34 s and had a 7.11 µs mean and
-54.53 µs p99. Its 1.67 ms wall-time maximum used 294 µs of thread CPU. The
-highest thread CPU sample was 571 µs on an attack declaration with 47
-permanents. The first training run also had a 19.09 ms wall-time sample at
-scry, without CPU timing. The 1 ms wall-time ceiling remains unverified across
-runs.
-
-## Evidence and reproduction
-
-The per-clause scoring revision is `adabd641c`. The corpus SHA-256 is
-`fcf307a506405682936f8310f6eb1059cba23c2ee2ff947e6b137af449004ecb`.
-Use `3194a6635` to reproduce the prompt and payment scores and `83cf2c76e`
-for the pre-review scores and v3 comparison.
-
-The refactor reproduced all 77,634 heuristic choices in the 640 retained
-per-clause games. Its source digest gave the checkpoint new sampling seeds.
-The release screen scored 39 wins in 128 games and reproduced each outcome
-after syncing with `main` at `5ab123f4c`. All 128 games passed replay. On the
-synced revision, 128 self-play games finished in 0.71 s with a 4.22 µs mean
-and 488 µs maximum selection time across 34,792 calls.
-
-Build the native extension from the scoring revision, then fetch the corpus
-and the checkpoint before running the benchmark.
-
-```bash
-doppler run -p manabot -c prd -- \
-  uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
-doppler run -p manabot -c prd -- \
-  uv run --extra reports etude fetch 'tla_trophies_colab_500k_v2/w160l8@40902' \
-  policies/00002000-raw.safetensors .runs/mtg529/policy
-
-uv run --extra evaluation --extra mlx python -m experiments.native_heuristic_v4 \
-  --split held_out --deals 160 \
-  --checkpoint .runs/mtg529/policy/00002000-raw.safetensors \
-  --device mlx --timing-deals 0 --output-dir .runs/mtg529/reproduce-held-out-160
-
-uv run --extra evaluation --extra mlx python -m experiments.native_heuristic_v4 \
-  --split held_out --deals 32 \
-  --checkpoint .runs/mtg529/policy/00002000-raw.safetensors \
-  --device mlx --timing-deals 32 --output-dir .runs/mtg529/reproduce-held-out-32
-```
-
-The per-clause receipts are in `.runs/mtg529/held-out-160-pass6/` and
-`.runs/mtg529/held-out-32-pass6/`. Each contains `summary.json`, the four-leg
-arena records, and 16 retained losses. The 32-deal summary includes timing.
-The corresponding prompt and payment runs use the `-pass5` suffix. The
-original `.runs/mtg529/held-out-32/` also holds `v4-v3.log` and
-`self-play.json`.
+The per-clause scoring revision was `adabd641c`. The v3 head-to-head
+used pre-review `83cf2c76e`. The [driver](../native_heuristic_v4.py) reads
+the [trophy corpus and checkpoint](eval_throughput.md#reproduce). The
+local runs in `.runs/mtg529/held-out-{32,160}-pass6/` retain scores and
+replay records. No compute was rented.

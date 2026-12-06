@@ -382,6 +382,12 @@ impl Projection<'_> {
                 Some(self.target(Target::Player(*player))),
                 frame.source(),
             ),
+            ProposedEvent::Connive { conniver, .. } => (
+                EventWord::Connive,
+                program(&())?,
+                self.replacement_object(*conniver),
+                frame.source(),
+            ),
             ProposedEvent::Destroy { .. } | ProposedEvent::Sacrifice { .. } => {
                 return Err(SceneReadError::projection("unnormalized replacement event"));
             }

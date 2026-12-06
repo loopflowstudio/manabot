@@ -33,6 +33,7 @@ URL = (
     "draft_data_public.{}.PremierDraft.csv.gz"
 )
 PACKS = 10_000
+OPENED_PACKS = 100_000
 SETS = ["fdn", "fin", "fra", "hob", "tla", "vow"]
 METRICS = ["common", "uncommon", "rare", "mythic", "rare_or_mythic", "basic", "land"]
 BONUS_SHEETS = frozenset({"specialGuest", "throughTheAges", "sourceMaterial"})
@@ -302,7 +303,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--refresh", action="store_true")
     parser.add_argument("--table", action="store_true")
-    parser.add_argument("--packs", type=int, default=5_000)
+    parser.add_argument("--packs", type=int, default=OPENED_PACKS)
     parser.add_argument("--set", type=str.lower, action="append", dest="sets")
     args = parser.parse_args()
     if args.refresh:

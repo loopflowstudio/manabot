@@ -697,7 +697,9 @@ fn eagles_rescue() -> CardDefinition {
                     under: None,
                     with_counter: None,
                     linked: None,
-                    attach_to: Some(AttachHost::Permanent(ObjectSelector::Target(small))),
+                    attach_to: Some(AttachHost::Permanent(Box::new(ObjectSelector::Target(
+                        small,
+                    )))),
                     library_end: None,
                     face_down: false,
                     unrevealed: false,

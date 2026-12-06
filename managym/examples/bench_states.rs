@@ -16,6 +16,8 @@ mod hob;
 mod hob_history;
 #[path = "bench_states/msh.rs"]
 mod msh;
+#[path = "bench_states/msh_connive.rs"]
+mod msh_connive;
 #[path = "bench_states/spg.rs"]
 mod spg;
 #[path = "bench_states/vow.rs"]
@@ -191,6 +193,7 @@ fn states() -> impl Iterator<Item = (&'static str, &'static str)> {
         .iter()
         .chain(spg::STATES)
         .chain(msh::STATES)
+        .chain(msh_connive::STATES)
         .chain(fin::STATES)
         .chain(fin_faces::STATES)
         .chain(fin_equipment::STATES)
@@ -319,6 +322,7 @@ struct Recipe {
 fn recipe(name: &str, size: usize) -> Recipe {
     let mut seats = [Seat::default(), Seat::default()];
     match name {
+        name if msh_connive::contains(name) => msh_connive::seats(name, size, &mut seats),
         name if msh::contains(name) => msh::seats(name, size, &mut seats),
         name if hob::is_state(name) => hob::seats(name, size, &mut seats),
         name if hob_history::contains(name) => hob_history::seats(name, size, &mut seats),
@@ -1811,6 +1815,9 @@ fn build(recipe: &Recipe) -> Env {
     hob_history::prepare(recipe, &mut env);
     vow::prepare(recipe, &mut env);
     spg::prepare(recipe, &mut env);
+    if msh_connive::contains(&recipe.state) {
+        msh_connive::prepare(recipe, &mut env);
+    }
     if msh::contains(&recipe.state) {
         msh::prepare(recipe, &mut env);
     }
@@ -2139,7 +2146,33 @@ fn settle(mut env: Env) -> Env {
     panic!("fixture never settled");
 }
 
+// Pass both seats through turn boundaries, declining combat with other creatures.
+fn until(mut env: Env, label: &str, ready: impl Fn(&mut Env) -> bool) -> Env {
+    for _ in 0..1024 {
+        if ready(&mut env) {
+            return env;
+        }
+        let index = actions(&mut env)
+            .iter()
+            .position(|a| {
+                matches!(
+                    a,
+                    Action::PassPriority { .. }
+                        | Action::DeclareAttacker { attack: None, .. }
+                        | Action::DeclareBlocker { attacker: None, .. }
+                )
+            })
+            .unwrap_or(0);
+        env.step(index as i64).unwrap();
+        assert!(!env.is_game_over(), "game ended before {label}");
+    }
+    panic!("missed {label}")
+}
+
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
+    if msh_connive::contains(&recipe.state) {
+        return msh_connive::checkpoints(root, recipe);
+    }
     if msh::contains(&recipe.state) {
         return msh::checkpoints(root, recipe);
     }
@@ -3555,7 +3588,7 @@ mod tests {
 
     #[test]
     fn msh_boards_reach_each_mechanic_at_size() {
-        for &(name, _) in msh::STATES {
+        for &(name, _) in msh::STATES.iter().chain(msh_connive::STATES) {
             let sizes: &[usize] = match name {
                 "heroes-entry" => &[1, 2, 4, 8],
                 "shield-blockers" => &[2, 4, 8],

@@ -226,6 +226,7 @@ impl BoardArithmeticProfile {
             | DoesntUntap
             | Saddled
             | Prepared
+            | Harnessed
             | MustBeBlockedByAllAble
             | MustBeBlocked
             | KeepUnspentMana(_)
@@ -279,6 +280,7 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::DiscardedInstead { .. }
             | ReplacementEffect::DrawInstead { .. }
             | ReplacementEffect::ModifyMill { .. }
+            | ReplacementEffect::ConniveInstead { .. }
             | ReplacementEffect::EntersPrepared
             | ReplacementEffect::PreventCombatDamage
             | ReplacementEffect::EntersTapped { .. }
