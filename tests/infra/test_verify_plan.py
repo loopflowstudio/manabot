@@ -1732,6 +1732,24 @@ def test_card_printings_data_selects_catalog_without_a_python_build(
     assert plan.extension_command() is None
 
 
+def test_oracle_identity_and_classification_select_the_offline_guard(
+    card_checkout: Path,
+) -> None:
+    paths = (
+        "managym/cards/src/oracle_ids.tsv",
+        "managym/tests/fixtures/oracle_rulings.jsonl",
+        "managym/tests/fixtures/oracle_rulings_none.txt",
+    )
+    plan = verify_plan.build_plan(card_checkout, paths)
+    (check,) = plan.rust
+    assert check.command().argv[-1] == (
+        "test(=rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid)"
+    )
+    assert plan.gate_jobs == dict.fromkeys(paths, ("rust",))
+    assert plan.cargo_metadata is None
+    assert plan.extension_command() is None
+
+
 @pytest.mark.parametrize(
     ("path", "academy_tests"),
     [

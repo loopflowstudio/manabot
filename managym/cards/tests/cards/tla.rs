@@ -17502,6 +17502,26 @@ fn the_rise_of_sozin_may_name_a_back_face_with_no_matches() {
 }
 
 #[test]
+fn the_rise_of_sozin_may_name_a_prepare_inset_but_not_exile_its_base_card() {
+    let mut s = five_color_setup(&["The Rise of Sozin", "Diviner of Victory"]);
+    let diviner = force_new_card_in_hand(&mut s, 1, "Diviner of Victory");
+    enter_saga(&mut s, "The Rise of Sozin");
+    next_main_phase(&mut s);
+    target_opponent(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+
+    let mut base_name = s.clone();
+    sozin_name(&mut base_name, "Diviner of Victory");
+    assert!(offered_cards(&base_name).contains(&diviner));
+
+    sozin_name(&mut s, "Unwind History");
+    assert!(offered_cards(&s).is_empty());
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert!(s.game().state.suspended_decision.is_none());
+    assert_eq!(zone_of(&s, diviner), Some(ZoneType::Hand));
+}
+
+#[test]
 fn aang_swift_savior_does_not_transform_again_after_an_intervening_round_trip() {
     let mut s = five_color_setup(&["Aang, Swift Savior"]);
     let aang = s.force_permanent_on_battlefield(0, "Aang, Swift Savior");
