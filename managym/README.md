@@ -701,7 +701,7 @@ stale ledger rows: 0
 ### Oracle rulings ledger
 
 The ledger records Wizards rulings attached to deck-entry cards in
-`managym_cards::catalog()`. VOW and FRA are closed, including reprints.
+`managym_cards::catalog()`. VOW, FRA, and TLA are closed, including reprints.
 Meld rulings appear on the component cards. General release-note rulings have
 their own ledger below. [Oracle rulings](tests/fixtures/oracle_rulings.jsonl) ·
 [Audited cards with zero rulings](tests/fixtures/oracle_rulings_none.txt) ·
@@ -733,7 +733,9 @@ digits of SHA-256 over the text after straightening curly quotation marks,
 collapsing whitespace to single spaces, and trimming. Keep the earliest
 publication date in `YYYY-MM-DD` form. Identical text across cards shares
 its summary and disposition, including the reason or missing slugs.
-Tested rows may name different witnesses. For a card with zero rulings,
+Tested rows may name different witnesses. When a ruling restates an entry in
+`mechanic_rulings.jsonl`, give both ledgers the same disposition and reuse its
+witness when it covers the full ruling. For a card with zero rulings,
 add its definition key to `oracle_rulings_none.txt` in sorted order.
 
 To read all rulings for a card, select its definition key.
@@ -747,7 +749,7 @@ Run both checks from the repository root.
 ```bash
 (cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci \
   --ignore-default-filter --test rules_tests -E 'test(oracle_rulings)' --test-threads 2)
-uv run --no-project python scripts/rulings_census.py --set vow --set fra
+uv run --no-project python scripts/rulings_census.py --set vow --set fra --set tla
 ```
 
 The offline guard checks row schema, identities, ordering, shared classifications,
