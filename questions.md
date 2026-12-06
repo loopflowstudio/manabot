@@ -15,3 +15,7 @@
    - Reversible fallback: if the looser precedent of assumption 3 (witness the clauses the catalog can reach) is preferred, flip the row to `tested` citing the combat reproducer; the count stays 826 either way.
 
 5. **Use a fixture-granted shroud on a real Gray Ogre, and reuse the FIN Ragnarok test for Lost Days.** No built definition grants shroud. The Aura test exercises both actual keyword flags without inventing a card, and the FIN test already builds the meld through real play.
+
+6. **Classify Avatar Aang `87b40a513534` as superseded.** The Oracle note allows the trigger even when every airbend action is impossible. CR 701.65b requires exiling at least one object. The Avatar's Wrath witness checks both zero creatures to exile and two creatures exiled together, which yields one trigger. The empty batch does not justify changing the engine. [Wizards Comprehensive Rules, 2026-11-06](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
+
+7. **Use fixture grants on real cards for the mixed mana tap and lifelink source contrasts.** Supportive Parents has shared taps but no printed ability in the catalog combines that mana cost with a source tap. A second activation on Parents combines the two existing costs and must produce exactly one Cub bonus. No damage-by-creature spell in the catalog has the Lesson type, so classify Rocky Rebuke as a Lesson in the fixture to exercise the printed Lo and Li grant without defining a card.
