@@ -325,7 +325,7 @@ build = Limited.of_boosters(["tla"]).build(sealed)
 
 print(col.set, col.arena, col.pack_size, bool(col.cards[sealed.counts > 0].all()))
 print(len(packs), [sum(p.cards.values()) for p in packs[:3]], sum(sealed.cards.values()))
-print(packs[:6] == col.open_packs(seed=7, count=6))
+print([q.cards for q in packs[:6]] == [q.cards for q in col.open_packs(seed=7, count=6)])
 print(BoosterCollation.of_set("vow").pack_size, BoosterCollation.of_set("vow", arena=True).pack_size)
 ```
 
@@ -380,8 +380,8 @@ Pass a lowercase set code and a non-negative 64-bit integer `seed`.
   `ValueError` naming the missing count and sample card names rather than
   dropping cards silently. `Limited.of_boosters(["fin"])` still accepts the
   set's admitted cards.
-- `open_packs` requires a positive `count` (and rejects excessively large counts)
-  with `ValueError`. `open_sealed` requires `packs >= 1` and
+- `open_packs` accepts `count` from 0 to 100,000 (`ValueError` above that; a
+  negative `seed` or `count` raises `OverflowError`). `open_sealed` requires `packs >= 1` and
   `packs * pack_size <= 1_000` (the setup card limit), raising `ValueError`
   otherwise.
 
