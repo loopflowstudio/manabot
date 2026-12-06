@@ -7,7 +7,7 @@ use rand::seq::SliceRandom;
 use super::game_object::{CardId, Object, ObjectId, ObjectVec, PlayerId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-#[repr(i32)]
+#[repr(u8)]
 pub enum ZoneType {
     Library = 0,
     Hand = 1,
@@ -90,7 +90,7 @@ impl<'de> serde::Deserialize<'de> for ZoneSet {
 
 #[cfg(test)]
 mod tests {
-    use super::{ZoneSet, ZoneType};
+    use super::{ObjectVec, PlayerId, ZoneManager, ZoneSet, ZoneType};
 
     #[test]
     fn zone_set_serializes_unique_members_in_declaration_order() {
@@ -103,6 +103,45 @@ mod tests {
         assert_eq!(serialized, r#"["Battlefield","Stack"]"#);
         assert_eq!(serde_json::from_str::<ZoneSet>(&serialized).unwrap(), set);
         assert_eq!(std::mem::size_of::<ZoneSet>(), 1);
+    }
+
+    #[test]
+    fn slot_entry_survives_removal_without_recording_unused_slots() {
+        use ZoneType::{Battlefield, Stack};
+
+        let mut zones = ZoneManager::default();
+        let objects = ObjectVec::default();
+        let owner = PlayerId(0);
+        let removed = zones.allocate();
+        let hole = zones.allocate();
+        let entrant = zones.allocate();
+        let trailing = zones.allocate();
+        assert!(zones.latest().all(|object| !zones.has_entered(object)));
+        assert_eq!(
+            serde_json::to_value(&zones).unwrap()["card_zones"],
+            serde_json::json!([])
+        );
+
+        zones.place(&objects, removed, owner, Stack);
+        zones.remove_object(removed);
+        assert!(zones.has_entered(removed));
+        assert_eq!(zones.zone_of(removed), None);
+        assert_eq!(zones.generation(removed.slot()), Some(0));
+        assert_eq!(
+            serde_json::to_value(&zones).unwrap()["card_zones"],
+            serde_json::json!([null])
+        );
+
+        let entrant = zones.move_object(&objects, entrant, owner, Stack);
+        let moved = zones.move_object(&objects, entrant, owner, Battlefield);
+        assert_ne!(moved, entrant);
+        assert!(zones.has_entered(moved));
+        assert!(!zones.has_entered(hole));
+        assert!(!zones.has_entered(trailing));
+        assert_eq!(
+            serde_json::to_value(&zones).unwrap()["card_zones"],
+            serde_json::json!([null, null, "Battlefield"])
+        );
     }
 }
 
@@ -237,36 +276,42 @@ pub struct ZoneManager {
     melded_cards: Vec<(ObjectId, CardId)>,
 }
 
-/// Every allocated slot's state. `placed` is one past the highest slot ever
-/// moved or placed into a zone: the recorded `card_zones` list stops there,
-/// so slots allocated but never in a zone (an untouched sideboard) are not
-/// written, as when that list grew on placement.
+/// Every allocated slot's state. The recorded `card_zones` list stops at
+/// the last slot that entered a zone, as when it grew on placement.
 #[derive(Clone, Debug, Default)]
 struct SlotTable {
     states: Vec<SlotState>,
-    placed: usize,
 }
 
 impl SlotTable {
     /// Record `slot`'s zone after a move or placement.
     fn place(&mut self, slot: usize, zone: ZoneType) {
-        self.states[slot].zone = Some(zone);
-        self.placed = self.placed.max(slot + 1);
+        let state = &mut self.states[slot];
+        state.zone = Some(zone);
+        state.entered = true;
     }
 }
 
 impl serde::Serialize for SlotTable {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_seq(self.states[..self.placed].iter().map(|slot| slot.zone))
+        let len = self
+            .states
+            .iter()
+            .rposition(|slot| slot.entered)
+            .map_or(0, |last| last + 1);
+        serializer.collect_seq(self.states[..len].iter().map(|slot| slot.zone))
     }
 }
 
-/// One slot's current appearance: its generation, and its zone if it is in one.
+/// One slot's current appearance and whether it has ever been in a zone.
 #[derive(Clone, Copy, Debug, Default)]
 struct SlotState {
     generation: u32,
     zone: Option<ZoneType>,
+    entered: bool,
 }
+
+const _: () = assert!(std::mem::size_of::<SlotState>() == 8);
 
 impl SlotState {
     fn advance_generation(&mut self) {
@@ -300,6 +345,14 @@ impl ZoneManager {
             .iter()
             .enumerate()
             .map(|(slot, state)| ObjectId::in_slot(slot, state.generation))
+    }
+
+    /// Whether this slot has held an object in a zone, regardless of generation.
+    pub fn has_entered(&self, object: ObjectId) -> bool {
+        self.slots
+            .states
+            .get(object.slot())
+            .is_some_and(|slot| slot.entered)
     }
 
     /// Every slot's current generation, in slot order.
@@ -646,7 +699,7 @@ impl ZoneManager {
         }
         for ((_, new), position) in exchange.iter().zip(positions) {
             self.exile[player.0][position] = *new;
-            self.slots.states[new.slot()].zone = Some(ZoneType::Exile);
+            self.slots.place(new.slot(), ZoneType::Exile);
         }
     }
 
@@ -665,10 +718,10 @@ impl ZoneManager {
     ) {
         let idx = player.0;
         for &object in &new_hand {
-            self.slots.states[object.slot()].zone = Some(ZoneType::Hand);
+            self.slots.place(object.slot(), ZoneType::Hand);
         }
         for &object in &new_library {
-            self.slots.states[object.slot()].zone = Some(ZoneType::Library);
+            self.slots.place(object.slot(), ZoneType::Library);
         }
         self.hand[idx] = new_hand
             .into_iter()
