@@ -427,11 +427,10 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   with both anchors. They sum to 3 h / USD 2.40 per width before the live
   Etude quote.
 
-  When `mini-heart` is reachable, start with `etude limits` and
-  `etude status --experiment search_ladder` using the 0.5.3 launcher client.
-  Then run this for each stage with `width` set to `w64` or `w384l8`.
-  The current server client requires the scoped `--source` argument even
-  for a quote.
+  For a fresh quote or a new stage, check `etude limits` and
+  `etude status --experiment search_ladder` with the 0.5.3 launcher client.
+  Set `width` to `w64` or `w384l8` for the existing stage files. The server
+  client requires the scoped `--source` argument even for a quote.
 
   ```sh
   MANABOT_SEARCH_STAGE=".lf/scratch/search-ladder/${width}-g4-probe.json" \
@@ -440,10 +439,24 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
       --rent colab-g4-s8 --source r2://manabot/jobs/search_ladder --quote
   ```
 
-  If the quotes and existing commitment fit the study cap, use `etude queue`
-  with the same options except `--quote`. Read both grouped IDs using
-  `experiments.search_ladder summarize` with the matching `--stage` and the
-  same 0.5.3 overlay. Use the held scorer for the full screens.
+  For new work within the cap, use `etude queue` with the same options
+  except `--quote`. Use the held scorer for the full screens.
+
+- **Keep controller repair separate from this experiment (reversible).**
+  The SSH API recovered, but `studio.loopflow.etude-server` exits because
+  `launcher.sqlite` lacks `run_identity` and `experiment_declarations`.
+  Do not upgrade the shared database or drive its global queue from the
+  experiment step. A fresh launcher heartbeat is the unblock condition.
+  `mini-heart` only controls rented CUDA jobs. After recovery, inspect
+  the existing run IDs before any retry. The w64 run is `evals-fbb46d19b6af`
+  and w384l8 is `evals-a407fb4a0444`. Read each with its matching stage:
+
+  ```sh
+  doppler run -p manabot -c prd -- uv run --no-sync \
+    --with 'etude-sdk[eval,s3]==0.5.3' python -m experiments.search_ladder summarize \
+    --input r2://manabot/jobs/search_ladder --run evals-fbb46d19b6af \
+    --stage .lf/scratch/search-ladder/w64-g4-probe.json
+  ```
 
 - **Sync onto `cce1034ba4` (reversible).** Keep the active MTG-738 plan,
   questions, concept review, tour and ladder stages in this checkout as

@@ -52,7 +52,7 @@ recorded in `e76cfa1d25`.
 - **Records.** Decision rows, four terminal play receipts and Command records live under one match. The report starts from the held schedule and attaches its own deliveries in the recorded environment, shows missing reasons, and retries the same deal under the same keys; deliberate remeasurements get distinct keys (`pass_id` in the tournament/seating key, never in deal seeds). Only complete four-leg blocks enter estimates; arms pair by common deal key.
 - **Statistics.** Bootstrap (2,000 resamples, seed 738, shared indices across arms) the per-deal candidate score in a direct duel, or the per-deal difference vs a common opponent. 256 games ≈ ±6.1 pp half-width in the independent balanced case; within-deal covariance moves it either way. Inconclusive is a valid verdict; a 48-deal panel is labeled preliminary.
 - **Strength anchors.** Raw and native-v4 are the default opponents for each candidate, including raw itself, on the same screen and confirmation panels. The two scores share the intersection of replay-complete deals. Only raw-opponent results set the budget.
-- **Placement and cost.** One placement class and one native search thread count per series, fixed from raw baseline through confirmation and recorded in the scheduled environment (review 3). New runs: shared Colab G4 (`colab-g4-s8`) or mini-r2, workers=1, threads=1, max_hours ≤ 16; never bespoke templates, never local benchmarks. One resident evaluator per worker, shared by both seats. Price from a replay-verified G4 probe (verified legs per elapsed job hour, peak memory, absolute latency), then size each reservation from remaining spend under the cumulative USD 20. Reference: at 372 hero decisions/deal, one 16-deal pass at 2.0 s is 3.31 worker-hours before opponent play and replay. If a 2.0 s rung does not fit, run 48 deals (preliminary) or drop it and say so.
+- **Placement and cost.** One placement class and one native search thread count per series, fixed from raw baseline through confirmation and recorded in the scheduled environment (review 3). New runs: shared Colab G4 (`colab-g4-s8`) or shared RunPod CUDA (`rp-pro6000-s8`), workers=1, threads=1, max_hours ≤ 16. `mini-heart` is the Etude controller only. Never bespoke templates or local benchmarks. One resident evaluator per worker, shared by both seats. Price from a replay-verified G4 probe (verified legs per elapsed job hour, peak memory, absolute latency), then size each reservation from remaining spend under the cumulative USD 20. Reference: at 372 hero decisions/deal, one 16-deal pass at 2.0 s is 3.31 worker-hours before opponent play and replay. If a 2.0 s rung does not fit, run 48 deals (preliminary) or drop it and say so.
 
 Module split (reversible): reusable contracts, runner, calibration, statistics and schedule builders in `manabot/eval/search_benchmark.py` (no `__all__`, no `manabot.backends.*`/torch/mlx imports); `experiments/search_ladder.py` holds checkpoint pins, panels, the name table and Markdown. Per-match `play(match)` with in-decision batching, not `manabot/eval/vector.py` cross-game pooling.
 
@@ -118,9 +118,8 @@ and API/boundary checks. Keep them passing. The next review passes when:
 
 ## Concept review 3 (404dc90f78), by substance
 
-- **Placement is part of the ruler (Fix here, T1–T2).** New runs go to shared
-  Colab G4 (`colab-g4-s8`) or mini-r2, one worker, one native thread (Task
-  memory: low-load laptop rule). The L4 screens cannot calibrate G4. Start a
+- **Placement is part of the ruler (Fix here, T1–T2).** New runs go to rented
+  CUDA GPUs, one worker, one native thread. The L4 screens cannot calibrate G4. Start a
   fresh G4 series per width: raw baseline, small replay probe, then an exact
   16-deal screen under one frozen scorer. L4 budgets are starting guesses only.
   *Passed over:* joining L4 raw with G4 candidates; it saves one raw screen but
@@ -164,21 +163,21 @@ and API/boundary checks. Keep them passing. The next review passes when:
    Etude retries that preserve an original failure even when the member name
    repeats (`1307fd441a`).
 10. G4 probe declarations (`b621492f4c`) and default raw/native-v4 anchors with shared-deal CLI reports (`51878d6ec7`).
-11. **Next: G4 probes and screens (remote).** Both `*-g4-probe.json` stages
-    under `.lf/scratch/search-ladder/` discover six matches each on their
-    respective probe deals. `etude status --experiment search_ladder` still
-    times out over SSH to `mini-heart`. Neither probe has been submitted,
-    and no current commitment, allocation or G4 replay was verified.
-    Once reachable, refresh the USD 20 commitment and follow the quote and
-    queue commands in `questions.md`. Freeze one synced scorer for both widths.
-    Require four legs per matchup, including w384l8 flat-20 on seed 41104,
-    then price exact 16-deal G4 screens using verified legs per job hour and
-    peak memory.
-12. **Calibrate and confirm.** Iterate screen proposals; freeze budgets. Recheck
+11. G4 probes queued on frozen scorer `f701db935c66` (receipt `0fb6691810`):
+    w64 `evals-fbb46d19b6af`, w384l8 `evals-a407fb4a0444`, USD 7.37 of USD 20
+    committed. No allocations or G4 replays yet. `mini-heart` accepts SSH
+    requests but its scheduler daemon exits with pending `run_identity` and
+    `experiment_declarations` database migrations. Last loop December 5 21:25 UTC.
+12. **Read G4 probes and price screens.** Resume once the controller loop
+    advances. Use the grouped IDs and stages in `questions.md`, not a
+    resubmission. Require four legs per matchup, including w384l8 flat-20
+    on seed 41104, then quote exact 16-deal G4 screens on the held scorer
+    using verified legs per job hour and peak memory.
+13. **Calibrate and confirm.** Iterate screen proposals; freeze budgets. Recheck
     MTG-739 exposure on 240–271 and choose the confirm panel (or reserve indices)
     before reading any confirmation score. Run the priority list above within
     the remaining USD 20.
-13. **Report, publish, ledger.** `summarize` into
+14. **Report, publish, ledger.** `summarize` into
     `experiments/reports/search_program.md` with conclusions (inconclusive is
     valid), publish `experiments/data/search_ladder/`, append
     `experiments/ledger.tsv`, run the demo checks.
@@ -224,6 +223,11 @@ and API/boundary checks. Keep them passing. The next review passes when:
   Both G4 stage files passed offline discovery (2.3 s, no matches played).
   The full pass verifier selects a native rebuild and worker discovery, deferred
   to CI under the low-load constraint.
+- G4 handoff (base `f701db935c66`): both Etude quotes resolved six matches,
+  both submissions returned queued, and named status confirmed the same
+  scorer and no allocation. `git diff --check` passed. `verify_plan.py plan`
+  selected a native rebuild and representative integration tests for the
+  report-only diff. Execution deferred to CI under the low-load constraint.
 
 ## Exclusions
 

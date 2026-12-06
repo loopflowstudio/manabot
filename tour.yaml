@@ -1,7 +1,7 @@
-at: 51878d6ec7b4a595d64780cee8d9d64b0087851c
+at: 0fb669181034a55df9a405c37a2498e68c2ceb91
 first:
   - path: experiments/reports/search_program.md
-    why: Observed L4 timings and the separate G4 ladder
+    why: Observed L4 timings and queued G4 probes
   - path: docs/evaluation.md
     why: Register a chooser and read both anchor scores
   - path: manabot/eval/search_benchmark.py
@@ -23,5 +23,5 @@ first:
   - path: .lf/scratch/plan.md
     why: Remaining G4 probe, screen and confirmation order
   - path: .lf/scratch/questions.md
-    why: Launcher recovery and probe quote commands
+    why: Scheduler recovery and held probe readback
 hide: []
