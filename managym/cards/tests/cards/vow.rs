@@ -8748,6 +8748,7 @@ fn hullbreaker_horror_returns_only_a_spell_you_dont_control() {
     // Player 1's only remaining choice was to pass, so player 0 responds.
     let ours = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     s.set_player_mana_pool(0, "R");
+    s.pass_priority(); // the caster holds priority until they pass (CR 117.3c)
     play::cast_card(&mut s, ours);
     target_opponent(&mut s);
     choose_mode(&mut s, 0);
