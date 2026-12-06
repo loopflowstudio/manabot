@@ -5,6 +5,7 @@ use std::{collections::VecDeque, sync::Arc};
 
 use crate::state::permission::{PlayDuration, PlayFace, PlayKeyword, PlayTerms};
 use crate::{
+    agent::action::AgentError,
     cards::content_pack::default_content_pack,
     experience::PresentationRule,
     flow::{
@@ -1938,13 +1939,88 @@ impl Game {
         })
     }
 
-    pub(crate) fn spell_on_stack_mut(&mut self, object: ObjectId) -> Option<&mut SpellOnStack> {
-        self.state
-            .stack_objects_mut()
-            .iter_mut()
-            .find_map(|item| match item {
-                StackObject::Spell(spell) if spell.object == object => Some(spell),
-                _ => None,
-            })
+    /// A live spell announcement always names the stack appearance.
+    pub(crate) fn announced_spell(&self, object: ObjectId) -> Result<&SpellOnStack, AgentError> {
+        self.spell_on_stack(object)
+            .ok_or_else(|| missing_announced_spell(object))
+    }
+
+    pub(super) fn announced_spell_mut(
+        &mut self,
+        object: ObjectId,
+    ) -> Result<&mut SpellOnStack, AgentError> {
+        let Some(index) =
+            self.state.stack_objects.iter().position(
+                |item| matches!(item, StackObject::Spell(spell) if spell.object == object),
+            )
+        else {
+            return Err(missing_announced_spell(object));
+        };
+        let StackObject::Spell(spell) = &mut self.state.stack_objects_mut()[index] else {
+            unreachable!("checked spell index");
+        };
+        Ok(spell)
+    }
+}
+
+fn missing_announced_spell(object: ObjectId) -> AgentError {
+    AgentError(format!("announced spell {object:?} is not on the stack"))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::*;
+    use crate::{
+        agent::observation::Observation,
+        flow::{
+            game::PendingChoice,
+            payment::{CostComponent, Operation, Payment},
+        },
+        state::{mana::ManaCost, player::PlayerConfig, zone::ZoneType},
+    };
+
+    #[test]
+    fn missing_announced_spell_returns_agent_error() {
+        let deck = BTreeMap::from([("Mountain".to_string(), 40)]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("p0", deck.clone()),
+                PlayerConfig::new("p1", deck),
+            ],
+            1,
+            false,
+        );
+        let player = PlayerId(0);
+        let hand_object = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let expected = format!("announced spell {hand_object:?} is not on the stack");
+
+        let read_err = game.announced_spell(hand_object).unwrap_err();
+        assert_eq!(read_err.0, expected);
+
+        let writes_before = game.state.writes();
+        let write_err = game.announced_spell_mut(hand_object).unwrap_err();
+        assert_eq!(write_err.0, expected);
+        assert_eq!(game.state.writes(), writes_before);
+
+        let operation = Operation::Spell {
+            object: hand_object,
+            cast: CastChoices::default(),
+        };
+        let cost_err = game.cost_components(player, &operation).unwrap_err();
+        assert_eq!(cost_err.0, expected);
+
+        game.pending_choice = Some(PendingChoice::Pay {
+            player,
+            payment: Box::new(Payment {
+                operation,
+                owed: vec![CostComponent::mana(ManaCost::default())],
+                receipt: Default::default(),
+                stage: Default::default(),
+            }),
+        });
+        let obs_err = Observation::try_new(&game, &[]).unwrap_err();
+        assert_eq!(obs_err.0, expected);
     }
 }
