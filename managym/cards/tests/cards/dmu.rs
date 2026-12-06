@@ -33,6 +33,56 @@ fn tolarian_terror_costs_less_per_instant_and_sorcery_in_the_graveyard() {
     assert_eq!(top_spell(&s).spent.total(), 5);
 }
 
+#[test]
+fn tolarian_terror_reduces_the_adjusted_cost_to_no_less_than_blue() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::top_spell,
+        play::{cast_card, castable},
+    };
+    use managym::state::{
+        ability::Condition, card::AdditionalCost, mana::ManaCost, player::ManaPayment,
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Tolarian Terror",
+        "Consider",
+        "Lightning Strike",
+        "Gray Ogre",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    for _ in 0..4 {
+        plant_in_graveyard(&mut s, 0, "Consider");
+        plant_in_graveyard(&mut s, 0, "Lightning Strike");
+    }
+    let terror = force_new_card_in_hand(&mut s, 0, "Tolarian Terror");
+    s.set_player_mana_pool(0, "8");
+    assert!(!castable(&mut s, terror));
+    let mut printed = s.clone();
+    printed.set_player_mana_pool(0, "U");
+    cast_card(&mut printed, terror);
+    assert_eq!(top_spell(&printed).spent.total(), 1);
+
+    use managym::state::{
+        cost_modification::{CostModification, CostSubject},
+        predicate::CardPredicate,
+    };
+    let taxer = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let taxer = crate::support::inspect::card_of(&s, taxer);
+    s.game_mut().state[taxer]
+        .statics
+        .push(CostModification::increase(CostSubject::spells(CardPredicate::creature()), 8).into());
+    s.game_mut().state[terror]
+        .additional_costs
+        .push(AdditionalCost::AlternativeMana {
+            cost: ManaCost::parse("{1}{U}"),
+            condition: Condition::YourTurn,
+        });
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, terror);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+    assert_eq!(s.game().state[top_spell(&s).object].mana_value_with_x(0), 7);
+}
+
 /// Ward {2}: an opponent's spell aimed at Tolarian Terror is countered unless
 /// that player pays {2}.
 #[test]
@@ -273,6 +323,43 @@ fn foundations_permanent_balmor_battlemage_captain() {
         .characteristics(ogre)
         .keywords
         .has(Keyword::Trample));
+}
+
+#[test]
+fn balmor_resolves_above_its_spell_and_locks_in_its_creatures() {
+    use crate::support::{
+        game::{animate, force_new_card_in_hand, response_priority_setup},
+        inspect::{keywords, zone_of},
+        play::{cast_card, resolve_top, settle},
+    };
+    use managym::state::{card::Keyword, zone::ZoneType};
+    let mut s = response_priority_setup(&[
+        "Balmor, Battlemage Captain",
+        "Consider",
+        "Counterspell",
+        "Gray Ogre",
+        "Sol Ring",
+    ]);
+    let balmor = s.force_permanent_on_battlefield(0, "Balmor, Battlemage Captain");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.set_player_mana_pool(0, "U");
+    s.set_player_mana_pool(1, "UU");
+    let spell = force_new_card_in_hand(&mut s, 0, "Consider");
+    cast_card(&mut s, spell);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    let mut uncountered = s.clone();
+    resolve_top(&mut uncountered);
+    assert!(keywords(&uncountered, balmor).has(Keyword::Trample));
+    assert_eq!(zone_of(&uncountered, spell), Some(ZoneType::Stack));
+    crate::counter_pending_spell(&mut s, spell, 1);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(balmor).pt(), (2, 3));
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    animate(&mut s, ring);
+    for id in [ogre, ring] {
+        assert!(!keywords(&s, id).has(Keyword::Trample));
+    }
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
 }
 
 #[test]

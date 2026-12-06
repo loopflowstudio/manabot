@@ -28,6 +28,10 @@ fn enigma_drake_counts_instants_and_sorceries_in_your_graveyard() {
     assert_eq!(s.game().characteristics(drake).pt(), (2, 4));
     let in_hand = force_new_card_in_hand(&mut s, 0, "Enigma Drake");
     assert_eq!(s.game().object_pt(in_hand), (2, 4));
+    for zone in [ZoneType::Graveyard, ZoneType::Exile, ZoneType::Library] {
+        let current = move_card(&mut s, in_hand, zone);
+        assert_eq!(s.game().object_pt(current), (2, 4), "{zone:?}");
+    }
 }
 
 #[test]
@@ -214,6 +218,16 @@ fn vizier_casts_the_top_creature_at_instant_speed_only_with_flash() {
         s.set_player_mana_pool(0, "WWWWWW");
         s.game_mut().scenario_refresh_priority().unwrap();
         assert_eq!(can_cast(&s, card), castable, "{top}, grant={grant}");
+        let mut opponent_turn = s.clone();
+        opponent_turn.advance_to_active_step(1, StepKind::Main);
+        opponent_turn.set_player_mana_pool(0, "WWWWWW");
+        opponent_turn.pass_priority();
+        assert_eq!(opponent_turn.action_space().player, Some(PlayerId(0)));
+        assert_eq!(
+            can_cast(&opponent_turn, card),
+            castable,
+            "{top} on the opponent's turn"
+        );
         if castable {
             cast_card(&mut s, card);
             settle(&mut s);
@@ -269,6 +283,113 @@ fn vizier_spends_any_mana_only_on_creature_spells_from_the_battlefield() {
     assert_eq!(s.battlefield_permanents_named(0, "Raging Goblin").len(), 1);
 }
 
+#[test]
+fn vizier_keeps_the_next_library_card_private_until_casting_finishes() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::{can_cast, card_of, library_top, top_spell, zone_of},
+        play::{cast_card, select_card},
+    };
+    use managym::{
+        agent::observation::Observation,
+        state::{
+            ability::Condition, card::AdditionalCost, game_object::ObjectId, mana::ManaCost,
+            player::ManaPayment,
+        },
+    };
+
+    for alternative in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Vizier of the Menagerie",
+            "Arbiter of Woe",
+            "Gray Ogre",
+            "Bear Cub",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Vizier of the Menagerie");
+        let [arbiter, next] = pin_top(&mut s, &["Arbiter of Woe", "Bear Cub"])
+            .try_into()
+            .unwrap();
+        if alternative {
+            // Give the real spell an alternate mana payment. Its printed
+            // sacrifice is still owed on either payment path (CR 118.9d).
+            s.game_mut().state[arbiter]
+                .additional_costs
+                .push(AdditionalCost::AlternativeMana {
+                    cost: ManaCost::parse("{1}{B}"),
+                    condition: Condition::YourTurn,
+                });
+        }
+        let looks = |s: &crate::support::game::Scenario, viewer, card: ObjectId| {
+            let obs = Observation::for_player(s.game(), PlayerId(viewer));
+            obs.agent_cards
+                .iter()
+                .chain(&obs.opponent_cards)
+                .any(|o| o.zone == ZoneType::Library && o.id == s.game().state[card].id.0 as i32)
+        };
+        let mut without_priority = s.clone();
+        without_priority.pass_priority();
+        assert_eq!(without_priority.action_space().player, Some(PlayerId(1)));
+        assert!(without_priority.game().state.stack_objects.is_empty());
+        assert!(looks(&without_priority, 0, arbiter));
+        assert!(!looks(&without_priority, 1, arbiter));
+
+        s.set_player_mana_pool(0, if alternative { "B" } else { "3BB" });
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, arbiter), "mana is still owed");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spare = s.force_permanent_on_battlefield(0, "Bear Cub");
+        let sacrifice = card_of(&s, ogre);
+        s.set_player_mana_pool(0, if alternative { "1B" } else { "4BB" });
+        cast_card(&mut s, arbiter);
+        assert_eq!(library_top(&s, 0), next);
+        assert!(!looks(&s, 0, next));
+        assert!(!looks(&s, 1, next));
+        select_card(&mut s, sacrifice);
+        assert_eq!(zone_of(&s, sacrifice), Some(ZoneType::Graveyard));
+        assert_eq!(top_spell(&s).spent.total(), if alternative { 2 } else { 6 });
+        assert!(looks(&s, 0, next), "cast, not resolution, unlocks the look");
+        assert!(!looks(&s, 1, next));
+        assert!(s.game().state.permanents[spare].is_some());
+    }
+}
+
+#[test]
+fn vizier_does_not_make_the_library_top_a_card_in_hand() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::{can_activate_card, can_cast, offered_cards},
+        play::{cast_card, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Vizier of the Menagerie",
+        "Saber-Tooth Moose-Lion",
+        "Burglar Rat",
+        "Gray Ogre",
+        "Bear Cub",
+        "Hill Giant",
+    ]);
+    s.force_permanent_on_battlefield(0, "Vizier of the Menagerie");
+    let rat = crate::support::game::move_from_library(&mut s, 1, "Burglar Rat", ZoneType::Hand);
+    for name in ["Gray Ogre", "Bear Cub", "Hill Giant"] {
+        crate::support::game::move_to_hand(&mut s, name);
+    }
+    let lion = pin_top(&mut s, &["Saber-Tooth Moose-Lion"])[0];
+    s.set_player_mana_pool(0, "7");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, lion));
+    assert!(!can_activate_card(&s, lion));
+
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(1, "1B");
+    cast_card(&mut s, rat);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    assert!(offered_cards(&s).len() >= 2);
+    assert!(!offered_cards(&s).contains(&lion));
+}
+
 /// Vizier of the Menagerie lets its controller cast the top creature card,
 /// but Dryad Arbor is a land and can't be cast (CR 305.9, 601.2), nor does
 /// the permission let it be played.
@@ -313,4 +434,12 @@ fn anointed_procession_doubles_only_its_controllers_tokens() {
             &[],
         );
     }
+}
+
+#[test]
+fn regal_caracal_does_not_duplicate_lifelink() {
+    let mut s = five_color_setup(&["Regal Caracal"]);
+    enter_and_settle(&mut s, "Regal Caracal");
+    let attacker = s.battlefield_permanents_named(0, "Cat Token")[0];
+    crate::support::cards::assert_one_lifelink_gain(&mut s, attacker, 2);
 }
