@@ -635,7 +635,6 @@ impl TurnState {
         }
     }
 
-    /// Whether `crewer` crewed `vehicle` this turn, both as these exact appearances.
     pub(crate) fn record_lore_counter(&mut self, saga: ObjectId, by: PlayerId) {
         if let Err(index) = self.lore_counters_put_this_turn.binary_search(&(saga, by)) {
             self.lore_counters_put_this_turn.insert(index, (saga, by));
@@ -648,6 +647,7 @@ impl TurnState {
             .is_ok()
     }
 
+    /// Whether `crewer` crewed `vehicle` this turn, both as these exact appearances.
     pub fn crewed_by(&self, crewer: ObjectId, vehicle: ObjectId) -> bool {
         self.crewed_this_turn
             .binary_search(&(crewer, vehicle))

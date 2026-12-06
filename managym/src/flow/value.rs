@@ -40,15 +40,13 @@ pub(super) trait ValueEnv {
 
 impl Game {
     /// Devotion (CR 700.5): the symbols of `colors` in the mana costs of the
-    /// players' permanents, read from their copiable faces. Back faces,
+    /// player's permanents, read from their copiable faces. Back faces,
     /// face-down permanents and tokens that aren't copies have no mana cost.
-    fn devotion(&self, players: &[PlayerId], colors: &Colors) -> i32 {
-        players
-            .iter()
-            .flat_map(|&player| self.iter_battlefield_permanents(player))
-            .filter_map(|id| self.state.permanents[id].as_ref())
-            .filter(|permanent| !self.state[permanent.object].is_face_down())
-            .filter_map(|permanent| self.copiable_printed(permanent.object).mana_cost.as_ref())
+    fn devotion(&self, player: PlayerId, colors: &Colors) -> i32 {
+        self.iter_battlefield_permanents(player)
+            .map(|id| self.live_permanent(id).object)
+            .filter(|&object| !self.state[object].is_face_down())
+            .filter_map(|object| self.copiable_printed(object).mana_cost.as_ref())
             .map(|cost| cost.symbols_of(colors) as i32)
             .sum()
     }
@@ -98,10 +96,11 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
                     .count() as i32,
             )
         }
-        EffectValue::Devotion { who, colors } => {
-            let players: Vec<_> = env.players(who)?.collect();
-            Some(env.game().devotion(&players, colors))
-        }
+        EffectValue::Devotion { who, colors } => Some(
+            env.players(who)?
+                .map(|player| env.game().devotion(player, colors))
+                .sum(),
+        ),
         EffectValue::Player { who, quantity } => Some(
             env.players(who)?
                 .map(|player| env.player_quantity(player, *quantity))

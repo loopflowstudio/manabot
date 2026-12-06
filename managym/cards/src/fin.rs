@@ -929,104 +929,142 @@ fn on_next_creature_spell(effects: Vec<Effect>) -> Effect {
     }
 }
 
-fn summon_brynhildr() -> CardDefinition {
-    let text_box = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Chain — Exile the top card of your library. During any turn you put a lore counter on this Saga, you may play that card.\nII, III — Gestalt Mode — When you next cast a creature spell this turn, it gains haste until end of turn.";
-    let gestalt = || {
-        vec![on_next_creature_spell(vec![Effect::until_end_of_turn(
-            ObjectSelector::Triggering,
-            Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
-        )])]
-    };
+const SAGA_ENTERS: &str = "(As this Saga enters and after your draw step, add a lore counter.";
+
+/// Expand each printed chapter group in order, moving its program into the last chapter.
+fn chapter_abilities<const N: usize>(chapters: [(&[u8], Vec<Effect>); N]) -> Vec<Ability> {
+    let mut abilities = Vec::new();
+    for (numbers, effects) in chapters {
+        for (&number, effects) in numbers
+            .iter()
+            .zip(std::iter::repeat_n(effects, numbers.len()))
+        {
+            abilities.push(Ability::chapter(number, effects));
+        }
+    }
+    abilities
+}
+
+#[allow(clippy::too_many_arguments)]
+fn summon_saga<const N: usize>(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    mana: &str,
+    creature_types: &[&str],
+    (power, toughness): (i32, i32),
+    keywords: &[Keyword],
+    chapters: [(&[u8], Vec<Effect>); N],
+    text_box: &str,
+) -> CardDefinition {
     typed_card(
-        "fin.summon_brynhildr",
-        "8ab5429a-1075-49aa-9608-0610080fbf7a",
+        key,
+        scryfall_id,
         [CardType::Enchantment, CardType::Creature],
         PrintedCharacteristics {
-            name: "Summon: Brynhildr".into(),
-            mana_cost: Some(ManaCost::parse("{1}{R}")),
-            subtypes: subtypes(&["Saga", "Knight"]),
-            power: Some(2),
-            toughness: Some(1),
-            abilities: vec![
-                Ability::chapter(
-                    1,
-                    vec![
-                        Effect::exile(ObjectSelector::LibraryTop(Box::new(1.into()))),
-                        Effect::GrantPlay {
-                            what: ObjectSelector::Moved,
-                            until: PlayDuration::WhileInZone,
-                            terms: Box::new(PlayTerms {
-                                play_lands: true,
-                                condition: Some(Condition::PutLoreCounterOnSourceThisTurn),
-                                ..PlayTerms::default()
-                            }),
-                        },
-                    ],
-                ),
-                Ability::chapter(2, gestalt()),
-                Ability::chapter(3, gestalt()),
-            ],
-            text_box: text_box.into(),
+            name: name.into(),
+            mana_cost: Some(ManaCost::parse(mana)),
+            subtypes: std::iter::once("Saga")
+                .chain(creature_types.iter().copied())
+                .map(String::from)
+                .collect(),
+            power: Some(power),
+            toughness: Some(toughness),
+            keywords: Keywords::of(keywords),
+            abilities: chapter_abilities(chapters),
+            text_box: format!("{SAGA_ENTERS} {text_box}").into(),
             ..Default::default()
         },
     )
 }
 
+fn summon_brynhildr() -> CardDefinition {
+    let text_box = "Sacrifice after III.)\nI — Chain — Exile the top card of your library. During any turn you put a lore counter on this Saga, you may play that card.\nII, III — Gestalt Mode — When you next cast a creature spell this turn, it gains haste until end of turn.";
+    let gestalt = vec![on_next_creature_spell(vec![Effect::until_end_of_turn(
+        ObjectSelector::Triggering,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+    )])];
+    summon_saga(
+        "fin.summon_brynhildr",
+        "8ab5429a-1075-49aa-9608-0610080fbf7a",
+        "Summon: Brynhildr",
+        "{1}{R}",
+        &["Knight"],
+        (2, 1),
+        &[],
+        [
+            (
+                &[1],
+                vec![
+                    Effect::exile(ObjectSelector::LibraryTop(Box::new(1.into()))),
+                    Effect::GrantPlay {
+                        what: ObjectSelector::Moved,
+                        until: PlayDuration::WhileInZone,
+                        terms: Box::new(PlayTerms {
+                            play_lands: true,
+                            condition: Some(Condition::PutLoreCounterOnSourceThisTurn),
+                            ..PlayTerms::default()
+                        }),
+                    },
+                ],
+            ),
+            (&[2, 3], gestalt),
+        ],
+        text_box,
+    )
+}
+
 fn summon_fenrir() -> CardDefinition {
-    let text_box = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Crescent Fang — Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\nII — Heavenward Howl — When you next cast a creature spell this turn, that creature enters with an additional +1/+1 counter on it.\nIII — Ecliptic Growl — Draw a card if you control the creature with the greatest power or tied for the greatest power.";
+    let text_box = "Sacrifice after III.)\nI — Crescent Fang — Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\nII — Heavenward Howl — When you next cast a creature spell this turn, that creature enters with an additional +1/+1 counter on it.\nIII — Ecliptic Growl — Draw a card if you control the creature with the greatest power or tied for the greatest power.";
     let yours = || ObjectSelector::each_you_control(CardPredicate::creature());
     let greatest = |of: ObjectSelector| of.property(ObjectProperty::Power, Aggregate::Max);
-    typed_card(
+    summon_saga(
         "fin.summon_fenrir",
         "93feb9d5-d004-4598-a448-b3488c869c05",
-        [CardType::Enchantment, CardType::Creature],
-        PrintedCharacteristics {
-            name: "Summon: Fenrir".into(),
-            mana_cost: Some(ManaCost::parse("{2}{G}")),
-            subtypes: subtypes(&["Saga", "Wolf"]),
-            power: Some(3),
-            toughness: Some(2),
-            abilities: vec![
-                Ability::chapter(
-                    1,
-                    vec![Effect::search_library(
-                        CardPredicate::basic_land(),
-                        1.into(),
-                        vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
-                    )],
-                ),
-                Ability::chapter(
-                    2,
-                    vec![on_next_creature_spell(vec![Effect::until_end_of_turn(
-                        ObjectSelector::Triggering,
-                        Modification::EntersWithCounters {
-                            kind: CounterKind::PlusOnePlusOne,
-                            count: 1.into(),
-                        },
-                    )])],
-                ),
-                Ability::chapter(
-                    3,
-                    vec![Effect::If {
-                        condition: Condition::AllOf(vec![
-                            Condition::at_least(yours().count(), 1),
-                            Condition::compare(
-                                greatest(yours()),
-                                CompareOp::Ge,
-                                greatest(ObjectSelector::each(
-                                    Scope::BATTLEFIELD,
-                                    CardPredicate::creature(),
-                                )),
-                            ),
-                        ]),
-                        then: vec![Effect::draw_cards(1.into())],
-                        otherwise: vec![],
-                    }],
-                ),
-            ],
-            text_box: text_box.into(),
-            ..Default::default()
-        },
+        "Summon: Fenrir",
+        "{2}{G}",
+        &["Wolf"],
+        (3, 2),
+        &[],
+        [
+            (
+                &[1],
+                vec![Effect::search_library(
+                    CardPredicate::basic_land(),
+                    1.into(),
+                    vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                )],
+            ),
+            (
+                &[2],
+                vec![on_next_creature_spell(vec![Effect::until_end_of_turn(
+                    ObjectSelector::Triggering,
+                    Modification::EntersWithCounters {
+                        kind: CounterKind::PlusOnePlusOne,
+                        count: 1.into(),
+                    },
+                )])],
+            ),
+            (
+                &[3],
+                vec![Effect::If {
+                    condition: Condition::AllOf(vec![
+                        Condition::at_least(yours().count(), 1),
+                        Condition::compare(
+                            greatest(yours()),
+                            CompareOp::Ge,
+                            greatest(ObjectSelector::each(
+                                Scope::BATTLEFIELD,
+                                CardPredicate::creature(),
+                            )),
+                        ),
+                    ]),
+                    then: vec![Effect::draw_cards(1.into())],
+                    otherwise: vec![],
+                }],
+            ),
+        ],
+        text_box,
     )
 }
 
@@ -1057,12 +1095,10 @@ fn exile_and_return_front_face_up() -> Vec<Effect> {
 fn crystal_fragments() -> CardDefinition {
     let text_box = "Equipped creature gets +1/+1.\n{5}{W}{W}: Exile this Equipment, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.\nEquip {1}";
     let back_text = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II \u{2014} Prevent all damage that would be dealt to creatures you control this turn.\nIII \u{2014} Tap all creatures your opponents control.\nFlying";
-    let shelter = || {
-        vec![Effect::until_end_of_turn(
-            ObjectSelector::You,
-            Modification::PreventDamageTo(Box::new(CardPredicate::creature())),
-        )]
-    };
+    let shelter = vec![Effect::until_end_of_turn(
+        ObjectSelector::You,
+        Modification::PreventDamageTo(Box::new(CardPredicate::creature())),
+    )];
     CardDefinition {
         key: "fin.crystal_fragments",
         scryfall_id: "5f51c853-949d-44e9-a3a2-02e1ce69a147",
@@ -1091,49 +1127,67 @@ fn crystal_fragments() -> CardDefinition {
             power: Some(4),
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Flying]),
-            abilities: vec![
-                Ability::chapter(1, shelter()),
-                Ability::chapter(2, shelter()),
-                Ability::chapter(
-                    3,
+            abilities: chapter_abilities([
+                (&[1, 2], shelter),
+                (
+                    &[3],
                     vec![Effect::tap(ObjectSelector::each(
                         Scope::controlled_by(Actor::Opponent),
                         CardPredicate::creature(),
                     ))],
                 ),
-            ],
+            ]),
             text_box: back_text.into(),
             ..Default::default()
         })),
     }
 }
 
+/// A Dominant's legendary Saga face.
+fn warden<const N: usize>(
+    name: &str,
+    subtype: &str,
+    colors: &[Color],
+    (power, toughness): (i32, i32),
+    keywords: &[Keyword],
+    chapters: [(&[u8], Vec<Effect>); N],
+    text_box: &str,
+) -> Box<PrintedCharacteristics> {
+    Box::new(PrintedCharacteristics {
+        name: name.into(),
+        types: CardTypes::new([CardType::Enchantment, CardType::Creature]),
+        supertypes: vec!["Legendary".into()],
+        subtypes: subtypes(&["Saga", subtype]),
+        color_override: Some(Colors::from_iter(colors.iter().copied())),
+        power: Some(power),
+        toughness: Some(toughness),
+        keywords: Keywords::of(keywords),
+        abilities: chapter_abilities(chapters),
+        text_box: text_box.into(),
+        ..Default::default()
+    })
+}
+
 fn clive_ifrits_dominant() -> CardDefinition {
     let text_box = "When Clive enters, you may discard your hand, then draw cards equal to your devotion to red. (Each {R} in the mana costs of permanents you control counts toward your devotion to red.)\n{4}{R}{R}, {T}: Exile Clive, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.";
     let back_text = "(As this Saga enters and after your draw step, add a lore counter.)\nI \u{2014} Lunge \u{2014} Ifrit fights up to one other target creature.\nII, III \u{2014} Brimstone \u{2014} Add {R}{R}{R}{R}. If Ifrit has three or more lore counters on it, exile it, then return it to the battlefield (front face up).";
     let foe = TargetSpec::permanent(CardPredicate::creature());
-    let brimstone = || {
-        vec![
-            Effect::add_mana(Mana::parse("RRRR")),
-            Effect::If {
-                condition: Condition::at_least(
-                    ObjectSelector::ExactSource
-                        .property(ObjectProperty::Counters(CounterKind::Lore), Aggregate::Sum),
-                    3,
-                ),
-                then: exile_and_return_front_face_up(),
-                otherwise: vec![],
-            },
-        ]
-    };
-    let legend = PrintedCharacteristics {
-        supertypes: vec!["Legendary".into()],
-        ..Default::default()
-    };
+    let brimstone = vec![
+        Effect::add_mana(Mana::parse("RRRR")),
+        Effect::If {
+            condition: Condition::at_least(
+                ObjectSelector::ExactSource
+                    .property(ObjectProperty::Counters(CounterKind::Lore), Aggregate::Sum),
+                3,
+            ),
+            then: exile_and_return_front_face_up(),
+            otherwise: vec![],
+        },
+    ];
     CardDefinition {
         key: "fin.clive_ifrits_dominant",
         scryfall_id: "9a069e96-2786-493d-aca8-f70611435dbe",
-        printed: PrintedCharacteristics {
+        printed: legendary(PrintedCharacteristics {
             name: "Clive, Ifrit's Dominant".into(),
             mana_cost: Some(ManaCost::parse("{4}{R}{R}")),
             types: CardTypes::new([CardType::Creature]),
@@ -1155,18 +1209,17 @@ fn clive_ifrits_dominant() -> CardDefinition {
             }])],
             activated_abilities: vec![dominant_awakening("{4}{R}{R}", true)],
             text_box: text_box.into(),
-            ..legend.clone()
-        },
-        back_face: Some(Box::new(PrintedCharacteristics {
-            name: "Ifrit, Warden of Inferno".into(),
-            types: CardTypes::new([CardType::Enchantment, CardType::Creature]),
-            subtypes: subtypes(&["Saga", "Demon"]),
-            color_override: Some(Colors::from_iter([Color::Red])),
-            power: Some(9),
-            toughness: Some(9),
-            abilities: vec![
-                Ability::chapter(
-                    1,
+            ..Default::default()
+        }),
+        back_face: Some(warden(
+            "Ifrit, Warden of Inferno",
+            "Demon",
+            &[Color::Red],
+            (9, 9),
+            &[],
+            [
+                (
+                    &[1],
                     vec![Effect::TargetClause {
                         requirement: TargetRequirement {
                             min: 0,
@@ -1178,25 +1231,21 @@ fn clive_ifrits_dominant() -> CardDefinition {
                         }],
                     }],
                 ),
-                Ability::chapter(2, brimstone()),
-                Ability::chapter(3, brimstone()),
+                (&[2, 3], brimstone),
             ],
-            text_box: back_text.into(),
-            ..legend
-        })),
+            back_text,
+        )),
     }
 }
 
 fn joshua_phoenixs_dominant() -> CardDefinition {
     let text_box = "When Joshua enters, discard up to two cards, then draw that many cards.\n{3}{R}{W}, {T}: Exile Joshua, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.";
     let back_text = "(As this Saga enters and after your draw step, add a lore counter.)\nI, II \u{2014} Rising Flames \u{2014} Phoenix deals 2 damage to each opponent.\nIII \u{2014} Flames of Rebirth \u{2014} Return any number of target creature cards with total mana value 6 or less from your graveyard to the battlefield. Exile Phoenix, then return it to the battlefield (front face up).\nFlying, lifelink";
-    let flames = || {
-        vec![Effect::DealDamageToPlayer {
-            by: None,
-            player: PlayerSelector::EachOpponent,
-            amount: 2.into(),
-        }]
-    };
+    let flames = vec![Effect::DealDamageToPlayer {
+        by: None,
+        player: PlayerSelector::EachOpponent,
+        amount: 2.into(),
+    }];
     let fallen = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
     let mut rebirth = vec![Effect::TargetClause {
         requirement: TargetRequirement {
@@ -1211,14 +1260,10 @@ fn joshua_phoenixs_dominant() -> CardDefinition {
         )],
     }];
     rebirth.extend(exile_and_return_front_face_up());
-    let legend = PrintedCharacteristics {
-        supertypes: vec!["Legendary".into()],
-        ..Default::default()
-    };
     CardDefinition {
         key: "fin.joshua_phoenixs_dominant",
         scryfall_id: "457fdbb9-5439-460f-8e37-176f8919362c",
-        printed: PrintedCharacteristics {
+        printed: legendary(PrintedCharacteristics {
             name: "Joshua, Phoenix's Dominant".into(),
             mana_cost: Some(ManaCost::parse("{1}{R}{W}")),
             types: CardTypes::new([CardType::Creature]),
@@ -1228,24 +1273,17 @@ fn joshua_phoenixs_dominant() -> CardDefinition {
             abilities: vec![Ability::enters(vec![Effect::discard_draw(2, 1)])],
             activated_abilities: vec![dominant_awakening("{3}{R}{W}", true)],
             text_box: text_box.into(),
-            ..legend.clone()
-        },
-        back_face: Some(Box::new(PrintedCharacteristics {
-            name: "Phoenix, Warden of Fire".into(),
-            types: CardTypes::new([CardType::Enchantment, CardType::Creature]),
-            subtypes: subtypes(&["Saga", "Phoenix"]),
-            color_override: Some(Colors::from_iter([Color::Red, Color::White])),
-            power: Some(4),
-            toughness: Some(4),
-            keywords: Keywords::of(&[Keyword::Flying, Keyword::Lifelink]),
-            abilities: vec![
-                Ability::chapter(1, flames()),
-                Ability::chapter(2, flames()),
-                Ability::chapter(3, rebirth),
-            ],
-            text_box: back_text.into(),
-            ..legend
-        })),
+            ..Default::default()
+        }),
+        back_face: Some(warden(
+            "Phoenix, Warden of Fire",
+            "Phoenix",
+            &[Color::Red, Color::White],
+            (4, 4),
+            &[Keyword::Flying, Keyword::Lifelink],
+            [(&[1, 2], flames), (&[3], rebirth)],
+            back_text,
+        )),
     }
 }
 
@@ -1338,14 +1376,7 @@ fn sin_spiras_punishment() -> CardDefinition {
                 ],
                 if_declined: vec![],
             }],
-            condition: Condition::at_least(
-                ObjectSelector::Matching {
-                    of: Box::new(ObjectSelector::Moved),
-                    predicate: land.clone(),
-                }
-                .count(),
-                1,
-            ),
+            condition: Condition::at_least(ObjectSelector::Moved.matching(land.clone()).count(), 1),
         }]
     };
     typed_card(
@@ -1367,36 +1398,30 @@ fn sin_spiras_punishment() -> CardDefinition {
 }
 
 fn summon_knights_of_round() -> CardDefinition {
-    let text_box = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after V.)\nI, II, III, IV \u{2014} Create three 2/2 white Knight creature tokens.\nV \u{2014} Ultimate End \u{2014} Other creatures you control get +2/+2 until end of turn. Put an indestructible counter on each of them.\nIndestructible";
+    let text_box = "Sacrifice after V.)\nI, II, III, IV \u{2014} Create three 2/2 white Knight creature tokens.\nV \u{2014} Ultimate End \u{2014} Other creatures you control get +2/+2 until end of turn. Put an indestructible counter on each of them.\nIndestructible";
     let others = || ObjectSelector::each_other_you_control(CardPredicate::creature());
-    let knights = || vec![Effect::create_tokens("token.knight_2_2_w", 3)];
-    typed_card(
+    summon_saga(
         "fin.summon_knights_of_round",
         "44d23652-077e-4c1f-b640-b284685db911",
-        [CardType::Enchantment, CardType::Creature],
-        PrintedCharacteristics {
-            name: "Summon: Knights of Round".into(),
-            mana_cost: Some(ManaCost::parse("{6}{W}{W}")),
-            subtypes: subtypes(&["Saga", "Knight"]),
-            power: Some(3),
-            toughness: Some(3),
-            keywords: Keywords::of(&[Keyword::Indestructible]),
-            abilities: vec![
-                Ability::chapter(1, knights()),
-                Ability::chapter(2, knights()),
-                Ability::chapter(3, knights()),
-                Ability::chapter(4, knights()),
-                Ability::chapter(
-                    5,
-                    vec![
-                        Effect::until_end_of_turn(others(), Modification::pump(2, 2)),
-                        Effect::put_counters(others(), CounterKind::Indestructible, 1),
-                    ],
-                ),
-            ],
-            text_box: text_box.into(),
-            ..Default::default()
-        },
+        "Summon: Knights of Round",
+        "{6}{W}{W}",
+        &["Knight"],
+        (3, 3),
+        &[Keyword::Indestructible],
+        [
+            (
+                &[1, 2, 3, 4],
+                vec![Effect::create_tokens("token.knight_2_2_w", 3)],
+            ),
+            (
+                &[5],
+                vec![
+                    Effect::until_end_of_turn(others(), Modification::pump(2, 2)),
+                    Effect::put_counters(others(), CounterKind::Indestructible, 1),
+                ],
+            ),
+        ],
+        text_box,
     )
 }
 
@@ -1533,12 +1558,12 @@ fn the_emperor_of_palamecia() -> CardDefinition {
             abilities: vec![attack_trigger(vec![Effect::DealDamageToPlayer {
                 by: None,
                 player: PlayerSelector::EachOpponent,
-                amount: ObjectSelector::Matching {
-                    of: Box::new(ObjectSelector::Zone(ZoneType::Graveyard)),
-                    predicate: CardPredicate::noncreature()
-                        .and_not(CardPredicate::card_type(CardType::Land)),
-                }
-                .count(),
+                amount: ObjectSelector::Zone(ZoneType::Graveyard)
+                    .matching(
+                        CardPredicate::noncreature()
+                            .and_not(CardPredicate::card_type(CardType::Land)),
+                    )
+                    .count(),
             }])],
             text_box: back_text.into(),
             ..legend
@@ -4359,67 +4384,24 @@ fn zenos_yae_galvus() -> CardDefinition {
     }
 }
 
-const SAGA_ENTERS: &str = "(As this Saga enters and after your draw step, add a lore counter.";
-
-/// A "Summon:" Saga creature: its chapters through `last` make the whole
-/// reminder text, and the Saga is sacrificed after the final chapter.
-#[allow(clippy::too_many_arguments)]
-fn summon_saga(
-    key: &'static str,
-    scryfall_id: &'static str,
-    name: &str,
-    mana: &str,
-    subtype: &str,
-    (power, toughness): (i32, i32),
-    keywords: &[Keyword],
-    chapters: Vec<(Vec<u8>, Vec<Effect>)>,
-    text_box: &str,
-) -> CardDefinition {
-    let mut abilities = Vec::new();
-    for (numbers, effects) in chapters {
-        for number in numbers {
-            abilities.push(Ability::chapter(number, effects.clone()));
-        }
-    }
-    typed_card(
-        key,
-        scryfall_id,
-        [CardType::Enchantment, CardType::Creature],
-        PrintedCharacteristics {
-            name: name.into(),
-            mana_cost: Some(ManaCost::parse(mana)),
-            subtypes: subtypes(&["Saga", subtype]),
-            power: Some(power),
-            toughness: Some(toughness),
-            keywords: Keywords::of(keywords),
-            abilities,
-            text_box: format!("{SAGA_ENTERS} {text_box}").into(),
-            ..Default::default()
-        },
-    )
-}
-
 fn summon_choco_mog() -> CardDefinition {
-    // Printed subtypes read "Saga Bird Moogle"; `summon_saga` adds one.
-    let mut card = summon_saga(
+    summon_saga(
         "fin.summon_choco_mog",
         "00546117-018a-4286-bc20-b5446c5be56f",
         "Summon: Choco/Mog",
         "{2}{W}",
-        "Bird",
+        &["Bird", "Moogle"],
         (3, 3),
         &[],
-        vec![(
-            vec![1, 2, 3, 4],
+        [(
+            &[1, 2, 3, 4],
             vec![Effect::until_end_of_turn(
                 ObjectSelector::each_other_you_control(CardPredicate::creature()),
                 Modification::pump(1, 0),
             )],
         )],
         "Sacrifice after IV.)\nI, II, III, IV \u{2014} Stampede! \u{2014} Other creatures you control get +1/+0 until end of turn.",
-    );
-    card.printed.subtypes.push("Moogle".into());
-    card
+    )
 }
 
 fn summon_primal_garuda() -> CardDefinition {
@@ -4436,19 +4418,19 @@ fn summon_primal_garuda() -> CardDefinition {
         "e44497a8-067e-454e-a9c0-684f03df55ff",
         "Summon: Primal Garuda",
         "{3}{W}",
-        "Harpy",
+        &["Harpy"],
         (3, 3),
         &[Keyword::Flying],
-        vec![
+        [
             (
-                vec![1],
+                &[1],
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(tapped_foe.clone()),
                     effects: vec![Effect::deal_damage(4, ObjectSelector::Target(tapped_foe))],
                 }],
             ),
             (
-                vec![2, 3],
+                &[2, 3],
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement::another(ally.clone()),
                     effects: Effect::pump_and_grant_until_end_of_turn(
@@ -4478,12 +4460,12 @@ fn summon_shiva() -> CardDefinition {
         "a80511f8-7cb1-4974-afde-8a5cebe13ad7",
         "Summon: Shiva",
         "{3}{U}{U}",
-        "Elemental",
+        &["Elemental"],
         (4, 5),
         &[],
-        vec![
+        [
             (
-                vec![1, 2],
+                &[1, 2],
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(foe.clone()),
                     effects: vec![
@@ -4492,7 +4474,7 @@ fn summon_shiva() -> CardDefinition {
                     ],
                 }],
             ),
-            (vec![3], vec![Effect::draw_cards(tapped_foes.count())]),
+            (&[3], vec![Effect::draw_cards(tapped_foes.count())]),
         ],
         "Sacrifice after III.)\nI, II \u{2014} Heavenly Strike \u{2014} Tap target creature an opponent controls. Put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nIII \u{2014} Diamond Dust \u{2014} Draw a card for each tapped creature your opponents control.",
     )
@@ -4504,12 +4486,12 @@ fn summon_anima() -> CardDefinition {
         "aa4f6703-21f8-4c29-ad5a-5afb54188ade",
         "Summon: Anima",
         "{4}{B}{B}",
-        "Horror",
+        &["Horror"],
         (4, 4),
         &[Keyword::Menace],
-        vec![
+        [
             (
-                vec![1, 2, 3],
+                &[1, 2, 3],
                 vec![
                     Effect::draw_cards(1.into()),
                     Effect::LoseLife {
@@ -4519,7 +4501,7 @@ fn summon_anima() -> CardDefinition {
                 ],
             ),
             (
-                vec![4],
+                &[4],
                 vec![each_opponent(vec![
                     Effect::sacrifice(CardPredicate::creature()),
                     Effect::LoseLife {
@@ -4539,12 +4521,12 @@ fn summon_gf_ifrit() -> CardDefinition {
         "c6c73092-5195-4bdc-b039-a699f6e297b2",
         "Summon: G.F. Ifrit",
         "{2}{R}",
-        "Demon",
+        &["Demon"],
         (3, 2),
         &[],
-        vec![
-            (vec![1, 2], vec![Effect::discard_draw(1, 1)]),
-            (vec![3, 4], vec![Effect::add_mana(Mana::parse("R"))]),
+        [
+            (&[1, 2], vec![Effect::discard_draw(1, 1)]),
+            (&[3, 4], vec![Effect::add_mana(Mana::parse("R"))]),
         ],
         "Sacrifice after IV.)\nI, II \u{2014} You may discard a card. If you do, draw a card.\nIII, IV \u{2014} Add {R}.",
     )
@@ -4564,26 +4546,24 @@ fn summon_esper_ramuh() -> CardDefinition {
         "840659ee-1493-4190-a514-c2c9ae14e331",
         "Summon: Esper Ramuh",
         "{2}{R}{R}",
-        "Wizard",
+        &["Wizard"],
         (3, 3),
         &[],
-        vec![
+        [
             (
-                vec![1],
+                &[1],
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(foe.clone()),
                     effects: vec![Effect::deal_damage(
-                        ObjectSelector::Matching {
-                            of: Box::new(ObjectSelector::Zone(ZoneType::Graveyard)),
-                            predicate: spells,
-                        }
-                        .count(),
+                        ObjectSelector::Zone(ZoneType::Graveyard)
+                            .matching(spells)
+                            .count(),
                         ObjectSelector::Target(foe),
                     )],
                 }],
             ),
             (
-                vec![2, 3],
+                &[2, 3],
                 vec![Effect::until_end_of_turn(
                     ObjectSelector::each_you_control(CardPredicate::subtype("Wizard")),
                     Modification::pump(1, 0),
@@ -4600,16 +4580,16 @@ fn summon_fat_chocobo() -> CardDefinition {
         "32eb192b-de6b-4814-8077-628d343d014e",
         "Summon: Fat Chocobo",
         "{4}{G}",
-        "Bird",
+        &["Bird"],
         (4, 4),
         &[],
-        vec![
+        [
             (
-                vec![1],
+                &[1],
                 vec![Effect::create_tokens("token.bird_2_2_g_landfall", 1)],
             ),
             (
-                vec![2, 3, 4],
+                &[2, 3, 4],
                 vec![Effect::until_end_of_turn(
                     ObjectSelector::each_you_control(CardPredicate::creature()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
@@ -4620,39 +4600,8 @@ fn summon_fat_chocobo() -> CardDefinition {
     )
 }
 
-/// A Dominant's Saga face: legendary, colored by its front's indicator.
-fn warden(
-    name: &str,
-    subtype: &str,
-    colors: &[Color],
-    (power, toughness): (i32, i32),
-    keywords: &[Keyword],
-    abilities: Vec<Ability>,
-    text_box: &str,
-) -> Box<PrintedCharacteristics> {
-    Box::new(PrintedCharacteristics {
-        name: name.into(),
-        types: CardTypes::new([CardType::Enchantment, CardType::Creature]),
-        supertypes: vec!["Legendary".into()],
-        subtypes: subtypes(&["Saga", subtype]),
-        color_override: Some(Colors::from_iter(colors.iter().copied())),
-        power: Some(power),
-        toughness: Some(toughness),
-        keywords: Keywords::of(keywords),
-        abilities,
-        text_box: text_box.into(),
-        ..Default::default()
-    })
-}
-
-fn nonland_permanent() -> TargetSpec {
-    TargetSpec::permanent(
-        CardPredicate::default().and_not(CardPredicate::card_type(CardType::Land)),
-    )
-}
-
 fn summon_bahamut() -> CardDefinition {
-    let target = nonland_permanent();
+    let target = TargetSpec::permanent(CardPredicate::nonland());
     let destroy = || {
         vec![Effect::TargetClause {
             requirement: TargetRequirement::up_to(1, target.clone()),
@@ -4664,14 +4613,14 @@ fn summon_bahamut() -> CardDefinition {
         "95318d85-4a08-47ac-a43d-ea83c0bea81c",
         "Summon: Bahamut",
         "{9}",
-        "Dragon",
+        &["Dragon"],
         (9, 9),
         &[Keyword::Flying],
-        vec![
-            (vec![1, 2], destroy()),
-            (vec![3], vec![Effect::draw_cards(2.into())]),
+        [
+            (&[1, 2], destroy()),
+            (&[3], vec![Effect::draw_cards(2.into())]),
             (
-                vec![4],
+                &[4],
                 vec![Effect::DealDamageToPlayer {
                     by: None,
                     player: PlayerSelector::EachOpponent,
@@ -4688,15 +4637,13 @@ fn dion_bahamuts_dominant() -> CardDefinition {
     let text_box = "Dragonfire Dive \u{2014} During your turn, Dion and other Knights you control have flying.\nWhen Dion enters, create a 2/2 white Knight creature token.\n{4}{W}{W}, {T}: Exile Dion, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.";
     let back_text = "(As this Saga enters and after your draw step, add a lore counter.)\nI, II \u{2014} Wings of Light \u{2014} Put a +1/+1 counter on each other creature you control. Those creatures gain flying until end of turn.\nIII \u{2014} Gigaflare \u{2014} Destroy target permanent. Exile Bahamut, then return it to the battlefield (front face up).\nFlying";
     let others = || ObjectSelector::each_other_you_control(CardPredicate::creature());
-    let wings = || {
-        vec![
-            Effect::put_counters(others(), CounterKind::PlusOnePlusOne, 1),
-            Effect::until_end_of_turn(
-                others(),
-                Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
-            ),
-        ]
-    };
+    let wings = vec![
+        Effect::put_counters(others(), CounterKind::PlusOnePlusOne, 1),
+        Effect::until_end_of_turn(
+            others(),
+            Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+        ),
+    ];
     let any = TargetSpec::permanent(CardPredicate::default());
     let mut gigaflare = vec![Effect::destroy(ObjectSelector::Target(any.clone()))];
     gigaflare.extend(exile_and_return_front_face_up());
@@ -4729,11 +4676,10 @@ fn dion_bahamuts_dominant() -> CardDefinition {
             &[Color::White],
             (5, 5),
             &[Keyword::Flying],
-            vec![
-                Ability::chapter(1, wings()),
-                Ability::chapter(2, wings()),
-                Ability::chapter(
-                    3,
+            [
+                (&[1, 2], wings),
+                (
+                    &[3],
                     vec![Effect::TargetClause {
                         requirement: TargetRequirement::one(any),
                         effects: gigaflare,
@@ -4748,19 +4694,15 @@ fn dion_bahamuts_dominant() -> CardDefinition {
 fn jill_shivas_dominant() -> CardDefinition {
     let text_box = "When Jill enters, return up to one other target nonland permanent to its owner's hand.\n{3}{U}{U}, {T}: Exile Jill, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.";
     let back_text = "(As this Saga enters and after your draw step, add a lore counter.)\nI, II \u{2014} Mesmerize \u{2014} Target creature can't be blocked this turn.\nIII \u{2014} Cold Snap \u{2014} Tap all lands your opponents control. Exile Shiva, then return it to the battlefield (front face up).";
-    let other = TargetSpec::permanent(
-        CardPredicate::default().and_not(CardPredicate::card_type(CardType::Land)),
-    );
+    let other = TargetSpec::permanent(CardPredicate::nonland());
     let creature = TargetSpec::creature();
-    let mesmerize = || {
-        vec![Effect::TargetClause {
-            requirement: TargetRequirement::one(creature.clone()),
-            effects: vec![Effect::until_end_of_turn(
-                ObjectSelector::Target(creature.clone()),
-                Modification::CantBeBlocked,
-            )],
-        }]
-    };
+    let mesmerize = vec![Effect::TargetClause {
+        requirement: TargetRequirement::one(creature.clone()),
+        effects: vec![Effect::until_end_of_turn(
+            ObjectSelector::Target(creature),
+            Modification::CantBeBlocked,
+        )],
+    }];
     let mut cold_snap = vec![Effect::tap(ObjectSelector::each(
         Scope::controlled_by(Actor::Opponent),
         CardPredicate::card_type(CardType::Land),
@@ -4793,11 +4735,7 @@ fn jill_shivas_dominant() -> CardDefinition {
             &[Color::Blue],
             (4, 5),
             &[],
-            vec![
-                Ability::chapter(1, mesmerize()),
-                Ability::chapter(2, mesmerize()),
-                Ability::chapter(3, cold_snap),
-            ],
+            [(&[1, 2], mesmerize), (&[3], cold_snap)],
             back_text,
         )),
     }
@@ -4828,18 +4766,18 @@ fn summon_leviathan() -> CardDefinition {
         "ea7f26a9-b203-4ee7-88f1-3d9c77a25bcb",
         "Summon: Leviathan",
         "{4}{U}{U}",
-        "Leviathan",
+        &["Leviathan"],
         (6, 6),
         &[],
-        vec![
+        [
             (
-                vec![1],
+                &[1],
                 vec![Effect::return_to_hand(ObjectSelector::each(
                     Scope::BATTLEFIELD,
                     CardPredicate::creature().and_not(sea()),
                 ))],
             ),
-            (vec![2, 3], watch()),
+            (&[2, 3], watch()),
         ],
         "Sacrifice after III.)\nI \u{2014} Return each creature that isn't a Kraken, Leviathan, Merfolk, Octopus, or Serpent to its owner's hand.\nII, III \u{2014} Until end of turn, whenever a Kraken, Leviathan, Merfolk, Octopus, or Serpent attacks, draw a card.\nWard {2}",
     );
@@ -4854,12 +4792,10 @@ fn summon_leviathan() -> CardDefinition {
 fn jecht_reluctant_guardian() -> CardDefinition {
     let text_box = "Menace\nWhenever Jecht deals combat damage to a player, you may exile it, then return it to the battlefield transformed under its owner's control.";
     let back_text = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II \u{2014} Jecht Beam \u{2014} Each opponent discards a card and you draw a card.\nIII \u{2014} Ultimate Jecht Shot \u{2014} Each opponent sacrifices two creatures of their choice.\nMenace";
-    let beam = || {
-        vec![
-            each_opponent(vec![Effect::discard()]),
-            Effect::draw_cards(1.into()),
-        ]
-    };
+    let beam = vec![
+        each_opponent(vec![Effect::discard()]),
+        Effect::draw_cards(1.into()),
+    ];
     CardDefinition {
         key: "fin.jecht_reluctant_guardian",
         scryfall_id: "4ec91fe8-b3da-47fa-b45e-94b62a260aba",
@@ -4897,11 +4833,10 @@ fn jecht_reluctant_guardian() -> CardDefinition {
             &[Color::Black],
             (7, 7),
             &[Keyword::Menace],
-            vec![
-                Ability::chapter(1, beam()),
-                Ability::chapter(2, beam()),
-                Ability::chapter(
-                    3,
+            [
+                (&[1, 2], beam),
+                (
+                    &[3],
                     vec![each_opponent(vec![Effect::select_cards(
                         ObjectSelector::each(
                             Scope::controlled_by(Actor::You),
@@ -4945,20 +4880,20 @@ fn summon_primal_odin() -> CardDefinition {
         "8b1b5f06-e34d-44a3-976e-5157c4b7a0f4",
         "Summon: Primal Odin",
         "{4}{B}{B}",
-        "Knight",
+        &["Knight"],
         (5, 3),
         &[],
-        vec![
+        [
             (
-                vec![1],
+                &[1],
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(foe.clone()),
                     effects: vec![Effect::destroy(ObjectSelector::Target(foe))],
                 }],
             ),
-            (vec![2], vec![Effect::indefinitely(ObjectSelector::This, zantetsuken)]),
+            (&[2], vec![Effect::indefinitely(ObjectSelector::This, zantetsuken)]),
             (
-                vec![3],
+                &[3],
                 vec![
                     Effect::draw_cards(2.into()),
                     Effect::LoseLife {
@@ -4988,19 +4923,20 @@ fn summon_gf_cerberus() -> CardDefinition {
         "d0e5cbd4-401b-4456-80bf-d90beadfd1f8",
         "Summon: G.F. Cerberus",
         "{2}{R}{R}",
-        "Dog",
+        &["Dog"],
         (3, 3),
         &[],
-        vec![
-            (vec![1], vec![Effect::Surveil { count: 1 }]),
-            (vec![2], copies(1)),
-            (vec![3], copies(2)),
+        [
+            (&[1], vec![Effect::Surveil { count: 1 }]),
+            (&[2], copies(1)),
+            (&[3], copies(2)),
         ],
         "Sacrifice after III.)\nI \u{2014} Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\nII \u{2014} Double \u{2014} When you next cast an instant or sorcery spell this turn, copy it. You may choose new targets for the copy.\nIII \u{2014} Triple \u{2014} When you next cast an instant or sorcery spell this turn, copy it twice. You may choose new targets for the copies.",
     )
 }
 
 fn summon_titan() -> CardDefinition {
+    let text_box = "Sacrifice after III.)\nI \u{2014} Mill five cards.\nII \u{2014} Return all land cards from your graveyard to the battlefield tapped.\nIII \u{2014} Until end of turn, another target creature you control gains trample and gets +X/+X, where X is the number of lands you control.\nReach, trample";
     let ally = TargetSpec::creature_you_control();
     let lands = ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land)).count();
     let land_cards = CardPredicate::card_type(CardType::Land);
@@ -5009,12 +4945,12 @@ fn summon_titan() -> CardDefinition {
         "5ce6ea96-7293-496d-b9c8-8ed6d6109a4d",
         "Summon: Titan",
         "{3}{G}{G}",
-        "Giant",
+        &["Giant"],
         (7, 7),
         &[Keyword::Reach, Keyword::Trample],
-        vec![
+        [
             (
-                vec![1],
+                &[1],
                 vec![Effect::MillCards {
                     count: EffectValue::Fixed(5),
                     target: None,
@@ -5022,28 +4958,14 @@ fn summon_titan() -> CardDefinition {
                 }],
             ),
             (
-                vec![2],
-                vec![Effect::Move {
-                    unrevealed: false,
-                    face_down: false,
-                    library_end: None,
-                    what: ObjectSelector::Matching {
-                        of: Box::new(ObjectSelector::Zone(ZoneType::Graveyard)),
-                        predicate: land_cards,
-                    },
-                    to: ZoneType::Battlefield,
-                    tapped: true,
-                    transformed: false,
-                    attacking: false,
-                    under: None,
-                    with_counter: None,
-                    entry_modifications: Vec::new(),
-                    linked: None,
-                    attach_to: None,
-                }],
+                &[2],
+                vec![Effect::put_onto_battlefield(
+                    ObjectSelector::Zone(ZoneType::Graveyard).matching(land_cards),
+                    true,
+                )],
             ),
             (
-                vec![3],
+                &[3],
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement::another(ally.clone()),
                     effects: vec![
@@ -5062,7 +4984,7 @@ fn summon_titan() -> CardDefinition {
                 }],
             ),
         ],
-        "Sacrifice after III.)\nI \u{2014} Mill five cards.\nII \u{2014} Return all land cards from your graveyard to the battlefield tapped.\nIII \u{2014} Until end of turn, another target creature you control gains trample and gets +X/+X, where X is the number of lands you control.\nReach, trample",
+        text_box,
     )
 }
 
@@ -5073,57 +4995,47 @@ fn terra_magical_adept() -> CardDefinition {
         CardPredicate::card_type(CardType::Enchantment)
             .and_not(CardPredicate::supertype("legendary")),
     );
-    let copy = || {
-        vec![Effect::TargetClause {
-            requirement: TargetRequirement::one(enchantment.clone()),
-            effects: vec![
-                Effect::CreateTokenCopy {
-                    count: 1.into(),
-                    of: ObjectSelector::Target(enchantment.clone()),
-                    exceptions: vec![],
-                    tapped: false,
-                    tapped_and_attacking: false,
-                },
-                Effect::indefinitely(
-                    ObjectSelector::CreatedThisWay,
-                    Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
-                ),
-                Effect::CreateDelayedTrigger {
-                    x: None,
-                    remember: Some(ObjectSelector::CreatedThisWay),
-                    event: DelayedEvent::EndStep { your_turn: true },
-                    frequency: DelayedFrequency::Once,
-                    expiry: DelayedExpiry::Never,
-                    program: vec![Effect::Sacrifice {
-                        who: PlayerSelector::You,
-                        what: ObjectSelector::Remembered,
-                        optional: false,
-                        exploit: false,
-                    }]
-                    .into(),
-                },
-                Effect::If {
-                    condition: Condition::at_least(
-                        ObjectSelector::Matching {
-                            of: Box::new(ObjectSelector::CreatedThisWay),
-                            predicate: CardPredicate::subtype("Saga"),
-                        }
+    let copy = vec![Effect::TargetClause {
+        requirement: TargetRequirement::one(enchantment.clone()),
+        effects: vec![
+            Effect::create_token_copies(ObjectSelector::Target(enchantment), 1),
+            Effect::indefinitely(
+                ObjectSelector::CreatedThisWay,
+                Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+            ),
+            Effect::CreateDelayedTrigger {
+                x: None,
+                remember: Some(ObjectSelector::CreatedThisWay),
+                event: DelayedEvent::EndStep { your_turn: true },
+                frequency: DelayedFrequency::Once,
+                expiry: DelayedExpiry::Never,
+                program: vec![Effect::Sacrifice {
+                    who: PlayerSelector::You,
+                    what: ObjectSelector::Remembered,
+                    optional: false,
+                    exploit: false,
+                }]
+                .into(),
+            },
+            Effect::If {
+                condition: Condition::at_least(
+                    ObjectSelector::CreatedThisWay
+                        .matching(CardPredicate::subtype("Saga"))
                         .count(),
-                        1,
-                    ),
-                    then: vec![Effect::ChooseValue {
-                        kind: EntryChoiceKind::Number { min: 0, max: 3 },
-                        effects: vec![Effect::put_counters(
-                            ObjectSelector::CreatedThisWay,
-                            CounterKind::Lore,
-                            EffectValue::ChosenNumber,
-                        )],
-                    }],
-                    otherwise: vec![],
-                },
-            ],
-        }]
-    };
+                    1,
+                ),
+                then: vec![Effect::ChooseValue {
+                    kind: EntryChoiceKind::Number { min: 0, max: 3 },
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::CreatedThisWay,
+                        CounterKind::Lore,
+                        EffectValue::ChosenNumber,
+                    )],
+                }],
+                otherwise: vec![],
+            },
+        ],
+    }];
     let mut trance = vec![Effect::add_mana(Mana::parse("WWUUBBRRGG"))];
     trance.extend(exile_and_return_front_face_up());
     CardDefinition {
@@ -5161,12 +5073,7 @@ fn terra_magical_adept() -> CardDefinition {
             &[Color::Red, Color::Green],
             (6, 6),
             &[Keyword::Flying],
-            vec![
-                Ability::chapter(1, copy()),
-                Ability::chapter(2, copy()),
-                Ability::chapter(3, copy()),
-                Ability::chapter(4, trance),
-            ],
+            [(&[1, 2, 3], copy), (&[4], trance)],
             back_text,
         )),
     }
@@ -5267,21 +5174,10 @@ fn vincent_valentine() -> CardDefinition {
             toughness: Some(2),
             color_override: Some(Colors::from_iter([Color::Black])),
             keywords: Keywords::of(&[Keyword::Trample, Keyword::Lifelink]),
-            abilities: vec![dies_trigger(vec![Effect::Move {
-                unrevealed: false,
-                face_down: false,
-                library_end: None,
-                what: ObjectSelector::This,
-                to: ZoneType::Battlefield,
-                tapped: true,
-                transformed: false,
-                attacking: false,
-                under: None,
-                with_counter: None,
-                entry_modifications: Vec::new(),
-                linked: None,
-                attach_to: None,
-            }])],
+            abilities: vec![dies_trigger(vec![Effect::put_onto_battlefield(
+                ObjectSelector::This,
+                true,
+            )])],
             text_box: back_text.into(),
             ..creature
         })),
@@ -5697,6 +5593,7 @@ fn may_transform() -> Effect {
 }
 
 fn venat_heart_of_hydaelyn() -> CardDefinition {
+    let nonland = TargetSpec::permanent(CardPredicate::nonland());
     let text_box = "Whenever you cast a legendary spell, draw a card. This ability triggers only once each turn.\nHero's Sundering \u{2014} {7}, {T}: Exile target nonland permanent. Transform Venat. Activate only as a sorcery.";
     let back_text = "Indestructible\nBlessing of Light \u{2014} At the beginning of combat on your turn, put a +1/+1 counter on another target creature you control. Until your next turn, it gains indestructible. If that creature is legendary, draw a card.";
     let creature = PrintedCharacteristics {
@@ -5730,8 +5627,8 @@ fn venat_heart_of_hydaelyn() -> CardDefinition {
                 restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![
                     Effect::TargetClause {
-                        requirement: TargetRequirement::one(nonland_permanent()),
-                        effects: vec![Effect::exile(ObjectSelector::Target(nonland_permanent()))],
+                        requirement: TargetRequirement::one(nonland.clone()),
+                        effects: vec![Effect::exile(ObjectSelector::Target(nonland))],
                     },
                     Effect::TransformSource,
                 ],
