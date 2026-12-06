@@ -287,7 +287,10 @@ impl<'a> CoupledPayment<'a> {
             .state
             .effects
             .iter()
-            .any(|effect| effect.modification != Modification::DoesntUntap)
+            .any(|effect| !matches!(
+                effect.modification,
+                Modification::DoesntUntap | Modification::CantBecomeUntapped
+            ))
             || game.functioning_command_objects(None).next().is_some()
         {
             return false;

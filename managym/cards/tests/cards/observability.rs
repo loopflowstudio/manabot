@@ -372,6 +372,10 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             "Modification::DoesntUntap",
             Seen::Via("its effect fact row and the tapped column after the untap step"),
         ),
+        Modification::CantBecomeUntapped => (
+            "Modification::CantBecomeUntapped",
+            Seen::Via("its effect fact row and the tapped column after the untap step"),
+        ),
         Modification::CantActivateAbilities => (
             "Modification::CantActivateAbilities",
             Seen::Via("its effect fact row; the action tensor omits its activations"),
@@ -551,6 +555,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::CantBeBlocked),
         permanent(Modification::CantBlock),
         permanent(Modification::DoesntUntap),
+        permanent(Modification::CantBecomeUntapped),
         permanent(Modification::Saddled),
         permanent(Modification::Prepared),
         permanent(Modification::Harnessed),

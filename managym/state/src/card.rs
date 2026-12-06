@@ -569,6 +569,8 @@ pub enum Restriction {
     CantAttackOrBlock,
     /// CR 502.3.
     DoesntUntap,
+    /// CR 101.2, 122.1d: it can't become untapped by any means.
+    CantBecomeUntapped,
     /// No creature can be declared as its blocker (CR 509.1b).
     CantBeBlocked,
     /// "Can't be blocked by more than one creature" (CR 509.1b).

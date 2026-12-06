@@ -381,7 +381,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Proliferate,
     );
     witnesses!(out, Restriction;
-        CantActivateNonmanaAbilities, CantAttackOrBlock, DoesntUntap, CantBeBlocked,
+        CantActivateNonmanaAbilities, CantAttackOrBlock, DoesntUntap, CantBecomeUntapped, CantBeBlocked,
         CantBeBlockedByMoreThanOne, CantBeAttackedByMoreThanOne, AttacksEachCombat,
         CantBlock, BlocksEachCombat, CantAttackAlone, CantAttack, CantActivateAbilities, MustBeBlocked,
     );
@@ -611,7 +611,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         // Other modifications are projected as fact rows or their own fields.
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,
             BecomeCreature, Nonlegendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
-            Firebending, SetBasePt, ModifyPt, CantBeBlocked, CantBlock, DoesntUntap,
+            Firebending, SetBasePt, ModifyPt, CantBeBlocked, CantBlock, DoesntUntap, CantBecomeUntapped,
             Saddled, Harnessed, CantActivateAbilities, MustBeBlockedByAllAble, MustBeBlocked, LoseKeywords,
             ExileIfWouldDie, PreventCombatDamage, ExileIfWouldLeave, KeepUnspentMana,
             MaxHandSize, DamageCantBePrevented, PreventDamageDealtBy, AdditionalLandPlay,

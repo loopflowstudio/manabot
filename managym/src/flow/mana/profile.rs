@@ -224,6 +224,7 @@ impl BoardArithmeticProfile {
             | CantBeBlocked
             | CantBlock
             | DoesntUntap
+            | CantBecomeUntapped
             | Saddled
             | Prepared
             | Harnessed

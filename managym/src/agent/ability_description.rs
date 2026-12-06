@@ -3358,6 +3358,7 @@ fn continuous_description_in(
         Modification::DoesntUntap => {
             format!("{subject} doesn't untap during its controller's untap step{until}")
         }
+        Modification::CantBecomeUntapped => format!("{subject} can't become untapped{until}"),
         Modification::CantActivateAbilities => {
             format!("{subject}'s activated abilities can't be activated{until}")
         }
