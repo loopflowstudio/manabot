@@ -3584,7 +3584,9 @@ impl Game {
         };
         let graveyard = payment
             .filter(|payment| payment.paying_mana())
-            .and_then(|payment| self.graveyard_shortfall(player, &payment.operation));
+            .and_then(|payment| {
+                self.graveyard_shortfall(player, &payment.operation, Some(&payment.owed))
+            });
         self.payment_model_with_help(
             player,
             sacrifice,
@@ -3926,9 +3928,9 @@ impl Game {
         let graveyard = match self.paying() {
             Some((_, payment, _)) => payment
                 .paying_mana()
-                .then(|| self.graveyard_shortfall(player, &payment.operation))
+                .then(|| self.graveyard_shortfall(player, &payment.operation, Some(&payment.owed)))
                 .flatten(),
-            None => self.graveyard_shortfall(player, operation),
+            None => self.graveyard_shortfall(player, operation, None),
         };
         let mut model = self.payment_model_with_help(player, None, help, graveyard);
         if let Some((_, payment, _)) = self.paying() {

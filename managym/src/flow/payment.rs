@@ -1281,47 +1281,58 @@ impl Game {
             .filter(move |object| self.object_matches_predicate(*object, &cost.predicate, asker))
     }
 
-    /// The pending activation's or spell's graveyard-exile cost, when
-    /// mana abilities must put more matching cards there (CR 601.2g–h).
+    fn graveyard_exile_cost<A: Borrow<ActivatedAbilityDefinition>>(
+        &self,
+        operation: &Operation<A>,
+        predicate: &CardPredicate,
+        count: u8,
+    ) -> GraveyardExile {
+        let source = self.payment_source_object(operation);
+        // A spell on the stack cannot pay its own exile cost (CR 601.2a).
+        // A card activating in its graveyard can, unless another cost moves it.
+        let excluded = match operation {
+            Operation::Activation { ability, .. }
+                if !ability.borrow().source_leaves() && !ability.borrow().discards_source() =>
+            {
+                None
+            }
+            _ => source,
+        };
+        GraveyardExile {
+            count,
+            predicate: predicate.clone(),
+            source,
+            excluded,
+        }
+    }
+
+    /// The exile cost when mana abilities must supply more matching cards
+    /// (CR 601.2g–h). Once priced, the payment owns the obligation.
     pub(crate) fn graveyard_shortfall<A: Borrow<ActivatedAbilityDefinition>>(
         &self,
         player: PlayerId,
         operation: &Operation<A>,
+        owed: Option<&[CostComponent]>,
     ) -> Option<GraveyardExile> {
-        let source = self.payment_source_object(operation);
-        let cost = match operation {
-            Operation::Activation { ability, .. } => {
-                let ability = ability.borrow();
-                let (predicate, count) = ability.costs.iter().find_map(|cost| match cost {
-                    PaymentCost::ExileFromGraveyard { predicate, count } if *count > 0 => {
-                        Some((predicate, *count))
-                    }
-                    _ => None,
-                })?;
-                GraveyardExile {
-                    count,
-                    predicate: predicate.clone(),
-                    source,
-                    excluded: source
-                        .filter(|_| ability.source_leaves() || ability.discards_source()),
+        let (predicate, count) = if let Some(owed) = owed {
+            owed.iter().find_map(|component| match component {
+                CostComponent::ExileFromGraveyard {
+                    predicate,
+                    remaining,
+                } => Some((predicate, *remaining)),
+                _ => None,
+            })
+        } else if let Operation::Activation { ability, .. } = operation {
+            ability.borrow().costs.iter().find_map(|cost| match cost {
+                PaymentCost::ExileFromGraveyard { predicate, count } if *count > 0 => {
+                    Some((predicate, *count))
                 }
-            }
-            Operation::Spell(spell) => self
-                .spell_extra_costs(spell.object, spell.cast)
-                .into_iter()
-                .find_map(|cost| match cost {
-                    CostComponent::ExileFromGraveyard {
-                        predicate,
-                        remaining,
-                    } => Some(GraveyardExile {
-                        count: remaining,
-                        predicate,
-                        source,
-                        excluded: source,
-                    }),
-                    _ => None,
-                })?,
-        };
+                _ => None,
+            })
+        } else {
+            None
+        }?;
+        let cost = self.graveyard_exile_cost(operation, predicate, count);
         (!self.graveyard_holds(player, &cost)).then_some(cost)
     }
 
@@ -1348,28 +1359,10 @@ impl Game {
         else {
             return Vec::new();
         };
-        // A spell being cast is no card its own cost can exile (CR 601.2a);
-        // an ability's source is excluded only when the cost moves it.
-        let object = self.payment_source_object(&payment.operation);
-        let excluded = match &payment.operation {
-            Operation::Activation { ability, .. }
-                if !ability.source_leaves() && !ability.discards_source() =>
-            {
-                None
-            }
-            _ => object,
-        };
+        let cost = self.graveyard_exile_cost(&payment.operation, predicate, *remaining);
         let reserved = reserved_graveyard_exiles(&payment.receipt).collect::<Vec<_>>();
         let matches = self
-            .graveyard_exile_matches(
-                player,
-                &GraveyardExile {
-                    count: *remaining,
-                    predicate: predicate.clone(),
-                    source: object,
-                    excluded,
-                },
-            )
+            .graveyard_exile_matches(player, &cost)
             .filter(|card| !reserved.contains(card))
             .collect();
         self.graveyard_choices(matches, *remaining)
