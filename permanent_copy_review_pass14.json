@@ -1,0 +1,23 @@
+{
+  "07538e3603a9": ["firion_copies_copy_artifacts_equipment_with_the_equip_discount", "Firion copies an Equipment's existing copiable values and adds the equip discount."],
+  "3c2665f8f757": ["fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state", "The token copies the Equipment's printed characteristics with Firion's exception, not its tapped state, counters, attachments, or non-copy effects."],
+  "7f87291286fd": ["fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state", "Copied Equipment entry triggers and as-enters and enters-with replacements all work for the new token."],
+  "d4dddca184db": ["fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state", "X is zero when the token copies the Equipment."],
+  "2c077176509c": ["fin_permanent_copies_use_a_tokens_created_characteristics", "The copy of a token gets the characteristics defined by the effect that created the original."],
+  "619943ba8a99": ["fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state", "X in the copied permanent's mana cost is zero."],
+  "d67c22fefc27": ["fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state", "The token's copied as-enters and enters-with replacements apply during entry, then its copied entry abilities trigger."],
+  "f09166f55b84": ["fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state", "The token copies printed characteristics, not tapped state, counters, attachments, or non-copy effects, subject to the rules for tokens and copies."],
+  "3dd229f7bd4d": ["fin_permanent_copies_use_a_tokens_created_characteristics", "Esper Terra's copy of an eligible token gets the characteristics defined when the original token was created."],
+  "415ad428f58f": ["fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state", "The token applies copied as-enters and enters-with replacements and triggers its copied entry abilities."],
+  "7d0013322043": ["fin_permanent_copies_see_the_values_imposed_by_clone", "Esper Terra copies the enchantment's existing copiable values, including any copy effect on it."],
+  "80bc07ba9e9e": ["esper_terras_fourth_chapter_waits_on_the_stack_before_making_mana", "Esper Terra's fourth chapter is a triggered ability that uses the stack and can be responded to before it adds mana."],
+  "a8d801ce6b39": ["fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state", "Esper Terra copies the enchantment's copiable characteristics, not tapped state, counters, attachments, or non-copy effects."],
+  "e3a825668226": ["fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state", "X in the copied enchantment's mana cost is zero."],
+  "19fc67d3ad79": ["the_fire_crystal_reduces_only_generic_red_spell_costs_after_kicker_or_flashback", "The Fire Crystal reduces only the generic component of red spells you cast."],
+  "30e018a53a2d": ["fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state", "The copied creature's as-enters and enters-with replacements and its entry triggers work on the token."],
+  "63b786da8112": ["fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state", "The Fire Crystal copies the creature's copiable characteristics, not tapped state, counters, attachments, or non-copy effects."],
+  "8d7c8c2f0729": ["the_fire_crystal_reduces_only_generic_red_spell_costs_after_kicker_or_flashback", "Apply additional costs to the chosen base or alternative cost before The Fire Crystal's reduction; mana value is unchanged."],
+  "978f509765f9": ["fin_permanent_copies_use_a_tokens_created_characteristics", "The Fire Crystal's copy of a creature token gets the characteristics defined when that token was created."],
+  "c546af85ecce": ["fin_permanent_copies_see_the_values_imposed_by_clone", "The Fire Crystal copies the chosen creature's existing copiable values, including its copy effect."],
+  "fdbf9213c769": ["fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state", "X in the copied creature's mana cost is zero."]
+}
