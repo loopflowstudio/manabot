@@ -15976,3 +15976,8 @@ fn fate_of_the_sun_cryst_costs_two_less_only_against_a_tapped_creature() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(castable(&mut s, fate), "tapped creature: {{2}}{{W}} suffices");
 }
+
+#[test]
+fn aurons_inspiration_pays_flashback_and_exiles_on_any_departure() {
+    crate::support::cards::flashback_cast_and_departure("Auron's Inspiration", "2WW", 3);
+}
