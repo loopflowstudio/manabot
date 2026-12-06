@@ -75,6 +75,25 @@ fn fiend_artisan_counts_its_controllers_creature_cards_and_can_lose_toughness() 
 }
 
 #[test]
+fn fiend_artisan_is_small_enough_for_squad_rallier_while_in_the_library() {
+    use crate::support::game::pin_top;
+
+    let mut s = five_color_unfunded_setup(&["Fiend Artisan", "Squad Rallier", "Gray Ogre"]);
+    let rallier = s.force_permanent_on_battlefield(0, "Squad Rallier");
+    for _ in 0..3 {
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    }
+    let top = pin_top(&mut s, &["Fiend Artisan", "Island", "Forest", "Plains"]);
+    s.set_player_mana_pool(0, "2W");
+    activate(&mut s, rallier, 0);
+    resolve_top(&mut s);
+    assert_eq!(offered_cards(&s), [top[0]]);
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+}
+
+#[test]
 fn fiend_artisan_requires_another_creature_and_sorcery_timing() {
     let mut s = five_color_unfunded_setup(&["Fiend Artisan", "Gray Ogre", "Opt"]);
     s.set_player_mana_pool(0, "BU");

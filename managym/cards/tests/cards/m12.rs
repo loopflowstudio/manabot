@@ -367,6 +367,18 @@ fn cr_611_2b_master_thief_requires_control_of_its_source() {
     );
     steal_thief(&mut s);
     assert_eq!(permanent(&s, artifact).controller, PlayerId(1));
+
+    let affected = s.game().affected_permanent(thief).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [affected],
+        Modification::Control,
+        EffectDuration::Indefinite,
+    );
+    assert_eq!(permanent(&s, thief).controller, PlayerId(0));
+    assert_eq!(permanent(&s, artifact).controller, PlayerId(1));
+    assert_eq!(s.game().effects_on(artifact).count(), 0);
 }
 
 #[test]

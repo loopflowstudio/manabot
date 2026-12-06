@@ -585,17 +585,14 @@ fn muraganda_petroglyphs_pumps_every_vanilla_creature_and_token() {
 }
 
 /// Any ability withholds the bonus, including one that works only from hand,
-/// a granted keyword and an animated land's mana ability; losing every ability
-/// or gaining a non-ability restriction keeps it (XMage `loseAbilitiesTest`,
-/// `CyclingAbilityTest`, `animateBasicLandTest`, `grantAbilitiesTest`).
+/// a granted keyword and the intrinsic mana ability of an animated basic land.
+/// Removing abilities or imposing a restriction is different from granting one.
 #[test]
 fn muraganda_petroglyphs_withholds_the_bonus_from_creatures_with_any_ability() {
-    use crate::support::{
-        game::plant_in_graveyard,
-        inspect::card_of,
-        play::{activate, cast},
+    use crate::support::{game::until_end_of_turn, inspect::card_of, play::cast};
+    use managym::state::{
+        card::CardType, effect::Modification, game_object::Target, player::ManaPayment,
     };
-    use managym::state::{game_object::Target, player::ManaPayment};
 
     let mut s = five_color_setup(&[
         "Muraganda Petroglyphs",
@@ -604,7 +601,6 @@ fn muraganda_petroglyphs_withholds_the_bonus_from_creatures_with_any_ability() {
         "Witness Protection",
         "Untamed Hunger",
         "Pacifism",
-        "Svogthos, the Restless Tomb",
         "Apex Witchstalker",
     ]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
@@ -618,7 +614,7 @@ fn muraganda_petroglyphs_withholds_the_bonus_from_creatures_with_any_ability() {
     settle(&mut s);
     assert_eq!(s.game().characteristics(goblin).pt(), (3, 3));
 
-    // Hundroog's role: a landcycling ability functions only from hand.
+    // An off-battlefield ability still counts as an ability.
     let cycler = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
     let witchstalker = move_to_hand(&mut s, "Apex Witchstalker");
     let landcycling = s.game().state[witchstalker].activated_abilities.clone();
@@ -626,7 +622,7 @@ fn muraganda_petroglyphs_withholds_the_bonus_from_creatures_with_any_ability() {
     s.game_mut().state[cycler_card].activated_abilities = landcycling;
     assert_eq!(s.game().characteristics(cycler).pt(), (2, 2));
 
-    // Rancor's role grants a keyword; Dehydration's role grants no ability.
+    // One aura grants a keyword. The other imposes a restriction.
     for (aura, pt) in [("Untamed Hunger", (4, 3)), ("Pacifism", (4, 4))] {
         let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
         cast(&mut s, aura);
@@ -635,16 +631,68 @@ fn muraganda_petroglyphs_withholds_the_bonus_from_creatures_with_any_ability() {
         assert_eq!(s.game().characteristics(bear).pt(), pt, "{aura}");
     }
 
-    // Vastwood Zendikon's role: the animated land keeps its mana ability.
-    for _ in 0..2 {
-        plant_in_graveyard(&mut s, 0, "Raging Goblin");
+    // CR 305.6. An animated basic land still has its mana ability.
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    until_end_of_turn(
+        &mut s,
+        forest,
+        Modification::SetTypes {
+            types: vec![CardType::Land, CardType::Creature],
+            subtypes: vec!["Forest".into()],
+        },
+    );
+    until_end_of_turn(
+        &mut s,
+        forest,
+        Modification::SetBasePt {
+            power: Some(3.into()),
+            toughness: Some(3.into()),
+        },
+    );
+    let view = s.game().characteristics(forest);
+    assert!(view.is_creature() && view.has_subtype("Forest"));
+    assert_eq!(view.pt(), (3, 3));
+    until_end_of_turn(&mut s, forest, Modification::LoseAllAbilities);
+    assert_eq!(s.game().characteristics(forest).pt(), (5, 5));
+}
+
+#[test]
+fn muraganda_petroglyphs_loses_its_bonus_when_a_creature_gains_an_ability() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{card_of, permanent, zone_of},
+        play::cast,
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    for (spell, mana, remove_enchantment) in
+        [("Disenchant", "1W", true), ("Untamed Hunger", "2B", false)]
+    {
+        let mut s = five_color_unfunded_setup(&[
+            "Muraganda Petroglyphs",
+            "Runeclaw Bear",
+            "Lightning Bolt",
+            spell,
+        ]);
+        let glyphs = s.force_permanent_on_battlefield(0, "Muraganda Petroglyphs");
+        let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        let card = card_of(&s, bear);
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(bear)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, bear).damage, 3);
+
+        s.set_player_mana_pool(0, mana);
+        cast(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(if remove_enchantment {
+            glyphs
+        } else {
+            bear
+        })));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard), "{spell}");
     }
-    let tomb = s.force_permanent_on_battlefield(0, "Svogthos, the Restless Tomb");
-    activate(&mut s, tomb, 0);
-    settle(&mut s);
-    let tomb_view = s.game().characteristics(tomb);
-    assert!(tomb_view.is_creature());
-    assert_eq!(tomb_view.pt(), (2, 2));
 }
 
 /// Quicksilver Gargantuan's copy exception overwrites Tarmogoyf's

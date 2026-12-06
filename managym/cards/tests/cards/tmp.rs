@@ -175,43 +175,69 @@ fn cr_701_23c_lobotomy_searches_an_empty_hands_owner_without_a_name() {
 }
 
 #[test]
-fn lobotomy_uses_the_selected_nonbasic_cards_name() {
+fn lobotomy_chooses_one_name_and_requires_only_public_matches() {
     use crate::support::{
         game::{five_color_setup, move_from_library},
-        inspect::zone_of,
-        play::{cast, resolve_top, settle},
+        inspect::{card_of, offered_cards, zone_of},
+        play::{cast, choose, resolve_top, select_card, settle},
     };
     use managym::{
         agent::action::Action,
-        flow::decision::Decision,
         state::{
             game_object::{PlayerId, Target},
             zone::ZoneType,
         },
     };
 
-    let mut s = five_color_setup(&["Lobotomy", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Lobotomy", "Gray Ogre", "Hill Giant"]);
+    let creature = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let battlefield_match = card_of(&s, creature);
     let basic = move_from_library(&mut s, 1, "Island", ZoneType::Hand);
+    let other = move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
     let chosen = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Hand);
     let public_match = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Graveyard);
+    let library_match = crate::support::inspect::library_card(&s, 1, "Gray Ogre");
+    assert_ne!(library_match, battlefield_match);
     s.set_player_mana_pool(0, "2UB");
     cast(&mut s, "Lobotomy");
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     resolve_top(&mut s);
-    assert!(matches!(
-        &s.action_space().actions[..],
-        [Action::SelectCard { object, .. }] if *object == chosen
-    ));
-    s.step_action(0);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 2);
+    assert!([chosen, other].iter().all(|card| offered.contains(card)));
+    select_card(&mut s, chosen);
 
-    let decision = &s.game().state.suspended_decision.as_ref().unwrap().decision;
-    assert!(matches!(
-        decision,
-        Decision::SearchNamed { name: Some(name), .. } if name == "Gray Ogre"
-    ));
-    settle(&mut s);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 3);
+    assert!([chosen, public_match, library_match]
+        .iter()
+        .all(|card| offered.contains(card)));
+    let can_stop = |a: &Action| matches!(a, Action::Decline { .. });
+    assert!(!s.action_space().actions.iter().any(can_stop));
+    select_card(&mut s, public_match);
     assert_eq!(zone_of(&s, public_match), Some(ZoneType::Exile));
-    assert_eq!(zone_of(&s, basic), Some(ZoneType::Hand));
+
+    for take_private_matches in [false, true] {
+        let mut branch = s.clone();
+        if take_private_matches {
+            for card in [chosen, library_match] {
+                select_card(&mut branch, card);
+                assert_eq!(zone_of(&branch, card), Some(ZoneType::Exile));
+            }
+        }
+        choose(&mut branch, can_stop);
+        settle(&mut branch);
+        assert_eq!(
+            zone_of(&branch, battlefield_match),
+            Some(ZoneType::Battlefield)
+        );
+        assert_eq!(zone_of(&branch, basic), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&branch, other), Some(ZoneType::Hand));
+        if !take_private_matches {
+            assert_eq!(zone_of(&branch, chosen), Some(ZoneType::Hand));
+            assert_eq!(zone_of(&branch, library_match), Some(ZoneType::Library));
+        }
+    }
 }
 
 /// "Artifacts and lands enter tapped" applies to every player's artifacts

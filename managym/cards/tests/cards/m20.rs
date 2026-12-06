@@ -929,6 +929,47 @@ fn colossus_hammer_grows_the_creature_and_takes_its_flying_until_it_leaves() {
     assert!(keywords(&s, drake).has(Keyword::Flying));
 }
 
+#[test]
+fn colossus_hammer_removes_earlier_conditional_flying_but_not_a_later_grant() {
+    use crate::support::{
+        game::{clear_summoning_sickness, enter_battlefield},
+        inspect::keywords,
+        play::{activate, attack_with, equip_hammer},
+    };
+    use managym::{flow::turn::StepKind, state::card::Keyword};
+
+    for grant_later in [false, true] {
+        let mut s = five_color_setup(&[
+            "Colossus Hammer",
+            "Kitesail Corsair",
+            "Ajani, Caller of the Pride",
+        ]);
+        let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+        let corsair = s.force_permanent_on_battlefield(0, "Kitesail Corsair");
+        clear_summoning_sickness(&mut s, corsair);
+        assert!(!keywords(&s, corsair).has(Keyword::Flying));
+        equip_hammer(&mut s, hammer, corsair);
+        assert_eq!(s.game().characteristics(corsair).pt(), (12, 11));
+        assert!(!keywords(&s, corsair).has(Keyword::Flying));
+
+        if grant_later {
+            let ajani = enter_battlefield(&mut s, "Ajani, Caller of the Pride");
+            activate(&mut s, ajani, 1);
+            assert!(s.choose_target(Target::Permanent(corsair)));
+            settle(&mut s);
+            assert!(keywords(&s, corsair).has(Keyword::Flying));
+        }
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, corsair);
+        assert_eq!(keywords(&s, corsair).has(Keyword::Flying), grant_later);
+        if !grant_later {
+            let card = crate::support::inspect::card_of(&s, hammer);
+            move_card(&mut s, card, ZoneType::Graveyard);
+            assert!(keywords(&s, corsair).has(Keyword::Flying));
+        }
+    }
+}
+
 /// With Devout Decree's lone target gone, there is no scry (CR 608.2b).
 #[test]
 fn devout_decree_does_not_scry_when_its_target_is_gone() {

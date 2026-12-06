@@ -658,17 +658,35 @@ fn cr_707_8a_token_created_as_clone_cannot_acquire_a_second_face_at_entry() {
 }
 
 #[test]
-fn howling_mine_gives_the_active_player_an_extra_draw() {
-    use crate::support::{game::five_color_setup, play::settle};
-    use managym::{flow::turn::StepKind, state::zone::ZoneType};
-
-    let mut s = five_color_setup(&["Howling Mine"]);
-    s.force_permanent_on_battlefield(0, "Howling Mine");
-    s.advance_to_active_step(1, StepKind::Draw);
-    settle(&mut s);
-
-    s.assert_zone_size(0, ZoneType::Hand, 0);
-    s.assert_zone_size(1, ZoneType::Hand, 2);
+fn howling_mine_rechecks_tap_state_and_uses_it_after_leaving() {
+    for (tapped_at_draw, tapped_after_draw, destroyed, additional) in [
+        (true, false, false, 0),
+        (false, false, false, 1),
+        (false, true, false, 0),
+        (false, false, true, 1),
+        (false, true, true, 0),
+    ] {
+        let mut s = five_color_setup(&["Howling Mine", "Disenchant"]);
+        let mine = s.force_permanent_on_battlefield(0, "Howling Mine");
+        s.game_mut().state.permanents[mine].as_mut().unwrap().tapped = tapped_at_draw;
+        s.advance_to_active_step(1, StepKind::Draw);
+        s.assert_zone_size(1, ZoneType::Hand, 1);
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            usize::from(!tapped_at_draw)
+        );
+        s.game_mut().state.permanents[mine].as_mut().unwrap().tapped = tapped_after_draw;
+        if destroyed {
+            s.set_player_mana_pool(1, "1W");
+            let removal = crate::support::game::force_new_card_in_hand(&mut s, 1, "Disenchant");
+            cast_card(&mut s, removal);
+            assert!(s.choose_target(Target::Permanent(mine)));
+            resolve_top(&mut s);
+            assert!(s.game().state.permanents[mine].is_none());
+        }
+        settle(&mut s);
+        s.assert_zone_size(1, ZoneType::Hand, 1 + additional);
+    }
 }
 
 #[test]

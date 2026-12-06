@@ -726,6 +726,60 @@ fn embercleave_counts_attacking_creatures_and_keeps_its_printed_mana_value() {
 }
 
 #[test]
+fn embercleave_finishes_discounted_payment_before_opponent_can_remove_an_attacker() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        inspect::{card_of, offered_targets, top_spell, zone_of},
+        play::{attack_with_group, cast_card, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    let mut s =
+        five_color_unfunded_setup(&["Embercleave", "Gray Ogre", "Hill Giant", "Lightning Bolt"]);
+    let attackers = ["Gray Ogre", "Hill Giant"].map(|name| {
+        let attacker = s.force_permanent_on_battlefield(0, name);
+        clear_summoning_sickness(&mut s, attacker);
+        attacker
+    });
+    let ogre = card_of(&s, attackers[0]);
+    let cleave = move_to_hand(&mut s, "Embercleave");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &attackers);
+    s.set_player_mana_pool(0, "2RRR");
+    s.set_player_mana_pool(1, "R");
+    cast_card(&mut s, cleave);
+    assert_ne!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::Priority
+    );
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 4);
+
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(attackers[0])));
+    crate::support::play::resolve_top(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(top_spell(&s).spent.total(), 4);
+    crate::support::play::resolve_top(&mut s);
+    if offered_targets(&s).contains(&Target::Permanent(attackers[1])) {
+        assert!(s.choose_target(Target::Permanent(attackers[1])));
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cleave), Some(ZoneType::Battlefield));
+}
+
+#[test]
 fn embercleave_flashes_in_after_blockers_and_tramples_in_both_damage_steps() {
     use crate::support::{
         game::clear_summoning_sickness,

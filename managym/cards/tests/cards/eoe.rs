@@ -631,3 +631,26 @@ fn tapestry_warden_assigns_higher_toughness_in_combat_for_attackers_and_blockers
     assert_eq!(zone_of(&s, giant_object), Some(ZoneType::Graveyard));
     assert_eq!(s.game().characteristics(wall).pt(), (0, 8));
 }
+
+#[test]
+fn tapestry_warden_does_not_replace_power_for_fling() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{cast, target_opponent},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s =
+        five_color_unfunded_setup(&["Tapestry Warden", "Fling", "Giant Spider", "Wall of Stone"]);
+    s.force_permanent_on_battlefield(0, "Tapestry Warden");
+    let spider = s.force_permanent_on_battlefield(0, "Giant Spider");
+    let card = card_of(&s, spider);
+    s.force_permanent_on_battlefield(0, "Wall of Stone");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Fling");
+    target_opponent(&mut s);
+    select_card(&mut s, card);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    s.assert_life(1, 18);
+}
