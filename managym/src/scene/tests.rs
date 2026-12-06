@@ -1126,7 +1126,10 @@ fn nested_library_selections_show_their_looked_at_pool() {
     let stage = &game.state.suspended_decision.as_ref().unwrap().decision;
     assert!(matches!(
         stage,
-        crate::flow::decision::Decision::SelectCards { from: None, .. }
+        crate::flow::decision::Decision::SelectCards {
+            from: Some(crate::flow::decision::SelectionDomain::LibraryPool(_)),
+            ..
+        }
     ));
     assert_eq!(looked(&game), 3, "the land pick");
 }

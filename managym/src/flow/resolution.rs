@@ -2672,6 +2672,11 @@ impl Game {
                                 frame.controller,
                                 ZoneType::Library,
                             )))
+                        } else if look.is_some() {
+                            Some(SelectionDomain::LibraryPool(selection(
+                                frame.controller,
+                                ZoneType::Library,
+                            )))
                         } else {
                             self.selection_zone(from, frame)
                                 .map(|(owner, zone)| SelectionDomain::Zone(selection(owner, zone)))

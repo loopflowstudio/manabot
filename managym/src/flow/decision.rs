@@ -871,6 +871,10 @@ pub enum SelectionDomain {
     /// A privately inspected prefix. Resampling only re-reads its pool.
     #[serde(rename = "library_top")]
     LibraryTop(Arc<ZoneSelection>),
+    /// Cards an earlier instruction looked at, still in the library (a
+    /// nested pick among them). Resampling re-reads which qualify.
+    #[serde(rename = "library_pool")]
+    LibraryPool(Arc<ZoneSelection>),
     /// A search re-reads the whole zone. Its bare selection is the form
     /// recorded in existing state digests.
     #[serde(untagged)]
@@ -880,7 +884,9 @@ pub enum SelectionDomain {
 impl SelectionDomain {
     pub fn selection(&self) -> &ZoneSelection {
         match self {
-            Self::Zone(selection) | Self::LibraryTop(selection) => selection,
+            Self::Zone(selection) | Self::LibraryTop(selection) | Self::LibraryPool(selection) => {
+                selection
+            }
         }
     }
 
@@ -888,7 +894,7 @@ impl SelectionDomain {
     pub fn whole_zone(&self) -> Option<&Arc<ZoneSelection>> {
         match self {
             Self::Zone(selection) => Some(selection),
-            Self::LibraryTop(_) => None,
+            Self::LibraryTop(_) | Self::LibraryPool(_) => None,
         }
     }
 }

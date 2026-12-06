@@ -2808,6 +2808,68 @@ fn choco_private_look_survives_only_the_choosers_sampled_worlds() {
     command(&mut s, |a| matches!(a, Action::Decline { .. }));
     assert_eq!(offered_cards(&s).len(), 2);
     check(&s, 3);
+    lands_offered_in_every_opponent_world(&s);
+    let forest = offered_cards(&s)
+        .into_iter()
+        .find(|card| s.game().state[*card].name == "Forest")
+        .unwrap();
+    pick(&mut s, forest);
+    check(&s, 3);
+    lands_offered_in_every_opponent_world(&s);
+}
+
+/// In each of the opponent's sampled worlds the nested land pick re-reads
+/// its resampled look: exactly the land cards among them qualify, and a
+/// land already picked stays a land.
+fn lands_offered_in_every_opponent_world(s: &Scenario) {
+    use managym::flow::decision::Decision;
+    let mut worlds = 0;
+    for seed in 0..16 {
+        let mut theirs = s.game().clone();
+        if theirs.determinize(PlayerId(1), seed).is_err() {
+            continue;
+        }
+        worlds += 1;
+        let decision = &theirs.state.suspended_decision.as_ref().unwrap().decision;
+        let Decision::SelectCards {
+            pool,
+            candidates,
+            selected,
+            ..
+        } = decision
+        else {
+            panic!("the land pick");
+        };
+        let is_land = |object: &ObjectId| theirs.state[*object].types.is_land();
+        let library = theirs
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0))
+            .to_vec();
+        let mut top = library[library.len() - 3..].to_vec();
+        let mut looked = pool.clone();
+        top.sort_unstable();
+        looked.sort_unstable();
+        assert_eq!(looked, top, "the pool is the resampled top three");
+        assert!(
+            selected.iter().all(is_land),
+            "seed {seed}: picked a nonland"
+        );
+        let mut offered: Vec<_> = candidates
+            .iter()
+            .copied()
+            .filter(|object| !selected.contains(object))
+            .collect();
+        let mut lands: Vec<_> = pool
+            .iter()
+            .copied()
+            .filter(|object| is_land(object) && !selected.contains(object))
+            .collect();
+        offered.sort_unstable();
+        lands.sort_unstable();
+        assert_eq!(offered, lands, "seed {seed}");
+    }
+    assert!(worlds > 0, "the opponent sampled no world");
 }
 
 #[test]
