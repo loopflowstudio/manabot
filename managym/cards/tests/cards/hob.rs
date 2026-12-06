@@ -9107,7 +9107,55 @@ fn dwalin_hones_a_plain_shortsword_and_its_bonus_leaves_with_it() {
     );
 }
 
-// Release notes: hob/adventure #1 (CR 716.4)
+fn hob_adventurers() -> impl Iterator<Item = &'static managym::state::card::CardDefinition> {
+    use managym::state::card::InsetSpell;
+    managym_cards::catalog().iter().filter(|card| {
+        card.key.starts_with("hob.")
+            && matches!(&card.printed.inset, Some(InsetSpell::Adventure(_)))
+    })
+}
+
+// Release notes: hob/adventure #1, #8 (CR 716.2a, 716.4)
+#[test]
+fn hob_adventurers_keep_their_primary_characteristics_without_casting_the_inset() {
+    use crate::support::{
+        game::{move_card, response_priority_setup},
+        inspect::{library_card, now, permanent_of, top_spell, zone_of},
+        play::cast_profile,
+    };
+    use managym::state::zone::ZoneType;
+
+    assert_eq!(hob_adventurers().count(), 17);
+    for definition in hob_adventurers() {
+        let printed = &definition.printed;
+        let name = &printed.name;
+        let mut s = response_priority_setup(&[name]);
+        s.game_mut().skip_trivial = false;
+        let card = library_card(&s, 0, name);
+        let assert_front = |s: &crate::support::game::Scenario, zone| {
+            assert_eq!(zone_of(s, card), Some(zone), "{name}");
+            let shown = &s.game().state[now(s, card)];
+            assert_eq!(shown.name, *name, "{zone:?}");
+            assert!(shown.types.is_permanent(), "{name} in {zone:?}");
+            assert_eq!(shown.types, printed.types, "{name} in {zone:?}");
+            assert_eq!(shown.mana_cost, printed.mana_cost, "{name} in {zone:?}");
+            assert_eq!(shown.colors(), printed.colors(), "{name} in {zone:?}");
+            assert_eq!(shown.inset, printed.inset, "{name} in {zone:?}");
+        };
+        assert_front(&s, ZoneType::Library);
+        for zone in [ZoneType::Graveyard, ZoneType::Exile, ZoneType::Hand] {
+            move_card(&mut s, card, zone);
+            assert_front(&s, zone);
+        }
+        cast_profile(&mut s, card, SpellProfile::Front);
+        assert_eq!(top_spell(&s).object, now(&s, card));
+        assert_front(&s, ZoneType::Stack);
+        settle(&mut s);
+        assert!(permanent_of(&s, card).is_some(), "{name}");
+        assert_front(&s, ZoneType::Battlefield);
+    }
+}
+
 #[test]
 fn speak_secrets_cannot_recover_bilbo_as_burglars_plot() {
     use crate::support::{
@@ -9115,7 +9163,7 @@ fn speak_secrets_cannot_recover_bilbo_as_burglars_plot() {
         inspect::zone_of,
         play::{cast_profile, settle},
     };
-    use managym::state::zone::ZoneType;
+    use managym::state::{mana::Color, zone::ZoneType};
     let bilbo = "Bilbo, Luckwearer";
     let bird = "Most Decrepit Old Bird";
     let mut s = response_priority_setup(&[bilbo, bird, "Think Twice"]);
@@ -9126,81 +9174,160 @@ fn speak_secrets_cannot_recover_bilbo_as_burglars_plot() {
     settle(&mut s);
     assert_eq!(zone_of(&s, milled[1]), Some(ZoneType::Hand));
     assert_eq!(zone_of(&s, milled[0]), Some(ZoneType::Graveyard));
+    let bilbo = &s.game().state[crate::support::inspect::now(&s, milled[0])];
+    assert!(bilbo.types.is_creature());
+    assert_eq!(bilbo.colors(), [Color::Blue].into_iter().collect());
+    assert_eq!(bilbo.mana_value_with_x(0), 2);
 }
 
-// Release notes: hob/adventure #2, #4–6, #8–9 (CR 716.2a, 716.3b, 716.3d, 716.4, 117.1a)
+// Release notes: hob/adventure #2, #9 (CR 716.2a, 716.3b, 716.4)
 #[test]
-fn bofurs_adventure_uses_its_own_face_and_only_resolution_permits_a_later_cast() {
+fn gleam_of_death_uses_only_its_adventure_characteristics_on_the_stack() {
     use crate::support::{
         game::{move_to_hand, response_priority_setup},
-        inspect::{now, permanent_of, top_spell, zone_of},
-        play::{cast_profile, cast_profiles, castable, settle},
+        inspect::{now, top_spell, zone_of},
+        play::cast_profile,
     };
-    use managym::state::{card::InsetSpell, mana::Color, zone::ZoneType};
-    let bofur = "Bofur, Reliable Guardian";
-    let mut s = response_priority_setup(&[bofur, "Gray Ogre"]);
+    use managym::state::{
+        card::{CardType, CardTypes, InsetSpell},
+        mana::{Color, Mana, ManaCost},
+        zone::ZoneType,
+    };
+    let name = "Glamdring, Foe-hammer";
+    let mut s = response_priority_setup(&[name]);
     s.game_mut().skip_trivial = false;
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let card = move_to_hand(&mut s, bofur);
-    assert!(matches!(
-        &s.game().state[card].inset,
-        Some(InsetSpell::Adventure(_))
-    ));
-
-    let mut arbitrary_exile = s.clone();
-    let exiled = arbitrary_exile
-        .game_mut()
-        .move_object(card, ZoneType::Exile);
-    assert!(!castable(&mut arbitrary_exile, exiled));
-
+    let card = move_to_hand(&mut s, name);
+    s.set_player_mana_pool(0, "3U");
     cast_profile(&mut s, card, SpellProfile::Adventure);
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    let adventure = &s.game().state[top_spell(&s).object];
-    assert_eq!(adventure.name, "Concerted Care");
-    assert!(adventure.types.is_instant() && adventure.has_subtype("Adventure"));
-    assert_eq!(adventure.colors(), [Color::White].into_iter().collect());
-    assert_eq!(adventure.mana_value_with_x(0), 2);
+    let spell = top_spell(&s);
+    let adventure = &s.game().state[spell.object];
+    assert_eq!(adventure.name, "Gleam of Death");
+    assert_eq!(adventure.types, CardTypes::new([CardType::Sorcery]));
+    assert!(adventure.has_subtype("Adventure"));
+    assert_eq!(adventure.colors(), [Color::Blue].into_iter().collect());
+    assert_eq!(adventure.mana_cost, Some(ManaCost::parse("{3}{U}")));
+    assert_eq!(adventure.mana_value_with_x(spell.x), 4);
+    assert_eq!(spell.spent.amounts(), Mana::parse("3U").mana);
     assert!(
         adventure.inset.is_none(),
-        "the Adventure spell does not itself have an Adventure"
+        "the spell does not have an Adventure"
     );
 
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    let artifact = &s.game().state[now(&s, card)];
+    assert_eq!(artifact.name, name);
+    assert_eq!(artifact.types, CardTypes::new([CardType::Artifact]));
+    assert_eq!(artifact.colors(), Default::default());
+    assert_eq!(artifact.mana_cost, Some(ManaCost::parse("{2}")));
+    assert_eq!(artifact.mana_value_with_x(0), 2);
+    assert!(matches!(&artifact.inset, Some(InsetSpell::Adventure(_))));
+}
+
+// Release notes: hob/adventure #4–6 (CR 716.3d, 117.1a)
+#[test]
+fn concerted_care_grants_only_its_caster_a_timed_cast_from_exile() {
+    use crate::support::{
+        game::{move_card, move_from_library, move_to_hand, response_priority_setup},
+        inspect::{card_of, now, permanent, permanent_of, top_spell, zone_of},
+        play::{cast_card, cast_profile, cast_profiles, castable},
+    };
+    use managym::{flow::cast_permission::PlayGrant, state::zone::ZoneType};
+    let bofur = "Bofur, Reliable Guardian";
+    let mut s = response_priority_setup(&[
+        bofur,
+        "Gray Ogre",
+        "Counterspell",
+        "Lightning Bolt",
+        "High Fae Trickster",
+    ]);
+    s.game_mut().skip_trivial = false;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = move_from_library(&mut s, 1, bofur, ZoneType::Exile);
+    assert!(!castable(&mut s, card), "unrelated exile grants nothing");
+
+    // Let player 0 cast player 1's card. This grant is tied to the first
+    // exiled object and doesn't follow it through the stack and back.
+    s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+        card,
+        PlayerId(0),
+        PlayDuration::WhileInZone,
+        PlayTerms::default(),
+    ));
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let adventure = top_spell(&s).object;
+
+    let mut countered = s.clone();
+    let counter = move_from_library(&mut countered, 1, "Counterspell", ZoneType::Hand);
+    countered.pass_priority();
+    cast_card(&mut countered, counter);
+    assert!(countered.choose_target(Target::StackSpell(adventure)));
+
     let mut lost_target = s.clone();
-    let target = crate::support::inspect::card_of(&lost_target, ogre);
-    lost_target
-        .game_mut()
-        .move_object(target, ZoneType::Graveyard);
-    settle(&mut lost_target);
-    assert_eq!(zone_of(&lost_target, card), Some(ZoneType::Graveyard));
-    assert!(!castable(&mut lost_target, card));
+    let target = card_of(&lost_target, ogre);
+    move_card(&mut lost_target, target, ZoneType::Graveyard);
+    for failed in [&mut countered, &mut lost_target] {
+        settle(failed);
+        assert_eq!(zone_of(failed, card), Some(ZoneType::Graveyard));
+        assert_eq!(failed.game().state[now(failed, card)].name, bofur);
+        assert!(!castable(failed, card));
+    }
 
     settle(&mut s);
     let exiled = now(&s, card);
     assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
-    let face = &s.game().state[exiled];
-    assert_eq!(face.name, bofur);
-    assert!(face.types.is_creature());
-    assert!(matches!(&face.inset, Some(InsetSpell::Adventure(_))));
+    assert_eq!(s.game().state[exiled].owner, PlayerId(1));
+
     let mut off_turn = s.clone();
     off_turn.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(off_turn.action_space().player, Some(PlayerId(1)));
+    off_turn.set_player_mana_pool(1, "5WW");
+    assert!(!castable(&mut off_turn, exiled), "the owner has no grant");
     off_turn.pass_priority();
+    assert_eq!(off_turn.action_space().player, Some(PlayerId(0)));
     off_turn.set_player_mana_pool(0, "5WW");
-    assert!(!castable(&mut off_turn, exiled));
+    assert!(
+        !castable(&mut off_turn, exiled),
+        "the caster must wait for their main phase"
+    );
+    off_turn.force_permanent_on_battlefield(0, "High Fae Trickster");
+    assert_eq!(cast_profiles(&mut off_turn, exiled), [SpellProfile::Front]);
+
+    let mut combat = s.clone();
+    combat.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    combat.set_player_mana_pool(0, "5WW");
+    assert_eq!(combat.action_space().player, Some(PlayerId(0)));
+    assert!(!castable(&mut combat, exiled), "combat is not a main phase");
+
+    let mut pending = s.clone();
+    let bolt = move_to_hand(&mut pending, "Lightning Bolt");
+    cast_card(&mut pending, bolt);
+    assert!(pending.choose_target(Target::Player(PlayerId(1))));
+    assert_eq!(pending.action_space().player, Some(PlayerId(0)));
+    assert!(!castable(&mut pending, exiled), "the stack must be empty");
+
+    let mut returned = s.clone();
+    move_card(&mut returned, card, ZoneType::Hand);
+    let reexiled = move_card(&mut returned, card, ZoneType::Exile);
+    assert!(
+        !castable(&mut returned, reexiled),
+        "the old grant does not follow it"
+    );
 
     s.set_player_mana_pool(0, "5WW");
     assert_eq!(cast_profiles(&mut s, exiled), [SpellProfile::Front]);
     cast_profile(&mut s, card, SpellProfile::Front);
-    assert!(matches!(
-        &s.game().state[top_spell(&s).object].inset,
-        Some(InsetSpell::Adventure(_))
-    ));
     settle(&mut s);
-    assert!(permanent_of(&s, card).is_some());
+    assert_eq!(
+        permanent(&s, permanent_of(&s, card).unwrap()).controller,
+        PlayerId(0)
+    );
 }
 
 // Release notes: hob/adventure #3, #12 (CR 716.3a, 118.9)
 #[test]
-fn a_free_sorcery_permission_casts_burglars_plot_but_not_bilbo() {
+fn a_sorcery_permission_uses_the_plots_mana_value_and_can_change_its_price() {
     use crate::support::{
         game::{move_to_hand, response_priority_setup},
         inspect::{top_spell, zone_of},
@@ -9209,6 +9336,7 @@ fn a_free_sorcery_permission_casts_burglars_plot_but_not_bilbo() {
     use managym::state::{
         ability::Actor,
         card::StaticAbility,
+        mana::{Mana, ManaCost},
         permission::{PlayScope, StaticPlay},
         predicate::CardPredicate,
         zone::ZoneType,
@@ -9217,31 +9345,46 @@ fn a_free_sorcery_permission_casts_burglars_plot_but_not_bilbo() {
     s.game_mut().skip_trivial = false;
     let omniscience = s.force_permanent_on_battlefield(0, "Omniscience");
     let source = s.game().permanent_object(omniscience).unwrap();
-    s.game_mut().state[source].statics = vec![StaticAbility::PlayPermission(std::sync::Arc::new(
-        StaticPlay::new(
-            PlayScope::Zone {
-                zone: ZoneType::Hand,
-                owner: Actor::You,
-            },
-            PlayTerms {
-                predicate: CardPredicate::instant_or_sorcery(),
-                max_mana_value: Some(6.into()),
-                cost: PlayCost::WithoutPayingManaCost,
-                ..PlayTerms::default()
-            },
-        ),
-    ))];
     let ogres = [0, 1].map(|seat| s.force_permanent_on_battlefield(seat, "Gray Ogre"));
     let bilbo = move_to_hand(&mut s, "Bilbo, Luckwearer");
-    s.set_player_mana_pool(0, "");
-    assert_eq!(cast_profiles(&mut s, bilbo), [SpellProfile::Adventure]);
-    cast_profile(&mut s, bilbo, SpellProfile::Adventure);
-    for ogre in ogres {
-        assert!(s.choose_target(Target::Permanent(ogre)));
+    // Gandalf, Party Guest is not built. Give the fixture the same type and
+    // mana-value restrictions, then vary the ceiling and the payment.
+    for (ceiling, cost, pool) in [
+        (4, PlayCost::WithoutPayingManaCost, ""),
+        (6, PlayCost::WithoutPayingManaCost, ""),
+        (6, PlayCost::Mana(ManaCost::parse("{R}")), "R"),
+    ] {
+        let mut s = s.clone();
+        s.game_mut().state[source].statics = vec![StaticAbility::PlayPermission(
+            std::sync::Arc::new(StaticPlay::new(
+                PlayScope::Zone {
+                    zone: ZoneType::Hand,
+                    owner: Actor::You,
+                },
+                PlayTerms {
+                    predicate: CardPredicate::instant_or_sorcery(),
+                    max_mana_value: Some(ceiling.into()),
+                    cost,
+                    ..PlayTerms::default()
+                },
+            )),
+        )];
+        s.set_player_mana_pool(0, pool);
+        if ceiling == 4 {
+            assert!(cast_profiles(&mut s, bilbo).is_empty());
+            continue;
+        }
+        assert_eq!(cast_profiles(&mut s, bilbo), [SpellProfile::Adventure]);
+        cast_profile(&mut s, bilbo, SpellProfile::Adventure);
+        for ogre in ogres {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        let spell = top_spell(&s);
+        assert_eq!(spell.spent.amounts(), Mana::parse(pool).mana);
+        assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 5);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, bilbo), Some(ZoneType::Exile));
     }
-    assert_eq!(top_spell(&s).spent.total(), 0);
-    settle(&mut s);
-    assert_eq!(zone_of(&s, bilbo), Some(ZoneType::Exile));
 }
 
 // Release notes: hob/adventure #7 (CR 716.3c–d, 704.5e)
@@ -9293,9 +9436,9 @@ fn bofur_copies_keep_the_adventure_only_until_they_change_zones() {
     use crate::support::{
         game::response_priority_setup,
         inspect::{card_of, now, zone_of},
-        play::{cast, cast_clone_as, move_and_settle},
+        play::{cast, cast_clone_as, cast_profiles, move_and_settle},
     };
-    use managym::state::zone::ZoneType;
+    use managym::state::{game_object::ObjectId, zone::ZoneType};
     let bofur = "Bofur, Reliable Guardian";
     let mut s = response_priority_setup(&[bofur, "Clone", "Croaking Counterpart"]);
     s.game_mut().skip_trivial = false;
@@ -9304,9 +9447,16 @@ fn bofur_copies_keep_the_adventure_only_until_they_change_zones() {
     let mut copied_card = s.clone();
     let clone = cast_clone_as(&mut copied_card, original);
     let clone_object = now(&copied_card, clone);
-    assert!(copied_card.game().state[clone_object]
-        .front_or_inset(SpellProfile::Adventure)
-        .is_some());
+    let adventure = |s: &crate::support::game::Scenario, object: ObjectId| {
+        s.game().state[object]
+            .front_or_inset(SpellProfile::Adventure)
+            .cloned()
+    };
+    let original_adventure = adventure(&s, card_of(&s, original)).unwrap();
+    assert_eq!(
+        adventure(&copied_card, clone_object),
+        Some(original_adventure.clone())
+    );
     cast(&mut s, "Croaking Counterpart");
     assert!(s.choose_target(Target::Permanent(original)));
     settle(&mut s);
@@ -9316,21 +9466,79 @@ fn bofur_copies_keep_the_adventure_only_until_they_change_zones() {
         .map(|id| card_of(&s, id))
         .next()
         .unwrap();
-    assert!(s.game().state[token]
-        .front_or_inset(SpellProfile::Adventure)
-        .is_some());
+    assert_eq!(adventure(&s, token), Some(original_adventure));
     move_and_settle(&mut s, token, ZoneType::Hand);
     assert_eq!(zone_of(&s, token), None);
     move_and_settle(&mut copied_card, clone, ZoneType::Hand);
     let card = &copied_card.game().state[now(&copied_card, clone)];
     assert_eq!(card.name, "Clone");
     assert!(card.front_or_inset(SpellProfile::Adventure).is_none());
+    copied_card.set_player_mana_pool(0, "3U");
+    assert_eq!(
+        cast_profiles(&mut copied_card, clone),
+        [SpellProfile::Front]
+    );
 }
 
-// Release notes: hob/adventure #11 (CR 716.5)
+// Release notes: hob/adventure #11 (CR 201.4f, 716.5)
 #[test]
-fn burglars_plot_is_a_name_without_a_separate_card() {
-    crate::support::cards::assert_nameable_inset("Bilbo, Luckwearer", "Burglar's Plot");
+fn hob_adventure_names_use_the_inset_characteristics() {
+    use crate::support::{
+        game::{move_from_library, response_priority_setup},
+        inspect::offered_cards,
+        play::{cast, choose_entry_value, resolve_top, target_opponent},
+    };
+    use managym::{cards::content_pack::default_content_pack, state::zone::ZoneType};
+
+    let mut s =
+        response_priority_setup(&["The Rise of Sozin", "Dispossess", "Glamdring, Foe-hammer"]);
+    s.game_mut().skip_trivial = false;
+    let glamdring = move_from_library(&mut s, 1, "Glamdring, Foe-hammer", ZoneType::Hand);
+
+    let mut unrestricted = s.clone();
+    enter_and_settle(&mut unrestricted, "The Rise of Sozin");
+    unrestricted.advance_to_active_step(1, StepKind::Main);
+    unrestricted.advance_to_active_step(0, StepKind::Main);
+    target_opponent(&mut unrestricted);
+    resolve_top(&mut unrestricted);
+    let mut main_name = unrestricted.clone();
+    choose_entry_value(&mut main_name, "Glamdring, Foe-hammer");
+    assert!(offered_cards(&main_name).contains(&glamdring));
+    for card in hob_adventurers() {
+        let inset = card.printed.inset.as_ref().unwrap().characteristics();
+        let mut branch = unrestricted.clone();
+        choose_entry_value(&mut branch, &inset.name);
+        assert!(offered_cards(&branch).is_empty(), "{}", inset.name);
+    }
+
+    cast(&mut s, "Dispossess");
+    target_opponent(&mut s);
+    resolve_top(&mut s);
+    let names = default_content_pack().name_candidates();
+    let mut pending = vec![s];
+    let mut artifacts = std::collections::BTreeSet::new();
+    while let Some(s) = pending.pop() {
+        let obs = Observation::for_player(s.game(), PlayerId(0));
+        for (index, action) in obs.action_space.actions.iter().enumerate() {
+            if let Some(name) = action.name_index {
+                artifacts.insert(names.get(name).unwrap().name.as_str());
+            } else {
+                assert!(action.name_group_artifact_only);
+                let mut branch = s.clone();
+                branch.step_action(index);
+                pending.push(branch);
+            }
+        }
+    }
+    for card in hob_adventurers() {
+        let front = &card.printed;
+        let inset = front.inset.as_ref().unwrap().characteristics();
+        assert_eq!(
+            artifacts.contains(front.name.as_str()),
+            front.types.is_artifact()
+        );
+        assert!(!artifacts.contains(inset.name.as_str()), "{}", inset.name);
+    }
 }
 
 // Release notes: hob/amass #4 (CR 701.47a, 603.6a)
