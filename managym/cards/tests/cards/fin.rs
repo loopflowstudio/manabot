@@ -15186,3 +15186,100 @@ fn lasting_fayth_counts_lands_for_the_heros_counters() {
     let hero = s.battlefield_permanents_named(0, "Hero Token")[0];
     assert_eq!(counters_of(&s, hero, CounterKind::PlusOnePlusOne), 3);
 }
+
+fn hit_with(s: &mut Scenario, name: &str) -> PermanentId {
+    let creature = ready(s, 0, name);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(s, creature);
+    settle(s);
+    creature
+}
+
+#[test]
+fn lightning_security_sergeant_plays_the_exiled_card_only_while_controlled() {
+    let mut s = five_color_setup(&["Lightning, Security Sergeant", "Forest", "Lightning Bolt"]);
+    let forest = pin_top(&mut s, &["Forest"])[0];
+    let lightning = hit_with(&mut s, "Lightning, Security Sergeant");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    let forest = now(&s, forest);
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
+    assert!(can_play_land_from(&mut s, forest), "land timing, controlled");
+
+    cast_test_instant(
+        &mut s,
+        1,
+        TargetSpec::creature(),
+        Target::Permanent(lightning),
+        |what| Effect::GainControl {
+            player: managym::state::ability::PlayerSelector::You,
+            what,
+            duration: EffectDuration::EndOfTurn,
+        },
+    );
+    assert_eq!(permanent(&s, lightning).controller, PlayerId(1));
+    pass_to_player(&mut s, 0);
+    assert!(!can_play_land_from(&mut s, forest), "control lost");
+
+    // CR 611.2b: regaining control does not restore the permission.
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(permanent(&s, lightning).controller, PlayerId(0));
+    assert!(!can_play_land_from(&mut s, forest), "permission stays gone");
+}
+
+#[test]
+fn reno_and_rude_plays_the_exiled_card_only_after_sacrificing_another_permanent() {
+    let mut s = five_color_setup(&["Reno and Rude", "Elixir"]);
+    s.force_permanent_on_battlefield(0, "Elixir");
+    let forest = crate::support::game::pin_library_top(&mut s, 1, &["Forest"])[0];
+    hit_with(&mut s, "Reno and Rude");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    let forest = now(&s, forest);
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
+    assert!(!can_play_land_from(&mut s, forest), "no sacrifice, no grant");
+
+    let mut s = five_color_setup(&["Reno and Rude", "Elixir"]);
+    let elixir = s.force_permanent_on_battlefield(0, "Elixir");
+    let forest = crate::support::game::pin_library_top(&mut s, 1, &["Forest"])[0];
+    let reno = ready(&mut s, 0, "Reno and Rude");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, reno);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    assert!(!offered.contains(&card_of(&s, reno)), "another permanent only");
+    let elixir_card = card_of(&s, elixir);
+    select_card(&mut s, elixir_card);
+    settle(&mut s);
+    let forest = now(&s, forest);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(can_play_land_from(&mut s, forest));
+}
+
+#[test]
+fn lunar_whale_plays_the_top_card_only_after_the_whale_attacked() {
+    let mut s = five_color_setup(&["The Lunar Whale", "Gray Ogre"]);
+    let whale = s.force_permanent_on_battlefield(0, "The Lunar Whale");
+    let ogre = ready(&mut s, 0, "Gray Ogre");
+    let top = pin_top(&mut s, &["Forest"])[0];
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!can_play_land_from(&mut s, top), "the Whale has not attacked");
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(!can_play_land_from(&mut s, top), "another attacker does not count");
+    let _ = whale;
+
+    let mut s = five_color_setup(&["The Lunar Whale", "Gray Ogre"]);
+    let whale = s.force_permanent_on_battlefield(0, "The Lunar Whale");
+    clear_summoning_sickness(&mut s, whale);
+    let ogre = ready(&mut s, 0, "Gray Ogre");
+    crew_with(&mut s, whale, &[ogre]);
+    let top = pin_top(&mut s, &["Forest"])[0];
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, whale);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(can_play_land_from(&mut s, top), "the Whale attacked");
+}

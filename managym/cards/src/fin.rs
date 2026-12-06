@@ -138,6 +138,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         stolen_uniform(),
         ancient_adamantoise(),
         lightning_army_of_one(),
+        lightning_security_sergeant(),
+        reno_and_rude(),
+        the_lunar_whale(),
         zidane_tantalus_thief(),
         unexpected_request(),
         magitek_scythe(),
@@ -8414,6 +8417,126 @@ fn zack_fair() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: "Zack Fair enters with a +1/+1 counter on it.\n{1}, Sacrifice Zack Fair: Target creature you control gains indestructible until end of turn. Put Zack Fair's counters on that creature and attach an Equipment that was attached to Zack Fair to that creature.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn combat_damage_to_player(effects: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::DealsDamage {
+            kind: DamageKind::Combat,
+            source: TriggerSubject::This,
+            to: DamageRecipientFilter::Player(Actor::AnyPlayer),
+        },
+        intervening_if: None,
+        program: effects.into(),
+    }
+}
+
+fn lightning_security_sergeant() -> CardDefinition {
+    typed_card(
+        "fin.lightning_security_sergeant",
+        "4ad4dce3-6e43-4528-b570-85547d03164e",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Lightning, Security Sergeant".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            supertypes: vec!["Legendary".into()],
+            subtypes: subtypes(&["Human", "Soldier"]),
+            power: Some(2),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Menace]),
+            abilities: vec![combat_damage_to_player(vec![
+                Effect::exile(ObjectSelector::LibraryTop(Box::new(1.into()))),
+                Effect::GrantPlay {
+                    what: ObjectSelector::Moved,
+                    until: PlayDuration::WhileControllingSource,
+                    terms: Box::new(PlayTerms {
+                        play_lands: true,
+                        ..PlayTerms::default()
+                    }),
+                },
+            ])],
+            text_box: "Menace (This creature can't be blocked except by two or more creatures.)\nWhenever Lightning deals combat damage to a player, exile the top card of your library. You may play that card for as long as you control Lightning.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn reno_and_rude() -> CardDefinition {
+    typed_card(
+        "fin.reno_and_rude",
+        "b5eb0064-c7c4-4e3e-add2-b86269de3fb9",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Reno and Rude".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            supertypes: vec!["Legendary".into()],
+            subtypes: subtypes(&["Human", "Assassin"]),
+            power: Some(2),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::Menace]),
+            abilities: vec![combat_damage_to_player(vec![
+                Effect::ForPlayer {
+                    player: PlayerSelector::TriggeringPlayer,
+                    effects: vec![Effect::exile(ObjectSelector::LibraryTop(Box::new(1.into())))],
+                },
+                Effect::Remember {
+                    what: ObjectSelector::Moved,
+                },
+                Effect::may_sacrifice(
+                    CardPredicate {
+                        card_types_any: vec![CardType::Creature, CardType::Artifact],
+                        ..Default::default()
+                    },
+                    true,
+                ),
+                Effect::if_you_do(vec![Effect::GrantPlay {
+                    what: ObjectSelector::Remembered,
+                    until: PlayDuration::ThisTurn,
+                    terms: Box::new(PlayTerms {
+                        play_lands: true,
+                        spending: Some(managym_state::mana::ManaSpending::AnyType),
+                        ..PlayTerms::default()
+                    }),
+                }]),
+            ])],
+            text_box: "Menace\nWhenever Reno and Rude deals combat damage to a player, exile the top card of that player's library. Then you may sacrifice another creature or artifact. If you do, you may play the exiled card this turn, and mana of any type can be spent to cast it.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn the_lunar_whale() -> CardDefinition {
+    typed_card(
+        "fin.the_lunar_whale",
+        "ae875471-346c-4a76-b26f-b7205dad5b80",
+        [CardType::Artifact],
+        PrintedCharacteristics {
+            name: "The Lunar Whale".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}")),
+            supertypes: vec!["Legendary".into()],
+            subtypes: subtypes(&["Vehicle"]),
+            power: Some(3),
+            toughness: Some(5),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![
+                StaticAbility::LookAtLibraryTop,
+                StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                    PlayScope::LibraryTop { owner: Actor::You },
+                    PlayTerms {
+                        play_lands: true,
+                        condition: Some(Condition::SourceMatches(CardPredicate {
+                            attacked_this_turn: true,
+                            ..Default::default()
+                        })),
+                        ..PlayTerms::default()
+                    },
+                ))),
+            ],
+            activated_abilities: vec![crew_vehicle(1)],
+            text_box: "Flying\nYou may look at the top card of your library any time.\nAs long as The Lunar Whale attacked this turn, you may play the top card of your library.\nCrew 1".into(),
             ..Default::default()
         },
     )

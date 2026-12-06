@@ -590,6 +590,7 @@ impl Game {
                     PlayRoute::Grant(key) => self
                         .grant_by_key(object, key)
                         .and_then(|grant| grant.source),
+                    PlayRoute::Static { source, .. } => Some(source),
                     _ => None,
                 };
                 match linked {
