@@ -10890,6 +10890,7 @@ fn graft_surgeon_keeps_counters_through_base_changes_and_passes_all_of_them_on_d
     let enemy = s.force_permanent_on_battlefield(1, "Gray Ogre");
     assert_eq!(counters_of(&s, surgeon, CounterKind::PlusOnePlusOne), 1);
     set_counters(&mut s, surgeon, CounterKind::Stun, 2);
+    set_counters(&mut s, heir, CounterKind::Stun, 1);
     cast(&mut s, "Multiply by Zero");
     assert!(s.choose_target(Target::Permanent(surgeon)));
     settle(&mut s);
@@ -10913,12 +10914,73 @@ fn graft_surgeon_keeps_counters_through_base_changes_and_passes_all_of_them_on_d
     choose(&mut decline, |a| matches!(a, Action::Decline { .. }));
     settle(&mut decline);
     assert_eq!(counters_of(&decline, heir, CounterKind::PlusOnePlusOne), 0);
-    assert_eq!(counters_of(&decline, heir, CounterKind::Stun), 0);
+    assert_eq!(counters_of(&decline, heir, CounterKind::Stun), 1);
 
     assert!(s.choose_target(Target::Permanent(heir)));
     settle(&mut s);
     assert_eq!(counters_of(&s, heir, CounterKind::PlusOnePlusOne), 1);
-    assert_eq!(counters_of(&s, heir, CounterKind::Stun), 2);
+    assert_eq!(counters_of(&s, heir, CounterKind::Stun), 3);
+}
+
+#[test]
+fn graft_surgeon_copies_lethal_counters_before_opposing_pairs_cancel() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{card_of, offered_targets, zone_of},
+        play::{cast, choose_mode, resolve_top, settle},
+    };
+    use managym::{
+        flow::event::GameEvent,
+        state::{game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Graft Surgeon", "Black Sun's Zenith", "Giant Spider"]);
+    let surgeon = cast(&mut s, "Graft Surgeon");
+    settle(&mut s);
+    let source = s.battlefield_permanents_named(0, "Graft Surgeon")[0];
+    set_counters(&mut s, source, CounterKind::Stun, 2);
+    let spider = s.force_permanent_on_battlefield(0, "Giant Spider");
+    let recipient = card_of(&s, spider);
+
+    s.set_player_mana_pool(0, "BB3");
+    cast(&mut s, "Black Sun's Zenith");
+    choose_mode(&mut s, 3);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, surgeon), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().characteristics(spider).toughness, 1);
+    assert_eq!(offered_targets(&s), [Target::Permanent(spider)]);
+
+    // CR 704.8: the death trigger reads both opposing kinds before the SBA
+    // that would remove pairs. The eventual toughness alone cannot show that.
+    let before = s.game().state.events.len();
+    assert!(s.choose_target(Target::Permanent(spider)));
+    settle(&mut s);
+    let mut placed: Vec<_> = s
+        .game()
+        .state
+        .events
+        .iter()
+        .skip(before)
+        .filter_map(|event| match event {
+            GameEvent::CountersPut {
+                permanent,
+                kind,
+                count,
+                ..
+            } if *permanent == spider => Some((*kind, *count)),
+            _ => None,
+        })
+        .collect();
+    placed.sort_unstable();
+    assert_eq!(
+        placed,
+        [
+            (CounterKind::PlusOnePlusOne, 1),
+            (CounterKind::Stun, 2),
+            (CounterKind::MinusOneMinusOne, 3),
+        ]
+    );
+    assert_eq!(zone_of(&s, recipient), Some(ZoneType::Graveyard));
 }
 
 #[test]

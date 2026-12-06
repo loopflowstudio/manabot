@@ -3085,8 +3085,10 @@ authority before priority is published: collect triggers from committed events,
 commit one simultaneous batch of state-based actions, repeat until none fire,
 put waiting triggers on the stack in APNAP order, and publish priority only
 when nothing remains. State-based actions discovered together share one
-pre-batch trigger snapshot and commit in `ObjectId` order; a stale id
-is rejected rather than followed after a zone change.
+pre-batch trigger snapshot. A departure's last known information still sees
+both kinds of opposing counters removed in that batch (CR 704.8). Departures
+commit in `ObjectId` order; a stale id is rejected rather than followed after
+a zone change.
 
 Time Stop and Sundial of the Infinite end the turn during resolution. The
 engine drops earlier waiting triggers, exiles the stack, and checks state-based
