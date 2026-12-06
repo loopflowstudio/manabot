@@ -105,3 +105,23 @@
     scores only the seven fresh addresses. The earlier six u100 checkpoints
     can supply a separate native-v4-only readout on their own source, if
     `mini-r2` can run it without paid capacity or delaying the u800 launch.
+30. **Skip the archived `mini-r2` u100 early readout (reversible, review at `b2c0eef278`).**
+    Pass 12 confirmed the archived CUDA-only scorer cannot run as-is on
+    `mini-r2`. Because all seven `-u800@40902` runs are already live on the
+    newer `90b35f24dd` card world with no u100 pruning, authoring a separate
+    CPU/float32 scorer rooted at `efec347c4326` for six of seven arms
+    (`w384l8-p2-m4` missing) cannot prune any run or share match keys with the
+    u800 trajectory. Best guess: skip it and rely on the real u800
+    `trajectory-native` stage on closure; reversible if a quick preview before
+    05:00 UTC Dec 7 is still wanted.
+31. **Score with 4 parallel CUDA workers on `rp-l40s-s6` (reversible before first TLA match, review at `b2c0eef278`).**
+    A single `workers=1` `EvalJob` (3.5 h, USD 4.00) fails a solo
+    `--rent rp-pro6000-s8` quote (`3.75 × USD 2.69 = USD 10.09 > USD 4.00`
+    and `> ~USD 8.50` remaining) and wastes 7/8 of an 8-slot Blackwell.
+    Removing `workers=1` lets Etude 0.5.3's `_lanes` spawn 4 parallel CUDA
+    workers (`max(1, min(4, cpus // 3))`), and targeting `--rent rp-l40s-s6`
+    (~USD 1.09/h live, USD 1.50/h cap, 12 vCPUs, 48 GB VRAM, SM 8.9 CUDA BF16
+    FlashAttention) with `max_hours=2.0, max_usd=Decimal("3.40")` fits all
+    four stages cleanly inside the remaining ~USD 8.50 reserve. Land this edit
+    before any TLA match plays so `Environment.files` stays identical across
+    `equal-time`, `equal-update`, and `trajectory-native`.

@@ -115,26 +115,43 @@ u400 quote. Assumptions 22 and 23 remain unapproved. See the
 The December 6 approval supersedes the u400 fallback, USD 20 ceiling,
 six-arm primary readout, and gate approval hold. Use the unchanged
 `3441b5b637` gate on all seven new runs. No u100 pruning.
-The archived review at `3da93c6ca9` and the [review page](concept-review.html)
-are evidence about the earlier `-critic-fix` source, not the active study design.
+Reviewed at `b2c0eef278` ([review page](concept-review.html)): Target 1's
+grouped launch, 11.5 h attempt deadlines, and CUDA BF16 setup parity (with
+float32 references on CUDA for all seven arms) are verified; Target 2
+(`mini-r2` u100 early readout from `efec347c4326`) is assessed and
+recommended to skip (assumption 30). Remaining concrete targets:
 
-1. Verify the seven `-u800` learners from the same source on one Blackwell,
-   with multi-hour attempt deadlines. Check setup and preserve every milestone.
-2. After admission, assess a separate zero-dollar six-checkpoint u100
-   early readout on `mini-r2` from `efec347c4326` plus a dedicated scorer.
-   Keep one checkpoint per EvalJob and keep those results out of the u800 roster.
-3. On closure, verify rental deletion and settled cost. Play TLA equal-time,
-   equal-update and trajectory, then FDN finalists, using the pinned u800 roster.
-   Report strengths, the sample sizes, timings, VRAM, checkpoint digests, and a
-   best-guess u4000 recommendation. Use one stage per quote.
+1. **Fix scoring concurrency and quote sizing before any TLA match plays:**
+   remove `workers=1` from `EvalJob` in `experiments/tla_scene_allocation.py`
+   so Etude 0.5.3 runs 4 parallel CUDA workers via `_lanes`, size
+   `ScoringSelection` defaults (`max_hours=2.0`, `max_usd=Decimal("3.40")`)
+   so a solo `--rent rp-l40s-s6` (~USD 1.09/h, SM 8.9 CUDA BF16) quote passes
+   under the remaining ~USD 8.50 budget, update the scoring quote command in
+   `experiments/reports/tla_scene_allocation.md` and unit tests, and keep
+   `experiments/tla_scene_allocation.py` untouched once the first TLA match
+   starts so `Environment.files` stays identical across TLA stages. In the same edit, delete the dead
+   `ParityProbeConfig` / `probe_parity` probe job (superseded by the per-job
+   setup gates) and its tests, so the scoring source is final.
+2. **Confirm `-u800` closure, milestones, and rental cleanup:** preserve every
+   delivered raw milestone from the seven live `-u800@40902` runs on
+   `rp-pro6000-s8-975f9fb2dd91`, verify rental deletion and settled cost on
+   closure (~05:00 UTC Dec 7), and record the seven-arm Blackwell setup parity
+   and float32 drift table in `experiments/reports/tla_scene_allocation.md`.
+3. **Score the pinned u800 roster and publish the u4000 recommendation:**
+   play TLA `equal-time`, `equal-update`, and `trajectory-native`, then
+   `fdn-top` (one stage per quote, `--rent rp-l40s-s6`), and publish
+   strengths, sample sizes, timings, VRAM, checkpoint digests,
+   `experiments/ledger.tsv`, and a best-guess u4000 architecture
+   recommendation in `experiments/reports/tla_scene_allocation.md`.
 
 ## Deferred findings
 
-- `ValueProjection` in `manabot/backends/torch/scene_policy.py` changes a production forward to move a float32 summation-order difference from 1.43e-6 under a 1e-6 absolute limit. The six live learners were launched with it, so leave it until this cohort is read. Then restore `nn.Linear` and set the CPU limit at `1e-5`. The weight and bias keys are the same either way.
-- MTG-744 owns the same critic discrepancy for the GRU at w160l8 and is idle at sync with no PR. Its L4 receipts show single BF16 steps (0.00390625). Close it with the rounding explanation or fold it into target 1. The diff here does not touch the GRU path.
+- `ValueProjection` in `manabot/backends/torch/scene_policy.py` changes a production forward to move a float32 summation-order difference from 1.43e-6 under a 1e-6 absolute limit. The seven live `-u800` learners were launched with it, so leave it until this cohort is read. Then restore `nn.Linear` and set the CPU limit at `1e-5`. The weight and bias keys are the same either way.
+- MTG-744 owns the same critic discrepancy for the GRU at w160l8 and is idle at sync with no PR. Its L4 receipts show single BF16 steps (0.00390625). Close it with the rounding explanation. The diff here does not touch the GRU path.
 - Etude's asynchronous `queue` bills grouped shares but sets each attempt's deadline at the solo price, so a cohort re-runs setup every 37 minutes. Attempts resume. Fix in Etude with a small PR.
-- The swapped-row gate test is synthetic (0.06 gap). The fixture's 0.048 minimum gap is measured, not asserted. Read the float32 print on the next real gate.
+- The swapped-row gate test is synthetic (0.06 gap). The fixture's 0.048 minimum gap is measured, not asserted. Live Blackwell logs now confirm float32 references run cleanly on CUDA for all seven arms (`0.45e-3`–`3.40e-3`).
 - Independent training seeds require a separately budgeted replication. This screen estimates variation across held-out deals conditional on seed 40902. Defer replication until the observed strength and cost identify a comparison worth repeating.
+- `experiments/AGENTS.md` keeps retained experiments to `<name>.py` + `reports/<name>.md`. Keep `experiments/tla_scene_allocation_scoring.json` (outside `Environment.files`) through scoring, then decide during `ship-review` whether to retire the experiment, JSON selector, and schedule test once the report and ledger land.
 
 ## Passes
 
@@ -170,3 +187,16 @@ are evidence about the earlier `-critic-fix` source, not the active study design
     on the available, owned `mini-r2` lane. A separate mini scorer must use
     the archived source, an explicit compatible device/precision, distinct
     match identities, and one selected checkpoint per EvalJob.
+
+## Remaining passes
+
+13. **Next — scoring declaration fix (Target 1, now, while u800 trains):**
+    edit `experiments/tla_scene_allocation.py` (drop `workers=1` at the
+    `EvalJob`, `ScoringSelection` defaults 2.0 h / USD 3.40, delete the probe
+    job), update `tests/eval/test_tla_scene_allocation.py` and the scoring
+    quote command in the report; run the allocation tests, `etude check`,
+    public API and Ruff; dry `--quote` one stage on `--rent rp-l40s-s6` only
+    if the launcher accepts quotes while the cohort is active.
+14. **Closure and scoring (Targets 2–3, after ~05:00 UTC Dec 7):** read R2
+    milestones, rental deletion and settlement; score the four stages one
+    quote at a time; publish report, ledger and the u4000 recommendation.

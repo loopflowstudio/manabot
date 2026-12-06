@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Scene allocation on one rented Blackwell</title>
+<title>Transformer Scene allocation screen: live u800 launch and scoring readiness</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,186 +848,228 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Scene allocation on one rented Blackwell</h1>
-<p>Reviewed at <code>3da93c6ca9</code>: the Transformer Scene allocation screen, seven learners on one RunPod RTX PRO 6000 under a USD 20 ceiling, checked beforehand on a 16-row fixture on the development Mac. The gate rule from the last review is built and holds on CPU. The larger finding is new: <strong>the study now has a cohort that is training, and the branch has stopped pointing at it.</strong></p>
+<h1>Transformer Scene allocation screen: live u800 launch and scoring readiness</h1>
+<p>Reviewed at <code>b2c0eef278</code> (base <code>d9c3a0cbf5</code>): the Transformer Scene capacity-allocation screen (<code>SceneConfig</code>/<code>ScenePolicy</code> <code>program_depth</code> and <code>mlp_mult</code> knobs, CUDA BF16 collection-vs-learner parity gate, and 7-arm training + 4-stage TLA/FDN evaluation), running seven co-located learners on one rented RunPod RTX PRO 6000 Blackwell (<code data-no-check>rp-pro6000-s8-975f9fb2dd91</code>, USD 50 ceiling, ~USD 8.50 remaining after USD 41.50 committed) after local CPU verification on a development Mac.</p>
 
-<h2>The scored population is a cohort that does not exist</h2>
+<p><strong>Headline:</strong> The model knobs, checkpoint receipts, and CUDA BF16 parity gate all hold on real Blackwell hardware, and all seven <code>-u800@40902</code> learners are live on one host with 11.5-hour attempt deadlines. The blocking conceptual mismatch is now in <strong>scoring</strong>: <code>eval_jobs</code> declares a single <code>workers=1</code> <code>EvalJob</code> (3.5 h, USD 4.00) and the report points it solo at <code>rp-pro6000-s8</code> — a quote Etude 0.5.3 will immediately reject (3.75 h × USD 2.69 = USD 10.09 &gt; USD 4.00 and &gt; the ~USD 8.50 remaining ceiling) and a 12.5%-utilization deployment that cannot fit all four scoring stages inside the budget. Fix <code>eval_jobs</code> before the first TLA scoring match runs so <code>Environment.files</code> stays identical across all TLA stages.</p>
+
+<h2>Review targets</h2>
+<table>
+  <thead>
+    <tr><th>Target</th><th>Verdict</th><th>Evidence</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>1 · Verify seven <code>-u800</code> learners on one Blackwell with multi-hour deadlines, setup, and milestones</td>
+      <td><strong>Met for launch &amp; setup; in flight for milestones</strong></td>
+      <td>Launch <code data-no-check>4b5fd94be441</code> admitted all seven <code>-u800@40902</code> runs from <code>90b35f24dd</code> on <code data-no-check>rp-pro6000-s8-975f9fb2dd91</code> (rented through 2026-12-07 05:13 UTC), attempt 1/4, worker deadlines 04:59:15–04:59:33 UTC. All seven passed the CUDA BF16 setup gate (including float32 reference diagnostics on CUDA) and entered training; milestones are pending over the 11.5 h window.</td>
+    </tr>
+    <tr>
+      <td>2 · Assess separate zero-dollar 6-checkpoint u100 early readout on <code>mini-r2</code> from <code>efec347c43</code></td>
+      <td><strong>Assessed — recommend skipping</strong></td>
+      <td>Six <code>-critic-fix</code> u100 checkpoints exist on R2 from <code>efec347c43</code>, and the archived CUDA-only scorer cannot run as-is on <code>mini-r2</code>. Because all seven <code>-u800</code> runs are already live with no u100 pruning, building a throwaway CPU/float32 scorer on the older card world for 6 of 7 arms cannot prune any run or reuse match keys in the u800 trajectory.</td>
+    </tr>
+    <tr>
+      <td>3 · On closure, verify rental deletion and settled cost; score TLA equal-time, equal-update, trajectory, and FDN finalists; report u4000 recommendation</td>
+      <td><strong>Unmet (training in flight) &amp; blocked by scoring declaration</strong></td>
+      <td>Waiting on live training closure (~05:00 UTC Dec 7). Before the first scoring launch, <code>eval_jobs</code> must drop <code>workers=1</code> and adjust quote sizing / GPU target (see mismatch below) so all four stages quote cleanly and fit inside ~USD 8.50.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Live Blackwell CUDA BF16 parity evidence (all seven u800 arms)</h2>
+<p>Read directly from <code>etude logs --follow</code> on <code data-no-check>rp-pro6000-s8-975f9fb2dd91</code> (NVIDIA RTX PRO 6000 Blackwell, compute capability 12.0, <code>90b35f24dd</code>). Every arm ran <code>report_critic_roundoff</code> cleanly in float32 on CUDA with zero fallbacks, and the live measurements empirically validate the approved <code>1e-2</code> regrouped BF16 critic bound: <code>scene-w384l8-p6-m4</code> hit <code>2.012e-3</code> pre-Adam (above the old <code>2e-3</code> bound despite <code>0</code> full-batch error), and even standing <code>v11-w384l8-control</code> hit <code>1.953e-3</code> regrouped (<code>2.295e-3</code> vs float32).</p>
+<table>
+  <thead>
+    <tr>
+      <th>Arm</th>
+      <th>Full log-prob / value err (pre → post Adam)</th>
+      <th>Regrouped log-prob err (pre → post)</th>
+      <th>Regrouped value err (pre → post)</th>
+      <th>Critic vs fp32 full / regrouped (pre → post)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td><code>scene-w160l8-p2</code></td><td>0 / 0 → 0 / 2.38e-7</td><td>2.04e-5 → 3.84e-5</td><td>4.21e-4 → 9.01e-4</td><td>1.98e-3 / 1.55e-3 → 3.40e-3 / 2.50e-3</td></tr>
+    <tr><td><code>scene-w160l8-p6</code></td><td>0 / 0 → 0 / 2.38e-7</td><td>0 → 3.93e-6</td><td>3.66e-4 → 1.67e-4</td><td>2.12e-3 / 2.12e-3 → 9.83e-4 / 1.15e-3</td></tr>
+    <tr><td><code>scene-w160l12-p4</code></td><td>0 / 0 → 3.43e-5 / 2.52e-4</td><td>1.53e-5 → 0</td><td>5.44e-4 → 1.38e-5</td><td>1.06e-3 / 1.06e-3 → 2.21e-3 / 1.97e-3</td></tr>
+    <tr><td><code>scene-w256l8-p4</code></td><td>0 / 0 → 0 / 4.77e-7</td><td>0 → 1.54e-5</td><td>2.68e-7 → 1.41e-4</td><td>4.50e-4 / 4.50e-4 → 3.62e-4 / 5.04e-4</td></tr>
+    <tr><td><code>scene-w384l8-p2-m4</code></td><td>0 / 0 → 0 / 9.54e-7</td><td>1.54e-5 → 3.08e-5</td><td>7.76e-4 → 6.83e-4</td><td>2.16e-3 / 2.94e-3 → 1.67e-3 / 2.07e-3</td></tr>
+    <tr><td><code>scene-w384l8-p6-m4</code></td><td>0 / 0 → 0 / 4.77e-7</td><td>4.07e-5 → 2.03e-5</td><td><strong>2.01e-3</strong> → 8.67e-4</td><td>3.09e-3 / 1.56e-3 → 1.94e-3 / 1.07e-3</td></tr>
+    <tr><td><code>v11-w384l8-control</code></td><td>0 / 0 (fixed weights)</td><td>2.04e-5</td><td><strong>1.95e-3</strong></td><td>4.74e-4 / 2.29e-3</td></tr>
+  </tbody>
+</table>
+
+<h2>Biggest mismatch: solo <code>workers=1</code> scoring job fails the Blackwell quote and blows the USD 8.50 reserve</h2>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    <h3>What the branch pins</h3>
-<div class="lf-codeblock" data-path="experiments/tla_scene_allocation_scoring.json"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/tla_scene_allocation_scoring.json</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,12 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="1"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1</td><td class="lf-sign">+</td><td>{</td></tr>
-<tr class="lf-add lf-code-row" data-line="2"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2</td><td class="lf-sign">+</td><td>  &quot;stage&quot;: &quot;equal-time&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="3"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3</td><td class="lf-sign">+</td><td>  &quot;runs&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="4"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">4</td><td class="lf-sign">+</td><td>    &quot;scene-w160l8-p2&quot;: &quot;tla_scene_allocation/scene-w160l8-p2-u400@40902&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="5"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5</td><td class="lf-sign">+</td><td>    &quot;scene-w160l8-p6&quot;: &quot;tla_scene_allocation/scene-w160l8-p6-u400@40902&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="6"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">6</td><td class="lf-sign">+</td><td>    &quot;scene-w160l12-p4&quot;: &quot;tla_scene_allocation/scene-w160l12-p4-u400@40902&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="7"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">7</td><td class="lf-sign">+</td><td>    &quot;scene-w256l8-p4&quot;: &quot;tla_scene_allocation/scene-w256l8-p4-u400@40902&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="8"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">8</td><td class="lf-sign">+</td><td>    &quot;scene-w384l8-p2-m4&quot;: &quot;tla_scene_allocation/scene-w384l8-p2-m4-u400@40902&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="9"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">9</td><td class="lf-sign">+</td><td>    &quot;scene-w384l8-p6-m4&quot;: &quot;tla_scene_allocation/scene-w384l8-p6-m4-u400@40902&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="10"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">10</td><td class="lf-sign">+</td><td>    &quot;v11-w384l8-control&quot;: &quot;tla_scene_allocation/v11-w384l8-control-u400@40902&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="11"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">11</td><td class="lf-sign">+</td><td>  }</td></tr>
-<tr class="lf-add lf-code-row" data-line="12"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">12</td><td class="lf-sign">+</td><td>}</td></tr>
+    
+    <h3>Current code (copied from single-worker CPU eval)</h3>
+    <div class="lf-codeblock" data-path="experiments/tla_scene_allocation.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/tla_scene_allocation.py:504-518</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="504"><td class="lf-ln lf-ln-single">504</td><td>class ScoringSelection(BaseModel):</td></tr>
+<tr class="lf-code-row" data-line="505"><td class="lf-ln lf-ln-single">505</td><td>    &quot;&quot;&quot;Choose one stage per quote without changing scored match identities.&quot;&quot;&quot;</td></tr>
+<tr class="lf-code-row" data-line="506"><td class="lf-ln lf-ln-single">506</td><td></td></tr>
+<tr class="lf-code-row" data-line="507"><td class="lf-ln lf-ln-single">507</td><td>    model_config = ConfigDict(extra=&quot;forbid&quot;)</td></tr>
+<tr class="lf-code-row" data-line="508"><td class="lf-ln lf-ln-single">508</td><td></td></tr>
+<tr class="lf-code-row" data-line="509"><td class="lf-ln lf-ln-single">509</td><td>    stage: Literal[&quot;equal-time&quot;, &quot;equal-update&quot;, &quot;trajectory-native&quot;, &quot;fdn-top&quot;] = (</td></tr>
+<tr class="lf-code-row" data-line="510"><td class="lf-ln lf-ln-single">510</td><td>        &quot;equal-time&quot;</td></tr>
+<tr class="lf-code-row" data-line="511"><td class="lf-ln lf-ln-single">511</td><td>    )</td></tr>
+<tr class="lf-code-row" data-line="512"><td class="lf-ln lf-ln-single">512</td><td>    checkpoints: dict[str, str] = Field(default_factory=dict)</td></tr>
+<tr class="lf-code-row" data-line="513"><td class="lf-ln lf-ln-single">513</td><td>    finalists: tuple[str, ...] = ()</td></tr>
+<tr class="lf-code-row" data-line="514"><td class="lf-ln lf-ln-single">514</td><td>    runs: dict[str, str] | None = None</td></tr>
+<tr class="lf-code-row" data-line="515"><td class="lf-ln lf-ln-single">515</td><td>    rationale: str = &quot;&quot;</td></tr>
+<tr class="lf-code-row" data-line="516"><td class="lf-ln lf-ln-single">516</td><td>    max_hours: float = Field(default=3.5, gt=0)</td></tr>
+<tr class="lf-code-row" data-line="517"><td class="lf-ln lf-ln-single">517</td><td>    max_usd: Decimal = Field(default=SCORING_USD, gt=0)</td></tr>
+<tr class="lf-code-row" data-line="518"><td class="lf-ln lf-ln-single">518</td><td></td></tr>
 </tbody></table></div></div>
-<p>Seven <code>-u400@40902</code> addresses. None has been quoted successfully, admitted or launched. Launching them needs approval of the new critic bound and USD 8.96 that the ceiling does not have.</p>
-
+    <div class="lf-codeblock" data-path="experiments/tla_scene_allocation.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/tla_scene_allocation.py:638-663</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="638"><td class="lf-ln lf-ln-single">638</td><td>    return [</td></tr>
+<tr class="lf-code-row" data-line="639"><td class="lf-ln lf-ln-single">639</td><td>        EvalJob(</td></tr>
+<tr class="lf-code-row" data-line="640"><td class="lf-ln lf-ln-single">640</td><td>            play_batch=play_fdn if fdn else play_tla,</td></tr>
+<tr class="lf-code-row" data-line="641"><td class="lf-ln lf-ln-single">641</td><td>            workers=1,</td></tr>
+<tr class="lf-code-row" data-line="642"><td class="lf-ln lf-ln-single">642</td><td>            tournament=Benchmark(</td></tr>
+<tr class="lf-code-row" data-line="643"><td class="lf-ln lf-ln-single">643</td><td>                name=f&quot;{TLA_ARENA}{&#39;-partial&#39; if missing else &#39;&#39;}-{stage}&quot;,</td></tr>
+<tr class="lf-code-row" data-line="644"><td class="lf-ln lf-ln-single">644</td><td>                environment=environment,</td></tr>
+<tr class="lf-code-row" data-line="645"><td class="lf-ln lf-ln-single">645</td><td>                seatings=tuple(</td></tr>
+<tr class="lf-code-row" data-line="646"><td class="lf-ln lf-ln-single">646</td><td>                    seat.model_copy(</td></tr>
+<tr class="lf-code-row" data-line="647"><td class="lf-ln lf-ln-single">647</td><td>                        update={</td></tr>
+<tr class="lf-code-row" data-line="648"><td class="lf-ln lf-ln-single">648</td><td>                            &quot;tags&quot;: (*seat.tags, *(f&quot;omits-{arm}&quot; for arm in missing))</td></tr>
+<tr class="lf-code-row" data-line="649"><td class="lf-ln lf-ln-single">649</td><td>                        }</td></tr>
+<tr class="lf-code-row" data-line="650"><td class="lf-ln lf-ln-single">650</td><td>                    )</td></tr>
+<tr class="lf-code-row" data-line="651"><td class="lf-ln lf-ln-single">651</td><td>                    if missing</td></tr>
+<tr class="lf-code-row" data-line="652"><td class="lf-ln lf-ln-single">652</td><td>                    else seat</td></tr>
+<tr class="lf-code-row" data-line="653"><td class="lf-ln lf-ln-single">653</td><td>                    for seat in seats</td></tr>
+<tr class="lf-code-row" data-line="654"><td class="lf-ln lf-ln-single">654</td><td>                ),</td></tr>
+<tr class="lf-code-row" data-line="655"><td class="lf-ln lf-ln-single">655</td><td>            ),</td></tr>
+<tr class="lf-code-row" data-line="656"><td class="lf-ln lf-ln-single">656</td><td>            inputs=(source,),</td></tr>
+<tr class="lf-code-row" data-line="657"><td class="lf-ln lf-ln-single">657</td><td>            setup=setup,</td></tr>
+<tr class="lf-code-row" data-line="658"><td class="lf-ln lf-ln-single">658</td><td>            extras=(&quot;artifacts&quot;, &quot;evaluation&quot;),</td></tr>
+<tr class="lf-code-row" data-line="659"><td class="lf-ln lf-ln-single">659</td><td>            max_hours=selection.max_hours,</td></tr>
+<tr class="lf-code-row" data-line="660"><td class="lf-ln lf-ln-single">660</td><td>            max_usd=selection.max_usd,</td></tr>
+<tr class="lf-code-row" data-line="661"><td class="lf-ln lf-ln-single">661</td><td>            max_attempts=1,</td></tr>
+<tr class="lf-code-row" data-line="662"><td class="lf-ln lf-ln-single">662</td><td>        )</td></tr>
+<tr class="lf-code-row" data-line="663"><td class="lf-ln lf-ln-single">663</td><td>    ]</td></tr>
+</tbody></table></div></div>
+    <ul>
+      <li><strong>Quote rejection on closure:</strong> <code>trained_checkpoints</code> waits until all seven training runs finish and the training rental is deleted. Quoting one <code>EvalJob</code> (3.5 h, USD 4.00) on <code>--rent rp-pro6000-s8</code> (USD 2.69/h + 0.25 h startup) requires <strong>3.75 × USD 2.69 = USD 10.09</strong>, exceeding both <code>max_usd=4.00</code> and the ~USD 8.50 remaining study ceiling. Even <code>rp-l40s-s6</code> (USD 1.09/h) quotes USD 4.09 &gt; USD 4.00 at 3.5 h.</li>
+      <li><strong>12.5% GPU utilization:</strong> <code>workers=1</code> overrides Etude 0.5.3's <code>etude.eval.pool._lanes</code> default (<code>max(1, min(4, cpus // 3))</code> = 4 parallel CUDA worker processes with <code>OMP_NUM_THREADS=1</code>) and blocks <code>ETUDE_EVAL_WORKERS</code>. Playing 1,792 matches (7,168 games) per TLA endpoint serially on one worker wastes 7/8 of a rented Blackwell and cannot fit four stages inside ~USD 8.50.</li>
+      <li><strong><code>Environment.files</code> lock-in:</strong> Line 618 hashes <code>experiments/tla_scene_allocation.py</code> itself. Editing it <em>after</em> <code>equal-time</code> starts breaks match deduplication with <code>equal-update</code> and <code>trajectory-native</code>.</li>
+    </ul>
+  
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    <h3>What is training (read in this review)</h3>
-<p><code>etude status</code> answered at 07:04–07:06 UTC on December 6. Six <code>-critic-fix@40902</code> learners are running on <code data-no-check>rp-pro6000-s8-963915a63b69</code> from <code>efec347c4326</code>, each on attempt 2 of 4.</p>
-<table><thead><tr><th>Arm</th><th>First read after 06:57</th><th>07:04</th><th>07:06</th><th>Billed so far</th></tr></thead><tbody>
-<tr><td>scene-w160l8-p2</td><td>u52</td><td>u57</td><td>u61</td><td>USD 0.32</td></tr>
-<tr><td>scene-w160l8-p6</td><td>u47</td><td>u51</td><td>u53</td><td>USD 0.30</td></tr>
-<tr><td>scene-w160l12-p4</td><td>u44</td><td>u48</td><td>u50</td><td>USD 0.30</td></tr>
-<tr><td>scene-w256l8-p4</td><td>u43</td><td>u48</td><td>u50</td><td>USD 0.30</td></tr>
-<tr><td>scene-w384l8-p6-m4</td><td>u21</td><td>u32</td><td>u36</td><td>USD 0.32</td></tr>
-<tr><td>v11-w384l8-control</td><td>u54</td><td>u68</td><td>u73</td><td>USD 0.32</td></tr>
-</tbody></table>
-<p>Two things the plan did not know:</p>
-<ul>
-<li><strong>Attempts resume.</strong> Update counts kept climbing across the attempt boundary. The 37-minute deadline costs a re-run of setup, not the learner.</li>
-<li><strong>Billing is the grouped share.</strong> About USD 0.31 per run after 47 minutes is one sixth of USD 2.69/hour. Only the deadline was priced solo.</li>
-</ul>
-<p>Rough pace with six co-tenants: 30–70 seconds per update. If attempts three and four run like the first two, the cohort ends near 08:25 UTC with every arm past u100 and v11 near u200. This cohort saves every 100 updates, so that is one or two scoreable milestones per arm. The pace comes from three reads over two and a half minutes plus one earlier read; treat it as an estimate.</p>
-
+    
+    <h3>Recommended fix (before first scoring launch)</h3>
+    <ol>
+      <li><strong>Drop <code>workers=1</code> from <code>EvalJob</code></strong> (pass <code>workers=None</code> / omit it) so Etude 0.5.3 automatically runs <strong>4 parallel CUDA worker processes</strong> on a 12-vCPU L40S or 16-vCPU Blackwell (~3–4 CPUs per worker for game stepping + <code>replay_workers=2</code>, ~2–4 GiB VRAM per worker).</li>
+      <li><strong>Score on <code>--rent rp-l40s-s6</code></strong> (~USD 1.09/h live, USD 1.50/h template cap, 12 vCPUs, 48 GB RAM, 48 GB VRAM, SM 8.9 CUDA BF16 FlashAttention — 2.47× cheaper per wall-hour than a solo Blackwell, identical CUDA BF16 environment).</li>
+      <li><strong>Size <code>ScoringSelection</code> defaults for a clean single-job quote:</strong> e.g. <code>max_hours=2.0</code>, <code>max_usd=Decimal("3.40")</code> (covers 2.25 h even at the USD 1.50/h L40S cap; actual 4-worker spend at USD 1.09/h lands near USD 0.80–1.50 per stage, keeping all four stages well under ~USD 8.50). Update the quote command in <code>experiments/reports/tla_scene_allocation.md</code> to <code>--rent rp-l40s-s6</code>.</li>
+      <li><strong>Land this edit before any u800 match plays:</strong> zero TLA/FDN matches exist yet, so fixing <code>eval_jobs</code> now keeps one stable <code>Environment.files</code> digest across <code>equal-time</code>, <code>equal-update</code>, and <code>trajectory-native</code>.</li>
+    </ol>
+  
   </div>
 </div>
 
 
-<h3>Why the rerun is the wrong purchase</h3>
-<ul>
-<li><strong>It does not fit.</strong> Committed spend is USD 13.95 of 20. If the Blackwell is released when attempt four ends, settled spend lands near USD 9.5 (3.81 earlier, about 5.7 for this rental). The rerun needs 8.96 for training and 4.00 for scoring. If the rental idles to its 10:28 UTC deadline, settled spend is near USD 15.</li>
-<li><strong>It does not reach u400.</strong> At the observed pace, three hours buys u150–u360 depending on the arm. The validation in <code>training_jobs</code> refuses a longer window.</li>
-<li><strong>It mostly repurchases what is being delivered.</strong> Six of its seven arms duplicate learners that are already past u50 on the same GPU type, at the same seed.</li>
-</ul>
-<div class="lf-codeblock" data-path="experiments/tla_scene_allocation.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/tla_scene_allocation.py:79-84</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="79"><td class="lf-ln lf-ln-single">79</td><td>SCREEN_UPDATES = 400</td></tr>
-<tr class="lf-code-row" data-line="80"><td class="lf-ln lf-ln-single">80</td><td>CHECKPOINT_EVERY = 50</td></tr>
-<tr class="lf-code-row" data-line="81"><td class="lf-ln lf-ln-single">81</td><td>TRAINING_HOURS = 3.0</td></tr>
-<tr class="lf-code-row" data-line="82"><td class="lf-ln lf-ln-single">82</td><td>GROUP_USD_PER_HOUR = Decimal(&quot;2.75&quot;)</td></tr>
-<tr class="lf-code-row" data-line="83"><td class="lf-ln lf-ln-single">83</td><td>STARTUP_HOURS = Decimal(&quot;0.25&quot;)  # RunPod startup allowance used in the quote.</td></tr>
-<tr class="lf-code-row" data-line="84"><td class="lf-ln lf-ln-single">84</td><td>SCORING_USD = Decimal(&quot;4.00&quot;)</td></tr>
+<h2>Domain vs code concepts (baseline parity, RL invariants, and boundaries)</h2>
+<table>
+  <thead>
+    <tr><th>Domain concept</th><th>Code alignment &amp; evidence</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Visible board facts, legal offers, and viewer safety</td>
+      <td><strong>Aligned.</strong> Unchanged from v11/Scene baseline; no new observation, history, offer kind, or belief input. Zero hidden-card or private-legality leakage.</td>
+    </tr>
+    <tr>
+      <td>Card representation &amp; capacity knobs</td>
+      <td><strong>Aligned.</strong> Shared catalog program encodings with no per-card ID shortcuts. <code>program_depth</code> scales <code>ProgramBlock</code> layers (validated <code>&gt;= 1</code>, fixed at <code>2</code> for non-Transformer); <code>mlp_mult</code> scales board <code>SceneBlock</code> FFN only (<code>ProgramBlock</code> stays <code>2 × width</code>). Actor final gain 0.01 and critic final gain 1.0 match v11. Intentional differences from v11: Scene encoder, 256 vs 512 rows, and 1% unreadable-game guard.</td>
+    </tr>
+    <tr>
+      <td>Checkpoint compatibility &amp; continuation identity</td>
+      <td><strong>Aligned.</strong> <code>read_scene_checkpoint</code> backfills <code>(program_depth=2, mlp_mult=None)</code> only when absent from both <code>architecture</code> and <code>agent_hypers</code> (rejecting one-sided presence, tagged <code># compatibility: remove in 0.4.0</code>). <code>training_input</code> omits effective defaults to preserve historical continuation digests while binding every changed effective shape.</td>
+    </tr>
+    <tr>
+      <td>One policy function across collection &amp; learning</td>
+      <td><strong>Aligned (proven on Blackwell).</strong> Zero dropout on Scene. All seven live <code>-u800</code> runs passed cold/partial/warm full-batch parity (0 pre-Adam error) and regrouped parity (log-prob ≤ 4.07e-5, value ≤ 2.01e-3) with float32 references logged on CUDA and finite nonzero gradients across first/last program and board blocks.</td>
+    </tr>
+    <tr>
+      <td>Shared contracts &amp; package boundaries</td>
+      <td><strong>Aligned.</strong> Verified in this review: <code>uv run --no-sync python scripts/public_api.py check</code> passes (<code>public API matches tests/public_api.json</code>); <code>manabot/scene/*</code> and <code>scene_policy.py</code> remain off <code>PUBLIC_MODULES</code>; Torch-free boundary tests pass (30 passed in targeted run; full suite needs native rebuild for unrelated Academy event API).</td>
+    </tr>
+    <tr>
+      <td>Which runs are scored &amp; match deduplication</td>
+      <td><strong>Aligned.</strong> <code>tla_scene_allocation_scoring.json</code> pins all seven live <code>-u800@40902</code> addresses and stays outside <code>Environment.files</code>. <code>deal_seatings</code> puts stage labels only in seating name/tags, so Etude deduplicates shared matches across <code>equal-time</code>, <code>equal-update</code>, and <code>trajectory-native</code>.</td>
+    </tr>
+    <tr>
+      <td>Scoring execution &amp; GPU packing</td>
+      <td><strong>Mismatch (blocking Target 3).</strong> Single <code>workers=1</code> <code>EvalJob</code> at 3.5 h / USD 4.00 fails a solo <code>rp-pro6000-s8</code> quote and wastes 7/8 of a Blackwell. Fix before first scoring launch.</td>
+    </tr>
+    <tr>
+      <td>Early u100 preview on <code>mini-r2</code> (Target 2)</td>
+      <td><strong>Premise mismatch.</strong> Scoring six superseded <code>efec347c43</code> checkpoints on CPU/float32 cannot prune any live u800 run, uses an older card world, omits <code>w384l8-p2-m4</code>, and cannot share match keys with u800. Recommend skipping.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Diagnostic improvement verified since the previous review</h2>
+<div class="lf-codeblock" data-path="manabot/training/scene_collection_check.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/scene_collection_check.py:93-130</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,270 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="93"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">93</td><td class="lf-sign">+</td><td>def report_critic_roundoff[T](</td></tr>
+<tr class="lf-add lf-code-row" data-line="94"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">94</td><td class="lf-sign">+</td><td>    forward: Callable[[T], tuple[torch.Tensor, torch.Tensor]],</td></tr>
+<tr class="lf-add lf-code-row" data-line="95"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">95</td><td class="lf-sign">+</td><td>    full: T,</td></tr>
+<tr class="lf-add lf-code-row" data-line="96"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">96</td><td class="lf-sign">+</td><td>    subset: T,</td></tr>
+<tr class="lf-add lf-code-row" data-line="97"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">97</td><td class="lf-sign">+</td><td>    full_values: torch.Tensor,</td></tr>
+<tr class="lf-add lf-code-row" data-line="98"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">98</td><td class="lf-sign">+</td><td>    subset_values: torch.Tensor,</td></tr>
+<tr class="lf-add lf-code-row" data-line="99"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign">+</td><td>    *,</td></tr>
+<tr class="lf-add lf-code-row" data-line="100"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">100</td><td class="lf-sign">+</td><td>    label: str,</td></tr>
+<tr class="lf-add lf-code-row" data-line="101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign">+</td><td>) -&gt; None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;Report BF16 drift when a float32 reference is available.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign">+</td><td>    # CUDA FlashAttention is BF16 here. Use math SDPA for the float32 reference.</td></tr>
+<tr class="lf-add lf-code-row" data-line="104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign">+</td><td>    matmul_precision = torch.get_float32_matmul_precision()</td></tr>
+<tr class="lf-add lf-code-row" data-line="105"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign">+</td><td>    try:</td></tr>
+<tr class="lf-add lf-code-row" data-line="106"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">106</td><td class="lf-sign">+</td><td>        torch.set_float32_matmul_precision(&quot;highest&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="107"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">107</td><td class="lf-sign">+</td><td>        with (</td></tr>
+<tr class="lf-add lf-code-row" data-line="108"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">108</td><td class="lf-sign">+</td><td>            torch.no_grad(),</td></tr>
+<tr class="lf-add lf-code-row" data-line="109"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">109</td><td class="lf-sign">+</td><td>            torch.autocast(full_values.device.type, enabled=False),</td></tr>
+<tr class="lf-add lf-code-row" data-line="110"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">110</td><td class="lf-sign">+</td><td>            sdpa_kernel(SDPBackend.MATH),</td></tr>
+<tr class="lf-add lf-code-row" data-line="111"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">111</td><td class="lf-sign">+</td><td>        ):</td></tr>
+<tr class="lf-add lf-code-row" data-line="112"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">112</td><td class="lf-sign">+</td><td>            _, full_reference = forward(full)</td></tr>
+<tr class="lf-add lf-code-row" data-line="113"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">113</td><td class="lf-sign">+</td><td>            _, subset_reference = forward(subset)</td></tr>
+<tr class="lf-add lf-code-row" data-line="114"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">114</td><td class="lf-sign">+</td><td>        full_error = (full_values.detach().float() - full_reference).abs().max().item()</td></tr>
+<tr class="lf-add lf-code-row" data-line="115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">115</td><td class="lf-sign">+</td><td>        subset_error = (</td></tr>
+<tr class="lf-add lf-code-row" data-line="116"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">116</td><td class="lf-sign">+</td><td>            (subset_values.detach().float() - subset_reference).abs().max().item()</td></tr>
+<tr class="lf-add lf-code-row" data-line="117"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">117</td><td class="lf-sign">+</td><td>        )</td></tr>
+<tr class="lf-add lf-code-row" data-line="118"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">118</td><td class="lf-sign">+</td><td>    except Exception as error:</td></tr>
+<tr class="lf-add lf-code-row" data-line="119"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">119</td><td class="lf-sign">+</td><td>        # The reference is diagnostic. The BF16 parity assertions still decide the gate.</td></tr>
+<tr class="lf-add lf-code-row" data-line="120"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">120</td><td class="lf-sign">+</td><td>        print(</td></tr>
+<tr class="lf-add lf-code-row" data-line="121"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">121</td><td class="lf-sign">+</td><td>            f&quot;{label} critic float32 reference unavailable: {type(error).__name__}: {error}&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="122"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">122</td><td class="lf-sign">+</td><td>            flush=True,</td></tr>
+<tr class="lf-add lf-code-row" data-line="123"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">123</td><td class="lf-sign">+</td><td>        )</td></tr>
+<tr class="lf-add lf-code-row" data-line="124"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">124</td><td class="lf-sign">+</td><td>        return</td></tr>
+<tr class="lf-add lf-code-row" data-line="125"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">125</td><td class="lf-sign">+</td><td>    finally:</td></tr>
+<tr class="lf-add lf-code-row" data-line="126"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">126</td><td class="lf-sign">+</td><td>        torch.set_float32_matmul_precision(matmul_precision)</td></tr>
+<tr class="lf-add lf-code-row" data-line="127"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">127</td><td class="lf-sign">+</td><td>    print(</td></tr>
+<tr class="lf-add lf-code-row" data-line="128"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">128</td><td class="lf-sign">+</td><td>        f&quot;{label} critic vs float32: full={full_error:.8g} regrouped={subset_error:.8g}&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="129"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">129</td><td class="lf-sign">+</td><td>        flush=True,</td></tr>
+<tr class="lf-add lf-code-row" data-line="130"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">130</td><td class="lf-sign">+</td><td>    )</td></tr>
 </tbody></table></div></div>
+<p><code>report_critic_roundoff</code> now isolates float32-reference failures without aborting paid setup, and on Blackwell all seven arms succeeded without triggering the fallback.</p>
 
-<h3>Recommendation (this work)</h3>
-<ol>
-<li><strong>Make the live cohort the screen.</strong> When the six runs close, pin their six addresses, leave w384l8-p2-m4 out, and score equal-time first under the USD 4 reserve. The selector already supports this and prints the partial roster and the missing contrasts.</li>
-<li><strong>Score from the source the policies were trained on.</strong> <code>HEAD</code> has merged main and differs from <code>efec347c4326</code> by 329 engine and model files, so its card world is not the one these checkpoints bind. Launch scoring from <code>efec347c4326</code> plus a one-file roster pin. The scorer checks source and card world before any game, so a mismatch refuses rather than mis-scores.</li>
-<li><strong>Release the Blackwell at closure.</strong> Confirm the rental is deleted when the last attempt ends. Idling to 10:28 UTC costs about USD 5.4 and decides whether anything else fits.</li>
-<li><strong>Buy the seventh arm only if the readout asks for it.</strong> w384l8-p2-m4 is the width-without-program-depth contrast. It matters if w384l8-p6-m4 is competitive. Then train that one arm from the paid source plus the gate commit, in a shared slot, and compare at equal updates. Equal-time against the six would need the same co-tenancy.</li>
-</ol>
-<p>This reads a six-arm screen where the Task asked for seven, and it reverses assumption 15's refusal to substitute survivors. That refusal was written when four arms had survived and nothing had resumed. Recorded as assumption 26 for a person. Nothing was launched, pinned or terminated in this review.</p>
-
-<h2>The gate rule holds on CPU and has one unproven line on CUDA</h2>
-<div class="lf-codeblock" data-path="manabot/training/scene_collection_check.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/scene_collection_check.py:59-91</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,263 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="59"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">59</td><td class="lf-sign">+</td><td>def assert_grouping_parity(</td></tr>
-<tr class="lf-add lf-code-row" data-line="60"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">60</td><td class="lf-sign">+</td><td>    sampled: SampledRows,</td></tr>
-<tr class="lf-add lf-code-row" data-line="61"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">61</td><td class="lf-sign">+</td><td>    logs: torch.Tensor,</td></tr>
-<tr class="lf-add lf-code-row" data-line="62"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">62</td><td class="lf-sign">+</td><td>    values: torch.Tensor,</td></tr>
-<tr class="lf-add lf-code-row" data-line="63"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">63</td><td class="lf-sign">+</td><td>    legal: torch.Tensor,</td></tr>
-<tr class="lf-add lf-code-row" data-line="64"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">64</td><td class="lf-sign">+</td><td>    *,</td></tr>
-<tr class="lf-add lf-code-row" data-line="65"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">65</td><td class="lf-sign">+</td><td>    label: str,</td></tr>
-<tr class="lf-add lf-code-row" data-line="66"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">66</td><td class="lf-sign">+</td><td>    atol: float,</td></tr>
-<tr class="lf-add lf-code-row" data-line="67"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">67</td><td class="lf-sign">+</td><td>    precision: Precision,</td></tr>
-<tr class="lf-add lf-code-row" data-line="68"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">68</td><td class="lf-sign">+</td><td>    regroup: tuple[int, ...] = (),</td></tr>
-<tr class="lf-add lf-code-row" data-line="69"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">69</td><td class="lf-sign">+</td><td>) -&gt; None:</td></tr>
-<tr class="lf-add lf-code-row" data-line="70"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">70</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;Compare corresponding legal offers and scalar values in learner row order.&quot;&quot;&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="71"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">71</td><td class="lf-sign">+</td><td>    collector_logs = torch.from_numpy(sampled.log_probabilities)</td></tr>
-<tr class="lf-add lf-code-row" data-line="72"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">72</td><td class="lf-sign">+</td><td>    collector_values = torch.from_numpy(sampled.values)</td></tr>
-<tr class="lf-add lf-code-row" data-line="73"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">73</td><td class="lf-sign">+</td><td>    if regroup:</td></tr>
-<tr class="lf-add lf-code-row" data-line="74"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">74</td><td class="lf-sign">+</td><td>        collector_logs = collector_logs[list(regroup)]</td></tr>
-<tr class="lf-add lf-code-row" data-line="75"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">75</td><td class="lf-sign">+</td><td>        collector_values = collector_values[list(regroup)]</td></tr>
-<tr class="lf-add lf-code-row" data-line="76"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">76</td><td class="lf-sign">+</td><td>    collector_logs = collector_logs[legal.cpu()]</td></tr>
-<tr class="lf-add lf-code-row" data-line="77"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">77</td><td class="lf-sign">+</td><td>    learner_logs = logs[legal].detach().cpu()</td></tr>
-<tr class="lf-add lf-code-row" data-line="78"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">78</td><td class="lf-sign">+</td><td>    learner_values = values.detach().float().flatten().cpu()</td></tr>
-<tr class="lf-add lf-code-row" data-line="79"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">79</td><td class="lf-sign">+</td><td>    print(</td></tr>
-<tr class="lf-add lf-code-row" data-line="80"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">80</td><td class="lf-sign">+</td><td>        f&quot;{label} learner_rows={len(values)} &quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="81"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">81</td><td class="lf-sign">+</td><td>        f&quot;log-prob error={(collector_logs - learner_logs).abs().max().item():.8g} &quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="82"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">82</td><td class="lf-sign">+</td><td>        f&quot;value error={(collector_values - learner_values).abs().max().item():.8g}&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="83"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">83</td><td class="lf-sign">+</td><td>        flush=True,</td></tr>
-<tr class="lf-add lf-code-row" data-line="84"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">84</td><td class="lf-sign">+</td><td>    )</td></tr>
-<tr class="lf-add lf-code-row" data-line="85"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">85</td><td class="lf-sign">+</td><td>    torch.testing.assert_close(collector_logs, learner_logs, atol=atol, rtol=0)</td></tr>
-<tr class="lf-add lf-code-row" data-line="86"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">86</td><td class="lf-sign">+</td><td>    # BF16 changes rounding when the retained rows use a different GEMM shape.</td></tr>
-<tr class="lf-add lf-code-row" data-line="87"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">87</td><td class="lf-sign">+</td><td>    value_atol = 1e-2 if regroup and precision == &quot;bf16&quot; else atol</td></tr>
-<tr class="lf-add lf-code-row" data-line="88"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">88</td><td class="lf-sign">+</td><td>    torch.testing.assert_close(</td></tr>
-<tr class="lf-add lf-code-row" data-line="89"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">89</td><td class="lf-sign">+</td><td>        collector_values, learner_values, atol=value_atol, rtol=0</td></tr>
-<tr class="lf-add lf-code-row" data-line="90"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">90</td><td class="lf-sign">+</td><td>    )</td></tr>
-<tr class="lf-add lf-code-row" data-line="91"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">91</td><td class="lf-sign">+</td><td></td></tr>
-</tbody></table></div></div>
-<p>Same-grouping logs and values stay at 0.002. Regrouped legal log-probabilities stay at 0.002. Only the regrouped BF16 critic moves to 0.01. The v11 control now takes the same regrouped comparison, and <code>describe_regrouping</code> is gone. <code>test_bf16_regrouping_only_relaxes_critic_roundoff</code> fails a swapped critic row.</p>
-<div class="lf-codeblock" data-path="manabot/training/scene_collection_check.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/scene_collection_check.py:93-121</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="93"><td class="lf-ln lf-ln-single">93</td><td>def report_critic_roundoff[T](</td></tr>
-<tr class="lf-code-row" data-line="94"><td class="lf-ln lf-ln-single">94</td><td>    forward: Callable[[T], tuple[torch.Tensor, torch.Tensor]],</td></tr>
-<tr class="lf-code-row" data-line="95"><td class="lf-ln lf-ln-single">95</td><td>    full: T,</td></tr>
-<tr class="lf-code-row" data-line="96"><td class="lf-ln lf-ln-single">96</td><td>    subset: T,</td></tr>
-<tr class="lf-code-row" data-line="97"><td class="lf-ln lf-ln-single">97</td><td>    full_values: torch.Tensor,</td></tr>
-<tr class="lf-code-row" data-line="98"><td class="lf-ln lf-ln-single">98</td><td>    subset_values: torch.Tensor,</td></tr>
-<tr class="lf-code-row" data-line="99"><td class="lf-ln lf-ln-single">99</td><td>    *,</td></tr>
-<tr class="lf-code-row" data-line="100"><td class="lf-ln lf-ln-single">100</td><td>    label: str,</td></tr>
-<tr class="lf-code-row" data-line="101"><td class="lf-ln lf-ln-single">101</td><td>) -&gt; None:</td></tr>
-<tr class="lf-code-row" data-line="102"><td class="lf-ln lf-ln-single">102</td><td>    &quot;&quot;&quot;Measure BF16 drift at the same weights and row grouping as each reference.&quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="103"><td class="lf-ln lf-ln-single">103</td><td>    # CUDA FlashAttention is BF16 here. Use math SDPA for the float32 reference.</td></tr>
-<tr class="lf-code-row" data-line="104"><td class="lf-ln lf-ln-single">104</td><td>    matmul_precision = torch.get_float32_matmul_precision()</td></tr>
-<tr class="lf-code-row" data-line="105"><td class="lf-ln lf-ln-single">105</td><td>    try:</td></tr>
-<tr class="lf-code-row" data-line="106"><td class="lf-ln lf-ln-single">106</td><td>        torch.set_float32_matmul_precision(&quot;highest&quot;)</td></tr>
-<tr class="lf-code-row" data-line="107"><td class="lf-ln lf-ln-single">107</td><td>        with (</td></tr>
-<tr class="lf-code-row" data-line="108"><td class="lf-ln lf-ln-single">108</td><td>            torch.no_grad(),</td></tr>
-<tr class="lf-code-row" data-line="109"><td class="lf-ln lf-ln-single">109</td><td>            torch.autocast(full_values.device.type, enabled=False),</td></tr>
-<tr class="lf-code-row" data-line="110"><td class="lf-ln lf-ln-single">110</td><td>            sdpa_kernel(SDPBackend.MATH),</td></tr>
-<tr class="lf-code-row" data-line="111"><td class="lf-ln lf-ln-single">111</td><td>        ):</td></tr>
-<tr class="lf-code-row" data-line="112"><td class="lf-ln lf-ln-single">112</td><td>            _, full_reference = forward(full)</td></tr>
-<tr class="lf-code-row" data-line="113"><td class="lf-ln lf-ln-single">113</td><td>            _, subset_reference = forward(subset)</td></tr>
-<tr class="lf-code-row" data-line="114"><td class="lf-ln lf-ln-single">114</td><td>    finally:</td></tr>
-<tr class="lf-code-row" data-line="115"><td class="lf-ln lf-ln-single">115</td><td>        torch.set_float32_matmul_precision(matmul_precision)</td></tr>
-<tr class="lf-code-row" data-line="116"><td class="lf-ln lf-ln-single">116</td><td>    full_error = (full_values.detach().float() - full_reference).abs().max().item()</td></tr>
-<tr class="lf-code-row" data-line="117"><td class="lf-ln lf-ln-single">117</td><td>    subset_error = (</td></tr>
-<tr class="lf-code-row" data-line="118"><td class="lf-ln lf-ln-single">118</td><td>        (subset_values.detach().float() - subset_reference).abs().max().item()</td></tr>
-<tr class="lf-code-row" data-line="119"><td class="lf-ln lf-ln-single">119</td><td>    )</td></tr>
-<tr class="lf-code-row" data-line="120"><td class="lf-ln lf-ln-single">120</td><td>    print(</td></tr>
-<tr class="lf-code-row" data-line="121"><td class="lf-ln lf-ln-single">121</td><td>        f&quot;{label} critic vs float32: full={full_error:.8g} regrouped={subset_error:.8g}&quot;,</td></tr>
-</tbody></table></div></div>
+<h2>Findings &amp; open questions</h2>
 <ul>
-<li><strong>A print can stop a paid arm.</strong> <code>report_critic_roundoff</code> runs a float32 forward under math attention on jagged nested tensors. That path has run on CPU only. It is called before the regrouped assertions in every arm's setup, and it raises on failure. Three cohorts have already been lost to setup. Make the report say "float32 reference unavailable" and continue, with a CPU test where the reference forward raises.</li>
-<li><strong>The swapped-row test is synthetic.</strong> It uses a 0.06 gap. The claim that the two fixture positions differ by at least 0.048 in every shape was measured at seed-609 initial weights and is not asserted. Note only: after the Adam step the gap could narrow, and the float32 print on a real gate will show it.</li>
-<li><strong>The control's gate has no optimizer step.</strong> Scene is compared before and after one fused Adam step; v11 at fixed weights. Note only: the incumbent learner is long-standing.</li>
-</ul>
-<p>The new bound still needs approval (assumption 22). Scoring the live cohort does not depend on it: those six passed the old gate.</p>
-
-<h2>What the models and measurements represent</h2>
-<table><thead><tr><th>Domain concept</th><th>Code and interpretation</th></tr></thead><tbody>
-<tr><td>The chooser's board and legal moves</td><td>Unchanged. V11 encodes typed rows in <code>observation_layout.rs</code>; Scene reads viewer-visible nodes, counts and ordered offer edges. No new observation, history or belief input enters the screen.</td></tr>
-<tr><td>What a printing means</td><td>Unchanged. Both families build a printing from catalog programs. No per-card identity is learned.</td></tr>
-<tr><td>What capacity buys</td><td><code>program_depth</code> counts program blocks; <code>mlp_mult</code> sizes only the board feed-forward. Actor final gain 0.01 and critic final gain 1.0 in both families. Intentional differences from v11: the Scene encoder itself, 256 learner rows against 512, and a 1% unreadable-game allowance.</td></tr>
-<tr><td>One policy function for collection and learning</td><td>No dropout on the Scene path. Same-grouping forwards agreed exactly on Blackwell in all cache states for all six live arms. Regrouped agreement is bounded by BF16 rounding for the critic.</td></tr>
-<tr><td>Which runs are the study</td><td><strong>Mismatch.</strong> The selection names seven unlaunched addresses. The six learners producing checkpoints are not selected, and the checkout that would score them has a different card world.</td></tr>
-<tr><td>What "u400" names</td><td><strong>Mismatch.</strong> The job suffix and <code>SCREEN_UPDATES</code> state an endpoint the three-hour window does not reach at the measured pace. Equal-time selection tolerates that; the name and the trajectory stage's u100–u400 grid do not describe what would be delivered.</td></tr>
-<tr><td>Cost and strength</td><td>No TLA or FDN game has been scored. There is no strength evidence for any arm. Intervals, when they exist, condition on training seed 40902.</td></tr>
-</tbody></table>
-
-<h2>Review targets</h2>
-<table><thead><tr><th>Target</th><th>Verdict and evidence</th></tr></thead><tbody>
-<tr><td>1 · Gate on defects, not BF16 rounding</td><td><strong>Met on CPU, unproven on CUDA.</strong> All five listed behaviours are in <code>assert_grouping_parity</code> and <code>verify_cuda_parity</code>, with the swapped-row test. The float32 report can raise in paid setup. Approval of the bound is still open.</td></tr>
-<tr><td>2 · Buy a window that reaches a trained checkpoint</td><td><strong>Declared, not bought, and no longer the right purchase.</strong> Grouped caps (USD 1.28 per arm at three hours), saves every 50 updates and a shared-milestone trajectory are in place. The first step, reading what the live cohort delivered, was skipped in favour of new addresses. That read now shows the live cohort resuming toward u100.</td></tr>
-</tbody></table>
-
-<h2>Findings and open questions</h2>
-<ul>
-<li><strong>This work · score the live six.</strong> Re-pin, score from the paid source, report as a partial screen with the w384 program-depth contrast unavailable. Needs a person's agreement to read six arms (assumption 26).</li>
-<li><strong>This work · release the rental at closure.</strong> About USD 5.4 at stake.</li>
-<li><strong>This work · non-fatal float32 report.</strong> Before any launch that uses the new gate.</li>
-<li><strong>Question 1 · seventh arm.</strong> Buy w384l8-p2-m4 alone after the readout, or accept the screen without it? Best guess: decide after the six-arm equal-time table.</li>
-<li><strong>Question 2 · the <code>-u400</code> declaration.</strong> Keep it unlaunched as the fallback if the live cohort delivers nothing, or delete it once the six are scored? Best guess: delete after scoring; a rerun would need a ceiling of about USD 25.</li>
-<li><strong>Separate outcome · Etude queue deadlines.</strong> The queue bills grouped shares and sets deadlines at the solo price. One small Etude PR. Since attempts resume, the cost today is repeated setup.</li>
-<li><strong>Separate outcome · MTG-744.</strong> Owns the same critic discrepancy for the GRU at w160l8, idle with no PR. Close it with the rounding explanation.</li>
-<li><strong>Deferred · <code>ValueProjection</code>.</strong> Restore <code>nn.Linear</code> and set the CPU limit at 1e-5 after this cohort is read. Keys are unchanged either way.</li>
-<li><strong>Deferred · independent training seeds.</strong> One seed per arm. Replicate only a comparison the readout makes worth repeating.</li>
+  <li><strong>This work (blocks Target 3 · small edit before scoring):</strong> Remove <code>workers=1</code> from <code>EvalJob</code> in <code>experiments/tla_scene_allocation.py</code> so Etude 0.5.3 spawns 4 parallel CUDA workers, adjust <code>ScoringSelection</code> defaults (<code>max_hours=2.0</code>, <code>max_usd=Decimal("3.40")</code>), and target <code>--rent rp-l40s-s6</code> in the scoring procedure before playing any TLA match.</li>
+  <li><strong>This work (at closure):</strong> Record the seven-arm Blackwell setup parity + float32 drift table above in <code>experiments/reports/tla_scene_allocation.md</code> alongside closure receipts, rental deletion, settled spend, TLA/FDN scores, and the u4000 recommendation.</li>
+  <li><strong>Question 1 (Target 2 · reversible choice, best guess: skip):</strong> Skip building a dedicated archived-world CPU scorer on <code>mini-r2</code> for the six superseded <code>-critic-fix</code> u100 checkpoints? Best guess: <strong>skip</strong> — no u100 pruning is planned, the u800 cohort is already live on the newer card world, and <code>trajectory-native</code> scores all seven real arms at u100–u800 on CUDA BF16.</li>
+  <li><strong>Question 2 (Scoring GPU · reversible choice, best guess: <code>rp-l40s-s6</code> with 4 workers):</strong> Score the four stages on <code>--rent rp-l40s-s6</code> (~USD 1.09/h, 4 CUDA workers) rather than a solo <code>rp-pro6000-s8</code> (USD 2.69/h)? Best guess: <strong>yes</strong> — keeps identical CUDA BF16 FlashAttention while cutting solo rental cost by 2.47× so all four stages fit inside ~USD 8.50.</li>
+  <li><strong>Note (minor cleanup before freezing scoring source):</strong> <code>ParityProbeConfig</code> / <code>probe_parity</code> in <code>experiments/tla_scene_allocation.py:97-122</code> and <code>144-160</code> is dead code superseded by the per-arm setup gates; safe to delete in the same pre-scoring edit or defer to <code>ship-review</code>.</li>
+  <li><strong>Note (<code>ship-review</code> convention):</strong> <code>experiments/AGENTS.md</code> restricts retained experiments to <code>&lt;name&gt;.py</code> + <code>reports/&lt;name&gt;.md</code>. Keep <code>tla_scene_allocation_scoring.json</code> (necessary so stage edits do not perturb <code>Environment.files</code>) during scoring, and decide during <code>ship-review</code> whether to retire the experiment + JSON + schedule test once the report and ledger land.</li>
+  <li><strong>Deferred (unchanged from prior review):</strong> Restore <code>nn.Linear</code> in place of <code>ValueProjection</code> after this cohort closes (same weight keys); close MTG-744 with the BF16 rounding explanation; fix Etude <code>queue</code> solo-rate attempt deadlines in a separate Etude PR; keep single-seed 40902 replication deferred until winners are identified.</li>
 </ul>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-785"},"directory":"/Users/jack/src/manabot.72632c-screen-transformer-scene","base":"8d0898b695898cc4a14235ceb56b6b6a9e6fb69b","head":"3da93c6ca9","path":".lf/scratch/concept-review.html","build_id":"a23a672cfd3f38ac","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-785"},"directory":"/Users/jack/src/manabot.72632c-screen-transformer-scene","base":"d9c3a0cbf5735f3b8991bba473b2fbc92f2be73a","head":"b2c0eef278","path":".lf/scratch/concept-review.html","build_id":"ac827640041c889b","protocol":{"revision":18,"min_revision":18}}</script>
 <script>
 (function () {
   "use strict";
@@ -2554,6 +2596,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
       directory,
       session: work.kind === "session" ? work.session || null : null,
       wave: work.kind === "wave" ? work.wave || null : null,
+      task: null,
       message,
     };
   }
