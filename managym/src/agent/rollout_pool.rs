@@ -192,7 +192,7 @@ impl RolloutPool {
                 continue;
             }
             let events = slot.game.take_observation_events();
-            let obs = Observation::new(&slot.game, &events);
+            let obs = Observation::try_new(&slot.game, &events)?;
             write(index, &obs)?;
             active.push(index);
         }
@@ -251,7 +251,7 @@ impl RolloutPool {
         for &index in &still_active {
             let slot = &mut self.slots[index];
             let events = slot.game.take_observation_events();
-            let obs = Observation::new(&slot.game, &events);
+            let obs = Observation::try_new(&slot.game, &events)?;
             write(index, &obs)?;
         }
         Ok(still_active)

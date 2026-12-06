@@ -72,12 +72,12 @@ impl EffectObject {
         // CR 601.2a, i: the exiled appearance is gone during payment, but
         // its grant ends only once this exact announcement becomes a cast.
         // An unrelated departure leaves the grant active without a source row.
-        let spell = game.pending_spell_announcement()?;
-        let origin = spell.cast.origin?;
+        let (spell, cast) = game.pending_spell_cast()?;
+        let origin = cast.origin?;
         if origin.object != object || origin.zone != ZoneType::Exile {
             return None;
         }
-        let reference = game.object_event_ref(spell.object)?;
+        let reference = game.object_event_ref(spell)?;
         Some(Self {
             object_id: Some(reference.entity.0 as i32),
             incarnation: Some(reference.incarnation),
