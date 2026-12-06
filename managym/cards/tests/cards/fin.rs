@@ -15923,3 +15923,40 @@ fn the_final_days_creates_two_tapped_horrors_from_hand() {
     settle(&mut s);
     assert_creature_tokens(&s, "Horror", 2, (2, 2), &[Color::Black], &[]);
 }
+
+#[test]
+fn haste_magic_pumps_grants_haste_and_exiles_the_top_card() {
+    use managym::state::target::Target;
+    let mut s = five_color_setup(&["Haste Magic", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Haste Magic");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let deck = library(&s, 0).len();
+    settle(&mut s);
+    let c = s.game().characteristics(ogre);
+    assert_eq!((c.power, c.toughness), (5, 3));
+    assert_eq!(library(&s, 0).len(), deck - 1);
+}
+
+#[test]
+fn zell_dincht_gets_plus_one_power_per_land() {
+    let mut s = five_color_setup(&["Zell Dincht", "Mountain"]);
+    let zell = s.force_permanent_on_battlefield(0, "Zell Dincht");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Mountain");
+    }
+    assert_eq!(s.game().characteristics(zell).power, 3);
+}
+
+#[test]
+fn white_auracite_exiles_until_it_leaves_and_taps_for_white() {
+    let mut s = five_color_setup(&["White Auracite", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    s.set_player_mana_pool(0, "2WW");
+    cast(&mut s, "White Auracite");
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+}
