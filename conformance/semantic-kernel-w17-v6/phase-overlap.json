@@ -22,7 +22,7 @@
         "https://github.com/phase-rs/phase/blob/553b97bd5c9f1a28bf7a6ebe80f6cb3a0e296c0d/crates/engine/src/types/mana.rs#L1189-L1196"
       ],
       "status": "match",
-      "manabot_outcome": "The runtime registers {2}{G/W}{G/W} and accepts {2}{G}{G}, {2}{W}{W}, or {2}{G}{W}, with per-pip choices when both colors are payable.",
+      "manabot_outcome": "The runtime registers {2}{G/W}{G/W} and pays either half of each pip at mana payment. Exact {2}{G}{G}, {2}{W}{W}, and {2}{G}{W} pools need no extra choice. A surplus pool uses the ordinary mana-spend decision.",
       "phase_outcome": "The pinned source represents {G/W} as a GreenWhite shard and stores each pip separately, so the typed cost can represent {2}{G/W}{G/W}. Phase's generated card and runtime were not checked."
     },
     {

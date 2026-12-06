@@ -5371,7 +5371,6 @@ fn twinned_vision_draws_two_only_when_cast_from_outside_hand() {
     s.set_player_mana_pool(0, "1UR");
     assert!(castable(&mut s, flashback));
     cast_card(&mut s, flashback);
-    crate::support::play::choose_mode(&mut s, 0);
     select_card(&mut s, discard);
     assert_eq!(top_spell(&s).spent.total(), 3);
     let original = top_spell(&s).object;

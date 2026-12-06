@@ -11,7 +11,7 @@
 // creature may also tap to pay an owed pip of one of its colors.
 
 use super::*;
-use crate::flow::payment::{CostStage, TapPayment};
+use crate::flow::payment::{CostStage, TapPayment, TapPip};
 use crate::state::payment::Toward;
 
 impl Help {
@@ -381,22 +381,31 @@ impl Game {
         let (creature, artifact) = (view.is_creature(), view.types.is_artifact());
         let generic = cost.generic() > 0;
         let mut payments = Vec::new();
-        let mut pay = |toward: Toward, color: Color| payments.push(TapPayment { toward, color });
+        let fixed = |toward: Toward, color: Color| TapPayment::fixed(toward, color);
         if permissions.help.convoke && creature {
             for color in view.colors.iter() {
                 if cost.cost[*color as usize] > 0 {
-                    pay(Toward::Convoke, *color);
+                    payments.push(fixed(Toward::Convoke, *color));
+                }
+            }
+            for &pair in &cost.hybrid {
+                let hybrid = TapPip::Hybrid { hybrid: pair };
+                let payment = TapPayment { toward: Toward::Convoke, pip: hybrid };
+                if pair.iter().any(|color| view.colors.iter().any(|c| c == color))
+                    && !payments.contains(&payment)
+                {
+                    payments.push(payment);
                 }
             }
             if generic {
-                pay(Toward::Convoke, Color::Generic);
+                payments.push(fixed(Toward::Convoke, Color::Generic));
             }
         }
         if permissions.help.improvise && artifact && generic {
-            pay(Toward::Improvise, Color::Generic);
+            payments.push(fixed(Toward::Improvise, Color::Generic));
         }
         if permissions.waterbend > 0 && (creature || artifact) && generic {
-            pay(Toward::Waterbend, Color::Generic);
+            payments.push(fixed(Toward::Waterbend, Color::Generic));
         }
         payments
     }
@@ -440,7 +449,7 @@ impl Game {
                                 ..PaymentQuery::new(&pool, obligations)
                             });
                         }
-                        let rest = cost.less_pip(payment.color);
+                        let rest = payment.remaining(cost);
                         let obligations = self.help_obligations(
                             player,
                             &rest,

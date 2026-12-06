@@ -18,9 +18,9 @@ use crate::support::{
     inspect::{
         assert_choice_contract, can_activate, can_activate_card, can_cast, card_of, counters,
         counters_of, find_owned_card, find_owned_card_off_battlefield, hand, has_action, keywords,
-        library, library_card, library_top, mode_labels, observed, offered_cards, offered_targets,
-        permanent, permanent_named, pt_modifications, stack_spell_card, tapped, top_activation,
-        top_spell, zone_of,
+        library, library_card, library_top, observed, offered_cards, offered_targets, permanent,
+        permanent_named, pt_modifications, stack_spell_card, tapped, top_activation, top_spell,
+        zone_of,
     },
     play::{
         activate, activate_card, activate_first, activate_named, attack_with, cast,
@@ -1794,7 +1794,7 @@ fn hama_exiles_a_milled_spell_and_casts_it_by_waterbending() {
         .collect();
     cast(&mut s, "Hama, the Bloodbender");
     for _ in 0..3 {
-        choose_mode(&mut s, 0); // {U} for {U/B}
+        spend_named(&mut s, |label| label.starts_with("Spend {U}"));
     }
     spend_colorless(&mut s);
     assert_eq!(top_spell(&s).spent.amounts(), [0, 3, 0, 0, 0, 2]);
@@ -2018,7 +2018,7 @@ fn hama_casts_an_opponents_artifact_under_your_control() {
         .collect();
     cast(&mut s, "Hama, the Bloodbender");
     for _ in 0..3 {
-        choose_mode(&mut s, 0); // {U} for {U/B}
+        spend_named(&mut s, |label| label.starts_with("Spend {U}"));
     }
     spend_colorless(&mut s);
     assert_eq!(top_spell(&s).spent.amounts(), [0, 3, 0, 0, 0, 2]);
@@ -4140,7 +4140,7 @@ fn earth_kingdom_soldier_offers_zero_one_or_two_distinct_own_creatures() {
         let b = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let opponent = s.force_permanent_on_battlefield(1, "Gray Ogre");
         cast(&mut s, "Earth Kingdom Soldier");
-        choose_mode(&mut s, 0); // {G} for {G/W}
+        spend_named(&mut s, |label| label.starts_with("Spend {G}"));
         spend_colorless(&mut s);
         assert_eq!(top_spell(&s).spent.amounts(), [0, 0, 0, 0, 1, 4]);
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
@@ -8156,7 +8156,7 @@ fn ally_entry_context_buffs_the_entering_ally_and_haru_earthbends() {
     s.force_permanent_on_battlefield(0, "Haru, Hidden Talent");
     let land = s.force_permanent_on_battlefield(0, "Forest");
     cast(&mut s, "Pretending Poxbearers");
-    choose_mode(&mut s, 0); // {W} for {W/B}
+    spend_named(&mut s, |label| label.starts_with("Spend {W}"));
     spend_colorless(&mut s);
     assert_eq!(top_spell(&s).spent.amounts(), [1, 0, 0, 0, 0, 1]);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
@@ -8597,7 +8597,7 @@ fn jet_entry_damage_and_death_choose_up_to_two_distinct_creatures() {
     let other = s.force_permanent_on_battlefield(1, "Gnarled Professor");
     cast(&mut s, "Jet, Freedom Fighter");
     for _ in 0..3 {
-        choose_mode(&mut s, 1); // {W} for {R/W}
+        spend_named(&mut s, |label| label.starts_with("Spend {W}"));
     }
     spend_colorless(&mut s);
     assert_eq!(top_spell(&s).spent.amounts(), [3, 0, 0, 0, 0, 2]);
@@ -17781,31 +17781,32 @@ fn suki_hybrid_cost_accepts_any_green_white_combination() {
         assert!(!castable(&mut s, suki), "unexpected cast with {pool}");
     }
 
-    // CR 601.2b: choose each hybrid symbol that has more than one payable side.
-    for (pool, modes, spent) in [
-        ("2GG", &[][..], "2GG"),
-        ("2WW", &[][..], "2WW"),
-        ("2GW", &[0][..], "2GW"),
-        ("2GGWW", &[0, 1][..], "2GW"),
-    ] {
+    for pool in ["2GG", "2WW", "2GW"] {
         let mut s = root.clone();
         s.set_player_mana_pool(0, pool);
         cast_card(&mut s, suki);
-        for &mode in modes {
-            assert_eq!(
-                mode_labels(&s),
-                ["Choose {G} for {G/W}", "Choose {W} for {G/W}"]
-            );
-            choose_mode(&mut s, mode);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority, "{pool}");
+        assert_eq!(top_spell(&s).spent.amounts(), Mana::parse(pool).mana);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+
+    // CR 601.2h: only a real choice about what to spend needs an offer.
+    for (halves, spent, left) in [
+        (["G", "G"], "2GG", "WW"),
+        (["G", "W"], "2GW", "GW"),
+        (["W", "W"], "2WW", "GG"),
+    ] {
+        let mut s = root.clone();
+        s.set_player_mana_pool(0, "2GGWW");
+        cast_card(&mut s, suki);
+        for color in halves {
+            spend_named(&mut s, |label| {
+                label.starts_with(&format!("Spend {{{color}}}"))
+            });
         }
         spend_colorless(&mut s);
-        assert_eq!(
-            top_spell(&s).spent.amounts(),
-            Mana::parse(spent).mana,
-            "{pool}"
-        );
-        settle(&mut s);
-        assert_eq!(zone_of(&s, suki), Some(ZoneType::Battlefield), "{pool}");
+        assert_eq!(top_spell(&s).spent.amounts(), Mana::parse(spent).mana);
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(left));
     }
 }
 

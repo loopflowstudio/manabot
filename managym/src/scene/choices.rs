@@ -26,7 +26,7 @@ use crate::{
             ActivatedTargeting, ActivationSource, DivisionParent, PendingChoice, SpellTargeting,
         },
         opening::{OpeningChoice, Stage as OpeningStage},
-        payment::{CostComponent, Operation, Payment, PaymentProgress, TapPayment},
+        payment::{CostComponent, Operation, Payment, PaymentProgress, TapPayment, TapPip},
         retarget::Retargeted,
         trigger::{PendingTrigger, TriggerPlacement},
     },
@@ -82,7 +82,10 @@ fn activation_program(
 }
 
 fn tap_payment(paid: TapPayment) -> Result<Program, SceneReadError> {
-    program(&(paid.toward, paid.color))
+    match paid.pip {
+        TapPip::Fixed { color } => program(&(paid.toward, color)),
+        TapPip::Hybrid { hybrid } => program(&(paid.toward, hybrid)),
+    }
 }
 
 fn resolution_costs(payment: &PaymentProgress) -> Result<Program, SceneReadError> {
@@ -325,7 +328,7 @@ impl<'game> Projection<'game> {
                     && !game.cast_needs_x_announcement(*object, cast)
                     && !game.spell_priced_by_targets(*object, cast)
                     && game.spell_cost_branches(*object, cast).len() <= 1
-                    && game.hybrid_options(*object, cast).is_none())
+                    && game.hybrid_options(player, *object, cast).is_none())
                 .then(|| game.fixed_cast_cost_choices(player, *object, cast))
                 .flatten();
                 if let Some(cost) =
@@ -1732,11 +1735,18 @@ impl<'game> Projection<'game> {
                     ))
                 })
             }
-            (Some(PendingChoice::AnnounceHybrid { object, cast, .. }), _) => {
+            (
+                Some(PendingChoice::AnnounceHybrid {
+                    player,
+                    object,
+                    cast,
+                }),
+                _,
+            ) => {
                 self.ask_term = Some(AskTerm::Hybrid);
                 self.announce(*object)?;
                 let options = game
-                    .hybrid_options(*object, *cast)
+                    .hybrid_options(*player, *object, *cast)
                     .expect("hybrid announcement");
                 self.ask_text = program(&options)?;
                 self.offers(actions, |_, action| {
