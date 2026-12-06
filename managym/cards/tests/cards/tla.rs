@@ -7427,6 +7427,35 @@ fn hakoda_reveals_the_top_card_to_you_and_casts_allies_from_it() {
 }
 
 #[test]
+fn hakoda_hides_the_next_top_card_until_the_cast_from_the_top_finishes() {
+    let mut s = five_color_unfunded_setup(&[
+        "Hakoda, Selfless Commander",
+        "Avatar Enthusiasts",
+        "Gray Ogre",
+    ]);
+    let next = library_to_top(&mut s, 0, "Gray Ogre");
+    let ally = library_to_top(&mut s, 0, "Avatar Enthusiasts");
+    s.set_player_mana_pool(0, "WWGGRR");
+    s.force_permanent_on_battlefield(0, "Hakoda, Selfless Commander");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(sees_library_card(&s, 0, ally));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == ally),
+    );
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Priority, "payment is open");
+    assert!(
+        !sees_library_card(&s, 0, next),
+        "the new top card stays hidden while the cast is in progress"
+    );
+    spend_named(&mut s, |label| label.contains("{G}"));
+    spend_named(&mut s, |label| label.contains("{G}"));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ally), Some(ZoneType::Battlefield));
+    assert!(sees_library_card(&s, 0, next), "visible once the cast is done");
+}
+
+#[test]
 fn hakoda_sacrifices_to_fortify_your_creatures() {
     let mut s = five_color_unfunded_setup(&["Hakoda, Selfless Commander", "Gray Ogre"]);
     let hakoda = s.force_permanent_on_battlefield(0, "Hakoda, Selfless Commander");
