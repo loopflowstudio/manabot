@@ -11,7 +11,7 @@ use std::{cell::LazyCell, collections::VecDeque, sync::Arc};
 
 use super::{
     decision::{Decision, EffectFrame},
-    identity::{DepartedObject, LatestAppearance},
+    identity::{DepartedObject, LatestAppearance, Transition},
     layers::{EnteringPermanent, EntryMoment},
     statics::{Asker, Characteristics},
 };
@@ -1131,23 +1131,43 @@ impl EventBinding {
 }
 
 /// One member's outcome, in the order of the batch's events.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default)]
 pub(crate) struct EventResult {
     pub committed: bool,
     /// Signed difference of the committed life totals for a LifeChange member.
     pub life_delta: i32,
-    /// Destination appearances of this event, in draw order for library placement.
-    pub moved: [Option<ObjectId>; 2],
-    /// The primary appearance retired by this event, if any.
-    pub departed: Option<DepartedObject>,
+    pub transition: Option<Transition>,
+    /// Draw order for library placement is independent of which card carried the meld.
+    pub meld_partner_first: bool,
     pub excess_damage: Option<i32>,
     pub combat_damage: Option<(ObjectId, u32)>,
     pub combat_hit: Option<crate::flow::event::CombatPlayerHit>,
 }
 
 impl EventResult {
+    fn from_transition(transition: Option<Transition>) -> Self {
+        Self {
+            committed: transition.is_some(),
+            transition,
+            ..Default::default()
+        }
+    }
+
+    pub(super) fn departed(&self) -> Option<DepartedObject> {
+        self.transition.as_ref()?.departed
+    }
+
     pub fn arrivals(&self) -> impl DoubleEndedIterator<Item = ObjectId> {
-        self.moved.into_iter().flatten()
+        let mut arrivals = self.transition.as_ref().map_or([None; 2], |moved| {
+            [
+                Some(moved.arrival.id()),
+                moved.meld_arrival.as_ref().map(LatestAppearance::id),
+            ]
+        });
+        if self.meld_partner_first {
+            arrivals.swap(0, 1);
+        }
+        arrivals.into_iter().flatten()
     }
 }
 
@@ -1908,7 +1928,7 @@ impl Game {
             let departure_controller = departing_lki.as_ref().map(|lki| lki.controller);
             let mut result =
                 self.commit_proposed_event(event, appearance, departing_lki, &mut followups);
-            if let Some((departed, controller)) = result.departed.zip(departure_controller) {
+            if let Some((departed, controller)) = result.departed().zip(departure_controller) {
                 // CR 700.4: a battlefield object dies if it arrives in a graveyard.
                 if let Some(arrival) = result
                     .arrivals()
@@ -1931,7 +1951,7 @@ impl Game {
                     ..
                 } = event
                 {
-                    entering_blocks.extend(entry.blocked_attacker.zip(result.moved[0]));
+                    entering_blocks.extend(entry.blocked_attacker.zip(result.arrivals().next()));
                 }
                 // "When you do" fires only if the replaced move happened.
                 if let Some(trigger) = pending.reflexive.as_deref().filter(|_| {
@@ -1942,7 +1962,7 @@ impl Game {
                     reflexive.push(trigger);
                 }
                 if let Some(link) = pending.exile_link.as_ref() {
-                    for object in result.arrivals().collect::<Vec<_>>() {
+                    for object in result.arrivals() {
                         if self.state.zones.zone_of(object) != Some(ZoneType::Exile) {
                             continue;
                         }
@@ -3961,26 +3981,17 @@ impl Game {
                     debug_assert!(false, "zone move must be validated before commit");
                     return EventResult::default();
                 };
-                return self.commit_zone_move(
+                return EventResult::from_transition(self.commit_zone_move(
                     appearance,
                     from,
                     to,
                     entry.for_zone(to),
                     lki,
                     followups,
-                );
+                ));
             }
             ProposedEvent::Draw { player, draw_step } => {
-                if let Some(drawn) = self.commit_draw(player, draw_step) {
-                    result.departed = drawn.departed;
-                    result.moved = [
-                        Some(drawn.arrival.into_id()),
-                        drawn.meld_arrival.map(|arrival| arrival.into_id()),
-                    ];
-                    true
-                } else {
-                    false
-                }
+                return EventResult::from_transition(self.commit_draw(player, draw_step));
             }
             ProposedEvent::Connive { .. } => true,
         };
@@ -4258,7 +4269,7 @@ mod tests {
             [move_to_graveyard.clone(), move_to_graveyard],
         );
         let results = game.complete_immediate_batch(batch);
-        let departed = results[0].departed.unwrap();
+        let departed = results[0].departed().unwrap();
         let arrival = results[0].arrivals().next().unwrap();
         assert_eq!(departed.id(), battlefield);
         let lki = departed.lki(&game).unwrap();
@@ -4268,8 +4279,7 @@ mod tests {
         assert_eq!(game.state.zones.zone_of(arrival), Some(ZoneType::Graveyard));
         assert!(game.latest_appearance(battlefield).is_none());
         assert!(!results[1].committed);
-        assert!(results[1].departed.is_none());
-        assert!(results[1].arrivals().next().is_none());
+        assert!(results[1].transition.is_none());
     }
 
     #[test]
@@ -4282,15 +4292,14 @@ mod tests {
         let batch = game.event_batch(EventBinding::None, [entry]);
         let results = game.complete_immediate_batch(batch);
         assert!(results[0].committed);
-        assert!(results[0].departed.is_none());
+        assert!(results[0].departed().is_none());
         assert_eq!(results[0].arrivals().next(), Some(token));
 
         let exile = game.zone_move_proposal(token, ZoneType::Exile, ZoneEntry::default());
         let batch = game.event_batch(EventBinding::None, [exile]);
         let results = game.complete_immediate_batch(batch);
         assert!(!results[0].committed);
-        assert!(results[0].departed.is_none());
-        assert!(results[0].arrivals().next().is_none());
+        assert!(results[0].transition.is_none());
         assert_eq!(game.state.zones.zone_of(token), Some(ZoneType::Hand));
     }
 

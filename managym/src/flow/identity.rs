@@ -4,11 +4,7 @@
 use crate::{
     agent::action::ActionSpace,
     cards::content_pack::default_content_pack,
-    flow::{
-        event::ObjectEventRef,
-        game::{Game, GameState},
-        proposed_event::EventResult,
-    },
+    flow::{event::ObjectEventRef, game::Game},
     state::{
         card::{CardDefId, ObjectDefinition},
         game_object::{
@@ -87,23 +83,6 @@ impl Transition {
             meld_arrival: None,
         }
     }
-
-    pub(super) fn from_event_result(result: EventResult) -> Option<Self> {
-        let [arrival, meld_arrival] = result.moved;
-        Some(Self {
-            departed: result.departed,
-            arrival: LatestAppearance(arrival?),
-            meld_arrival: meld_arrival.map(LatestAppearance),
-        })
-    }
-}
-
-impl GameState {
-    pub(crate) fn latest_appearance(&self, object: ObjectId) -> Option<LatestAppearance> {
-        self.zones
-            .is_latest(object)
-            .then_some(LatestAppearance(object))
-    }
 }
 
 /// How a face-down permanent showing no name is called in human labels.
@@ -119,7 +98,10 @@ pub(crate) struct ObservedIdentity {
 
 impl Game {
     pub(crate) fn latest_appearance(&self, object: ObjectId) -> Option<LatestAppearance> {
-        self.state.latest_appearance(object)
+        self.state
+            .zones
+            .is_latest(object)
+            .then_some(LatestAppearance(object))
     }
 
     /// A spell on the stack, or as it last existed there (CR 608.2h).

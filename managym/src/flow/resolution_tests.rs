@@ -6414,15 +6414,9 @@ fn end_turn_resumes_its_state_based_check_before_cleanup() {
             .find(|(_, o)| o.owner == player && o.name == name)
             .unwrap()
             .0;
-        game.push_spell_to_stack(
-            game.latest_appearance(object).unwrap(),
-            player,
-            vec![],
-            vec![],
-            Default::default(),
-        )
-        .unwrap()
-        .into_id()
+        game.announce_spell_on_stack(player, object, Default::default())
+            .unwrap()
+            .0
     };
     let bolt = spell(&mut game, "Lightning Bolt");
     let Some(Target::StackSpell(copy)) = game.copy_stack_object(Target::StackSpell(bolt), player)
@@ -8337,19 +8331,16 @@ fn departed_spell_keeps_announced_x_but_its_other_appearances_do_not() {
     let bolt = fixture_card(&game, player, "Lightning Bolt");
     let hand = game.move_object(bolt, ZoneType::Hand);
     game.state[hand].mana_cost = Some(ManaCost::parse("{X}{R}"));
-    let spell = game
-        .push_spell_to_stack(
-            game.latest_appearance(hand).unwrap(),
+    let (spell, _) = game
+        .announce_spell_on_stack(
             player,
-            vec![],
-            vec![],
+            hand,
             CastChoices {
                 x: 3,
                 ..CastChoices::default()
             },
         )
-        .unwrap()
-        .into_id();
+        .unwrap();
     assert_eq!(game.object_mana_value(spell), 4);
     let moved = game
         .move_appearance(game.latest_appearance(spell).unwrap(), ZoneType::Graveyard)

@@ -1077,10 +1077,9 @@ impl Game {
         second_first: bool,
         binding: &EventBinding,
     ) {
-        if second_first {
-            result.moved.swap(0, 1);
-        }
-        let [Some(first), Some(second)] = result.moved else {
+        result.meld_partner_first = second_first;
+        let mut arrivals = result.arrivals();
+        let (Some(first), Some(second)) = (arrivals.next(), arrivals.next()) else {
             return;
         };
         let owner = self.state[first].owner;
@@ -1220,7 +1219,7 @@ impl Game {
         self.complete_immediate_batch(batch)
             .into_iter()
             .next()
-            .and_then(Transition::from_event_result)
+            .and_then(|result| result.transition)
     }
 
     pub(crate) fn zone_move_proposal(
@@ -1367,14 +1366,14 @@ impl Game {
         mut entry: ZoneEntry,
         departing_lki: Option<ObjectLki>,
         followups: &mut Vec<ProposedEvent>,
-    ) -> EventResult {
+    ) -> Option<Transition> {
         let prior_object = prior.id();
         // CR 111.8: a token that has left the battlefield can't move to
         // another zone; it waits where it is to cease to exist (CR 704.5d).
         if old_zone.is_some_and(|zone| zone != ZoneType::Battlefield)
             && self.state[prior_object].kind() == crate::state::game_object::ObjectKind::Token
         {
-            return EventResult::default();
+            return None;
         }
         let object = self.state.entry_object(prior_object);
         let owner = object.owner;
@@ -1431,11 +1430,11 @@ impl Game {
             _ => None,
         };
 
-        let transition = self
+        let mut transition = self
             .state
             .mint_appearance(prior, holder, to_zone, entry.entry_copy);
         let departed = transition.departed;
-        let object_id = transition.arrival.into_id();
+        let object_id = transition.arrival.id();
         // A front-face spell from hand already shows its cast profile.
         // mint_appearance recorded the hand change. A mutable object borrow
         // here would also invalidate every battlefield characteristic.
@@ -1591,15 +1590,15 @@ impl Game {
                 self.end_effects_on(departed.id());
             }
         }
-        let second = second.map(|second| {
+        transition.meld_arrival = second.map(|second| {
             let arrival = self
                 .state
                 .mint_appearance(second, owner, to_zone, false)
-                .arrival
-                .into_id();
+                .arrival;
+            let object = arrival.id();
             if to_zone == ZoneType::Library {
-                self.state.library_order_pins_mut(owner).insert(arrival);
-                let definition = self.state[arrival].definition_id;
+                self.state.library_order_pins_mut(owner).insert(object);
+                let definition = self.state[object].definition_id;
                 self.state
                     .known_library_mut(owner)
                     .insert_top(None, Some(definition));
@@ -1607,12 +1606,12 @@ impl Game {
             if to_zone == ZoneType::Graveyard {
                 self.state
                     .turn
-                    .record_graveyard_arrival(arrival, old_zone == Some(ZoneType::Battlefield));
+                    .record_graveyard_arrival(object, old_zone == Some(ZoneType::Battlefield));
                 // CR 713.8: a second physical card arrives, with no second
                 // permanent departing. The primary move represents both in
                 // the public event history.
                 self.emit_trigger_event(GameEvent::CardMoved {
-                    object_id: arrival,
+                    object_id: object,
                     departed: None,
                     from: old_zone,
                     to: to_zone,
@@ -1623,16 +1622,11 @@ impl Game {
                     visible: true,
                 });
             }
-            self.capture_object_move(arrival, old_zone, Some(to_zone), event_controller);
+            self.capture_object_move(object, old_zone, Some(to_zone), event_controller);
             arrival
         });
         self.assert_library_knowledge();
-        EventResult {
-            committed: true,
-            moved: [Some(object_id), second],
-            departed,
-            ..Default::default()
-        }
+        Some(transition)
     }
 
     /// `player` bent: record the kind in their turn history and emit the

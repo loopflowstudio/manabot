@@ -2688,8 +2688,8 @@ crosses a zone change only as a field of it, with the rule that allows it:
 | CR 400.7d | a permanent knows how its spell was cast: that it was cast, the value of X and the mana spent | `CarryOver::cast` |
 | CR 400.7e, f | a zone-change trigger (dies, leaves the battlefield, an Aura put into the graveyard) finds the object in the public zone it moved to | `CardMoved.object_id` is the successor; `departed` names its exact pre-move appearance for LKI |
 | CR 400.7g, h | a permission to cast a card, and the effect that granted it, find the spell on the stack | the grant holds the exact `ObjectId` in its permitted zone; casting returns the spell's `ObjectId`, and the spell records the zone it was cast from (`SpellOnStack.cast_from`) |
-| CR 400.7i | an effect that lets a land be played finds the land on the battlefield | the entry batch's `EventResult.moved`, bound when the batch completes (an entry replacement may suspend it first) |
-| CR 400.7j | an effect or cost that moves an object to a public zone finds it there ("exile it, then return it", "if you do") | the move's returned `ObjectId`, held by the effect frame (`Moved`, `CreatedThisWay`) or the exile link |
+| CR 400.7i | an effect that lets a land be played finds the land on the battlefield | the effect frame binds the arrivals when the entry batch completes, including after a replacement choice |
+| CR 400.7j | an effect or cost that moves an object to a public zone finds it there ("exile it, then return it", "if you do") | the arrival’s `ObjectId`, held by the effect frame (`Moved`, `CreatedThisWay`) or the exile link |
 | CR 715.3d | resolving an Adventure can give its caster permission to cast the permanent spell from exile | the selected Adventure replacement grants access to the exact exile successor. Bilbo’s competing exile replacement creates no grant. |
 | [Tarkir: Dragonstorm release notes](https://magic.wizards.com/en/news/feature/tarkir-dragonstorm-release-notes) | an Omen uses its own characteristics while casting and on the stack | Vizier permits Twinmaw Stormbrood from the library. Charring Bite resolves into its owner’s library and shuffles it. A counter or loss of its only target sends it to the graveyard. |
 | CR 111.12, 608.3f | a copy of a permanent spell becomes a token | the new object's kind |
@@ -2863,68 +2863,33 @@ object the card is now and returns the one it becomes.
 
 #### Transition handles
 
-Inside `managym/src/flow/`, direct zone moves consume a non-`Copy`, non-`Clone`
-`LatestAppearance` and return a `#[must_use]` `Transition` when the move
-happens. The transition separates the departed appearance (read-only LKI)
-from the arrival (act on it):
+Inside `flow/`, acquire a `LatestAppearance` before moving an object.
+Each move consumes the handle. Use the retired appearance for last known
+information (CR 608.2h) and the arrival for the next move (CR 400.7).
 
 ```rust
-let handle = game.latest_appearance(ogre)?;
-let exiled = game.move_appearance(handle, ZoneType::Exile)?;
-
-// `departed` is `Option<DepartedObject>` (Copy, LKI-only); `None` on first-zone entry.
-let departed = exiled.departed.expect("leaving a zone retires the old id");
-assert_eq!(departed.lki(&game).unwrap().from_zone, ZoneType::Battlefield);
-
-// `exiled.arrival` is the next `LatestAppearance`. Consuming it moves the exiled card;
-// the original `ogre` id is now stale, so re-acquiring a handle returns `None`.
+let ogre = game.latest_appearance(ogre_id)?;
+let exiled = game.move_appearance(ogre, ZoneType::Exile)?;
+let lki = exiled.departed?.lki(&game)?;
+assert_eq!(lki.from_zone, ZoneType::Battlefield);
 let returned = game.move_appearance(exiled.arrival, ZoneType::Battlefield)?;
-assert!(game.latest_appearance(ogre).is_none());
-let returned_id: ObjectId = returned.arrival.into_id();
 ```
 
-Two `pub(crate)` handles wrap an `ObjectId`. A transition carries the handles
-for each side of a move:
+A refused move returns `None`. A new object entering its first zone keeps
+its id and has no departure. A meld split also yields the partner in
+`meld_arrival`. Revealed library cards can acquire a new appearance within
+the library (CR 701.20d). When an object ceases to exist, `cease_object`
+records the departure for physical-copy capture.
 
-| Type | Trait bounds | Role |
-| --- | --- | --- |
-| `LatestAppearance` | `!Copy`, `!Clone` | Acquired via `GameState::latest_appearance` / `Game::latest_appearance` when `zones.is_latest(id)` holds (which admits newly allocated tokens, outside-game cards and separated meld partners in addition to in-zone objects). Consumed by direct movers, `mint_appearance`, `renew_library_appearance` and `cease_object`; use `id()` to inspect or `into_id()` to store into `Copy` state. |
-| `DepartedObject` | `Copy` | Read-only handle to a retired appearance: `lki(&Game)`, `spell_lki(&Game)` and `id()`. No zone-moving or cessation helper accepts it. |
-| `Transition` | `#[must_use]` | `{ departed: Option<DepartedObject>, arrival: LatestAppearance, meld_arrival: Option<LatestAppearance> }`. `departed` is `None` when an object enters its first zone (no prior id is retired); `meld_arrival` holds the separated partner when a melded permanent leaves. |
+`LatestAppearance` checks the slot generation when acquired. It admits
+objects awaiting their first zone. Stored ids are copyable, so another
+move can retire the appearance before use. A suspended event batch
+retains ids and validates them at commit. Its result owns the same
+`Transition` a direct mover receives.
 
-- **Direct moves** (`move_appearance`, `move_object_with_entry`,
-  `put_library_top_in_hand`, `reveal_object_to_hand`, `commit_draw`) return
-  `Option<Transition>`. A move that does not happen (already in that zone,
-  stale id, or a non-battlefield token refused under CR 111.8) consumes the
-  handle and returns `None`; a caller that still needs the object re-acquires
-  it with `latest_appearance`. Infallible appearance mints
-  (`TrackedState::mint_appearance`, `renew_library_appearance` for CR 701.20d)
-  return `Transition`. The arrival names the appearance the move made, even
-  if a follow-up has already moved it again. Stack announcement and library
-  placement return just the next appearance.
-- **Cessation** goes through `Game::cease_object(handle, from, owner) -> DepartedObject`,
-  which removes the object from its zone and records the quiet transition in
-  physical-copy capture in one call.
-- **Event batches** keep `ObjectId` in `ProposedEvent::ZoneMove` and
-  `EventResult.moved` because batches are `Clone` and can suspend for
-  replacement choices. The final freshness check acquires `LatestAppearance`
-  for `commit_zone_move`. A stale proposal produces an uncommitted result.
-  `EventResult.departed: Option<DepartedObject>` carries the retired appearance
-  for death triggers and `moved_from` bindings.
-- **Paid-object selectors** (`ObjectSelector::Paid(how)`) resolve through one
-  shared helper across `select`, `GameValueEnv::property` and
-  `Effect::BecomeCopy`: the paying appearance's battlefield LKI when present
-  (CR 608.2h), then for an exile cost its immediate successor if still in
-  exile (CR 400.7j), otherwise the paying appearance if still in a zone.
-- **Public wrappers and limits:** `Game::move_object` and `Game::manifest` keep
-  their `ObjectId -> ObjectId` signatures (returning the original id when no
-  move happens), and `ObjectId` stays `Copy` in stored state and wire types.
-  Because object ids still originate from `Copy` state (events, frames,
-  targets, selections), a caller's original `ObjectId` binding stays in scope
-  after a move and two handles can still be acquired for one appearance. These
-  types make the compiler flag accidentally ignored move results and separate
-  departed LKI reads from arrivals. The runtime `is_latest` checks remain in
-  place because the types cannot prevent every stale `ObjectId` use.
+`ObjectSelector::Paid` reads battlefield LKI when available. For an exile
+cost it can follow the paying appearance to its immediate successor in exile
+(CR 400.7j). Otherwise it uses the paying appearance while still in a zone.
 
 #### Names
 

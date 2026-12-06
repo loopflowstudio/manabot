@@ -1484,14 +1484,8 @@ fn nested_library_selections_show_their_looked_at_pool() {
     game.scenario_force_card_in_hand(PlayerId(0), "Memories Returning")
         .unwrap();
     let spell = in_hand(&game, "Memories Returning").unwrap();
-    game.push_spell_to_stack(
-        game.latest_appearance(spell).unwrap(),
-        PlayerId(0),
-        Vec::new(),
-        Vec::new(),
-        Default::default(),
-    )
-    .unwrap();
+    game.announce_spell_on_stack(PlayerId(0), spell, Default::default())
+        .unwrap();
     game.resolve_top_of_stack();
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     assert_eq!(looked(&game), 5, "the caster's first pick");
@@ -1527,14 +1521,8 @@ fn nested_library_selections_show_their_looked_at_pool() {
         vec![lands],
     )];
     game.state[vessel].targeting = Vec::new();
-    game.push_spell_to_stack(
-        game.latest_appearance(vessel).unwrap(),
-        PlayerId(0),
-        Vec::new(),
-        Vec::new(),
-        Default::default(),
-    )
-    .unwrap();
+    game.announce_spell_on_stack(PlayerId(0), vessel, Default::default())
+        .unwrap();
     game.resolve_top_of_stack();
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     assert_eq!(looked(&game), 3, "the hand pick");

@@ -56,14 +56,8 @@ fn stack_object_ids_are_not_part_of_the_loop_state() {
         .unwrap()
         .0;
     let controller = game.state[bolt].owner;
-    game.push_spell_to_stack(
-        game.latest_appearance(bolt).unwrap(),
-        controller,
-        Vec::new(),
-        Vec::new(),
-        Default::default(),
-    )
-    .unwrap();
+    game.announce_spell_on_stack(controller, bolt, Default::default())
+        .unwrap();
     let base = game.state.loop_fingerprint();
     let StackObject::Spell(spell) = &mut game.state.stack_objects[0] else {
         unreachable!("a spell was pushed");

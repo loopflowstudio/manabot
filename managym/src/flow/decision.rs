@@ -2435,7 +2435,7 @@ impl Game {
                         ..
                     },
                     Some(departed),
-                ) = (&pending.event, result.departed)
+                ) = (&pending.event, result.departed())
                 {
                     departures.push(RetainedDeparture::new(departed.id()));
                 }
@@ -2452,7 +2452,7 @@ impl Game {
                 frame.moved.clear();
                 for (event, result) in batch.events.iter().zip(results) {
                     if let (ProposedEvent::ZoneMove { to, .. }, Some(departed)) =
-                        (&event.event, result.departed)
+                        (&event.event, result.departed())
                     {
                         let object_id = departed.id();
                         self.emit(GameEvent::SpellCountered { object_id, by });
@@ -6639,25 +6639,17 @@ mod event_result_tests {
                     game.discard_proposal(discard, DiscardCause::effect(&frame)),
                 ],
             );
-            let first = game.move_object(first, ZoneType::Library);
+            let mut results = game.complete_immediate_batch(batch.clone());
+            let moved = results[0].transition.as_mut().unwrap();
+            let first = moved.arrival.id();
+            moved.meld_arrival = game.latest_appearance(second);
+            results[0].meld_partner_first = reverse;
             let pair = if reverse {
                 [second, first]
             } else {
                 [first, second]
             };
-            let discarded = game.move_object(discard, ZoneType::Graveyard);
-            let results = [
-                EventResult {
-                    committed: true,
-                    moved: pair.map(Some),
-                    ..Default::default()
-                },
-                EventResult {
-                    committed: true,
-                    moved: [Some(discarded), None],
-                    ..Default::default()
-                },
-            ];
+            let discarded = results[1].arrivals().next().unwrap();
             batch.binding = EventBinding::Moved {
                 linked: None,
                 shuffle: false,

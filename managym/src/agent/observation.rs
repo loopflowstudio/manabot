@@ -3330,16 +3330,9 @@ mod characteristics_tests {
     fn copied_spells_keep_identity_and_x_without_becoming_cards() {
         let mut game = game();
         let source = game.state.zones.latest().next().unwrap();
-        let spell = game
-            .push_spell_to_stack(
-                game.latest_appearance(source).unwrap(),
-                PlayerId(0),
-                vec![],
-                vec![],
-                Default::default(),
-            )
-            .unwrap()
-            .into_id();
+        let (spell, _) = game
+            .announce_spell_on_stack(PlayerId(0), source, Default::default())
+            .unwrap();
         let target = Target::StackSpell(spell);
         game.copy_stack_object(target, PlayerId(0)).unwrap();
         for (index, object) in game.state.stack_objects.iter_mut().enumerate() {

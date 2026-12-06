@@ -3000,16 +3000,9 @@ mod cache_tests {
         let player = PlayerId(0);
         let card = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
         let hand_size = game.hand_size(player);
-        let spell = game
-            .push_spell_to_stack(
-                game.latest_appearance(card).unwrap(),
-                player,
-                vec![],
-                vec![],
-                Default::default(),
-            )
-            .unwrap()
-            .into_id();
+        let (spell, _) = game
+            .announce_spell_on_stack(player, card, Default::default())
+            .unwrap();
         assert_eq!(game.state.zones.zone_of(spell), Some(ZoneType::Stack));
         assert_eq!(game.hand_size(player), hand_size - 1);
     }
@@ -3288,14 +3281,8 @@ mod cache_tests {
         let hand_size = game.hand_size(player);
         assert_eq!(game.characteristics(ogre).power, hand_size);
         let card = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
-        game.push_spell_to_stack(
-            game.latest_appearance(card).unwrap(),
-            player,
-            vec![],
-            vec![],
-            Default::default(),
-        )
-        .unwrap();
+        game.announce_spell_on_stack(player, card, Default::default())
+            .unwrap();
         assert_eq!(game.characteristics(ogre).power, hand_size - 1);
     }
 
@@ -3324,8 +3311,8 @@ mod cache_tests {
         let results = game.complete_immediate_batch(batch);
         let drawn = &results[0];
         assert!(drawn.committed);
-        assert_eq!(drawn.departed.unwrap().id(), top);
-        assert_eq!(drawn.moved, [Some(in_hand.arrival.id()), None]);
+        assert_eq!(drawn.departed().unwrap().id(), top);
+        assert!(drawn.arrivals().eq([in_hand.arrival.id()]));
         assert_eq!(
             game.state.zones.zone_of(in_hand.arrival.id()),
             Some(ZoneType::Hand)
