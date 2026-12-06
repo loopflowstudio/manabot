@@ -262,3 +262,6 @@ Target 2 done (conformance re-recorded, 24/24, committed). Remaining: target 4 (
 
 ## Pass 5
 Target 4 partial: skycoach_waypoint witness added + ledger remapped (oracle_rulings 1/1 passes). Remaining target 4: repartee (4 behaviors), scolding_administrator (mixed/LKI counters), conciliator_s_duelist (aura/equipment/counters), converge (free/reduced/tax), abigale/emeritus_of_conflict/abundance. Then target 5.
+
+## Pass 6
+Target 4 partial: repartee (ordering/target-leaves/two targets/stack copy) and scolding_administrator mixed-counter LKI witnesses added; oracle_rulings + mechanic_rulings remapped and pass. Remaining target 4: conciliator_s_duelist (aura/equipment/counters/new ObjectId, `08cb2aae9576`), converge (`1519ae085925`,`8da39b548b02`,`f83828396d0e`; free/reduced/tax), abigale/emeritus_of_conflict/abundance. Then target 5.
