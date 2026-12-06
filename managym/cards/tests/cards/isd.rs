@@ -498,6 +498,75 @@ fn essence_of_the_wild_copies_ignore_counters_and_a_second_essence() {
     );
 }
 
+#[test]
+fn essence_of_the_wild_copies_ignore_modifiers_and_battlefield_state() {
+    use crate::support::{
+        game::{set_counters, until_end_of_turn},
+        inspect::card_of,
+        play::{cast, play_and_settle, spend_colorless},
+    };
+    use managym::state::{
+        effect::Modification, game_object::Target, mana::Color, permanent::CounterKind,
+    };
+
+    let mut s = five_color_setup(&[
+        "Essence of the Wild",
+        "Runeclaw Bear",
+        "Pacifism",
+        "Goldvein Pick",
+    ]);
+    let origin = s.force_permanent_on_battlefield(0, "Essence of the Wild");
+    cast(&mut s, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(origin)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let pick = s.force_permanent_on_battlefield(0, "Goldvein Pick");
+    s.game_mut().state.permanents[pick]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
+        card_of(&s, origin),
+    ));
+    set_counters(&mut s, origin, CounterKind::MinusOneMinusOne, 1);
+    until_end_of_turn(
+        &mut s,
+        origin,
+        Modification::SetColors([Color::Blue].into()),
+    );
+    s.game_mut().state.permanents[origin]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    assert!(tapped(&s, origin));
+    assert_eq!(
+        s.game().characteristics(origin).colors,
+        [Color::Blue].into()
+    );
+
+    let bear = play_and_settle(&mut s, "Runeclaw Bear");
+    let copy = permanent_of(&s, bear).unwrap();
+    let view = s.game().characteristics(copy);
+    assert_eq!(view.name, "Essence of the Wild");
+    assert_eq!(view.pt(), (6, 6));
+    assert_eq!(view.colors, [Color::Green].into());
+    assert!(!tapped(&s, copy));
+    let donor = Some(managym::state::game_object::AttachmentTarget::Permanent(
+        card_of(&s, origin),
+    ));
+    for name in ["Pacifism", "Goldvein Pick"] {
+        let [attachment] = s.battlefield_permanents_named(0, name)[..] else {
+            panic!("expected attached {name}");
+        };
+        assert_eq!(
+            s.game().state.permanents[attachment]
+                .as_ref()
+                .unwrap()
+                .attached_to,
+            donor
+        );
+    }
+}
+
 /// Altar's Reap sacrifices a creature as an additional cost and draws two
 /// cards; with no creature to sacrifice it cannot be cast.
 #[test]
@@ -639,4 +708,75 @@ fn blasphemous_act_never_discounts_the_red_pip() {
         s.game_mut().scenario_refresh_priority().unwrap();
         assert_eq!(can_cast(&s, act), expected);
     }
+}
+
+#[test]
+fn essence_of_the_wild_suppresses_entry_text_but_not_external_replacements() {
+    use crate::support::{inspect::counters, play::play_and_settle};
+
+    let mut s = five_color_setup(&[
+        "Essence of the Wild",
+        "Authority of the Consuls",
+        "Wall of Omens",
+        "Mossborn Hydra",
+    ]);
+    s.force_permanent_on_battlefield(0, "Essence of the Wild");
+    s.force_permanent_on_battlefield(1, "Authority of the Consuls");
+    let before = s.zone_size(0, ZoneType::Hand);
+    let wall = play_and_settle(&mut s, "Wall of Omens");
+    s.assert_zone_size(0, ZoneType::Hand, before);
+    let wall = permanent_of(&s, wall).unwrap();
+    assert_eq!(s.game().characteristics(wall).name, "Essence of the Wild");
+    assert!(tapped(&s, wall));
+
+    let hydra = play_and_settle(&mut s, "Mossborn Hydra");
+    let hydra = permanent_of(&s, hydra).unwrap();
+    assert_eq!(s.game().characteristics(hydra).name, "Essence of the Wild");
+    assert_eq!(counters(&s, hydra), 0);
+}
+
+#[test]
+fn essence_of_the_wild_passes_along_copiable_ability_exceptions() {
+    use crate::support::{
+        game::move_from_library,
+        play::{cast, choose_mode, play_and_settle, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&[
+        "Essence of the Wild",
+        "Unstable Shapeshifter",
+        "Runeclaw Bear",
+    ]);
+    let shifter = s.force_permanent_on_battlefield(0, "Unstable Shapeshifter");
+    move_from_library(&mut s, 1, "Essence of the Wild", ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    settle(&mut s);
+    let view = s.game().characteristics(shifter);
+    assert_eq!(view.name, "Essence of the Wild");
+    assert_eq!(view.triggered_abilities.len(), 1);
+
+    let mut compete = s.clone();
+    compete.force_permanent_on_battlefield(0, "Essence of the Wild");
+    let bear = cast(&mut compete, "Runeclaw Bear");
+    spend_colorless(&mut compete);
+    resolve_top(&mut compete);
+    assert_eq!(compete.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(compete.action_space().actions.len(), 2);
+    let mut last_ability_counts = [0, 1].map(|first| {
+        let mut branch = compete.clone();
+        choose_mode(&mut branch, first);
+        let copy = permanent_of(&branch, bear).unwrap();
+        let view = branch.game().characteristics(copy);
+        assert_eq!(view.name, "Essence of the Wild");
+        view.triggered_abilities.len()
+    });
+    last_ability_counts.sort_unstable();
+    assert_eq!(last_ability_counts, [0, 1]);
+
+    let bear = play_and_settle(&mut s, "Runeclaw Bear");
+    let copy = permanent_of(&s, bear).unwrap();
+    let view = s.game().characteristics(copy);
+    assert_eq!(view.name, "Essence of the Wild");
+    assert_eq!(view.triggered_abilities.len(), 1);
 }

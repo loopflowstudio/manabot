@@ -516,3 +516,80 @@ fn gnarlid_colony_copies_its_kicker_on_the_stack_but_not_on_the_battlefield() {
     let clone = cast_clone_as(&mut s, original);
     assert_eq!(counters(&s, permanent_of(&s, clone).unwrap()), 0);
 }
+
+#[test]
+fn glasspool_mana_value_tracks_the_face_in_use() {
+    use crate::support::{
+        game::{move_card, move_to_hand},
+        inspect::{current_object, permanent_of},
+        play::{cast_card, choose, spend_colorless},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{card::SpellProfile, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Glasspool Mimic"]);
+    let card = move_to_hand(&mut s, "Glasspool Mimic");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let value = |s: &crate::support::game::Scenario| current_object(s, card).mana_value_with_x(0);
+    assert_eq!(value(&s), 3);
+
+    let mut front = s.clone();
+    cast_card(&mut front, card);
+    spend_colorless(&mut front);
+    assert_eq!(value(&front), 3);
+    settle(&mut front);
+    assert_eq!(value(&front), 3);
+
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, profile: SpellProfile::BackFace, .. } if *object == card),
+    );
+    assert!(permanent_of(&s, card).is_some());
+    assert_eq!(current_object(&s, card).name, "Glasspool Shore");
+    assert_eq!(value(&s), 0);
+
+    for zone in [
+        ZoneType::Hand,
+        ZoneType::Graveyard,
+        ZoneType::Exile,
+        ZoneType::Library,
+    ] {
+        let mut returned = s.clone();
+        move_card(&mut returned, card, zone);
+        assert_eq!(
+            current_object(&returned, card).name,
+            "Glasspool Mimic",
+            "{zone:?}"
+        );
+        assert_eq!(value(&returned), 3, "{zone:?}");
+    }
+}
+
+#[test]
+fn glasspool_mimics_added_types_are_copiable() {
+    use crate::support::{
+        inspect::permanent_of,
+        play::{cast_clone_as, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Glasspool Mimic", "Hill Giant", "Clone"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let object = cast(&mut s, "Glasspool Mimic");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    let mimic = permanent_of(&s, object).unwrap();
+    let clone = cast_clone_as(&mut s, mimic);
+    let clone = permanent_of(&s, clone).unwrap();
+
+    for id in [mimic, clone] {
+        let view = s.game().characteristics(id);
+        assert_eq!(view.name, "Hill Giant");
+        assert!(view.has_subtype("Giant"));
+        assert!(view.has_subtype("Rogue"));
+        assert!(view.has_subtype("Shapeshifter"));
+    }
+}

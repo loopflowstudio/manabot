@@ -158,13 +158,12 @@ fn tireless_tracker_ignores_lands_entering_under_an_opponents_control() {
 
 /// Altered Ego copying an X creature: the copied "enters with X counters"
 /// reads the X chosen for Ego's spell (CR 107.3m) on top of Ego's own X
-/// counters. Current rules supersede XMage's 3/3 expectation. Wildwood
-/// Scourge stands in for Endless One.
+/// counters. The permanent's mana value still treats X as zero.
 #[test]
 fn altered_ego_copying_an_x_creature_reads_its_own_spells_x_twice() {
     use crate::support::{
         game::{five_color_unfunded_setup, set_counters},
-        inspect::counters,
+        inspect::{counters, current_object},
         play::{cast, choose_mode, resolve_top, settle, spend_colorless},
     };
     use managym::state::{game_object::Target, permanent::CounterKind};
@@ -182,6 +181,64 @@ fn altered_ego_copying_an_x_creature_reads_its_own_spells_x_twice() {
     let copy = permanent_of(&s, ego).unwrap();
     assert_eq!(s.game().characteristics(copy).name, "Wildwood Scourge");
     assert_eq!(counters(&s, copy), 6);
+    assert_eq!(current_object(&s, ego).mana_value_with_x(0), 1);
     assert_eq!(s.game().characteristics(copy).pt(), (6, 6));
     assert_eq!(s.game().characteristics(scourge).pt(), (2, 2));
+}
+
+#[test]
+fn altered_ego_only_copies_the_showing_face_and_cannot_return_transformed() {
+    use crate::support::{
+        game::{set_counters, until_end_of_turn},
+        inspect::{current_object, zone_of},
+        play::{cast, choose_mode, resolve_top, spend_colorless},
+    };
+    use managym::{
+        flow::{turn::StepKind, zones::TransformCause},
+        state::{
+            effect::Modification, game_object::Target, permanent::CounterKind, zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["Altered Ego", "Instigator Gang", "The Legend of Kuruk"]);
+    let gang = s.force_permanent_on_battlefield(0, "Instigator Gang");
+    s.game_mut()
+        .transform_permanent(gang, TransformCause::Instruction);
+    assert_eq!(s.game().characteristics(gang).name, "Wildblood Pack");
+    let cast_as = |s: &mut crate::support::game::Scenario, donor| {
+        let ego = cast(s, "Altered Ego");
+        choose_mode(s, 0);
+        spend_colorless(s);
+        resolve_top(s);
+        assert!(s.choose_target(Target::Permanent(donor)));
+        settle(s);
+        ego
+    };
+    let back_copy = cast_as(&mut s, gang);
+    let back_copy = permanent_of(&s, back_copy).unwrap();
+    assert_eq!(s.game().characteristics(back_copy).name, "Wildblood Pack");
+    s.game_mut()
+        .transform_permanent(back_copy, TransformCause::Instruction);
+    assert_eq!(s.game().characteristics(back_copy).name, "Wildblood Pack");
+
+    let kuruk = s.force_permanent_on_battlefield(0, "The Legend of Kuruk");
+    until_end_of_turn(&mut s, kuruk, Modification::BecomeCreature);
+    until_end_of_turn(
+        &mut s,
+        kuruk,
+        Modification::SetBasePt {
+            power: Some(2),
+            toughness: Some(2),
+        },
+    );
+    let saga_copy = cast_as(&mut s, kuruk);
+    let saga = permanent_of(&s, saga_copy).unwrap();
+    assert_eq!(s.game().characteristics(saga).name, "The Legend of Kuruk");
+    set_counters(&mut s, saga, CounterKind::Lore, 2);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, saga_copy), Some(ZoneType::Exile));
+    assert_eq!(current_object(&s, saga_copy).name, "Altered Ego");
 }

@@ -1203,3 +1203,28 @@ fn juggernaut_does_not_attack_when_unable_or_when_a_tax_is_declined() {
 fn giant_growth_gives_three_three_until_end_of_turn() {
     crate::assert_targeted_pump("Giant Growth", "Gray Ogre", 0, (5, 5), &[], 0, 0);
 }
+
+#[test]
+fn copy_artifact_copies_color_or_enters_as_an_inert_enchantment() {
+    use managym::state::mana::Color;
+
+    let mut s = five_color_setup(&["Copy Artifact", "Juggernaut"]);
+    let first = cast(&mut s, "Copy Artifact");
+    settle(&mut s);
+    let first = permanent_of(&s, first).unwrap();
+    let view = s.game().characteristics(first);
+    assert_eq!(view.name, "Copy Artifact");
+    assert!(view.types.is_enchantment());
+    assert!(!view.types.is_artifact());
+    assert!(view.colors.contains(&Color::Blue));
+
+    let juggernaut = s.force_permanent_on_battlefield(1, "Juggernaut");
+    let second = cast(&mut s, "Copy Artifact");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(juggernaut)));
+    settle(&mut s);
+    let view = s.game().characteristics(permanent_of(&s, second).unwrap());
+    assert_eq!(view.name, "Juggernaut");
+    assert!(view.colors.is_empty());
+}

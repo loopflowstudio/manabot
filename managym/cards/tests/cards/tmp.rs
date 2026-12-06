@@ -278,3 +278,117 @@ fn rolling_thunder_divides_x_damage_among_chosen_targets() {
     assert_eq!(s.life(1), 18);
     assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 1);
 }
+
+#[test]
+fn shapeshifter_copies_a_shrouded_creature_without_replaying_entry() {
+    use crate::support::{
+        game::{five_color_setup, until_end_of_turn},
+        play::{cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Unstable Shapeshifter", "Wall of Omens"]);
+    let shifter = s.force_permanent_on_battlefield(0, "Unstable Shapeshifter");
+    let wall = cast(&mut s, "Wall of Omens");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let wall = crate::support::inspect::permanent_of(&s, wall).unwrap();
+    until_end_of_turn(
+        &mut s,
+        wall,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Shroud])),
+    );
+    let before = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    let view = s.game().characteristics(shifter);
+    assert_eq!(view.name, "Wall of Omens");
+    assert!(!view.keywords.has(Keyword::Shroud));
+    s.assert_zone_size(0, ZoneType::Hand, before + 1);
+}
+
+#[test]
+fn shapeshifter_recalculates_copied_power_and_toughness() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        play::play_and_settle,
+    };
+
+    let mut s = five_color_setup(&[
+        "Unstable Shapeshifter",
+        "Tarmogoyf",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    let shifter = s.force_permanent_on_battlefield(0, "Unstable Shapeshifter");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    play_and_settle(&mut s, "Tarmogoyf");
+    assert_eq!(s.game().characteristics(shifter).pt(), (1, 2));
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    assert_eq!(s.game().characteristics(shifter).pt(), (2, 3));
+}
+
+#[test]
+fn shapeshifter_copies_both_triggers_then_returns_to_one() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_top, settle, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Unstable Shapeshifter", "Gray Ogre"]);
+    let first = s.force_permanent_on_battlefield(0, "Unstable Shapeshifter");
+    cast(&mut s, "Unstable Shapeshifter");
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(first).triggered_abilities.len(), 2);
+
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::OrderTriggers
+    );
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    let host = crate::support::inspect::card_of(&s, first);
+    assert_eq!(
+        s.game()
+            .state
+            .stack_objects
+            .iter()
+            .filter(|ability| ability.source_object() == host)
+            .count(),
+        2,
+    );
+    settle(&mut s);
+    let view = s.game().characteristics(first);
+    assert_eq!(view.name, "Gray Ogre");
+    assert_eq!(view.triggered_abilities.len(), 1);
+}
+
+#[test]
+fn shapeshifter_loses_its_retained_trigger_to_an_earlier_ability_loss() {
+    use crate::support::{
+        game::{five_color_setup, until_end_of_turn},
+        play::{cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::effect::Modification;
+
+    let mut s = five_color_setup(&["Unstable Shapeshifter", "Gray Ogre", "Hill Giant"]);
+    let shifter = s.force_permanent_on_battlefield(0, "Unstable Shapeshifter");
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    until_end_of_turn(&mut s, shifter, Modification::LoseAllAbilities);
+    settle(&mut s);
+    let view = s.game().characteristics(shifter);
+    assert_eq!(view.name, "Gray Ogre");
+    assert!(view.triggered_abilities.is_empty());
+    cast(&mut s, "Hill Giant");
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(shifter).name, "Gray Ogre");
+}
