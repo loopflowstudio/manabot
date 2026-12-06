@@ -199,6 +199,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::Trains { .. }
         | TriggerCondition::NoCounters { .. }
         | TriggerCondition::State(_)
+        | TriggerCondition::ChosenPlayerLoses
         | TriggerCondition::Expend(_)
         | TriggerCondition::SpellTargetsOnlyThis { .. }
         | TriggerCondition::EntersTheBattlefield { .. }
@@ -279,6 +280,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         | ReplacementEffect::PreventCombatDamage
         | ReplacementEffect::ModifyDamage { .. }
         | ReplacementEffect::UnspentManaBecomesRed
+        | ReplacementEffect::AsTransforms(_)
         | ReplacementEffect::ModifyCounters { .. }
         | ReplacementEffect::ReplaceTokenCreation { .. }
         | ReplacementEffect::MultiplyTokens { .. } => FunctionZones::Default,

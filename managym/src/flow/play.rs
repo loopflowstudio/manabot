@@ -591,11 +591,19 @@ impl Game {
                     i32::from(face.mana_cost.as_ref().map_or(0, |cost| cost.mana_value))
                         <= self.controller_value(limit, controller)
                 })
-            && permission
-                .terms
-                .condition
-                .as_ref()
-                .is_none_or(|condition| self.check_static_condition(condition, controller))
+            && permission.terms.condition.as_ref().is_none_or(|condition| {
+                // A grant linked to its source asks about that exact object.
+                let linked = match route {
+                    PlayRoute::Grant(key) => self
+                        .grant_by_key(object, key)
+                        .and_then(|grant| grant.source),
+                    _ => None,
+                };
+                match linked {
+                    Some(source) => self.check_source_condition(condition, controller, source),
+                    None => self.check_static_condition(condition, controller),
+                }
+            })
     }
 
     /// Name the first unlimited permission admitting each distinct cast of a face.
@@ -2548,6 +2556,7 @@ impl Game {
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
             copiable_ability: None,
+            cant_be_copied: ability.cant_be_copied,
             effects: ability.effects,
             program,
             source_transforms,
@@ -2601,6 +2610,7 @@ impl Game {
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
             copiable_ability: None,
+            cant_be_copied: ability.cant_be_copied,
             effects: ability.effects,
             program: false,
             source_transforms: 0,

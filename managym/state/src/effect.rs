@@ -27,6 +27,7 @@ use super::{
     },
     game_object::{CopiableValues, ObjectId, PlayerId, PublicId},
     mana::{Color, Colors},
+    permanent::CounterKind,
 };
 
 /// How a continuous effect changes a player's maximum hand size (CR 402.2).
@@ -197,6 +198,16 @@ pub enum Modification<N = i32> {
     /// The permanent is prepared (CR 723.3), even while its associated
     /// spell copy does not exist during phasing.
     Prepared,
+    /// Replacement on one permanent spell: the permanent it becomes enters
+    /// with these additional counters (CR 614.1c).
+    EntersWithCounters {
+        kind: CounterKind,
+        count: N,
+    },
+    /// Prevention on a player: all damage that would be dealt to permanents
+    /// they control matching the predicate is prevented, read as the damage
+    /// is dealt (CR 611.2c, 615.1a).
+    PreventDamageTo(Box<crate::predicate::CardPredicate>),
 }
 
 impl<N> Modification<N> {
@@ -279,11 +290,16 @@ impl<N> Modification<N> {
             Self::MaxHandSize(change) => Modification::MaxHandSize(*change),
             Self::DamageCantBePrevented => Modification::DamageCantBePrevented,
             Self::PreventDamageDealtBy => Modification::PreventDamageDealtBy,
+            Self::EntersWithCounters { kind, count } => Modification::EntersWithCounters {
+                kind: *kind,
+                count: amount(count),
+            },
             Self::CantBeCountered => Modification::CantBeCountered,
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::SkipsCombatPhasesNextTurn => Modification::SkipsCombatPhasesNextTurn,
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
             Self::CantCast(spells) => Modification::CantCast(spells.clone()),
+            Self::PreventDamageTo(permanents) => Modification::PreventDamageTo(permanents.clone()),
             Self::Hexproof => Modification::Hexproof,
             Self::ProtectionFromEverything => Modification::ProtectionFromEverything,
             Self::PhasedOut => Modification::PhasedOut,

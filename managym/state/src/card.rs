@@ -713,6 +713,19 @@ pub enum EntryChoiceKind {
     Parity,
 }
 
+/// What a permanent's controller does as it transforms.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum TransformAction {
+    /// "You get an emblem" (CR 114.4).
+    CreateEmblem {
+        #[serde(rename = "emblem_key")]
+        emblem: String,
+    },
+    /// "Choose an opponent": in a two-seat game, the other player. The
+    /// answer replaces whatever this permanent chose before.
+    ChooseOpponent,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum EntryUnless {
     Condition(Condition),
@@ -767,6 +780,11 @@ pub enum ReplacementEffect {
     /// prevented (CR 615.1a). Only a resolved `Modification::PreventCombatDamage`
     /// record offers it; no definition prints it.
     PreventCombatDamage,
+    /// "As this creature transforms into [this face], ..." (CR 614.1c): part
+    /// of the transform of a permanent already on the battlefield, read from
+    /// the face it turns to. Nothing uses the stack, and a permanent entering
+    /// transformed has not transformed (CR 712.14a).
+    AsTransforms(TransformAction),
     ModifyLifeGain {
         who: super::ability::Actor,
         additional: i32,
@@ -1506,6 +1524,10 @@ pub struct ActivatedAbilityDefinition {
     /// The least X the activation may announce ("X can't be 0", CR 107.3).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x_min: u8,
+    /// "This ability can't be copied." It stays a legal target; an effect
+    /// copying it makes nothing (CR 101.2).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cant_be_copied: bool,
     /// When and how often the ability may be activated (CR 602.5).
     #[serde(skip_serializing_if = "ActivationRestrictions::is_none")]
     pub restrictions: ActivationRestrictions,

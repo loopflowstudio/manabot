@@ -1183,6 +1183,8 @@ class _Renderer:
             terms.append("as a land play")
         if permission.pay_life:
             terms.append("paying life equal to mana value instead of the mana cost")
+        if permission.put_lore_counter_on_source:
+            terms.append("they put a lore counter on its source this turn")
         if permission.flashback:
             terms.append("with flashback, exiling the spell when it leaves the stack")
         if permission.on_adventure:
@@ -1342,6 +1344,8 @@ class _Renderer:
             parts.append(f"dealt damage to {self.name(target)} this turn")
         for vehicle in permanent.crewed_vehicles:
             parts.append(f"crewed {self.name(vehicle)} this turn")
+        for chosen in permanent.chosen_permanents:
+            parts.append(f"chose {self.name(chosen)}")
         if permanent.dealt_damage_this_turn:
             parts.append("dealt damage this turn")
         if permanent.copy is not None:

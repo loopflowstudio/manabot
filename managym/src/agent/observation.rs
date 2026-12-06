@@ -295,6 +295,9 @@ pub struct CastPermissionData {
     /// "Pay life equal to its mana value rather than pay its mana cost."
     #[serde(default)]
     pub pay_life: bool,
+    /// This turn the permitted player put a lore counter on the permanent that granted it.
+    #[serde(default)]
+    pub put_lore_counter_on_source: bool,
     /// Ends as the permitted player's next end step begins.
     #[serde(default)]
     pub until_your_next_end_step: bool,
@@ -719,7 +722,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 52] = [
+pub const MODIFICATION_NAMES: [&str; 54] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -772,6 +775,8 @@ pub const MODIFICATION_NAMES: [&str; 52] = [
     "PreventDamageDealtBy",
     "CantCast",
     "Prepared",
+    "EntersWithCounters",
+    "PreventDamageTo",
 ];
 
 impl ContinuousEffectData {
@@ -834,6 +839,7 @@ impl ContinuousEffectData {
             }
             Modification::LoyaltyAtInstantSpeed(_)
             | Modification::CantCast(_)
+            | Modification::PreventDamageTo(_)
             | Modification::SetName(_)
             | Modification::AddTypes(_)
             | Modification::SetTypes { .. }
@@ -853,6 +859,7 @@ impl ContinuousEffectData {
                 match modification {
                     Modification::LoyaltyAtInstantSpeed(_) => "LoyaltyAtInstantSpeed",
                     Modification::CantCast(_) => "CantCast",
+                    Modification::PreventDamageTo(_) => "PreventDamageTo",
                     Modification::SetName(_) => "SetName",
                     Modification::AddTypes(_) => "AddTypes",
                     Modification::SetTypes { .. } => "SetTypes",
@@ -945,6 +952,18 @@ impl ContinuousEffectData {
             }
             Modification::DamageCantBePrevented => "DamageCantBePrevented",
             Modification::PreventDamageDealtBy => "PreventDamageDealtBy",
+            Modification::EntersWithCounters { count, .. } => {
+                data.amount = Some(*count);
+                data.program =
+                    crate::cards::tokens::rules_tokens(modification, default_content_pack())
+                        .expect("registered entry counter modification");
+                data.description = Some(super::ability_description::continuous_description(
+                    &crate::state::ability::ObjectSelector::Triggering,
+                    &modification.map_amount(|n| (*n).into()),
+                    crate::state::effect::EffectDuration::Indefinite,
+                ));
+                "EntersWithCounters"
+            }
         };
         debug_assert!(
             MODIFICATION_NAMES.contains(&name),
@@ -1054,6 +1073,8 @@ pub struct PermanentData {
     pub damaged_permanents: Vec<i32>,
     /// The live Vehicles this exact permanent crewed this turn (CR 702.122a).
     pub crewed_vehicles: Vec<i32>,
+    /// The live permanents this one chose, for its linked abilities (CR 607.2).
+    pub chosen_permanents: Vec<i32>,
     pub ability_resolutions: Vec<(usize, u32)>,
     /// It was dealt damage this turn, whether or not that damage is still
     /// marked.
@@ -1864,7 +1885,10 @@ impl Observation {
         let printed_abilities = AbilityKey::printed(permanent.object, face, 0)
             ..=AbilityKey::printed(permanent.object, face, usize::MAX);
         let pdat = PermanentData {
-            chosen: permanent.chosen.as_deref().cloned(),
+            chosen: match permanent.chosen.as_deref() {
+                Some(crate::state::permanent::EntryChoice::Objects(_)) => None,
+                choice => choice.cloned(),
+            },
             back_face_up: default_content_pack()
                 .transforming_faces(&object)
                 .map(|faces| faces.back_up),
@@ -2039,6 +2063,17 @@ impl Observation {
                     .collect();
                 vehicles.sort_unstable();
                 vehicles
+            },
+            chosen_permanents: {
+                let mut chosen: Vec<_> = game
+                    .chosen_objects(permanent.object)
+                    .iter()
+                    .filter_map(|&object| game.state.permanent_of(object))
+                    .filter_map(|id| game.state.permanents[id].as_ref())
+                    .map(|chosen| chosen.id.0 as i32)
+                    .collect();
+                chosen.sort_unstable();
+                chosen
             },
             ability_resolutions: if game.state.turn.ability_resolutions_this_turn.is_empty() {
                 Vec::new()

@@ -75,6 +75,7 @@ fn croaking_counterpart() -> CardDefinition {
             spell_effects: vec![Effect::CreateTokenCopy {
                 count: 1.into(),
                 of: ObjectSelector::Target(target),
+                tapped: false,
                 tapped_and_attacking: false,
                 exceptions: vec![
                     CopyException::SetCreatureTypes(vec!["Frog".into()]),
