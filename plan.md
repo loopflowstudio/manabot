@@ -9,9 +9,9 @@
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 --ignore-default-filter -E 'test(sold_out) | test(token_renames) | test(observability) | test(definitions)' && \
   ./scripts/record-conformance && \
   uv run --extra dev python scripts/refresh_academy_fixtures.py && \
-  uv run --no-sync python -m pytest tests/model/test_pinned_pilot.py tests/model/test_checkpoint_binding.py tests/model/test_effect_vocabulary.py tests/academy/test_authored_match_authority.py tests/academy/test_authored_match_parity.py tests/infra/test_conformance_inventory.py -q
+  uv run --no-sync python -m pytest tests/model/test_pinned_pilot.py tests/model/test_checkpoint_binding.py tests/model/test_effect_vocabulary.py tests/academy/test_authored_match_authority.py tests/academy/test_authored_match_parity.py tests/infra/test_conformance_inventory.py tests/model/test_fdn_capacity.py tests/verify/test_shared_effect_transport.py -q
 ```
-Pass bar: `sold_out_exiles_and_makes_a_clue_only_for_a_creature_dealt_damage_this_turn` passes on both undamaged and damaged-then-exiled targets; `RUL5_PARITY_OK` prints from `./scripts/record-conformance`; `test_pinned_pilot.py` and `test_champion_checkpoint_token_vocabulary_binds` pass without touching `tests/fixtures/pinned_pilot/v11/`; and `uv run --no-sync python scripts/verify_plan.py run` is green.
+Pass bar: `sold_out_exiles_and_makes_a_clue_only_for_a_creature_dealt_damage_this_turn` passes on both undamaged and damaged-then-exiled targets; `RUL5_PARITY_OK` prints from `./scripts/record-conformance`; `test_pinned_pilot.py` and `test_champion_checkpoint_token_vocabulary_binds` pass without touching `tests/fixtures/pinned_pilot/v11/`; the recorded games that deal `Sold Out` (`tests/fixtures/fdn-stack-and-facts-capacity.jsonl`, `tests/fixtures/shared_effects/drill-270.json`) still replay to their asserted capacity counts now that its program is a five-token compound; and `uv run --no-sync python scripts/verify_plan.py run` is green.
 
 ## Source of truth & affected surfaces
 
@@ -69,5 +69,11 @@ Pass bar: `sold_out_exiles_and_makes_a_clue_only_for_a_creature_dealt_damage_thi
    - `./scripts/record-conformance`
    - `uv run --extra dev python scripts/refresh_academy_fixtures.py`
 6. Run the acceptance checks:
-   - `uv run --no-sync python -m pytest tests/model/test_pinned_pilot.py tests/model/test_checkpoint_binding.py tests/model/test_effect_vocabulary.py tests/academy/test_authored_match_authority.py tests/academy/test_authored_match_parity.py tests/infra/test_conformance_inventory.py -q`
+   - `uv run --no-sync python -m pytest tests/model/test_pinned_pilot.py tests/model/test_checkpoint_binding.py tests/model/test_effect_vocabulary.py tests/academy/test_authored_match_authority.py tests/academy/test_authored_match_parity.py tests/infra/test_conformance_inventory.py tests/model/test_fdn_capacity.py tests/verify/test_shared_effect_transport.py -q`
    - `uv run --no-sync python scripts/verify_plan.py run`
+
+## Deferred findings
+
+- `Condition::TargetMatches` text reads "that target is a …" even when the question is asked after the target left (Sold Out: "that target is a permanent that was dealt damage this turn"). Fix belongs in the shared rendering arm in `ability_description.rs`, not a per-card case. Note only.
+- Checkpoints trained before this change lose the learned vector for Sold Out's condition (successor `None` is correct; `Condition::TargetMatches` already owns one). Note only.
+- `Condition::TargetControlledByYou` stays: control is a relation to the asker, not a `CardPredicate` characteristic.

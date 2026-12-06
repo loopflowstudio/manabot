@@ -1,0 +1,78 @@
+<h1>Concept review: "was dealt damage this turn" as one fact about a permanent</h1>
+
+<p><strong>Area:</strong> resolution-time questions about the primary target in <code>managym</code> (<code>Condition::Target*</code>), serving the engine that training, Academy and replay share. <strong>Stage:</strong> plan review; no code exists on the branch yet.</p>
+
+<p><strong>Verdict:</strong> the plan retires the right thing and nothing in it needs redesign. One check was missing and is now in <code>plan.md</code>.</p>
+
+<h2>Domain vs code concepts</h2>
+
+<table>
+<tr><th>Domain concept</th><th>Code today</th><th>Match?</th></tr>
+<tr>
+  <td>A permanent was dealt damage this turn (turn history, kept in last known information)</td>
+  <td><code>CardPredicate.dealt_damage_this_turn</code>, read live from <code>damage_history</code> and departed from <code>ObjectLki</code></td>
+  <td>Yes. One field, both paths.</td>
+</tr>
+<tr>
+  <td>"If it [the target] was …" asked while the spell resolves</td>
+  <td><code>Condition::TargetMatches(CardPredicate)</code> <em>and</em> <code>Condition::TargetDealtDamageThisTurn</code></td>
+  <td><strong>Split.</strong> Two spellings of one question; Sold Out and Qutrub Forayer ask about the same fact with different tokens.</td>
+</tr>
+<tr>
+  <td>"If you controlled it"</td>
+  <td><code>Condition::TargetControlledByYou</code></td>
+  <td>Yes. Control is a relation to the asker, not a characteristic, so it does not belong on <code>CardPredicate</code>. It stays.</td>
+</tr>
+</table>
+
+<h2>Biggest mismatch and recommendation</h2>
+
+<p>The retiring arm is a hand-written copy of what <code>TargetMatches</code> already does through the predicate. I traced both sides: a default predicate with only <code>dealt_damage_this_turn</code> set passes every other clause of <code>CharacteristicView::matches</code>, so the two arms return the same answer for a live target, a departed target, a non-permanent target and a missing frame.</p>
+
+<lf-component name="before-after">
+<slot name="before">
+<lf-file path="managym/src/flow/statics.rs" lines="2593-2606"></lf-file>
+</slot>
+<slot name="after">
+<lf-file path="managym/src/flow/statics.rs" lines="2463-2474"></lf-file>
+</slot>
+</lf-component>
+
+<p>The departed read lands on the same LKI field the old arm used:</p>
+<lf-file path="managym/src/flow/layers.rs" lines="4386-4386"></lf-file>
+<lf-file path="managym/src/flow/layers.rs" lines="4417-4417"></lf-file>
+
+<p>The card, proposed (not yet written):</p>
+<pre><code>Effect::If {
+    condition: Condition::TargetMatches(CardPredicate {
+        dealt_damage_this_turn: true,
+        ..Default::default()
+    }),
+    then: vec![Effect::create_tokens("token.clue", 1)],
+    otherwise: vec![],
+}</code></pre>
+
+<p>The existing directed test already breaks if the feature breaks: it casts Sold Out on an undamaged creature (no Clue) and on a damaged one that has been exiled by the time the condition is read (one Clue).</p>
+<lf-file path="managym/cards/tests/cards/tla.rs" lines="13227-13252"></lf-file>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="Replay fixtures with Sold Out in the deck were not in the acceptance run" recommendation="Fix here">
+<p><em>This work. Applied to <code>plan.md</code>.</em> Sold Out's effect program grows from one condition token to a five-token compound. Three recorded-game fixtures deal Sold Out: <code>tests/fixtures/fdn-stack-and-facts-capacity.jsonl</code>, <code>tests/fixtures/tla-pilot-action-capacity.jsonl</code> and <code>tests/fixtures/shared_effects/drill-270.json</code>. Their tests assert capacity counts on replayed positions. Play is unchanged, so I expect them to pass, but that is untested; the plan's check list named neither <code>tests/model/test_fdn_capacity.py</code> nor <code>tests/verify/test_shared_effect_transport.py</code>, and <code>verify_plan.py</code> selects by changed module, which a card-file edit may not trigger. Both are now in the acceptance command.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="The task brief expected a pinned-pilot break; the plan found none is needed" recommendation="Drop">
+<p><em>This work, no action.</em> The brief says retiring the variant "requires an approved pinned-pilot break". The plan's probe says the TLA pinned pilot was removed in #612 and the remaining <code>v11</code> pilot plays Gray Ogre and Badgermole Cub. I confirmed only <code>v11</code> exists under <code>tests/fixtures/pinned_pilot/</code>. The plan's rule stands: if <code>test_pinned_pilot.py</code> fails, diagnose it; do not re-record. A re-record would be a break a person decides.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="Stored checkpoints lose their learned vector for Sold Out's condition" recommendation="Drop">
+<p><em>Note.</em> Classifying the token with successor <code>None</code> is right: <code>Condition::TargetMatches</code> already owns a learned vector, so a rename would collide. The consequence is that a checkpoint trained before this change reads Sold Out through <code>TargetMatches</code> + <code>dealt_damage_this_turn</code>, and one trained before MTG-712 has never seen that field token. That is a small drift for one card, and a ledger entry is not a declared break.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="Generated text says the exiled target 'is a permanent'" recommendation="Drop">
+<p><em>Note; separate outcome if wanted (small).</em> Sold Out's condition text becomes "that target is a permanent that was dealt damage this turn", read after the exile. Every <code>TargetMatches</code> card that asks after a move has the same tense problem, so the fix belongs in the shared rendering arm, not in a special case for this card. The plan's doc-comment correction on <code>TargetMatches</code> ("still a permanent" → checks last known information) covers the part that misleads card authors.</p>
+<lf-file path="managym/src/agent/ability_description.rs" lines="1107-1110"></lf-file>
+</lf-component>
+
+<h2>Open questions</h2>
+<p>None that block. Nothing here is irreversible: no schema, wire or public API surface moves, and the state hash version stays put because no remaining value changes encoding.</p>
