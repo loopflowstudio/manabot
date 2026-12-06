@@ -864,6 +864,13 @@ pub enum ReplacementEffect {
         multiplier: i32,
         additional: i32,
     },
+    /// Cards milled become `milled * multiplier + additional` (CR 614.1a).
+    ModifyMill {
+        who: super::ability::Actor,
+        #[serde(skip_serializing_if = "is_one_multiplier")]
+        multiplier: i32,
+        additional: i32,
+    },
     ModifyDamage {
         source: DamageSource,
         recipient: DamageRecipient,

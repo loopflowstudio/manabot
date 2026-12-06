@@ -2523,7 +2523,14 @@ impl Game {
                 let count = self.effect_value(count, frame).max(0) as usize;
                 let object_ids: Vec<_> = players
                     .into_iter()
-                    .flat_map(|player| self.library_top_objects(player, count))
+                    .flat_map(|player| {
+                        let count = if count == 0 {
+                            0
+                        } else {
+                            self.modified_mill_count(player, count)
+                        };
+                        self.library_top_objects(player, count)
+                    })
                     .collect();
                 self.mill_objects(frame, object_ids);
                 None

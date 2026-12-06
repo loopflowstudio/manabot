@@ -118,6 +118,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         adventurers_airship(),
         the_earth_crystal(),
         the_wind_crystal(),
+        the_water_crystal(),
         summoners_grimoire(),
         white_mages_staff(),
         sages_nouliths(),
@@ -7162,6 +7163,45 @@ fn the_wind_crystal() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: "White spells you cast cost {1} less to cast.\nIf you would gain life, you gain twice that much life instead.\n{4}{W}{W}, {T}: Creatures you control gain flying and lifelink until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn the_water_crystal() -> CardDefinition {
+    CardDefinition {
+        key: "fin.the_water_crystal",
+        scryfall_id: "e0af8436-797b-4e1f-b21a-d8e93701c3c9",
+        printed: PrintedCharacteristics {
+            name: "The Water Crystal".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}{U}")),
+            types: CardTypes::new([CardType::Artifact]),
+            supertypes: vec!["Legendary".into()],
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate {
+                    colors_any: vec![Color::Blue],
+                    ..Default::default()
+                }),
+                1,
+            )
+            .into()],
+            replacement_effects: vec![ReplacementEffect::ModifyMill {
+                who: Actor::Opponent,
+                multiplier: 1,
+                additional: 4,
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{4}{U}{U}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::MillCards {
+                    count: EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand),
+                    target: None,
+                    player: Some(PlayerSelector::EachOpponent),
+                }],
+                ..Default::default()
+            }],
+            text_box: "Blue spells you cast cost {1} less to cast.\nIf an opponent would mill one or more cards, they mill that many cards plus four instead.\n{4}{U}{U}, {T}: Each opponent mills cards equal to the number of cards in your hand.".into(),
             ..Default::default()
         },
         ..Default::default()

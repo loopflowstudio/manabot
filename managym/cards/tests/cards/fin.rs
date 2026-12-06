@@ -9383,3 +9383,21 @@ fn the_wind_crystal_grants_flying_and_lifelink_to_creatures() {
     let kw = keywords(&s, ogre);
     assert!(kw.has(Keyword::Flying) && kw.has(Keyword::Lifelink));
 }
+
+/// The Water Crystal makes each opponent mill the cards in your hand plus four.
+#[test]
+fn the_water_crystal_adds_four_to_opponent_mills_and_not_yours() {
+    let mut s = five_color_setup(&["The Water Crystal", "Gray Ogre", "Gray Ogre"]);
+    let crystal = s.force_permanent_on_battlefield(0, "The Water Crystal");
+    clear_summoning_sickness(&mut s, crystal);
+    s.force_cards_in_hand(0, "Gray Ogre", 2);
+    let hand_size = hand(&s, 0).len();
+    assert!(hand_size > 0);
+    let (opp_before, you_before) = (library(&s, 1).len(), library(&s, 0).len());
+    s.set_player_mana_pool(0, "4UU");
+    activate(&mut s, crystal, 0);
+    settle(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(library(&s, 1).len(), opp_before - (hand_size + 4));
+    assert_eq!(library(&s, 0).len(), you_before);
+}

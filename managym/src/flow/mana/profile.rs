@@ -267,6 +267,7 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::AdventureExile
             | ReplacementEffect::DiscardedInstead { .. }
             | ReplacementEffect::DrawInstead { .. }
+            | ReplacementEffect::ModifyMill { .. }
             | ReplacementEffect::EntersPrepared
             | ReplacementEffect::PreventCombatDamage
             | ReplacementEffect::EntersTapped

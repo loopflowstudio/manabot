@@ -723,6 +723,11 @@ impl ReplacementCandidate {
                     format!("Gain {multiplier} times as much life plus {additional}")
                 }
             },
+            ReplacementEffect::ModifyMill {
+                multiplier,
+                additional,
+                ..
+            } => format!("Mill {multiplier} times as many cards, plus {additional}"),
             ReplacementEffect::DiscardedInstead { to, .. } => {
                 format!("Discard into {to:?} instead")
             }
@@ -2718,6 +2723,27 @@ impl Game {
         applies: impl Fn(ObjectId, PlayerId, &ReplacementEffect) -> bool + 'a,
     ) -> impl Iterator<Item = ReplacementCandidate> + 'a {
         matching_sources(self.functioning_replacements(controller), applies)
+    }
+
+    /// The number of cards `player` mills when `count` are proposed: every
+    /// functioning `ModifyMill` multiplies and adds in turn (CR 614.1a).
+    pub(super) fn modified_mill_count(&self, player: PlayerId, count: usize) -> usize {
+        let count = self
+            .matching_replacements(None, |_, controller, effect| {
+                matches!(effect, ReplacementEffect::ModifyMill { who, .. }
+                    if who.includes(controller, player))
+            })
+            .fold(count as i64, |count, candidate| match candidate.effect {
+                ReplacementEffect::ModifyMill {
+                    multiplier,
+                    additional,
+                    ..
+                } => count
+                    .saturating_mul(i64::from(multiplier))
+                    .saturating_add(i64::from(additional)),
+                _ => count,
+            });
+        count.max(0) as usize
     }
 
     fn battlefield_graveyard_replacements<'a>(
