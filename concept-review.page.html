@@ -1,0 +1,63 @@
+<h1>Concept review: differential checks in managym conformance (plan pass)</h1>
+<p><strong>Area:</strong> <code>managym/src/conformance/</code> and the three engine concepts it will test — the committed <code>EventLedger</code>, the turn-history views in <code>TurnState</code>, and replacement dispatch in <code>proposed_event.rs</code>. <strong>Setup served:</strong> one developer running <code>cargo nextest</code> and <code>semantic_conformance fuzz</code> on a laptop, plus CI; nothing here runs in training or Academy.</p>
+<p>No code exists yet. The plan is sound in scope and its two engine defects are real places in the code. Six conceptual fixes are already applied to <code>.lf/scratch/plan.md</code>; two larger mismatches are recorded for a person and do not block.</p>
+
+<h2>Domain vs code concepts</h2>
+<table>
+<thead><tr><th>Domain concept</th><th>Code today</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr><td>What happened this game, in order</td><td><code>EventLedger</code>, written by <code>Game::emit</code> and one direct push for <code>TurnStarted</code>; only tests drain it</td><td>Matches. A fold over it is a valid oracle.</td></tr>
+<tr><td>"This turn, a player has…" facts</td><td><code>PlayerTurnHistory</code> and <code>TurnState</code> lists. <code>emit</code> derives life and five flags from the event; about twenty other sites write the rest by hand next to their own <code>emit</code></td><td><strong>Split.</strong> Each fact has two writers that must agree. This is the bug class checker 1 exists for.</td></tr>
+<tr><td>A write that changes nothing</td><td>No type. The plan counted events in three queues</td><td>Existing <code>Checkpoint</code> already says it, with the state hash included. Plan changed to use it.</td></tr>
+<tr><td>An event that can't happen (CR 614.17)</td><td>Planned as part of checker 3</td><td>Same property as the row above. Folded into checker 2's equality.</td></tr>
+<tr><td>Which replacement is this (CR 614.5)</td><td><code>ReplacementId</code>: statics have a namespace bit; rule-supplied ones rely on "an index outside printed text", restated at four call sites, one of them wrong</td><td><strong>Convention, not type.</strong> This Task gives the convention one owner; a namespace in the id is a wire change for a person.</td></tr>
+<tr><td>Who chooses among replacements (CR 616.1)</td><td><code>affected_player</code>, a <code>match</code> on the event</td><td>Matches. The checker must assert on the decision the engine publishes, not re-type the match.</td></tr>
+<tr><td>A failing fuzz case can be replayed</td><td><code>run_case</code> is shared by fuzz, coverage and receipt replay</td><td>Plan hooked probes into <code>fuzz</code> only, which would write receipts that replay green. Moved to <code>run_case</code>.</td></tr>
+</tbody>
+</table>
+
+<h2>Biggest mismatch: turn history has two writers per fact</h2>
+<p><code>Game::emit</code> already treats some history as a function of the event it commits:</p>
+<lf-file path="managym/src/flow/zones.rs" lines="878-915"></lf-file>
+<p>Everything else goes through <code>turn_history_mut</code> at the call site that also emits — draws in <code>game.rs</code>, damage in <code>damage.rs</code>, deaths and discards in <code>zones.rs</code> and <code>proposed_event.rs</code>, attacks and step counts in <code>tick.rs</code>, mana in <code>play.rs</code> and <code>payment.rs</code>.</p>
+<lf-file path="managym/src/flow/game.rs" lines="1106-1126"></lf-file>
+<lf-component name="before-after">
+<div slot="before">
+<p><strong>Plan as written.</strong> A second reducer in test code: 23 hand-listed field assertions, a hard-coded list of exclusions in prose, and a <code>check_with_options</code> flag to skip life on <code>SetLife</code> starts. A new history field added later is silently unchecked.</p>
+</div>
+<div slot="after">
+<p><strong>Plan now.</strong> One <code>HistoryFold::apply(&amp;GameEvent)</code> that builds real <code>PlayerTurnHistory</code> values and compares with the type's own <code>==</code>. The comparison destructures the struct with no <code>..</code>, so a new field fails to compile until it is folded or added to one named <code>NOT_IN_LEDGER</code> list. Life is measured from a baseline captured after <code>Start::build</code>, so nothing is skipped and no flag exists.</p>
+</div>
+</lf-component>
+<p>The fold the checker writes is the reducer <code>emit</code> could own outright. That move is not this Task: it sits on the hot path, and the five facts in <code>NOT_IN_LEDGER</code> (exhaust, equip, warp, crew, land plays) would need ledger events, which changes frozen replay digests.</p>
+
+<h2>Changes applied to the plan</h2>
+<ol>
+<li><strong>History fold is one reducer over real types</strong>, exhaustive on <code>PlayerTurnHistory</code>, with the not-in-ledger and bound-only fields as two named lists. No field count in prose.</li>
+<li><strong>No-op silence is <code>Checkpoint</code> equality.</strong> The type exists and already carries the three queue lengths plus <code>state_hash</code>:
+<lf-file path="managym/src/conformance.rs" lines="335-348"></lf-file>
+A no-op that moves the hash is a finding or a named exception.</li>
+<li><strong>CR 614.17 joins checker 2.</strong> "Prohibited" and "no-op" are one property; checker 3 keeps dispatch only.</li>
+<li><strong>Checker 3 asserts on outputs.</strong> Unique <code>ReplacementId</code>s per collection, no repeat in <code>applied</code>, termination, and the published decision's <code>player</code> on boards whose answer is known by construction.</li>
+<li><strong>Probes run from <code>run_case</code></strong> with seed <code>mix_seed(choice_seed, step)</code>, plus a test that a persisted probe failure replays as a failure.</li>
+<li><strong>Probes report exercise counts</strong> and a test on constructed boards requires each to be nonzero. The six authored fuzz decks may never show a shield counter, a stolen permanent or two competing replacements.</li>
+</ol>
+<p>Two smaller edits to the engine fixes: the <code>pending.prevented</code> short-circuit goes at the top of <code>member_question</code>'s <code>loop</code>, beside the <code>instead</code> check, so a replacement that prevents the event mid-loop also stops collection; and the shield-counter index fix goes through one helper shared by all four <code>rule</code> call sites.</p>
+<lf-file path="managym/src/flow/proposed_event.rs" lines="3070-3078"></lf-file>
+<lf-file path="managym/src/flow/proposed_event.rs" lines="2626-2637"></lf-file>
+
+<h2>Findings and open questions</h2>
+<lf-component name="decision" id="f1" title="1. Make Game::emit the single history reducer" recommendation="File Task">
+<p><em>Separate outcome, medium to large.</em> Removes the two-writer split the checker guards. Needs <code>engine_budget</code> evidence, and ledger events for crew, land plays, exhaust, equip and warp — a frozen-digest change a person decides. Worth filing after this Task lands, when <code>HistoryFold</code> exists to copy from and to verify against.</p>
+</lf-component>
+<lf-component name="decision" id="f2" title="2. Give rule-supplied replacements a namespace in ReplacementId" recommendation="File Task">
+<p><em>Separate outcome, small code, wire change.</em> <code>ReplacementId</code> is serialized inside <code>Decision::OrderReplacement</code> candidates. This Task fixes the index and adds the uniqueness check that would catch the next collision.</p>
+</lf-component>
+<lf-component name="decision" id="f3" title="3. pending.prevented means two things" recommendation="Drop">
+<p><em>Note.</em> "Event does not happen" and "Aura cannot attach, reroute to graveyard" share one bool (<code>member_question</code>, lines 1460–1474). The loop-top short-circuit is safe because the Aura branch clears the flag before continuing. Revisit only if the regression test for the shield fix disagrees.</p>
+</lf-component>
+<lf-component name="decision" id="f4" title="4. evidence.json property_checks does not list the new checks" recommendation="Drop">
+<p><em>Note.</em> Kept as recorded per the plan; listing them is a re-record with no behavior behind it.</p>
+</lf-component>
+<p><strong>Assumptions taken (reversible):</strong> probes clone the game once per 16 steps in coverage runs too; whole-<code>Checkpoint</code> equality may surface rules-correct hash movement that needs a named exception. Both are in <code>.lf/scratch/questions.md</code>.</p>
+<p><strong>Not verified in this pass:</strong> nothing was built or run. The two kickoff defects were read in source, not reproduced; the claim that every turn begins with <code>TurnStarted</code> rests on <code>tick.rs:337</code>.</p>
