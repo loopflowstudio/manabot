@@ -8868,6 +8868,24 @@ fn quina_adds_one_frog_to_a_multi_token_creation() {
     assert_eq!(s.battlefield_permanents_named(0, "Frog Token").len(), 1);
 }
 
+/// CR 614.1a: Quina only adds a Frog to tokens its controller creates.
+#[test]
+fn quina_adds_no_frog_to_an_opponent_creation() {
+    use crate::support::{game::force_new_card_in_hand, play::choose_mode};
+    let mut s = five_color_setup(&["Quina, Qu Gourmet", "Aerith Rescue Mission"]);
+    s.force_permanent_on_battlefield(0, "Quina, Qu Gourmet");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "20WWWWUUUUBBBBRRRRGGGG");
+    let spell = force_new_card_in_hand(&mut s, 1, "Aerith Rescue Mission");
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Hero Token").len(), 3);
+    assert!(s.battlefield_permanents_named(0, "Frog Token").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Frog Token").is_empty());
+}
+
 /// Quina's `{2}, Sacrifice a Frog` pays with the Frog it added and grows Quina.
 #[test]
 fn quina_sacrifices_a_frog_for_a_counter() {
