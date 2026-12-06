@@ -226,10 +226,12 @@ fn time_stop_exiles_the_stack_during_opposing_combat() {
     let mut s = five_color_unfunded_setup(&[
         "Time Stop",
         "Sundial of the Infinite",
+        "Sphinx of the Final Word",
         "Lightning Bolt",
         "Gray Ogre",
     ]);
     let sundial = s.force_permanent_on_battlefield(0, "Sundial of the Infinite");
+    s.force_permanent_on_battlefield(0, "Sphinx of the Final Word");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, ogre);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -289,6 +291,48 @@ fn time_stop_skips_the_end_step_but_preserves_its_delayed_trigger() {
     s.advance_to_active_step(1, StepKind::End);
     resolve_top(&mut s);
     assert_eq!(zone_of(&s, leveler), Some(ZoneType::Exile));
+}
+
+#[test]
+fn time_stop_puts_cleanup_discard_triggers_on_the_stack_then_cleans_up_again() {
+    use crate::support::{
+        inspect::offered_cards,
+        play::{pass_until, select_card, spend_colorless},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&["Time Stop", "Tinybones, Bauble Burglar", "Arcane Epiphany"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(1, "Tinybones, Bauble Burglar");
+    let epiphany = force_new_card_in_hand(&mut s, 0, "Arcane Epiphany");
+    s.game_mut().draw_cards(PlayerId(0), 7);
+    let stop = cast(&mut s, "Time Stop");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, stop), Some(ZoneType::Exile));
+    assert_eq!(s.current_step(), StepKind::Cleanup);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    let discard = offered_cards(&s)
+        .into_iter()
+        .find(|id| *id != epiphany)
+        .unwrap();
+    select_card(&mut s, discard);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "Tinybones's discard trigger"
+    );
+    s.set_player_mana_pool(0, "3UU");
+    cast_card(&mut s, epiphany);
+    resolve_top(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 9);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    assert_eq!(s.current_step(), StepKind::Cleanup);
+    assert_eq!(s.active_player(), 0);
 }
 
 #[test]

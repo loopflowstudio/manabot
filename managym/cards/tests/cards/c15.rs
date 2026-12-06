@@ -42,3 +42,33 @@ fn dread_summons_makes_a_zombie_for_each_creature_card_milled() {
     assert!(zombies.iter().all(|zombie| tapped(&s, *zombie)));
     assert!(s.battlefield_permanents_named(1, "Zombie Token").is_empty());
 }
+
+#[test]
+fn dread_summons_counts_a_graveyard_trigger_but_not_a_replaced_mill() {
+    use crate::support::{
+        game::pin_library_top,
+        inspect::zone_of,
+        play::{resolve_top, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&[
+        "Dread Summons",
+        "Disa the Restless",
+        "Tarmogoyf",
+        "Progenitus",
+    ]);
+    s.force_permanent_on_battlefield(0, "Disa the Restless");
+    let goyf = pin_top(&mut s, &["Tarmogoyf"])[0];
+    let progenitus = pin_library_top(&mut s, 1, &["Progenitus"])[0];
+    cast(&mut s, "Dread Summons");
+    choose_mode(&mut s, 1);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, goyf), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, progenitus), Some(ZoneType::Library));
+    let zombies = s.battlefield_permanents_named(0, "Zombie Token");
+    assert_eq!(zombies.len(), 1);
+    assert!(tapped(&s, zombies[0]));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, goyf), Some(ZoneType::Battlefield));
+}

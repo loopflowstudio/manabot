@@ -217,15 +217,17 @@ fn blasphemous_act_costs_one_less_per_creature_on_the_battlefield() {
 #[test]
 fn mentor_of_the_meek_offers_a_draw_for_each_small_creature_entering() {
     use crate::support::{
-        game::five_color_setup,
-        inspect::library_card,
-        play::{choose, pay_rest},
+        game::{five_color_setup, until_end_of_turn},
+        inspect::{library_card, permanent_named},
+        play::{choose, choose_mode, pay_rest},
     };
     use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::state::{effect::Modification, player::ManaPayment};
 
     let mut s = five_color_setup(&[
         "Mentor of the Meek",
         "Gray Ogre",
+        "Wildwood Scourge",
         "Craw Wurm",
         "Fire Nation's Conquest",
     ]);
@@ -238,6 +240,16 @@ fn mentor_of_the_meek_offers_a_draw_for_each_small_creature_entering() {
     };
     let hand = s.zone_size(0, ZoneType::Hand);
     assert!(enter(&mut s, "Gray Ogre"));
+    let ogre = permanent_named(&s, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::ModifyPt {
+            power: 1,
+            toughness: 0,
+        },
+    );
+    s.set_player_mana_pool(0, "3");
     s.advance_until(
         |s| s.action_space().kind == ActionSpaceKind::PayOrNot,
         "Mentor offers its payment".into(),
@@ -248,8 +260,30 @@ fn mentor_of_the_meek_offers_a_draw_for_each_small_creature_entering() {
     }
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
 
     assert!(!enter(&mut s, "Craw Wurm"), "power 6 is too great");
+    let wurm = permanent_named(&s, "Craw Wurm");
+    until_end_of_turn(
+        &mut s,
+        wurm,
+        Modification::ModifyPt {
+            power: -4,
+            toughness: 0,
+        },
+    );
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(s.game().state.pending_triggers.is_empty());
+    let mut with_counters = s.clone();
+    with_counters.game_mut().mana_payment[0] = ManaPayment::Auto;
+    with_counters.set_player_mana_pool(0, "3G");
+    cast_owned(&mut with_counters, "Wildwood Scourge");
+    choose_mode(&mut with_counters, 3);
+    resolve_top(&mut with_counters);
+    let hydra = permanent_named(&with_counters, "Wildwood Scourge");
+    assert_eq!(with_counters.game().characteristics(hydra).pt(), (3, 3));
+    assert!(with_counters.game().state.stack_objects.is_empty());
     // Layer 7c: an anthem applies as the creature enters, so a 2/2 enters as
     // a 3/2 and doesn't trigger Mentor.
     s.force_permanent_on_battlefield(0, "Fire Nation's Conquest");
