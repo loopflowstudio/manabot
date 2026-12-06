@@ -10288,5 +10288,8 @@ fn two_adamantoises_still_shield_the_controller() {
     assert_ne!(first, second);
     bolt_at(&mut s, Target::Player(PlayerId(0)));
     s.assert_life(0, 20);
-    assert_eq!(permanent(&s, first).damage + permanent(&s, second).damage, 3);
+    assert_eq!(
+        permanent(&s, first).damage + permanent(&s, second).damage,
+        3
+    );
 }
