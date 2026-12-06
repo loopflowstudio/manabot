@@ -2,6 +2,7 @@
 // Triggered ability processing: event handling, trigger matching, and target selection.
 
 use super::modes::ModeSelection;
+use crate::flow::decision::EffectFrame;
 use crate::state::ability::Modes;
 use std::{collections::BTreeSet, sync::Arc};
 
@@ -26,7 +27,7 @@ use crate::{
             AttackedKind, ContextRead, DamageRecipientFilter, DelayedFrequency, Effect,
             EffectiveTrigger, GrantKey, InlineTrigger, KeywordAction, LinkedAbilitySource, Per,
             SpellTargetFilter, SpellTargetQuantifier, TargetSpec, TriggerCondition, TriggerEvent,
-            TriggerRule, TriggerSubject, TurnStep,
+            TriggerProgram, TriggerRule, TriggerSubject, TurnStep,
         },
         binding::ObjectBinding,
         card::{CardDefId, PrintedCharacteristics},
@@ -182,7 +183,26 @@ pub(crate) struct TriggerSourceSnapshot {
     /// snapshot was taken from when that board is gone by the time the
     /// triggers fire (CR 603.2d, 603.10a). `None`: the current board answers.
     #[serde(skip)]
-    additional_triggers: Option<usize>,
+    additional_triggers: Option<AdditionalTriggerCounts>,
+}
+
+/// Extra occurrences of a source's triggers: every cause, plus those only a
+/// creature dying adds (CR 603.2d).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct AdditionalTriggerCounts {
+    any: usize,
+    on_creature_dies: usize,
+}
+
+impl AdditionalTriggerCounts {
+    pub(crate) fn for_event(self, creature_dies: bool) -> usize {
+        self.any
+            + if creature_dies {
+                self.on_creature_dies
+            } else {
+                0
+            }
+    }
 }
 
 impl TriggerSourceSnapshot {
@@ -269,6 +289,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
                 transforms
             }
         }
+        TriggerCondition::ControlChanged { .. } => EventKinds::of(EventKind::ControlChanged),
         TriggerCondition::YouCycleThis => EventKinds::of(EventKind::CardCycled),
         TriggerCondition::Attacks { .. } => EventKinds::of(EventKind::AttackersDeclared),
         TriggerCondition::Crews { .. } => EventKinds::of(EventKind::Crews),
@@ -353,6 +374,7 @@ fn keyword_action_event(action: KeywordAction) -> EventKind {
         KeywordAction::Search => EventKind::LibrarySearched,
         KeywordAction::Scry => EventKind::Scried,
         KeywordAction::Surveil => EventKind::Surveilled,
+        KeywordAction::Connive => EventKind::Connived,
         KeywordAction::Proliferate => EventKind::Proliferated,
         KeywordAction::Waterbend
         | KeywordAction::Earthbend
@@ -368,6 +390,7 @@ fn performed_action(event: &GameEvent) -> Option<(PlayerId, KeywordAction)> {
         GameEvent::LibrarySearched { player } => Some((*player, KeywordAction::Search)),
         GameEvent::Scried { player } => Some((*player, KeywordAction::Scry)),
         GameEvent::Surveilled { player } => Some((*player, KeywordAction::Surveil)),
+        GameEvent::Connived { player } => Some((*player, KeywordAction::Connive)),
         GameEvent::Proliferated { player } => Some((*player, KeywordAction::Proliferate)),
         GameEvent::Bent { player, kind } => Some((
             *player,
@@ -796,7 +819,7 @@ impl Game {
         spec: &TargetSpec,
         controller: PlayerId,
     ) -> Vec<Target> {
-        self.target_candidates(spec, controller)
+        self.target_candidates(spec, controller, None)
             .filter(|&target| self.test_target_is_legal(target, spec, controller))
             .collect()
     }
@@ -807,6 +830,7 @@ impl Game {
         &'a self,
         spec: &'a TargetSpec,
         controller: PlayerId,
+        linked: Option<LinkedAbilitySource>,
     ) -> impl Iterator<Item = Target> + 'a {
         const SEATS: [PlayerId; 2] = [PlayerId(0), PlayerId(1)];
         let players = SEATS
@@ -828,6 +852,11 @@ impl Game {
                     .copied()
             })
             .map(Target::GraveyardCard);
+        let exiled = linked
+            .filter(|_| spec.exiled_with_source)
+            .into_iter()
+            .flat_map(|linked| self.state.exiled_with(linked))
+            .map(Target::ExiledCard);
 
         let spells = spec.accepts_zone(ZoneType::Stack);
         let abilities = spec.accepts_abilities();
@@ -851,7 +880,11 @@ impl Game {
             .flat_map(move |clause| clause.battlefield_seats(controller))
             .flat_map(|seat| self.iter_battlefield_permanents(seat))
             .map(Target::Permanent);
-        players.chain(graveyards).chain(stack).chain(battlefield)
+        players
+            .chain(graveyards)
+            .chain(exiled)
+            .chain(stack)
+            .chain(battlefield)
     }
 
     /// Collect occurrences in order without placing them on the stack.
@@ -947,6 +980,14 @@ impl Game {
                     }
                 }
             }
+            let mut prior_controllers: Vec<(ObjectId, PlayerId)> = Vec::new();
+            for event in &events {
+                if let GameEvent::ControlChanged { object, from, .. } = event {
+                    if !prior_controllers.iter().any(|&(id, _)| id == *object) {
+                        prior_controllers.push((*object, *from));
+                    }
+                }
+            }
             for event in events {
                 let waiting = self.state.pending_triggers.len();
                 match (&event, before) {
@@ -965,6 +1006,25 @@ impl Game {
                         Some(before),
                     ) => {
                         self.check_triggers_for_event(&event, before, None);
+                    }
+                    (GameEvent::ControlChanged { .. }, _) if !prior_controllers.is_empty() => {
+                        // CR 603.10d: abilities that trigger when a player loses control of
+                        // a permanent look back to the board immediately before the change.
+                        let after = self.trigger_ability_sources(&event);
+                        let before_control: Vec<_> = after
+                            .iter()
+                            .cloned()
+                            .map(|mut source| {
+                                if let Some(&(_, prior)) = prior_controllers
+                                    .iter()
+                                    .find(|&&(object, _)| object == source.object)
+                                {
+                                    source.controller = prior;
+                                }
+                                source
+                            })
+                            .collect();
+                        self.check_triggers_for_event(&event, &after, Some(&before_control));
                     }
                     _ => {
                         let sources = self.trigger_ability_sources(&event);
@@ -1091,7 +1151,9 @@ impl Game {
             };
             let granted = source.granted_abilities();
             for (origin, ability) in trigger_abilities(printed, granted) {
-                let Ability::Triggered { condition, .. } = ability;
+                let Ability::Triggered {
+                    condition, program, ..
+                } = ability;
                 if source.discarded && !trigger_functions_in_hand(condition) {
                     continue;
                 }
@@ -1101,7 +1163,12 @@ impl Game {
                     continue;
                 };
                 let key = origin.key(source);
-                if self.once_each_turn_spent(key) {
+                // A wholly optional once-per-turn ability stops triggering
+                // after its option is taken. Unlike "triggers only once,"
+                // matching the event does not itself spend the use.
+                let once_on_use = matches!(program, TriggerProgram::Effects(effects)
+                    if matches!(effects.as_slice(), [Effect::MayOnceEachTurn { .. }]));
+                if (once || once_on_use) && self.once_each_turn_spent(key) {
                     continue;
                 }
                 let rule = ability.trigger_rule();
@@ -1144,8 +1211,9 @@ impl Game {
                         let remembered =
                             self.member_remembered(&member, rule.reads(ContextRead::Remembered));
                         // CR 603.2d doubles each occurrence; a once-per-turn limit caps it at one.
-                        let count = *copies
-                            .get_or_insert_with(|| 1 + self.additional_trigger_times(source));
+                        let count = *copies.get_or_insert_with(|| {
+                            1 + self.additional_trigger_times(source, event)
+                        });
                         fired.extend(std::iter::repeat_n(
                             FiredTrigger {
                                 source,
@@ -1199,16 +1267,22 @@ impl Game {
         self.cast_triggers(event);
         self.delayed_triggers_for_event(event, &mut training_attackers);
         let fired = if let Some(before_move) = before_move {
-            let mut fired = self.firing_triggers(
-                event,
-                before_move,
-                TriggerCondition::is_battlefield_departure,
-                &mut training_attackers,
-            );
+            let looks_back = |leaf: &TriggerCondition| match event {
+                GameEvent::ControlChanged { .. } => matches!(
+                    leaf,
+                    TriggerCondition::ControlChanged {
+                        from: Actor::You,
+                        ..
+                    }
+                ),
+                _ => leaf.is_battlefield_departure(),
+            };
+            let mut fired =
+                self.firing_triggers(event, before_move, looks_back, &mut training_attackers);
             fired.extend(self.firing_triggers(
                 event,
                 sources,
-                |leaf| !leaf.is_battlefield_departure(),
+                |leaf| !looks_back(leaf),
                 &mut training_attackers,
             ));
             // Keep occurrence IDs in source and ability order across both views.
@@ -1594,6 +1668,32 @@ impl Game {
         }
     }
 
+    /// Whether a `Remembered` subject's event is about one of the objects the
+    /// delayed trigger captured; any other condition is unrestricted.
+    fn concerns_remembered(
+        condition: &TriggerCondition,
+        event: &GameEvent,
+        remembered: &[ObjectBinding],
+    ) -> bool {
+        match (condition, event) {
+            (
+                TriggerCondition::ControlChanged {
+                    subject: TriggerSubject::Remembered,
+                    ..
+                },
+                GameEvent::ControlChanged { object, .. },
+            ) => remembered.iter().any(|binding| binding.object == *object),
+            (
+                TriggerCondition::ControlChanged {
+                    subject: TriggerSubject::Remembered,
+                    ..
+                },
+                _,
+            ) => false,
+            _ => true,
+        }
+    }
+
     fn member_remembered(
         &self,
         member: &TriggerMember,
@@ -1655,6 +1755,9 @@ impl Game {
             GameEvent::PermanentTargeted { by, .. } => Some(*by),
             GameEvent::Crews { vehicle, .. } if reads_triggering => {
                 Some(Target::Permanent(*vehicle))
+            }
+            GameEvent::ControlChanged { permanent, .. } if reads_triggering => {
+                Some(Target::Permanent(*permanent))
             }
             GameEvent::PermanentTransformed { permanent } if reads_triggering => {
                 Some(Target::Permanent(*permanent))
@@ -1791,23 +1894,59 @@ impl Game {
         }
     }
 
-    /// Extra occurrences of one of `source`'s triggered abilities: one for
-    /// each "triggers an additional time" static whose scope covers the
-    /// source (CR 603.2d). A look-back snapshot carries its count from the
-    /// board before the event; any other source is counted on the current
-    /// board, where it must still be a permanent.
-    fn additional_trigger_times(&self, source: &TriggerSourceSnapshot) -> usize {
-        use crate::state::card::StaticAbility;
-        if let Some(extra) = source.additional_triggers {
-            return extra;
-        }
-        if !self.layer_board().static_kinds.trigger_doubler {
-            return 0;
-        }
-        let Ok(permanent) = self.lookup_current_permanent(source.object) else {
-            return 0;
+    /// Extra occurrences of one of `source`'s triggers for `event` (CR 603.2d).
+    fn additional_trigger_times(&self, source: &TriggerSourceSnapshot, event: &GameEvent) -> usize {
+        self.additional_trigger_counts(source)
+            .for_event(self.is_creature_dying_event(event))
+    }
+
+    /// Whether `event` is a creature going from the battlefield to a graveyard.
+    fn is_creature_dying_event(&self, event: &GameEvent) -> bool {
+        let creature = |object| {
+            self.object_lki(object)
+                .is_some_and(|lki| lki.battlefield.types.is_creature())
         };
-        let mut extra = 0usize;
+        match event {
+            GameEvent::CardMoved {
+                from: Some(ZoneType::Battlefield),
+                to: ZoneType::Graveyard,
+                ..
+            } => event.departed_object().is_some_and(creature),
+            GameEvent::DeathBatch { deaths } => deaths.iter().any(|death| creature(death.departed)),
+            _ => false,
+        }
+    }
+
+    /// One extra occurrence for each "triggers an additional time" static
+    /// whose scope covers the source. A look-back snapshot carries its counts
+    /// from the board before the event; any other source is counted on the
+    /// current board, where it must still be a permanent, or an emblem the
+    /// grantor's controller owns when the static covers those.
+    pub(super) fn additional_trigger_counts(
+        &self,
+        source: &TriggerSourceSnapshot,
+    ) -> AdditionalTriggerCounts {
+        source
+            .additional_triggers
+            .unwrap_or_else(|| self.current_additional_trigger_counts(source))
+    }
+
+    fn current_additional_trigger_counts(
+        &self,
+        source: &TriggerSourceSnapshot,
+    ) -> AdditionalTriggerCounts {
+        use crate::state::card::{AdditionalTriggerEvent, StaticAbility};
+        let mut counts = AdditionalTriggerCounts::default();
+        if !self.layer_board().static_kinds.trigger_doubler {
+            return counts;
+        }
+        let permanent = self.lookup_current_permanent(source.object).ok();
+        let emblem = permanent.is_none()
+            && source.lki.is_none()
+            && self.state.zones.zone_of(source.object) == Some(ZoneType::Command);
+        if permanent.is_none() && !emblem {
+            return counts;
+        }
         self.for_each_functioning_static(None, |grantor, ability| {
             let StaticAbility::TriggersAdditionalTime(additional) = ability else {
                 return;
@@ -1823,22 +1962,37 @@ impl Game {
             }) {
                 return;
             }
-            let asker = Asker::Source(grantor.object);
-            if self.matches_static_scope(
-                &additional.scope,
-                grantor.permanent,
-                grantor.controller,
-                permanent,
-                source.controller,
-                |predicate| match &source.lki {
-                    Some(lki) => self.lki_matches_predicate(lki, predicate, asker),
-                    None => self.object_matches_predicate(source.object, predicate, asker),
-                },
-            ) {
-                extra += 1;
+            let covered = match permanent {
+                Some(permanent) => self.matches_static_scope(
+                    &additional.scope,
+                    grantor.permanent,
+                    grantor.controller,
+                    permanent,
+                    source.controller,
+                    |predicate| match &source.lki {
+                        Some(lki) => self.lki_matches_predicate(
+                            lki,
+                            predicate,
+                            Asker::Source(grantor.object),
+                        ),
+                        None => self.object_matches_predicate(
+                            source.object,
+                            predicate,
+                            Asker::Source(grantor.object),
+                        ),
+                    },
+                ),
+                None => additional.include_own_emblems && source.controller == grantor.controller,
+            };
+            if !covered {
+                return;
+            }
+            match additional.on {
+                None => counts.any += 1,
+                Some(AdditionalTriggerEvent::CreatureDies) => counts.on_creature_dies += 1,
             }
         });
-        extra
+        counts
     }
 
     /// Wait for a delayed triggered ability's event (CR 603.7).
@@ -1929,6 +2083,9 @@ impl Game {
                     ));
                 }
                 (DelayedTriggerEvent::Whenever(condition), _) => {
+                    if !Self::concerns_remembered(condition, event, &trigger.remembered) {
+                        continue;
+                    }
                     let source_object = trigger.source_object();
                     let Some((leaf, _once)) = self.match_trigger_wrappers(
                         condition,
@@ -1938,6 +2095,21 @@ impl Game {
                     ) else {
                         continue;
                     };
+                    if trigger
+                        .effects
+                        .body()
+                        .intervening_if
+                        .as_ref()
+                        .is_some_and(|condition| {
+                            !self.check_condition(
+                                condition,
+                                trigger.controller,
+                                Some(&EffectFrame::for_delayed_check(trigger)),
+                            )
+                        })
+                    {
+                        continue;
+                    }
                     let program = &trigger.effects.body().program;
                     let reads_triggering = program.reads(ContextRead::TriggeringObject);
                     let reads_remembered = program.reads(ContextRead::Remembered);
@@ -2399,7 +2571,7 @@ impl Game {
     fn snapshot_lookback_sources(&self, kinds: EventKinds) -> Vec<TriggerSourceSnapshot> {
         let mut sources = self.indexed_sources(kinds);
         for source in &mut sources {
-            source.additional_triggers = Some(self.additional_trigger_times(source));
+            source.additional_triggers = Some(self.current_additional_trigger_counts(source));
         }
         sources
     }
@@ -2782,6 +2954,24 @@ impl Game {
                 },
             ) => {
                 *caster == source_controller && spend_before < threshold && threshold <= spend_after
+            }
+            (
+                TriggerCondition::ControlChanged { subject, from, to },
+                GameEvent::ControlChanged {
+                    permanent,
+                    from: was,
+                    to: now,
+                    ..
+                },
+            ) => {
+                from.includes(source_controller, *was)
+                    && to.includes(source_controller, *now)
+                    && self.subject_matches_permanent(
+                        subject,
+                        source_object,
+                        source_controller,
+                        *permanent,
+                    )
             }
             (TriggerCondition::Crews { subject }, GameEvent::Crews { creature, .. }) => {
                 self.subject_matches_permanent(subject, source_object, source_controller, *creature)
@@ -3179,11 +3369,26 @@ impl Game {
                     }
             }
             (
-                TriggerCondition::BeginningOf { step, whose },
+                TriggerCondition::BeginningOf {
+                    step,
+                    whose,
+                    attached_controller,
+                },
                 GameEvent::StepStarted { step: started },
             ) => {
                 turn_step(*started) == Some(*step)
-                    && whose.includes(source_controller, self.active_player())
+                    && if *attached_controller {
+                        self.lookup_current_permanent(source_object)
+                            .ok()
+                            .and_then(|id| self.attached_permanent(id))
+                            .is_some_and(|host| {
+                                self.state.permanents[host]
+                                    .as_ref()
+                                    .is_some_and(|p| p.controller == self.active_player())
+                            })
+                    } else {
+                        whose.includes(source_controller, self.active_player())
+                    }
             }
             (TriggerCondition::Performs { who, any_of }, _) => {
                 performed_action(event).is_some_and(|(player, action)| {
@@ -3403,6 +3608,9 @@ impl Game {
                         },
                     )
             }
+            // Only a control-change watcher uses it; no battlefield departure
+            // is ever about a remembered object here.
+            TriggerSubject::Remembered => false,
             // The Aura is still attached to the departed object as the
             // event is matched (CR 603.10a).
             TriggerSubject::Attached => self
@@ -3477,6 +3685,7 @@ impl Game {
                     }
             }
             TriggerSubject::Attached
+            | TriggerSubject::Remembered
             | TriggerSubject::ChosenBySource
             | TriggerSubject::CreatureDamagedByThis
             | TriggerSubject::CrewedByThis { .. } => self
@@ -3556,6 +3765,8 @@ impl Game {
                     )
             }
             TriggerSubject::This => permanent.object == source_object,
+            // The delayed watcher already admitted only its captured objects.
+            TriggerSubject::Remembered => true,
             TriggerSubject::ChosenBySource => self
                 .chosen_objects(source_object)
                 .contains(&permanent.object),

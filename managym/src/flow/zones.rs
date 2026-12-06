@@ -533,11 +533,7 @@ impl Game {
         let next = owed
             .pop_front()
             .map(|player| ProposedEvent::Draw { player, draw_step });
-        let mut batch = self.event_batch(EventBinding::Draw { owed, start }, next);
-        if let (Some(applied), Some(draw)) = (&frame.draw_applied, batch.events.first_mut()) {
-            draw.applied.clone_from(applied);
-        }
-        batch
+        self.event_with_inherited_replacements(frame, EventBinding::Draw { owed, start }, next)
     }
 
     /// Each seat's cards drawn this turn, where a draw instruction starts
@@ -663,6 +659,7 @@ impl Game {
                 }),
                 controller,
                 count: 1,
+                added: None,
                 entry,
             }],
         );
@@ -771,6 +768,29 @@ impl Game {
             .any(|effect| effect.modification == Modification::Prepared)
     }
 
+    pub(super) fn is_harnessed(&self, source: ObjectId) -> bool {
+        self.state
+            .effects
+            .on(source)
+            .any(|effect| effect.modification == Modification::Harnessed)
+    }
+
+    /// CR 701.64a: harnessing an already harnessed permanent does nothing.
+    pub(super) fn harness(&mut self, id: PermanentId) {
+        let permanent = self.live_permanent(id);
+        let (source, controller) = (permanent.object, permanent.controller);
+        if self.is_harnessed(source) {
+            return;
+        }
+        self.apply_continuous(
+            None,
+            controller,
+            [Affected::Object(source)],
+            Modification::Harnessed,
+            EffectDuration::Indefinite,
+        );
+    }
+
     pub(super) fn remove_prepared_copy(&mut self, source: ObjectId) {
         if let Some(copy) = self.prepared_copy(source) {
             let owner = self.state[copy].owner;
@@ -876,7 +896,9 @@ impl Game {
     }
 
     pub(crate) fn emit(&mut self, mut event: GameEvent) {
-        crate::agent::policy_history::record(self, &event);
+        if self.record_viewer_history {
+            crate::agent::policy_history::record(self, &event);
+        }
         // A pending gain keeps its ordinal even if more gains commit before
         // trigger matching. Life loss counts the applied amount (CR 119.3).
         if let GameEvent::LifeChanged {
@@ -913,7 +935,9 @@ impl Game {
         }
         self.presentation_event(&event);
         self.state.pending_events_mut().push(event.clone());
-        self.state.observation_events_mut().push(event.clone());
+        if self.record_viewer_history {
+            self.state.observation_events_mut().push(event.clone());
+        }
         self.state.events_mut().push(event);
     }
 
@@ -929,6 +953,9 @@ impl Game {
     /// Presentation projection consumes these facts; policy encoders filter
     /// their event types.
     pub(crate) fn emit_observation_event(&mut self, event: GameEvent) {
+        if !self.record_viewer_history {
+            return;
+        }
         self.presentation_event(&event);
         self.state.observation_events_mut().push(event);
     }
@@ -1721,12 +1748,19 @@ impl Game {
         }
         let permanent = self.state.permanents[permanent_id].as_mut().unwrap();
         permanent.control_differs_from_entry = controller != permanent.entry_controller();
+        let from = permanent.controller;
         permanent.controller = controller;
         permanent.summoning_sick = true;
         self.state
             .place_object(object_id, controller, ZoneType::Battlefield);
         self.remove_permanent_from_combat(permanent_id);
         self.presentation_control_changed(object_id, controller, returned, rule);
+        self.emit(GameEvent::ControlChanged {
+            object: object_id,
+            permanent: permanent_id,
+            from,
+            to: controller,
+        });
         if let Some(object) = self.permanent_object(permanent_id) {
             self.end_effects_for_control_change(object, controller);
         }

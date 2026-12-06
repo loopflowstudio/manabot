@@ -1829,6 +1829,7 @@ fn way_of_the_cryomancer() -> CardDefinition {
             ActivatedAbilityDefinition::loyalty(
                 -3,
                 vec![Effect::CreateDelayedTrigger {
+                    intervening_if: None,
                     x: None,
                     remember: None,
                     event: DelayedEvent::YouCastSpell(Box::new(CardPredicate::instant_or_sorcery())),
@@ -2299,6 +2300,7 @@ fn garruk_curse_breaker() -> CardDefinition {
                 loyalty(
                     -4,
                     vec![Effect::CreateDelayedTrigger {
+                        intervening_if: None,
                         x: None,
                         event: DelayedEvent::Whenever(Box::new(TriggerCondition::Attacks {
                             subject: TriggerSubject::any(CardPredicate::creature()),
@@ -2342,9 +2344,11 @@ fn garruk_veiled_butcher() -> CardDefinition {
             subtypes: vec!["Garruk".into()],
             loyalty: Some(5),
             replacement_effects: vec![ReplacementEffect::ExileIfWouldDie {
-                controlled_by: Actor::Opponent,
+                whose: Whose::controlled_by(Actor::Opponent),
                 predicate: CardPredicate::creature(),
                 then: Vec::new(),
+                linked: false,
+                gain_life: 0,
             }],
             activated_abilities: vec![
                 loyalty(
@@ -2423,6 +2427,7 @@ fn jace_reality_sculptor() -> CardDefinition {
                 loyalty(
                     -3,
                     vec![Effect::CreateDelayedTrigger {
+                        intervening_if: None,
                         x: None,
                         event: DelayedEvent::Whenever(Box::new(TriggerCondition::Attacks {
                             subject: TriggerSubject::any(CardPredicate::creature()),
@@ -4066,6 +4071,7 @@ fn pyre_rhymer() -> CardDefinition {
                 mana_cost: Some(ManaCost::parse("{R}")),
                 types: CardTypes::new([CardType::Instant]),
                 spell_effects: vec![Effect::CreateDelayedTrigger {
+                    intervening_if: None,
                     x: None,
                     event: DelayedEvent::TappedForMana(Box::new(CardPredicate {
                         card_type: Some(CardType::Land),
@@ -4222,7 +4228,7 @@ fn enlightened_confidant() -> CardDefinition {
             text_box: "Lifelink\nAt the beginning of your end step, if you gained life this turn, surveil 1. If you put a card with mana value less than or equal to the amount of life you gained this turn into your graveyard this way, put that card into your hand.".into(),
             keywords: Keywords::of(&[Keyword::Lifelink]),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::BeginningOf { step: TurnStep::End, whose: Actor::You },
+                condition: TriggerCondition::BeginningOf { step: TurnStep::End, whose: Actor::You, attached_controller: false },
                 intervening_if: Some(Condition::Compare {
                     left: Box::new(gained.clone()),
                     op: CompareOp::Gt,
@@ -7031,6 +7037,7 @@ fn lyra_tolarian_archangel() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{U}{U}"),
                 effects: vec![Effect::CreateDelayedTrigger {
+                    intervening_if: None,
                     x: None,
                     event: DelayedEvent::Whenever(Box::new(TriggerCondition::DealsCombatDamage {
                         subject: TriggerSubject::This,

@@ -3,6 +3,7 @@
 #[test]
 fn foundations_spell_negate() {
     crate::check_counterspell("Negate", "Sol Ring", "Gray Ogre");
+    crate::check_counterspell("Negate", "Sol Ring", "Solemn Simulacrum");
 }
 
 #[test]
@@ -17,6 +18,40 @@ fn foundations_5e_kindled_fury() {
         0,
         0,
     );
+}
+
+#[test]
+fn kindled_fury_after_first_strike_still_allows_regular_damage() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with_group, cast, settle},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::Target};
+    let mut s = five_color_setup(&["Kindled Fury", "Youthful Knight", "Gray Ogre"]);
+    let knight = s.force_permanent_on_battlefield(0, "Youthful Knight");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for attacker in [knight, ogre] {
+        clear_summoning_sickness(&mut s, attacker);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[knight, ogre]);
+    s.advance_until(
+        |s| {
+            s.game()
+                .state
+                .combat
+                .as_ref()
+                .is_some_and(|combat| combat.in_first_strike_damage_step())
+        },
+        "missing priority after first-strike combat damage".into(),
+    );
+    s.assert_life(1, 18);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Kindled Fury");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 15);
 }
 
 #[test]
@@ -40,7 +75,11 @@ fn ballyrush_banneret_reduces_kithkin_or_soldier_once() {
     assert!(can_cast(&s, second), "Kithkin Soldier costs 1 less");
     assert!(!can_cast(&s, ogre), "Gray Ogre gets no discount");
 
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
     cast_card(&mut s, second);
+    let spell = crate::support::inspect::top_spell(&s);
+    assert_eq!(spell.spent.total(), 1);
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 2);
     settle(&mut s);
     assert_eq!(
         s.battlefield_permanents_named(0, "Ballyrush Banneret")
@@ -61,7 +100,13 @@ fn taurean_mauler_is_revealed_as_an_ally_and_can_grow_on_an_opposing_cast() {
         flow::turn::StepKind,
         state::zone::ZoneType,
     };
-    let mut s = five_color_setup(&["Taurean Mauler", "Master Piandao", "Sol Ring"]);
+    let mut s = five_color_setup(&[
+        "Taurean Mauler",
+        "Master Piandao",
+        "Sol Ring",
+        "Counterspell",
+    ]);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
     let master = s.force_permanent_on_battlefield(0, "Master Piandao");
     clear_summoning_sickness(&mut s, master);
     let top = pin_top(&mut s, &["Island", "Taurean Mauler", "Plains", "Swamp"]);
@@ -77,13 +122,21 @@ fn taurean_mauler_is_revealed_as_an_ally_and_can_grow_on_an_opposing_cast() {
     s.set_player_mana_pool(1, "1");
     let ring = crate::support::game::move_from_library(&mut s, 1, "Sol Ring", ZoneType::Hand);
     cast_card(&mut s, ring);
+    let mut countered = s.clone();
+    countered.set_player_mana_pool(0, "UU");
+    crate::counter_pending_spell(&mut countered, ring, 0);
+    pass_until(&mut countered, ActionSpaceKind::PayOrNot);
+    assert!(countered.take_action_by_type(ActionType::PayCost));
+    settle(&mut countered);
+    assert_eq!(counters(&countered, mauler), 1);
     pass_until(&mut s, ActionSpaceKind::PayOrNot);
     let mut decline = s.clone();
     settle(&mut decline);
     assert_eq!(counters(&decline, mauler), 0);
     assert!(s.take_action_by_type(ActionType::PayCost));
-    settle(&mut s);
     assert_eq!(counters(&s, mauler), 1);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Stack));
+    settle(&mut s);
 }
 
 #[test]

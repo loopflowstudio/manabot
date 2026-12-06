@@ -255,7 +255,7 @@ impl Game {
                         self.object_event_ref(object)?;
                         bindings.push((offer, 1, candidate, object));
                     }
-                    Target::GraveyardCard(object) => {
+                    Target::GraveyardCard(object) | Target::ExiledCard(object) => {
                         self.state.live(object)?;
                     }
                     Target::StackSpell(_) | Target::StackAbility(_) => {

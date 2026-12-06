@@ -251,6 +251,10 @@ pub struct PlayerTurnHistory {
     /// End steps begun during this player's turn (CR 500.8, 513.1).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub end_steps: u32,
+    /// This player has flipped a coin this turn (CR 705), whether or not
+    /// their flip was replaced.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub flipped_coin: bool,
 }
 
 impl PlayerTurnHistory {
@@ -277,6 +281,8 @@ impl PlayerTurnHistory {
             KeywordAction::Search => self.searched_library,
             KeywordAction::Scry => self.scried,
             KeywordAction::Surveil => self.surveilled,
+            // Turn history has no connive column; no card asks whether you connived.
+            KeywordAction::Connive => false,
             KeywordAction::Proliferate => self.proliferated,
             KeywordAction::Discard => self.cards_discarded > 0,
             KeywordAction::Waterbend => self.bent & Bending::Water as u8 != 0,

@@ -518,6 +518,7 @@ mod tests {
                 }),
                 controller: player,
                 count: 1,
+                added: None,
                 entry: Default::default(),
             }],
         );

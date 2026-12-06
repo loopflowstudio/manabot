@@ -8,27 +8,15 @@ use managym_engine as managym;
 /// Genesis Wave puts several slow lands onto the battlefield together.
 pub fn slow_lands_ignore_simultaneous_entrants(lands: [&str; 2]) {
     use crate::{
-        game::{five_color_unfunded_setup, force_lands, move_to_hand, pin_top},
+        game::{five_color_unfunded_setup, force_lands},
         inspect::{permanent_of, tapped},
-        play::{cast_card, choose_mode, pass_until, select_card, settle},
     };
-    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
 
     for existing in [1, 2] {
         let mut s = five_color_unfunded_setup(&["Genesis Wave", lands[0], lands[1]]);
         force_lands(&mut s, 0, "Mountain", existing);
-        s.game_mut().mana_payment[0] = ManaPayment::Auto;
         s.set_player_mana_pool(0, "2GGG");
-        let top = pin_top(&mut s, &lands);
-        let wave = move_to_hand(&mut s, "Genesis Wave");
-        cast_card(&mut s, wave);
-        choose_mode(&mut s, 2);
-        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-        for &card in &top {
-            select_card(&mut s, card);
-        }
-        settle(&mut s);
-        for card in top {
+        for card in resolve_genesis_wave_into(&mut s, &lands, 2) {
             let id = permanent_of(&s, card).expect("selected land entered");
             assert_eq!(tapped(&s, id), existing == 1);
         }
@@ -576,6 +564,62 @@ pub fn assert_sets_juggernaut_characteristics(
     assert_eq!(restored.colors, printed.colors);
     assert_eq!(restored.pt(), printed.pt());
     assert_eq!(restored.static_abilities, printed.static_abilities);
+}
+
+/// CR 613.4b–d. The Aura competes with other base setters by timestamp,
+/// but application of modifiers, counters and switches is layer-ordered.
+pub fn assert_aura_power_toughness_layers(aura: &str) {
+    use crate::{
+        game::{five_color_setup, set_counters, until_end_of_turn},
+        play::{cast, settle},
+    };
+    use managym::state::{
+        effect::Modification, game_object::Target, permanent::CounterKind, player::ManaPayment,
+    };
+
+    for pump_first in [true, false] {
+        let mut s = five_color_setup(&[aura, "Serpentine Ambush", "Sure Strike", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let apply = |s: &mut crate::game::Scenario, spell| {
+            cast(s, spell);
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            settle(s);
+        };
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+        apply(&mut s, "Serpentine Ambush");
+        assert_eq!(s.game().characteristics(ogre).pt(), (6, 6));
+        if pump_first {
+            apply(&mut s, "Sure Strike");
+            until_end_of_turn(&mut s, ogre, Modification::SwitchPt);
+        }
+        apply(&mut s, aura);
+        if !pump_first {
+            assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+            apply(&mut s, "Sure Strike");
+            until_end_of_turn(&mut s, ogre, Modification::SwitchPt);
+        }
+        assert_eq!(s.game().characteristics(ogre).pt(), (2, 5));
+        apply(&mut s, "Serpentine Ambush");
+        assert_eq!(s.game().characteristics(ogre).pt(), (6, 9));
+    }
+}
+
+pub fn assert_vehicle_subtype_replaced(aura: &str, subtype: &str) {
+    use crate::{
+        game::{five_color_setup, until_end_of_turn},
+        play::{cast, settle},
+    };
+    use managym::state::{effect::Modification, game_object::Target};
+
+    let mut s = five_color_setup(&[aura, "Cultivator's Caravan"]);
+    let vehicle = s.force_permanent_on_battlefield(1, "Cultivator's Caravan");
+    until_end_of_turn(&mut s, vehicle, Modification::BecomeCreature);
+    assert!(s.game().characteristics(vehicle).has_subtype("Vehicle"));
+    cast(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(vehicle)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(vehicle).subtypes, [subtype]);
 }
 
 pub fn assert_optional_revealed_search(name: &str, eligible: &[&str], excluded: &[&str]) {
@@ -1404,4 +1448,316 @@ pub fn assert_linked_exile_departure(name: &str, may_decline: bool, life_gain: i
     let later = move_card(&mut s, target, ZoneType::Exile);
     move_card(&mut s, source, ZoneType::Hand);
     assert_eq!(s.game().state.zones.zone_of(later), Some(ZoneType::Exile));
+}
+
+/// CR 707.2, 707.5, 707.9. A creature-copy effect uses copiable values
+/// and runs the copy's own entry abilities, not the donor's old decisions.
+pub fn check_creature_token_copy(source: &str, haste: bool) {
+    use crate::{
+        game::{five_color_setup, set_counters, until_end_of_turn},
+        inspect::{
+            card_of, counters_of, hand, observed, permanent, permanent_of, tapped, top_spell,
+        },
+        play::{
+            activate, cast, cast_clone_as, choose, choose_entry_value, choose_mode, resolve_top,
+            settle,
+        },
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::{
+            card::{CardType, Keyword},
+            effect::Modification,
+            game_object::{AttachmentTarget, ObjectKind, PlayerId, Target},
+            mana::Color,
+            permanent::CounterKind,
+            player::ManaPayment,
+            stack_object::StackObject,
+        },
+    };
+
+    let setup = |cards: &[&str]| {
+        let mut names = vec![source];
+        names.extend_from_slice(cards);
+        let mut s = five_color_setup(&names);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s
+    };
+    let resolve_copy = |s: &mut Scenario, donor| {
+        if source == "Chandra, Flameshaper" {
+            let chandra = s.force_permanent_on_battlefield(0, source);
+            activate(s, chandra, 1);
+        } else {
+            s.set_player_mana_pool(0, "9UUR");
+            cast(s, source);
+            if source == "Rite of Replication" {
+                choose(s, |action| matches!(action, Action::Decline { .. }));
+            }
+        }
+        assert!(s.choose_target(Target::Permanent(donor)));
+        resolve_top(s);
+    };
+    let copy_of = |s: &Scenario, name, donor| {
+        let ids = s.battlefield_permanents_named(0, name);
+        let id = ids
+            .into_iter()
+            .find(|id| *id != donor)
+            .expect("created copy");
+        assert_eq!(s.game().state[card_of(s, id)].kind(), ObjectKind::Token);
+        assert_eq!(
+            s.game().characteristics(id).keywords.has(Keyword::Haste),
+            haste
+        );
+        id
+    };
+
+    let mut s = setup(&[
+        "Wildwood Scourge",
+        "Anthem of Champions",
+        "Pacifism",
+        "Trusty Boomerang",
+    ]);
+    s.force_permanent_on_battlefield(0, "Anthem of Champions");
+    s.set_player_mana_pool(0, "4G");
+    let scourge = cast(&mut s, "Wildwood Scourge");
+    choose_mode(&mut s, 4);
+    assert_eq!(top_spell(&s).x, 4);
+    settle(&mut s);
+    let donor = permanent_of(&s, scourge).unwrap();
+    assert_eq!(counters_of(&s, donor, CounterKind::PlusOnePlusOne), 4);
+    let attachments = ["Pacifism", "Trusty Boomerang"].map(|name| {
+        let id = s.force_permanent_on_battlefield(0, name);
+        let donor = card_of(&s, donor);
+        s.game_mut().state.permanents[id]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(donor));
+        id
+    });
+    s.game_mut().state.permanents[donor]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    set_counters(&mut s, donor, CounterKind::Charge, 3);
+    until_end_of_turn(&mut s, donor, Modification::AddTypes(vec![CardType::Land]));
+    until_end_of_turn(&mut s, donor, Modification::SetColors([Color::Blue].into()));
+    until_end_of_turn(&mut s, donor, Modification::pump(5, 5));
+    assert!(s.game().characteristics(donor).types.is_land());
+    assert_eq!(s.game().characteristics(donor).pt(), (10, 10));
+
+    resolve_copy(&mut s, donor);
+    let copy = copy_of(&s, "Wildwood Scourge", donor);
+    let values = s.game().characteristics(copy);
+    assert!(!values.types.is_land());
+    assert_eq!(values.colors, [Color::Green].into());
+    assert_eq!(
+        values.pt(),
+        (1, 1),
+        "only Anthem contributes to the copy's P/T"
+    );
+    assert_eq!(observed(&s, copy).mana_value(), 1, "permanent's X is zero");
+    assert!(!tapped(&s, copy));
+    for kind in [CounterKind::PlusOnePlusOne, CounterKind::Charge] {
+        assert_eq!(counters_of(&s, copy, kind), 0);
+    }
+    for attachment in attachments {
+        assert_eq!(
+            permanent(&s, attachment).attached_to,
+            Some(AttachmentTarget::Permanent(card_of(&s, donor)))
+        );
+    }
+
+    let mut s = setup(&["Adaptive Automaton"]);
+    let original = cast(&mut s, "Adaptive Automaton");
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Elf");
+    settle(&mut s);
+    let donor = permanent_of(&s, original).unwrap();
+    resolve_copy(&mut s, donor);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Adaptive Automaton"),
+        [donor]
+    );
+    choose_entry_value(&mut s, "Goblin");
+    let copy = copy_of(&s, "Adaptive Automaton", donor);
+    assert!(s.game().characteristics(donor).has_subtype("Elf"));
+    assert!(s.game().characteristics(copy).has_subtype("Goblin"));
+    assert!(!s.game().characteristics(copy).has_subtype("Elf"));
+
+    let mut s = setup(&["Clone", "Wall of Omens"]);
+    let wall = s.force_permanent_on_battlefield(1, "Wall of Omens");
+    let clone = cast_clone_as(&mut s, wall);
+    let donor = permanent_of(&s, clone).unwrap();
+    resolve_copy(&mut s, donor);
+    let copy = copy_of(&s, "Wall of Omens", donor);
+    assert_eq!(s.game().characteristics(copy).pt(), (0, 4));
+    assert!(matches!(
+        s.game().state.stack_objects.last(),
+        Some(StackObject::TriggeredAbility(trigger)) if trigger.source_object() == card_of(&s, copy)
+    ));
+    let before = hand(&s, 0).len();
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+
+    let mut s = setup(&[]);
+    let donor = s
+        .game_mut()
+        .create_token("token.cadet", PlayerId(0))
+        .unwrap();
+    let original = s.game().characteristics(donor);
+    let original_values = (
+        original.pt(),
+        original.colors.clone(),
+        original.subtypes.clone(),
+    );
+    set_counters(&mut s, donor, CounterKind::PlusOnePlusOne, 1);
+    resolve_copy(&mut s, donor);
+    let copy = copy_of(&s, "Cadet", donor);
+    let values = s.game().characteristics(copy);
+    assert_eq!(
+        (values.pt(), values.colors.clone(), values.subtypes.clone()),
+        original_values
+    );
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.game().state.permanents[copy].is_none(), haste);
+    assert!(s.game().state.permanents[donor].is_some());
+}
+
+pub fn offers_tap_for_mana(s: &mut Scenario, source: PermanentId) -> bool {
+    use managym::agent::action::Action;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::inspect::has_action(
+        s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == source),
+    )
+}
+
+/// One creature with its own lifelink and a second granted instance gains
+/// life only once (CR 702.15f).
+pub fn assert_one_lifelink_gain(s: &mut Scenario, attacker: PermanentId, damage: i32) {
+    use crate::{game::clear_summoning_sickness, play::attack_with};
+    use managym::flow::turn::StepKind;
+    clear_summoning_sickness(s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let life = [s.life(0), s.life(1)];
+    attack_with(s, attacker);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(0, life[0] + damage);
+    s.assert_life(1, life[1] - damage);
+}
+
+/// Deal two lifelink damage, either with two unblocked Hawks or with one
+/// trampling Soldier assigning one damage each to its blocker and the player.
+pub fn lifelink_combat(listeners: &[&str], split_damage: bool) -> Scenario {
+    use crate::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with_group, choose_mode, pass_until, play_and_settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+
+    let combat_cards = [
+        "Healer's Hawk",
+        "Bishop's Soldier",
+        "Savannah Lions",
+        "Crash Through",
+    ];
+    let mut s = five_color_setup(&[listeners, &combat_cards].concat());
+    for name in listeners {
+        s.force_permanent_on_battlefield(0, name);
+    }
+    let attackers = if split_damage {
+        s.force_permanent_on_battlefield(1, "Savannah Lions");
+        let soldier = s.force_permanent_on_battlefield(0, "Bishop's Soldier");
+        play_and_settle(&mut s, "Crash Through");
+        vec![soldier]
+    } else {
+        vec![
+            s.force_permanent_on_battlefield(0, "Healer's Hawk"),
+            s.force_permanent_on_battlefield(0, "Healer's Hawk"),
+        ]
+    };
+    for &id in &attackers {
+        clear_summoning_sickness(&mut s, id);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &attackers);
+    if split_damage {
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        s.declare_block();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+    }
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s
+}
+
+/// Resolve a Counterspell aimed at a known spell, leaving other stack objects pending.
+pub fn counter_pending_spell(s: &mut Scenario, spell: ObjectId, caster: usize) {
+    use crate::{
+        game::force_new_card_in_hand,
+        inspect::{now, top_spell, zone_of},
+        play::{cast_card, resolve_top},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+    let counter = force_new_card_in_hand(s, caster, "Counterspell");
+    if s.action_space().player != Some(PlayerId(caster)) {
+        s.pass_priority();
+    }
+    cast_card(s, counter);
+    let target = Target::StackSpell(now(s, spell));
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(target));
+    }
+    assert_eq!(top_spell(s).targets, [target]);
+    resolve_top(s);
+    assert_eq!(zone_of(s, spell), Some(ZoneType::Graveyard));
+}
+
+pub fn resolve_genesis_wave_into(s: &mut Scenario, names: &[&str], x: usize) -> Vec<ObjectId> {
+    use crate::{
+        game::pin_top,
+        play::{cast, choose_mode, pass_until, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
+
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let top = pin_top(s, names);
+    cast(s, "Genesis Wave");
+    choose_mode(s, x);
+    pass_until(s, ActionSpaceKind::LookAndSelect);
+    for &card in &top {
+        select_card(s, card);
+    }
+    settle(s);
+    top
+}
+
+/// Damage becomes lethal after the lord stops boosting the damaged creature.
+pub fn lord_departure_makes_marked_damage_lethal(lord: &str, follower: &str) {
+    use crate::{
+        game::five_color_setup,
+        inspect::{card_of, permanent, zone_of},
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&[lord, follower, "Burst Lightning", "Unsummon"]);
+    let lord = s.force_permanent_on_battlefield(0, lord);
+    let follower = s.force_permanent_on_battlefield(0, follower);
+    let card = card_of(&s, follower);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Burst Lightning");
+    assert!(s.choose_target(Target::Permanent(follower)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, follower).damage, 2);
+    s.set_player_mana_pool(0, "U");
+    cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(lord)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }

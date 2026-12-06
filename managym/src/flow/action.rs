@@ -683,6 +683,10 @@ impl Game {
                 }
                 _ => return None,
             }),
+            Some(Decision::ChooseConniver { candidates, .. }) => Some(format!(
+                "Have {} connive next",
+                self.observed_object_name(*candidates.get(mode)?)
+            )),
             Some(Decision::OrderMeldedCards { cards, .. }) => {
                 let card = self.state.cards[*cards.get(mode)?];
                 Some(format!(
@@ -1067,17 +1071,21 @@ impl Game {
                 if ability.zone != ActivationZone::Battlefield
                     || (!ability.is_mana_ability()
                         && (locked || self.nonmana_source_prohibited(permanent.object)))
-                    || (!ability.announces_x()
-                        && !self.activation_targets_available(
+                {
+                    continue;
+                }
+                // Target availability prices every candidate host, so it runs
+                // after the constant-time timing, usage and non-mana cost gates.
+                let targets_available = || {
+                    ability.announces_x()
+                        || self.activation_targets_available(
                             player,
                             source,
                             ability_index,
                             ability,
                             i32::from(ability.x_min),
-                        ))
-                {
-                    continue;
-                }
+                        )
+                };
                 if self
                     .check_permanent_activation_terms(player, permanent_id, ability)
                     .is_err()
@@ -1092,6 +1100,7 @@ impl Game {
                 }
                 if ability.mana_choices().is_some() {
                     if !mode.is_off()
+                        && targets_available()
                         && self.can_activate_mana_ability(player, permanent_id, ability_index)
                     {
                         floats.push(Action::ActivateAbility {
@@ -1112,7 +1121,8 @@ impl Game {
                 }
                 if ability.tap_power().is_some_and(|(power, _)| {
                     self.crew_power_available(player, permanent_id) < i64::from(power)
-                }) {
+                }) || !targets_available()
+                {
                     continue;
                 }
                 let affordable = if ability.announces_x() {
@@ -1649,7 +1659,9 @@ impl Game {
                 permanent,
                 ability_index,
             } => {
-                if self.state.suspended_decision.is_some() {
+                if self.state.suspended_decision.is_some()
+                    || matches!(self.paying(), Some((_, _, CostComponent::Mana { .. })))
+                {
                     self.activate_mana_ability(*player, *permanent, *ability_index)
                 } else {
                     self.activate_ability_action(*player, *permanent, *ability_index)
@@ -1922,8 +1934,11 @@ fn choice_verb(effect: &Effect) -> &'static str {
         Effect::Sacrifice { .. } => "Sacrifice",
         Effect::Prepare { .. } => "Prepare",
         Effect::Unprepare { .. } => "Unprepare",
+        Effect::Harness { .. } => "Harness",
+        Effect::Connive { .. } => "Connive",
         Effect::Tap { .. } => "Tap",
         Effect::Untap { .. } => "Untap",
+        Effect::Unattach { .. } => "Unattach",
         Effect::Destroy { .. } => "Destroy",
         Effect::Move {
             to: ZoneType::Exile,

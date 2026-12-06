@@ -1,20 +1,46 @@
-# State re-injection from a shared TLA/FDN learner
+# Restarting self-play from contested boards
 
-Can targeted state restarts make the critic more accurate on contested boards
-and improve full-game play? We predict that at least one restart arm scores
-at least 55% against **each** fresh-only control, pooled over matched +100,
-+150, and +200 checkpoints. At +200 we predict a Value Lens GapMSE decrease
-of at least 19% of the same-seed control's GapMSE on `contested late (T6+)`
-for late restarts and on `contested midgame (T2-7)` for midgame restarts.
-For late restarts we also predict a decrease of at least 10% on
-`contested before late (T2-5)`, before any late restart starts. Each policy
-supplies its own continuation outcomes on the same roots. Scores at or
-below 50% against either control refute that arm's strength prediction.
-A GapMSE difference within two combined standard errors is unresolved,
-even if the point estimate meets the prediction. A resolved increase runs
-against the value prediction. The total paid-compute cap is **$6.50**
-($1.50 for the parent and $1.25 per fork). Lens and held-out evaluation use
-owned compute.
+Restarting some self-play games from close board states did not sharpen
+the critic. Both the late and midgame restart arms lost to both
+fresh-only controls and took longer to train. Keep fresh-only self-play
+as the default.
+
+- **Primary head-to-head strength (pooled over `+100`, `+150`, `+200`, 64 TLA +
+  64 FDN deals × 4 crossed legs = 1,536 planned games per opponent):**
+  - `late-restarts` lost to **both** controls: **45.37%** `[43.06%, 47.59%]` vs
+    `control-a` (`696.0/1,534` valid) and **47.04%** `[45.12%, 48.96%]` vs
+    `control-b` (`722.0/1,535` valid).
+  - `midgame-restarts` lost to **both** controls: **42.93%** `[40.90%, 44.92%]`
+    vs `control-a` (`659.0/1,535` valid) and **44.95%** `[42.74%, 47.20%]` vs
+    `control-b` (`690.0/1,535` valid).
+  - Fresh controls matched near parity (`control-b` vs `control-a`: **48.63%**
+    `[46.74%, 50.52%]`, `747.0/1,536`).
+  - Both restart arms also trailed both controls against `native-v4` by
+    `3.5–4.4` percentage points (`40.81%` and `40.76%` vs `45.18%` and `44.27%`)
+    and took `12–17%` longer per 200 updates in active training time.
+- **Value Lens (`--self-rollouts` at `+200` vs same-seed `control-a`, 128
+  held-out roots):** neither arm achieved the predicted 19% GapMSE drop on its
+  targeted contested slice; both moved sharply higher (worse calibration, lower
+  correlation, more sign flips):
+  - `late-restarts`: `contested late (T6+)` rose `+131.3%` (`0.0930 ± 0.0246` vs
+    `0.0402 ± 0.0106`, `+1.97 SE`, unresolved just shy of the `2.00 SE` screen);
+    `contested before late (T2–5)` was unresolved (`0.0168 ± 0.0058` vs
+    `0.0195 ± 0.0067`, `-0.30 SE`, comparable to `control-b`'s `0.0173`).
+  - `midgame-restarts` (`2/4,096` scoring rollouts censored by a native
+    `Waterbend` engine error): `contested midgame (T2–7)` rose `+119.5%`
+    (`0.0641 ± 0.0160` vs `0.0292 ± 0.0070`, `diff = +0.0349` vs `2*SE = 0.0349`,
+    borderline unresolved at 4 decimal places), while broader `contested (15–85%)`
+    (`+143.8%`, `+2.52 SE`) and `contested late (T6+)` (`+161.9%`, `+2.00 SE`)
+    were resolved increases.
+- **Mechanism clue (holding the bundle caveat open):** because fresh games kept
+  only the top-25% advantage-filtered rows in critic loss while
+  `snapshot_critic_scope="all"` kept 100% of restart rows, the 20% episode
+  restart budget became **40.8%** (`late-restarts`) and **48.4%**
+  (`midgame-restarts`) of all critic rows, training nearly half the critic
+  budget on unbootstrapped terminal-outcome (`lambda=1.0`) targets from repeated
+  fixed-hand roots. This screen refutes the bundled restart recipe; it does not
+  isolate whether advantage-filtered, TD-bootstrapped restarts alone would still
+  fail.
 
 ## Design
 
@@ -44,6 +70,23 @@ all positive-weight restart rows in critic loss, and use terminal outcome
 targets on those rows. Fresh games keep their existing actor and critic
 filter and value trace. This screen cannot isolate re-injection from the
 critic-filter question (MTG-566), or identify an optimal allocation.
+
+### Preregistered prediction
+
+We predicted that at least one restart arm would score at least 55%
+against **each** fresh-only control, pooled over matched +100, +150,
+and +200 checkpoints. At +200 we expected a Value Lens GapMSE decrease
+of at least 19% of the same-seed control's GapMSE on `contested late (T6+)`
+for late restarts and on `contested midgame (T2-7)` for midgame restarts.
+For late restarts we also expected a decrease of at least 10% on
+`contested before late (T2-5)`, before any late restart starts. Each policy
+supplies its own continuation outcomes on the same roots. Scores at or
+below 50% against either control refute that arm's strength prediction.
+A GapMSE difference within two combined standard errors is unresolved,
+even if the point estimate meets the prediction. A resolved increase runs
+against the value prediction. The total paid-compute cap is **$6.50**
+($1.50 for the parent and $1.25 per fork). Lens and held-out evaluation use
+owned compute.
 
 ## Readout
 
@@ -93,48 +136,6 @@ with `--games 128 --roots 128`.
 Review the GPU launch quote against the paid cap and use the owned
 `mini-r2` pool for evaluation. Stage 0, Step 0, and Wave 1 are complete and
 scored below.
-
-## Verdict
-
-**Refuted on strength; no value gain (calibration moved strongly in the wrong
-direction).** Keep pure fresh self-play as the default.
-
-- **Primary head-to-head strength (pooled over `+100`, `+150`, `+200`, 64 TLA +
-  64 FDN deals × 4 crossed legs = 1,536 planned games per opponent):**
-  - `late-restarts` lost to **both** controls: **45.37%** `[43.06%, 47.59%]` vs
-    `control-a` (`696.0/1,534` valid) and **47.04%** `[45.12%, 48.96%]` vs
-    `control-b` (`722.0/1,535` valid).
-  - `midgame-restarts` lost to **both** controls: **42.93%** `[40.90%, 44.92%]`
-    vs `control-a` (`659.0/1,535` valid) and **44.95%** `[42.74%, 47.20%]` vs
-    `control-b` (`690.0/1,535` valid).
-  - Fresh controls matched near parity (`control-b` vs `control-a`: **48.63%**
-    `[46.74%, 50.52%]`, `747.0/1,536`).
-  - Both restart arms also trailed both controls against `native-v4` by
-    `3.5–4.4` percentage points (`40.81%` and `40.76%` vs `45.18%` and `44.27%`)
-    and took `12–17%` longer per 200 updates in active training time.
-- **Value Lens (`--self-rollouts` at `+200` vs same-seed `control-a`, 128
-  held-out roots):** neither arm achieved the predicted 19% GapMSE drop on its
-  targeted contested slice; both moved sharply higher (worse calibration, lower
-  correlation, more sign flips):
-  - `late-restarts`: `contested late (T6+)` rose `+131.3%` (`0.0930 ± 0.0246` vs
-    `0.0402 ± 0.0106`, `+1.97 SE`, unresolved just shy of the `2.00 SE` screen);
-    `contested before late (T2–5)` was unresolved (`0.0168 ± 0.0058` vs
-    `0.0195 ± 0.0067`, `-0.30 SE`, comparable to `control-b`'s `0.0173`).
-  - `midgame-restarts` (`2/4,096` scoring rollouts censored by a native
-    `Waterbend` engine error): `contested midgame (T2–7)` rose `+119.5%`
-    (`0.0641 ± 0.0160` vs `0.0292 ± 0.0070`, `diff = +0.0349` vs `2*SE = 0.0349`,
-    borderline unresolved at 4 decimal places), while broader `contested (15–85%)`
-    (`+143.8%`, `+2.52 SE`) and `contested late (T6+)` (`+161.9%`, `+2.00 SE`)
-    were resolved increases.
-- **Mechanism clue (holding the bundle caveat open):** because fresh games kept
-  only the top-25% advantage-filtered rows in critic loss while
-  `snapshot_critic_scope="all"` kept 100% of restart rows, the 20% episode
-  restart budget became **40.8%** (`late-restarts`) and **48.4%**
-  (`midgame-restarts`) of all critic rows, training nearly half the critic
-  budget on unbootstrapped terminal-outcome (`lambda=1.0`) targets from repeated
-  fixed-hand roots. This screen refutes the bundled restart recipe; it does not
-  isolate whether advantage-filtered, TD-bootstrapped restarts alone would still
-  fail.
 
 ## Operational log
 
@@ -286,8 +287,10 @@ by 12–17% per 200 updates. Combined with the earlier w64 PLR + Vine-RLOO trial
 ([`tla_frontier_snapshots.md`](tla_frontier_snapshots.md), 44.9–46.7% H2H vs
 fresh `tau-x2`), neither high-fraction PLR nor 20% uniform filtered restarts
 with `snapshot_critic_scope="all"` / `lambda=1.0` improved strength or critic
-calibration. Do not advance to a backward schedule without first isolating
-critic filtering and TD targets cleanly from state re-injection.
+calibration. Before trying a backward schedule, isolate the effects of
+critic filtering and TD targets from the effect of restarting. Look for
+a calibration gain beyond root-level noise and strength against both
+fresh-only controls, then confirm a promising result on another seed.
 
 ## Step 0: Parent Value Lens (`parent-u400@78801`, u400 raw)
 
@@ -321,11 +324,11 @@ Checkpoint SHA-256: `48047dc475a3b77a45d1ca598a2b7ccef1656f6c885e4ac504df2b494b6
 
 ## Local handoff smoke
 
-Etude's local trainer uses a config override for a smoke. The standalone
-entry point below runs the same recipe without a production parent or corpus.
-The fixture uses 16-card Gray Ogre mirrors, a width-16 model, six CPU
-streams, and a capture probability of 1 to exercise a restart in two updates.
-It does not test warm-Adam performance or the production capture rate.
+A two-update CPU fixture used 16-card Gray Ogre mirrors, a width-16
+model, six streams, and capture probability 1. It captured 32 roots
+per update. At update 2 it completed one restart, with 51 snapshot
+rows reaching critic loss and 13 retained for the actor. Fresh-game
+Brier was 0.2515 and 0.2507 at the two updates.
 
 ```sh
 mkdir -p .runs
@@ -341,10 +344,15 @@ uv run python scripts/run_value_lens.py capture --checkpoint "$ckpt" \
 uv run python scripts/run_value_lens.py score --cache "$smoke_dir/lens" --checkpoint "$ckpt"
 ```
 
-The smoke captured 32 roots at each update. At u2 it completed one restart,
-with 51 snapshot rows reaching critic loss and 13 retained for the actor.
-Fresh Brier was present at both updates (0.2515 and 0.2507). The raw u2
-checkpoint supplied 4/4 lens roots and all 24 continuations, and cache
-re-scoring reproduced the table. No roots met the contested pilot interval.
-Peak process RSS was 460 MiB for training and 382 MiB for lens capture.
-These are integration checks, not evidence of better calibration or play.
+The raw checkpoint supplied all four Value Lens roots and all 24
+continuations. Re-scoring the cache reproduced the table, but none
+of the roots met the contested pilot interval. Peak process RSS was
+460 MiB for training and 382 MiB for capture. That checks the handoff
+and metrics, not warm-Adam training, realistic capture rates or a
+calibration gain.
+
+## Evidence
+
+[Experiment declaration](../state_reinjection.py) ·
+[Value Lens capture and scoring](../../docs/evaluation.md#real-game-value-lens).
+The production forks depend on the parent's `00000400-learner.safetensors`.

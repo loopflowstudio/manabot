@@ -1159,6 +1159,7 @@ fn observed_predicate_atoms(
         keyword,
         no_counters,
         in_combat,
+        attacking_alone,
         token,
         with_counter,
         attacking,
@@ -1189,6 +1190,7 @@ fn observed_predicate_atoms(
     } = rule;
     // Whether an Equipment is attached needs the other permanents' rows.
     let unknown = *equipped
+        || *attacking_alone
         || source_relation.is_some()
         || subtype.is_some()
         || !subtypes_any.is_empty()
@@ -1212,6 +1214,7 @@ fn observed_predicate_atoms(
         let type_only = named.is_none()
             && keyword.is_none()
             && !in_combat
+            && !attacking_alone
             && !token
             && !attacking
             && !attacked_this_turn
