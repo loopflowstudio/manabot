@@ -1628,13 +1628,7 @@ fn a_werewolf_phasing_in_is_reconciled_before_the_day_night_check() {
     let mut s = five_color_setup(&["Howlpack Piper", "Gray Ogre"]);
     let piper = s.force_permanent_on_battlefield(1, "Howlpack Piper");
     let affected = s.game().affected_permanent(piper).unwrap();
-    s.game_mut().apply_continuous(
-        None,
-        PlayerId(1),
-        [affected],
-        Modification::PhasedOut,
-        EffectDuration::UntilYourNextTurn,
-    );
+    s.game_mut().phase_out(None, PlayerId(1), [affected]);
     s.game_mut().scenario_set_day_night(DayNight::Night);
     assert_eq!(name(&s, piper), "Howlpack Piper");
     for _ in 0..2 {
@@ -1661,25 +1655,13 @@ fn daybound_takes_precedence_when_both_faces_phase_in_to_neither() {
     let mut s = five_color_setup(&["Fearful Villager", "Gray Ogre"]);
     let daybound = s.force_permanent_on_battlefield(1, "Fearful Villager");
     let day = s.game().affected_permanent(daybound).unwrap();
-    s.game_mut().apply_continuous(
-        None,
-        PlayerId(1),
-        [day],
-        Modification::PhasedOut,
-        EffectDuration::UntilYourNextTurn,
-    );
+    s.game_mut().phase_out(None, PlayerId(1), [day]);
     let nightbound = s.force_permanent_on_battlefield(1, "Fearful Villager");
     s.game_mut().scenario_set_day_night(DayNight::Night);
     assert_eq!(name(&s, daybound), "Fearful Villager");
     assert_eq!(name(&s, nightbound), "Fearsome Werewolf");
     let night = s.game().affected_permanent(nightbound).unwrap();
-    s.game_mut().apply_continuous(
-        None,
-        PlayerId(1),
-        [night],
-        Modification::PhasedOut,
-        EffectDuration::UntilYourNextTurn,
-    );
+    s.game_mut().phase_out(None, PlayerId(1), [night]);
     // Seed the unusual pre-untap state with neither face on the live board.
     s.game_mut().state.turn.day_night = None;
     // Keep the subsequent untap-step spell-count check from changing it back.

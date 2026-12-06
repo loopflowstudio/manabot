@@ -419,7 +419,7 @@ fn cr_509_effect_block_captures_all_four_forms_once_per_occurrence() {
 #[test]
 fn cr_509_orphaned_blocker_stays_blocking_and_changes_the_hash() {
     use crate::support::play::{choose, settle};
-    use managym::{agent::action::Action, state::effect::Modification};
+    use managym::agent::action::Action;
 
     let (mut s, [departing, other], blocker) = effect_block_fixture();
     choose(&mut s, |action| {
@@ -427,7 +427,11 @@ fn cr_509_orphaned_blocker_stays_blocking_and_changes_the_hash() {
         Action::DeclareBlocker { attacker: Some(attacker), .. } if *attacker == departing)
     });
     settle(&mut s);
-    until_end_of_turn(&mut s, departing, Modification::PhasedOut);
+    let phasing = s
+        .game()
+        .affected_permanent(departing)
+        .expect("permanent on the battlefield");
+    s.game_mut().phase_out(None, PlayerId(0), [phasing]);
     let combat = s.game().state.combat.as_ref().unwrap();
     assert!(combat.is_blocking(blocker));
     assert!(!combat.attacker_to_blockers.contains_key(&departing));
