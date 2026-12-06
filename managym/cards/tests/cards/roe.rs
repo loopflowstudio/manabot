@@ -3,9 +3,9 @@
 use crate::support::game::move_card;
 use crate::support::inspect::zone_of;
 use crate::support::{
-    game::{five_color_setup, Scenario},
+    game::{five_color_setup, move_to_hand, Scenario},
     inspect::{can_cast, library_card, now, permanent_named},
-    play::{activate_named, cast, choose, enter_and_settle, settle, spend_named},
+    play::{activate_named, cast, cast_card, choose, enter_and_settle, settle, spend_named},
 };
 use managym::{
     agent::action::Action,
@@ -994,4 +994,113 @@ fn training_grounds_only_reduces_generic_mana_without_adding_a_fee() {
         assert_eq!(top_activation(&s).paid.total(), paid, "{printed}");
         assert!(tapped(&s, ogre), "{printed}");
     }
+}
+
+#[test]
+#[ignore = "c49852: activation discounts are applied before X is included in the cost"]
+fn training_grounds_reduces_announced_x_without_changing_x_or_colored_mana() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{card_of, top_activation},
+        play::{activate, choose_mode, spend_colorless},
+    };
+    use managym::state::{ability::Effect, card::ActivatedAbilityDefinition, mana::ManaCost};
+
+    let mut s = five_color_unfunded_setup(&["Training Grounds", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Training Grounds");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let object = card_of(&s, ogre);
+    s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{X}{B}{B}"),
+        effects: vec![Effect::gain_life(managym::state::ability::EffectValue::X)],
+        ..Default::default()
+    }];
+    s.set_player_mana_pool(0, "3BB");
+    activate(&mut s, ogre, 0);
+    choose_mode(&mut s, 5);
+    spend_colorless(&mut s);
+    let paid = &top_activation(&s).paid;
+    assert_eq!(paid.total(), 5);
+    assert_eq!(
+        paid.mana()
+            .iter()
+            .filter(|unit| unit.color == managym::state::mana::Color::Black as u8)
+            .count(),
+        2
+    );
+    settle(&mut s);
+    s.assert_life(0, 25);
+}
+
+#[test]
+fn training_grounds_does_not_reduce_cycling_or_unearth() {
+    use crate::support::game::{five_color_unfunded_setup, plant_in_graveyard};
+
+    for (name, zone, short, full) in [
+        ("Giant Koi", ZoneType::Hand, "1", "2"),
+        ("Cityscape Leveler", ZoneType::Graveyard, "6", "8"),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Training Grounds", name]);
+        s.force_permanent_on_battlefield(0, "Training Grounds");
+        let object = match zone {
+            ZoneType::Hand => move_to_hand(&mut s, name),
+            _ => plant_in_graveyard(&mut s, 0, name),
+        };
+        for (mana, expected) in [(short, false), (full, true)] {
+            s.set_player_mana_pool(0, mana);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert_eq!(
+                s.action_space().actions.iter().any(|action| {
+                    matches!(action, Action::ActivateCardAbility { object: id, .. } if *id == object)
+                }),
+                expected, "{name} with {mana}"
+            );
+        }
+    }
+}
+
+#[test]
+fn training_grounds_reduces_waterbend_activations_but_not_spell_kicker() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::top_spell,
+        play::{activate, offers_ability, spend_colorless},
+    };
+
+    let mut s =
+        five_color_unfunded_setup(&["Training Grounds", "Giant Koi", "Spirit Water Revival"]);
+    s.force_permanent_on_battlefield(0, "Training Grounds");
+    let koi = s.force_permanent_on_battlefield(0, "Giant Koi");
+    s.set_player_mana_pool(0, "1");
+    assert!(offers_ability(&mut s, koi, 1));
+    activate(&mut s, koi, 1);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let revival = move_to_hand(&mut s, "Spirit Water Revival");
+    s.set_player_mana_pool(0, "4UU");
+    cast_card(&mut s, revival);
+    spend_colorless(&mut s);
+    assert!(
+        !top_spell(&s).kicked,
+        "four generic mana and a Koi cannot pay an unreduced {{1}}+{{6}}"
+    );
+}
+
+#[test]
+fn training_grounds_does_not_reduce_a_payment_during_resolution() {
+    use crate::support::game::five_color_unfunded_setup;
+
+    let mut s =
+        five_color_unfunded_setup(&["Training Grounds", "Giant Koi", "Waterbending Lesson"]);
+    s.force_permanent_on_battlefield(0, "Training Grounds");
+    let koi = s.force_permanent_on_battlefield(0, "Giant Koi");
+    s.set_player_mana_pool(0, "3U");
+    let lesson = cast(&mut s, "Waterbending Lesson");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    // The lone Koi cannot waterbend {2} with no mana. The Lesson draws
+    // three, then discards one rather than paying a discounted cost.
+    assert!(!crate::support::inspect::tapped(&s, koi));
+    s.assert_zone_size(0, ZoneType::Hand, hand + 2);
+    assert_eq!(zone_of(&s, lesson), Some(ZoneType::Graveyard));
 }

@@ -64,6 +64,7 @@ impl Game {
             let Some(source) = source_object.filter(|source| {
                 self.lookup_current_permanent(*source)
                     .ok()
+                    .filter(|id| !self.is_phased_out(*id))
                     .and_then(|id| self.state.permanents[id].as_ref())
                     .is_some_and(|permanent| permanent.controller == controller)
             }) else {
@@ -71,9 +72,10 @@ impl Game {
             };
             Some(source)
         } else if duration == EffectDuration::WhileSourceOnBattlefield {
-            let Some(source) =
-                source_object.filter(|source| self.lookup_current_permanent(*source).is_ok())
-            else {
+            let Some(source) = source_object.filter(|source| {
+                self.lookup_current_permanent(*source)
+                    .is_ok_and(|id| !self.is_phased_out(id))
+            }) else {
                 return;
             };
             Some(source)
@@ -93,6 +95,7 @@ impl Game {
                     Affected::Object(object) => self
                         .lookup_current_permanent(object)
                         .ok()
+                        .filter(|id| !self.is_phased_out(*id))
                         .and_then(|id| self.state.permanents[id].as_ref())
                         .is_some_and(|permanent| permanent.counter_count(kind) > 0),
                     _ => false,
@@ -138,6 +141,19 @@ impl Game {
         if let Some((power, toughness)) = pt_delta {
             self.presentation_pt_changed(&pt_objects, power, toughness);
         }
+        // CR 702.26f: a "for as long as" duration can't see a phased-out
+        // object. The duration ends rather than resuming at phase-in.
+        let ended_for_phasing = !phased_out.is_empty()
+            && self.end_effects(|effect| match effect.duration {
+                EffectDuration::WhileYouControlSource
+                | EffectDuration::WhileSourceOnBattlefield => effect
+                    .source_object
+                    .is_some_and(|id| phased_out.contains(&id)),
+                EffectDuration::WhileAffectedHasCounter(_) => {
+                    matches!(effect.affected, Affected::Object(id) if phased_out.contains(&id))
+                }
+                _ => false,
+            });
         // CR 506.4, 702.26b: a phased-out permanent leaves combat.
         for object in phased_out {
             if let Ok(id) = self.lookup_current_permanent(object) {
@@ -149,6 +165,8 @@ impl Game {
         }
         if changes_control {
             self.refresh_control_with(Some(false), None);
+        } else if ended_for_phasing {
+            self.refresh_control();
         }
     }
 

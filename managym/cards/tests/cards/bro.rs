@@ -653,3 +653,70 @@ fn flickering_unearthed_cityscape_leveler_ends_both_unearth_effects() {
     move_card(&mut s, new, ZoneType::Graveyard);
     assert_eq!(zone_of(&s, new), Some(ZoneType::Graveyard));
 }
+
+#[test]
+fn powerstone_mana_pays_for_artifact_and_creature_activations_and_ward() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{card_of, zone_of},
+        play::{activate, cast_card, choose, settle, tap_for_mana},
+    };
+    use managym::{agent::action::Action, state::player::ManaPayment};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Swiftfoot Boots",
+        "Spectral Sailor",
+        "Dragonfly Swarm",
+        "Lightning Bolt",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.allow_priority_floats();
+    let stone = s
+        .game_mut()
+        .create_token("token.powerstone", PlayerId(0))
+        .unwrap();
+    let boots = s.force_permanent_on_battlefield(0, "Swiftfoot Boots");
+    let sailor = s.force_permanent_on_battlefield(0, "Spectral Sailor");
+    let swarm = s.force_permanent_on_battlefield(1, "Dragonfly Swarm");
+    let swarm_card = card_of(&s, swarm);
+    clear_summoning_sickness(&mut s, sailor);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    tap_for_mana(&mut s, stone);
+    activate(&mut s, boots, 0);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(sailor)));
+    }
+    settle(&mut s);
+    assert_eq!(
+        permanent(&s, boots).attached_object(),
+        Some(card_of(&s, sailor))
+    );
+
+    s.game_mut().state.permanents[stone]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    s.set_player_mana_pool(0, "2U");
+    let before = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, sailor, 0);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, before + 1);
+    assert!(
+        permanent(&s, stone).tapped,
+        "Powerstone paid part of the draw activation"
+    );
+
+    s.game_mut().state.permanents[stone]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    s.set_player_mana_pool(0, "R");
+    let bolt = crate::support::game::move_to_hand(&mut s, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(swarm)));
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert!(permanent(&s, stone).tapped, "Powerstone paid the ward fee");
+    assert_eq!(zone_of(&s, swarm_card), Some(ZoneType::Graveyard));
+}

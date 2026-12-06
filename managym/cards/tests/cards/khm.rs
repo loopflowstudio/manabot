@@ -483,3 +483,45 @@ fn koma_remains_on_stack_when_a_counterspell_draws_its_card() {
         1
     );
 }
+
+#[test]
+fn koma_locks_mana_abilities_of_a_tapped_permanent_but_keeps_its_static_and_trigger() {
+    use crate::support::{game::clear_summoning_sickness, inspect::permanent};
+    use managym::state::{
+        ability::{Ability, Actor, Effect, TriggerCondition, TurnStep},
+        card::ActivatedAbilityDefinition,
+        mana::Mana,
+    };
+
+    let mut s = five_color_setup(&["Koma, Cosmos Serpent", "Elvish Archdruid", "Llanowar Elves"]);
+    let koma = s.force_permanent_on_battlefield(0, "Koma, Cosmos Serpent");
+    let elves = s.force_permanent_on_battlefield(0, "Elvish Archdruid");
+    let other = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let object = permanent(&s, elves).object;
+    s.game_mut().state[object]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: vec![Effect::add_mana(Mana::parse("G"))],
+            ..Default::default()
+        });
+    s.game_mut().state[object].abilities = vec![Ability::Triggered {
+        condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+        intervening_if: None,
+        program: vec![Effect::gain_life(1)].into(),
+    }];
+    clear_summoning_sickness(&mut s, elves);
+    s.game_mut().state.permanents[elves]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    s.game_mut().create_token("token.komas_coil", PlayerId(0));
+    assert!(offers_ability(&mut s, elves, 1));
+    activate(&mut s, koma, 0);
+    assert!(s.choose_target(Target::Permanent(elves)));
+    settle(&mut s);
+    assert!(!offers_ability(&mut s, elves, 1));
+    assert_eq!(s.game().characteristics(other).power, 2);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    s.assert_life(0, 21);
+}

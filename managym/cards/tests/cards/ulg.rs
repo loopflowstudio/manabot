@@ -39,6 +39,7 @@ fn treetop_village_enters_tapped_and_becomes_a_3_3_green_ape_until_end_of_turn()
 #[test]
 fn treetop_village_animated_the_turn_it_enters_cannot_attack() {
     let mut s = five_color_setup(&["Treetop Village"]);
+    s.allow_priority_floats();
     let object = enter_and_settle(&mut s, "Treetop Village");
     let village = permanent_of(&s, object).unwrap();
     s.game_mut().state.permanents[village]
@@ -53,10 +54,17 @@ fn treetop_village_animated_the_turn_it_enters_cannot_attack() {
             .find(|row| row.id == id)
             .map(|row| row.is_summoning_sick)
     };
+    let can_tap = |s: &mut Scenario| {
+        use managym::agent::action::Action;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.action_space().actions.iter().any(|action| matches!(action, Action::TapForMana { permanent, .. } if *permanent == village))
+    };
     assert_eq!(sick(&s), Some(false), "a land is never sick");
+    assert!(can_tap(&mut s));
     activate(&mut s, village, 0);
     settle(&mut s);
     assert_eq!(sick(&s), Some(true), "an Ape that entered this turn");
+    assert!(!can_tap(&mut s));
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     assert_ne!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
 
@@ -64,6 +72,7 @@ fn treetop_village_animated_the_turn_it_enters_cannot_attack() {
     s.set_player_mana_pool(0, "1G");
     activate(&mut s, village, 0);
     settle(&mut s);
+    assert!(can_tap(&mut s));
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     assert_eq!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
 }

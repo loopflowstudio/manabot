@@ -962,3 +962,81 @@ fn rite_of_replication_pending_copy_names_cadet_in_either_order() {
 fn rite_of_replication_copies_values_and_replays_entry() {
     crate::support::cards::check_creature_token_copy("Rite of Replication", false);
 }
+
+#[test]
+fn bloodchief_ascension_sees_life_lost_even_when_the_opponent_gained_more() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::counters_of,
+        play::{cast, cast_card},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            player::ManaPayment,
+        },
+    };
+
+    let mut s = five_color_setup(&[
+        "Bloodchief Ascension",
+        "Lightning Bolt",
+        "Moment of Triumph",
+        "Gray Ogre",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let ascension = s.force_permanent_on_battlefield(0, "Bloodchief Ascension");
+    s.advance_to_active_step(1, StepKind::Main);
+    let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(1, "WW");
+    for _ in 0..2 {
+        let spell = force_new_card_in_hand(&mut s, 1, "Moment of Triumph");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle_choosing(&mut s, true);
+    }
+    s.set_player_mana_pool(0, "R");
+    s.pass_priority();
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle_choosing(&mut s, true);
+    s.assert_life(1, 21);
+    s.advance_to_active_step(1, StepKind::End);
+    settle_choosing(&mut s, true);
+    assert_eq!(counters_of(&s, ascension, CounterKind::Quest), 1);
+}
+
+#[test]
+fn bloodchief_ascension_does_not_look_back_when_it_dies_with_an_opposing_card() {
+    use crate::support::{
+        game::{move_to_hand, set_counters},
+        inspect::{card_of, zone_of},
+        play::{cast_card, spend_colorless},
+    };
+    use managym::state::{
+        ability::{Effect, ObjectClause, ObjectSelector},
+        permanent::CounterKind,
+        predicate::CardPredicate,
+        zone::ZoneType,
+    };
+    for destroy_ascension in [false, true] {
+        let mut s = five_color_setup(&["Bloodchief Ascension", "Gray Ogre", "Day of Judgment"]);
+        let ascension = s.force_permanent_on_battlefield(0, "Bloodchief Ascension");
+        set_counters(&mut s, ascension, CounterKind::Quest, 3);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre = card_of(&s, ogre);
+        let wrath = move_to_hand(&mut s, "Day of Judgment");
+        if destroy_ascension {
+            s.game_mut().state[wrath].spell_effects = vec![Effect::destroy(ObjectSelector::each(
+                ObjectClause::permanent(CardPredicate::nonland()),
+            ))];
+        }
+        cast_card(&mut s, wrath);
+        spend_colorless(&mut s);
+        settle_choosing(&mut s, true);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+        s.assert_life(0, if destroy_ascension { 20 } else { 22 });
+        s.assert_life(1, if destroy_ascension { 20 } else { 18 });
+    }
+}

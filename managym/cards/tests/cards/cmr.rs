@@ -477,3 +477,72 @@ fn sakashima_copies_printed_cost_and_types_not_animation_or_the_original_x() {
         }
     }
 }
+
+#[test]
+fn volcanic_torrent_counts_a_cast_prepared_copy_but_not_a_stack_copy() {
+    use crate::support::{
+        inspect::{permanent, top_spell},
+        play::{cast, enter_and_settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&[
+        "Volcanic Torrent",
+        "Hill Giant",
+        "Fork",
+        "Scathing Shadelock",
+        "Pacifism",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let shadelock = enter_and_settle(&mut s, "Scathing Shadelock");
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    settle(&mut s);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let prepared = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))
+        .iter()
+        .copied()
+        .find(|&id| s.game().state[id].name == "Venomous Words")
+        .unwrap();
+    s.set_player_mana_pool(0, "10BBBRRRR");
+    cast_card(&mut s, prepared);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(permanent_of(&s, shadelock).unwrap())));
+    }
+    let stacked = top_spell(&s).object;
+    cast(&mut s, "Fork");
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::StackSpell(stacked)));
+    }
+    settle(&mut s);
+
+    assert_eq!(
+        s.game()
+            .characteristics(permanent_of(&s, shadelock).unwrap())
+            .power,
+        8
+    );
+    cascade_over(&mut s, &["Pacifism"]);
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::Decline { .. })));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    // Add toughness after cascade offers a choice so the marked damage is visible.
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        giant,
+        managym::state::effect::Modification::pump(0, 8),
+    );
+    settle(&mut s);
+    assert_eq!(
+        permanent(&s, giant).damage,
+        3,
+        "inset, Fork, and Torrent only"
+    );
+}

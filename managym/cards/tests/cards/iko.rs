@@ -439,3 +439,72 @@ fn drannith_magistrate_allows_noncasting_actions_from_the_graveyard() {
     settle(&mut s);
     assert_eq!(zone_of(&s, skeleton), Some(ZoneType::Battlefield));
 }
+
+#[test]
+fn bastion_sees_each_creature_die_even_when_destroyed_in_the_same_batch() {
+    use managym::state::{
+        ability::{Effect, ObjectClause, ObjectSelector},
+        predicate::CardPredicate,
+    };
+    let mut s = five_color_setup(&["Bastion of Remembrance", "Gray Ogre", "Day of Judgment"]);
+    let bastion = s.force_permanent_on_battlefield(0, "Bastion of Remembrance");
+    let victims = [
+        bastion,
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+    ]
+    .map(|id| card_of(&s, id));
+    let wrath = crate::support::game::move_to_hand(&mut s, "Day of Judgment");
+    s.game_mut().state[wrath].spell_effects = vec![Effect::destroy(ObjectSelector::each(
+        ObjectClause::permanent(CardPredicate::nonland()),
+    ))];
+    crate::support::play::cast_card(&mut s, wrath);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(victims
+        .into_iter()
+        .all(|id| zone_of(&s, id) == Some(ZoneType::Graveyard)));
+    s.assert_life(0, 22);
+    s.assert_life(1, 18);
+}
+
+#[test]
+fn bastion_cannot_drain_before_lethal_damage_ends_the_game() {
+    use managym::state::{
+        ability::{Effect, ObjectClause, ObjectSelector},
+        predicate::CardPredicate,
+    };
+    for life in [2, 3] {
+        let mut s = five_color_setup(&["Bastion of Remembrance", "Gray Ogre", "Pyroclasm"]);
+        s.force_permanent_on_battlefield(0, "Bastion of Remembrance");
+        let creature = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre = card_of(&s, creature);
+        s.game_mut().scenario_set_life(PlayerId(0), life);
+        let damage = crate::support::game::move_to_hand(&mut s, "Pyroclasm");
+        s.game_mut().state[damage].spell_effects = vec![Effect::Simultaneously {
+            effects: vec![
+                Effect::deal_damage(
+                    2,
+                    ObjectSelector::each(ObjectClause::permanent(CardPredicate::creature())),
+                ),
+                Effect::deal_damage(2, ObjectSelector::You),
+            ],
+        }];
+        crate::support::play::cast_card(&mut s, damage);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.game().state.events.iter().any(|event| matches!(
+            event,
+            GameEvent::DamageDealt { target: managym::flow::event::DamageTarget::Permanent(id), amount: 2, .. }
+                if *id == creature
+        )));
+        assert!(s.game().state.stack_objects.is_empty());
+        if life > 2 {
+            assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+        }
+        assert_eq!(s.game().is_game_over(), life == 2);
+        s.assert_life(0, if life == 2 { 0 } else { 2 });
+        s.assert_life(1, if life == 2 { 20 } else { 19 });
+    }
+}

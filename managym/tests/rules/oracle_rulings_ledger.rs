@@ -15,6 +15,7 @@ const CLOSED_SETS: &[(&str, &str, usize)] = &[
     ("fra", "Reality Fracture", 703),
     ("hob", "The Hobbit", 553),
     ("tla", "Avatar: The Last Airbender", 826),
+    ("tle", "Avatar: The Last Airbender Eternal", 230),
     ("vow", "Innistrad: Crimson Vow", 363),
 ];
 

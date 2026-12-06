@@ -1013,3 +1013,112 @@ fn pridemate_paladin_and_angel_apply_once_to_a_life_gain_amount() {
     assert_eq!(counters(&s, mate), 2);
     assert_eq!(counters(&s, paladin), 2);
 }
+
+#[test]
+fn agent_steals_the_creature_or_attachment_without_stealing_or_moving_the_others() {
+    use crate::support::inspect::{card_of, permanent};
+    use managym::state::game_object::{AttachmentTarget, PlayerId};
+
+    for target_index in 0..3 {
+        let mut s = five_color_setup(&[
+            "Agent of Treachery",
+            "Gray Ogre",
+            "Pacifism",
+            "Goldvein Pick",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let aura = s.force_permanent_on_battlefield(1, "Pacifism");
+        let boots = s.force_permanent_on_battlefield(1, "Goldvein Pick");
+        let host = Some(AttachmentTarget::Permanent(card_of(&s, ogre)));
+        for id in [aura, boots] {
+            s.game_mut().state.permanents[id]
+                .as_mut()
+                .unwrap()
+                .attached_to = host;
+        }
+
+        let target = [ogre, aura, boots][target_index];
+        cast(&mut s, "Agent of Treachery");
+        spend_colorless(&mut s);
+        settle_until_target(&mut s, Target::Permanent(target));
+        for id in [ogre, aura, boots] {
+            assert_eq!(
+                permanent(&s, id).controller,
+                PlayerId(usize::from(id != target))
+            );
+        }
+        assert_eq!(permanent(&s, aura).attached_to, host);
+        assert_eq!(permanent(&s, boots).attached_to, host);
+    }
+}
+
+#[test]
+fn agent_does_not_change_the_owner_of_a_stolen_token() {
+    use crate::support::inspect::card_of;
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+    let mut s = five_color_setup(&["Agent of Treachery", "Gray Ogre"]);
+    let opponent = PlayerId(1);
+    let token = s
+        .game_mut()
+        .create_token("token.soldier", opponent)
+        .unwrap();
+    assert_eq!(s.game().state[card_of(&s, token)].owner, opponent);
+    let ogres = [
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+    ];
+    s.set_player_mana_pool(0, "15UUUUUU");
+    for target in [ogres[0], ogres[1], token] {
+        cast(&mut s, "Agent of Treachery");
+        spend_colorless(&mut s);
+        settle_until_target(&mut s, Target::Permanent(target));
+    }
+    assert_eq!(s.game().state[card_of(&s, token)].owner, opponent);
+    let before = s.zone_size(0, ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, before + 9);
+}
+
+#[test]
+fn brought_back_aura_can_enchant_hexproof_but_not_protection_or_a_simultaneous_arrival() {
+    use crate::support::inspect::{card_of, permanent};
+    use managym::state::{
+        card::{Keyword, Keywords, SourceQuality, StaticAbility},
+        mana::Color,
+    };
+
+    for hexproof_host in [false, true] {
+        let mut s = five_color_setup(&["Brought Back", "Gray Ogre", "Pacifism"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre = card_of(&s, ogre);
+        let aura = s.force_permanent_on_battlefield(0, "Pacifism");
+        let aura = card_of(&s, aura);
+        let ogre = move_card(&mut s, ogre, ZoneType::Graveyard);
+        let aura = move_card(&mut s, aura, ZoneType::Graveyard);
+        let protected = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let protected = card_of(&s, protected);
+        s.game_mut().state[protected]
+            .statics
+            .push(StaticAbility::Protection(SourceQuality::Color(
+                Color::White,
+            )));
+        let host = hexproof_host.then(|| {
+            let id = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let object = card_of(&s, id);
+            s.game_mut().state[object].keywords = Keywords::of(&[Keyword::Hexproof]);
+            object
+        });
+        cast(&mut s, "Brought Back");
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        assert!(s.choose_target(Target::GraveyardCard(aura)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+        if let Some(host) = host {
+            let aura = permanent_of(&s, aura).unwrap();
+            assert_eq!(permanent(&s, aura).attached_object(), Some(host));
+        } else {
+            assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+        }
+    }
+}

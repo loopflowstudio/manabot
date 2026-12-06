@@ -835,3 +835,29 @@ fn giant_killer_chops_down_a_big_creature_then_is_cast_to_tap_another() {
     assert!(tapped(&s, ogre));
     assert!(tapped(&s, killer));
 }
+
+#[test]
+fn the_great_henge_counts_maros_power_after_moving_to_the_stack() {
+    use crate::support::{game::force_new_card_in_hand, inspect::permanent};
+    let mut s = five_color_unfunded_setup(&["The Great Henge", "Maro"]);
+    let maro = s.force_permanent_on_battlefield(0, "Maro");
+    let henge = move_to_hand(&mut s, "The Great Henge");
+    for _ in 0..2 {
+        force_new_card_in_hand(&mut s, 0, "Maro");
+    }
+    let before = s.zone_size(0, ZoneType::Hand);
+    assert_eq!(s.game().characteristics(maro).power as usize, before);
+    assert!(before < 7);
+    let short = format!("{}GG", 7 - before);
+    s.set_player_mana_pool(0, &short);
+    assert!(
+        !castable(&mut s, henge),
+        "Maro shrinks when the Henge leaves hand"
+    );
+    s.set_player_mana_pool(0, &format!("{}GG", 8 - before));
+    cast_card(&mut s, henge);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(maro).power as usize, before - 1);
+    let henge = s.battlefield_permanents_named(0, "The Great Henge")[0];
+    assert_eq!(permanent(&s, henge).controller.0, 0);
+}

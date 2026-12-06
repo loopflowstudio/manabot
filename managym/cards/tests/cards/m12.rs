@@ -549,3 +549,109 @@ fn garruks_horde_reveals_the_top_and_casts_only_creatures_from_it() {
         }
     }
 }
+
+#[test]
+fn sundial_can_respond_to_upkeep_and_skips_end_step_until_next_turn() {
+    use crate::support::inspect::{card_of, counters_of};
+    use managym::state::{
+        ability::{Ability, Actor, Effect, TriggerCondition, TurnStep},
+        permanent::CounterKind,
+    };
+
+    let mut s = five_color_setup(&["Sundial of the Infinite", "Gray Ogre"]);
+    let sundial = s.force_permanent_on_battlefield(0, "Sundial of the Infinite");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let object = card_of(&s, ogre);
+    s.game_mut().state[object].abilities = vec![
+        Ability::Triggered {
+            condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+            intervening_if: None,
+            program: vec![Effect::gain_life(1)].into(),
+        },
+        Ability::Triggered {
+            condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
+            intervening_if: None,
+            program: vec![Effect::put_counters(
+                managym::state::ability::ObjectSelector::This,
+                CounterKind::PlusOnePlusOne,
+                1,
+            )]
+            .into(),
+        },
+    ];
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    let before = counters_of(&s, ogre, CounterKind::PlusOnePlusOne);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, sundial, 0);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.game().state.stack_objects.is_empty());
+    s.assert_life(0, 20);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), before);
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    assert_eq!(
+        counters_of(&s, ogre, CounterKind::PlusOnePlusOne),
+        before + 1
+    );
+}
+
+#[test]
+fn warstorm_surge_targets_as_a_red_enchantment_but_deals_damage_as_a_creature() {
+    use crate::support::{
+        inspect::{offered_targets, permanent},
+        play::{pass_until, resolve_top},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            card::{CardType, SourceQuality, StaticAbility},
+            game_object::Target,
+            mana::Color,
+            player::ManaPayment,
+        },
+    };
+
+    for protected in [false, true] {
+        let mut s = five_color_setup(&["Warstorm Surge", "Vampire Nighthawk", "Hill Giant"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Warstorm Surge");
+        let red = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let target = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let target_card = permanent(&s, target).object;
+        let red_card = permanent(&s, red).object;
+        s.game_mut().state[red_card]
+            .statics
+            .push(StaticAbility::Protection(SourceQuality::Color(Color::Red)));
+        if protected {
+            s.game_mut().state[target_card]
+                .statics
+                .push(StaticAbility::Protection(SourceQuality::CardType(
+                    CardType::Creature,
+                )));
+        }
+        let nighthawk = cast(&mut s, "Vampire Nighthawk");
+        resolve_top(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        let targets = offered_targets(&s);
+        assert!(!targets.contains(&Target::Permanent(red)));
+        assert!(targets.contains(&Target::Permanent(target)));
+        assert!(s.choose_target(Target::Permanent(target)));
+        let nighthawk = crate::support::inspect::now(&s, nighthawk);
+        move_card(&mut s, nighthawk, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, target_card),
+            Some(if protected {
+                ZoneType::Battlefield
+            } else {
+                ZoneType::Graveyard
+            })
+        );
+        s.assert_life(0, if protected { 20 } else { 22 });
+    }
+}
