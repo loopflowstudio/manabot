@@ -9,6 +9,7 @@ import torch
 from manabot.backends.torch.scene_policy import ScenePolicy, multiplicity_keys
 from manabot.env.observation import ObservationSpace, column
 from manabot.policy.spans import ObservationSelection
+from manabot.scene.config import Encoder
 from manabot.scene.input import prepare
 from manabot.scene.rows import PackedScenes
 from manabot.semantic.learning import TOKEN_KINDS
@@ -95,9 +96,11 @@ def test_telepathy_reduces_scene_pool_and_preserves_v11_unseen_counts() -> None:
 
 @pytest.mark.parametrize("source", ["battlefield", "sideboard"])
 @pytest.mark.parametrize("card_frames", [False, True])
+@pytest.mark.parametrize("encoder", ["gru", "transformer"])
 def test_native_stacks_expand_to_same_logits_value_and_gradients(
     source: str,
     card_frames: bool,
+    encoder: Encoder,
 ) -> None:
     if source == "battlefield":
         env = priority_root(
@@ -164,7 +167,11 @@ def test_native_stacks_expand_to_same_logits_value_and_gradients(
     torch.manual_seed(609)
     # float64: a ReLU input within float32 rounding of its kink would split the
     # two gradients however the catalog's size shifts the initial weights.
-    policy = ScenePolicy(32, 4, depth=2, card_frames=card_frames).eval().double()
+    policy = (
+        ScenePolicy(32, 4, depth=2, encoder=encoder, card_frames=card_frames)
+        .eval()
+        .double()
+    )
     enable_messages(policy)
 
     def tensor(array: np.ndarray) -> torch.Tensor:
@@ -191,6 +198,9 @@ def test_native_stacks_expand_to_same_logits_value_and_gradients(
         policy.value_node.weight,
         policy.value[0].weight,
         policy.columns[object_kind].projection[0].weight,
+        policy.transformer[0].qkv.weight
+        if policy.gru is None
+        else policy.gru.weight_ih_l0,
         policy.words.weight,
     )
     grads = [

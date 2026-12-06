@@ -36,7 +36,7 @@ use crate::{
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost},
         payment::{How, Toward},
-        permission::LeaveStack,
+        permission::{LeaveStack, PlayKeyword},
         predicate::CardPredicate,
         zone::ZoneType,
     },
@@ -473,6 +473,8 @@ impl<'game> Projection<'game> {
             if let Some(&target) = choosing_from.as_ref().and_then(|id| self.cards.get(id)) {
                 self.context.push((answer(AnswerLabel::Selected), target));
             }
+        } else if matches!(component, CostComponent::ExileFromHand) {
+            self.ask_term = Some(AskTerm::ExileFromHand);
         } else {
             self.ask_text = program(component)?;
         }
@@ -1956,89 +1958,79 @@ impl<'game> Projection<'game> {
                     Action::CastSpell {
                         object,
                         profile,
-                        route,
                         player,
+                        ..
                     }
                     | Action::PlayLand {
                         object,
                         profile,
-                        route,
                         player,
+                        ..
                     } => {
-                        let resolved = game.resolved_play_route(a);
-                        if let Some((route, permission)) = resolved
-                            .and_then(|route| {
-                                game.resolve_play_permission(*object, route)
-                                    .map(|permission| (route, permission))
-                            })
-                            .filter(|(_, permission)| {
-                                permission.terms.leave_stack == LeaveStack::Exile
-                            })
-                        {
-                            let cast = game
-                                .selected_priority_cast(*player, *object, *profile, Some(route))
-                                .map_err(|_| unsupported(a))?;
-                            let cost = game
-                                .fixed_cast_cost_choices(*player, *object, cast)
-                                .and_then(|cast| {
-                                    game.effective_spell_cost(*player, *object, cast, None)
-                                })
-                                .or_else(|| game.casting_mana_cost(*object, cast))
-                                .ok_or_else(|| unsupported(a))?;
-                            let (mut text, focus) = view.play_offer(
-                                *object,
-                                *profile,
-                                Some(TextTerm::CastSpell.word()),
-                                None,
-                            )?;
-                            let mut price = pips(&cost)?;
-                            // The printed route may require an additional cost
-                            // even when its mana price matches a granted route.
-                            match route {
-                                PlayRoute::SelfCard(_) => {
-                                    price.push(TextTerm::PrintedFlashback.word());
-                                }
-                                PlayRoute::Grant(_) | PlayRoute::Static { .. } => {
-                                    price.push(TextTerm::GrantedFlashback.word());
-                                }
-                                _ => {}
-                            }
-                            price.extend(program(&permission.terms.additional_costs)?);
-                            append_term(
-                                &mut text,
-                                literal(Some(TextTerm::Flashback.word()), price),
-                            );
-                            return Ok((text, focus));
-                        }
-                        let grant = match resolved {
-                            Some(PlayRoute::Grant(key))
-                                if game.state.zones.zone_of(*object) == Some(ZoneType::Exile) =>
-                            {
-                                Some(
-                                    game.grant_by_key(*object, key)
-                                        .ok_or_else(|| unsupported(a))?,
-                                )
-                            }
+                        let route = game.resolved_play_route(a);
+                        let grant = match route {
+                            Some(PlayRoute::Grant(key)) => game.grant_by_key(*object, key),
                             _ => None,
                         };
-                        if route.is_some() && grant.is_none() {
-                            return Err(unsupported(a));
-                        }
-                        let role = if matches!(a, Action::PlayLand { .. }) {
-                            Some(TextTerm::PlayLand.word())
-                        } else if grant.is_some_and(|g| {
-                            g.is_keyword(crate::state::permission::PlayKeyword::Prepared)
-                        }) {
-                            Some(TextTerm::Prepared.word())
+                        let land = matches!(a, Action::PlayLand { .. });
+                        let prepared = grant.is_some_and(|g| g.is_keyword(PlayKeyword::Prepared));
+                        let role = if land {
+                            TextTerm::PlayLand
+                        } else if prepared {
+                            TextTerm::Prepared
                         } else {
-                            Some(TextTerm::CastSpell.word())
+                            TextTerm::CastSpell
                         };
-                        let permission = grant
-                            .filter(|g| {
-                                !g.is_keyword(crate::state::permission::PlayKeyword::Prepared)
-                            })
-                            .map(|g| (g, *player));
-                        view.play_offer(*object, *profile, role, permission)
+                        let permission = grant.filter(|_| !prepared).map(|g| (g, *player));
+                        let (mut text, focus) =
+                            view.play_offer(*object, *profile, Some(role.word()), permission)?;
+                        if let Some(price) = (!land)
+                            .then(|| game.priority_cast_price(*player, *object, *profile, route))
+                            .flatten()
+                        {
+                            let mut terms = price
+                                .mana
+                                .as_ref()
+                                .map(pips)
+                                .transpose()?
+                                .unwrap_or_default();
+                            if price.leave_stack == LeaveStack::Exile {
+                                match route {
+                                    Some(PlayRoute::SelfCard(_)) => {
+                                        terms.push(TextTerm::PrintedFlashback.word());
+                                    }
+                                    Some(PlayRoute::Grant(_) | PlayRoute::Static { .. }) => {
+                                        terms.push(TextTerm::GrantedFlashback.word());
+                                    }
+                                    _ => {}
+                                }
+                            }
+                            if !price.additional.is_empty() {
+                                terms.extend(program(&price.additional)?);
+                            }
+                            if let Some(spending) = price.spending {
+                                terms.extend(program(&spending)?);
+                            }
+                            if price.waterbend {
+                                terms.push(TextTerm::Waterbend.word());
+                            }
+                            if !terms.is_empty() {
+                                append_term(
+                                    &mut text,
+                                    literal(Some(TextTerm::PayCost.word()), terms),
+                                );
+                            }
+                            if price.leave_stack != LeaveStack::Normal {
+                                append_term(
+                                    &mut text,
+                                    literal(
+                                        Some(TextTerm::Permission.word()),
+                                        program(&price.leave_stack)?,
+                                    ),
+                                );
+                            }
+                        }
+                        Ok((text, focus))
                     }
                     _ => view.permanent_ability_offer(a),
                 })

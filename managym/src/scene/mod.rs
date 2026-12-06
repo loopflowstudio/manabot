@@ -430,15 +430,14 @@ impl Projection<'_> {
         if let Some(word) = inset_word(profile) {
             self.nodes[node].programs.push(vec![word]);
         }
-        match leave_stack {
-            LeaveStack::Exile => self.nodes[node]
-                .programs
-                .push(vec![TextTerm::Flashback.word()]),
-            LeaveStack::ExileInsteadOfGraveyard => self.nodes[node]
-                .programs
-                .push(replacements::exile_instead_of_graveyard()?),
-            LeaveStack::Normal | LeaveStack::AdventureExile => {}
-        }
+        let consequence = match leave_stack {
+            LeaveStack::Normal => None,
+            LeaveStack::ExileInsteadOfGraveyard => {
+                Some(replacements::exile_instead_of_graveyard()?)
+            }
+            route => Some(program(&route)?),
+        };
+        self.nodes[node].programs.extend(consequence);
         Ok(node)
     }
 

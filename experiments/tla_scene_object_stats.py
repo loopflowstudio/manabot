@@ -366,8 +366,9 @@ def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
 
 
 @cache
-def fdn_pools() -> tuple[Pool, ...]:
-    pools = read_playable_pools(FDN_CORPUS, FDN_CORPUS_SHA256, "held_out")[:128]
+def fdn_pools(path: Path) -> tuple[Pool, ...]:
+    """Resolve the frozen FDN panel in playable pool order."""
+    pools = read_playable_pools(path, FDN_CORPUS_SHA256, "held_out")[:128]
     if len(pools) != 128:
         raise ValueError(f"FDN requires 128 playable held-out pools, got {len(pools)}")
     return pools
@@ -376,7 +377,7 @@ def fdn_pools() -> tuple[Pool, ...]:
 def fdn_pairing_spec(match: Match[Deal]) -> PairingSpec:
     return filtered_pool_pairing(
         Deal.model_validate(match.config),
-        fdn_pools(),
+        fdn_pools(FDN_CORPUS),
         FDN_CORPUS_SHA256,
         arena=FDN_ARENA,
     )

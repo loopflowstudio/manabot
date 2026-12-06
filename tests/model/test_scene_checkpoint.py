@@ -8,6 +8,7 @@ import torch
 
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.checkpoint import BACKEND
+from manabot.backends.torch.runtime import create_scene_policy
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.infra.config import ObservationConfig
 from manabot.policy.checkpoint import (
@@ -16,7 +17,7 @@ from manabot.policy.checkpoint import (
     read_safetensors,
     write_safetensors,
 )
-from manabot.scene.config import Encoder
+from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneRows, SceneSpace
 import managym
 from managym._managym import _scene
@@ -34,10 +35,9 @@ def test_scene_layouts_share_printed_programs() -> None:
 
 @torch.no_grad()
 @BACKEND.runtime.scoped(1, "float32", "cpu")
-@pytest.mark.parametrize("encoder", ["gru", "transformer"])
 @pytest.mark.parametrize("card_frames", [False, True])
 def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
-    tmp_path: Path, encoder: Encoder, card_frames: bool
+    tmp_path: Path, card_frames: bool
 ) -> None:
     players = [
         managym.PlayerConfig("p0", {"Island": 12, "Octopus Form": 12}),
@@ -50,7 +50,7 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
         card_frames=card_frames,
     )
     policy = ScenePolicy(
-        160, 5, depth=8, encoder=encoder, space=space, card_frames=card_frames
+        16, 2, depth=1, encoder="gru", space=space, card_frames=card_frames
     ).eval()
     rows = SceneRows.from_scene(
         _scene(env, card_frames=card_frames),
@@ -68,6 +68,7 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
     meta = read_metadata(path)
     assert meta["policy_input"] == "scene"
     assert meta["architecture"]["card_frames"] is card_frames
+    assert "program_encoder" not in meta["architecture"]
     assert meta["hypers"]["agent_hypers"]["card_frames"] is card_frames
     assert "cards" not in meta["writer_catalog"]
     assert "cards.weight" not in read_safetensors(path)[0]
@@ -83,6 +84,7 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
     arrays, metadata = read_safetensors(path)
     legacy = json.loads(metadata["hypers"])
     del legacy["agent_hypers"]["card_frames"]
+    del legacy["agent_hypers"]["encoder"]
     metadata["hypers"] = json.dumps(legacy)
     architecture = dict(meta["architecture"])
     del architecture["card_frames"]
@@ -134,3 +136,55 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
     write_safetensors(path, arrays, metadata)
     with pytest.raises(UnsupportedPolicy, match="both Scene and"):
         BACKEND.load_policy(path)
+
+
+@torch.no_grad()
+def test_scene_transformer_checkpoint_requires_rotary_architecture(
+    tmp_path: Path,
+) -> None:
+    env = managym.Env(seed=609)
+    env.reset(
+        [
+            managym.PlayerConfig("p0", {"Island": 12, "Octopus Form": 12}),
+            managym.PlayerConfig("p1", {"Mountain": 12, "Firebending Lesson": 12}),
+        ]
+    )
+    policy = ScenePolicy(30, 5, depth=1).eval()
+    space = policy.observation_space
+    config = SceneConfig(30, 5, depth=1)
+    assert create_scene_policy(space, config).config == policy.config == config
+    assert config.encoder == "transformer" and not config.card_frames
+    rows = SceneRows.from_scene(_scene(env), space.settings.max_actions)
+    expected = policy.forward_distribution(on_device(policy.prepare(rows), "cpu"))
+    path = tmp_path / "transformer.safetensors"
+    BACKEND.save_policy(policy, space, path, player_configs=None)
+    restored, _ = BACKEND.load_policy(path)
+    assert isinstance(restored, ScenePolicy)
+    assert restored.config == config
+    torch.testing.assert_close(
+        restored.forward_distribution(on_device(restored.prepare(rows), "cpu")),
+        expected,
+        atol=0,
+        rtol=0,
+    )
+
+    arrays, metadata = read_safetensors(path)
+    architecture = json.loads(metadata["architecture"])
+    assert architecture.pop("program_encoder") == "rope_qk_norm"
+    hypers = json.loads(metadata["hypers"])
+    # Width 12 / 4 was supported by the padded Transformer and is invalid for RoPE.
+    architecture.update(width=12, heads=4)
+    hypers["agent_hypers"].update(width=12, heads=4)
+    metadata.update(
+        architecture=json.dumps(architecture),
+        hypers=json.dumps(hypers),
+        source=json.dumps({"commit": "b36ba3779c"}),
+    )
+    write_safetensors(path, arrays, metadata)
+    with pytest.raises(
+        UnsupportedPolicy, match="program Transformer.*written at revision b36ba3779c"
+    ):
+        BACKEND.load_policy(path)
+
+    with pytest.raises(ValueError, match="even head width"):
+        ScenePolicy(12, 4, encoder="transformer")
