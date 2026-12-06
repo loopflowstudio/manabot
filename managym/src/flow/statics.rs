@@ -844,7 +844,8 @@ impl Game {
                             if modifier.who.includes(controller, PlayerId(seat)) {
                                 let modifiers = match modifier.subject {
                                     CostSubject::Spells { .. } => &mut rules.spell_cost_modifiers,
-                                    CostSubject::Activated { .. } => {
+                                    CostSubject::Activated { .. }
+                                    | CostSubject::ThisActivated { .. } => {
                                         &mut rules.activation_cost_modifiers
                                     }
                                     CostSubject::This => continue,

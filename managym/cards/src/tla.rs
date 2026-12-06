@@ -3414,6 +3414,7 @@ fn ember_island_production() -> CardDefinition {
                 },
                 CopyException::AddSubtypes(vec![subtype.into()]),
             ],
+            tapped: false,
             tapped_and_attacking: false,
         }]
     };
@@ -7576,6 +7577,7 @@ fn ran_and_shaw() -> CardDefinition {
                         count: 1.into(),
                         of: ObjectSelector::This,
                         exceptions: vec![CopyException::Nonlegendary],
+                        tapped: false,
                         tapped_and_attacking: false,
                     }]
                     .into(),

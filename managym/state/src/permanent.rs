@@ -78,6 +78,8 @@ pub enum CounterKind {
     /// Each one on an Equipment gives the creature it equips +1/+0 (layer
     /// 7c), whatever abilities the Equipment has.
     Hone,
+    /// CR 122.1b keyword counter.
+    Indestructible,
 }
 
 impl CounterKind {
@@ -120,6 +122,7 @@ impl CounterKind {
             CounterKind::Invitation => "invitation",
             CounterKind::Time => "time",
             CounterKind::Hone => "hone",
+            CounterKind::Indestructible => "indestructible",
         }
     }
 
@@ -136,11 +139,12 @@ impl CounterKind {
         match self {
             Self::DoubleStrike => Some(Keyword::DoubleStrike),
             Self::Trample => Some(Keyword::Trample),
+            Self::Indestructible => Some(Keyword::Indestructible),
             _ => None,
         }
     }
 
-    pub const ALL: [CounterKind; 36] = [
+    pub const ALL: [CounterKind; 37] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -177,6 +181,7 @@ impl CounterKind {
         CounterKind::Invitation,
         CounterKind::Time,
         CounterKind::Hone,
+        CounterKind::Indestructible,
     ];
 }
 

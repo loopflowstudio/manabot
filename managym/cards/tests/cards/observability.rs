@@ -1143,6 +1143,7 @@ fn effect_witnesses() -> Vec<Effect> {
             count: 1.into(),
             of: ObjectSelector::Target(TargetSpec::creature()),
             exceptions: vec![CopyException::Nonlegendary],
+            tapped: false,
             tapped_and_attacking: false,
         },
         Effect::BecomeCopy {
@@ -7536,6 +7537,7 @@ fn every_static_and_cost_variant_covers_the_cost_modification_parts() {
             &["CastOrigin::OutsideHand", "ManaAmount::Generic"],
         ),
         ("Training Grounds", &["CostSubject::Activated"]),
+        ("Firion, Wild Rose Warrior", &["CostSubject::ThisActivated"]),
         ("Dwarven Mauler", &["CostTarget::This"]),
         ("Warrior's Blades", &["CostTarget::Matching"]),
         ("Thalia, the Survivor", &["CostChange::Increase"]),

@@ -1,6 +1,7 @@
 //! Final Fantasy.
 use managym_state::ability::{
-    Aggregate, CompareOp, Modes, ObjectProperty, PlayerQuantity, TargetsTogether, TriggerProgram,
+    Aggregate, CompareOp, HistoryTurn, Modes, ObjectProperty, PlayerQuantity, TargetsTogether,
+    TriggerProgram, TurnCount,
 };
 use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::payment::How;
@@ -17,7 +18,7 @@ use managym_state::{
         PrintedCharacteristics, ReplacementEffect, SacrificeCost, StaticAbility,
         StaticKeywordGrant, StaticScope, TransformAction,
     },
-    effect::{EffectDuration, Modification},
+    effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction, SpendPredicate},
     permanent::CounterKind,
     permission::{PlayDuration, PlayTerms},
@@ -36,6 +37,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         crystal_fragments(),
         clive_ifrits_dominant(),
         joshua_phoenixs_dominant(),
+        firion_wild_rose_warrior(),
+        sin_spiras_punishment(),
+        summon_knights_of_round(),
+        sidequest_play_blitzball(),
+        the_emperor_of_palamecia(),
         the_fire_crystal(),
         relms_sketching(),
         cecil(),
@@ -1199,6 +1205,303 @@ fn joshua_phoenixs_dominant() -> CardDefinition {
                 Ability::chapter(2, flames()),
                 Ability::chapter(3, rebirth),
             ],
+            text_box: back_text.into(),
+            ..legend
+        })),
+    }
+}
+
+fn firion_wild_rose_warrior() -> CardDefinition {
+    let text_box = "Equipped creatures you control have haste.\nWhenever a nontoken Equipment you control enters, create a token that's a copy of it, except it has \"This Equipment's equip abilities cost {2} less to activate.\" Sacrifice that token at the beginning of the next upkeep.";
+    let equipment = CardPredicate {
+        subtype: Some("Equipment".into()),
+        ..CardPredicate::nontoken()
+    };
+    typed_card(
+        "fin.firion_wild_rose_warrior",
+        "98366937-d15b-4a66-b9f6-878d50b63871",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Firion, Wild Rose Warrior".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            subtypes: subtypes(&["Human", "Rebel", "Warrior"]),
+            power: Some(3),
+            toughness: Some(3),
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::YouControl(CardPredicate {
+                    equipped: true,
+                    ..CardPredicate::creature()
+                }),
+                condition: None,
+                keywords: Keywords::of(&[Keyword::Haste]),
+            })],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::you_control(equipment),
+                },
+                intervening_if: None,
+                program: vec![
+                    Effect::CreateTokenCopy {
+                        count: EffectValue::Fixed(1),
+                        of: ObjectSelector::Triggering,
+                        exceptions: vec![CopyException::GrantStatic(Box::new(
+                            CostModification::reduce(CostSubject::ThisActivated { equip: true }, 2)
+                                .into(),
+                        ))],
+                        tapped: false,
+                        tapped_and_attacking: false,
+                    },
+                    Effect::CreateDelayedTrigger {
+                        x: None,
+                        remember: Some(ObjectSelector::CreatedThisWay),
+                        event: DelayedEvent::Upkeep,
+                        frequency: DelayedFrequency::Once,
+                        expiry: DelayedExpiry::Never,
+                        program: vec![Effect::Sacrifice {
+                            who: PlayerSelector::You,
+                            what: ObjectSelector::Remembered,
+                            optional: false,
+                            exploit: false,
+                        }]
+                        .into(),
+                    },
+                ]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn sin_spiras_punishment() -> CardDefinition {
+    let text_box = "Flying\nWhenever Sin enters or attacks, exile a permanent card from your graveyard at random, then create a tapped token that's a copy of that card. If the exiled card is a land card, repeat this process.";
+    let land = CardPredicate::card_type(CardType::Land);
+    let process = || {
+        vec![Effect::RepeatWhile {
+            effects: vec![Effect::SelectCards {
+                from: ObjectSelector::Zone(ZoneType::Graveyard),
+                predicate: CardPredicate::permanent(),
+                max_mana_value: None,
+                min: 1,
+                max: 1.into(),
+                may: false,
+                distinct_names: false,
+                random: true,
+                effects: vec![
+                    Effect::exile(ObjectSelector::Selected),
+                    Effect::CreateTokenCopy {
+                        count: EffectValue::Fixed(1),
+                        of: ObjectSelector::Moved,
+                        exceptions: vec![],
+                        tapped: true,
+                        tapped_and_attacking: false,
+                    },
+                ],
+                if_declined: vec![],
+            }],
+            condition: Condition::at_least(
+                ObjectSelector::Matching {
+                    of: Box::new(ObjectSelector::Moved),
+                    predicate: land.clone(),
+                }
+                .count(),
+                1,
+            ),
+        }]
+    };
+    typed_card(
+        "fin.sin_spiras_punishment",
+        "659be746-bd31-4a70-8cec-7798da78b0b5",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Sin, Spira's Punishment".into(),
+            mana_cost: Some(ManaCost::parse("{4}{B}{G}{U}")),
+            subtypes: subtypes(&["Leviathan", "Avatar"]),
+            power: Some(7),
+            toughness: Some(7),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::enters(process()), attack_trigger(process())],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn summon_knights_of_round() -> CardDefinition {
+    let text_box = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after V.)\nI, II, III, IV \u{2014} Create three 2/2 white Knight creature tokens.\nV \u{2014} Ultimate End \u{2014} Other creatures you control get +2/+2 until end of turn. Put an indestructible counter on each of them.\nIndestructible";
+    let others = || ObjectSelector::each_other_you_control(CardPredicate::creature());
+    let knights = || vec![Effect::create_tokens("token.knight_2_2_w", 3)];
+    typed_card(
+        "fin.summon_knights_of_round",
+        "44d23652-077e-4c1f-b640-b284685db911",
+        [CardType::Enchantment, CardType::Creature],
+        PrintedCharacteristics {
+            name: "Summon: Knights of Round".into(),
+            mana_cost: Some(ManaCost::parse("{6}{W}{W}")),
+            subtypes: subtypes(&["Saga", "Knight"]),
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Indestructible]),
+            abilities: vec![
+                Ability::chapter(1, knights()),
+                Ability::chapter(2, knights()),
+                Ability::chapter(3, knights()),
+                Ability::chapter(4, knights()),
+                Ability::chapter(
+                    5,
+                    vec![
+                        Effect::until_end_of_turn(others(), Modification::pump(2, 2)),
+                        Effect::put_counters(others(), CounterKind::Indestructible, 1),
+                    ],
+                ),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn sidequest_play_blitzball() -> CardDefinition {
+    let text_box = "At the beginning of combat on your turn, target creature you control gets +2/+0 until end of turn.\nAt the end of combat on your turn, if a player was dealt 6 or more combat damage this turn, transform this enchantment, then attach it to a creature you control.";
+    let back_text =
+        "Double Overdrive \u{2014} Equipped creature gets +2/+0 and has double strike.\nEquip {3}";
+    let creature = TargetSpec::creature_you_control();
+    CardDefinition {
+        key: "fin.sidequest_play_blitzball",
+        scryfall_id: "31e2ad37-73cf-4858-8a3a-fc1165cd21a7",
+        printed: PrintedCharacteristics {
+            name: "Sidequest: Play Blitzball".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                    intervening_if: None,
+                    program: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(creature.clone()),
+                        effects: vec![Effect::until_end_of_turn(
+                            ObjectSelector::Target(creature),
+                            Modification::pump(2, 0),
+                        )],
+                    }]
+                    .into(),
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::EndOfCombat, Actor::You),
+                    intervening_if: Some(Condition::at_least(
+                        EffectValue::TurnHistory {
+                            who: PlayerSelector::EachPlayer,
+                            count: TurnCount::CombatDamageTaken,
+                            turn: HistoryTurn::ThisTurn,
+                            aggregate: Aggregate::Max,
+                        },
+                        6,
+                    )),
+                    program: vec![
+                        Effect::TransformSource,
+                        Effect::Attach {
+                            attachment: ObjectSelector::This,
+                            what: ObjectSelector::chosen(CardPredicate::creature()),
+                            optional: false,
+                        },
+                    ]
+                    .into(),
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "World Champion, Celestial Weapon".into(),
+            types: CardTypes::new([CardType::Artifact]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: subtypes(&["Equipment"]),
+            color_override: Some(Colors::from_iter([Color::Red])),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(2, 0),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
+                ],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{3}"))],
+            text_box: back_text.into(),
+            ..Default::default()
+        })),
+    }
+}
+
+fn the_emperor_of_palamecia() -> CardDefinition {
+    let text_box = "{T}: Add {U} or {R}. Spend this mana only to cast a noncreature spell.\nWhenever you cast a noncreature spell, if at least four mana was spent to cast it, put a +1/+1 counter on The Emperor of Palamecia. Then if it has three or more +1/+1 counters on it, transform it.";
+    let back_text = "Starfall \u{2014} Whenever The Lord Master of Hell attacks, it deals X damage to each opponent, where X is the number of noncreature, nonland cards in your graveyard.";
+    let restriction = ManaRestriction::only_predicates(
+        [SpendPredicate::CastSpell(CardPredicate::noncreature())].into(),
+    );
+    let counters = || {
+        ObjectSelector::This.property(
+            ObjectProperty::Counters(CounterKind::PlusOnePlusOne),
+            Aggregate::Sum,
+        )
+    };
+    let legend = PrintedCharacteristics {
+        supertypes: vec!["Legendary".into()],
+        types: CardTypes::new([CardType::Creature]),
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "fin.the_emperor_of_palamecia",
+        scryfall_id: "3d75e8fd-6139-4b10-9ce3-195b47d72e0c",
+        printed: PrintedCharacteristics {
+            name: "The Emperor of Palamecia".into(),
+            mana_cost: Some(ManaCost::parse("{U}{R}")),
+            subtypes: subtypes(&["Human", "Noble", "Wizard"]),
+            power: Some(2),
+            toughness: Some(2),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::mana_choice([
+                    Mana::restricted_to(restriction.clone(), [0, 1, 0, 0, 0, 0]),
+                    Mana::restricted_to(restriction, [0, 0, 0, 1, 0, 0]),
+                ])],
+                ..Default::default()
+            }],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                intervening_if: Some(Condition::at_least(
+                    ObjectSelector::Triggering.property(ObjectProperty::ManaSpent, Aggregate::Sum),
+                    4,
+                )),
+                program: vec![
+                    Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
+                    Effect::If {
+                        condition: Condition::at_least(counters(), 3),
+                        then: vec![Effect::TransformSource],
+                        otherwise: vec![],
+                    },
+                ]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..legend.clone()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "The Lord Master of Hell".into(),
+            subtypes: subtypes(&["Demon", "Noble", "Wizard"]),
+            power: Some(3),
+            toughness: Some(3),
+            color_override: Some(Colors::from_iter([Color::Blue, Color::Red])),
+            abilities: vec![attack_trigger(vec![Effect::DealDamageToPlayer {
+                by: None,
+                player: PlayerSelector::EachOpponent,
+                amount: ObjectSelector::Matching {
+                    of: Box::new(ObjectSelector::Zone(ZoneType::Graveyard)),
+                    predicate: CardPredicate::noncreature()
+                        .and_not(CardPredicate::card_type(CardType::Land)),
+                }
+                .count(),
+            }])],
             text_box: back_text.into(),
             ..legend
         })),

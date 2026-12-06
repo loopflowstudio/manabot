@@ -6200,3 +6200,294 @@ fn kefka_ruler_of_ruin_draws_the_life_opponents_lose_on_your_turn() {
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), held);
 }
+
+fn is_token(s: &Scenario, id: PermanentId) -> bool {
+    !s.game().state[permanent(s, id).object].is_card()
+}
+
+fn battlefield_tokens(s: &Scenario, player: usize) -> Vec<PermanentId> {
+    s.game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Battlefield, PlayerId(player))
+        .iter()
+        .filter_map(|object| s.game().state.permanent_of(*object))
+        .filter(|id| is_token(s, *id))
+        .collect()
+}
+
+/// Firion's copy discounts only its own equip abilities (CR 702.6), and goes
+/// at the next upkeep, whoever's it is.
+#[test]
+fn firion_copies_a_nontoken_equipment_with_a_cheaper_equip_and_sacrifices_it_at_upkeep() {
+    let mut s = five_color_setup(&["Firion, Wild Rose Warrior", "Colossus Hammer", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Firion, Wild Rose Warrior");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enter_and_settle(&mut s, "Colossus Hammer");
+    let hammers = s.battlefield_permanents_named(0, "Colossus Hammer");
+    assert_eq!(hammers.len(), 2);
+    let (token, original) = if is_token(&s, hammers[0]) {
+        (hammers[0], hammers[1])
+    } else {
+        (hammers[1], hammers[0])
+    };
+    s.set_player_mana_pool(0, "6");
+    assert!(!offers_ability(&mut s, original, 0), "equip {{8}} costs 8");
+    assert!(offers_ability(&mut s, token, 0), "the copy's equip costs 6");
+    activate(&mut s, token, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(permanent(&s, token).attached_to.is_some());
+    assert!(
+        keywords(&s, ogre).has(Keyword::Haste),
+        "equipped creatures have haste"
+    );
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Colossus Hammer"),
+        [original]
+    );
+}
+
+/// A token Equipment entering does not trigger Firion again.
+#[test]
+fn firion_ignores_token_equipment() {
+    let mut s = five_color_setup(&[
+        "Firion, Wild Rose Warrior",
+        "Colossus Hammer",
+        "The Fire Crystal",
+    ]);
+    s.force_permanent_on_battlefield(0, "Firion, Wild Rose Warrior");
+    enter_and_settle(&mut s, "Colossus Hammer");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Colossus Hammer").len(),
+        2
+    );
+    assert_eq!(
+        battlefield_tokens(&s, 0).len(),
+        1,
+        "only the nontoken one is copied"
+    );
+}
+
+/// Exiling at random and copying tapped, the loop only continues after a
+/// land card, and a nonland card always ends it.
+#[test]
+fn sin_copies_graveyard_permanents_tapped_and_repeats_only_for_lands() {
+    let mut s = five_color_setup(&[
+        "Sin, Spira's Punishment",
+        "Forest",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    for name in ["Forest", "Forest", "Gray Ogre", "Lightning Bolt"] {
+        plant_in_graveyard(&mut s, 0, name);
+    }
+    let mut fork = s.clone();
+    enter_and_settle(&mut s, "Sin, Spira's Punishment");
+    enter_and_settle(&mut fork, "Sin, Spira's Punishment");
+    let tokens = battlefield_tokens(&s, 0);
+    assert!((1..=3).contains(&tokens.len()));
+    assert!(tokens.iter().all(|id| permanent(&s, *id).tapped));
+    let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(ogres.len(), 1, "a nonland card always ends the process");
+    assert_eq!(s.zone_size(0, ZoneType::Exile), tokens.len());
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 4 - tokens.len());
+    assert_eq!(
+        battlefield_tokens(&fork, 0).len(),
+        tokens.len(),
+        "forks of one state agree"
+    );
+}
+
+#[test]
+fn sin_stops_when_the_graveyard_holds_no_more_permanent_cards() {
+    let mut s = five_color_setup(&["Sin, Spira's Punishment", "Forest", "Lightning Bolt"]);
+    for name in ["Forest", "Forest", "Lightning Bolt"] {
+        plant_in_graveyard(&mut s, 0, name);
+    }
+    enter_and_settle(&mut s, "Sin, Spira's Punishment");
+    assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 2);
+    assert!(battlefield_tokens(&s, 0)
+        .iter()
+        .all(|id| permanent(&s, *id).tapped));
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1, "the instant stays");
+}
+
+#[test]
+fn sin_copies_a_double_faced_card_front_face_up() {
+    let mut s = five_color_setup(&["Sin, Spira's Punishment", "Sephiroth, Fabled SOLDIER"]);
+    plant_in_graveyard(&mut s, 0, "Sephiroth, Fabled SOLDIER");
+    enter_and_settle(&mut s, "Sin, Spira's Punishment");
+    let [token] = battlefield_tokens(&s, 0)[..] else {
+        panic!("one token copy");
+    };
+    assert_eq!(name_of(&s, token), "Sephiroth, Fabled SOLDIER");
+    assert!(permanent(&s, token).tapped);
+}
+
+/// Chapters I–IV make three Knights each; V pumps and protects the others,
+/// and the Saga is still sacrificed despite being indestructible.
+#[test]
+fn knights_of_round_make_knights_then_grant_indestructible_counters() {
+    let mut s = five_color_setup(&["Summon: Knights of Round", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let saga = s.force_permanent_on_battlefield(0, "Summon: Knights of Round");
+    let card = card_of(&s, saga);
+    assert!(keywords(&s, saga).has(Keyword::Indestructible));
+    for chapter in [1, 4] {
+        set_counters(&mut s, saga, CounterKind::Lore, chapter - 1);
+        cast_test_instant(
+            &mut s,
+            0,
+            TargetSpec::permanent(CardPredicate::default()),
+            Target::Permanent(saga),
+            |on| Effect::put_counters(on, CounterKind::Lore, 1),
+        );
+        resolve_everything(&mut s);
+        assert_eq!(
+            battlefield_tokens(&s, 0).len(),
+            3 * (chapter as usize / 3 + 1)
+        );
+    }
+    set_counters(&mut s, saga, CounterKind::Lore, 4);
+    cast_test_instant(
+        &mut s,
+        0,
+        TargetSpec::permanent(CardPredicate::default()),
+        Target::Permanent(saga),
+        |on| Effect::put_counters(on, CounterKind::Lore, 1),
+    );
+    resolve_everything(&mut s);
+    let knight = battlefield_tokens(&s, 0)[0];
+    assert_eq!(counters_of(&s, ogre, CounterKind::Indestructible), 1);
+    assert_eq!(counters_of(&s, knight, CounterKind::Indestructible), 1);
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+    assert!(
+        permanent_of(&s, card).is_none(),
+        "the Saga is sacrificed after V"
+    );
+}
+
+/// Six combat damage to one player transforms the Sidequest onto a creature;
+/// the pump at the beginning of combat is separate.
+#[test]
+fn play_blitzball_transforms_and_attaches_after_six_combat_damage_to_one_player() {
+    let mut s = five_color_setup(&["Sidequest: Play Blitzball", "Craw Wurm"]);
+    let quest = s.force_permanent_on_battlefield(0, "Sidequest: Play Blitzball");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    clear_summoning_sickness(&mut s, wurm);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle_combat_targets(&mut s, wurm);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, wurm);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    assert_eq!(s.life(1), 12, "6 power plus the +2/+0 pump");
+    assert_eq!(name_of(&s, quest), "World Champion, Celestial Weapon");
+    assert_eq!(
+        permanent(&s, quest).attached_to,
+        Some(managym::state::game_object::AttachmentTarget::Permanent(
+            card_of(&s, wurm)
+        ))
+    );
+    assert!(keywords(&s, wurm).has(Keyword::DoubleStrike));
+}
+
+fn settle_combat_targets(s: &mut Scenario, creature: PermanentId) {
+    for _ in 0..6 {
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => {
+                assert!(s.choose_target(Target::Permanent(creature)));
+            }
+            _ => break,
+        }
+    }
+}
+
+/// Combat damage is counted per player: 3 and 3 split between players, or 3
+/// combat and 3 noncombat to one, is not "a player was dealt 6 or more".
+#[test]
+fn play_blitzball_needs_six_combat_damage_to_a_single_player() {
+    for (history, transformed) in [
+        ([3, 3], false),
+        ([0, 6], true),
+        ([6, 0], true),
+        ([5, 0], false),
+    ] {
+        let mut s = five_color_setup(&["Sidequest: Play Blitzball", "Gray Ogre"]);
+        let quest = s.force_permanent_on_battlefield(0, "Sidequest: Play Blitzball");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        settle_combat_targets(&mut s, ogre);
+        for (seat, damage) in history.into_iter().enumerate() {
+            s.game_mut().state.turn.history[seat].combat_damage_taken = damage;
+        }
+        s.game_mut().state.turn.history[1].noncombat_damage_taken = 3;
+        s.advance_to_active_step(0, StepKind::EndOfCombat);
+        settle(&mut s);
+        assert_eq!(
+            name_of(&s, quest) == "World Champion, Celestial Weapon",
+            transformed,
+            "{history:?}"
+        );
+    }
+}
+
+fn emperor_board() -> (Scenario, PermanentId) {
+    let mut s = five_color_unfunded_setup(&["The Emperor of Palamecia", "Divination", "Gray Ogre"]);
+    let emperor = s.force_permanent_on_battlefield(0, "The Emperor of Palamecia");
+    clear_summoning_sickness(&mut s, emperor);
+    (s, emperor)
+}
+
+/// Cast a noncreature spell that cost `paid` mana in total.
+fn cast_costing(s: &mut Scenario, paid: u32) {
+    let spell = force_new_card_in_hand(s, 0, "Divination");
+    s.game_mut().state[spell].mana_cost = Some(managym::state::mana::ManaCost::parse(&format!(
+        "{{{paid}}}"
+    )));
+    s.set_player_mana_pool(0, &paid.to_string());
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(s, spell);
+    spend_colorless(s);
+    resolve_everything(s);
+}
+
+#[test]
+fn emperor_of_palamecia_mana_pays_noncreature_spells_only() {
+    let (mut s, emperor) = emperor_board();
+    let restriction = restriction_of_tapped(&mut s, emperor);
+    assert_eq!(restriction.describe(), "noncreature spells");
+}
+
+#[test]
+fn emperor_of_palamecia_grows_on_four_mana_spells_and_transforms_at_three_counters() {
+    let (mut s, emperor) = emperor_board();
+    cast_costing(&mut s, 3);
+    assert_eq!(counters_of(&s, emperor, CounterKind::PlusOnePlusOne), 0);
+    for expected in 1..=2 {
+        cast_costing(&mut s, 4);
+        assert_eq!(
+            counters_of(&s, emperor, CounterKind::PlusOnePlusOne),
+            expected
+        );
+        assert_eq!(name_of(&s, emperor), "The Emperor of Palamecia");
+    }
+    cast_costing(&mut s, 5);
+    assert_eq!(name_of(&s, emperor), "The Lord Master of Hell");
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, emperor);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    // Four Divinations are noncreature, nonland cards in the graveyard.
+    assert_eq!(
+        s.life(1),
+        20 - 4 - 6,
+        "four from Starfall, then 6 combat damage with its counters"
+    );
+}

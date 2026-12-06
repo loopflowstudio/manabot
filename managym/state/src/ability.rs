@@ -1356,6 +1356,8 @@ pub enum TurnCount {
     /// dealt while their life total can't change counts (CR 119.7);
     /// prevented damage and life loss without damage do not.
     DamageTaken,
+    /// The combat part of `DamageTaken` ("was dealt combat damage").
+    CombatDamageTaken,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).
@@ -2837,6 +2839,9 @@ pub enum Effect {
         count: EffectValue,
         of: ObjectSelector,
         exceptions: Vec<CopyException<EffectValue>>,
+        /// "a tapped token that's a copy".
+        #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+        tapped: bool,
         /// "a tapped and attacking token that's a copy" (CR 508.4).
         #[serde(skip_serializing_if = "std::ops::Not::not", default)]
         tapped_and_attacking: bool,
@@ -5153,6 +5158,7 @@ impl Effect {
             of,
             count: count.into(),
             exceptions: Vec::new(),
+            tapped: false,
             tapped_and_attacking: false,
         }
     }

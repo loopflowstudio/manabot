@@ -320,25 +320,31 @@ impl Game {
                 .iter()
                 .filter_map(|source| {
                     let modifier = &source.modifier;
-                    let CostSubject::Activated {
-                        source: predicate,
-                        equip,
-                    } = &modifier.subject
-                    else {
-                        return None;
-                    };
                     if modifier.target.is_some()
                         || !matches!(modifier.change, CostChange::Reduce { .. })
-                        || (*equip && !ability.equip)
                     {
                         return None;
                     }
-                    let asker = self.object_predicate_source(
-                        Asker::Source(source.object),
-                        predicate,
-                        |id| Some(board.view(id)),
-                    );
-                    if !matches_view(self, id, predicate, view, asker)
+                    let subject = match &modifier.subject {
+                        CostSubject::Activated {
+                            source: predicate,
+                            equip,
+                        } => {
+                            (!*equip || ability.equip) && {
+                                let asker = self.object_predicate_source(
+                                    Asker::Source(source.object),
+                                    predicate,
+                                    |id| Some(board.view(id)),
+                                );
+                                matches_view(self, id, predicate, view, asker)
+                            }
+                        }
+                        CostSubject::ThisActivated { equip } => {
+                            source.object == object && (!*equip || ability.equip)
+                        }
+                        CostSubject::This | CostSubject::Spells { .. } => false,
+                    };
+                    if !subject
                         || !self.modifier_condition(modifier, source.controller, source.object)
                     {
                         return None;
@@ -387,17 +393,25 @@ impl Game {
         object: ObjectId,
         ability: &ActivatedAbilityDefinition,
     ) -> bool {
-        let CostSubject::Activated {
-            source: predicate,
-            equip,
-        } = &source.modifier.subject
-        else {
-            return false;
+        let subject = match &source.modifier.subject {
+            CostSubject::Activated {
+                source: predicate,
+                equip,
+            } => {
+                (!*equip || ability.equip)
+                    && (predicate.is_default()
+                        || self.object_matches_predicate(
+                            object,
+                            predicate,
+                            Asker::Source(source.object),
+                        ))
+            }
+            CostSubject::ThisActivated { equip } => {
+                source.object == object && (!*equip || ability.equip)
+            }
+            CostSubject::This | CostSubject::Spells { .. } => false,
         };
-        (!equip || ability.equip)
-            && (predicate.is_default()
-                || self.object_matches_predicate(object, predicate, Asker::Source(source.object)))
-            && self.modifier_condition(&source.modifier, source.controller, source.object)
+        subject && self.modifier_condition(&source.modifier, source.controller, source.object)
     }
 
     /// The printed and battlefield prices are already fixed. Target choices

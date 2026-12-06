@@ -3496,6 +3496,7 @@ impl Game {
                 of,
                 count,
                 exceptions,
+                tapped,
                 tapped_and_attacking,
             } => {
                 let count = self.effect_value(count, frame);
@@ -3541,7 +3542,7 @@ impl Game {
                         controller: frame.controller,
                         count,
                         entry: ZoneEntry {
-                            tapped: *tapped_and_attacking,
+                            tapped: *tapped || *tapped_and_attacking,
                             ..Default::default()
                         },
                     });

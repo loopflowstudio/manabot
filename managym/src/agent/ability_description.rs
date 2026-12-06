@@ -800,7 +800,7 @@ fn this_turn_at_least_text(
             who,
             count,
             turn: HistoryTurn::ThisTurn,
-            aggregate: Aggregate::Sum,
+            aggregate,
         },
         EffectValue::Fixed(k),
     ) = (left, right)
@@ -815,11 +815,15 @@ fn this_turn_at_least_text(
     if n < 1 {
         return None;
     }
-    let subject = match who {
-        PlayerSelector::You => "you",
-        PlayerSelector::EachOpponent => "an opponent",
-        PlayerSelector::EachPlayer => "players",
-        PlayerSelector::TriggeringPlayer => "that player",
+    let subject = match (who, aggregate) {
+        (PlayerSelector::You, Aggregate::Sum) => "you",
+        (PlayerSelector::EachOpponent, Aggregate::Sum) => "an opponent",
+        (PlayerSelector::EachPlayer, Aggregate::Sum) => "players",
+        (PlayerSelector::TriggeringPlayer, Aggregate::Sum) => "that player",
+        // The greatest single player's count reaching it.
+        (PlayerSelector::EachPlayer, Aggregate::Max) if *count == TurnCount::CombatDamageTaken => {
+            "a player"
+        }
         _ => return None,
     };
     // "a creature" at one, "2 or more creatures" above.
@@ -841,6 +845,17 @@ fn this_turn_at_least_text(
                 "was"
             };
             format!("{subject} {were} dealt {}", amount("damage", "damage"))
+        }
+        TurnCount::CombatDamageTaken => {
+            let were = if matches!(subject, "you" | "players") {
+                "were"
+            } else {
+                "was"
+            };
+            format!(
+                "{subject} {were} dealt {}",
+                amount("combat damage", "combat damage")
+            )
         }
         TurnCount::LoyaltyActivations => format!(
             "{subject} activated {}",
@@ -1401,6 +1416,7 @@ pub(crate) fn counter_description(kind: CounterKind) -> &'static str {
         CounterKind::PlusOnePlusOne => "+1/+1",
         CounterKind::MinusOneMinusOne => "-1/-1",
         CounterKind::DoubleStrike => "double strike",
+        CounterKind::Indestructible => "indestructible",
         _ => kind.name(),
     }
 }
@@ -2155,6 +2171,7 @@ fn turn_history_description(
         TurnCount::LifeGained => by_player("life gained"),
         TurnCount::LifeLost => by_player("life lost"),
         TurnCount::DamageTaken => format!("damage dealt {when} to {prefix}{player}"),
+        TurnCount::CombatDamageTaken => format!("combat damage dealt {when} to {prefix}{player}"),
         TurnCount::LoyaltyActivations => by_player("loyalty abilities activated"),
         TurnCount::EquipActivations => by_player("equip abilities activated"),
         TurnCount::CardsDiscarded => by_player("the number of cards discarded"),
@@ -2575,7 +2592,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
     use Effect::*;
     Some(match effect {
         SelectTargetRequirement { .. } => return None,
-        CreateTokenCopy { of, count, exceptions, tapped_and_attacking } => copy_description(triggering, of, count, exceptions, *tapped_and_attacking),
+        CreateTokenCopy { of, count, exceptions, tapped, tapped_and_attacking } => copy_description(triggering, of, count, exceptions, *tapped, *tapped_and_attacking),
         BecomeCopy { what, of, exceptions, retain_ability, duration } => {
             let model = selector_description(triggering, of);
             let mut text = match what {
@@ -2968,10 +2985,13 @@ fn copy_description(
     of: &ObjectSelector,
     count: &EffectValue,
     exceptions: &[CopyException<EffectValue>],
+    tapped: bool,
     tapped_and_attacking: bool,
 ) -> String {
     let entry = if tapped_and_attacking {
         "tapped and attacking "
+    } else if tapped {
+        "tapped "
     } else {
         ""
     };

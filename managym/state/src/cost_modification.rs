@@ -98,6 +98,11 @@ pub enum CostSubject {
         source: CardPredicate,
         equip: bool,
     },
+    /// "This Equipment's equip abilities": activations of this permanent's
+    /// own abilities, only its equip abilities with `equip`.
+    ThisActivated {
+        equip: bool,
+    },
 }
 
 impl CostSubject {

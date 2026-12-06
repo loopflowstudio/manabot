@@ -1460,7 +1460,7 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
         let subject = &modifier["subject"];
         let own = subject == "This";
         let spells = subject.get("Spells").is_some();
-        let activated = subject.get("Activated");
+        let activated = subject.get("Activated").or(subject.get("ThisActivated"));
         let equip = activated.is_some_and(|subject| subject["equip"] == true);
         let target = modifier.get("target");
         let matching = target.is_some_and(|target| target.get("Matching").is_some());

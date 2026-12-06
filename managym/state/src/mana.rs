@@ -398,6 +398,11 @@ impl ManaRestriction {
         }
         for p in self.predicates() {
             match p {
+                SpendPredicate::CastSpell(predicate)
+                    if *predicate == CardPredicate::noncreature() =>
+                {
+                    parts.push("noncreature spells".into())
+                }
                 SpendPredicate::CastSpell(predicate) => {
                     let label = predicate.card_type.map_or("spell".to_string(), |kind| {
                         format!("{} spells", format!("{kind:?}").to_lowercase())
