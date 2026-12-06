@@ -3237,7 +3237,8 @@ pub enum Effect {
     },
     /// "You may [effects]. Do this only once each turn." Offered only while
     /// the exact source has not taken this ability's option this turn; only
-    /// accepting spends it (the ability itself triggers every time).
+    /// accepting spends it. As an entire triggered program it stops
+    /// triggering after the option is taken.
     MayOnceEachTurn {
         effects: Vec<Effect>,
     },

@@ -13980,8 +13980,8 @@ fn the_unagi_draws_two_when_an_opponent_draws_their_second_card() {
 }
 
 /// Its own earthbend puts two counters: gain 2 the first time. A later
-/// placement the same turn triggers but offers nothing; declining keeps the
-/// option for the next placement.
+/// placement the same turn offers nothing; declining keeps the option for
+/// the next placement.
 #[test]
 fn earth_kingdom_general_gains_that_much_life_once_each_turn() {
     let mut s = five_color_setup(&["Earth Kingdom General", "Guru Pathik", "Seismic Sense"]);

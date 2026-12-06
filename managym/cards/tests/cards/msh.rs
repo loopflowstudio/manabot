@@ -2832,30 +2832,83 @@ fn kang_drains_on_the_second_draw_each_turn() {
     s.assert_life(0, 21);
 }
 
-/// Trickster's Stratagem puts the opposing creature second from the top and
-/// the optional second target connives.
+/// The owner, not the controller or caster, chooses the library position.
+/// Declining the optional conniver doesn't stop the first instruction.
 #[test]
-fn tricksters_stratagem_tucks_then_connives() {
+fn tricksters_stratagem_owner_chooses_where_to_tuck_without_a_conniver() {
+    use crate::support::{
+        inspect::{library, now},
+        play::pass_until,
+    };
+    use managym::state::effect::{Affected, EffectDuration, Modification};
+    for (owner, mode) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+        let mut s = five_color_unfunded_setup(&["Trickster's Stratagem", "Gray Ogre"]);
+        let target = s.force_permanent_on_battlefield(owner, "Gray Ogre");
+        let object = card_of(&s, target);
+        if owner == 0 {
+            s.game_mut().apply_continuous(
+                None,
+                PlayerId(1),
+                [Affected::Object(object)],
+                Modification::Control,
+                EffectDuration::EndOfTurn,
+            );
+        }
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let stratagem = force_new_card_in_hand(&mut s, 0, "Trickster's Stratagem");
+        s.set_player_mana_pool(0, "3U");
+        let mut expected = library(&s, owner);
+        cast_card(&mut s, stratagem);
+        assert!(s.choose_target(Target::Permanent(target)));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        assert_eq!(s.action_space().player, Some(PlayerId(owner)));
+        choose_mode(&mut s, mode);
+        settle(&mut s);
+
+        let index = if mode == 0 { expected.len() - 1 } else { 0 };
+        expected.insert(index, now(&s, object));
+        assert_eq!(library(&s, owner), expected);
+    }
+}
+
+/// A remaining legal conniver still connives if the opposing target leaves
+/// before resolution (CR 608.2b).
+#[test]
+fn tricksters_stratagem_connives_with_only_the_optional_target_still_legal() {
     use crate::support::{
         game::pin_top,
-        inspect::{counters_of, library},
+        inspect::{counters, library, zone_of},
+        play::pass_until,
     };
-    use managym::state::{game_object::Target, permanent::CounterKind};
-    let mut s = five_color_unfunded_setup(&["Trickster's Stratagem", "Gray Ogre", "Island"]);
-    for _ in 0..4 {
-        s.force_permanent_on_battlefield(0, "Island");
-    }
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Trickster's Stratagem", "Gray Ogre", "Unsummon"]);
     let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    pin_top(&mut s, &["Gray Ogre"]);
+    let object = card_of(&s, theirs);
     let stratagem = force_new_card_in_hand(&mut s, 0, "Trickster's Stratagem");
+    pin_top(&mut s, &["Gray Ogre"]);
+    s.set_player_mana_pool(0, "3U");
     cast_card(&mut s, stratagem);
     assert!(s.choose_target(Target::Permanent(theirs)));
     assert!(s.choose_target(Target::Permanent(mine)));
+
+    let mut both_legal = s.clone();
+    pass_until(&mut both_legal, ActionSpaceKind::Modal);
+    choose_mode(&mut both_legal, 0);
+    settle(&mut both_legal);
+    assert_eq!(zone_of(&both_legal, object), Some(ZoneType::Library));
+    assert_eq!(counters(&both_legal, mine), 1);
+
+    let library_before = library(&s, 1);
+    let unsummon = force_new_card_in_hand(&mut s, 0, "Unsummon");
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, unsummon);
+    assert!(s.choose_target(Target::Permanent(theirs)));
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
-    assert!(!library(&s, 1).is_empty());
-    assert_eq!(counters_of(&s, mine, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Hand));
+    assert_eq!(library(&s, 1), library_before);
+    assert_eq!(counters(&s, mine), 1);
 }
 
 /// M.O.D.O.K. shrinks opposing creatures, and its connive costs 3 life and
@@ -2877,95 +2930,237 @@ fn modok_shrinks_opponents_and_connives_for_life_on_your_turn() {
     assert_eq!(counters_of(&s, modok, CounterKind::PlusOnePlusOne), 1);
 }
 
-/// Baron Strucker makes Villain spells cost {1} less, and the first Villain
-/// to enter each turn may connive.
+/// Declining Strucker's first offer leaves the next Villain eligible.
+/// Accepting it stops the ability from triggering again this turn.
 #[test]
 fn baron_strucker_discounts_villains_and_connives_one_each_turn() {
     use crate::support::{
         game::pin_top,
-        inspect::{counters_of, permanent_of},
+        inspect::{counters, permanent_of},
+        play::pass_until,
     };
-    use managym::state::permanent::CounterKind;
+    for accept_first in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Baron Strucker, HYDRA Overlord",
+            "Volcanic Villain",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Baron Strucker, HYDRA Overlord");
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        for first in [true, false] {
+            let villain = force_new_card_in_hand(&mut s, 0, "Volcanic Villain");
+            pin_top(&mut s, &["Gray Ogre"]);
+            s.set_player_mana_pool(0, "1R");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert!(!can_cast(&s, ogre), "non-Villain still costs {{2}}{{R}}");
+            cast_card(&mut s, villain);
+            resolve_top(&mut s);
+            let id = permanent_of(&s, villain).unwrap();
+            if first || !accept_first {
+                pass_until(&mut s, ActionSpaceKind::PayOrNot);
+                if first && !accept_first {
+                    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+                } else {
+                    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+                    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+                    s.step_action(0);
+                }
+            } else {
+                assert!(s.game().state.pending_triggers.is_empty());
+                assert!(s.game().state.stack_objects.is_empty());
+            }
+            settle(&mut s);
+            assert_eq!(counters(&s, id), i32::from(first == accept_first));
+        }
+    }
+}
+
+/// If two Villains enter at once both triggers go on the stack, but once
+/// one resolves and is accepted, the other has no effect.
+#[test]
+fn baron_strucker_accepting_one_stacked_trigger_leaves_the_other_inert() {
+    use crate::support::{
+        game::{enter_battlefield, pin_top},
+        inspect::counters,
+        play::pass_until,
+    };
     let mut s = five_color_unfunded_setup(&[
         "Baron Strucker, HYDRA Overlord",
-        "Red Room Recruit",
-        "Gray Ogre",
-    ]);
-    s.force_permanent_on_battlefield(0, "Baron Strucker, HYDRA Overlord");
-    let recruit = force_new_card_in_hand(&mut s, 0, "Red Room Recruit");
-    // {1}{B} costs {B} with the Baron out.
-    s.set_player_mana_pool(0, "B");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(can_cast(&s, recruit));
-    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
-    s.set_player_mana_pool(0, "2R");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(can_cast(&s, ogre));
-    let mut s = five_color_unfunded_setup(&[
-        "Baron Strucker, HYDRA Overlord",
-        "Red Room Recruit",
+        "Avengers: Under Siege",
         "Gray Ogre",
     ]);
     s.force_permanent_on_battlefield(0, "Baron Strucker, HYDRA Overlord");
     pin_top(&mut s, &["Gray Ogre", "Gray Ogre"]);
-    let recruit = crate::support::inspect::library_card(&s, 0, "Red Room Recruit");
-    crate::support::game::move_card(&mut s, recruit, managym::state::zone::ZoneType::Battlefield);
-    s.game_mut().scenario_refresh_priority().unwrap();
-    // The Recruit's own connive and then the Baron's optional one.
-    settle_accepting(&mut s, &[]);
-    let id = permanent_of(&s, recruit).expect("recruit on the battlefield");
-    assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), 2);
+    enter_battlefield(&mut s, "Avengers: Under Siege");
+    s.advance_until(
+        |s| s.game().state.stack_objects.len() == 2,
+        "both Villains must trigger Strucker".into(),
+    );
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    s.step_action(0);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    let mut totals: Vec<_> = s
+        .battlefield_permanents_named(0, "Villain Token")
+        .into_iter()
+        .map(|id| counters(&s, id))
+        .collect();
+    totals.sort();
+    assert_eq!(totals, [0, 1]);
 }
 
-/// Villainous Hideout's {3},{T} connives a Villain you control at sorcery
-/// speed.
+/// Villainous Hideout's colored mana can fund a Villain spell or a Villain
+/// source's activation, but not equivalent costs from non-Villains.
+#[test]
+fn villainous_hideout_colored_mana_pays_only_for_villains() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::top_activation,
+        play::{activate, offers_ability, pay_rest},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Villainous Hideout",
+        "Red Room Recruit",
+        "Burglar Rat",
+        "Loki Laufeyson",
+        "Tony Stark",
+    ]);
+    let hideout = s.force_permanent_on_battlefield(0, "Villainous Hideout");
+    let loki = s.force_permanent_on_battlefield(0, "Loki Laufeyson");
+    let tony = s.force_permanent_on_battlefield(0, "Tony Stark");
+    for source in [loki, tony] {
+        clear_summoning_sickness(&mut s, source);
+    }
+    let recruit = force_new_card_in_hand(&mut s, 0, "Red Room Recruit");
+    let rat = force_new_card_in_hand(&mut s, 0, "Burglar Rat");
+    s.allow_priority_floats();
+    activate(&mut s, hideout, 0);
+    choose_mode(&mut s, Color::Black as usize);
+    assert!(tapped(&s, hideout));
+
+    let mut casting = s.clone();
+    casting.game_mut().state.players[0]
+        .mana_pool
+        .add(&managym::state::mana::Mana::parse("C"), None);
+    casting.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&casting, rat));
+    cast_card(&mut casting, recruit);
+    pay_rest(&mut casting);
+    assert_eq!(
+        top_spell(&casting).spent.amounts()[Color::Black as usize],
+        1
+    );
+    assert_eq!(casting.game().state.players[0].mana_pool.total(), 0);
+
+    // Both abilities cost {1}, {T}; only Loki can spend the restricted unit.
+    assert!(!offers_ability(&mut s, tony, 0));
+    activate(&mut s, loki, 0);
+    pay_rest(&mut s);
+    assert_eq!(top_activation(&s).paid.amounts()[Color::Black as usize], 1);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}
+
+/// Only a Villain you control can be targeted, and only at sorcery speed.
 #[test]
 fn villainous_hideout_connives_a_villain() {
-    use crate::support::{game::pin_top, inspect::counters_of, play::activate};
+    use crate::support::{
+        game::pin_top,
+        inspect::counters_of,
+        play::{activate, offers_ability},
+    };
     use managym::state::{game_object::Target, permanent::CounterKind};
     let mut s = five_color_unfunded_setup(&["Villainous Hideout", "Red Room Recruit", "Gray Ogre"]);
     let hideout = s.force_permanent_on_battlefield(0, "Villainous Hideout");
     let recruit = s.force_permanent_on_battlefield(0, "Red Room Recruit");
+    s.force_permanent_on_battlefield(1, "Red Room Recruit");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
     pin_top(&mut s, &["Gray Ogre"]);
+
+    let mut combat = s.clone();
+    combat.advance_to_step(StepKind::BeginningOfCombat);
+    combat.set_player_mana_pool(0, "3");
+    assert!(!offers_ability(&mut combat, hideout, 1));
+
     s.set_player_mana_pool(0, "3");
-    s.game_mut().scenario_refresh_priority().unwrap();
     activate(&mut s, hideout, 1);
-    s.choose_target(Target::Permanent(recruit));
+    assert_eq!(offered_permanents(&s), [recruit]);
+    assert!(s.choose_target(Target::Permanent(recruit)));
     settle(&mut s);
     assert_eq!(counters_of(&s, recruit, CounterKind::PlusOnePlusOne), 1);
 }
 
-/// Swordsman attaches Equipment when another Villain enters, and an equipped
-/// attacker connives.
+/// With no Equipment to choose, the ETB still targets a creature.
 #[test]
-fn swordsman_attaches_equipment_and_equipped_attackers_connive() {
-    use crate::support::{game::pin_top, inspect::counters_of, play::attack_with};
-    use managym::state::{game_object::Target, permanent::CounterKind};
+fn swordsman_targets_a_creature_even_without_equipment() {
+    use crate::support::{game::enters_battlefield_with_triggers, play::pass_until};
+    let mut s = five_color_unfunded_setup(&["Swordsman, Sharp Scoundrel", "Volcanic Villain"]);
+    let swordsman = s.force_permanent_on_battlefield(0, "Swordsman, Sharp Scoundrel");
+    let villain = enters_battlefield_with_triggers(&mut s, 0, "Volcanic Villain");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    if has_action(&s, |a| matches!(a, Action::Decline { .. })) {
+        assert!(offered_permanents(&s).is_empty());
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    let targets = offered_permanents(&s);
+    assert_eq!(targets.len(), 2);
+    assert!(targets.contains(&swordsman) && targets.contains(&villain));
+    assert!(!has_action(&s, |a| matches!(a, Action::Decline { .. })));
+    assert!(s.choose_target(Target::Permanent(villain)));
+    settle(&mut s);
+}
+
+/// Losing the Equipment in response doesn't undo the attack trigger.
+#[test]
+fn swordsman_equipped_attacker_connives_after_equipment_leaves() {
+    use crate::support::{
+        game::{enters_battlefield_with_triggers, pin_top},
+        inspect::{counters, permanent, zone_of},
+        play::{attack_with, pass_until, pay_rest},
+    };
+    use managym::state::zone::ZoneType;
     let mut s = five_color_unfunded_setup(&[
         "Swordsman, Sharp Scoundrel",
-        "Red Room Recruit",
+        "Volcanic Villain",
         "Colossus Hammer",
         "Gray Ogre",
+        "Disenchant",
     ]);
     s.force_permanent_on_battlefield(0, "Swordsman, Sharp Scoundrel");
     let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    pin_top(&mut s, &["Gray Ogre", "Gray Ogre"]);
-    let recruit = crate::support::inspect::library_card(&s, 0, "Red Room Recruit");
-    crate::support::game::move_card(&mut s, recruit, managym::state::zone::ZoneType::Battlefield);
-    s.game_mut().scenario_refresh_priority().unwrap();
-    settle_accepting(
-        &mut s,
-        &[Target::Permanent(hammer), Target::Permanent(ogre)],
+    pin_top(&mut s, &["Gray Ogre"]);
+    enters_battlefield_with_triggers(&mut s, 0, "Volcanic Villain");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(hammer)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(
+        permanent(&s, hammer)
+            .attached_to
+            .and_then(|target| target.object()),
+        Some(card_of(&s, ogre)),
     );
-    assert!(crate::support::inspect::permanent(&s, hammer)
-        .attached_to
-        .is_some());
-    crate::support::game::clear_summoning_sickness(&mut s, ogre);
-    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    ready_id(&mut s, ogre);
+    s.advance_to_step(StepKind::DeclareAttackers);
     attack_with(&mut s, ogre);
-    settle_accepting(&mut s, &[]);
-    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    s.advance_until(
+        |s| s.game().state.stack_objects.len() == 1,
+        "expected the equipped attacker's connive".into(),
+    );
+    let equipment = card_of(&s, hammer);
+    let disenchant = force_new_card_in_hand(&mut s, 0, "Disenchant");
+    s.set_player_mana_pool(0, "1W");
+    cast_card(&mut s, disenchant);
+    assert!(s.choose_target(Target::Permanent(hammer)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, equipment), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 1);
 }
 
 /// Leader, Super-Genius: a creature you control that would connive makes you
@@ -3377,35 +3572,114 @@ fn offered_permanents(s: &Table) -> Vec<PermanentId> {
         .collect()
 }
 
-/// The ∞ ability exists only while harnessed (CR 702.186a, 701.64b): the end
-/// step has no trigger until `{5}{W}, {T}` harnesses the Stone.
+/// The ∞ ability is absent until harnessed and off the battlefield
+/// (CR 702.186b, 701.64b).
 #[test]
 fn the_mind_stone_lacks_infinity_ability_until_harnessed() {
-    let (mut s, _, _) = mind_stone_board(false);
+    use crate::support::game::move_card;
+    use managym::state::{effect::Modification, zone::ZoneType};
+    let (mut s, stone, _) = mind_stone_board(false);
+    assert!(s
+        .game()
+        .characteristics(stone)
+        .triggered_abilities
+        .is_empty());
     s.advance_to_step(StepKind::End);
     assert!(s.game().state.stack_objects.is_empty());
     assert!(s.game().state.pending_triggers.is_empty());
+
+    let (harnessed, stone, _) = mind_stone_board(true);
+    assert_eq!(
+        harnessed
+            .game()
+            .characteristics(stone)
+            .triggered_abilities
+            .len(),
+        1
+    );
+    let object = card_of(&harnessed, stone);
+    for zone in [ZoneType::Hand, ZoneType::Graveyard, ZoneType::Exile] {
+        let mut s = harnessed.clone();
+        let moved = move_card(&mut s, object, zone);
+        assert_eq!(s.game().state.zones.zone_of(moved), Some(zone));
+        assert!(!s
+            .game()
+            .state
+            .effects
+            .on(moved)
+            .any(|effect| effect.modification == Modification::Harnessed));
+        s.advance_to_step(StepKind::End);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority, "{zone:?}");
+        assert!(s.game().state.stack_objects.is_empty(), "{zone:?}");
+        assert!(s.game().state.pending_triggers.is_empty(), "{zone:?}");
+    }
 }
 
 /// Harnessed, the end step trigger blinks up to one other nonland permanent
 /// (not itself, not a land), returning it as a new object (CR 701.64a).
 #[test]
 fn the_mind_stone_harness_enables_end_step_blink() {
-    use crate::support::inspect::card_of;
+    use crate::support::{
+        game::until_end_of_turn,
+        inspect::{now, permanent},
+    };
+    use managym::state::effect::Modification;
     let (mut s, stone, ogre) = mind_stone_board(true);
-    let before = card_of(&s, ogre);
+    let stolen = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Plains");
+    let before = card_of(&s, stolen);
+    until_end_of_turn(&mut s, stolen, Modification::Control);
     s.advance_to_step(StepKind::End);
     assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    let targets = offered_permanents(&s);
     assert_eq!(
-        offered_permanents(&s),
-        vec![ogre],
-        "not {stone:?} or a land"
+        targets.len(),
+        2,
+        "not {stone:?}, a land, or an enemy permanent"
     );
-    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(targets.contains(&ogre) && targets.contains(&stolen));
+    assert!(s.choose_target(Target::Permanent(stolen)));
     settle(&mut s);
-    let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
-    assert_eq!(ogres.len(), 1);
-    assert_ne!(card_of(&s, ogres[0]), before, "exiled and returned");
+    let returned = now(&s, before);
+    assert_ne!(returned, before, "exiled and returned");
+    let id = s.game().state.permanent_of(returned).unwrap();
+    assert_eq!(permanent(&s, id).controller, PlayerId(1));
+}
+
+#[test]
+fn the_mind_stone_can_choose_zero_targets() {
+    use crate::support::inspect::now;
+    let (mut s, _, ogre) = mind_stone_board(true);
+    let before = card_of(&s, ogre);
+    s.advance_to_step(StepKind::End);
+    assert_eq!(offered_permanents(&s), [ogre]);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(now(&s, before), before);
+    assert_eq!(card_of(&s, ogre), before);
+}
+
+/// Layer 6 suppresses the ∞ ability without removing the designation.
+#[test]
+fn the_mind_stone_loses_infinity_but_stays_harnessed_under_ability_loss() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::effect::Modification;
+    let (mut s, stone, ogre) = mind_stone_board(true);
+    until_end_of_turn(&mut s, stone, Modification::LoseAllAbilities);
+    assert!(s
+        .game()
+        .characteristics(stone)
+        .triggered_abilities
+        .is_empty());
+    s.advance_to_step(StepKind::End);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(s.game().state.pending_triggers.is_empty());
+
+    s.advance_to_active_step(1, StepKind::End);
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(offered_permanents(&s), [ogre]);
 }
 
 /// Blinking the Stone ends the designation (CR 701.64b, 400.7): the new object
@@ -4165,16 +4439,53 @@ fn arc_reactor_enters_tapped_and_taps_for_three_colorless() {
     settle(&mut s);
     let reactor = s.battlefield_permanents_named(0, "Arc Reactor")[0];
     assert!(tapped(&s, reactor));
-    let mut s = crate::support::game::five_color_unfunded_setup(&["Arc Reactor", "Gray Ogre"]);
-    let reactor = s.force_permanent_on_battlefield(0, "Arc Reactor");
-    s.force_permanent_on_battlefield(0, "Mountain");
-    let giant = crate::support::game::force_new_card_in_hand(&mut s, 0, "Gray Ogre");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    cast_card(&mut s, giant);
-    assert!(has_action(&s, |a| matches!(
-        a,
-        Action::TapForMana { permanent, .. } if *permanent == reactor
-    )));
+    s.advance_to_active_step(1, StepKind::End);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.allow_priority_floats();
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::TapForMana { permanent, .. } if *permanent == reactor
+        )
+    });
+    assert!(tapped(&s, reactor));
+    let pool = &s.game().state.players[0].mana_pool;
+    assert_eq!(pool.total(), 3);
+    assert_eq!(pool.mana[Color::Colorless as usize], 3);
+}
+
+/// Five actual artifact taps pay the entire generic cost without spending mana.
+#[test]
+fn arc_reactor_improvises_all_five_generic_mana() {
+    let mut s = five_color_unfunded_setup(&["Arc Reactor"]);
+    let reactor = force_new_card_in_hand(&mut s, 0, "Arc Reactor");
+    let clues: Vec<_> = (0..5)
+        .map(|_| {
+            s.game_mut()
+                .create_token("token.clue", PlayerId(0))
+                .unwrap()
+        })
+        .collect();
+    cast_card(&mut s, reactor);
+    for clue in &clues {
+        choose(
+            &mut s,
+            |a| matches!(a, Action::WaterbendTap { permanent, .. } if permanent == clue),
+        );
+        assert!(tapped(&s, *clue));
+    }
+    let spent = &top_spell(&s).spent;
+    assert_eq!(spent.total(), 0);
+    let mut paid: Vec<_> = spent.contributed(How::Tapped, Toward::Improvise).collect();
+    paid.sort();
+    let mut expected: Vec<_> = clues.iter().map(|&clue| card_of(&s, clue)).collect();
+    expected.sort();
+    assert_eq!(paid, expected);
+    settle(&mut s);
+    assert!(tapped(
+        &s,
+        s.battlefield_permanents_named(0, "Arc Reactor")[0]
+    ));
 }
 
 /// Attack with `attackers` (all of them, or just the first) and settle the

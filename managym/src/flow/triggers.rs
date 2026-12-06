@@ -26,7 +26,7 @@ use crate::{
             AttackedKind, ContextRead, DamageRecipientFilter, DelayedFrequency, Effect,
             EffectiveTrigger, GrantKey, InlineTrigger, KeywordAction, LinkedAbilitySource, Per,
             SpellTargetFilter, SpellTargetQuantifier, TargetSpec, TriggerCondition, TriggerEvent,
-            TriggerRule, TriggerSubject, TurnStep,
+            TriggerProgram, TriggerRule, TriggerSubject, TurnStep,
         },
         binding::ObjectBinding,
         card::{CardDefId, PrintedCharacteristics},
@@ -1093,7 +1093,9 @@ impl Game {
             };
             let granted = source.granted_abilities();
             for (origin, ability) in trigger_abilities(printed, granted) {
-                let Ability::Triggered { condition, .. } = ability;
+                let Ability::Triggered {
+                    condition, program, ..
+                } = ability;
                 if source.discarded && !trigger_functions_in_hand(condition) {
                     continue;
                 }
@@ -1103,7 +1105,12 @@ impl Game {
                     continue;
                 };
                 let key = origin.key(source);
-                if once
+                // A wholly optional once-per-turn ability stops triggering
+                // after its option is taken. Unlike "triggers only once,"
+                // matching the event does not itself spend the use.
+                let once_on_use = matches!(program, TriggerProgram::Effects(effects)
+                    if matches!(effects.as_slice(), [Effect::MayOnceEachTurn { .. }]));
+                if (once || once_on_use)
                     && self
                         .state
                         .turn
