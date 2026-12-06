@@ -24,13 +24,17 @@ fn kellan_upgrades_replace_types_keep_trigger_and_pay_real_costs() {
     let mut s = five_color_setup(&["Kellan, Planar Trailblazer"]);
     enter_and_settle(&mut s, "Kellan, Planar Trailblazer");
     let k = permanent_named(&s, "Kellan, Planar Trailblazer");
-    s.set_player_mana_pool(0, "3RR");
+    s.set_player_mana_pool(0, "4RRR");
     activate(&mut s, k, 0);
     spend_colorless(&mut s);
     settle(&mut s);
     let first = s.game().characteristics(k);
     assert!(first.has_subtype("Detective") && !first.has_subtype("Scout"));
     assert_eq!(first.triggered_abilities.len(), 1);
+    activate(&mut s, k, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(k).triggered_abilities.len(), 1);
     activate(&mut s, k, 1);
     settle(&mut s);
     let view = s.game().characteristics(k);
@@ -2812,6 +2816,22 @@ fn wardens_of_the_cycle_keeps_its_chosen_mode_on_the_stack() {
         s.assert_life(0, life);
         assert_eq!(hand(&s, 0).len(), before + drawn);
     }
+}
+
+#[test]
+fn wardens_of_the_cycle_counts_a_death_from_before_it_entered() {
+    use crate::support::play::{bolt, choose_mode, pass_until};
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&["Wardens of the Cycle", "Savannah Lions", "Lightning Bolt"]);
+    let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+    bolt(&mut s, lions);
+    settle(&mut s);
+    enter_and_settle(&mut s, "Wardens of the Cycle");
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    s.assert_life(0, 22);
 }
 
 /// CR 603.4: a printed modal trigger whose intervening "if" stops holding

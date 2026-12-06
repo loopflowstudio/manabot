@@ -46,17 +46,24 @@ fn foundations_5e_deathmark() {
     use crate::support::play::{cast, settle};
     use managym::state::game_object::Target;
     use managym::state::zone::ZoneType;
-    let mut s = five_color_setup(&["Deathmark", "Savannah Lions", "Llanowar Elves", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Deathmark",
+        "Savannah Lions",
+        "Llanowar Elves",
+        "Gray Ogre",
+        "Lathril, Blade of the Elves",
+    ]);
     let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
     let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let card = card_of(&s, lions);
+    let lathril = s.force_permanent_on_battlefield(1, "Lathril, Blade of the Elves");
+    let card = card_of(&s, lathril);
     cast(&mut s, "Deathmark");
     let offers = offered_targets(&s);
     assert!(offers.contains(&Target::Permanent(lions)));
     assert!(offers.contains(&Target::Permanent(elves)));
     assert!(!offers.contains(&Target::Permanent(ogre)));
-    assert!(s.choose_target(Target::Permanent(lions)));
+    assert!(s.choose_target(Target::Permanent(lathril)));
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }

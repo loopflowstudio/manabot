@@ -235,3 +235,72 @@ fn cr_510_2_lifelink_gain_and_combat_damage_are_checked_together() {
     assert!(!s.game().is_game_over());
     assert_eq!(s.life(1), 1);
 }
+
+#[test]
+fn split_combat_damage_leaves_all_four_blockers_in_pyroclasm_range() {
+    use crate::support::{
+        inspect::{card_of, zone_of},
+        play::{attack_with, cast, choose_mode, settle, spend_colorless},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Elvish Regrower", "Hill Giant", "Pyroclasm"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Elvish Regrower");
+    let blockers: Vec<_> = (0..4)
+        .map(|_| {
+            let blocker = s.force_permanent_on_battlefield(1, "Hill Giant");
+            card_of(&s, blocker)
+        })
+        .collect();
+    clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+        "blocker declarations".into(),
+    );
+    for _ in 0..4 {
+        s.declare_block();
+    }
+    s.advance_to_step(StepKind::CombatDamage);
+    for _ in 0..3 {
+        choose_mode(&mut s, 1);
+    }
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(blockers
+        .iter()
+        .all(|&card| zone_of(&s, card) == Some(ZoneType::Battlefield)));
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Pyroclasm");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(blockers
+        .iter()
+        .all(|&card| zone_of(&s, card) == Some(ZoneType::Graveyard)));
+}
+
+#[test]
+fn cindermaw_prevents_lifelink_in_the_combat_damage_that_kills_it() {
+    use crate::support::{
+        inspect::{card_of, zone_of},
+        play::attack_with,
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Giant Cindermaw", "Sun-Blessed Healer"]);
+    let cindermaw = s.force_permanent_on_battlefield(0, "Giant Cindermaw");
+    let cindermaw_card = card_of(&s, cindermaw);
+    s.force_permanent_on_battlefield(1, "Sun-Blessed Healer");
+    clear_summoning_sickness(&mut s, cindermaw);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, cindermaw);
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+        "blocker declarations".into(),
+    );
+    s.declare_block();
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(zone_of(&s, cindermaw_card), Some(ZoneType::Graveyard));
+    // Three points trample over the Healer's one toughness, with no life gain.
+    s.assert_life(1, 17);
+}

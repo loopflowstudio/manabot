@@ -743,7 +743,7 @@ before numbered rules.
 ```json
 {"url":"https://www.cranial-insertion.com/article/<id>#q<n>","date":"2024-11-11","status":"out-of-scope","reason":"table procedure","summary":"Tournament shortcutting rules govern declaring a repeated loop before passing priority."}
 {"url":"https://www.cranial-insertion.com/article/4302#q5","date":"2024-10-14","rule":"510.1c","status":"out-of-scope","reason":"rules change made question moot","superseded":"Foundations (2024-11) removed combat damage assignment order; attackers now assign combat damage freely among blockers.","summary":"Declaring a damage assignment order for a multi-blocked Bear Cub no longer occurs under current combat rules."}
-{"url":"https://www.cranial-insertion.com/article/4318#q1","date":"2024-11-18","rule":"510.1c","status":"tested","test":"rules::cr_510_combat_damage::cr_510_1c_elvish_regrower_damage_split","summary":"A 4/4 blocked by four 3/3s may assign 1 damage to each blocker rather than lethal to one."}
+{"url":"https://www.cranial-insertion.com/article/4318#q1","date":"2024-11-18","rule":"510.1c","status":"tested","test":"rules::cr_510_combat_damage::split_combat_damage_leaves_all_four_blockers_in_pyroclasm_range","summary":"A 4/4 can assign one damage to each of its four 3/3 blockers, after which Pyroclasm can finish them all."}
 {"url":"https://www.cranial-insertion.com/article/<id>#q<n>","date":"2024-07-22","rule":"702.19b","status":"needs","needs":["banding"],"summary":"Banding lets the defending player divide combat damage among blockers."}
 ```
 
@@ -777,17 +777,16 @@ The offline guard checks row order, URL uniqueness, date floor, rule format,
 paraphrases, provenance fields, status fields, and referenced tests with no
 network access. [Ledger guard](tests/rules/judge_qa_ledger.rs)
 
-`scripts/judge_qa_census.py` is stdlib-only and not part of CI. Scope is owned
-by three reviewable constants in the script: `SINCE` (publication date floor),
-`SETS` (`fdn`, `tla`, `fra`, `hob` — a question qualifies when every
-question-named nonbasic card is in the catalog and at least one is defined in
-`SETS`; cards cited only by analogy in the answer do not disqualify it), and
-`WHOLE_COLUMNS` (Foundations columns `4314` and `4318` plus qualifying
-quiz/judge-test columns, where every question whose question-named cards are
-in the catalog qualifies, including cardless rules questions). To widen scope
-later (for example, adding a newly closed set such as `vow` or moving `SINCE`
-earlier), update the constant, triage the queue from `mine`, and verify `check`
-returns `0`.
+`scripts/judge_qa_census.py` is stdlib-only and not part of CI. It scans
+English columns from `SINCE` (2021-01-01). A question qualifies when all
+linked nonbasic cards in the prompt and quiz choices are in the catalog and
+at least one is defined in `SETS` (`fdn`, `tla`, `fra`, `hob`). Links in
+the answer do not affect scope. The two `FOUNDATIONS_COLUMNS` (`4314` and
+`4318`) qualify in full, so a named card missing from the catalog can be
+recorded as `needs`. The selected quiz and judge-test columns in
+`WHOLE_COLUMNS` need no card from `SETS`, so cardless questions qualify too.
+To widen scope later, update the relevant constant, triage the queue from
+`mine`, and verify `check` returns `0`.
 
 ```bash
 # Populate or resume the local cache (.cache/judge_qa/, single-threaded, --delay 1.5s on misses).
