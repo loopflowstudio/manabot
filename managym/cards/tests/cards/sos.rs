@@ -61,6 +61,7 @@ fn harmonized_trio_pays_three_distinct_taps_and_orders_brainstorm() {
     ));
     let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
     s.game_mut().scenario_refresh_priority().unwrap();
+    // The Trio pays its own {T}; the two fresh Ogres pay the other taps.
     activate(&mut s, trio, 0);
     for payer in [first, second] {
         assert!(!offered_cards(&s).contains(&card_of(&s, trio)));
@@ -1096,9 +1097,33 @@ fn abigale_prepares_on_a_creature_spell_and_heroic_stanza_adds_a_counter() {
 }
 
 #[test]
+fn abigale_prepares_before_a_creature_spell_resolves_even_if_countered() {
+    use crate::support::play::{cast, resolve_top};
+
+    let mut s = response_priority_setup(&["Abigale, Poet Laureate", "Gray Ogre", "Counterspell"]);
+    s.game_mut().skip_trivial = false;
+    let abigale = s.force_permanent_on_battlefield(0, "Abigale, Poet Laureate");
+    let ogre = cast(&mut s, "Gray Ogre");
+    let mut not_countered = s.clone();
+    resolve_top(&mut not_countered);
+    assert!(is_prepared(&not_countered, abigale));
+    assert_eq!(zone_of(&not_countered, ogre), Some(ZoneType::Stack));
+
+    s.pass_priority();
+    let counter = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(ogre)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert!(!is_prepared(&s, abigale));
+    resolve_top(&mut s);
+    assert!(is_prepared(&s, abigale));
+}
+
+#[test]
 fn emeritus_of_abundance_enters_prepared_and_reprepares_only_with_eight_lands() {
     use crate::support::{
-        game::{clear_summoning_sickness, force_lands, plant_in_graveyard},
+        game::{clear_summoning_sickness, force_lands, move_card, plant_in_graveyard},
         inspect::hand,
         play::attack_with,
     };
@@ -1123,8 +1148,139 @@ fn emeritus_of_abundance_enters_prepared_and_reprepares_only_with_eight_lands() 
     force_lands(&mut many, 0, "Forest", 7);
     many.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut many, emeritus);
+    assert_eq!(many.game().state.stack_objects.len(), 1);
+    let mut loses_land = many.clone();
+    let forest = loses_land.battlefield_permanents_named(0, "Forest")[0];
+    let forest = card_of(&loses_land, forest);
+    move_card(&mut loses_land, forest, ZoneType::Graveyard);
+    settle(&mut loses_land);
+    assert!(!is_prepared(&loses_land, emeritus));
     settle(&mut many);
     assert!(is_prepared(&many, emeritus), "eight lands re-prepare it");
+}
+
+#[test]
+fn emeritus_of_conflict_counts_casts_and_prepares_above_a_countered_third_spell() {
+    use crate::support::play::{cast, resolve_top};
+
+    let mut s = response_priority_setup(&["Emeritus of Conflict", "Gray Ogre", "Counterspell"]);
+    s.game_mut().skip_trivial = false;
+    let counter = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
+    let first = cast(&mut s, "Gray Ogre");
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(first)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Graveyard));
+
+    let mut enters_third = s.clone();
+    cast(&mut enters_third, "Gray Ogre");
+    settle(&mut enters_third);
+    cast(&mut enters_third, "Emeritus of Conflict");
+    settle(&mut enters_third);
+    let late = enters_third.battlefield_permanents_named(0, "Emeritus of Conflict")[0];
+    cast(&mut enters_third, "Gray Ogre");
+    settle(&mut enters_third);
+    assert!(!is_prepared(&enters_third, late));
+
+    cast(&mut s, "Emeritus of Conflict");
+    settle(&mut s);
+    let emeritus = s.battlefield_permanents_named(0, "Emeritus of Conflict")[0];
+    let third = cast(&mut s, "Gray Ogre");
+    let mut not_countered = s.clone();
+    resolve_top(&mut not_countered);
+    assert!(is_prepared(&not_countered, emeritus));
+    assert_eq!(zone_of(&not_countered, third), Some(ZoneType::Stack));
+
+    s.pass_priority();
+    let counter = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(third)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, third), Some(ZoneType::Graveyard));
+    assert!(is_prepared(&s, emeritus));
+}
+
+#[test]
+fn emeritus_of_conflict_reprepares_when_its_bolt_is_the_third_spell() {
+    use crate::support::play::{cast, resolve_top};
+
+    let mut s = response_priority_setup(&["Emeritus of Conflict", "Gray Ogre", "Hill Giant"]);
+    s.game_mut().skip_trivial = false;
+    let emeritus = s.force_permanent_on_battlefield(0, "Emeritus of Conflict");
+    for _ in 0..3 {
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+    }
+    let bolt = only_exiled(&s, "Lightning Bolt");
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "6RRR");
+    for _ in 0..2 {
+        cast(&mut s, "Hill Giant");
+        settle(&mut s);
+    }
+    assert_eq!(only_exiled(&s, "Lightning Bolt"), bolt);
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(!is_prepared(&s, emeritus));
+    s.assert_zone_size(0, ZoneType::Exile, 0);
+    resolve_top(&mut s);
+    assert!(is_prepared(&s, emeritus));
+    assert_ne!(only_exiled(&s, "Lightning Bolt"), bolt);
+    s.assert_life(1, 20);
+    settle(&mut s);
+    s.assert_life(1, 17);
+}
+
+#[test]
+fn striking_palette_copies_a_targetless_converge_spell_without_mana_spent() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::top_spell,
+        play::{cast, resolve_top},
+    };
+
+    let mut s = five_color_setup(&["Pigment Wrangler", "Uncle's Musings", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    enter_battlefield(&mut s, "Pigment Wrangler");
+    let palette = only_exiled(&s, "Striking Palette");
+    cast_card(&mut s, palette);
+    settle(&mut s);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "WUGG");
+    let musings = cast(&mut s, "Uncle's Musings");
+    assert_eq!(top_spell(&s).spent.colors(), 3);
+    resolve_top(&mut s);
+    let copy = top_spell(&s);
+    assert_ne!(copy.object, musings);
+    assert_eq!(s.game().state[copy.object].name, "Uncle's Musings");
+    assert_eq!(copy.spent.colors(), 0);
+    resolve_top(&mut s);
+    assert_eq!(top_spell(&s).object, musings);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn skycoach_waypoint_leaves_already_prepared_and_insetless_creatures_unchanged() {
+    use crate::support::play::activate;
+
+    let mut s = response_priority_setup(&["Skycoach Waypoint", "Goblin Glasswright", "Gray Ogre"]);
+    let waypoint = s.force_permanent_on_battlefield(0, "Skycoach Waypoint");
+    let glasswright = enter_battlefield(&mut s, "Goblin Glasswright");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let exiled = only_exiled(&s, "Craft with Pride");
+    for target in [glasswright, ogre] {
+        let mut branch = s.clone();
+        activate(&mut branch, waypoint, 0);
+        assert!(branch.choose_target(Target::Permanent(target)));
+        settle(&mut branch);
+        assert_eq!(only_exiled(&branch, "Craft with Pride"), exiled);
+        assert!(is_prepared(&branch, glasswright));
+        assert!(!is_prepared(&branch, ogre));
+    }
 }
 
 #[test]
