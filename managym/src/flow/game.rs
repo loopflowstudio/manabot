@@ -731,15 +731,29 @@ pub(crate) struct Revisions {
 pub struct TrackedState {
     state: GameState,
     revisions: Revisions,
+    // Exact forks may share this immutable answer. Keep it with the state
+    // it describes so replacing the whole state replaces the answer too.
+    pub(super) help_taps: std::sync::OnceLock<Arc<super::payment::OfferedHelpTaps>>,
     #[cfg(debug_assertions)]
     writes: std::num::NonZeroU32,
 }
 
 impl TrackedState {
+    pub(crate) fn clone_for_snapshot(&self) -> Self {
+        Self {
+            state: self.state.clone(),
+            revisions: self.revisions,
+            help_taps: Default::default(),
+            #[cfg(debug_assertions)]
+            writes: self.writes,
+        }
+    }
+
     pub(crate) fn new(state: GameState) -> Self {
         Self {
             state,
             revisions: Revisions::default(),
+            help_taps: Default::default(),
             #[cfg(debug_assertions)]
             writes: std::num::NonZeroU32::MIN,
         }
@@ -758,6 +772,12 @@ impl TrackedState {
 
     #[inline(always)]
     fn note_write(&mut self) {
+        self.help_taps.take();
+        self.note_debug_write();
+    }
+
+    #[inline(always)]
+    fn note_debug_write(&mut self) {
         #[cfg(debug_assertions)]
         {
             self.writes = self
@@ -772,12 +792,12 @@ impl TrackedState {
     // Viewer knowledge changes neither legality nor layered characteristics or
     // mana production. Keep rule caches when only these projections change.
     pub(crate) fn known_hand_mut(&mut self, player: PlayerId) -> &mut BTreeMap<CardDefId, u32> {
-        self.note_write();
+        self.note_debug_write();
         &mut self.state.players[player.0].known_hand
     }
 
     pub(crate) fn known_library_mut(&mut self, player: PlayerId) -> &mut LibraryKnowledge {
-        self.note_write();
+        self.note_debug_write();
         &mut self.state.players[player.0].known_library
     }
 
@@ -834,8 +854,19 @@ impl TrackedState {
         &mut self.state.priority
     }
 
+    pub(super) fn clear_loop_watch(&mut self) {
+        self.note_debug_write();
+        self.state.priority.clear_loop_watch();
+    }
+
+    pub(super) fn require_sba_check(&mut self) {
+        self.note_debug_write();
+        self.state.priority.sba_done = false;
+    }
+
     pub(crate) fn rng_mut(&mut self) -> &mut ChaCha8Rng {
-        self.note_write();
+        // The independent mana solver has no random transitions.
+        self.note_debug_write();
         &mut self.state.rng
     }
 
@@ -857,7 +888,7 @@ impl TrackedState {
     }
 
     pub(crate) fn observation_events_mut(&mut self) -> &mut Vec<GameEvent> {
-        self.note_write();
+        self.note_debug_write();
         &mut self.state.observation_events
     }
 

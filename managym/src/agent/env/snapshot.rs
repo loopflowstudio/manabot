@@ -119,7 +119,7 @@ impl Env {
             .ok_or_else(|| AgentError("snapshot before reset".into()))?;
         Ok(GameSnapshot {
             digest: OnceLock::new(),
-            state: game.state.clone(),
+            state: game.state.clone_for_snapshot(),
             hypothesized_for: game.hypothesized_for,
             seen: game.seen.clone(),
             decision_memory: game.decision_memory.clone(),

@@ -81,7 +81,7 @@ impl Game {
     /// cast-plus-target has the same SBA, priority, tracking, and consistency
     /// behavior as the legacy positional path.
     pub(crate) fn finish_action_step(&mut self) -> Result<bool, AgentError> {
-        self.state.priority_mut().sba_done = false;
+        self.state.require_sba_check();
 
         let game_over = self.tick()?;
         self.assert_stack_consistent();
@@ -165,7 +165,7 @@ impl Game {
                 if !self.skip_trivial || space.actions.len() > 1 {
                     if space.kind != ActionSpaceKind::Priority && space.actions.len() > 1 {
                         // A player chooses: the chain is no longer mandatory.
-                        self.state.priority_mut().clear_loop_watch();
+                        self.state.clear_loop_watch();
                     }
                     self.publish_folded_action_space(space, aliases);
                     return Ok(false);

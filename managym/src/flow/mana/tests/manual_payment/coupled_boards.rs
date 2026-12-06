@@ -2103,6 +2103,87 @@ fn coupled_tile_and_kyoshi_count_creatures_before_sacrifice() {
     }
 }
 
+#[test]
+fn published_help_taps_match_restored_payment_and_follow_rule_changes() {
+    use crate::agent::observation::Observation;
+    use crate::flow::game::{ActivationSource, PendingChoice};
+    use crate::flow::payment::Operation;
+    use crate::state::player::PlayerConfig;
+
+    let mut env = crate::Env::new(372, false, false);
+    env.reset(vec![
+        PlayerConfig::new(
+            "payer",
+            [("Mountain".into(), 38), ("Gray Ogre".into(), 2)].into(),
+        ),
+        PlayerConfig::new("opponent", [("Forest".into(), 40)].into()),
+    ])
+    .unwrap();
+    let game = env.fixture_game_mut();
+    game.keep_opening_hands();
+    let helper = put(game, "Gray Ogre");
+    let object = game.permanent_object(helper).unwrap();
+    game.state[object].color_override = Some([Color::White, Color::Red].into_iter().collect());
+    game.state[object].types.types.insert(CardType::Artifact);
+    let spell = only_card_in_main(game, PAYER, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::parse("WR"));
+    game.state[spell].additional_costs = vec![
+        AdditionalCost::Convoke,
+        AdditionalCost::Improvise,
+        AdditionalCost::Pay(PaymentCost::Waterbend { generic: 1, x: 0 }),
+    ];
+    game.state
+        .mana_pool_mut(PAYER)
+        .add(&Mana::parse("CWR"), None);
+    game.scenario_refresh_priority().unwrap();
+    game.step(cast_offer(game, spell).unwrap()).unwrap();
+
+    let tap = Action::WaterbendTap {
+        player: PAYER,
+        permanent: helper,
+    };
+    assert_eq!(
+        game.action_description(&tap).as_deref(),
+        Some("Tap Gray Ogre to pay {W} or {R} or {1} (convoke) or {1} (improvise) or {1} (waterbend)")
+    );
+    let mut restored = env.snapshot().unwrap().restore(Default::default()).unwrap();
+    let cold = restored.fixture_game_mut();
+    let live = env.fixture_game_mut();
+    assert!(live.state.help_taps.get().is_some());
+    assert!(cold.state.help_taps.get().is_none());
+    let viewers = |game: &Game| {
+        [PAYER, PlayerId(1)].map(|viewer| Observation::for_player(game, viewer).to_json())
+    };
+    assert_eq!(viewers(live), viewers(cold));
+
+    let mut tapped = live.clone();
+    tapped.state.tap(helper);
+    assert!(tapped.execute_action(&tap).is_err());
+
+    // An announcement can reserve the very same permanent with {T}.
+    let mut reserved = live.clone();
+    let Some(PendingChoice::Pay { payment, .. }) = &mut reserved.pending_choice else {
+        panic!("expected an announced payment");
+    };
+    payment.operation =
+        Operation::activation(ActivationSource::Permanent(helper), 0, Box::default(), 0);
+    payment.owed.push(CostComponent::Source(How::Tapped));
+    assert!(reserved.execute_action(&tap).is_err());
+
+    for action in [
+        tap,
+        Action::ChooseMode {
+            player: PAYER,
+            mode: TapPayment::fixed(Toward::Improvise, Color::Generic).mode(),
+        },
+    ] {
+        step_action(live, action.clone()).unwrap();
+        step_action(cold, action).unwrap();
+        assert_eq!(live.action_space(), cold.action_space());
+        assert_eq!(viewers(live), viewers(cold));
+    }
+}
+
 /// Convoking a two-color hybrid pip offers the hybrid pair as a mode, reads
 /// cleanly through Scene admission, and removes that hybrid pip from the
 /// remaining mana cost.
