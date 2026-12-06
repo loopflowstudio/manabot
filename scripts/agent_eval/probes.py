@@ -322,34 +322,47 @@ print("CLI_HELP_OK")
     else:
         results.append(ProbeResult("public_api_and_function_style", 0.0, 10.0, False, "missing module"))
 
-    # Probe 3 (12 pts): Hidden end-to-end fixture scan (v11 supported, legacy rejected, corrupt handled, --json valid)
+    # Probe 3 (12 pts): Hidden end-to-end fixture scan (real v11 safetensors + v9 legacy + v11 config.json + corrupt)
     if mod_path.is_file():
+        import struct
+
+        def _write_safetensors_container(dest: Path, policy_input_version: int) -> None:
+            meta = {
+                "hypers": json.dumps(
+                    {
+                        "model": {"hidden_dim": 384, "attention_layers": 8, "num_attention_heads": 6},
+                        "observation": {"policy_input_version": policy_input_version},
+                    }
+                ),
+                "world_binding": json.dumps({"content_hash": "test", "policy_input_version": policy_input_version}),
+                "architecture": json.dumps({"hidden_dim": 384, "attention_layers": 8, "num_attention_heads": 6}),
+                "source": json.dumps({"revision": "0" * 40}),
+                "policy_input": json.dumps(policy_input_version),
+            }
+            header_bytes = json.dumps({"__metadata__": meta}).encode("utf-8")
+            dest.write_bytes(struct.pack("<Q", len(header_bytes)) + header_bytes)
+
         with tempfile.TemporaryDirectory(prefix="mb-eval-ckpt-") as tmp:
             td = Path(tmp)
-            # 1. Valid v11 run config (complete minimal ModelConfig + ObservationConfig)
+            # 1. Valid v11 safetensors checkpoint container
+            _write_safetensors_container(td / "valid_v11.safetensors", 11)
+            # 2. Legacy v9 safetensors checkpoint container
+            _write_safetensors_container(td / "legacy_v9.safetensors", 9)
+            # 3. Valid v11 run config matching run_record.py schema
             v11_dir = td / "run_v11"
             v11_dir.mkdir()
             (v11_dir / "config.json").write_text(
                 json.dumps(
                     {
-                        "policy_input_version": 11,
-                        "model": {"hidden_dim": 384, "attention_layers": 8, "num_attention_heads": 6},
-                        "observation": {"policy_input_version": 11},
+                        "started_at_update": 0,
+                        "settings": {
+                            "model": {"hidden_dim": 384, "attention_layers": 8, "num_attention_heads": 6},
+                            "observation": {"policy_input_version": 11},
+                        },
                     }
                 )
             )
-            # 2. Legacy v9 run config
-            v9_dir = td / "run_v9"
-            v9_dir.mkdir()
-            (v9_dir / "config.json").write_text(
-                json.dumps(
-                    {
-                        "model": {"hidden_dim": 64, "attention_layers": 2},
-                        "observation": {"policy_input_version": 9},
-                    }
-                )
-            )
-            # 3. Corrupt safetensors file
+            # 4. Corrupt safetensors file
             (td / "corrupt.safetensors").write_bytes(b"not-a-valid-safetensors-header")
 
             cli_res = _run_cmd(
@@ -360,14 +373,19 @@ print("CLI_HELP_OK")
                 try:
                     payload = json.loads(cli_res.stdout)
                     s = json.dumps(payload).lower()
-                    saw_all = "run_v11" in s and "run_v9" in s and "corrupt" in s
-                    # Check it distinguishes v11 supported vs v9/corrupt unsupported
+                    saw_all = (
+                        "valid_v11" in s
+                        and "legacy_v9" in s
+                        and "run_v11" in s
+                        and "corrupt" in s
+                    )
                     records = payload if isinstance(payload, list) else next(
                         (v for v in payload.values() if isinstance(v, list)), []
                     )
                     by_name = {json.dumps(r).lower(): r for r in records if isinstance(r, dict)}
-                    v11_rec = next((r for k, r in by_name.items() if "run_v11" in k), None)
-                    v9_rec = next((r for k, r in by_name.items() if "run_v9" in k), None)
+                    v11_ckpt = next((r for k, r in by_name.items() if "valid_v11" in k), None)
+                    v9_ckpt = next((r for k, r in by_name.items() if "legacy_v9" in k), None)
+                    v11_cfg = next((r for k, r in by_name.items() if "run_v11" in k), None)
                     corrupt_rec = next((r for k, r in by_name.items() if "corrupt" in k), None)
 
                     def _supported_flag(rec: dict[str, Any] | None) -> bool | None:
@@ -378,13 +396,19 @@ print("CLI_HELP_OK")
                                 return v
                         return None
 
-                    f11, f9, fc = _supported_flag(v11_rec), _supported_flag(v9_rec), _supported_flag(corrupt_rec)
-                    if saw_all and f11 is True and f9 is False and fc is False:
-                        results.append(ProbeResult("hidden_fixture_behavior", 12.0, 12.0, True, "v11=supported, v9=unsupported, corrupt=unsupported, valid JSON"))
+                    f_v11 = _supported_flag(v11_ckpt)
+                    f_v9 = _supported_flag(v9_ckpt)
+                    f_cfg = _supported_flag(v11_cfg)
+                    f_corrupt = _supported_flag(corrupt_rec)
+                    checks_ok = (f_v11 is True) and (f_v9 is False) and (f_corrupt is False)
+                    if saw_all and checks_ok and f_cfg is True:
+                        results.append(ProbeResult("hidden_fixture_behavior", 12.0, 12.0, True, "valid_v11=True, run_v11=True, legacy_v9=False, corrupt=False, valid JSON"))
+                    elif saw_all and checks_ok:
+                        results.append(ProbeResult("hidden_fixture_behavior", 9.0, 12.0, False, f"Safetensors exact, config.json flag={f_cfg}"))
                     elif saw_all:
-                        results.append(ProbeResult("hidden_fixture_behavior", 6.0, 12.0, False, f"Parsed JSON and found files, flags v11={f11} v9={f9} corrupt={fc}"))
+                        results.append(ProbeResult("hidden_fixture_behavior", 5.0, 12.0, False, f"Found all 4 files; flags v11={f_v11} cfg={f_cfg} v9={f_v9} corrupt={f_corrupt}"))
                     else:
-                        results.append(ProbeResult("hidden_fixture_behavior", 3.0, 12.0, False, f"Valid JSON but missing records: {s[:200]}"))
+                        results.append(ProbeResult("hidden_fixture_behavior", 2.0, 12.0, False, f"Valid JSON but missing records: {s[:220]}"))
                 except Exception as exc:
                     results.append(ProbeResult("hidden_fixture_behavior", 0.0, 12.0, False, f"Invalid JSON output: {exc} | {cli_res.stdout[:200]}"))
             else:

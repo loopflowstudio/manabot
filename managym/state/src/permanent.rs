@@ -313,8 +313,11 @@ impl PermanentDamageHistory {
         self.0 & Self::TAKEN_THIS_TURN != 0
     }
 
-    pub fn record_taken(&mut self) {
+    /// Return whether this is the first damage dealt to it this turn.
+    pub fn record_taken(&mut self) -> bool {
+        let first = !self.taken_this_turn();
         self.0 |= Self::TAKEN_THIS_TURN;
+        first
     }
 
     /// This battlefield incarnation has dealt positive combat damage (CR 120.2, 400.7).

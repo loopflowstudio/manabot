@@ -908,6 +908,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::Bent { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }
+            | GameEvent::CoinFlipped { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
@@ -1326,6 +1327,7 @@ impl<'a> ReferenceCensus<'a> {
             accepting: _,
             life_lost: _,
             cards_drawn: _,
+            counters_removed: _,
             draw_applied,
             this_way,
             damaged,
@@ -1336,6 +1338,7 @@ impl<'a> ReferenceCensus<'a> {
             moved_from,
             selected_revealed: _,
             selected_library_top: _,
+            won_flip: _,
             chosen,
             created,
             amassed,
@@ -1810,6 +1813,7 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 from: _,
                 pool,
+                look: _,
                 may: _,
                 distinct_names: _,
                 candidates,

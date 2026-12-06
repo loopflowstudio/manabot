@@ -490,6 +490,7 @@ impl Game {
                 action: LookAction::Scry,
             },
             Proliferated { .. } => return vec![],
+            CoinFlipped { .. } => return vec![],
             Surveilled { player } => Kind::Looked {
                 player: seat(*player),
                 action: LookAction::Surveil,

@@ -79,6 +79,9 @@ pub enum PlayScope {
 pub enum PlayDuration {
     ThisTurn,
     ThroughYourNextTurn,
+    /// Ends as the permitted player's next end step begins (CR 513.1); a
+    /// grant made during that player's end step lasts until their next one.
+    UntilYourNextEndStep,
     WhileInZone,
     WhileControllingSource,
     WhileSourceOnBattlefield,
