@@ -75,6 +75,40 @@ fn agent_of_treachery_draws_nothing_with_two_unowned_permanents() {
     s.assert_zone_size(0, ZoneType::Hand, hand);
 }
 
+#[test]
+fn agent_of_treachery_counts_a_temporary_theft_then_rechecks_on_resolution() {
+    use crate::support::{
+        inspect::{card_of, permanent},
+        play::{cast_owned, resolve_top},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+
+    let mut s = five_color_setup(&["Agent of Treachery", "Gray Ogre", "Insurrection"]);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    let enemies = [(); 3].map(|_| s.force_permanent_on_battlefield(1, "Gray Ogre"));
+    let agent = cast(&mut s, "Agent of Treachery");
+    settle_until_target(&mut s, Target::Permanent(enemies[0]));
+    cast_owned(&mut s, "Insurrection");
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let before = s.zone_size(0, ZoneType::Hand);
+    let mut loses_one = s.clone();
+    let ogre = card_of(&loses_one, enemies[2]);
+    move_card(&mut loses_one, ogre, ZoneType::Graveyard);
+    resolve_top(&mut loses_one);
+    loses_one.assert_zone_size(0, ZoneType::Hand, before);
+
+    resolve_top(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, before + 3);
+    move_card(&mut s, agent, ZoneType::Graveyard);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(permanent(&s, enemies[0]).controller, PlayerId(0));
+    for enemy in &enemies[1..] {
+        assert_eq!(permanent(&s, *enemy).controller, PlayerId(1));
+    }
+}
+
 /// Resolve the cast creature, aiming its entry trigger at `target`.
 fn settle_until_target(s: &mut crate::support::game::Scenario, target: Target) {
     for _ in 0..20 {

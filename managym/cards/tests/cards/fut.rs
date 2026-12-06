@@ -27,10 +27,11 @@ fn until_my_priority(s: &mut Scenario) {
 /// noncreature spell leaves it in place, and the first creature cast ends it.
 #[test]
 fn scout_s_warning_grants_flash_to_exactly_the_next_creature_card() {
-    let mut s = five_color_setup(&["Scout's Warning", "Gray Ogre", "Sol Ring"]);
+    let mut s = five_color_setup(&["Scout's Warning", "Gray Ogre", "Sol Ring", "Dryad Arbor"]);
     let first = move_to_hand(&mut s, "Gray Ogre");
     let second = move_to_hand(&mut s, "Gray Ogre");
     let ring = move_to_hand(&mut s, "Sol Ring");
+    let arbor = move_to_hand(&mut s, "Dryad Arbor");
     on_opponents_upkeep(&mut s);
     assert!(!can_cast(&s, first));
 
@@ -41,6 +42,9 @@ fn scout_s_warning_grants_flash_to_exactly_the_next_creature_card() {
     s.assert_zone_size(0, ZoneType::Hand, hand + 1);
     assert!(can_cast(&s, first) && can_cast(&s, second));
     assert!(!can_cast(&s, ring), "only creature cards gain flash");
+    assert!(!s.action_space().actions.iter().any(|action| matches!(
+        action, managym::agent::action::Action::PlayLand { object, .. } if *object == arbor
+    )));
 
     cast_card(&mut s, first);
     settle(&mut s);
@@ -93,8 +97,11 @@ fn rites_of_flourishing_draws_for_each_player_and_grants_a_land_play() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!has_action(&s, |a| matches!(a, Action::PlayLand { .. })));
     // The opponent's draw step: their turn-based draw and the additional one.
+    let hand_before_draw = s.zone_size(1, ZoneType::Hand);
     s.advance_to_active_step(1, StepKind::Draw);
     let hand = s.zone_size(1, ZoneType::Hand);
+    assert_eq!(hand, hand_before_draw + 1);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
     resolve_everything(&mut s);
     s.assert_zone_size(1, ZoneType::Hand, hand + 1);
 }

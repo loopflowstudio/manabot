@@ -167,6 +167,7 @@ fn unearthed_cityscape_leveler_has_haste_and_is_exiled_instead_of_destroyed() {
     spend_colorless(&mut s);
     settle_targeting(&mut s, Target::Player(PlayerId(1)));
     let leveler = permanent_named(&s, "Cityscape Leveler");
+    assert!(powerstones(&s, 0).is_empty() && powerstones(&s, 1).is_empty());
     assert!(s
         .game()
         .characteristics(leveler)
@@ -179,6 +180,33 @@ fn unearthed_cityscape_leveler_has_haste_and_is_exiled_instead_of_destroyed() {
     settle_targeting(&mut s, Target::Permanent(leveler));
     assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
     assert_eq!(powerstones(&s, 0), vec![true]);
+}
+
+#[test]
+fn unearthed_cityscape_leveler_does_not_return_a_card_that_left_the_graveyard() {
+    use crate::support::{
+        game::move_card,
+        play::{settle, target_opponent},
+    };
+    use managym::state::stack_object::StackObject;
+
+    let mut s = five_color_setup(&["Cityscape Leveler", "Lightning Bolt"]);
+    let object = plant_in_graveyard(&mut s, 0, "Cityscape Leveler");
+    activate_card(&mut s, object, 0);
+    spend_colorless(&mut s);
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::ActivatedAbility(_)]
+    ));
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    move_card(&mut s, object, ZoneType::Exile);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+    assert!(s
+        .battlefield_permanents_named(0, "Cityscape Leveler")
+        .is_empty());
 }
 
 #[test]

@@ -41,6 +41,41 @@ fn shattering_spree_replicated_twice_destroys_three_artifacts() {
         s.battlefield_permanents_named(1, "Sundial of the Infinite"),
         vec![sundials[3]]
     );
+    assert_eq!(s.game().state.turn.casts.this_turn[0].len(), 1);
+}
+
+#[test]
+fn shattering_spree_replicates_even_after_the_original_is_countered() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::{now, zone_of},
+        play::cast_card,
+    };
+    use managym::state::{player::ManaPayment, zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Shattering Spree",
+        "Sundial of the Infinite",
+        "Counterspell",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let first = s.force_permanent_on_battlefield(1, "Sundial of the Infinite");
+    let second = s.force_permanent_on_battlefield(1, "Sundial of the Infinite");
+    let counter = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
+    let spree = cast(&mut s, "Shattering Spree");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(first)));
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(now(&s, spree))));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert_eq!(zone_of(&s, spree), Some(ZoneType::Graveyard));
+    assert!(s.choose_target(Target::Permanent(second)));
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Sundial of the Infinite"),
+        vec![first]
+    );
 }
 
 /// Without a replicate payment the spell is not copied.

@@ -92,6 +92,41 @@ fn warstorm_surge_has_the_entering_creature_deal_its_power() {
 }
 
 #[test]
+fn warstorm_surge_uses_current_or_last_known_power_and_lifelink() {
+    use crate::support::{
+        game::{move_card, until_end_of_turn},
+        inspect::{card_of, permanent_named},
+        play::{pass_until, resolve_top, target_opponent},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&["Warstorm Surge", "Aardvark Sloth"]);
+    s.force_permanent_on_battlefield(0, "Warstorm Surge");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    cast(&mut s, "Aardvark Sloth");
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    target_opponent(&mut s);
+    let sloth = permanent_named(&s, "Aardvark Sloth");
+    until_end_of_turn(
+        &mut s,
+        sloth,
+        Modification::ModifyPt {
+            power: 2,
+            toughness: 0,
+        },
+    );
+    let mut departed = s.clone();
+    let object = card_of(&departed, sloth);
+    move_card(&mut departed, object, ZoneType::Graveyard);
+    for branch in [&mut s, &mut departed] {
+        settle(branch);
+        branch.assert_life(1, 15);
+        branch.assert_life(0, 25);
+    }
+}
+
+#[test]
 fn foundations_grant_swiftfoot_boots() {
     use managym::state::card::Keyword;
     crate::check_attachment_grant(

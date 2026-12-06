@@ -27,6 +27,28 @@ fn intruder_alarm_stops_untapping_until_a_creature_enters() {
 }
 
 #[test]
+fn intruder_alarm_triggers_for_each_creature_in_the_same_entry_batch() {
+    use crate::support::{
+        inspect::card_of,
+        play::{cast, resolve_top, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Intruder Alarm", "Dragon Fodder"]);
+    let alarm = s.force_permanent_on_battlefield(0, "Intruder Alarm");
+    cast(&mut s, "Dragon Fodder");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    let stack = &s.game().state.stack_objects;
+    assert_eq!(stack.len(), 2);
+    assert!(stack
+        .iter()
+        .all(|trigger| trigger.source_object() == card_of(&s, alarm)));
+}
+
+#[test]
 fn cr_608_2k_wall_of_tears_returns_a_blocked_noncreature() {
     use crate::support::{
         game::{clear_summoning_sickness, until_end_of_turn},

@@ -364,6 +364,40 @@ fn clone_takes_the_copied_entry_replacements_or_dies_as_itself() {
     assert_eq!(current_object(&s, second).name, "Clone");
 }
 
+#[test]
+fn clone_can_copy_shroud_and_a_copy_ignoring_counters_and_tapped_status() {
+    use crate::support::{
+        game::{set_counters, until_end_of_turn},
+        inspect::{counters_of, tapped},
+    };
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+        permanent::CounterKind,
+    };
+
+    let mut s = five_color_setup(&["Clone", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Shroud])),
+    );
+    let first = cast_clone_as(&mut s, ogre);
+    let first = permanent_of(&s, first).unwrap();
+    set_counters(&mut s, first, CounterKind::PlusOnePlusOne, 2);
+    s.game_mut().state.permanents[first]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    let second = cast_clone_as(&mut s, first);
+    let second = permanent_of(&s, second).unwrap();
+    assert_eq!(s.game().characteristics(second).pt(), (2, 2));
+    assert_eq!(counters_of(&s, second, CounterKind::PlusOnePlusOne), 0);
+    assert!(!tapped(&s, second));
+    assert_eq!(s.game().characteristics(second).name, "Gray Ogre");
+}
+
 /// CR 614.12: the prospective copy and its entry terms survive another
 /// replacement choice and an exact fork. The original printing remains the
 /// base for the next appearance, including changes made by a rules fixture.

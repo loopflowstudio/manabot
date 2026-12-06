@@ -16,6 +16,8 @@ use managym::{
 
 #[test]
 fn fetch_lands_have_distinct_entry_and_life_rules() {
+    use managym::flow::event::GameEvent;
+
     for (name, forests, tapped, life) in [
         ("Fabled Passage", 2, true, 20),
         ("Fabled Passage", 3, false, 20),
@@ -37,6 +39,10 @@ fn fetch_lands_have_distinct_entry_and_life_rules() {
             s.game().state.permanents[id].as_ref().unwrap().tapped,
             tapped
         );
+        let untapped_after_entry = s.game().state.events.iter().any(
+            |event| matches!(event, GameEvent::PermanentUntapped { permanent } if *permanent == id),
+        );
+        assert_eq!(untapped_after_entry, name == "Fabled Passage" && !tapped);
         assert_eq!(s.game().state.players[0].life, life);
         assert!(s.battlefield_permanents_named(0, name).is_empty());
     }
@@ -104,6 +110,8 @@ fn the_great_henge_costs_less_by_greatest_power_and_rewards_nontoken_creatures()
     s.set_player_mana_pool(0, "3GG");
     assert!(!castable(&mut s, henge));
     s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.set_player_mana_pool(0, "6G");
+    assert!(!castable(&mut s, henge), "both green pips are required");
     s.set_player_mana_pool(0, "4GG");
     assert!(
         castable(&mut s, henge),
@@ -135,6 +143,22 @@ fn the_great_henge_costs_less_by_greatest_power_and_rewards_nontoken_creatures()
     settle(&mut s);
     assert_eq!(counters_of(&s, spirit, CounterKind::PlusOnePlusOne), 0);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+}
+
+#[test]
+fn the_great_henge_draws_when_the_entering_creature_leaves_before_its_trigger_resolves() {
+    use crate::support::{game::move_card, inspect::card_of, play::resolve_top};
+    let mut s = five_color_setup(&["The Great Henge", "Lotus Cobra"]);
+    s.force_permanent_on_battlefield(0, "The Great Henge");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    cast(&mut s, "Lotus Cobra");
+    resolve_top(&mut s);
+    let cobra = card_of(&s, permanent_named(&s, "Lotus Cobra"));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    move_card(&mut s, cobra, ZoneType::Graveyard);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
 }
 
 /// "{T}: Add {G}{G}. You gain 2 life." is a mana ability: it never uses the

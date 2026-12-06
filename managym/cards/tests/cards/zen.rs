@@ -143,7 +143,7 @@ fn beastmaster_ascension_triggers_once_for_each_attacker() {
 
 #[test]
 fn valakut_deals_three_when_a_sixth_mountain_enters() {
-    use crate::support::play::{choose, enter_and_settle};
+    use crate::support::play::choose;
     use managym::{
         agent::action::Action,
         state::game_object::{PlayerId, Target},
@@ -180,9 +180,24 @@ fn valakut_deals_three_when_a_sixth_mountain_enters() {
                 s.pass_priority();
             }
         }
-        let _ = enter_and_settle;
         s.assert_life(1, if others == 5 { 17 } else { 20 });
     }
+    let (mut s, _, others) = valakut_trigger_waiting();
+    move_card(&mut s, others[0], ZoneType::Hand);
+    settle_valakut(&mut s);
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn valakut_chooses_its_target_before_asking_to_deal_damage() {
+    use crate::support::play::{choose, pass_until};
+    use managym::agent::action::{Action, ActionSpaceKind};
+
+    let (mut s, _, _) = valakut_trigger_waiting();
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    settle_valakut(&mut s);
+    s.assert_life(1, 20);
 }
 
 /// Resolve Valakut triggers aimed at player 1, accepting each "you may".

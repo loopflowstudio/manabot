@@ -19,6 +19,7 @@ fn dark_depths_becomes_marit_lage_when_its_last_ice_counter_is_removed() {
     s.game_mut().scenario_refresh_priority().unwrap();
     let depths = permanent_of(&s, object).unwrap();
     assert_eq!(counters_of(&s, depths, CounterKind::Ice), 10);
+    assert!(s.game().characteristics(depths).mana_abilities.is_empty());
     activate(&mut s, depths, 0);
     settle(&mut s);
     assert_eq!(counters_of(&s, depths, CounterKind::Ice), 9);

@@ -19,6 +19,32 @@ fn searing_blood_hits_the_controller_only_when_the_creature_dies() {
     }
 }
 
+#[test]
+fn searing_blood_uses_the_controller_at_death_not_at_resolution() {
+    use crate::support::play::spend_colorless;
+
+    let mut s = five_color_setup(&[
+        "Searing Blood",
+        "Agent of Treachery",
+        "Insurrection",
+        "Lightning Bolt",
+    ]);
+    let creature = s.force_permanent_on_battlefield(1, "Agent of Treachery");
+    cast(&mut s, "Searing Blood");
+    assert!(s.choose_target(Target::Permanent(creature)));
+    settle(&mut s);
+    s.assert_life(1, 20);
+    s.set_player_mana_pool(0, "5RRRR");
+    cast(&mut s, "Insurrection");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(creature)));
+    settle(&mut s);
+    s.assert_life(0, 17);
+    s.assert_life(1, 20);
+}
+
 /// Born of the Gods' three Temples enter tapped, scry 1 as they enter (the
 /// top card stays or goes to the bottom, as chosen) and pay either of their
 /// two colors, and no other.
