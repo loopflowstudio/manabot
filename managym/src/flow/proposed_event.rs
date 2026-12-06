@@ -2822,18 +2822,18 @@ impl Game {
                 controller,
                 count,
                 definition,
+                added,
                 ..
             } if *count > 0 => self
                 .matching_replacements(Some(*controller), |source, _, effect| match effect {
                     ReplacementEffect::MultiplyTokens { .. } => true,
-                    ReplacementEffect::AddTokens { predicate, .. } => {
-                        self.with_predicate_source(Asker::Source(source), predicate, |source| {
-                            definition.matches(predicate, source)
-                        })
-                    }
-                    ReplacementEffect::ReplaceTokenCreation { predicate, .. } => self
+                    ReplacementEffect::AddTokens { predicate, .. }
+                    | ReplacementEffect::ReplaceTokenCreation { predicate, .. } => self
                         .with_predicate_source(Asker::Source(source), predicate, |source| {
                             definition.matches(predicate, source)
+                                || added
+                                    .iter()
+                                    .any(|(extra, _)| extra.matches(predicate, source))
                         }),
                     _ => false,
                 })
@@ -3592,7 +3592,11 @@ impl Game {
                         *source = replacement.clone();
                     }
                 }
-                **definition = replacement;
+                if self
+                    .with_predicate_source(asker, predicate, |p| definition.matches(predicate, p))
+                {
+                    **definition = replacement;
+                }
             }
             (
                 ProposedEvent::CreateTokens { count, added, .. },
