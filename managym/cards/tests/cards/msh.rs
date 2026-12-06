@@ -2044,3 +2044,26 @@ fn teamwork_is_paid_once_with_a_summoning_sick_creature() {
     assert!(!tapped(&s, ogre), "paid once: no second payment");
     assert!(!offers_teamwork(&s));
 }
+
+/// CR 508.1f: tapping an attacking creature for teamwork does not remove it
+/// from combat.
+#[test]
+fn tapping_an_attacker_for_teamwork_keeps_it_attacking() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = combat_priority_setup(&["Team Tactics", "Serra Angel"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    clear_summoning_sickness(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, angel);
+    assert!(!tapped(&s, angel), "vigilance: still untapped when declared");
+    hand_card(&mut s, "Team Tactics", "1R");
+    // The Angel is the only creature: skip_trivial picks it as target and tap.
+    cast_with_teamwork(&mut s, &[], &[]);
+    assert!(tapped(&s, angel));
+    assert!(s.game().state.permanents[angel].as_ref().unwrap().attacking);
+}
