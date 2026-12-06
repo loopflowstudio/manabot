@@ -3597,25 +3597,36 @@ fn ready_id(s: &mut Table, id: PermanentId) {
         .summoning_sick = false;
 }
 
-/// The Aura falls off with its creature, so a later upkeep draws nothing.
+/// Once the upkeep trigger is on the stack, losing the Aura and its
+/// enchanted creature doesn't change who draws (CR 113.7a, 608.2h).
 #[test]
-fn super_intelligence_does_nothing_once_the_enchanted_creature_is_gone() {
-    use crate::support::game::{five_color_setup, move_card};
-    let mut s = five_color_setup(&["Super Intelligence", "Gray Ogre"]);
+fn super_intelligence_draws_after_the_aura_and_creature_leave() {
+    use crate::support::{game::five_color_setup, inspect::hand, play::cast};
+    let mut s = five_color_setup(&["Super Intelligence", "Gray Ogre", "Unsummon"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    crate::support::play::cast(&mut s, "Super Intelligence");
+    cast(&mut s, "Super Intelligence");
     assert!(s.choose_target(Target::Permanent(ogre)));
-    let object = card_of(&s, ogre);
-    move_card(&mut s, object, managym::state::zone::ZoneType::Graveyard);
     resolve_top(&mut s);
-    settle(&mut s);
+    let aura = card_of(
+        &s,
+        s.battlefield_permanents_named(0, "Super Intelligence")[0],
+    );
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "U");
+    cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
     assert!(s
         .battlefield_permanents_named(0, "Super Intelligence")
         .is_empty());
-    let theirs = crate::support::inspect::hand(&s, 1).len();
-    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(s.game().state.stack_objects[0].source_object(), aura);
+    let (mine, theirs) = (hand(&s, 0).len(), hand(&s, 1).len());
     settle(&mut s);
-    assert_eq!(crate::support::inspect::hand(&s, 1).len(), theirs);
+    assert_eq!(hand(&s, 1).len(), theirs + 1);
+    assert_eq!(hand(&s, 0).len(), mine);
 }
 
 /// Harnessing again is legal and leaves one ∞ trigger, not two (CR 701.64a).
