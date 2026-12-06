@@ -3687,19 +3687,7 @@ impl Game {
             (Decision::ManaChoice { player, .. }, Action::ChooseMode { mode, .. }) => {
                 let player = *player;
                 let start = self.apply_mana_choice(suspended, *mode);
-                if self.state.suspended_decision.is_some() {
-                    return self.advance_mana_upfront();
-                }
-                self.state.priority_mut().on_non_pass_action();
-                if let Some(start) = start {
-                    self.commit_produced_mana(player, start);
-                    if matches!(self.paying(), Some((payer, _, CostComponent::Mana { .. })) if payer == player)
-                    {
-                        let payment = self.pending_payment(player)?.clone();
-                        return self.advance_payment(player, payment);
-                    }
-                }
-                Ok(())
+                self.finish_mana_production(player, start)
             }
             (
                 Decision::ChooseObject { .. },
