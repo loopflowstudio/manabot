@@ -16382,6 +16382,47 @@ fn foggy_swamp_visions_copies_the_exiled_creature_cards_until_the_end_step() {
     assert_eq!(s.game().state.turn.history[0].permanents_sacrificed, 2);
 }
 
+/// Foggy Swamp Visions' tokens copy exactly the exiled printed cards: enters
+/// triggers and "enters with" counters work, and an {X} in the mana cost is 0.
+#[test]
+fn foggy_swamp_visions_copies_are_exact_printed_copies_with_x_zero() {
+    let mut s = five_color_unfunded_setup(&[
+        "Foggy Swamp Visions",
+        "Forecasting Fortune Teller",
+        "Mossborn Hydra",
+        "Guiding Hydra",
+    ]);
+    let ids = [
+        plant_in_graveyard(&mut s, 0, "Forecasting Fortune Teller"),
+        plant_in_graveyard(&mut s, 0, "Mossborn Hydra"),
+        plant_in_graveyard(&mut s, 0, "Guiding Hydra"),
+    ];
+    s.set_player_mana_pool(0, "BBB3");
+    cast(&mut s, "Foggy Swamp Visions");
+    choose_mode(&mut s, 3);
+    for object_id in ids {
+        let object = now(&s, object_id);
+        assert!(s.choose_target(Target::GraveyardCard(object)));
+    }
+    if s.action_space().kind == ActionSpaceKind::Waterbend {
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Clue Token").len(),
+        1,
+        "the copied enters trigger fired"
+    );
+    let hydra = s.battlefield_permanents_named(0, "Mossborn Hydra");
+    assert_eq!(hydra.len(), 1);
+    assert_eq!(counters_of(&s, hydra[0], CounterKind::PlusOnePlusOne), 1);
+    assert!(
+        s.battlefield_permanents_named(0, "Guiding Hydra").is_empty(),
+        "X is 0 for the copy, so it enters with no counters and dies as a 0/0"
+    );
+}
+
 /// Bumi earthbends 4 as he enters; his combat damage untaps your lands and
 /// adds a combat phase after this one in which only land creatures attack.
 #[test]
