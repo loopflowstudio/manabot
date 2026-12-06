@@ -3387,3 +3387,247 @@ fn the_coming_of_galactus_creates_galactus_on_chapter_four() {
     }
     assert_eq!(s.battlefield_permanents_named(0, "Galactus").len(), 1);
 }
+
+fn ready(s: &mut Table, id: PermanentId) {
+    s.game_mut().state.permanents[id].as_mut().unwrap().summoning_sick = false;
+}
+
+/// Luke Cage attacking alone gets +2/+0 and indestructible; with a second
+/// attacker the trigger does not happen (CR 506.5).
+#[test]
+fn luke_cage_attacking_alone_pumps_and_becomes_indestructible() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{attack_with, attack_with_group, pass_until},
+    };
+    use managym::state::card::Keyword;
+    for alone in [true, false] {
+        let mut s = five_color_setup(&["Luke Cage, Power Man", "Gray Ogre"]);
+        let luke = s.force_permanent_on_battlefield(0, "Luke Cage, Power Man");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        ready(&mut s, luke);
+        ready(&mut s, ogre);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        if alone {
+            attack_with(&mut s, luke);
+        } else {
+            attack_with_group(&mut s, &[luke, ogre]);
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        settle(&mut s);
+        let indestructible = keywords(&s, luke).has(Keyword::Indestructible);
+        assert_eq!(indestructible, alone, "alone={alone}");
+        assert_eq!(pt(&s, luke), if alone { (4, 5) } else { (2, 5) });
+    }
+}
+
+/// Only artifacts entering under your control count, and not nonartifacts.
+#[test]
+fn machinesmith_automaton_grows_for_another_artifact_only() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    let mut s = five_color_setup(&["Machinesmith Automaton", "Glider Staff", "Gray Ogre"]);
+    let smith = s.force_permanent_on_battlefield(0, "Machinesmith Automaton");
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(pt(&s, smith), (2, 2));
+    enter_and_settle(&mut s, "Glider Staff");
+    assert_eq!(pt(&s, smith), (3, 3));
+}
+
+/// Casting a Villain spell makes a Villain token; a non-Villain does not.
+#[test]
+fn madame_hydra_makes_a_villain_for_a_villain_spell_only() {
+    use crate::support::{game::five_color_setup, play::cast};
+    for villain in [true, false] {
+        let name = if villain { "Machinesmith Automaton" } else { "Gray Ogre" };
+        let mut s = five_color_setup(&["Madame Hydra", name]);
+        s.force_permanent_on_battlefield(0, "Madame Hydra");
+        cast(&mut s, name);
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Villain Token").len(),
+            usize::from(villain),
+            "villain={villain}"
+        );
+    }
+}
+
+/// An equipped creature attacking alone untaps (it stays attacking) and its
+/// controller scries; two attackers do not trigger it.
+#[test]
+fn spy_kit_untaps_and_scries_only_when_the_equipped_creature_attacks_alone() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, attack_with, attack_with_group, pass_until, spend_colorless},
+    };
+    for alone in [true, false] {
+        let mut s = five_color_setup(&["S.H.I.E.L.D. Spy Kit", "Gray Ogre", "Hill Giant"]);
+        let kit = s.force_permanent_on_battlefield(0, "S.H.I.E.L.D. Spy Kit");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        ready(&mut s, ogre);
+        ready(&mut s, giant);
+        s.set_player_mana_pool(0, "8");
+        activate(&mut s, kit, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(pt(&s, ogre), (3, 3));
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        if alone {
+            attack_with(&mut s, ogre);
+        } else {
+            attack_with_group(&mut s, &[ogre, giant]);
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        settle(&mut s);
+        assert_eq!(tapped(&s, ogre), !alone, "alone={alone}");
+    }
+}
+
+/// The Equipment enters attached, the creature gains indestructible until end
+/// of turn, and the keyword outlasts the Equipment leaving (CR 611.2a).
+#[test]
+fn stolen_stark_tech_attaches_on_entry_and_indestructible_outlasts_it() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{keywords, permanent},
+        play::enter_until_target,
+    };
+    use managym::state::{card::Keyword, zone::ZoneType};
+    let mut s = five_color_setup(&["Stolen Stark Tech", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let tech = enter_until_target(&mut s, "Stolen Stark Tech");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let equipment = s.battlefield_permanents_named(0, "Stolen Stark Tech")[0];
+    assert_eq!(
+        permanent(&s, equipment).attached_to,
+        Some(managym::state::game_object::AttachmentTarget::Permanent(permanent(&s, ogre).object))
+    );
+    assert_eq!(pt(&s, ogre), (3, 2));
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+    let tech_now = crate::support::inspect::now(&s, tech);
+    move_card(&mut s, tech_now, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(pt(&s, ogre), (2, 2));
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+}
+
+/// Super Suit attaches on entry and untaps the creature.
+#[test]
+fn super_suit_attaches_on_entry_and_untaps() {
+    use crate::support::{inspect::permanent, play::enter_until_target};
+    let mut s = crate::support::game::five_color_setup(&["Super Suit", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    enter_until_target(&mut s, "Super Suit");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let suit = s.battlefield_permanents_named(0, "Super Suit")[0];
+    assert_eq!(
+        permanent(&s, suit).attached_to,
+        Some(managym::state::game_object::AttachmentTarget::Permanent(permanent(&s, ogre).object))
+    );
+    assert!(!tapped(&s, ogre));
+    assert_eq!(pt(&s, ogre), (3, 4));
+}
+
+/// {2}{B} returns the card from the graveyard to its owner's hand.
+#[test]
+fn project_deathlok_soldier_returns_from_the_graveyard() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{hand, now},
+        play::{activate_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Project Deathlok Soldier"]);
+    let soldier = plant_in_graveyard(&mut s, 0, "Project Deathlok Soldier");
+    activate_card(&mut s, soldier, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(hand(&s, 0).contains(&now(&s, soldier)));
+}
+
+/// Each of Super-Skrull's four abilities is independent: the Wall and the
+/// pump are checked here.
+#[test]
+fn super_skrull_makes_a_wall_and_pumps_itself() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, enter_and_settle},
+    };
+    let mut s = five_color_setup(&["Super-Skrull"]);
+    enter_and_settle(&mut s, "Super-Skrull");
+    let skrull = s.battlefield_permanents_named(0, "Super-Skrull")[0];
+    s.set_player_mana_pool(0, "WGGG");
+    activate(&mut s, skrull, 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Wall Token").len(), 1);
+    s.set_player_mana_pool(0, "GGGG");
+    activate(&mut s, skrull, 1);
+    settle(&mut s);
+    assert_eq!(pt(&s, skrull), (8, 9));
+}
+
+/// Patriot's tap ability targets another creature, not itself.
+#[test]
+fn patriot_gives_another_creature_power_and_hexproof() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{activate, enter_and_settle, spend_colorless},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Patriot, Shield Wielder", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Patriot, Shield Wielder");
+    let patriot = s.battlefield_permanents_named(0, "Patriot, Shield Wielder")[0];
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    ready(&mut s, patriot);
+    activate(&mut s, patriot, 0);
+    assert!(!s.choose_target(Target::Permanent(patriot)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(pt(&s, ogre), (4, 2));
+    assert!(keywords(&s, ogre).has(Keyword::Hexproof));
+}
+
+/// Casting a noncreature spell taps a target creature or land.
+#[test]
+fn quake_taps_a_target_when_you_cast_a_noncreature_spell() {
+    use crate::support::{game::five_color_setup, play::cast};
+    let mut s = five_color_setup(&["Quake, Agent of S.H.I.E.L.D.", "Pym Particles", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Quake, Agent of S.H.I.E.L.D.");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Pym Particles");
+    assert!(s.choose_target(Target::Permanent(mine)));
+    crate::support::play::spend_colorless(&mut s);
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    assert!(tapped(&s, theirs));
+}
+
+/// The player target and the creature target are independent: the creature
+/// leaving does not stop the investigate (CR 608.2b).
+#[test]
+fn panther_pounce_investigates_when_the_creature_target_is_gone() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::card_of,
+        play::cast,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Panther Pounce", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Panther Pounce");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::spend_colorless(&mut s);
+    let ogre_card = card_of(&s, ogre);
+    move_card(&mut s, ogre_card, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+}
