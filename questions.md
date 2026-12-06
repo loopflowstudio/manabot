@@ -74,3 +74,7 @@ Reuse the credit-assignment fork recipe's balanced training roster for the re-in
 
 - Chosen: `capture` refuses to replace an existing `root-pack.json` (no `--force`). Delete the file or pick another `--out-dir`.
 - Open, not changed (pre-registered report): on a 32-root lens of `tla_fdn_champion/w384l8@65501`, scaling slice SEs to 128 roots puts two combined errors at or above the whole control GapMSE for contested late (about 0.034 vs 0.013) and contested midgame (about 0.020 vs 0.018). The three critic predictions would stay unresolved even if an arm removed all of the gap. Rough (5 and 9 roots; a different parent from the planned one). Options before Step 0: more roots, or a dated paired per-root secondary analysis.
+
+## Sync onto main
+
+- Assumption: main's concise evaluation QA guide owns the shared workflow. Preserve the branch's state re-injection checks there as short pointers to the bounded smoke and report layout, without restoring the superseded historical recipes or recommending a larger background run.
