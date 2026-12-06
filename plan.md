@@ -258,3 +258,6 @@ Boards from this cohort that can grow copies, replacements, or legal choices:
 - Preserve `size_of` ceilings in `managym/src/flow/game.rs` (`Object <= 40`, `Permanent <= 168`, `GameState <= 4096`, `TrackedState <= 4136`, `Game <= 5248`, `DerivedCache <= 112`).
 - Keep offers complete under `skip_trivial`, replay/fork identity exact, viewer privacy strict (private hand discard choices and library order), and frozen inputs / `scripts/pinned_pilot.py` / `scripts/engine_budget.py` / public API untouched.
 - Append `Modification::Harnessed` at the end of `MODIFICATION_NAMES` (and update `text_observation.py`) without altering existing variant indices or legacy columns.
+
+## Pass log
+- Pass 1 (committed): `Effect::connive(what) -> Vec<Effect>` composite (draw, discard, If CardsThisWayMatch(nonland) -> +1/+1) + A.I.M. Scientists, Red Room Recruit, test `msh::connive_counts_only_nonland_discards`. No new variant/event. Finding: composite lacks `Connived` event and LKI, so Leader's replacement, departed/blink rulings, and Villainous Hideout/Strucker triggers need Slice 1's ProposedEvent::Connive in the next pass. Remaining cards: Madame Masque, Kang Temporal Tyrant, M.O.D.O.K., Strucker, Hideout, Swordsman, Trickster's Stratagem, Leader. Fixture/ledger refresh deferred to final slice.
