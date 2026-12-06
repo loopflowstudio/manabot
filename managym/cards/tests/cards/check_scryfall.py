@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass
 import gzip
+import http.client
 import json
 from pathlib import Path
 import re
@@ -271,6 +272,12 @@ def main(argv: list[str] | None = None) -> int:
     for key in sorted(set(args.key) - {entry.row["key"] for entry in entries}):
         print(f"{key}: no catalog printing")
         failures += 1
+    known_sets = {
+        entry.row["key"].partition(".")[0] for entry in entries if entry.row["key"]
+    }
+    for prefix in sorted(set(args.set) - known_sets):
+        print(f"{prefix}: no catalog printings in set")
+        failures += 1
     if args.set or args.key:
         entries = [
             entry
@@ -283,7 +290,9 @@ def main(argv: list[str] | None = None) -> int:
             bulk = bulk_printings(
                 args.bulk, {entry.row["scryfall_id"] for entry in entries}
             )
-        except (OSError, ValueError, EOFError) as error:
+        except (OSError, ValueError, EOFError, KeyError, TypeError) as error:
+            if isinstance(error, (KeyError, TypeError)):
+                error = "records are not card printings"
             print(f"{args.bulk}: cannot read bulk printings: {error}")
             print(f"checked 0 definitions, {failures + 1} problems")
             return 1
@@ -304,7 +313,7 @@ def main(argv: list[str] | None = None) -> int:
                 time.sleep(REQUEST_INTERVAL)
             try:
                 card = fetch(printing_id)
-            except (OSError, ValueError) as error:
+            except (OSError, ValueError, http.client.HTTPException) as error:
                 found = [f"cannot fetch printing {printing_id}: {error}"]
             else:
                 found = problems(entry, card)

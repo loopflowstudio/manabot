@@ -284,7 +284,7 @@ type line, mana symbols (including repeated pips and `{0}`), colors, power and
 toughness (including `*` and `N+*`), loyalty and defense.
 
 Each mismatch names the definition, face when applicable, field and both values.
-Unknown keys, missing printings and fetch failures also count toward the final
+Unknown keys and sets, missing printings and fetch failures also count toward the final
 `checked <N> definitions, <M> problems` summary. Any problem gives exit status 1.
 
 CI checks printing IDs and set tables in the Rust catalog tests and compares

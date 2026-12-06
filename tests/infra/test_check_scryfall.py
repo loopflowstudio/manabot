@@ -1,6 +1,7 @@
 """Exercise the checker against native definitions and offline Scryfall faces."""
 
 import gzip
+import http.client
 from io import BytesIO
 import json
 from pathlib import Path
@@ -320,17 +321,39 @@ def test_bulk_cli_filters_a_union_by_key_and_set_and_reports_missing_printings(
         "other.second",
         "--key",
         "unknown",
+        "--set",
+        "SET",
     ]
     assert check.main(args) == 1
     assert capsys.readouterr().out.splitlines() == [
         "unknown: no catalog printing",
+        "SET: no catalog printings in set",
         "other.second: printing missing is absent from bulk",
-        "checked 2 definitions, 2 problems",
+        "checked 2 definitions, 3 problems",
     ]
 
 
+def test_bulk_file_of_another_shape_is_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    install_catalog(monkeypatch, [row()])
+    path = tmp_path / "rulings.jsonl.gz"
+    for record in ({"oracle_id": "a ruling"}, ["not an object"]):
+        with gzip.open(path, "wt") as source:
+            source.write(json.dumps(record) + "\n")
+        assert check.main(["--bulk", str(path)]) == 1
+        assert capsys.readouterr().out.splitlines()[-1] == (
+            "checked 0 definitions, 1 problems"
+        )
+
+
+@pytest.mark.parametrize(
+    "failure", [urllib.error.URLError("offline"), http.client.IncompleteRead(b"{")]
+)
 def test_live_cli_paces_between_requests_and_continues_after_fetch_failure(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+    failure: Exception,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture,
 ) -> None:
     rows = [row("set.a", scryfall_id="failed"), row("set.b", index=1)]
     install_catalog(monkeypatch, rows)
@@ -339,7 +362,7 @@ def test_live_cli_paces_between_requests_and_continues_after_fetch_failure(
     def open_request(request, *, timeout):
         events.append(request.full_url)
         if request.full_url.endswith("/failed"):
-            raise urllib.error.URLError("offline")
+            raise failure
         assert request.get_header("User-agent") == "manabot-research/0.1"
         assert request.get_header("Accept") == "application/json"
         assert timeout == 30
@@ -351,7 +374,7 @@ def test_live_cli_paces_between_requests_and_continues_after_fetch_failure(
     base = "https://api.scryfall.com/cards"
     assert events == [f"{base}/failed", 0.1, f"{base}/{PRINTING_ID}"]
     assert capsys.readouterr().out.splitlines() == [
-        "set.a: cannot fetch printing failed: <urlopen error offline>",
+        f"set.a: cannot fetch printing failed: {failure}",
         "checked 2 definitions, 1 problems",
     ]
 
