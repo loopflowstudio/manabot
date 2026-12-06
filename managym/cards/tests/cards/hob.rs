@@ -119,6 +119,30 @@ fn beorn_draws_with_three_bears_and_renews_a_keyword_counter_after_loss() {
         .has(Keyword::Trample));
 }
 
+#[test]
+fn beorn_keeps_the_target_a_bear_after_beorn_leaves_and_cleanup() {
+    use crate::support::play::move_and_settle;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Beorn the Fierce", "Gray Ogre"]);
+    let beorn = s.force_permanent_on_battlefield(0, "Beorn the Fierce");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!s.game().characteristics(ogre).has_subtype("Bear"));
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+
+    let source = s.game().permanent_object(beorn).unwrap();
+    move_and_settle(&mut s, source, ZoneType::Graveyard);
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    assert!(s.game().characteristics(ogre).has_subtype("Bear"));
+    s.advance_to_active_step(1, StepKind::Main);
+    let view = s.game().characteristics(ogre);
+    assert!(view.has_subtype("Bear") && view.has_subtype("Ogre"));
+}
+
 fn assert_cast_price(s: &crate::support::game::Scenario, spent: &str, mana_value: u8) {
     use crate::support::inspect::top_spell;
     use managym::state::mana::Mana;
@@ -1825,6 +1849,7 @@ fn friendship_death(
         "Gray Ogre",
         "Llanowar Elves",
         "Boughside Wanderers",
+        "Fblthp, Knows the Way",
     ]);
     s.force_permanent_on_battlefield(0, "Part in Friendship");
     force_lands(&mut s, 0, "Forest", lands);
@@ -1909,6 +1934,23 @@ fn part_in_friendship_puts_the_revealed_creature_by_land_count_once_each_turn() 
         cards
     };
     assert_eq!(physical(&library(&s, 0)), physical(&cards));
+}
+
+#[test]
+fn part_in_friendship_counts_x_as_zero_in_the_library() {
+    use crate::support::inspect::zone_of;
+    use managym::state::zone::ZoneType;
+
+    for (lands, expected) in [(1, ZoneType::Hand), (2, ZoneType::Battlefield)] {
+        let (mut s, top, _) = friendship_death(lands, &["Fblthp, Knows the Way"]);
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, top[0]),
+            Some(expected),
+            "{{X}}{{G}}{{G}} with {lands} lands"
+        );
+    }
 }
 
 /// Riddles in the Dark is Curator of Destinies' private split of four.
@@ -5097,6 +5139,57 @@ fn esgaroth_garrison_counts_creatures_and_mirkwood_nurturer_grows_on_a_return() 
     }
 }
 
+#[test]
+fn garrison_and_pathmaker_define_power_and_toughness_across_zones() {
+    use crate::support::{
+        game::{force_lands, move_card, move_to_hand, pin_top},
+        inspect::{library_card, now, top_spell, zone_of},
+        play::cast_card,
+    };
+    use managym::state::{player::ManaPayment, zone::ZoneType};
+
+    for (name, outside, on_battlefield) in [
+        ("Esgaroth Garrison", (2, 5), (3, 5)),
+        ("Mirkwood Pathmaker", (3, 3), (3, 3)),
+    ] {
+        let mut s = five_color_setup(&[name, "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        force_lands(&mut s, 0, "Forest", 3);
+        force_lands(&mut s, 1, "Forest", 1);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        assert_eq!(
+            s.game().object_pt(library_card(&s, 0, name)),
+            outside,
+            "{name} in library"
+        );
+        let card = move_to_hand(&mut s, name);
+        assert_eq!(s.game().object_pt(card), outside, "{name} in hand");
+        pin_top(&mut s, &["Plains"]);
+        cast_card(&mut s, card);
+        assert_eq!(
+            s.game().object_pt(top_spell(&s).object),
+            outside,
+            "{name} on stack"
+        );
+        if name == "Esgaroth Garrison" {
+            discard_named(&mut s, "Plains");
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+        assert_eq!(
+            s.game().object_pt(now(&s, card)),
+            on_battlefield,
+            "{name} on battlefield"
+        );
+        for zone in [ZoneType::Graveyard, ZoneType::Exile] {
+            let object = move_card(&mut s, card, zone);
+            assert_eq!(s.game().object_pt(object), outside, "{name} in {zone:?}");
+        }
+    }
+}
+
 /// Roll-Roll-Roll-Roll exiles a creature you control and returns it at the
 /// next end step as a new object.
 #[test]
@@ -7647,11 +7740,16 @@ fn smaug_the_magnificent_burns_for_treasures_and_makes_one_each_upkeep() {
 fn dancing_from_dark_to_dawn_counts_mana_value_and_makes_bears() {
     use crate::support::{
         game::force_new_card_in_hand,
-        inspect::counters,
-        play::{cast_card, play_land},
+        inspect::{counters, top_spell},
+        play::{cast_card, choose_mode, play_land, resolve_top},
     };
     use managym::state::player::ManaPayment;
-    let mut s = five_color_setup(&["Dancing from Dark to Dawn", "Hill Giant", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Dancing from Dark to Dawn",
+        "Hill Giant",
+        "Gray Ogre",
+        "Wildwood Scourge",
+    ]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     s.force_permanent_on_battlefield(0, "Dancing from Dark to Dawn");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -7661,6 +7759,17 @@ fn dancing_from_dark_to_dawn_counts_mana_value_and_makes_bears() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(counters(&s, ogre), 4, "Hill Giant's mana value");
+
+    let scourge = force_new_card_in_hand(&mut s, 0, "Wildwood Scourge");
+    s.set_player_mana_pool(0, "3G");
+    cast_card(&mut s, scourge);
+    choose_mode(&mut s, 3);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    assert_eq!(top_spell(&s).x, 3, "Scourge is still on the stack");
+    assert_eq!(counters(&s, ogre), 8, "{{X}}{{G}} adds four counters");
+    settle(&mut s);
 
     play_land(&mut s, "Forest");
     settle(&mut s);
@@ -7892,7 +8001,7 @@ fn supper_for_spiders_and_tom_bert_william_enter_as_noncreature_artifacts() {
         inspect::{hand, zone_of},
         play::{cast, move_and_settle, spend_colorless},
     };
-    use managym::state::{card::CardType, zone::ZoneType};
+    use managym::state::{card::CardType, mana::ManaCost, zone::ZoneType};
 
     let types = |s: &crate::support::game::Scenario, id| {
         let view = s.game().characteristics(id);
@@ -7952,22 +8061,53 @@ fn supper_for_spiders_and_tom_bert_william_enter_as_noncreature_artifacts() {
         assert_eq!(card_types, vec![CardType::Artifact]);
         assert_eq!(subtypes, vec!["Food".to_string()]);
     }
-    assert!(types(&s, thranduil[0]).2, "still legendary");
+    let elf = thranduil[0];
+    let returned = s.game().permanent_object(elf).unwrap();
+    let cost = ManaCost::parse("{2}{B}{G}{U}");
+    let traits = s.game().characteristics(elf);
+    assert_eq!(traits.name, "Thranduil, the Elvenking");
+    assert!(traits.is_legendary);
+    assert_eq!(s.game().state[returned].mana_cost, Some(cost));
+    assert_eq!(
+        traits.triggered_abilities.len(),
+        1,
+        "printed ETB watcher stays"
+    );
+    assert_eq!(traits.static_abilities.len(), 1, "printed static stays");
     // Two artifacts entered under your control (Fateful Discovery draws
     // twice); no creature did (Hinterland Sanctifier gains nothing).
     assert_eq!(hand(&s, 0).len(), hand_before + 2);
     assert_eq!(s.life(0), life_before);
 
-    // The granted Food ability.
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(
+        types(&s, elf),
+        (vec![CardType::Artifact], vec!["Food".into()], true)
+    );
+    assert_eq!(
+        types(&s, ogres[0]),
+        (vec![CardType::Artifact], vec!["Food".into()], false)
+    );
+    // The granted Food ability also survives cleanup.
     assert_eq!(
         s.game().characteristics(ogres[0]).activated_abilities.len(),
         1
     );
+    s.set_player_mana_pool(0, "2");
     activate(&mut s, ogres[0], 0);
     spend_colorless(&mut s);
     settle(&mut s);
     assert_eq!(s.life(0), life_before + 3);
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    move_and_settle(&mut s, returned, ZoneType::Graveyard);
+    assert_eq!(
+        s.game()
+            .object_lki(returned)
+            .unwrap()
+            .battlefield
+            .mana_value,
+        5
+    );
 
     // Tom draws for the sacrificed creature's power, dies as a creature and
     // returns once as a noncreature legendary artifact.
@@ -9751,6 +9891,19 @@ fn land_count_pt_on_pathmaker_and_beorns_hospitality_tracks_lands_and_ability_lo
     assert!(bear.is_creature());
     assert!(bear.has_subtype("Bear"));
     assert_eq!(bear.pt(), (lands_now, lands_now));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    let bear = s.game().characteristics(hospitality);
+    assert!(bear.is_creature() && bear.types.is_enchantment() && bear.has_subtype("Bear"));
+    assert_eq!(bear.pt(), (lands_now, lands_now));
+    s.advance_to_active_step(0, StepKind::Main);
+    play_land(&mut s, "Forest");
+    assert!(s.choose_target(Target::Permanent(pathmaker)));
+    settle(&mut s);
+    assert_eq!(
+        s.game().characteristics(hospitality).pt(),
+        (lands_now + 1, lands_now + 1)
+    );
 
     s.set_player_mana_pool(0, "UUU");
     cast(&mut s, "Enchanted River's Grasp");
