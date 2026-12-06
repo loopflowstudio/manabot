@@ -129,6 +129,8 @@ def selected(
         ("managym/state/src/card.rs", JOBS),
         ("managym/cards/src/tla.rs", JOBS),
         ("managym/cards/tests/cards/tla.rs", {"rust", "semantic_conformance"}),
+        ("managym/cards/tests/fixtures/rust_literals.txt", {"rust", "python_unit"}),
+        ("managym/cards/tests/fixtures/rust_literals.json", {"rust", "python_unit"}),
         ("managym/.config/nextest.toml", {"rust"}),
         ("content/semantic/current/setups.json", JOBS),
         ("uv.lock", JOBS),

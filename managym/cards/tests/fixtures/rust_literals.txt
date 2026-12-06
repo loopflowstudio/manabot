@@ -1,0 +1,14 @@
+// "Only on a line"
+/// "Only in docs"
+/* "Outer" /* "Nested" */ "Still in a comment" */
+fn examples<'a>(_: &'a str, _: &'static str) {
+    let quote = '"';
+    let escaped_quote = '\"';
+    let apostrophe = '\'';
+    helper("Spinner of Souls", "Part in Friendship");
+    helper(r##"Keep /* these */ and "quotes""##, "Card\u{27}s name");
+    helper("Line\
+        break", "A\x20B", "\\u{27}");
+    helper(r"Raw // string", "Dáin", "Thr\u{00_F3}r", "Nul\0");
+    helper("one\n\ttwo\r\"three\"\'", "No matching suffix");
+}
