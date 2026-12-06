@@ -3536,6 +3536,19 @@ fn pym_particles_draws_only_while_its_target_is_legal() {
     let before = hand(&s, 0).len();
     resolve_top(&mut s);
     assert_eq!(hand(&s, 0).len(), before + 1);
+    let chars = s.game().characteristics(ogre);
+    assert!(chars.keywords.has(managym::state::card::Keyword::Vigilance));
+
+    // The sole target leaves before resolution: nothing resolves, no draw.
+    let mut s = five_color_setup(&["Pym Particles", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Pym Particles");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let object = card_of(&s, ogre);
+    crate::support::game::move_card(&mut s, object, managym::state::zone::ZoneType::Graveyard);
+    let before = hand(&s, 0).len();
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), before);
 }
 
 /// X counts every Squirrel you control, Squirrel Girl herself included.
