@@ -235,3 +235,29 @@ fn root_maze_makes_every_artifact_and_land_enter_tapped() {
     assert!(!tapped(&s, ogre), "a creature");
     assert!(!tapped(&s, saproling), "a creature token");
 }
+
+/// Rolling Thunder announces X and divides that much damage among any number
+/// of targets.
+#[test]
+fn rolling_thunder_divides_x_damage_among_chosen_targets() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_mode, settle},
+    };
+    use managym::{
+        agent::action::ActionType,
+        state::game_object::{PlayerId, Target},
+    };
+    let mut s = five_color_setup(&["Rolling Thunder", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "3RR");
+    cast(&mut s, "Rolling Thunder");
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert_eq!(s.life(1), 18);
+    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 1);
+}
