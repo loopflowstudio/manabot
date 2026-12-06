@@ -19,10 +19,10 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         BlockRestriction, CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource,
-        DamageTransform, EntersUnder, EntryScope, Keyword, Keywords, ManaAbility,
-        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, SetCharacteristics,
-        StaticAbility, StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
-        StaticTriggeredGrant, StaticTypeGrant, TriggeredManaAbility, TriggeredManaOutput,
+        DamageTransform, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
+        ReplacementEffect, Restriction, SacrificeCost, SetCharacteristics, StaticAbility,
+        StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope, StaticTriggeredGrant,
+        StaticTypeGrant, TriggeredManaAbility, TriggeredManaOutput,
     },
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
@@ -946,7 +946,7 @@ fn airship_engine_room() -> CardDefinition {
                     ..Default::default()
                 },
             ],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -1875,7 +1875,7 @@ fn boiling_rock_prison() -> CardDefinition {
                     ..Default::default()
                 },
             ],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -4260,7 +4260,7 @@ fn foggy_bottom_swamp() -> CardDefinition {
                     ..Default::default()
                 },
             ],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -6059,7 +6059,7 @@ fn kyoshi_village() -> CardDefinition {
                     ..Default::default()
                 },
             ],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -6455,7 +6455,7 @@ fn meditation_pools() -> CardDefinition {
                     ..Default::default()
                 },
             ],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -6585,7 +6585,7 @@ fn misty_palms_oasis() -> CardDefinition {
                     ..Default::default()
                 },
             ],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -6748,7 +6748,7 @@ fn north_pole_gates() -> CardDefinition {
                     ..Default::default()
                 },
             ],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -6975,7 +6975,7 @@ fn omashu_city() -> CardDefinition {
                     ..Default::default()
                 },
             ],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8323,7 +8323,7 @@ fn serpents_pass() -> CardDefinition {
                     ..Default::default()
                 },
             ],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8870,7 +8870,7 @@ fn sun_blessed_peak() -> CardDefinition {
                     ..Default::default()
                 },
             ],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -11107,7 +11107,7 @@ fn white_lotus_tile() -> CardDefinition {
                 }],
                 ..Default::default()
             }],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -11328,23 +11328,20 @@ fn zhao_the_moon_slayer() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Menace]),
-            statics: vec![
-                StaticAbility::EntersTapped {
-                    under: EntersUnder::AnyPlayer,
-                    predicate: nonbasic_land(),
-                },
-                StaticAbility::SetsLandType(StaticLandType {
-                    predicate: nonbasic_land(),
-                    subtype: "Mountain".into(),
-                    condition: Condition::at_least(
-                        ObjectSelector::This.property(
-                            ObjectProperty::Counters(CounterKind::Conqueror),
-                            Aggregate::Sum,
-                        ),
-                        1,
+            replacement_effects: vec![ReplacementEffect::EntersTapped {
+                on: EntryScope::all(nonbasic_land()),
+            }],
+            statics: vec![StaticAbility::SetsLandType(StaticLandType {
+                predicate: nonbasic_land(),
+                subtype: "Mountain".into(),
+                condition: Condition::at_least(
+                    ObjectSelector::This.property(
+                        ObjectProperty::Counters(CounterKind::Conqueror),
+                        Aggregate::Sum,
                     ),
-                }),
-            ],
+                    1,
+                ),
+            })],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{7}"),
                 effects: vec![Effect::put_counters(

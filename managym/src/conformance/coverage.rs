@@ -3530,7 +3530,7 @@ mod tests {
             ("Paradise Plume", false, Triggered, 0, Hand),
             ("Honest Work", false, Static, 1, Hand),
             ("Imprisoned in the Moon", false, Static, 0, Hand),
-            ("Zhao, the Moon Slayer", false, Static, 1, Battlefield),
+            ("Zhao, the Moon Slayer", false, Static, 0, Battlefield),
         ] {
             let id = pack.definition_id(card).unwrap();
             let face = if is_back {

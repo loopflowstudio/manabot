@@ -2269,7 +2269,7 @@ fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
         flow::decision::{Decision, EffectFrame},
         state::{
             ability::Condition,
-            card::{GraveyardMover, Redirect, ReplacementEffect, StaticAbility},
+            card::{GraveyardMover, Redirect, ReplacementEffect},
         },
     };
 
@@ -2307,15 +2307,14 @@ fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
                 CardType::Land,
             ))),
         }];
-        game.state[enemy].statics = vec![StaticAbility::EntersTapped {
-            under: crate::state::card::EntersUnder::Opponent,
-            predicate: CardPredicate::creature(),
+        game.state[enemy].replacement_effects = vec![ReplacementEffect::EntersTapped {
+            on: EntryScope::opponents_control(CardPredicate::creature()),
         }];
         for source in [own, enemy] {
             game.state[source]
                 .replacement_effects
                 .push(ReplacementEffect::GraveyardInstead {
-                    what: GraveyardMover::Matching(CardPredicate {
+                    what: GraveyardMover::all_cards(CardPredicate {
                         card_type: Some(CardType::Instant),
                         ..Default::default()
                     }),
@@ -3063,14 +3062,14 @@ fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
         source.state[object]
             .replacement_effects
             .push(ReplacementEffect::GraveyardInstead {
-                what: GraveyardMover::Matching(CardPredicate::creature()),
+                what: GraveyardMover::all_cards(CardPredicate::creature()),
                 to,
             });
         if to == Redirect::Exile {
             source.state[object]
                 .replacement_effects
                 .push(ReplacementEffect::GraveyardInstead {
-                    what: GraveyardMover::Matching(CardPredicate {
+                    what: GraveyardMover::all_cards(CardPredicate {
                         card_type: Some(CardType::Land),
                         ..Default::default()
                     }),

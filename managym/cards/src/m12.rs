@@ -49,7 +49,7 @@ fn rusted_sentinel() -> CardDefinition {
             subtypes: vec!["Golem".into()],
             power: Some(3),
             toughness: Some(4),
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: "This creature enters tapped.".into(),
             ..Default::default()
         },

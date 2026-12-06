@@ -87,9 +87,9 @@ use managym::{
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, AdditionalTriggers,
-            BlockRestriction, CardType, EntersUnder, GiftKind, InheritedAbilitySource, InsetSpell,
-            Keyword, Keywords, ObjectDefinition, PrintedCharacteristics, Restriction,
-            SacrificeCost, SetCharacteristics, StaticAbility, StaticKeywordGrant, StaticLandType,
+            BlockRestriction, CardType, GiftKind, InheritedAbilitySource, InsetSpell, Keyword,
+            Keywords, ObjectDefinition, PrintedCharacteristics, Restriction, SacrificeCost,
+            SetCharacteristics, StaticAbility, StaticKeywordGrant, StaticLandType,
             StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
             TriggeredManaAbility, TriggeredManaOutput,
         },
@@ -2363,13 +2363,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "katara_the_fearless_makes_ally_triggers_trigger_an_additional_time",
         ),
-        StaticAbility::EntersTapped { .. } => witnessed(
-            "StaticAbility::EntersTapped",
-            Seen::Via("the entering permanent's tapped column"),
-            "Zhao, the Moon Slayer",
-            "tla",
-            "zhao_taps_nonbasic_lands_and_makes_them_mountains_once_he_conquers",
-        ),
         StaticAbility::SetsLandType(_) => witnessed(
             "StaticAbility::SetsLandType",
             Seen::Via("the land's abilities-lost column and added-subtype fact row"),
@@ -2622,10 +2615,6 @@ fn static_witnesses() -> Vec<StaticAbility> {
             scope: StaticScope::you_control(CardPredicate::subtype("Dwarf")),
             condition: Some(Condition::HasEnduringStory),
         }),
-        StaticAbility::EntersTapped {
-            under: EntersUnder::AnyPlayer,
-            predicate: CardPredicate::creature(),
-        },
         StaticAbility::SetsLandType(StaticLandType {
             predicate: CardPredicate::creature(),
             subtype: "Mountain".into(),
@@ -7894,7 +7883,7 @@ fn graveyard_replacements_encode_the_mover_destination_and_reveal_instruction() 
         ("Darksteel Colossus", "This", "OwnerLibrary"),
         ("Gravebane Zombie", "ThisPermanent", "OwnerLibrary"),
         ("Dryad Militant", "Matching", "Exile"),
-        ("Necrodominance", "OwnedBy", "Exile"),
+        ("Necrodominance", "Matching", "Exile"),
     ] {
         let tokens = tokens_of(&card_definition(name));
         for variant in [
@@ -7909,6 +7898,32 @@ fn graveyard_replacements_encode_the_mover_destination_and_reveal_instruction() 
         }
         if redirect == "OwnerLibrary" {
             assert!(tokens.contains(&(TokenKind::Field, name_value("reveal"))));
+        }
+        if mover == "Matching" {
+            let includes_tokens =
+                tokens.contains(&(TokenKind::Field, name_value("include_tokens")));
+            assert_eq!(includes_tokens, name == "Necrodominance", "{name}");
+        }
+    }
+}
+
+#[test]
+fn entry_scopes_encode_whose_permanents_enter_tapped() {
+    for (name, scope) in [
+        ("Orb of Dreams", "Matching"),
+        ("Authority of the Consuls", "Matching"),
+        ("Radiant Restraints", "EnchantedPlayer"),
+        ("Zhao, the Moon Slayer", "Matching"),
+    ] {
+        let tokens = tokens_of(&card_definition(name));
+        for variant in [
+            "ReplacementEffect::EntersTapped".to_owned(),
+            format!("EntryScope::{scope}"),
+        ] {
+            assert!(
+                tokens.contains(&(TokenKind::Variant, name_value(&variant))),
+                "{name}: {variant}"
+            );
         }
     }
 }

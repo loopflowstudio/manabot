@@ -5541,7 +5541,7 @@ fn room_of_refuge() -> CardDefinition {
             types: CardTypes::new([CardType::Land]),
             text_box: text_box.into(),
             replacement_effects: vec![
-                ReplacementEffect::EntersTapped,
+                ReplacementEffect::enters_tapped(),
                 ReplacementEffect::AsEntersChoose {
                     kind: EntryChoiceKind::Color,
                     look_at_opponent_hand: false,
@@ -6421,7 +6421,7 @@ fn roiling_canopy() -> CardDefinition {
         printed: PrintedCharacteristics {
             name: "Roiling Canopy".into(),
             types: CardTypes::new([CardType::Land]),
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             mana_abilities: vec![ManaAbility {
                 mana: Mana::parse("G"),
             }],

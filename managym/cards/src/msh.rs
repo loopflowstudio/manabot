@@ -100,7 +100,7 @@ fn gain_land(
                 effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
                 ..Default::default()
             }],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -2671,7 +2671,7 @@ fn arc_reactor() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             additional_costs: vec![AdditionalCost::Improvise],
             mana_abilities: vec![ManaAbility { mana: Mana::parse("CCC") }],
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             text_box: "Improvise (Your artifacts can help cast this spell. Each artifact you tap after you're done activating mana abilities pays for {1}.)\nThis artifact enters tapped.\n{T}: Add {C}{C}{C}.".into(),
             ..Default::default()
         },

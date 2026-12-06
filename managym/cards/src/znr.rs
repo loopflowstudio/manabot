@@ -330,7 +330,7 @@ fn glasspool_mimic() -> CardDefinition {
         back_face: Some(Box::new(PrintedCharacteristics {
             name: "Glasspool Shore".into(),
             types: CardTypes::new([CardType::Land]),
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             mana_abilities: vec![ManaAbility {
                 mana: Mana::single(Color::Blue),
             }],

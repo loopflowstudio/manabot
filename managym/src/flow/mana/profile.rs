@@ -158,7 +158,6 @@ impl BoardArithmeticProfile {
             | CombatRule { .. }
             | AttackTax { .. }
             | SuppressEntersTriggers(_)
-            | EntersTapped { .. }
             | TriggersAdditionalTime(_)
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
@@ -277,7 +276,7 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::ConniveInstead { .. }
             | ReplacementEffect::EntersPrepared
             | ReplacementEffect::PreventCombatDamage
-            | ReplacementEffect::EntersTapped
+            | ReplacementEffect::EntersTapped { .. }
             | ReplacementEffect::EntersTappedUnless(_)
             | ReplacementEffect::EntersWithCounters { .. }
             | ReplacementEffect::UnspentManaBecomesRed
