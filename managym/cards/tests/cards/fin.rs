@@ -15570,3 +15570,209 @@ fn mage_siege_makes_a_wizard_and_faith_and_grief_returns_artifacts_and_enchantme
     resolve_everything(&mut s);
     assert_eq!(zone_of(&s, now(&s, elixir)), Some(ZoneType::Hand));
 }
+
+#[test]
+fn traveling_chocobo_plays_lands_and_casts_birds_from_the_top_only() {
+    let mut s = five_color_setup(&["Traveling Chocobo", "Sazh's Chocobo", "Gray Ogre", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Traveling Chocobo");
+    s.advance_to_active_step(0, StepKind::Main);
+    let top = pin_top(&mut s, &["Gray Ogre"])[0];
+    assert!(
+        !castable(&mut s, top),
+        "a non-Bird spell stays in the library"
+    );
+    let top = pin_top(&mut s, &["Sazh's Chocobo"])[0];
+    assert!(
+        castable(&mut s, top),
+        "a Bird spell is castable from the top"
+    );
+    let top = pin_top(&mut s, &["Forest"])[0];
+    assert!(can_play_land_from(&mut s, top));
+}
+
+fn counters_after_a_land_enters(chocobos: usize) -> usize {
+    let mut s = five_color_setup(&["Traveling Chocobo", "Sazh's Chocobo", "Forest"]);
+    for _ in 0..chocobos {
+        s.force_permanent_on_battlefield(0, "Traveling Chocobo");
+    }
+    let sazh = s.force_permanent_on_battlefield(0, "Sazh's Chocobo");
+    enter_and_settle(&mut s, "Forest");
+    usize::try_from(counters_of(&s, sazh, CounterKind::PlusOnePlusOne)).unwrap()
+}
+
+#[test]
+fn traveling_chocobo_triggers_land_entry_abilities_an_additional_time_each() {
+    assert_eq!(counters_after_a_land_enters(0), 1);
+    assert_eq!(counters_after_a_land_enters(1), 2);
+    assert_eq!(counters_after_a_land_enters(2), 3, "two doublers add up");
+}
+
+#[test]
+fn raubahn_ward_costs_life_equal_to_his_power() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup},
+        play::cast_only,
+    };
+    use managym::agent::action::{ActionSpaceKind, ActionType};
+    for pay in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Raubahn, Bull of Ala Mhigo", "Lightning Strike"]);
+        let raubahn = s.force_permanent_on_battlefield(0, "Raubahn, Bull of Ala Mhigo");
+        force_lands(&mut s, 1, "Mountain", 4);
+        clear_hand(&mut s, 0);
+        clear_hand(&mut s, 1);
+        s.force_card_in_hand(1, "Lightning Strike");
+        s.advance_to_active_step(1, StepKind::Main);
+        let life = s.life(1);
+        cast_only(&mut s);
+        s.choose_target_named("Raubahn, Bull of Ala Mhigo");
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        assert!(s.take_action_by_type(if pay {
+            ActionType::PayCost
+        } else {
+            ActionType::DeclineChoice
+        }));
+        s.pass_priority();
+        s.pass_priority();
+        if pay {
+            assert_eq!(s.life(1), life - 2, "ward life equals Raubahn's power");
+            assert!(s.game().state.permanents[raubahn].is_none());
+        } else {
+            assert_eq!(s.life(1), life);
+            assert_eq!(permanent(&s, raubahn).damage, 0);
+        }
+    }
+}
+
+/// Count the blockers offered for a lone Relentless X-ATM092 attacker.
+fn relentless_blockers_offered(blockers: usize) -> bool {
+    let mut s = five_color_setup(&["Relentless X-ATM092", "Gray Ogre"]);
+    let robot = ready(&mut s, 0, "Relentless X-ATM092");
+    for _ in 0..blockers {
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, robot);
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+            break;
+        }
+        s.pass_priority();
+    }
+    s.action_space().kind == ActionSpaceKind::DeclareBlocker
+        && s.action_space().actions.iter().any(|a| {
+            matches!(a, Action::DeclareBlocker { attacker: Some(attacker), .. } if *attacker == robot)
+        })
+}
+
+#[test]
+fn relentless_x_atm092_can_be_blocked_only_by_three_or_more_creatures() {
+    assert!(!relentless_blockers_offered(1));
+    assert!(!relentless_blockers_offered(2));
+    assert!(relentless_blockers_offered(3));
+}
+
+#[test]
+fn relentless_x_atm092_returns_from_the_graveyard_tapped_with_finality() {
+    let mut s = five_color_setup(&["Relentless X-ATM092"]);
+    let card = plant_in_graveyard(&mut s, 0, "Relentless X-ATM092");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "RRRRRRRR");
+    activate_card(&mut s, card, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let robot = permanent_of(&s, now(&s, card)).expect("returned");
+    assert!(permanent(&s, robot).tapped);
+    assert_eq!(counters_of(&s, robot, CounterKind::Finality), 1);
+}
+
+#[test]
+fn sorceresss_schemes_returns_an_instant_sorcery_or_an_exiled_flashback_card() {
+    let mut s = five_color_setup(&[
+        "Sorceress's Schemes",
+        "Lightning Bolt",
+        "Gray Ogre",
+        "Resentful Revelation",
+    ]);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let origins = plant_in_graveyard(&mut s, 0, "Resentful Revelation");
+    move_card(&mut s, origins, ZoneType::Exile);
+    let origins = now(&s, origins);
+    cast(&mut s, "Sorceress's Schemes");
+    assert!(
+        !s.choose_target(Target::GraveyardCard(ogre)),
+        "a creature card"
+    );
+    assert!(
+        s.choose_target(Target::ExiledCard(origins)),
+        "exiled flashback card"
+    );
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, origins)), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn sorceresss_schemes_returns_an_instant_from_the_graveyard_and_rejects_non_flashback_exile() {
+    let mut s = five_color_setup(&["Sorceress's Schemes", "Lightning Bolt", "Gray Ogre"]);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    move_card(&mut s, ogre, ZoneType::Exile);
+    let ogre = now(&s, ogre);
+    cast(&mut s, "Sorceress's Schemes");
+    assert!(!s.choose_target(Target::ExiledCard(ogre)), "no flashback");
+    assert!(s.choose_target(Target::GraveyardCard(bolt)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Hand));
+}
+
+#[test]
+fn rydia_summoner_of_mist_reanimates_a_saga_of_exactly_mana_value_x() {
+    let mut s = five_color_setup(&[
+        "Rydia, Summoner of Mist",
+        "Summon: Fenrir",
+        "Summon: Knights of Round",
+    ]);
+    let rydia = ready(&mut s, 0, "Rydia, Summoner of Mist");
+    let fenrir = plant_in_graveyard(&mut s, 0, "Summon: Fenrir");
+    let knights = plant_in_graveyard(&mut s, 0, "Summon: Knights of Round");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "RRR");
+    activate(&mut s, rydia, 0);
+    command(&mut s, |a| matches!(a, Action::ChooseMode { mode: 3, .. }));
+    assert!(
+        !s.choose_target(Target::GraveyardCard(knights)),
+        "mana value 8, not 3"
+    );
+    assert!(s.choose_target(Target::GraveyardCard(fenrir)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let saga = permanent_of(&s, now(&s, fenrir)).expect("returned");
+    assert_eq!(counters_of(&s, saga, CounterKind::Finality), 1);
+    assert!(keywords(&s, saga).has(Keyword::Haste));
+}
+
+#[test]
+fn raubahn_attacks_and_attaches_your_equipment_to_another_attacker() {
+    let mut s = five_color_setup(&["Raubahn, Bull of Ala Mhigo", "Lion Heart", "Gray Ogre"]);
+    let raubahn = ready(&mut s, 0, "Raubahn, Bull of Ala Mhigo");
+    let ogre = ready(&mut s, 0, "Gray Ogre");
+    let heart = s.force_permanent_on_battlefield(0, "Lion Heart");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[raubahn, ogre]);
+    assert!(s.choose_target(Target::Permanent(heart)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(
+        permanent(&s, heart).attached_object(),
+        Some(permanent(&s, ogre).object)
+    );
+}

@@ -125,7 +125,11 @@ impl Game {
             .map(|&id| self.block_requirements(&board, id))
             .collect();
         let required = board.has_blocking_requirements();
-        if !required && rules.iter().all(|r| r.min_blockers == 0 && r.first + r.each == 0) {
+        if !required
+            && rules
+                .iter()
+                .all(|r| r.min_blockers == 0 && r.first + r.each == 0)
+        {
             if respect_declines && self.declined_interchangeable_blocker(blocker) {
                 return vec![None];
             }
@@ -528,7 +532,11 @@ fn block_requirement_bound(
 
 fn lcm(a: usize, b: usize) -> usize {
     fn gcd(a: usize, b: usize) -> usize {
-        if b == 0 { a } else { gcd(b, a % b) }
+        if b == 0 {
+            a
+        } else {
+            gcd(b, a % b)
+        }
     }
     a / gcd(a, b) * b
 }

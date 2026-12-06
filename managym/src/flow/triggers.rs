@@ -852,10 +852,25 @@ impl Game {
                     .copied()
             })
             .map(Target::GraveyardCard);
-        let exiled = linked
-            .filter(|_| spec.exiled_with_source)
+        let exiled = SEATS
             .into_iter()
-            .flat_map(|linked| self.state.exiled_with(linked))
+            .filter(move |&owner| {
+                !spec.exiled_with_source
+                    && spec.exile_predicates(controller, owner).next().is_some()
+            })
+            .flat_map(|owner| {
+                self.state
+                    .zones
+                    .zone_objects(ZoneType::Exile, owner)
+                    .iter()
+                    .copied()
+            })
+            .chain(
+                linked
+                    .filter(|_| spec.exiled_with_source)
+                    .into_iter()
+                    .flat_map(|linked| self.state.exiled_with(linked)),
+            )
             .map(Target::ExiledCard);
 
         let spells = spec.accepts_zone(ZoneType::Stack);
@@ -2028,7 +2043,10 @@ impl Game {
     fn for_each_covering_additional_trigger(
         &self,
         source: &TriggerSourceSnapshot,
-        mut visit: impl FnMut(&super::functioning_abilities::StaticSource, &crate::state::card::AdditionalTriggers),
+        mut visit: impl FnMut(
+            &super::functioning_abilities::StaticSource,
+            &crate::state::card::AdditionalTriggers,
+        ),
     ) {
         use crate::state::card::StaticAbility;
         let permanent = self.lookup_current_permanent(source.object).ok();

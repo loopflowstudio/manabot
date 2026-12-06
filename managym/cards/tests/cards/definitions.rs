@@ -71,6 +71,8 @@ fn walk_values(
             for (key, field) in fields {
                 let child = format!("{path}/{key}");
                 let bindings = match (parent, key.as_str()) {
+                    // Ward's price is read by the ward trigger as it resolves.
+                    (_, "Ward") => Needs::RESOLUTION,
                     (_, "effects" | "spell_effects") | ("PreventAndRemoveCounters", "then") => {
                         Needs::RESOLUTION
                     }
@@ -155,7 +157,7 @@ fn walk_values(
                     }
                     "amount" | "count" | "power" | "toughness" | "generic" | "division"
                     | "look" | "min" | "max" | "max_mana_value" | "exact_mana_value" | "x"
-                    | "up_to" | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => {
+                    | "up_to" | "LifeValue" | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => {
                         (value_needs(field), "")
                     }
                     // Announcement binds only the controller and X, never the

@@ -5334,17 +5334,19 @@ impl Game {
             }
             // Face-down exile is hidden information, never a public target.
             Target::ExiledCard(object) => {
-                spec.exiled_with_source
-                    && self.state.card_of(object).is_some()
+                self.state.card_of(object).is_some()
                     && self.state.zones.zone_of(object) == Some(ZoneType::Exile)
                     && !self.is_face_down_in_exile(object)
-                    && asker
-                        .linked_source(self)
-                        .is_some_and(|linked| self.exiled_with(linked, object))
-                    && spec.exile_predicates().any(|predicate| {
-                        predicate.is_default()
-                            || self.object_matches_predicate(object, predicate, asker)
-                    })
+                    && (!spec.exiled_with_source
+                        || asker
+                            .linked_source(self)
+                            .is_some_and(|linked| self.exiled_with(linked, object)))
+                    && spec
+                        .exile_predicates(controller, self.state[object].owner)
+                        .any(|predicate| {
+                            predicate.is_default()
+                                || self.object_matches_predicate(object, predicate, asker)
+                        })
             }
         }
     }

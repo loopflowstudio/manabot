@@ -4057,10 +4057,14 @@ impl TargetSpec {
         }
     }
 
-    pub fn exile_predicates(&self) -> impl Iterator<Item = &CardPredicate> {
+    pub fn exile_predicates(
+        &self,
+        you: PlayerId,
+        owner: PlayerId,
+    ) -> impl Iterator<Item = &CardPredicate> {
         self.object_clause(ZoneType::Exile)
             .into_iter()
-            .flat_map(|clause| clause.branches_in(ZoneType::Exile).map(|b| &b.predicate))
+            .flat_map(move |clause| clause.zone_predicates(ZoneType::Exile, you, owner))
     }
 
     pub fn player() -> Self {

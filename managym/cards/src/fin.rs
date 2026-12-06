@@ -248,6 +248,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         prishes_wanderings(),
         reach_the_horizon(),
         rydias_return(),
+        traveling_chocobo(),
+        raubahn_bull_of_ala_mhigo(),
+        relentless_x_atm092(),
+        sorceresss_schemes(),
+        rydia_summoner_of_mist(),
         sazh_katzroy(),
         town_greeter(),
         gladiolus_amicitia(),
@@ -8862,5 +8867,228 @@ fn clives_hideaway() -> CardDefinition {
             text_box: "Hideaway 4 (When this land enters, look at the top four cards of your library, exile one face down, then put the rest on the bottom in a random order.)\n{T}: Add {C}.\n{2}, {T}: You may play the exiled card without paying its mana cost if you control four or more legendary creatures.".into(),
             ..Default::default()
         },
+    )
+}
+
+fn traveling_chocobo() -> CardDefinition {
+    let land_or_bird = CardPredicate {
+        any_of: vec![
+            CardPredicate::card_type(CardType::Land),
+            CardPredicate::subtype("Bird"),
+        ],
+        ..Default::default()
+    };
+    typed_card(
+        "fin.traveling_chocobo",
+        "2462df62-fc35-47ed-9571-40452074dc6d",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Traveling Chocobo".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            subtypes: subtypes(&["Bird"]),
+            power: Some(3),
+            toughness: Some(2),
+            statics: vec![
+                StaticAbility::LookAtLibraryTop,
+                StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                    PlayScope::LibraryTop { owner: Actor::You },
+                    PlayTerms {
+                        play_lands: true,
+                        predicate: CardPredicate::subtype("Bird"),
+                        ..PlayTerms::default()
+                    },
+                ))),
+                StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
+                    on: Some(AdditionalTriggerEvent::Enters(Box::new(
+                        StaticScope::you_control(land_or_bird),
+                    ))),
+                    ..AdditionalTriggers::of(StaticScope::you_control(CardPredicate::default()))
+                }),
+            ],
+            text_box: "You may look at the top card of your library any time.\nYou may play lands and cast Bird spells from the top of your library.\nIf a land or Bird you control entering the battlefield causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn raubahn_bull_of_ala_mhigo() -> CardDefinition {
+    let equipment = TargetSpec::permanent_you_control(CardPredicate::subtype("Equipment"));
+    let attacker = TargetSpec::permanent(CardPredicate {
+        attacking: true,
+        ..CardPredicate::creature()
+    });
+    typed_card(
+        "fin.raubahn_bull_of_ala_mhigo",
+        "7035d11b-525f-4120-8dcb-610095196681",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Raubahn, Bull of Ala Mhigo".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            subtypes: subtypes(&["Human", "Warrior"]),
+            power: Some(2),
+            toughness: Some(2),
+            statics: vec![StaticAbility::Ward(PaymentCost::LifeValue(Box::new(
+                ObjectSelector::This
+                    .property(ObjectProperty::Power, Aggregate::Sum)
+                    .non_negative(),
+            )))],
+            abilities: vec![attack_trigger(vec![
+                Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(1, equipment),
+                    effects: vec![],
+                },
+                Effect::TargetClause {
+                    requirement: TargetRequirement::one(attacker),
+                    effects: vec![Effect::Attach {
+                        attachment: ObjectSelector::ClauseTarget(0),
+                        what: ObjectSelector::ClauseTarget(1),
+                        optional: false,
+                    }],
+                },
+            ])],
+            text_box: "Ward\u{2014}Pay life equal to Raubahn's power.\nWhenever Raubahn attacks, attach up to one target Equipment you control to target attacking creature.".into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn relentless_x_atm092() -> CardDefinition {
+    typed_card(
+        "fin.relentless_x_atm092",
+        "e09ee4c9-85ef-4d1e-864b-d659b8e8f51d",
+        [CardType::Artifact, CardType::Creature],
+        PrintedCharacteristics {
+            name: "Relentless X-ATM092".into(),
+            mana_cost: Some(ManaCost::parse("{6}")),
+            subtypes: subtypes(&["Robot", "Spider"]),
+            power: Some(6),
+            toughness: Some(5),
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::MinBlockers(3),
+                unless: None,
+            })],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{8}"),
+                zone: ActivationZone::Graveyard,
+                effects: vec![Effect::Move {
+                    unrevealed: false,
+                    face_down: false,
+                    library_end: None,
+                    what: ObjectSelector::This,
+                    to: ZoneType::Battlefield,
+                    tapped: true,
+                    transformed: false,
+                    attacking: false,
+                    under: None,
+                    with_counter: Some(EntryCounters {
+                        kind: CounterKind::Finality,
+                        count: 1.into(),
+                    }),
+                    entry_modifications: Vec::new(),
+                    linked: None,
+                    attach_to: None,
+                }],
+                ..Default::default()
+            }],
+            text_box: "This creature can't be blocked except by three or more creatures.\n{8}: Return this card from your graveyard to the battlefield tapped with a finality counter on it. (If a creature with a finality counter on it would die, exile it instead.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn sorceresss_schemes() -> CardDefinition {
+    let spec = TargetSpec::from(ObjectClause::any_of(vec![
+        ObjectClause::graveyard_card_you_own(CardPredicate::instant_or_sorcery()),
+        ObjectClause {
+            whose: Whose::owned_by(Actor::You),
+            ..ObjectClause::new(
+                managym_state::zone::ZoneSet::single(ZoneType::Exile),
+                CardPredicate {
+                    has_flashback: true,
+                    ..Default::default()
+                },
+            )
+        },
+    ]));
+    typed_card(
+        "fin.sorceresss_schemes",
+        "7efd7627-0754-4685-9d04-8f5f82f45632",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "Sorceress's Schemes".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}")),
+            spell_effects: vec![
+                Effect::TargetClause {
+                    requirement: TargetRequirement::one(spec.clone()),
+                    effects: vec![Effect::return_to_hand(ObjectSelector::Targets(spec))],
+                },
+                Effect::add_mana(Mana::parse("R")),
+            ],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{4}{R}"),
+                extra: Vec::new(),
+            }],
+            text_box: "Return target instant or sorcery card from your graveyard or exiled card with flashback you own to your hand. Add {R}.\nFlashback {4}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn rydia_summoner_of_mist() -> CardDefinition {
+    let saga = TargetSpec::graveyard_card_you_own(CardPredicate::subtype("Saga"));
+    typed_card(
+        "fin.rydia_summoner_of_mist",
+        "99450143-6ab5-463d-9e04-e8e6703a8b92",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Rydia, Summoner of Mist".into(),
+            mana_cost: Some(ManaCost::parse("{R}{G}")),
+            subtypes: subtypes(&["Human", "Shaman"]),
+            power: Some(1),
+            toughness: Some(2),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+                vec![Effect::may_discard(1, vec![Effect::draw_cards(1.into())])],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{X}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        exact_mana_value: Some(Box::new(EffectValue::X)),
+                        ..TargetRequirement::one(saga.clone())
+                    },
+                    effects: vec![
+                        Effect::Move {
+                            unrevealed: false,
+                            face_down: false,
+                            library_end: None,
+                            what: ObjectSelector::Targets(saga),
+                            to: ZoneType::Battlefield,
+                            tapped: false,
+                            transformed: false,
+                            attacking: false,
+                            under: None,
+                            with_counter: Some(EntryCounters {
+                                kind: CounterKind::Finality,
+                                count: 1.into(),
+                            }),
+                            entry_modifications: Vec::new(),
+                            linked: None,
+                            attach_to: None,
+                        },
+                        Effect::until_end_of_turn(
+                            ObjectSelector::Moved,
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                        ),
+                    ],
+                }],
+                ..Default::default()
+            }],
+            text_box: "Landfall \u{2014} Whenever a land you control enters, you may discard a card. If you do, draw a card.\nSummon \u{2014} {X}, {T}: Return target Saga card with mana value X from your graveyard to the battlefield with a finality counter on it. It gains haste until end of turn. Activate only as a sorcery.".into(),
+            ..Default::default()
+        }),
     )
 }
