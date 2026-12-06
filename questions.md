@@ -46,3 +46,10 @@
 ## Sync to `main`
 
 - Keep the MTG-788 plan, notes, and both concept-review pages in this checkout as ignored scratch files. The merge follows `main`'s removal of scratch from version control without losing the task's working context.
+
+## Implementation pass 3
+
+- Use the existing `PolicyEvaluator[V11Policy]` host interface. `BackendPolicy.evaluate/prepare` is Torch's learner-facing convenience surface, not MLX's. The CLI binds the existing backend projection/forward and the lens imports neither backend.
+- Count progress in external decisions with trivial decisions still skipped. Save action indices as the game plays, then use the native engine to replay the selected prefix once. A missing target decile in a very short game uses the nearest actual decision. The fixture compares every captured root's state digest with its live vector decision.
+- Use 16-card Gray Ogre mirrors for the CPU smoke, and sample distinct held-out decks within each set with a shuffled, balanced set budget for mixed TLA+FDN. A root pack's native replay owns its boundary. Its match data initializes the shared vector runner before branch loads.
+- Only a declared signed-outcome critic is admitted. Draws are half wins, and irreducible variance uses their second moment rather than assuming Bernoulli outcomes. Cache censored rollouts as JSON null. Exclude roots missing a scoring half, and leave the original pilot untouched on self-rollouts. Reuse the stored independent scoring seed streams across checkpoint comparisons.
