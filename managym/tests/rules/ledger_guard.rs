@@ -51,12 +51,14 @@ fn text_attribute(attr: &Attribute) -> Option<String> {
 }
 
 fn is_bug_reason(reason: &str) -> bool {
-    reason
-        .strip_prefix("MTG-")
-        .and_then(|rest| rest.split_once(':'))
-        .is_some_and(|(id, detail)| {
-            !id.is_empty() && id.bytes().all(|c| c.is_ascii_digit()) && !detail.trim().is_empty()
-        })
+    reason.split_once(':').is_some_and(|(id, detail)| {
+        !detail.trim().is_empty()
+            && if let Some(number) = id.strip_prefix("MTG-") {
+                !number.is_empty() && number.bytes().all(|c| c.is_ascii_digit())
+            } else {
+                id.len() == 6 && id.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
+            }
+    })
 }
 
 fn unconditional(attrs: &[Attribute]) -> bool {
@@ -134,7 +136,7 @@ fn referenced_test(path: &str, modules: &HashMap<String, TestModule>) -> Result<
         None => Ok(()),
         Some(attr) if text_attribute(attr).is_some_and(|reason| is_bug_reason(&reason)) => Ok(()),
         Some(_) => Err(format!(
-            "{path} needs #[ignore = \"MTG-<number>: <reason>\"]"
+            "{path} needs #[ignore = \"MTG-<number>: <reason>\"] or #[ignore = \"<6-hex-id>: <reason>\"]"
         )),
     }
 }
