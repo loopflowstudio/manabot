@@ -322,7 +322,12 @@ def _h2h_eval_job(
     )
 
 
-def eval_jobs(state: ExperimentState) -> list[EvalJob]:
+def eval_jobs(
+    state: ExperimentState,
+    stage: Literal["train", "cooldown", "evaluate"] = "evaluate",
+) -> list[EvalJob]:
+    if stage != "evaluate":
+        return []
     policies: dict[str, dict[int, CheckpointRecord]] = {}
     for run in state.runs:
         targets = (
