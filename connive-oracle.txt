@@ -1,0 +1,22 @@
+## Madame Masque {4}{B} Legendary Creature — Human Villain 3 2 f54197b8-6279-43ee-9340-69bd22cf3775
+When Madame Masque enters, she connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)
+Whenever you draw your second card each turn, create a 2/1 black Villain creature token with menace. (It can't be blocked except by two or more creatures.)
+## Kang, Temporal Tyrant {2}{U}{B} Legendary Creature — Human Villain 3 4 fb96ee86-5139-472a-9c4b-8a8a4280fc7e
+Whenever Kang attacks, he connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)
+Whenever you draw your second card each turn, each opponent loses 1 life and you gain 1 life.
+## M.O.D.O.K. {3}{B}{B} Legendary Artifact Creature — Villain 2 2 38e87542-50f7-4812-9338-84e4b9b7bb44
+Flying, lifelink
+Mental Organism — Pay 3 life: M.O.D.O.K. connives. Activate only during your turn. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)
+Designed Only for Killing — Creatures your opponents control get -1/-1.
+## Baron Strucker, HYDRA Overlord {2}{B} Legendary Creature — Human Villain 2 2 eaf2251a-ffaf-4055-9474-7e3d08d89609
+Villain spells you cast cost {1} less to cast.
+Whenever another Villain you control enters, you may have it connive. Do this only once each turn. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)
+## Villainous Hideout  Land None None 822b0249-e1df-453d-8b60-75a5196ed818
+{T}: Add {C}.
+{T}: Add one mana of any color. Spend this mana only to cast a Villain spell or to activate an ability of a Villain source.
+{3}, {T}: Target Villain you control connives. Activate only as a sorcery. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)
+## Swordsman, Sharp Scoundrel {1}{B} Legendary Creature — Human Hero Villain 2 2 6572aafe-18ed-4182-92e9-25f003f5fe3d
+Whenever another Villain you control enters, attach up to one target Equipment you control to target creature you control.
+Whenever an equipped creature you control attacks, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)
+## Trickster's Stratagem {3}{U} Sorcery None None 620376d0-dc0c-405f-8121-eb36d9b4f4c2
+The owner of target creature an opponent controls puts it into their library second from the top or on the bottom. Then up to one target creature you control connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)
