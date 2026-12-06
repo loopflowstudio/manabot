@@ -1097,43 +1097,43 @@ def test_a_transformed_cecil_token_copy_is_named_by_its_shown_face() -> None:
         ("Ember Island Production",), ("Island",) * 5 + ("Cecil, Dark Knight",)
     )
     owner = env.current_agent_index()
+    env.scenario_clear_hand(1 - owner)
     env.scenario_set_life(owner, 12)
     env.scenario_refresh()
-    for pattern in (r"Cast .*Ember Island", "mode 1", r"Target P\d+ \(Cecil"):
-        decision = capture_text_decision(env)
-        action = next(a for a in decision.actions if re.search(pattern, a.description))
-        submit_response(env, decision, action.reference)
-    original = re.search(r"Target (P\d+)", action.description)
-    assert original is not None
+    for wording in ("Cast", "mode 1", "(Cecil, Dark Knight)"):
+        _choose(env, wording)
+
     # Next turn the token (not the original) attacks; its 4 damage drops the
     # controller to 8, at most half of 20, so the token transforms.
+    # The text glossary already lists both faces before it transforms.
+    obs = env.observation_for_player(env.current_agent_index())
     for _ in range(120):
-        decision = capture_text_decision(env)
-        if "Cecil, Redeemed Paladin" in decision.text:
+        tokens = {
+            permanent.id: permanent
+            for permanent in obs.agent_permanents + obs.opponent_permanents
+            if permanent.is_token
+        }
+        if any(token.back_face_up for token in tokens.values()):
             break
-        preferred = (
-            rf"Attack with (?!{original[1]}\b)P\d+",
-            "Do not attack",
-            "Pass priority",
-        )
-        action = next(
-            (
-                a
-                for pattern in preferred
-                for a in decision.actions
-                if re.search(pattern, a.description)
-            ),
-            decision.actions[0],
-        )
-        submit_response(env, decision, action.reference)
+        [index] = [
+            i
+            for i, action in enumerate(obs.action_space.actions)
+            if action.action_type == managym.ActionEnum.PRIORITY_PASS_PRIORITY
+            or (
+                action.action_type == managym.ActionEnum.DECLARE_ATTACKER
+                and action.declared == (action.focus[0] in tokens)
+            )
+        ]
+        obs, *_ = env.step(index)
     else:
         pytest.fail("the token copy never transformed")
 
-    token = next(
-        line
-        for line in decision.text.splitlines()
-        if "(Cecil, Redeemed Paladin) [D" in line
+    decision = capture_text_decision(env)
+    match = re.search(
+        r"^P\d+ \(Cecil, Redeemed Paladin\) \[D\d+\]:.*$", decision.text, re.M
     )
+    assert match is not None, decision.text
+    token = match[0]
     assert "power/toughness 4/4" in token and "transformed 1" in token
     assert "token yes" in token
     assert "expired object" not in decision.text

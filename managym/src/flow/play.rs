@@ -324,7 +324,6 @@ impl Game {
             route: (route != PlayRoute::Hand).then_some(route),
             leave_stack: permission.map_or(LeaveStack::Normal, |p| p.terms.leave_stack),
             limited_route: permission.is_some_and(|p| p.limit != PlayLimit::Unlimited),
-            from_prepared: permission.is_some_and(|p| p.keyword == Some(PlayKeyword::Prepared)),
             ..Default::default()
         };
         // A surcharge is mandatory only when this is the permission that
@@ -1038,6 +1037,7 @@ impl Game {
                 object,
                 zone: self.casting_zone(object),
             }),
+            from_prepared: self.preparation_source(object).is_some(),
             ..cast
         };
         let spell = self.push_spell_to_stack(object, player, Vec::new(), Vec::new(), cast);
@@ -1979,10 +1979,11 @@ impl Game {
             .map(|origin| origin.object);
         if let Some(exiled) = exiled {
             if cast.from_prepared {
-                if let Some(source) = cast.route.and_then(|route| match route {
-                    PlayRoute::Grant(key) => self.issued_grant(exiled, key)?.source,
-                    _ => None,
-                }) {
+                let source = self
+                    .issued_grants(exiled)
+                    .filter(|grant| grant.is_keyword(PlayKeyword::Prepared))
+                    .find_map(|grant| grant.source);
+                if let Some(source) = source {
                     self.unprepare(source);
                 }
             }

@@ -143,13 +143,28 @@ impl TargetingSource {
 
     #[inline]
     pub(super) fn matches(&self, quality: SourceQuality) -> bool {
-        match quality {
-            SourceQuality::Everything => true,
-            SourceQuality::ChosenColor => false,
-            SourceQuality::Color(color) => (self.colors & color.bit()) != 0,
-            SourceQuality::CardType(card_type) => (self.types & card_type_bit(card_type)) != 0,
-            SourceQuality::Subtype(subtype) => self.subtypes.contains(subtype),
-        }
+        matches_source_quality(
+            quality,
+            self.colors,
+            |kind| self.types & card_type_bit(kind) != 0,
+            |subtype| self.subtypes.contains(subtype),
+        )
+    }
+}
+
+pub(crate) fn matches_source_quality(
+    quality: SourceQuality,
+    colors: u8,
+    has_type: impl FnOnce(CardType) -> bool,
+    has_subtype: impl FnOnce(&str) -> bool,
+) -> bool {
+    match quality {
+        SourceQuality::Everything => true,
+        SourceQuality::ChosenColor => false,
+        SourceQuality::Color(Color::Colorless) => colors == 0,
+        SourceQuality::Color(color) => colors & color.bit() != 0,
+        SourceQuality::CardType(kind) => has_type(kind),
+        SourceQuality::Subtype(subtype) => has_subtype(subtype),
     }
 }
 

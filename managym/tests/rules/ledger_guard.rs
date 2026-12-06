@@ -51,12 +51,14 @@ fn text_attribute(attr: &Attribute) -> Option<String> {
 }
 
 fn is_bug_reason(reason: &str) -> bool {
-    reason
-        .strip_prefix("MTG-")
-        .and_then(|rest| rest.split_once(':'))
-        .is_some_and(|(id, detail)| {
-            !id.is_empty() && id.bytes().all(|c| c.is_ascii_digit()) && !detail.trim().is_empty()
-        })
+    reason.split_once(':').is_some_and(|(id, detail)| {
+        !detail.trim().is_empty()
+            && if let Some(number) = id.strip_prefix("MTG-") {
+                !number.is_empty() && number.bytes().all(|c| c.is_ascii_digit())
+            } else {
+                id.len() == 6 && id.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
+            }
+    })
 }
 
 fn unconditional(attrs: &[Attribute]) -> bool {
@@ -112,7 +114,7 @@ pub(super) fn registered_modules() -> HashMap<String, TestModule> {
     modules
 }
 
-fn referenced_test(path: &str, modules: &HashMap<String, TestModule>) -> Result<(), String> {
+fn referenced_test(path: &str, modules: &HashMap<String, TestModule>) -> Result<bool, String> {
     let (module, function) = path
         .rsplit_once("::")
         .ok_or_else(|| format!("invalid test path {path}"))?;
@@ -131,10 +133,10 @@ fn referenced_test(path: &str, modules: &HashMap<String, TestModule>) -> Result<
     }
     let ignore = attrs.iter().find(|attr| attr.path().is_ident("ignore"));
     match ignore {
-        None => Ok(()),
-        Some(attr) if text_attribute(attr).is_some_and(|reason| is_bug_reason(&reason)) => Ok(()),
+        None => Ok(false),
+        Some(attr) if text_attribute(attr).is_some_and(|reason| is_bug_reason(&reason)) => Ok(true),
         Some(_) => Err(format!(
-            "{path} needs #[ignore = \"MTG-<number>: <reason>\"]"
+            "{path} needs #[ignore = \"MTG-<number>: <reason>\"] or #[ignore = \"<6-hex-id>: <reason>\"]"
         )),
     }
 }
@@ -144,28 +146,32 @@ pub(super) fn valid_summary(summary: &str) -> bool {
     !summary.is_empty() && !summary.starts_with("Example:") && !summary.contains('\n')
 }
 
+pub(super) fn slug_part(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+}
+
+pub(super) fn valid_slug(value: &str) -> bool {
+    value.split('-').all(slug_part)
+}
+
 impl Status {
-    pub(super) fn validate(&self, modules: &HashMap<String, TestModule>) -> Result<(), String> {
+    /// A valid status returns true only for a test ignored with a bug reference.
+    pub(super) fn validate(&self, modules: &HashMap<String, TestModule>) -> Result<bool, String> {
         match self {
             Self::Tested { test } => referenced_test(test, modules),
             Self::Needs { needs } => {
-                let slug = |value: &String| {
-                    value.split('-').all(|part| {
-                        !part.is_empty()
-                            && part
-                                .bytes()
-                                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
-                    })
-                };
-                if needs.is_empty() || !needs.iter().all(slug) {
+                if needs.is_empty() || !needs.iter().all(|need| valid_slug(need)) {
                     return Err("expected one or more mechanic slugs".into());
                 }
-                Ok(())
+                Ok(false)
             }
             Self::OutOfScope { reason } if reason.trim().is_empty() => {
                 Err("missing scope reason".into())
             }
-            Self::OutOfScope { .. } => Ok(()),
+            Self::OutOfScope { .. } => Ok(false),
         }
     }
 }

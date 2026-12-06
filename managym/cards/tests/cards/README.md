@@ -72,14 +72,15 @@ Local verification and CI require that test to pass in their nextest JUnit repor
 - Engine rules that are not about one card — injected abilities, fixture cards
   such as Crossroads of Destiny, token mechanics — stay in the engine's
   `managym/tests/rules/`.
-- Single-card tests referenced by the
-  [Comprehensive Rules example ledger](../../../README.md#comprehensive-rules-example-ledger)
-  (`cards::<set>::<fn>` in `managym/tests/fixtures/cr_examples.jsonl`) or the
-  [external-engine rules scenarios ledger](../../../README.md#external-engine-rules-scenarios-ledger)
-  (`managym/tests/fixtures/external_scenarios.jsonl`) live in their card's set
-  file; update the ledger if you rename one so `cr_examples_ledger` and
-  `external_scenarios_ledger` stay green. An ignored referenced test must carry
-  `#[ignore = "MTG-<n>: …"]` and needs no ledger edit when un-ignored.
+- Single-card ledger witnesses live in the card's first-printing set file.
+  When renaming a `cards::<set>::<test>`, update its references in the
+  [CR example](../../../tests/fixtures/cr_examples.jsonl),
+  [external scenario](../../../tests/fixtures/external_scenarios.jsonl),
+  [release-note rulings](../../../tests/fixtures/mechanic_rulings.jsonl), and
+  [judge Q&A](../../../tests/fixtures/judge_qa.jsonl) ledgers. An ignored
+  witness needs a bug Task in `#[ignore = "<id>: <reason>"]` (legacy
+  `MTG-<n>` or six lowercase hex digits). Removing the attribute restores
+  active coverage.
 - A set file is flat and in the card order of its set file's `cards()`. A
   setup used by one card's tests sits just before them; tests that exercise a
   mechanic across many cards follow at the end.
