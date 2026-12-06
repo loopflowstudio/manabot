@@ -385,3 +385,4 @@ Concrete, checkable fixes from `card-review` Pass 1 (all must hold before advanc
 - `scripts/judge_qa_census.py check`: `.cache/judge_qa` is absent in this checkout and `SETS` currently scopes to `("fdn", "tla", "fra", "hob")` (not `fin` yet).
 - `scripts/cards/refresh_printings.py`: needs the local Scryfall `default-cards.jsonl.gz` bulk file for cross-set `reprints.tsv` metadata (`boosters.tsv` for `fin` can be updated directly from `fin-boosters`).
 - `managym/examples/bench_states/fin_equipment.rs` (`## Stress Shapes`): belongs to the downstream `card-perf` step.
+- Pass 27: test_input_scales width 41->42 fixed (14 pass), committed. Next: engine items 5,6,7,1,4,9; then 10, rest of 11, 12.
