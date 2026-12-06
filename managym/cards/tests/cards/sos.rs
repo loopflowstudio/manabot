@@ -4058,6 +4058,78 @@ fn repartee_triggers_only_when_spell_targets_a_creature() {
     let _ = keywords(&s, demo);
 }
 
+/// 603.2 / 707.10: Repartee triggers on cast only, resolves above its spell and
+/// does not look at the targets again.
+#[test]
+fn repartee_resolves_above_its_spell_and_ignores_later_target_changes() {
+    use crate::support::{game::move_to_hand, inspect::counters_of, play::resolve_top};
+    use managym::state::permanent::CounterKind;
+
+    let mut s = response_priority_setup(&["Lecturing Scornmage", "Runeclaw Bear", "Lightning Bolt"]);
+    let scorn = s.force_permanent_on_battlefield(0, "Lecturing Scornmage");
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    s.set_player_mana_pool(0, "RR");
+
+    // The trigger sits above Lightning Bolt and resolves first.
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    assert_eq!(counters_of(&s, scorn, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+
+    // A second Bolt kills the first one's target before it resolves; the
+    // second cast still triggers Repartee, and both triggers already resolved.
+    let bolt2 = move_to_hand(&mut s, "Lightning Bolt");
+    cast_card(&mut s, bolt2);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    resolve_top(&mut s);
+    assert_eq!(counters_of(&s, scorn, CounterKind::PlusOnePlusOne), 2);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Runeclaw Bear").is_empty());
+    assert_eq!(counters_of(&s, scorn, CounterKind::PlusOnePlusOne), 2);
+}
+
+#[test]
+fn repartee_triggers_once_for_two_creature_targets_and_not_for_a_stack_copy() {
+    use crate::support::{game::move_to_hand, inspect::counters_of, play::resolve_top};
+    use managym::state::permanent::CounterKind;
+
+    let mut s = response_priority_setup(&[
+        "Lecturing Scornmage",
+        "Runeclaw Bear",
+        "Gray Ogre",
+        "Arc Trail",
+        "Fork",
+    ]);
+    let scorn = s.force_permanent_on_battlefield(0, "Lecturing Scornmage");
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "RRR");
+
+    let trail = move_to_hand(&mut s, "Arc Trail");
+    cast_card(&mut s, trail);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(bear)));
+    resolve_top(&mut s);
+    assert_eq!(counters_of(&s, scorn, CounterKind::PlusOnePlusOne), 1);
+
+    // Fork copies Arc Trail; the copy is not cast and Fork targets no creature.
+    let fork = move_to_hand(&mut s, "Fork");
+    cast_card(&mut s, fork);
+    // Arc Trail is Fork's only legal target, so it is chosen on cast.
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    while s.action_space().kind != managym::agent::action::ActionSpaceKind::ChooseTarget {
+        s.pass_priority();
+    }
+    assert!(s.choose_target(Target::Permanent(bear)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(counters_of(&s, scorn, CounterKind::PlusOnePlusOne), 1);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, scorn, CounterKind::PlusOnePlusOne), 1);
+}
+
 #[test]
 fn scolding_administrator_death_puts_its_counters_on_a_chosen_creature() {
     use crate::support::{game::move_from_library, inspect::counters_of, play::spend_colorless};
@@ -4083,6 +4155,30 @@ fn scolding_administrator_death_puts_its_counters_on_a_chosen_creature() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+}
+
+/// Counters annihilate before the death trigger, but it uses last-known
+/// information: every kind it had, in the amounts it had.
+#[test]
+fn scolding_administrator_killed_by_minus_counters_copies_both_kinds_from_lki() {
+    use crate::support::{game::set_counters, inspect::counters_of};
+    use managym::state::permanent::CounterKind;
+
+    let mut s = response_priority_setup(&["Scolding Administrator", "Hill Giant"]);
+    let adm = s.force_permanent_on_battlefield(0, "Scolding Administrator");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    set_counters(&mut s, adm, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, adm, CounterKind::MinusOneMinusOne, 3);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    // Toughness 2 + 1 - 3 is 0: it dies and asks for its up-to-one target.
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Scolding Administrator").is_empty());
+    // Hill Giant received one +1/+1 and three -1/-1 counters, which cancel to net -2.
+    assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 2);
+    assert_eq!(pt(&s, giant), (1, 1));
 }
 
 #[test]
