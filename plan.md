@@ -114,18 +114,8 @@ All enum extensions append variants or skip default values in serde (`#[serde(sk
 ### Slice 1 — Converge PaymentReceipt Propagation + All 9 Converge Cards — DONE (`6dcc8f630`, `d30750540`)
 - Landed `PaymentReceipt` threading into `ZoneEntry::replacement_frame` and target clause filters, `Effect::Discard.count: EffectValue`, `Effect::exile_top_to_play(impl Into<EffectValue>, ..)`, `ObjectProperty::ColorsSpent`, boxed `SpellOnStack::extra_entry_counters` (kept off persistent `SpellEntry`, omitted on copies per CR 707.10), `Effect::AddSpellEntryCounters`, `SpellCast` watcher color-choice awareness in `payment_reads_spent_colors`, and all 9 Converge cards with directed tests (`sos` 37/37, `observability::every_effect_variant_reaches_the_learning_tokens`, `ability_description` 22/22, `target_authority_tests` 60/60, `record_vocabulary`/`effect_execution` 43/43, `match_state_hash_tests` 12/12). Note for later passes: Fractal tokens use `token.fractal` (`"Fractal Token"`), and `SpellOnStack::extra_entry_counters` is projected via existing `"entry counters"` execution text without bloating `Permanent.spell_entry`.
 
-### Slice 2 — Batch ETB (`EnterBatch`), `TurnStep::SecondMain`, Departed Graveyard Target LKI, SOS Pest Token + Remaining 8 Prepared Cards (Closes 36/36 Prepared)
-- **Engine edits:**
-  - `managym/state/src/ability.rs`: `TriggerCondition::EntersTheBattlefield { subject, #[serde(default, skip_serializing_if = "Per::is_object")] per: Per }`; append `TurnStep::SecondMain`.
-  - `managym/src/flow/event.rs`, `proposed_event.rs`, `triggers.rs`: add `GameEvent::EnterBatch` / `EventKind::EnterBatch` (respecting `SuppressEntersTriggers`); map `StepKind::PostcombatMain => Some(TurnStep::SecondMain)`.
-  - `managym/src/flow/resolution.rs`: departed `Target::GraveyardCard` non-panicking fallback to `self.state.objects.retained_base(object)` in `target_property`.
-  - `managym/cards/src/tokens.rs`: add `token.black_green_pest_attack` (`tsos` #8 `ba854032-6ad2-4654-990a-64006e7f92fd`).
-  - Vocabulary/observability updates: `ability_description.rs`, `record_vocabulary.rs`, `observability.rs`.
-- **Cards (`managym/cards/src/sos.rs`, 8 cards):** `Spiritcall Enthusiast // Scrollboost`, `Scheming Silvertongue // Sign in Blood`, `Grave Researcher // Reanimate`, `Lluwen, Exchange Student // Pest Friend`, `Emeritus of Ideation // Ancestral Recall`, `Emeritus of Woe // Demonic Tutor`, `Kirol, History Buff // Pack a Punch`, `Leech Collector // Bloodletting`.
-- **XMage/Forge scenarios reproduced:** `SimultaneousEntryTriggerTest` (multi-token batch triggers once, `PrepareTest` blink/control-transfer/ability-loss/already-prepared no-op), `Reanimate` Clone-copy MV vs graveyard MV + life loss timing before ETB triggers.
-- **Focused checks:**
-  - `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test sos --test observability)`
-  - `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test rules_tests --test-threads 2 -- enter_batch)`
+### Slice 2 — Batch ETB (`EnterBatch`), `TurnStep::SecondMain`, Departed Graveyard Target LKI, SOS Pest Token + Remaining 8 Prepared Cards — DONE (`3b65902e0`, `444417e66`)
+- Landed `TriggerCondition::EntersTheBattlefield { subject, per: Per }` (with `#[serde(skip_serializing_if = "Per::is_object")]` and `TriggerCondition::enters` helper across existing cards), `GameEvent::EnterBatch` / `BattlefieldEntry` with per-entrant `SuppressEntersTriggers` filtering and `FromZone`/`WasCreated` wrapper support, `TurnStep::SecondMain` mapped from `StepKind::PostcombatMain`, departed `Target::GraveyardCard` non-panicking `retained_base` fallback in `Game::target_property` (CR 608.2h / 202.3e), `token.black_green_pest_attack` (`tsos` #8), and all 8 remaining Prepared cards (closing 36/36 Prepared) with directed tests (`sos` 45/45, `rules_tests -- enter_batch` 1/1, `ability_description` 23/23, `record_vocabulary` 4/4, `observability` 109/109). Note for later passes: `token.black_green_pest_attack` is ready for Infusion/Repartee Pest creators in Slices 4–5.
 
 ### Slice 3 — `Effect::MoveCounters` & `Condition::PutCounterOnSourceThisTurn` + All 9 Increment Cards
 - **Engine edits:**
