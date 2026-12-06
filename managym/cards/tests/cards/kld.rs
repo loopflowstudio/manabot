@@ -1043,3 +1043,177 @@ fn chandra_casts_the_exiled_cards_adventure() {
     assert_eq!(zone_of(&s, killer), Some(ZoneType::Exile));
     assert!(permanent_of(&s, killer).is_none());
 }
+
+#[test]
+fn cultivators_caravan_crewing_retains_printed_pt_and_no_creature_types() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, until_end_of_turn},
+        inspect::{card_of, permanent_of, zone_of},
+        play::{activate, cast, choose, pass_until, pay_rest, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{effect::Modification, game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&[
+        "Cultivator's Caravan",
+        "Gray Ogre",
+        "Hill Giant",
+        "Impact Tremors",
+        "Copy Artifact",
+        "Abrade",
+    ]);
+    let caravan = s.force_permanent_on_battlefield(0, "Cultivator's Caravan");
+    let second = s.force_permanent_on_battlefield(0, "Cultivator's Caravan");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Impact Tremors");
+    assert!(!s.game().characteristics(caravan).is_creature());
+
+    activate(&mut s, caravan, 1);
+    for permanent in [ogre, giant] {
+        let object = card_of(&s, permanent);
+        select_card(&mut s, object);
+    }
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(tapped(&s, ogre) && tapped(&s, giant));
+    let view = s.game().characteristics(caravan);
+    assert!(view.is_creature() && view.types.is_artifact());
+    assert_eq!(view.subtypes, ["Vehicle"]);
+    assert_eq!(view.pt(), (5, 5));
+    s.assert_life(1, 20);
+
+    let copy = cast(&mut s, "Copy Artifact");
+    crate::support::play::spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let source = card_of(&s, caravan);
+    assert!(s.choose_target(Target::Permanent(caravan)));
+    settle(&mut s);
+    let view = s.game().characteristics(permanent_of(&s, copy).unwrap());
+    assert!(view.has_subtype("Vehicle") && !view.is_creature());
+
+    until_end_of_turn(
+        &mut s,
+        caravan,
+        Modification::SetBasePt {
+            power: Some(4),
+            toughness: Some(4),
+        },
+    );
+    s.game_mut().state.permanents[giant]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    activate(&mut s, caravan, 1);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        let object = card_of(&s, giant);
+        select_card(&mut s, object);
+        pay_rest(&mut s);
+    }
+    settle(&mut s);
+    assert_eq!(
+        s.game().characteristics(caravan).pt(),
+        (4, 4),
+        "crewing again does not overwrite set P/T"
+    );
+
+    clear_summoning_sickness(&mut s, caravan);
+    activate(&mut s, second, 1);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        select_card(&mut s, source);
+        pay_rest(&mut s);
+    }
+    settle(&mut s);
+    assert!(tapped(&s, caravan));
+    assert!(s.game().characteristics(second).is_creature());
+
+    cast(&mut s, "Abrade");
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    assert!(s.choose_target(Target::Permanent(caravan)));
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, source), Some(ZoneType::Graveyard));
+    assert!(s.game().state.permanents[ogre].is_some());
+    assert!(s.game().state.permanents[giant].is_some());
+}
+
+#[test]
+fn cultivators_caravan_crews_in_the_attack_and_block_priority_windows() {
+    use crate::support::{
+        game::{clear_summoning_sickness, Scenario},
+        inspect::{card_of, has_action},
+        play::{activate, attack_with, pay_rest, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::game_object::PlayerId,
+    };
+    let names = &["Cultivator's Caravan", "Gray Ogre", "Hill Giant"];
+    let crew = |s: &mut Scenario, caravan, giant| {
+        activate(s, caravan, 1);
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            let object = card_of(s, giant);
+            select_card(s, object);
+            pay_rest(s);
+        }
+        settle(s);
+    };
+
+    for (animate, ready, attacks) in [
+        (false, true, false),
+        (true, false, false),
+        (true, true, true),
+    ] {
+        let mut s = five_color_setup(names);
+        let caravan = s.force_permanent_on_battlefield(0, "Cultivator's Caravan");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        if ready {
+            clear_summoning_sickness(&mut s, caravan);
+        }
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        if animate {
+            crew(&mut s, caravan, giant);
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+            assert_eq!(
+                s.game().state.turn.current_step_kind(),
+                StepKind::BeginningOfCombat
+            );
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert_eq!(
+            has_action(
+                &s,
+                |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == caravan)
+            ),
+            attacks
+        );
+    }
+
+    let mut s = five_color_setup(names);
+    let caravan = s.force_permanent_on_battlefield(1, "Cultivator's Caravan");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    assert_eq!(
+        s.game().state.turn.current_step_kind(),
+        StepKind::DeclareAttackers
+    );
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    crew(&mut s, caravan, giant);
+    assert_eq!(
+        s.game().state.turn.current_step_kind(),
+        StepKind::DeclareAttackers
+    );
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    assert!(has_action(
+        &s,
+        |a| matches!(a, Action::DeclareBlocker { blocker, attacker: Some(attacker), .. }
+        if *blocker == caravan && *attacker == ogre)
+    ));
+}

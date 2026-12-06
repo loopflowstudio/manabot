@@ -928,3 +928,36 @@ fn splinter_twin_copies_a_creature_killed_in_response() {
     assert_eq!(zone_of(&s, twin), Some(ZoneType::Graveyard));
     assert_eq!(s.battlefield_permanents_named(0, "Runeclaw Bear").len(), 1);
 }
+
+#[test]
+fn battle_rattle_shaman_pumps_before_attackers_in_each_combat() {
+    use crate::support::{
+        game::combat_priority_setup,
+        play::{choose_mode, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::{AdditionalCombat, StepKind},
+        state::game_object::Target,
+    };
+
+    let mut s = combat_priority_setup(&["Battle-Rattle Shaman", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Battle-Rattle Shaman");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut()
+        .state
+        .turn
+        .additional_combats
+        .push(AdditionalCombat { attackers: None });
+    for power in [4, 6] {
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(s.current_step(), StepKind::BeginningOfCombat);
+        assert_eq!(s.game().characteristics(ogre).power, power);
+        s.advance_to_active_step(0, StepKind::EndOfCombat);
+    }
+}

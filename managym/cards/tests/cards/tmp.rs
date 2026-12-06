@@ -86,6 +86,14 @@ fn foundations_spell_overrun() {
         .characteristics(subject)
         .keywords
         .has(Keyword::Trample));
+    let late = s.force_permanent_on_battlefield(0, "Hill Giant");
+    assert_ne!(late, subject);
+    assert_eq!(s.game().characteristics(late).pt(), (3, 3));
+    assert!(!s
+        .game()
+        .characteristics(late)
+        .keywords
+        .has(Keyword::Trample));
     s.advance_to_active_step(1, StepKind::Main);
     assert_eq!(s.game().characteristics(subject).pt(), (3, 3));
     assert!(!s

@@ -161,3 +161,43 @@ fn cr_707_10_dawnglow_infusion_copy_spent_no_mana() {
     resolve_top(&mut s);
     s.assert_life(0, 22);
 }
+
+#[test]
+fn wilt_leaf_lieges_owner_chooses_between_discard_replacements() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::zone_of,
+        play::{choose_mode, pass_until, select_card},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&[
+        "Wilt-Leaf Liege",
+        "Necrodominance",
+        "Tinybones, Bauble Burglar",
+    ]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let tiny = s.force_permanent_on_battlefield(0, "Tinybones, Bauble Burglar");
+    clear_summoning_sickness(&mut s, tiny);
+    s.force_permanent_on_battlefield(1, "Necrodominance");
+    let liege = move_from_library(&mut s, 1, "Wilt-Leaf Liege", ZoneType::Hand);
+    activate(&mut s, tiny, 0);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    select_card(&mut s, liege);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(s.action_space().actions.len(), 2);
+    assert_eq!(zone_of(&s, liege), Some(ZoneType::Hand));
+
+    let destinations = [0, 1].map(|mode| {
+        let mut branch = s.clone();
+        choose_mode(&mut branch, mode);
+        settle(&mut branch);
+        zone_of(&branch, liege).unwrap()
+    });
+    assert!(destinations.contains(&ZoneType::Battlefield));
+    assert!(destinations.contains(&ZoneType::Exile));
+}

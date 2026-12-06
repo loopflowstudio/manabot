@@ -169,6 +169,11 @@ fn foundations_5f_witness_protection() {
     );
 }
 
+#[test]
+fn witness_protection_base_setter_respects_other_power_toughness_layers() {
+    crate::assert_aura_power_toughness_layers("Witness Protection");
+}
+
 /// The Citizen keeps no other creature type, color, ability or name: a
 /// flying Drake becomes a green and white 1/1 Legitimate Businessperson.
 #[test]
@@ -328,7 +333,7 @@ fn fake_your_own_death_returns_the_owners_card_gives_the_treasure_and_ends_with_
     s.restore(&root);
     let token = s
         .game_mut()
-        .create_token("token.flying_spirit", PlayerId(0))
+        .create_token("token.flying_spirit", PlayerId(1))
         .unwrap();
     let token_object = card_of(&s, token);
     cast(&mut s, "Fake Your Own Death");
@@ -337,6 +342,66 @@ fn fake_your_own_death_returns_the_owners_card_gives_the_treasure_and_ends_with_
     s.game_mut().move_object(token_object, ZoneType::Graveyard);
     stack_departures(&mut s);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Spirit Token").is_empty());
-    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    assert!(s.battlefield_permanents_named(1, "Spirit Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Treasure Token").len(), 1);
+}
+
+#[test]
+fn witness_protection_strips_an_animated_vehicles_artifact_subtype() {
+    crate::assert_vehicle_subtype_replaced("Witness Protection", "Citizen");
+}
+
+#[test]
+fn witness_protections_battlefield_name_is_not_a_card_name() {
+    use managym::cards::content_pack::default_content_pack;
+
+    let mut s = five_color_setup(&["Witness Protection", "Wind Drake"]);
+    let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+    cast(&mut s, "Witness Protection");
+    assert!(s.choose_target(Target::Permanent(drake)));
+    settle(&mut s);
+    let view = s.game().characteristics(drake);
+    assert_eq!(&*view.name, "Legitimate Businessperson");
+    let pack = default_content_pack();
+    let names = pack.name_candidates();
+    assert!(!names.iter().any(|candidate| candidate.name == view.name));
+    assert!(names.iter().any(|candidate| candidate.name == "Wind Drake"));
+}
+
+#[test]
+fn an_offer_you_cant_refuse_creates_no_treasure_if_its_spell_leaves_the_stack() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{top_spell, zone_of},
+        play::{cast_card, resolve_top},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&[
+        "An Offer You Can't Refuse",
+        "Lightning Bolt",
+        "Counterspell",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let bolt = top_spell(&s).object;
+    let offer = cast(&mut s, "An Offer You Can't Refuse");
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    s.pass_priority();
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, offer), Some(ZoneType::Graveyard));
+    for seat in 0..2 {
+        assert!(s
+            .battlefield_permanents_named(seat, "Treasure Token")
+            .is_empty());
+    }
 }
