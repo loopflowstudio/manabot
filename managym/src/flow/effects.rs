@@ -71,7 +71,9 @@ impl Game {
                 return;
             };
             Some(source)
-        } else if duration == EffectDuration::UntilSourceCastFromExile {
+        } else if duration == EffectDuration::UntilSourceCastFromExile
+            || matches!(modification, Modification::MultiplyTokens(_))
+        {
             source_object
         } else {
             None

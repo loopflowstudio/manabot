@@ -1986,6 +1986,8 @@ impl Game {
                 Some(source)
             }
             EffectDuration::WhileSourceOnBattlefield => frame.source_ref(),
+            // A token-creation replacement is ordered by the object that made it.
+            _ if matches!(modification, Modification::MultiplyTokens(_)) => frame.source_ref(),
             _ => None,
         };
         self.record_continuous(

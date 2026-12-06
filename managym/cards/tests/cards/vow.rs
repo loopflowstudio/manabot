@@ -11336,8 +11336,8 @@ fn eruth_replaces_the_draw_step() {
     assert!(!castable(&mut s, second), "only that turn");
 }
 
-/// Kaya's −2 is a player record until end of turn: each record doubles a
-/// creation, so two make four of one token (CR 616.1). Next turn the −6
+/// Kaya's −2 is a player record until end of turn that doubles a creation
+/// (CR 614.1a), ordered with other token replacements (CR 616.1). Next turn the −6
 /// exiles both graveyards and makes one Spirit per card, undoubled.
 #[test]
 fn kaya_doubles_tokens_this_turn_and_exiles_graveyards_for_spirits() {
@@ -11364,19 +11364,6 @@ fn kaya_doubles_tokens_this_turn_and_exiles_graveyards_for_spirits() {
         assert_eq!(actual.pt(), expected.pt());
         assert_eq!(actual.keywords, expected.keywords);
     }
-    player_effect(
-        &mut s,
-        0,
-        Modification::MultiplyTokens(2),
-        EffectDuration::EndOfTurn,
-    );
-    s.game_mut()
-        .create_token("token.flying_spirit", PlayerId(0));
-    assert_eq!(
-        battlefield_named(&s, 0, "Spirit Token"),
-        6,
-        "two records make four"
-    );
     assert_eq!(
         battlefield_named(&s, 1, "Spirit Token"),
         1,

@@ -8934,6 +8934,37 @@ fn quina_and_anointed_procession_offer_both_replacement_orders() {
     assert_eq!(results, [(6, 1), (6, 2)]);
 }
 
+/// CR 616.1: Kaya's doubling record and Quina both replace one creation, so
+/// its controller orders them: (3 Heroes + a Frog) doubled, or 3 doubled + a Frog.
+#[test]
+fn quina_and_kayas_doubling_record_offer_both_replacement_orders() {
+    let mut results = Vec::new();
+    for first in [0, 1] {
+        let mut s = five_color_setup(&[
+            "Quina, Qu Gourmet",
+            "Kaya, Geist Hunter",
+            "Aerith Rescue Mission",
+        ]);
+        s.force_permanent_on_battlefield(0, "Quina, Qu Gourmet");
+        let kaya = s.force_permanent_on_battlefield(0, "Kaya, Geist Hunter");
+        set_counters(&mut s, kaya, CounterKind::Loyalty, 9);
+        activate(&mut s, kaya, 1);
+        settle(&mut s);
+        cast_mode(&mut s, "Aerith Rescue Mission", 0);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().actions.len(), 2, "both orders are offered");
+        choose_mode(&mut s, first);
+        settle(&mut s);
+        results.push((
+            s.battlefield_permanents_named(0, "Hero Token").len(),
+            s.battlefield_permanents_named(0, "Frog Token").len(),
+        ));
+    }
+    results.sort_unstable();
+    assert_eq!(results, [(6, 1), (6, 2)]);
+}
+
 /// CR 301.5c: destroying the Hero leaves the Equipment on the battlefield,
 /// unattached; CR 702.6a: equipping again moves it to another creature.
 #[test]

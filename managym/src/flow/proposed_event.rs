@@ -1315,26 +1315,6 @@ impl Game {
                 entry: ZoneEntry::default(),
             };
         }
-        // A resolved "twice that many of those tokens are created instead"
-        // on the creating player (CR 614.1a). Multiplying commutes with every
-        // token replacement, so the order the affected player would choose
-        // (CR 616.1) cannot change the result; each record applies once.
-        if let ProposedEvent::CreateTokens {
-            controller,
-            count,
-            added,
-            ..
-        } = &mut event
-        {
-            for record in self.player_effects(*controller) {
-                if let Modification::MultiplyTokens(multiplier) = record.modification {
-                    *count = count.saturating_mul(multiplier).max(0);
-                    for (_, extra) in added.iter_mut() {
-                        *extra = extra.saturating_mul(multiplier).max(0);
-                    }
-                }
-            }
-        }
         Some(PendingEvent {
             event,
             ordinal,
@@ -2857,6 +2837,19 @@ impl Game {
                         }),
                     _ => false,
                 })
+                // "Twice that many of those tokens are created instead" is a
+                // record on the creating player (CR 614.1a), ordered with the
+                // other token replacements (CR 616.1).
+                .chain(self.player_effects(*controller).filter_map(|record| {
+                    let Modification::MultiplyTokens(multiplier) = record.modification else {
+                        return None;
+                    };
+                    Some(ReplacementCandidate::effect_replacement(
+                        record.source_object?,
+                        record,
+                        ReplacementEffect::MultiplyTokens { multiplier },
+                    ))
+                }))
                 .collect(),
             ProposedEvent::Damage {
                 source,
@@ -3582,13 +3575,24 @@ impl Game {
                 }
             },
             (
-                ProposedEvent::CreateTokens { definition, .. },
-                ReplacementEffect::ReplaceTokenCreation { token, .. },
+                ProposedEvent::CreateTokens {
+                    definition, added, ..
+                },
+                ReplacementEffect::ReplaceTokenCreation { token, predicate },
             ) => {
-                **definition = TokenSource::Registered {
+                let replacement = TokenSource::Registered {
                     key: token.clone(),
                     base_pt: None,
                 };
+                let asker = Asker::Source(candidate.identity.source);
+                for (source, _) in added.iter_mut() {
+                    if self
+                        .with_predicate_source(asker, predicate, |p| source.matches(predicate, p))
+                    {
+                        *source = replacement.clone();
+                    }
+                }
+                **definition = replacement;
             }
             (
                 ProposedEvent::CreateTokens { count, added, .. },
