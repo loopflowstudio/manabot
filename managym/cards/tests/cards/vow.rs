@@ -64,6 +64,12 @@ fn only(s: &Scenario, player: usize, name: &str) -> PermanentId {
     found[0]
 }
 
+fn bolt_self(s: &mut Scenario) {
+    cast(s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(s);
+}
+
 /// Wolfkin Outcast costs {2} less while you control a Wolf or Werewolf.
 #[test]
 fn wolfkin_outcast_costs_two_less_with_a_werewolf() {
@@ -1226,7 +1232,12 @@ fn desperate_farmer_transforms_once_for_simultaneous_deaths() {
 #[test]
 fn panicked_bystander_transforms_after_three_life() {
     for deaths in [2usize, 3] {
-        let mut s = five_color_setup(&["Panicked Bystander", "Gray Ogre", "Pyroclasm"]);
+        let mut s = five_color_setup(&[
+            "Panicked Bystander",
+            "Gray Ogre",
+            "Pyroclasm",
+            "Lightning Bolt",
+        ]);
         let bystander = s.force_permanent_on_battlefield(0, "Panicked Bystander");
         until_end_of_turn(&mut s, bystander, Modification::pump(0, 5));
         for _ in 0..deaths {
@@ -1236,6 +1247,8 @@ fn panicked_bystander_transforms_after_three_life() {
         spend_colorless(&mut s);
         settle(&mut s);
         s.assert_life(0, 20 + deaths as i32);
+        bolt_self(&mut s);
+        s.assert_life(0, 17 + deaths as i32);
         s.advance_to_active_step(0, StepKind::End);
         settle(&mut s);
         let expected = if deaths == 3 {
@@ -3292,6 +3305,38 @@ fn restless_bloodseeker_bleeds_after_life_gain_and_transforms_for_two_blood() {
     settle(&mut s);
     s.assert_life(0, 25);
     s.assert_life(1, 18);
+}
+
+#[test]
+fn bloodseeker_and_reveler_check_gross_life_gain_as_end_step_begins() {
+    let mut s = five_color_setup(&["Restless Bloodseeker", "Lightning Bolt"]);
+    let seeker = s.force_permanent_on_battlefield(0, "Restless Bloodseeker");
+    let reveler = s.force_permanent_on_battlefield(0, "Restless Bloodseeker");
+    s.game_mut()
+        .transform_permanent(reveler, TransformCause::Instruction);
+    assert_ne!(seeker, reveler);
+    assert_eq!(name(&s, seeker), "Restless Bloodseeker");
+    assert_eq!(name(&s, reveler), "Bloodsoaked Reveler");
+    s.game_mut().create_token("token.food", PlayerId(0));
+    bolt_self(&mut s);
+    s.assert_life(0, 17);
+
+    let mut early = s.clone();
+    activate_named(&mut early, "Food Token", 0);
+    settle(&mut early);
+    early.assert_life(0, 20);
+    early.advance_to_active_step(0, StepKind::End);
+    settle(&mut early);
+    assert_eq!(tokens_named(&early, 0, "Blood Token"), 2);
+
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(s.game().state.stack_objects.is_empty());
+    s.set_player_mana_pool(0, "CC");
+    activate_named(&mut s, "Food Token", 0);
+    settle(&mut s);
+    s.assert_life(0, 20);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(tokens_named(&s, 0, "Blood Token"), 0);
 }
 
 #[test]
@@ -5949,7 +5994,7 @@ fn markov_retribution_offers_only_modes_with_two_distinct_creatures() {
 
 #[test]
 fn markov_purifier_may_pay_to_draw_after_gaining_life() {
-    let mut s = five_color_setup(&["Markov Purifier"]);
+    let mut s = five_color_setup(&["Markov Purifier", "Lightning Bolt"]);
     let purifier = s.force_permanent_on_battlefield(0, "Markov Purifier");
     let hand = s.zone_size(0, ZoneType::Hand);
     s.advance_to_active_step(0, StepKind::End);
@@ -5961,6 +6006,9 @@ fn markov_purifier_may_pay_to_draw_after_gaining_life() {
     attack_and_settle(&mut s, &[purifier]);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     s.assert_life(0, 22);
+    s.set_player_mana_pool(0, "R");
+    bolt_self(&mut s);
+    s.assert_life(0, 19);
     let hand = s.zone_size(0, ZoneType::Hand);
     s.advance_to_active_step(0, StepKind::End);
     s.set_player_mana_pool(0, "CC");
@@ -7513,6 +7561,69 @@ fn voice_of_the_blessed_gains_keywords_at_four_and_ten_counters() {
     }
 }
 
+/// Lethal combat damage is checked before Voice's life-gain trigger resolves.
+#[test]
+fn voice_of_the_blessed_dies_before_its_life_gain_trigger_resolves() {
+    for (blocker, lethal) in [("Llanowar Elves", false), ("Runeclaw Bear", true)] {
+        let mut s = five_color_setup(&["Voice of the Blessed", "Healer's Hawk", blocker]);
+        let voice = s.force_permanent_on_battlefield(0, "Voice of the Blessed");
+        let voice_card = card_of(&s, voice);
+        let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
+        s.force_permanent_on_battlefield(1, blocker);
+        for attacker in [voice, hawk] {
+            clear_summoning_sickness(&mut s, attacker);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[voice, hawk]);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        s.declare_block();
+        s.advance_to_active_step(0, StepKind::CombatDamage);
+        s.assert_life(0, 21);
+        assert!(matches!(
+            s.game().state.stack_objects.last(),
+            Some(trigger @ StackObject::TriggeredAbility(_)) if trigger.source_object() == voice_card
+        ));
+        if lethal {
+            assert_eq!(zone_of(&s, voice_card), Some(ZoneType::Graveyard));
+        } else {
+            assert_eq!(permanent(&s, voice).damage, 1);
+            assert_eq!(counters(&s, voice), 0);
+        }
+        settle(&mut s);
+        if lethal {
+            assert_eq!(zone_of(&s, voice_card), Some(ZoneType::Graveyard));
+        } else {
+            assert_eq!(counters(&s, voice), 1);
+        }
+    }
+}
+
+#[test]
+fn voice_of_the_blessed_gaining_flying_does_not_undo_a_block() {
+    let mut s = five_color_setup(&["Voice of the Blessed", "Gray Ogre"]);
+    let voice = s.force_permanent_on_battlefield(0, "Voice of the Blessed");
+    let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let blocker_card = card_of(&s, blocker);
+    s.game_mut().create_token("token.food", PlayerId(0));
+    set_counters(&mut s, voice, CounterKind::PlusOnePlusOne, 3);
+    assert!(!keywords(&s, voice).has(Keyword::Flying));
+    clear_summoning_sickness(&mut s, voice);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, voice);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.set_player_mana_pool(0, "CC");
+    activate_named(&mut s, "Food Token", 0);
+    settle(&mut s);
+    assert_eq!(s.current_step(), StepKind::DeclareBlockers);
+    assert!(keywords(&s, voice).has(Keyword::Flying));
+
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 20);
+    assert_eq!(permanent(&s, voice).damage, 2);
+    assert_eq!(zone_of(&s, blocker_card), Some(ZoneType::Graveyard));
+}
+
 /// Hallowed Haunting gives your creatures flying and vigilance only while
 /// you control seven or more enchantments.
 #[test]
@@ -7934,6 +8045,74 @@ fn heron_of_hope_adds_one_to_each_life_gain() {
     s.assert_life(0, 25);
     assert_eq!(s.game().characteristics(ogre).pt(), (4, 5));
     assert_eq!(counters_of(&s, voice, CounterKind::PlusOnePlusOne), 2);
+}
+
+/// A computed gain is one event, even when several Herons replace it.
+#[test]
+fn heron_of_hope_adds_one_per_heron_to_a_computed_gain() {
+    for herons in 1..=3 {
+        let mut s = five_color_setup(&[
+            "Heron of Hope",
+            "Voice of the Blessed",
+            "Archway Angel",
+            "Azorius Guildgate",
+        ]);
+        let voice = s.force_permanent_on_battlefield(0, "Voice of the Blessed");
+        for _ in 0..herons {
+            s.force_permanent_on_battlefield(0, "Heron of Hope");
+        }
+        force_lands(&mut s, 0, "Azorius Guildgate", 2);
+        play::enter_and_settle(&mut s, "Archway Angel");
+        s.assert_life(0, 24 + herons);
+        assert_eq!(counters(&s, voice), 1);
+    }
+}
+
+/// Two points of lifelink damage make one gain per source, not per recipient.
+#[test]
+fn heron_and_voice_count_one_life_gain_per_combat_damage_source() {
+    let mut s = five_color_setup(&[
+        "Heron of Hope",
+        "Voice of the Blessed",
+        "Markov Purifier",
+        "Healer's Hawk",
+        "Savannah Lions",
+    ]);
+    s.force_permanent_on_battlefield(0, "Heron of Hope");
+    let voice = s.force_permanent_on_battlefield(0, "Voice of the Blessed");
+
+    let mut split = s.clone();
+    let purifier = split.force_permanent_on_battlefield(0, "Markov Purifier");
+    let lions = split.force_permanent_on_battlefield(1, "Savannah Lions");
+    let lions_card = card_of(&split, lions);
+    clear_summoning_sickness(&mut split, purifier);
+    until_end_of_turn(
+        &mut split,
+        purifier,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+    );
+    split.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut split, purifier);
+    pass_until(&mut split, ActionSpaceKind::DeclareBlocker);
+    split.declare_block();
+    pass_until(&mut split, ActionSpaceKind::Modal);
+    choose_mode(&mut split, 1);
+    split.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(zone_of(&split, lions_card), Some(ZoneType::Graveyard));
+    split.assert_life(1, 19);
+    split.assert_life(0, 23);
+    assert_eq!(counters(&split, voice), 1);
+
+    let hawks = [(); 2].map(|_| s.force_permanent_on_battlefield(0, "Healer's Hawk"));
+    for hawk in hawks {
+        clear_summoning_sickness(&mut s, hawk);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &hawks);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 18);
+    s.assert_life(0, 24);
+    assert_eq!(counters(&s, voice), 2);
 }
 
 /// Heron of Hope buys lifelink until end of turn for {1}{W}.
@@ -11445,6 +11624,25 @@ fn boarded_window_exiles_after_four_damage_not_life_loss() {
         );
         s.assert_life(1, life);
     }
+}
+
+#[test]
+fn boarded_window_counts_earlier_damage_despite_life_gain() {
+    let mut s = five_color_setup(&["Boarded Window", "Lightning Bolt"]);
+    bolt_self(&mut s);
+    bolt_self(&mut s);
+    s.assert_life(0, 14);
+    s.game_mut().create_token("token.food", PlayerId(0));
+    activate_named(&mut s, "Food Token", 0);
+    settle(&mut s);
+    s.assert_life(0, 17);
+    let window = cast_paid(&mut s, "Boarded Window");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, window), Some(ZoneType::Battlefield));
+
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, window), Some(ZoneType::Exile));
 }
 
 /// Screaming Swarm's graveyard ability puts it second from the top of its
