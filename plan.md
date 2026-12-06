@@ -275,3 +275,6 @@ Boards from this cohort that can grow copies, replacements, or legal choices:
 
 ## Pass 10 — done (eecae67945)
 Directed tests for the 11 remaining MSH-01 cards (msh.rs, 107 msh tests pass). Clue token name is "Clue Token". Still open: Take Up the Shield lifelink/indestructible/fizzle tests (optional). Next: final slice — scryfall_cards.json text append, review.jsonl rows, rebuild extension, refresh_printings/academy fixtures, oracle_rulings_none.txt (56 keys), record-conformance, handoff checks.
+
+## Pass 11 — final slice done
+36 cards snapshotted in scryfall_cards.json (Galactus keywords [] — Trample belongs to the token); 36 review.jsonl rows removed; printings refreshed from bulk; 36 zero-ruling keys; Academy fixtures + record-conformance refreshed. Passed: conformance_tests, catalog scryfall::, oracle_rulings, mechanic_rulings (msh needs 0), state_edit, text_observation, input_scales, census msh. Deferred: check_scryfall.py, Squirrel Girl `tugl` printing id, Take Up the Shield lifelink/indestructible/fizzle tests. Note: branch adds 36 cards (not 56) per fixture diff.
