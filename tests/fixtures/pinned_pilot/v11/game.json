@@ -791,6 +791,6 @@
     "seed": 353,
     "winner": 1
   },
-  "reason": "Recheck the pinned game after the CR 117.3c priority handoff and CR 117.5 stabilization correction, using the same v11 weights.",
-  "revision": "5e6d41533f3fd2248f56ea51511c53216be9e2a5"
+  "reason": "MTG-719 replaces target, choice and batch selector tokens with ObjectClause and keeps targeting separate. Retired vocabulary keys are classified in token_renames.rs.",
+  "revision": "d7c60ebd2380853928d5ed710074765c58466ce1"
 }

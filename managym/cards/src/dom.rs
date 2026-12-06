@@ -1,7 +1,7 @@
 //! Dominaria.
 use std::sync::Arc;
 
-use managym_state::ability::{Actor, EffectValue, Scope};
+use managym_state::ability::{Actor, EffectValue, ObjectClause};
 use managym_state::permission::{PlayLimit, PlayScope, PlayTerms, StaticPlay};
 use managym_state::zone::ZoneType;
 use managym_state::{
@@ -260,13 +260,10 @@ fn knight_of_grace() -> CardDefinition {
                 StaticAbility::continuous(
                     StaticScope::This,
                     Some(Condition::at_least(
-                        ObjectSelector::each(
-                            Scope::BATTLEFIELD,
-                            CardPredicate {
-                                colors_any: vec![Color::Black],
-                                ..Default::default()
-                            },
-                        )
+                        ObjectSelector::each(ObjectClause::permanent(CardPredicate {
+                            colors_any: vec![Color::Black],
+                            ..Default::default()
+                        }))
                         .count(),
                         1,
                     )),
@@ -298,13 +295,10 @@ fn knight_of_malice() -> CardDefinition {
                 StaticAbility::continuous(
                     StaticScope::This,
                     Some(Condition::at_least(
-                        ObjectSelector::each(
-                            Scope::BATTLEFIELD,
-                            CardPredicate {
-                                colors_any: vec![Color::White],
-                                ..Default::default()
-                            },
-                        )
+                        ObjectSelector::each(ObjectClause::permanent(CardPredicate {
+                            colors_any: vec![Color::White],
+                            ..Default::default()
+                        }))
                         .count(),
                         1,
                     )),

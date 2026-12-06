@@ -1,8 +1,8 @@
 //! Gatecrash.
 use managym_cards_shared::guildgate;
 use managym_state::ability::{
-    Ability, Actor, Aggregate, AttackSize, Effect, ObjectProperty, ObjectSelector, Per,
-    PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
+    Ability, Actor, Aggregate, AttackSize, Effect, ObjectClause, ObjectProperty, ObjectSelector,
+    Per, PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
     CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords, PrintedCharacteristics,
@@ -177,11 +177,10 @@ fn aetherize() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{3}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::return_to_hand(ObjectSelector::each(
-                Scope::BATTLEFIELD,
-                CardPredicate {
+                ObjectClause::permanent(CardPredicate {
                     attacking: true,
                     ..CardPredicate::creature()
-                },
+                }),
             ))],
             text_box: "Return all attacking creatures to their owner's hand.".into(),
             ..Default::default()

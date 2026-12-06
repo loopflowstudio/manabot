@@ -1980,6 +1980,63 @@ def test_changeling_reaches_the_elf_anthem_and_viewer_text() -> None:
     assert (mauler["power"], mauler["toughness"]) == (3, 3)
 
 
+def test_shroud_reaches_viewer_text_and_observation() -> None:
+    env = priority_root((), ("Mountain", "Gray Ogre"))
+    payload = json.loads(capture_text_decision(env).capture_json)
+    state = payload["observation"]["viewer_state"]
+    _, ogre = state["agent_permanents"]
+    ogre["keywords"]["shroud"] = True
+    if "card" in ogre and ogre["card"] is not None:
+        ogre["card"]["keywords"]["shroud"] = True
+    else:
+        for card in state["agent_cards"]:
+            if card["name"] == "Gray Ogre":
+                card["keywords"]["shroud"] = True
+    effect = {
+        "modification": "AddKeywords",
+        "keywords": ["shroud"],
+        "duration": "EndOfTurn",
+        "timestamp": 90,
+    }
+    ogre["effects"] = [effect]
+    incarnation = next(
+        link["incarnation"]
+        for link in payload["objects"].values()
+        if link.get("permanent_id") == ogre["id"]
+    )
+    state["shared_effects"] = [
+        {
+            "effect": effect,
+            "controller_id": state["agent"]["id"],
+            "source": None,
+            "members": [
+                {
+                    "target": {"object_id": ogre["id"], "incarnation": incarnation},
+                    "order": 0,
+                }
+            ],
+        }
+    ]
+    decision = render_decision(_redigest(payload))
+    ogre_line = next(
+        line
+        for line in decision.text.splitlines()
+        if "Gray Ogre" in line and "effective keywords" in line
+    )
+    assert "; effective keywords shroud;" in ogre_line
+    effect_line = next(
+        line for line in decision.text.splitlines() if line.startswith("Effect 1: ")
+    )
+    assert "shroud" in effect_line and "until end of turn" in effect_line
+    viewer_obs = _viewer_observation(decision)
+    assert viewer_obs.agent_permanents[1].characteristics.keywords.shroud
+    board = serialize_observation(viewer_obs)["agent"]["battlefield"]
+    projected = next(
+        permanent for permanent in board if permanent["name"] == "Gray Ogre"
+    )
+    assert projected["keywords"] == ["shroud"]
+
+
 def test_permanent_control_and_blocked_status_are_visible() -> None:
     env = priority_root((), ("Mountain", "Gray Ogre"), opponent=("Gray Ogre",))
     payload = json.loads(capture_text_decision(env).capture_json)

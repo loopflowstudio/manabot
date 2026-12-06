@@ -2690,6 +2690,9 @@
           "reach": {
             "kind": "attribute"
           },
+          "shroud": {
+            "kind": "attribute"
+          },
           "split_second": {
             "kind": "attribute"
           },

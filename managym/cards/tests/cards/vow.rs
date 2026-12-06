@@ -32,7 +32,7 @@ use managym::{
     },
     state::{
         ability::{
-            Ability, Actor, DayNight, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope,
+            Ability, Actor, DayNight, Effect, EffectValue, ObjectSelector, PlayerSelector,
             TargetRequirement, TargetSpec, TriggerCondition, TurnStep,
         },
         card::{
@@ -1514,10 +1514,7 @@ fn villager_copying_at_night() -> (Scenario, PermanentId) {
     s.game_mut().state[villager]
         .replacement_effects
         .push(ReplacementEffect::EntersAsCopy {
-            on: EntryCopyScope::This {
-                scope: Scope::BATTLEFIELD,
-                predicate: CardPredicate::creature(),
-            },
+            on: EntryCopyScope::This(managym_state::ability::ObjectClause::creature()),
             exceptions: vec![],
             additional_counters: None,
         });

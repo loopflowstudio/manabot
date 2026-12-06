@@ -366,11 +366,15 @@ fn deadly_brew() -> CardDefinition {
                 CardPredicate::creature_or_planeswalker(),
                 1,
                 vec![Effect::if_you_do(vec![Effect::select_cards(
-                    ObjectSelector::ZoneMatching {
-                        zone: ZoneType::Graveyard,
-                        owner: managym_state::ability::Actor::You,
-                        predicate: CardPredicate::permanent(),
+                    ObjectSelector::Each {
+                        clause: managym_state::ability::ObjectClause::graveyard_card_by(
+                            managym_state::ability::Actor::You,
+                            CardPredicate::permanent(),
+                        ),
+                        controller: None,
                         except: Some(managym_state::ability::Except::Moved),
+                        max_mana_value: None,
+                        exact_mana_value: None,
                     },
                     CardPredicate::default(),
                     0,

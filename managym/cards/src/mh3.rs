@@ -1,7 +1,7 @@
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, StackAbilityKind, TargetSpec,
-        TriggerCondition, TurnStep,
+        Ability, Actor, Effect, EffectValue, ObjectClause, ObjectSelector, StackAbilityKind,
+        TargetSpec, TriggerCondition, TurnStep,
     },
     card::{
         AdditionalCost, CardDefinition, CardType, CardTypes, EntryChoiceKind, GraveyardMover,
@@ -27,10 +27,10 @@ fn consign_to_memory() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             additional_costs: vec![AdditionalCost::Replicate(ManaCost::parse("{1}"))],
             spell_effects: vec![Effect::Counter {
-                what: ObjectSelector::Target(TargetSpec::any_of(vec![
-                    TargetSpec::ability_matching(StackAbilityKind::Triggered),
-                    TargetSpec::spell_matching(CardPredicate::colorless()),
-                ])),
+                what: ObjectSelector::Target(TargetSpec {
+                    objects: ObjectClause::spell_matching(CardPredicate::colorless()),
+                    ..TargetSpec::ability_matching(StackAbilityKind::Triggered)
+                }),
                 exile_if: None,
             }],
             text_box: text_box.into(),

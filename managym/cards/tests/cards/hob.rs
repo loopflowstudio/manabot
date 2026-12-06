@@ -8755,8 +8755,8 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
     use managym::flow::event::{DamageTarget, GameEvent};
     use managym::state::{
         ability::{
-            Ability, Actor, Aggregate, Effect, ObjectProperty, ObjectSelector, PlayerSelector,
-            Scope, TriggerCondition, TriggerSubject,
+            Ability, Actor, Aggregate, Effect, ObjectClause, ObjectProperty, ObjectSelector,
+            PlayerSelector, TriggerCondition, TriggerSubject,
         },
         predicate::CardPredicate,
         zone::ZoneType,
@@ -8822,8 +8822,7 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
             managym::state::card::CardType::Creature,
         ];
         s.game_mut().state[wipe].spell_effects = vec![Effect::destroy(ObjectSelector::each(
-            Scope::BATTLEFIELD,
-            victims,
+            ObjectClause::permanent(victims),
         ))];
         assert_eq!(zone_of(&s, wipe), Some(ZoneType::Hand));
         cast_card(&mut s, wipe);

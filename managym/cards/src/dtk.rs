@@ -1,7 +1,8 @@
 //! Dragons of Tarkir.
 use managym_state::ability::{
-    Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectProperty,
-    ObjectSelector, PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+    Ability, Actor, Aggregate, BoundController, CompareOp, Condition, Effect, EffectValue,
+    ObjectClause, ObjectProperty, ObjectSelector, PlayerSelector, TargetSpec, TriggerCondition,
+    TriggerSubject, TurnStep,
 };
 use managym_state::card::{
     CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, StaticAbility,
@@ -67,7 +68,10 @@ fn clone_legion() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{7}{U}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::create_token_copies(
-                ObjectSelector::each(Scope::TargetPlayerControls, CardPredicate::creature()),
+                ObjectSelector::each_controlled_by(
+                    BoundController::TargetPlayer,
+                    CardPredicate::creature(),
+                ),
                 1,
             )],
             text_box: text_box.into(),
@@ -221,10 +225,9 @@ fn seismic_rupture() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::deal_damage(
                 2,
-                ObjectSelector::each(
-                    Scope::BATTLEFIELD,
+                ObjectSelector::each(ObjectClause::permanent(
                     CardPredicate::creature().and_not(CardPredicate::keyword(Keyword::Flying)),
-                ),
+                )),
             )],
             text_box: text_box.into(),
             ..Default::default()

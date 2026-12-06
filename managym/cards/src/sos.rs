@@ -3,7 +3,7 @@ use super::enters_prepared;
 use managym_cards_shared::lightning_bolt_printed;
 use managym_state::ability::Modes;
 use managym_state::ability::TriggerProgram;
-use managym_state::ability::{CompareOp, PlayerQuantity, Scope};
+use managym_state::ability::{CompareOp, ObjectClause, PlayerQuantity};
 use managym_state::payment::How;
 use managym_state::{
     ability::{
@@ -1065,7 +1065,7 @@ fn emeritus_of_truce() -> CardDefinition {
                     },
                     Effect::If {
                         condition: Condition::compare(
-                            ObjectSelector::each(Scope::controlled_by(Actor::Opponent), CardPredicate::creature())
+                            ObjectSelector::each(ObjectClause::creature_opponent_controls())
                                 .count(),
                             CompareOp::Gt,
                             ObjectSelector::each_you_control(CardPredicate::creature()).count(),
