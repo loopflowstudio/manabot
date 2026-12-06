@@ -234,7 +234,6 @@ fn stack(
                 target_divisions: Vec::new(),
                 x: 0,
                 loyalty_change: None,
-                granted_by: None,
                 acquired: None,
                 paid: Default::default(),
             })
@@ -2901,7 +2900,6 @@ fn hypothesize_decklist_library_only_search_redraws_unseen_hand_and_manifest() {
             target: Target::Player(owner),
             requirement: 0,
             legal: true,
-            share: 0,
             division: 0,
         });
         source.run_frame(search);
@@ -3135,7 +3133,6 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
             targets: Vec::new(),
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
-            target_shares: Vec::new(),
         }),
         owed: Vec::new(),
         receipt: Default::default(),
@@ -5459,7 +5456,6 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                 "iteration" => {
                     frame.iteration = Some(TargetIteration {
                         remaining: vec![ResolutionTarget {
-                            share: 0,
                             target: Target::Permanent(subject),
                             requirement: 0,
                             legal: true,
@@ -7664,7 +7660,6 @@ fn effect_value_keeps_target_lki_and_filters_aggregates_by_source_name() {
     let mut frame = EffectFrame::new(player, vec![]);
     frame.source_identity = Some(AbilitySource::new(source, Some(source)));
     frame.targets = vec![ResolutionTarget {
-        share: 0,
         target: Target::Permanent(other),
         requirement: 0,
         legal: true,
@@ -7719,21 +7714,18 @@ fn effect_value_keeps_target_lki_and_filters_aggregates_by_source_name() {
             target: Target::Permanent(first),
             requirement: 0,
             legal: true,
-            share: 0,
             division: 0,
         },
         ResolutionTarget {
             target: Target::Permanent(first),
             requirement: 1,
             legal: true,
-            share: 0,
             division: 0,
         },
         ResolutionTarget {
             target: Target::Permanent(illegal),
             requirement: 1,
             legal: false,
-            share: 0,
             division: 0,
         },
     ]);
@@ -7777,18 +7769,13 @@ fn per_recipient_amount_keeps_cross_clause_property_and_recipient_shares() {
             target: Target::Permanent(id),
             requirement,
             legal: true,
-            share: [1, 2][requirement],
             division: [2, 3][requirement],
         })
         .collect();
     let recipient = Some(frame.targets[1]);
     let power = ObjectSelector::Target(TargetSpec::creature())
         .property(ObjectProperty::Power, Aggregate::Sum);
-    for (amount, expected) in [
-        (power, 4),
-        (EffectValue::TargetShare, 2),
-        (EffectValue::TargetDivision, 3),
-    ] {
+    for (amount, expected) in [(power, 4), (EffectValue::TargetDivision, 3)] {
         assert_eq!(
             game.effect_value_in(&amount, &frame, recipient, Asker::Frame(&frame)),
             expected,
@@ -8610,7 +8597,6 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                                 targets: Vec::new(),
                                 target_req_indices: Vec::new(),
                                 target_divisions: Vec::new(),
-                                target_shares: Vec::new(),
                             },
                         ),
                         owed: Vec::new(),

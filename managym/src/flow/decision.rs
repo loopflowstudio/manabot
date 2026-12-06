@@ -244,8 +244,6 @@ impl FrameCompletion {
 /// chosen object as the final target. Presence is checked separately on use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ResolutionTarget {
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub share: u8,
     pub target: Target,
     pub requirement: usize,
     pub legal: bool,

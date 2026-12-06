@@ -1410,10 +1410,18 @@ fn sacrifices_one(count: &usize) -> bool {
     *count == 1
 }
 
+/// A Layer-6 acquisition (CR 607.5) and its source if granted by an attachment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct AbilityGrant {
+    pub key: crate::ability::GrantKey,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attachment: Option<AttachedGrant>,
+}
+
 /// The exact object whose `attached_grants().nth(index)` an ability granted to
 /// another permanent came from; the stack keeps it after the grantor leaves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct AbilityGrant {
+pub struct AttachedGrant {
     #[serde(serialize_with = "crate::game_object::exact")]
     pub grantor: ObjectId,
     pub index: usize,
@@ -1501,15 +1509,11 @@ pub struct ActivatedAbilityDefinition {
     /// When and how often the ability may be activated (CR 602.5).
     #[serde(skip_serializing_if = "ActivationRestrictions::is_none")]
     pub restrictions: ActivationRestrictions,
-    /// Set only on abilities `Characteristics::activated_abilities` lists
-    /// from a grantor; printed abilities have none.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub granted_by: Option<AbilityGrant>,
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited this
     /// ability on a permanent, or `None` for printed / Layer-1 copied abilities.
     /// Omitted from catalog serialization.
     #[serde(skip)]
-    pub acquired: Option<crate::ability::GrantKey>,
+    pub acquired: Option<AbilityGrant>,
     /// Resolution effects in printed order ("draw a card, then discard a card").
     pub effects: Vec<Effect>,
 }
@@ -2293,8 +2297,6 @@ pub struct PrintedCharacteristics {
     pub triggered_mana_abilities: Vec<TriggeredManaAbility>,
     pub activated_abilities: Vec<ActivatedAbilityDefinition>,
     pub spell_effects: Vec<Effect>,
-    /// Total divided among chosen targets as this spell is cast (CR 601.2d).
-    pub division: u8,
     /// Explicit targeting clauses for multi-target or effect-decoupled
     /// spells. When empty, a single requirement is derived from the first
     /// targeted spell effect.
@@ -2470,8 +2472,6 @@ struct DefinitionWire<'a> {
     triggered_mana_abilities: &'a Vec<TriggeredManaAbility>,
     activated_abilities: &'a Vec<ActivatedAbilityDefinition>,
     spell_effects: &'a Vec<Effect>,
-    #[serde(skip_serializing_if = "crate::is_zero")]
-    division: u8,
     targeting: &'a Vec<TargetRequirement>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     additional_costs: &'a Vec<AdditionalCost>,
@@ -2563,7 +2563,6 @@ impl PrintedCharacteristics {
             triggered_mana_abilities: &self.triggered_mana_abilities,
             activated_abilities: &self.activated_abilities,
             spell_effects: &self.spell_effects,
-            division: self.division,
             targeting: &self.targeting,
             additional_costs: &self.additional_costs,
             keywords: &self.keywords,
@@ -2903,7 +2902,7 @@ impl PrintedCharacteristics {
     }
 
     /// The activated abilities this grants the creature it is attached to,
-    /// in printed order; `AbilityGrant::index` indexes this sequence.
+    /// in printed order; `AttachedGrant::index` indexes this sequence.
     pub fn attached_grants(&self) -> impl Iterator<Item = &ActivatedAbilityDefinition> {
         self.statics.iter().filter_map(|ability| match ability {
             StaticAbility::AttachedHas(granted) => Some(granted),
@@ -2947,7 +2946,6 @@ impl PrintedCharacteristics {
             triggered_mana_abilities,
             activated_abilities,
             spell_effects,
-            division: _,
             targeting: _,
             additional_costs: _,
             keywords,

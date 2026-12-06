@@ -6,10 +6,14 @@
 - Static production bundle check:
   ```sh
   ACADEMY_STATIC_BUILD=1 npm --prefix academy/ui run build
-  ACADEMY_FRONTEND_BUILD=academy/ui/build uv run --no-sync uvicorn managym.academy.server:app --port <port>
+  ACADEMY_FRONTEND_BUILD=academy/ui/build uv run --no-sync python -c 'import sys; from managym.cli import main; sys.exit(main())' academy --no-open --port <port>
   ```
-- Keep temporary databases, logs, and `ETUDE_HOME` under `.runs/`. Send `SIGINT` to the Python uvicorn PID (not an outer `uv` wrapper; `nohup` ignores `SIGINT`, so use a pty or direct child process when testing graceful shutdown).
+  Bare `uvicorn managym.academy.server:app` serves the API but 404s the UI.
+- Keep temporary databases, logs, and `ETUDE_HOME` under `.runs/`. Send `SIGINT` to the Python server PID (not an outer `uv` wrapper; `nohup` ignores `SIGINT`, so stop those with `SIGTERM`, and use a pty or direct child process when testing graceful shutdown).
 - After Rust edits, rebuild and atomically install `managym/_managym*.so` before starting the server (see `managym/AGENTS.md#rust-commands-and-bindings`).
+
+- Reach a deep decision with a `/ws/play` script (`new_game` with `{card: count}` decks and `villain_type: "passive"`, then `command` offers by label), then open `/?game=<id>` to click it.
+- Games saved by the base: `git archive <base> | tar -x -C .runs/qa/base`, `touch` every extracted `managym/` file (archive mtimes make cargo reuse newer artifacts), build there with its own `CARGO_TARGET_DIR`, serve with `PYTHONPATH` at it, then `resume` the same `ACADEMY_TRACES_DIR` on HEAD. Any changed offer description ends a resumed game as `record_diverged`.
 
 ## Browser and Playwright checks
 
