@@ -9030,3 +9030,64 @@ fn ultima_weapon_destroys_a_creature_when_equipped_creature_attacks() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
 }
+
+/// Aettir and Priwen sets the equipped creature's base power and toughness
+/// to its controller's life total, tracked live; counters apply on top.
+#[test]
+fn aettir_and_priwen_base_pt_tracks_life_total_under_counters() {
+    let mut s = five_color_setup(&["Aettir and Priwen", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let aettir = s.force_permanent_on_battlefield(0, "Aettir and Priwen");
+    s.set_player_mana_pool(0, "5");
+    activate(&mut s, aettir, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (20, 20));
+    s.game_mut().state.players[0].life = 14;
+    assert_eq!(s.game().characteristics(ogre).pt(), (14, 14));
+    s.game_mut().state.players[0].life = 3;
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+}
+
+/// Excalibur II collects a charge counter for each life gain and pumps its
+/// host by the counters.
+#[test]
+fn excalibur_ii_counts_life_gain_into_equipped_pump() {
+    let mut s = five_color_setup(&["Excalibur II", "Gray Ogre", "Hinterland Sanctifier"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Hinterland Sanctifier");
+    let sword = s.force_permanent_on_battlefield(0, "Excalibur II");
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+}
+
+/// Cloud's equip discount applies only when Cloud is the target, and its
+/// double strike and indestructibility need an Equipment and Cloud's turn.
+#[test]
+fn cloud_discounts_equips_on_itself_and_grants_double_strike_on_own_turn() {
+    let mut s = five_color_setup(&["Cloud, Planet's Champion", "Gray Ogre", "Buster Sword"]);
+    let cloud = s.force_permanent_on_battlefield(0, "Cloud, Planet's Champion");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let sword = s.force_permanent_on_battlefield(0, "Buster Sword");
+    assert!(!s.game().characteristics(cloud).keywords.has(Keyword::DoubleStrike));
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(cloud)));
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    let c = s.game().characteristics(cloud);
+    assert_eq!(c.pt(), (7, 6));
+    assert!(c.keywords.has(Keyword::DoubleStrike));
+    assert!(c.keywords.has(Keyword::Indestructible));
+}

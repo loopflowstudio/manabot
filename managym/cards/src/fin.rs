@@ -1,9 +1,9 @@
 //! Final Fantasy.
 use managym_state::ability::{
-    Aggregate, CompareOp, HistoryTurn, Modes, ObjectProperty, PlayerQuantity, TargetsTogether,
+    Aggregate, CastFrom, CastManaValue, CastWindow, CompareOp, HistoryTurn, Modes, ObjectProperty, PlayerQuantity, TargetsTogether,
     TriggerProgram, TurnCount,
 };
-use managym_state::cost_modification::{CostModification, CostSubject};
+use managym_state::cost_modification::{CostModification, CostSubject, CostTarget};
 use managym_state::payment::How;
 use managym_state::{
     ability::{
@@ -103,6 +103,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         lion_heart(),
         coral_sword(),
         ultima_weapon(),
+        aettir_and_priwen(),
+        excalibur_ii(),
+        buster_sword(),
+        cloud_planets_champion(),
+        beatrix_loyal_general(),
         summoners_grimoire(),
         white_mages_staff(),
         sages_nouliths(),
@@ -6653,4 +6658,141 @@ fn ultima_weapon() -> CardDefinition {
     }];
     card.printed.statics = vec![attached_pump(7, 7)];
     card
+}
+
+fn aettir_and_priwen() -> CardDefinition {
+    let mut card = equipment("fin.aettir_and_priwen", "038710ca-c756-4e66-a9de-278e676c9f5b", "Aettir and Priwen", "{6}", true,
+        "Equipped creature has base power and toughness X/X, where X is your life total.\nEquip {5}", "{5}");
+    let life = || EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal);
+    card.printed.statics = vec![StaticAbility::continuous(
+        StaticScope::Attached,
+        None,
+        vec![Modification::SetBasePt {
+            power: Some(life()),
+            toughness: Some(life()),
+        }],
+    )];
+    card
+}
+
+fn excalibur_ii() -> CardDefinition {
+    let mut card = equipment("fin.excalibur_ii", "d42e5fed-67ac-46d7-a5d4-78f661f3e8b4", "Excalibur II", "{1}", true,
+        "Whenever you gain life, put a charge counter on Excalibur II.\nEquipped creature gets +1/+1 for each charge counter on Excalibur II.\nEquip {3}", "{3}");
+    card.printed.abilities = vec![Ability::Triggered {
+        condition: TriggerCondition::GainsLife { who: Actor::You, nth: None },
+        intervening_if: None,
+        program: vec![Effect::put_counters(ObjectSelector::This, CounterKind::Charge, 1)].into(),
+    }];
+    let charges = || {
+        ObjectSelector::This.property(ObjectProperty::Counters(CounterKind::Charge), Aggregate::Sum)
+    };
+    card.printed.statics = vec![StaticAbility::continuous(
+        StaticScope::Attached,
+        None,
+        vec![Modification::ModifyPt { power: charges(), toughness: charges() }],
+    )];
+    card
+}
+
+fn buster_sword() -> CardDefinition {
+    let mut card = equipment("fin.buster_sword", "374d7383-a1a7-4eea-91f7-290180e14cc9", "Buster Sword", "{3}", false,
+        "Equipped creature gets +3/+2.\nWhenever equipped creature deals combat damage to a player, draw a card, then you may cast a spell from your hand with mana value less than or equal to that damage without paying its mana cost.\nEquip {2}", "{2}");
+    card.printed.abilities = vec![Ability::Triggered {
+        condition: TriggerCondition::DealsCombatDamage {
+            subject: TriggerSubject::Attached,
+            to: Some(Actor::AnyPlayer),
+            per: Per::Object,
+        },
+        intervening_if: None,
+        program: vec![
+            Effect::draw_cards(EffectValue::Fixed(1)),
+            Effect::MayCast(CastWindow {
+                mana_value: Some(CastManaValue::Below(EffectValue::TriggeringAmount.plus(1))),
+                ..CastWindow::new(CastFrom::Hand).free()
+            }),
+        ]
+        .into(),
+    }];
+    card.printed.statics = vec![attached_pump(3, 2)];
+    card
+}
+
+fn cloud_planets_champion() -> CardDefinition {
+    let text_box = "During your turn, as long as Cloud is equipped, it has double strike and indestructible.\nEquip abilities you activate that target Cloud cost {2} less to activate.";
+    typed_card(
+        "fin.cloud_planets_champion",
+        "a6d58067-337d-43dc-b4a3-c6acc701d450",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Cloud, Planet's Champion".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}{W}")),
+            supertypes: vec!["Legendary".into()],
+            subtypes: subtypes(&["Human", "Soldier", "Mercenary"]),
+            power: Some(4),
+            toughness: Some(4),
+            statics: vec![
+                StaticAbility::continuous(
+                    StaticScope::This,
+                    Some(Condition::AllOf(vec![
+                        Condition::YourTurn,
+                        Condition::SourceMatches(CardPredicate {
+                            equipped: true,
+                            ..Default::default()
+                        }),
+                    ])),
+                    vec![Modification::AddKeywords(Keywords::of(&[
+                        Keyword::DoubleStrike,
+                        Keyword::Indestructible,
+                    ]))],
+                ),
+                CostModification::reduce(CostSubject::equip(), 2)
+                    .if_targets(CostTarget::This)
+                    .into(),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn beatrix_loyal_general() -> CardDefinition {
+    let text_box = "Vigilance\nAt the beginning of combat on your turn, you may attach any number of Equipment you control to target creature you control.";
+    let equipment = CardPredicate::subtype("Equipment");
+    typed_card(
+        "fin.beatrix_loyal_general",
+        "9da83b07-4978-4af7-be51-8aa8f35ec0bb",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Beatrix, Loyal General".into(),
+            mana_cost: Some(ManaCost::parse("{4}{W}{W}")),
+            supertypes: vec!["Legendary".into()],
+            subtypes: subtypes(&["Human", "Soldier"]),
+            power: Some(4),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                program: vec![Effect::SelectCards {
+                    from: ObjectSelector::each_you_control(equipment.clone()),
+                    predicate: equipment,
+                    max_mana_value: None,
+                    min: 0,
+                    max: EffectValue::Fixed(100),
+                    may: true,
+                    distinct_names: false,
+                    random: false,
+                    effects: vec![Effect::Attach {
+                        attachment: ObjectSelector::Selected,
+                        what: ObjectSelector::Target(TargetSpec::creature_you_control()),
+                        optional: false,
+                    }],
+                    if_declined: vec![],
+                }]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
 }
