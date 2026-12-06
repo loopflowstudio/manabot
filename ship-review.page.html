@@ -1,0 +1,192 @@
+<h1>MTG-676 ship review: price Bargain and printed sacrifices with the spell's cost permissions</h1>
+
+<p><strong>PR:</strong> <a href="https://github.com/loopflowstudio/manabot/pull/721">#721</a> (<code>fe619c490d</code> against base <code>d351e71a33</code>). <strong>Review mode:</strong> headless stand-in for Jack Heart; no <code>qa</code> step exists in the <code>coverage</code> graph (which runs <code>card-review</code> → <code>realign</code> → <code>card-perf</code> → <code>compress</code> → <code>pr-publish</code> → <code>ship-review</code> → <code>deliver</code>). Concept review findings F1 and F3 are already applied on this branch; no code changes were made during ship-review.</p>
+
+<h2>1. What was built</h2>
+
+<p>When a player has <em>priority</em> (permission to cast a spell) and checks whether a spell with Bargain or a printed "As an additional cost, sacrifice…" can be cast, the engine previously checked each sacrifice candidate without the spell's <em>cost help</em> (non-mana payment permissions: Convoke, Improvise, Delve, and Waterbend) and, for printed sacrifices, without any announced life cost. As a result, a spell that could legally finish payment was either refused at priority or lost its Bargain option.</p>
+
+<p>With this change:</p>
+<ul>
+  <li><strong>Archon's Glory + Teval, Arbiter of Virtue + Howling Moon + Plains + Hill Giant (graveyard) vs. Thalia, the Survivor:</strong> Archon's Glory (taxed to <code>{1}{W}</code>) offers both Bargain and Decline at priority, from hand and via Iroh, Grand Lotus's flashback. Accepting Bargain sacrifices Howling Moon and exiles Hill Giant for Delve under both manual and automatic mana payment; under flashback, Archon's Glory cannot exile itself (CR 601.2a).</li>
+  <li><strong>Treasure reservation and Improvise (CR 601.2g–h):</strong> When a Treasure is the only white mana source (with Teval, Thalia, and Hill Giant), casting Archon's Glory skips Bargain because the Treasure cannot both pay Bargain and sacrifice itself for <code>{W}</code>. Adding Elemental Bond offers only Elemental Bond for Bargain so the Treasure remains free to pay <code>{W}</code>. With a Plains and Ironheart, Clever Champion granting Improvise, the Treasure can tap for Improvise (<code>{1}</code>) and then be sacrificed to Bargain, with both contributions recorded on the spell's payment receipt.</li>
+  <li><strong>Printed sacrifices (Deadly Dispute):</strong> With Teval, Gray Ogre, a Swamp, and Hill Giant in the graveyard, Deadly Dispute is castable, sacrifices Gray Ogre, and exiles Hill Giant via Delve to pay <code>{1}{B}</code>.</li>
+</ul>
+
+<p><strong>How to try it:</strong> <code>cargo test --manifest-path managym/Cargo.toml -p managym-cards --test s_z --test a_c -- woe::archons_glory afr::deadly_dispute</code></p>
+
+<pre><code data-no-check>running 1 test
+test afr::deadly_dispute_additional_sacrifice_uses_delve_from_teval ... ok
+
+running 5 tests
+test woe::archons_glory_bargain_reserves_sacrifice_against_treasure_mana ... ok
+test woe::archons_glory_bargain_allows_improvise_tap_before_sacrifice ... ok
+test woe::archons_glory_bargain_sacrifice_is_chosen_under_auto_and_forks ... ok
+test woe::archons_glory_bargain_uses_delve_from_teval ... ok
+test woe::archons_glory_gains_flying_and_lifelink_only_when_bargained ... ok</code></pre>
+
+<h2>2. How it works</h2>
+
+<p>Priority castability now routes plain casts, Bargain, and printed additional sacrifices through one payability owner (<code>Game::payable_with_help_and_life</code>). That owner builds the <em>payment model</em> (the solver's snapshot of mana sources, taps, life budget, and reservations) and cost obligations once, then tests each sacrifice candidate by cloning the model with a <em>source reservation</em> (marking the permanent as owed to a sacrifice so it can still tap for mana or Improvise first, but cannot also sacrifice itself for mana).</p>
+
+<lf-diff path="managym/src/flow/play.rs" lines="1142-1177">
+  <lf-note line="1151">Bargain and printed <code>CostComponent::Sacrifice</code> now resolve to the same sacrifice predicate instead of bypassing <code>spell_help</code> and <code>life</code>.</lf-note>
+  <lf-note line="1159">Forage still takes <code>can_forage</code> only when no sacrifice cost is present; combining Forage with Delve needs graveyard reservations owned by MTG-675.</lf-note>
+  <lf-note line="1166">For spells, <code>sacrifice_candidates(..., Asker::Source(object))</code> matches <code>payment_candidates</code> without allocating a throwaway <code>AnnouncedSpell</code>.</lf-note>
+  <lf-note line="1169">Single payability owner for casts with or without cost help (resolved concept-review F1).</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/mana/help.rs" lines="122-170">
+  <lf-note line="148">Taking <code>sacrifices: Option&lt;&amp;[PermanentId]&gt;</code> builds <code>model</code> and <code>obligations</code> once outside the candidate loop.</lf-note>
+  <lf-note line="162">Each candidate tries <code>model.reserving_sacrifice(permanent)</code> independently so considering a Treasure first cannot starve a later candidate.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/mana.rs" lines="1742-1755">
+  <lf-note line="1744">Shared helper used by both priority (<code>payable_with_help_and_life</code>) and payment-time sacrifice filtering (<code>sacrifice_payment_choices</code>).</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/mana.rs" lines="4777-4807">
+  <lf-note line="4802">Announced payment-time choices apply the exact same <code>SourceReservation::owed(permanent, false, true)</code> reservation as priority.</lf-note>
+</lf-diff>
+
+<p>Unchanged reservation invariant in <code>managym/src/flow/mana.rs</code>:</p>
+
+<lf-file path="managym/src/flow/mana.rs" lines="920-948"></lf-file>
+
+<h2>3. Key data structures and APIs</h2>
+
+<ul>
+  <li><code>Help</code> and <code>CostPermissionContext</code> (<code>managym/src/flow/payment.rs</code>): copyable bundle of non-mana payment permissions (<code>waterbend</code>, <code>convoke</code>, <code>improvise</code>, <code>delve: Option&lt;ObjectId&gt;</code>) and optional <code>reserved_tap</code>. <code>Help::delve</code> stores the spell's own <code>ObjectId</code> so flashback casts cannot exile themselves.</li>
+  <li><code>SourceReservation::owed(permanent, false, true)</code> (<code>managym/src/flow/mana.rs</code>): reserves only the leaving/sacrifice use (<code>tap = false, sacrifice = true</code>), allowing the permanent to tap for mana or Improvise before being sacrificed (CR 601.2h).</li>
+  <li><code>PaymentModel::reserving_sacrifice(&amp;self, permanent: PermanentId) -&gt; Self</code> (<code>managym/src/flow/mana.rs</code>): clones the model and pushes the sacrifice reservation so callers test each candidate independently without rebuilding sources or obligations.</li>
+  <li><code>Game::payable_with_help_and_life(..., sacrifices: Option&lt;&amp;[PermanentId]&gt;) -&gt; bool</code> (<code>managym/src/flow/mana/help.rs</code>): internal crate-flow entry point shared by all non-Forage spell casts and <code>payable_with_help</code>.</li>
+  <li><strong>Unchanged external surfaces:</strong> no changes to the Python API, observation layout, token vocabulary, wire schema, Command format, or Academy UI.</li>
+</ul>
+
+<lf-file path="managym/src/flow/payment.rs" lines="370-435"></lf-file>
+
+<h2>4. Trade-offs, performance, and invariants going forward</h2>
+
+<h3>Settled choices and invariants</h3>
+<ul>
+  <li><strong>One payability owner for spells:</strong> Priority castability no longer splits on <code>help == Help::default()</code>; plain casts, Bargain, and printed additional sacrifices all go through <code>payable_with_help_and_life</code>.</li>
+  <li><strong>Priority/payment reservation parity:</strong> Any permanent proposed for sacrifice at priority uses the same <code>PaymentModel::reserving_sacrifice</code> rule that <code>sacrifice_payment_choices</code> uses after announcement.</li>
+  <li><strong>Forage intentionally left separate:</strong> <code>can_forage</code> still calls <code>can_pay_mana_and_life</code> so Forage and Delve cannot double-count the same graveyard cards before MTG-675 lands graveyard reservations. Once MTG-675 lands, Forage should move onto the same owner and delete <code>can_pay_mana_and_life</code>.</li>
+  <li><strong>Security surface:</strong> This diff touches only in-process Rust payment legality, card tests, and benchmark state setup—no auth, credentials, outbound telemetry, untrusted input parsing, or deployment code. No <code>lf security-review</code> is needed.</li>
+</ul>
+
+<h3>Engine Budget and performance diagnosis</h3>
+
+<p>The diff touches <code>managym/src/flow/</code>. Comparing the CI <code>Engine Budget</code> job on PR #721 (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47081280569">run 47081280569</a>, commit <code>fe619c490d</code>) against the CI <code>Engine Budget</code> job on the branch base (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47076272656">run 47076272656</a>, commit <code>d351e71a33</code>)—both measured on <code>GitHub-hosted ubuntu-24.04, Intel(R) Xeon(R) 6975P-C (4 vCPU), release</code> against the rebuilt 2026-12-02 reference <code>5535060bb</code>—shows that the ~2.6%–3.8% gap relative to <code>5535060bb</code> was already present on <code>d351e71a33</code> from eight intervening commits on <code>main</code> (including FRA turn-history cards and Crimson Vow day/night state), not introduced by MTG-676:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Metric</th>
+      <th>Ref <code>5535060bb</code> (PR run)</th>
+      <th>Candidate <code>fe619c490d</code></th>
+      <th>PR vs ref</th>
+      <th>Base <code>d351e71a33</code> vs ref</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>steps throughput</code></td>
+      <td>31,952.1/s</td>
+      <td>31,131.8/s</td>
+      <td>−2.57% (ok)</td>
+      <td>−4.56% (31,741.0 → 30,293.7/s)</td>
+    </tr>
+    <tr>
+      <td><code>search total</code></td>
+      <td>64.912 s</td>
+      <td>66.975 s</td>
+      <td>+3.18% (ok)</td>
+      <td>+3.33% (64.997 → 67.159 s)</td>
+    </tr>
+    <tr>
+      <td><code>search worst reply</code></td>
+      <td>1.578 s</td>
+      <td>1.638 s</td>
+      <td>+3.80% (ok)</td>
+      <td>+4.30% (1.580 → 1.648 s)</td>
+    </tr>
+    <tr>
+      <td>Digests (steps + 3 search seeds)</td>
+      <td>All 4 match</td>
+      <td>All 4 match</td>
+      <td>0 trajectory shifts</td>
+      <td>0 trajectory shifts</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Per-seed breakdown from the PR #721 CI artifact (<code>engine-budget</code>, paired ABBA samples <code>0-candidate</code>, <code>1-reference</code>, <code>2-reference</code>, <code>3-candidate</code>; identical simulation counts and digests across every decision):</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Search seed</th>
+      <th>Simulations</th>
+      <th>Ref total → Candidate total</th>
+      <th>Ref worst → Candidate worst</th>
+      <th>Digest (unchanged)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Seed 1</td>
+      <td>8,640</td>
+      <td>30.169 s → 31.220 s (+3.48%)</td>
+      <td>1.578 s → 1.638 s (+3.79%)</td>
+      <td><code data-no-check>10922039126271956452</code></td>
+    </tr>
+    <tr>
+      <td>Seed 2</td>
+      <td>7,360</td>
+      <td>18.247 s → 18.707 s (+2.52%)</td>
+      <td>0.967 s → 1.004 s (+3.90%)</td>
+      <td><code data-no-check>8584956419611041454</code></td>
+    </tr>
+    <tr>
+      <td>Seed 3</td>
+      <td>6,784</td>
+      <td>16.495 s → 17.048 s (+3.35%)</td>
+      <td>1.068 s → 1.114 s (+4.30%)</td>
+      <td><code data-no-check>2451713630975542384</code></td>
+    </tr>
+  </tbody>
+</table>
+
+<ul>
+  <li><strong>Direct base comparison (retired instructions, Apple M4 Max, pre-compress <code>0ce8ffd51</code> vs <code>ac7e2ee22</code>):</strong> <code>bench_steps</code> −0.0519% (36.24B → 36.23B instructions, 512 games / 117,146 steps, digest <code data-no-check>14376018159429316568</code>); <code>bench_search</code> +0.0794% (627.81B → 628.31B instructions). The subsequent compress commit (<code>076af9e8e</code>) strictly reduced work on sacrifice spells by hoisting <code>payment_model_with_help</code> and <code>cost_obligations</code> out of the candidate loop.</li>
+  <li><strong>Hot-path check:</strong> On the common no-sacrifice, no-help path, <code>payable_with_help_and_life</code> skips the <code>pending_choice</code> check and builds one <code>Obligation::Pay</code>, with no additional heap allocations beyond the existing <code>Vec&lt;Obligation&gt;</code>.</li>
+  <li><strong>Crowded stress recipe (<code>bargain-delve-crowded</code>):</strong> Both base and candidate make the exact same number of payment-solver calls across N = 4, 8, 16 (priority: 4 / 12 / 36; offering sacrifices: 8 / 32 / 96; advancing payment: 13 / 31 / 69). That inherited superlinear scaling is owned by MTG-783.</li>
+</ul>
+
+<h2>5. Findings</h2>
+
+<lf-component name="decision" id="f1" title="F1. Forage still checks payability without the cast's cost help" recommendation="Drop">
+  <p><code>can_forage</code> and <code>forage_objects</code> (<code>managym/src/flow/payment.rs</code>) still call <code>can_pay_mana_and_life</code> / <code>can_pay_with_mana_abilities</code> without <code>spell_help</code>. Already tracked by active Task <strong>MTG-675</strong> (<em>Pay costs and choose entering faces in the Comprehensive Rules order</em>), which owns the graveyard-exile reservation needed so Forage and Delve do not double-count the same graveyard cards. No second Task needed.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="F2. Superlinear solver calls on crowded Bargain + Delve boards" recommendation="Drop">
+  <p>The new <code>bargain-delve-crowded</code> recipe in <code>managym/examples/bench_states.rs</code> exhibits superlinear payment-solver calls (4 → 12 → 36 at priority, 8 → 32 → 96 offering sacrifices for N = 4, 8, 16) on both base and candidate. Already tracked by active Task <strong>MTG-783</strong> (<em>Make mana payment search grow linearly with the board</em>). No second Task needed.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="F3. Tracked scratch/plan.md on this branch" recommendation="Drop">
+  <p>After this branch cut from <code>d351e71a33</code>, PR #803 on <code>main</code> stopped tracking scratch notes under <code>scratch/</code> and <code>.lf/scratch/</code>. PR #721's body points to <code>scratch/plan.md</code> for the pre-compress instruction counts, and leaving it untouched avoids invalidating green CI; <code>deliver</code> can either keep it or untrack it on sync.</p>
+</lf-component>
+
+<h2>6. Open questions (for Jack Heart)</h2>
+
+<p>No questions block delivery. In headless stand-in mode, the branch advances to <code>deliver</code> with the defaults below; both remain easy to reverse if you want a different call:</p>
+
+<ol>
+  <li><strong><code>scratch/plan.md</code> in PR #721:</strong>
+    <strong>1a)</strong> Keep <code>scratch/plan.md</code> as committed in PR #721 (default taken; preserves green CI and the PR body's reference).
+    <strong>1b)</strong> Untrack <code>scratch/plan.md</code> before merging so it matches PR #803's clean-tree rule on <code>main</code>.</li>
+  <li><strong>Crowded Bargain + Delve payment scaling:</strong>
+    <strong>2a)</strong> Leave the inherited superlinear solver-call growth with MTG-783 and ship MTG-676 now (default taken; zero regression vs. base).
+    <strong>2b)</strong> Hold PR #721 until MTG-783 lands.</li>
+</ol>

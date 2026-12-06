@@ -1,0 +1,16 @@
+at: fe619c490d8ae198aede6886c5bc050c29c5c607
+first:
+  - path: managym/src/flow/play.rs
+    why: Routes Bargain and printed sacrifices through one payability owner
+  - path: managym/src/flow/mana/help.rs
+    why: Checks sacrifice candidates against shared payment model and permissions
+  - path: managym/src/flow/mana.rs
+    why: Shares sacrifice reservation helper between priority and payment choices
+  - path: managym/cards/tests/cards/woe.rs
+    why: Bargain regressions for Delve, flashback, Treasure reservation, and Improvise
+  - path: managym/cards/tests/cards/afr.rs
+    why: Deadly Dispute printed-sacrifice regression under Teval's Delve
+  - path: managym/examples/bench_states.rs
+    why: Crowded Bargain and Delve stress board for scaling checks
+  - path: scratch/plan.md
+    why: Branch plan, performance measurements, and handoff record
