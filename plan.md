@@ -580,3 +580,7 @@ Evidence: `.lf/scratch/engine-measure-lazy/evidence/` vs post-sync. All score/of
 - Cloud search 22.13/73.21/349.13M → 18.09/44.57/142.87M; Mauler similar; empty-pool refresh −40/−59/−74%.
 - Funded refresh: 5 of 6 cells within +1.4%. Remaining miss: **N=4 pool=5 63.9k → 80.7k (+26%)**: the untargeted price is unpayable and only Cloud's discount funds it, so we price ordinary + Cloud (2 folds) while the old scan reached Cloud first (1 fold).
 - Next pass: price grantors first (a generic reduction is never dearer, so all grantors unpayable ⇒ reject with one fold), and price the untargeted cost lazily only when the scan reaches a non-grantor host. Remeasure; keep if N=4 pool=5 returns to ~64k and other cells hold.
+
+### Pass — `c79619b9d7` grantor-first pricing (measurement pending)
+
+Code: `clause_candidates` prices grantors first (all unfunded ⇒ reject), untargeted price folded once via `OnceCell` only when the scan reaches a non-grantor. Debug: cards fin/hob/n_r/observability (774) + rules_tests cr_602/equip/training/kili (17) pass. Mini-heart run launched under nohup in `/tmp/fin714-grantor` (log `measure.log`, ends with `DONE <rc>`). Next: once DONE, copy `/tmp/fin714-grantor/evidence` to `.lf/scratch/engine-measure-grantor/evidence`, copy `engine-measure-lazy/compare.py` beside it, run it; keep if N=4 pool=5 ≈64k and other cells hold, else revert and log.
