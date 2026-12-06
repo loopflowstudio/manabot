@@ -1,0 +1,13 @@
+[
+{"card":"fin.aerith_rescue_mission","ruling_hash":"3678feb0e034","test":"aerith_rescue_mission_makes_heroes_or_taps_three_and_stuns_one","summary":"The stun counter's recipient is chosen among the tapped targets only as the spell resolves."},
+{"card":"fin.choco_comet","ruling_hash":"e3eb7e0336e1","test":"an_illegal_target_cancels_the_whole_fin_spell_or_ability","summary":"With its only target illegal, the spell does nothing, so no Bird is created."},
+{"card":"fin.ignis_scientia","ruling_hash":"04903659a47a","test":"an_illegal_target_cancels_the_whole_fin_spell_or_ability","summary":"With the target card gone, the ability does nothing and creates no Food."},
+{"card":"fin.light_of_judgment","ruling_hash":"28a18b2de43d","test":"light_of_judgment_damages_creature_and_optionally_destroys_attached_equipment","summary":"The Equipment to destroy is chosen on resolution, not as the spell is cast."},
+{"card":"fin.light_of_judgment","ruling_hash":"828114053f90","test":"light_of_judgment_targets_a_creature_with_no_equipment","summary":"A creature with no Equipment is a legal target and nothing further is offered."},
+{"card":"fin.light_of_judgment","ruling_hash":"8b18213e86be","test":"light_of_judgment_damages_creature_and_optionally_destroys_attached_equipment","summary":"With an illegal target the spell does nothing, so no Equipment is destroyed."},
+{"card":"fin.sandworm","ruling_hash":"a4bdc212d968","test":"an_illegal_target_cancels_the_whole_fin_spell_or_ability","summary":"With an illegal target the ability does nothing, so no one searches."},
+{"card":"fin.sandworm","ruling_hash":"a5957898751a","test":"sandworm_lets_the_controller_search_even_when_the_land_survives","summary":"An indestructible land survives, but its controller still searches for a basic."},
+{"card":"fin.sephiroths_intervention","ruling_hash":"67ac317e142a","test":"an_illegal_target_cancels_the_whole_fin_spell_or_ability","summary":"With the creature an illegal target, the spell does nothing and gains no life."},
+{"card":"fin.yshtola_rhul","ruling_hash":"d587abe6cabb","test":"yshtola_rhul_adds_no_end_step_when_its_target_is_gone","summary":"With an illegal target the ability does nothing and adds no end step."},
+{"card":"fin.yshtola_rhul","ruling_hash":"6a20ccdcfc1f","test":"yshtola_rhul_blinks_and_adds_one_additional_end_step","summary":"End-step triggers fire at each of your additional end steps too."}
+]
