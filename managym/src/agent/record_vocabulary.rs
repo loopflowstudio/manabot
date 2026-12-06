@@ -636,6 +636,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             transform: DamageTransform::Prevent(1),
         },
         EntersTapped,
+        EntersUntapped,
         EntersTappedUnless(EntryUnless::Condition(Condition::YourTurn)),
         EntersWithCounters {
             on: EntryScope::This, kind: counter, count: EffectValue::Fixed(1), condition: Some(Condition::YourTurn),

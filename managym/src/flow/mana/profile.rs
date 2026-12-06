@@ -279,6 +279,7 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::EntersPrepared
             | ReplacementEffect::PreventCombatDamage
             | ReplacementEffect::EntersTapped
+            | ReplacementEffect::EntersUntapped
             | ReplacementEffect::EntersTappedUnless(_)
             | ReplacementEffect::EntersWithCounters { .. }
             | ReplacementEffect::UnspentManaBecomesRed

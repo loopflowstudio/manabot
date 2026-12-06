@@ -902,6 +902,9 @@ pub enum ReplacementEffect {
         multiplier: i32,
         additional: i32,
     },
+    /// A permanent entering the battlefield enters untapped, overriding any
+    /// tapped entry (granted by `StaticAbility::EntersUntapped`).
+    EntersUntapped,
     ModifyDamage {
         source: DamageSource,
         recipient: DamageRecipient,

@@ -2390,7 +2390,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             Seen::Via("the entering permanent's tapped column"),
             "The Wandering Minstrel",
             "fin",
-            "the_wandering_minstrel_lands_enter_untapped",
+            "the_wandering_minstrel_overrides_a_tapped_entry_from_an_effect",
         ),
         StaticAbility::SetsLandType(_) => witnessed(
             "StaticAbility::SetsLandType",

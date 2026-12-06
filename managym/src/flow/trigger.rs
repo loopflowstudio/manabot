@@ -10,7 +10,9 @@ use crate::flow::targeting::TargetAnnouncement;
 use crate::state::binding::ObjectBinding;
 
 use crate::state::{
-    ability::{Condition, DelayedExpiry, DelayedFrequency, InlineTrigger, TriggerProgram, TriggerRuleBody},
+    ability::{
+        Condition, DelayedExpiry, DelayedFrequency, InlineTrigger, TriggerProgram, TriggerRuleBody,
+    },
     game_object::{AbilitySource, ObjectId, ObjectLki, PlayerId, Target},
     predicate::CardPredicate,
     stack_object::CopiableSpell,

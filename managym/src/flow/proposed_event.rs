@@ -754,6 +754,7 @@ impl ReplacementCandidate {
             ReplacementEffect::EntersTapped | ReplacementEffect::EntersTappedUnless(_) => {
                 "Enter tapped".into()
             }
+            ReplacementEffect::EntersUntapped => "Enter untapped".into(),
             ReplacementEffect::EntersWithCounters { kind, count, .. } => {
                 let count = describe_value(count);
                 format!("Enter with {count} {} counters", kind.name())
@@ -3345,16 +3346,21 @@ impl Game {
                 ));
             }
         });
-        let mut untapped = false;
         self.for_each_functioning_static(None, |source, ability| {
-            if let StaticAbility::EntersUntapped { predicate } = ability {
-                untapped |= source.controller == entering_controller
-                    && entering.matches(predicate, source.object);
+            let StaticAbility::EntersUntapped { predicate } = ability else {
+                return;
+            };
+            if source.controller == entering_controller
+                && entering.matches(predicate, source.object)
+            {
+                entries.push(ReplacementCandidate::printed_static(
+                    source.object,
+                    source.index,
+                    ability,
+                    ReplacementEffect::EntersUntapped,
+                ));
             }
         });
-        if untapped {
-            entries.retain(|candidate| candidate.effect != ReplacementEffect::EntersTapped);
-        }
         entries
     }
 
@@ -3648,6 +3654,9 @@ impl Game {
             }
             (ProposedEvent::ZoneMove { entry, .. }, ReplacementEffect::EntersTapped) => {
                 entry.tapped = true;
+            }
+            (ProposedEvent::ZoneMove { entry, .. }, ReplacementEffect::EntersUntapped) => {
+                entry.tapped = false;
             }
             (
                 ProposedEvent::ZoneMove {

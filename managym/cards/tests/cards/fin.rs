@@ -9613,16 +9613,61 @@ fn starting_town_enters_tapped_unless_it_is_your_first_three_turns() {
     assert!(permanent(&s, town).tapped);
 }
 
-/// The Wandering Minstrel makes your lands enter untapped, overriding
-/// enters-tapped, but not an opponent's lands.
+/// Starting Town's enters-tapped and The Wandering Minstrel's enters-untapped
+/// replace the same event, so its controller orders them (CR 616.1): the last
+/// one applied wins.
 #[test]
-fn the_wandering_minstrel_lands_enter_untapped() {
-    use crate::support::play::play_land;
-    let mut s = five_color_setup(&["The Wandering Minstrel", "Starting Town"]);
-    s.game_mut().state.turn.turns_completed[0] = 3;
+fn the_wandering_minstrel_and_enters_tapped_offer_both_orders() {
+    use crate::support::{game::move_to_hand, play::choose_mode};
+    use managym::agent::action::Action;
+    let mut outcomes = Vec::new();
+    for first in [0, 1] {
+        let mut s = five_color_setup(&["The Wandering Minstrel", "Starting Town"]);
+        s.game_mut().state.turn.turns_completed[0] = 3;
+        s.force_permanent_on_battlefield(0, "The Wandering Minstrel");
+        let id = move_to_hand(&mut s, "Starting Town");
+        let i = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PlayLand { .. }))
+            .expect("land play offered");
+        s.step_action(i);
+        assert_eq!(s.action_space().actions.len(), 2, "both orders are offered");
+        choose_mode(&mut s, first);
+        let town = s
+            .game()
+            .state
+            .permanent_of(now(&s, id))
+            .expect("land entered");
+        outcomes.push(permanent(&s, town).tapped);
+    }
+    outcomes.sort_unstable();
+    assert_eq!(outcomes, [false, true]);
+}
+
+/// A land put onto the battlefield tapped by an effect (Evolving Wilds)
+/// still enters untapped under The Wandering Minstrel.
+#[test]
+fn the_wandering_minstrel_overrides_a_tapped_entry_from_an_effect() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::library_card,
+        play::{activate, pass_until, select_card, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_unfunded_setup(&["The Wandering Minstrel", "Evolving Wilds"]);
     s.force_permanent_on_battlefield(0, "The Wandering Minstrel");
-    let town = play_land(&mut s, "Starting Town");
-    assert!(!permanent(&s, town).tapped);
+    let wilds = s.force_permanent_on_battlefield(0, "Evolving Wilds");
+    activate(&mut s, wilds, 0);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let forest = library_card(&s, 0, "Forest");
+    select_card(&mut s, forest);
+    settle(&mut s);
+    let [entered] = s.battlefield_permanents_named(0, "Forest")[..] else {
+        panic!("one Forest entered")
+    };
+    assert!(!permanent(&s, entered).tapped);
 }
 
 /// The Minstrel's Ballad needs five Towns, then makes an all-colors 2/2.
