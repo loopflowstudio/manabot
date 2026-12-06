@@ -111,16 +111,7 @@ are current, or pass `--catalog-json <path>` in an unbuilt checkout.
 List unbuilt cards for a set offline (no Scryfall download required):
 
 ```sh
-uv run python scripts/cards/coverage.py report --set hob --missing
-```
-
-```text
-## Missing: hob
-
-| Card | Owner | Cohort | Tier | Dependencies | Obligation | Uncertainty | Defects | Oracle ID |
-|---|---|---|---|---|---|---|---|---|
-| Long-Bodied Grey Dog | hob | scoped-results | — | payment-provenance | Flash/reach body creates a tapped Treasure; creation terms must not tap pre-existing tokens. | — | — | 6f83da19-fd89-44ec-88f3-0c3fddfbd1b2 |
-…
+uv run python scripts/cards/coverage.py report --set fin --missing
 ```
 
 When a set has a booster list (`<set>-boosters`), its `--missing` section adds
@@ -140,42 +131,16 @@ Add `--members` to see each identity's Oracle ID, owner, definition key,
 test witness status and verification. For an authored set outside the target
 lists, such as `lea`, `report --set lea` gives admission and test gaps.
 
-For a full release audit — separating Standard from Limited boosters (one
-`Limited (collation)` list for collated sets, or Scryfall main boosters,
-Special Guests (`spg`) and bonus sheets for uncollated sets), checking for gaps
-in the Standard lists, and reporting Arena buckets — download
-[Scryfall Default Cards](https://scryfall.com/docs/api/bulk-data) into
-gitignored `.cache/scryfall/default-cards.jsonl.gz` with `curl` and pass
-`--bulk`:
+To include release dates, Standard legality gaps and Arena buckets, download
+[Scryfall Default Cards](https://scryfall.com/docs/api/bulk-data) and pass
+the JSONL archive to the report.
 
 ```sh
-uv run python scripts/cards/coverage.py report \
-  --bulk .cache/scryfall/default-cards.jsonl.gz \
-  --set fdn --set fra --set hob --set fin
+uv run python scripts/cards/coverage.py report --set fin \
+  --bulk .cache/scryfall/default-cards.jsonl.gz
 ```
 
 ```text
-## fdn — Foundations
-
-| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| Standard | fdn | 512 | 139 | 373 | 512 | 512 | 512 | 0 |
-| Limited (collation) | fdn-boosters | 281 | 135 | 146 | 281 | 281 | 281 | 0 |
-
-## fra — Reality Fracture
-
-| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| Standard | fra | 280 | 268 | 12 | 280 | 280 | 280 | 0 |
-| Limited (collation) | fra-boosters | 290 | 268 | 22 | 290 | 290 | 290 | 0 |
-
-## hob — The Hobbit
-
-| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| Standard | hob | 188 | 186 | 2 | 188 | 188 | 188 | 0 |
-| Limited (collation) | hob-boosters | 188 | 186 | 2 | 188 | 188 | 188 | 0 |
-
 ## fin — Final Fantasy
 
 | Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
@@ -195,20 +160,12 @@ None
 ```
 
 - **Admitted** means an eligible definition in `managym.content_pool("world")`.
-- **Indexed** means present in `managym.set_cards([code])` (set rows), joined
-  to the definition key by Oracle ID in `managym/cards/src/oracle_ids.tsv`
-  (collated `Limited (collation)` rows), or present in
-  `managym/cards/src/boosters.tsv` (uncollated Limited rows). For a collated
-  set (one with
-  `managym/cards/src/collation/<set>.json`), the collation file is the sole
-  authority for booster membership: `refresh` writes one `<set>-boosters.tsv`
-  from the collation's non-basic cards (covering main boosters and any bonus
-  sheets together), `report` labels that row `Limited (collation)`, and
-  `refresh_printings.py` writes no `boosters.tsv` rows for collated set codes.
-  Uncollated sets fall back to Scryfall booster flags and `SHEETS` in
-  `scripts/cards/limited_sheets.py`: sets without a committed main-booster list
-  still show `booster_flags_unpopulated` beside their count, while their Special
-  Guests and bonus sheets report separately.
+- **Indexed** counts admitted cards found in the relevant index. Paper and
+  Standard rows use `managym.set_cards([code])`. A `Limited (collation)` row
+  joins the non-basic cards in `<set>-boosters.tsv` to definition keys through
+  `oracle_ids.tsv`. Uncollated main boosters and bonus sheets use
+  `boosters.tsv`. An uncollated host without a main-booster list shows
+  `booster_flags_unpopulated`.
 - **Collation gates (`CLOSED_LIMITED_SETS` and `--close <set>`):**
   `missing_collation`, `collation_missing_cards`, and
   `collation_target_mismatch` fail in `## Problems` (exit status 1) only for

@@ -519,24 +519,25 @@ or set pastes the guard's per-`(set, mechanic)` count table
 (`total / tested / ignored / needs / out-of-scope`) and lists any divergences
 fixed or filed. [Release-note mechanic rulings ledger](../managym/README.md#release-note-mechanic-rulings-ledger)
 
-**Limited collation closure.** A Limited set is closed only when its checked-in
-collation file (`managym/cards/src/collation/<set>.json`) is generated with
-`scripts/cards/refresh_collation.py` and registered in `SOURCES` in
-`managym/cards/src/collation.rs` (remove any temporary `SHEETS` entries for
-`<set>` from `scripts/cards/limited_sheets.py` and delete any split sheet TSVs,
-then run `scripts/cards/coverage.py refresh --bulk <default-cards.jsonl.gz>`
-and `scripts/cards/refresh_printings.py <default-cards.jsonl.gz>` so
-`<set>-boosters.tsv` is derived from the collation and `<set>` is omitted from
-`boosters.tsv`), `uv run python scripts/cards/coverage.py report --set <set> --close <set>`
-exits 0 with zero `missing_collation`, `collation_missing_cards`, and
-`collation_target_mismatch` (add `<set>` to `CLOSED_LIMITED_SETS` in
-`scripts/cards/coverage.py` and `CLOSED_COLLATIONS` in
-`managym/cards/tests/cards/scryfall.rs` on the closing PR; in-progress sets
-report collation status as informational only), and
-`uv run python scripts/cards/validate_collation.py --table` (which discovers
-sets from `managym/cards/src/collation/*.json`) passes against 17Lands
-unopened-pack data (paste the comparison table in the closing PR).
-[Booster collation](../managym/cards/tests/cards/README.md#booster-collation)
+**Limited collation closure.** Complete these steps on the closing PR.
+
+1. Generate `managym/cards/src/collation/<set>.json` with
+   `scripts/cards/refresh_collation.py` and register it in `SOURCES` in
+   `managym/cards/src/collation.rs`.
+2. Remove the host's `SHEETS` entries and split sheet TSVs. Run
+   `uv run python scripts/cards/coverage.py refresh --bulk <default-cards.jsonl.gz>`
+   to generate its booster worklist and
+   `uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>`
+   to remove the host from `boosters.tsv`.
+3. Run `uv run python scripts/cards/coverage.py report --set <set> --close <set>`.
+   An exit code of 0 clears the collation gates. Add the set to
+   `CLOSED_LIMITED_SETS` in `scripts/cards/coverage.py` and `CLOSED_COLLATIONS`
+   in `managym/cards/tests/cards/scryfall.rs` to enforce them on future runs.
+4. Compare the set against 17Lands unopened packs with
+   `uv run python scripts/cards/validate_collation.py --table --set <set>`
+   and paste the table in the PR. `tests/training/test_pack_collation.py`
+   checks the comparison against the accepted tolerances.
+   [Booster collation](../managym/cards/tests/cards/README.md#booster-collation)
 
 Then run the Python checks from the repository root:
 

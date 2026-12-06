@@ -89,7 +89,7 @@ def check_allocation(fixtures: Path = _FIXTURES) -> list[InventoryCard]:
 
 def bonus_sheet(inventory: list[InventoryCard]) -> list[InventoryCard]:
     """The inventory rows selected by the TLA collation's bonus sheet."""
-    ids = bonus_cards(load_collation("tla"))
+    ids = bonus_cards(load_collation("tla")).keys()
     by_id = {str(card.oracle_id): card for card in inventory}
     if len(ids) != 61:
         raise ValueError(f"TLA collation must have 61 TLE bonus cards, got {len(ids)}")

@@ -13,32 +13,16 @@ from collections.abc import Iterable
 from pathlib import Path
 
 if __package__:
-    from .limited_sheets import (
-        COLLATION_DIR,
-        SHEETS,
-        collation_cards,
-        main_booster,
-        printings,
-        sheets_by_code,
-    )
+    from . import limited_sheets
 else:
-    from limited_sheets import (
-        COLLATION_DIR,
-        SHEETS,
-        collation_cards,
-        main_booster,
-        printings,
-        sheets_by_code,
-    )
-
-PRINTINGS = COLLATION_DIR.parent
+    import limited_sheets
 
 
 def refresh(
     bulk: Path,
     *,
-    collation_dir: Path = COLLATION_DIR,
-    out_dir: Path = PRINTINGS,
+    collation_dir: Path = limited_sheets.COLLATION_DIR,
+    out_dir: Path = limited_sheets.COLLATION_DIR.parent,
     definitions: Iterable[dict] | None = None,
 ) -> None:
     if definitions is None:
@@ -54,15 +38,15 @@ def refresh(
     sets_by_oracle: dict[str, set[str]] = defaultdict(set)
     boosters_by_oracle: dict[str, set[str]] = defaultdict(set)
     indexed_sets: set[str] = set()
-    collated = collation_cards(collation_dir)
+    collated = set(limited_sheets.collated_sets(collation_dir))
     indexed_sheets = [
         sheet
-        for sheet in SHEETS
+        for sheet in limited_sheets.SHEETS
         if sheet.indexed_in_boosters and sheet.host not in collated
     ]
-    by_code = sheets_by_code(indexed_sheets)
+    by_code = limited_sheets.sheets_by_code(indexed_sheets)
     found = set()
-    for card in printings(bulk):
+    for card in limited_sheets.printings(bulk):
         oracle = card.get("oracle_id")
         if oracle is None:
             continue
@@ -71,7 +55,7 @@ def refresh(
         sets_by_oracle[oracle].add(set_code)
         if (key := rows.get(printing)) is not None:
             oracle_by_key[key] = oracle
-        if set_code not in collated and main_booster(card):
+        if set_code not in collated and limited_sheets.main_booster(card):
             boosters_by_oracle[oracle].add(set_code)
             indexed_sets.add(set_code)
         if set_code in by_code:

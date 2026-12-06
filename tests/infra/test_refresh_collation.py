@@ -10,9 +10,9 @@ from scripts.cards import limited_sheets, refresh_collation, validate_collation
 
 
 def test_validator_discovers_sets_from_collation_files(tmp_path):
-    (tmp_path / "new.json").write_text('{"cards": []}')
-    assert list(limited_sheets.collation_cards(tmp_path)) == ["new"]
-    assert validate_collation.SETS == sorted(limited_sheets.collation_cards())
+    (tmp_path / "new.json").touch()
+    assert limited_sheets.collated_sets(tmp_path) == ["new"]
+    assert validate_collation.SETS == limited_sheets.collated_sets()
 
 
 def test_overrides_reject_unknown_set_before_reading_sources(monkeypatch):

@@ -75,18 +75,14 @@ class Catalog:
 
     def join(
         self,
-        memberships: Mapping[str, Mapping[str, str]],
+        memberships: Iterable[Mapping[str, str]],
         inventory: coverage_records.ReleaseInventory | None,
     ) -> dict[str, dict]:
         names = (
             coverage_records.OracleNames(inventory.names, inventory.faces)
             if inventory
             else coverage_records.OracleNames(
-                {
-                    oid: name
-                    for rows in memberships.values()
-                    for oid, name in rows.items()
-                },
+                {oid: name for rows in memberships for oid, name in rows.items()},
                 {},
             )
         )
@@ -243,14 +239,11 @@ def standard_target_problems(
     return problems
 
 
-def booster_index(path: Path) -> dict[str, set[str]]:
-    index: dict[str, set[str]] = defaultdict(set)
+def printing_rows(path: Path) -> Iterable[tuple[str, str]]:
     for line in path.read_text(encoding="utf-8").splitlines():
         if line and not line.startswith("#"):
-            key, codes = line.split("\t")
-            for code in codes.split():
-                index[code].add(key)
-    return index
+            key, value = line.split("\t")
+            yield key, value
 
 
 @dataclass
@@ -278,21 +271,18 @@ def print_set_coverage(
     booster_keys: set[str],
     oracle_keys: set[str],
     problems: set[str],
-    collation_notes: set[str],
-    collation_failures: set[str],
-    closed: Collection[str],
 ) -> None:
     packs = coverage.collation.get(host.slug)
 
     def row(
-        target: coverage_records.Target,
-        *,
-        unpopulated: bool = False,
-        from_collation: bool = False,
+        slug: str,
+        kind: str,
+        cards: Mapping[str, str] | None,
     ) -> tuple:
-        ids = (packs if from_collation else coverage.members[target.slug]).keys()
+        # Without booster flags, show the paper list as a labeled estimate.
+        unpopulated = cards is None
+        ids = (coverage.members[slug] if unpopulated else cards).keys()
         present = ids & coverage.admitted.keys()
-        kind = "boosters" if unpopulated or from_collation else target.kind
         if kind == "boosters" and packs is not None:
             scope = "Limited (collation)"
             index = oracle_keys
@@ -316,7 +306,7 @@ def print_set_coverage(
             indexed = len(present) - len(unindexed)
             for card in unindexed:
                 problems.add(
-                    f"{problem}: {target.slug} — {card['key']} ({card['registry_name']})"
+                    f"{problem}: {slug} — {card['key']} ({card['registry_name']})"
                 )
 
         total = len(ids)
@@ -335,7 +325,7 @@ def print_set_coverage(
                 new = len(ids) - reprinted
         return (
             scope,
-            target.slug,
+            slug,
             total,
             new,
             reprinted,
@@ -349,19 +339,9 @@ def print_set_coverage(
     booster_slug = f"{host.slug}-boosters"
     rows = []
     for target in targets:
-        rows.append(row(target))
+        rows.append(row(target.slug, target.kind, coverage.members[target.slug]))
         if target == host and booster_slug not in coverage.members:
-            rows.append(
-                row(host, from_collation=True)
-                if packs is not None
-                else row(host, unpopulated=True)
-            )
-    findings = collation_problems(coverage, host.slug, booster_slug, packs)
-    if host.slug in closed:
-        problems.update(findings)
-        collation_failures.update(findings)
-    else:
-        collation_notes.update(findings)
+            rows.append(row(host.slug, "boosters", packs))
     table(
         (
             "Scope",
@@ -378,12 +358,8 @@ def print_set_coverage(
     )
 
 
-def collation_problems(
-    coverage: Coverage,
-    code: str,
-    booster_slug: str,
-    packs: dict[str, str] | None,
-) -> set[str]:
+def collation_problems(coverage: Coverage, code: str) -> set[str]:
+    packs = coverage.collation.get(code)
     if packs is None:
         return {f"missing_collation: {code}"}
     problems = set()
@@ -391,8 +367,9 @@ def collation_problems(
     if unadmitted:
         cards = "card" if len(unadmitted) == 1 else "cards"
         problems.add(f"collation_missing_cards: {code} — {len(unadmitted)} {cards}")
-    theirs = coverage.members.get(booster_slug, {}).keys()
-    if booster_slug not in coverage.members or theirs != packs.keys():
+    target = coverage.members.get(f"{code}-boosters")
+    if target is None or target.keys() != packs.keys():
+        theirs = set(target or ())
         problems.add(
             f"collation_target_mismatch: {code} — "
             f"{len(theirs - packs.keys())} only in Limited targets, "
@@ -481,7 +458,7 @@ def report(
 
     collation = collation_cards(cards_dir / "src/collation")
     admitted = catalog.join(
-        {f"{code}-collation": rows for code, rows in collation.items()} | members,
+        (*collation.values(), *members.values()),
         inventory,
     )
     owners = first_owners(
@@ -546,18 +523,15 @@ def report(
     problems.update(
         card_problems(coverage, catalog, selected_ids, selected, test_sets, tasks)
     )
-    boosters = booster_index(cards_dir / "src/boosters.tsv")
-    oracle_by_id = dict(
-        reversed(line.split("\t"))
-        for line in (cards_dir / "src/oracle_ids.tsv")
-        .read_text(encoding="utf-8")
-        .splitlines()
-        if line and not line.startswith("#")
-    )
+    boosters = defaultdict(set)
+    for key, codes in printing_rows(cards_dir / "src/boosters.tsv"):
+        for code in codes.split():
+            boosters[code].add(key)
+    key_by_oid = {
+        oid: key for key, oid in printing_rows(cards_dir / "src/oracle_ids.tsv")
+    }
     oracle_keys = {
-        row["key"]
-        for oid, row in admitted.items()
-        if oracle_by_id.get(oid) == row["key"]
+        row["key"] for oid, row in admitted.items() if key_by_oid.get(oid) == row["key"]
     }
     collation_notes: set[str] = set()
     collation_failures: set[str] = set()
@@ -575,10 +549,12 @@ def report(
             boosters[host],
             oracle_keys,
             problems,
-            collation_notes,
-            collation_failures,
-            closed,
         )
+        findings = collation_problems(coverage, host)
+        if host in closed:
+            collation_failures.update(findings)
+        else:
+            collation_notes.update(findings)
 
     for code, definitions in external.items():
         title(f"{code} — Authored set")
@@ -589,7 +565,7 @@ def report(
 
     print_ownership(coverage, targets.values(), arena)
     print_collation_notes(collation_notes)
-    print_problems(problems)
+    print_problems(problems | collation_failures)
     return collation_failures
 
 

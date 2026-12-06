@@ -490,7 +490,7 @@ def test_refresh_printings_keeps_only_uncollated_booster_rows(tmp_path, monkeypa
     assert inventory.booster == {"fin": {identity(1)}, "bro": {identity(2)}}
     assert inventory.sheets == {"bro-brr": {identity(3)}}
 
-    monkeypatch.setattr(refresh_printings, "SHEETS", sheets)
+    monkeypatch.setattr(limited_sheets, "SHEETS", sheets)
     definitions = [
         {"key": key, "scryfall_id": row["id"], "eligibility": "eligible"}
         for key, row in zip(
@@ -536,10 +536,10 @@ def test_catalog_requires_unique_oracle_joins():
     first = {"key": "one.left", "registry_name": "Left", "scryfall_id": None}
     catalog = coverage.Catalog([first, {**first, "key": "two.left"}], {})
     with pytest.raises(ValueError, match="two.left"):
-        catalog.join({}, inventory)
+        catalog.join((), inventory)
     catalog = coverage.Catalog([{**first, "registry_name": "Shared"}], {})
     with pytest.raises(ValueError, match="one.left"):
-        catalog.join({}, inventory)
+        catalog.join((), inventory)
 
 
 @pytest.mark.parametrize(

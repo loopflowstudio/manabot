@@ -25,9 +25,9 @@ import subprocess
 import sys
 
 if __package__:
-    from .limited_sheets import bonus_cards, collation_cards, load_collation
+    from .limited_sheets import bonus_cards, collated_sets, load_collation
 else:
-    from limited_sheets import bonus_cards, collation_cards, load_collation
+    from limited_sheets import bonus_cards, collated_sets, load_collation
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / ".cache/17lands"
@@ -38,7 +38,7 @@ URL = (
 )
 PACKS = 10_000
 OPENED_PACKS = 100_000
-SETS = sorted(collation_cards())
+SETS = collated_sets()
 METRICS = ["common", "uncommon", "rare", "mythic", "rare_or_mythic", "basic", "land"]
 
 # TLA's file starts Pack 1 at pick 1 (13 cards); Packs 2 and 3 start at pick 0
@@ -53,11 +53,6 @@ def pack_filter(code: str) -> dict:
 
 def cards_by_name(collation: dict) -> dict[str, dict]:
     return {card["name"]: card for card in collation["cards"]}
-
-
-def bonus_card_names(collation: dict) -> set[str]:
-    ids = bonus_cards(collation)
-    return {card["name"] for card in collation["cards"] if card["oracle_id"] in ids}
 
 
 def mythic_rate_counts(summary: dict) -> tuple[int, int]:
@@ -259,7 +254,7 @@ def table(count: int, sets: list[str] | None = None) -> str:
     for code in sets or SETS:
         sample = fixture["sets"][code]
         collation = load_collation(code)
-        bonus_names = bonus_card_names(collation)
+        bonus_names = set(bonus_cards(collation).values())
         opened = summarize(opened_packs(code, count), cards_by_name(collation))
         for label, data in (("opened", opened), ("17Lands", sample)):
             m, rm = mythic_rate_counts(data)

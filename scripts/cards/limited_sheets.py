@@ -14,6 +14,10 @@ BOOSTER_SET_TYPES = {"core", "expansion", "draft_innovation", "masters"}
 NON_LIMITED_BOOSTERS = {"acr", "plst"}
 
 
+def collated_sets(directory: Path = COLLATION_DIR) -> list[str]:
+    return sorted(path.stem for path in directory.glob("*.json"))
+
+
 def load_collation(code: str, directory: Path = COLLATION_DIR) -> dict:
     return json.loads((directory / f"{code}.json").read_text(encoding="utf-8"))
 
@@ -26,26 +30,27 @@ def collation_cards(directory: Path = COLLATION_DIR) -> dict[str, dict[str, str]
             for card in load_collation(code, directory)["cards"]
             if not card["is_basic"]
         }
-        for code in sorted(path.stem for path in directory.glob("*.json"))
+        for code in collated_sets(directory)
     }
 
 
-def bonus_cards(collation: dict) -> set[str]:
-    """Oracle IDs in the Arena booster bonus sheets."""
+def bonus_cards(collation: dict) -> dict[str, str]:
+    """Oracle ID to card name for the Arena booster bonus sheets."""
     booster = collation["boosters"]["arena"]
     if isinstance(booster, str):
         booster = collation["boosters"][booster]
-    ids = {
-        collation["cards"][index]["oracle_id"]
+    indices = {
+        index
         for name, sheet in booster["sheets"].items()
         if name in BONUS_SHEETS
         for index, _ in sheet["cards"]
     }
-    if len(collation["source"]["files"]) > 1 and not ids:
+    if len(collation["source"]["files"]) > 1 and not indices:
         raise ValueError(
             f"{collation['set']}: multi-set collation has no sheet in BONUS_SHEETS"
         )
-    return ids
+    cards = (collation["cards"][index] for index in indices)
+    return {card["oracle_id"]: card["name"] for card in cards}
 
 
 @dataclass(frozen=True)
