@@ -459,22 +459,50 @@ impl CostPermissionContext {
     }
 }
 
-/// What one direct tap of an artifact or creature pays of a mana cost: one
-/// pip of `color`, or {1} for `Color::Generic`, under `toward` (convoke,
-/// improvise or waterbend), which the receipt keeps.
+/// What one direct tap pays of a mana cost. The receipt keeps the reason.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct TapPayment {
     pub toward: Toward,
-    pub color: Color,
+    #[serde(flatten)]
+    pub pip: TapPip,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(untagged)]
+pub enum TapPip {
+    Fixed { color: Color },
+    Hybrid { hybrid: [Color; 2] },
 }
 
 impl TapPayment {
+    pub(crate) fn fixed(toward: Toward, color: Color) -> Self {
+        Self {
+            toward,
+            pip: TapPip::Fixed { color },
+        }
+    }
+
+    pub(crate) fn remaining(self, cost: &ManaCost) -> ManaCost {
+        match self.pip {
+            TapPip::Fixed { color } => cost.less_pip(color),
+            TapPip::Hybrid { hybrid } => cost.less_hybrid_pip(hybrid),
+        }
+    }
+
     /// The `ChooseMode` code naming this payment in a tap-pays choice, the
     /// same in every decision: 0-4 one {W}/{U}/{B}/{R}/{G} pip by convoke,
-    /// 5 {1} by convoke, 6 {1} by improvise, 7 {1} of the waterbend part.
+    /// 5 {1} by convoke, 6 {1} by improvise, 7 {1} of the waterbend part,
+    /// then the unordered pair of colors for a hybrid pip by convoke.
     /// Only feasible payments are offered, so a choice's modes are sparse.
     pub fn mode(self) -> usize {
-        match (self.toward, self.color) {
+        let color = match self.pip {
+            TapPip::Fixed { color } => color,
+            TapPip::Hybrid { hybrid: [a, b] } => {
+                let (a, b) = (a.min(b) as usize, a.max(b) as usize);
+                return 8 + b * (b + 1) / 2 + a;
+            }
+        };
+        match (self.toward, color) {
             (Toward::Convoke, Color::Generic) => 5,
             (Toward::Convoke, color) => {
                 debug_assert!((color as usize) < 5, "convoke pays a colored pip or {{1}}");
@@ -665,6 +693,13 @@ impl<A> Payment<A> {
         self.begin_costs();
         let (cost, _, receipt) = self.mana_step();
         pay_pip_with(cost, receipt, object, how, toward, color);
+    }
+
+    fn help_tap_paid(&mut self, object: ObjectId, paid: TapPayment) {
+        self.begin_costs();
+        let (cost, _, receipt) = self.mana_step();
+        *cost = paid.remaining(cost);
+        receipt.contribute(object, How::Tapped, paid.toward);
     }
 
     /// A convoke, improvise or waterbend tap or a delved card has paid
@@ -1555,6 +1590,13 @@ impl Game {
                 if cast.kicked && card.bargain() {
                     owed.push(CostComponent::Sacrifice(bargain_cost(), Toward::Bargain));
                 }
+                if let Some(power) = card.teamwork().filter(|_| cast.kicked) {
+                    owed.push(CostComponent::TapPower {
+                        power: i64::from(power),
+                        toward: Toward::Teamwork,
+                        selected: Vec::new(),
+                    });
+                }
                 // The selected branch's mana is priced with the spell's;
                 // its life is paid as the payment completes.
                 let (after_mana, chosen): (Vec<_>, Vec<_>) = self
@@ -1747,7 +1789,7 @@ impl Game {
         {
             if power <= 0
                 && self
-                    .crew_candidates(player, &payment, power, selected)
+                    .crew_candidates(player, &payment, power, selected, None)
                     .is_empty()
             {
                 self.finish_tap_power(&mut payment);
@@ -1923,10 +1965,12 @@ impl Game {
                 toward,
                 mut selected,
             } => {
-                let (_, contribution) = self
-                    .crew_candidates(player, &payment, power, &selected)
-                    .into_iter()
-                    .find(|(id, _)| Some(*id) == permanent)
+                let contribution = permanent
+                    .and_then(|id| {
+                        self.crew_candidates(player, &payment, power, &selected, Some(id))
+                            .pop()
+                            .map(|(_, power)| power)
+                    })
                     .ok_or_else(|| AgentError("creature cannot pay this tap cost".into()))?;
                 selected.push(object);
                 payment.owed[0] = CostComponent::TapPower {
@@ -2170,10 +2214,10 @@ impl Game {
                 self.state.permanent_of(object).expect("selected creature")
             })
             .collect();
-        self.commit_cost_taps(tapped);
+        self.commit_cost_taps(tapped, Some(toward));
     }
 
-    pub(super) fn commit_cost_taps(&mut self, tapped: Vec<PermanentId>) {
+    pub(super) fn commit_cost_taps(&mut self, tapped: Vec<PermanentId>, toward: Option<Toward>) {
         for &permanent in &tapped {
             assert!(self.state.tap(permanent), "selected tap payer is untapped");
         }
@@ -2182,6 +2226,7 @@ impl Game {
             self.emit(GameEvent::PermanentTapped {
                 permanent,
                 for_mana: false,
+                toward,
             });
         }
     }
@@ -2307,7 +2352,7 @@ impl Game {
                     })
             })
             .collect::<Result<Vec<_>, _>>()?;
-        self.commit_cost_taps(taps);
+        self.commit_cost_taps(taps, None);
         Ok(())
     }
 
@@ -2516,43 +2561,55 @@ impl Game {
         self.event_batch(EventBinding::None, sacrifices.chain(source_costs))
     }
 
-    /// Untapped creatures whose inclusion still leaves a payable crew or
-    /// saddle cost. Only positive power helps complete the remaining cost.
+    /// Legal physical taps for crew, saddle or teamwork, in battlefield order.
+    /// Execution checks only the selected creature's completion.
     pub(crate) fn crew_candidates(
         &self,
         player: PlayerId,
         payment: &Payment,
         owed: i64,
         selected: &[ObjectId],
+        only: Option<PermanentId>,
     ) -> Vec<(PermanentId, i64)> {
-        let Operation::Activation {
-            source: ActivationSource::Permanent(source),
-            ..
-        } = payment.operation
-        else {
-            unreachable!("a permanent's ability taps creatures for power")
+        // A permanent's ability cannot tap its own source; a spell's
+        // teamwork (CR 702.194a) has none.
+        let source = match payment.operation {
+            Operation::Activation {
+                source: ActivationSource::Permanent(source),
+                ..
+            } => Some(source),
+            _ => None,
         };
+        let teamwork = source.is_none() && payment.owes_mana();
+        let mut available = 0;
         let mut candidates: Vec<_> = self
-            .untapped_crew(player, source)
-            .filter(|(id, _)| {
-                !selected.contains(&self.state.permanents[*id].as_ref().unwrap().object)
-            })
+            .untapped_creature_powers(player, source)
+            .filter(|(id, _)| !selected.contains(&self.live_permanent(*id).object))
+            .inspect(|(_, power)| available += (*power).max(0))
+            .filter(|(id, _)| only.is_none_or(|chosen| chosen == *id))
             .collect();
-        let available: i64 = candidates.iter().map(|(_, power)| (*power).max(0)).sum();
         candidates.retain(|(_, power)| available + (*power).min(0) >= owed);
+        if teamwork {
+            self.retain_payable_teamwork_taps(
+                player,
+                payment.mana().0,
+                owed,
+                selected,
+                &mut candidates,
+            );
+        }
         candidates
     }
 
-    fn untapped_crew(
+    pub(super) fn untapped_creature_powers(
         &self,
         player: PlayerId,
-        source: PermanentId,
+        source: Option<PermanentId>,
     ) -> impl Iterator<Item = (PermanentId, i64)> + '_ {
-        self.battlefield_permanents(player)
-            .into_iter()
+        self.iter_battlefield_permanents(player)
             .filter_map(move |id| {
                 let permanent = self.state.permanents[id].as_ref()?;
-                if id == source || permanent.tapped {
+                if Some(id) == source || permanent.tapped {
                     return None;
                 }
                 let view = self.characteristics(id);
@@ -2561,7 +2618,7 @@ impl Game {
     }
 
     pub(crate) fn crew_power_available(&self, player: PlayerId, source: PermanentId) -> i64 {
-        self.untapped_crew(player, source)
+        self.untapped_creature_powers(player, Some(source))
             .map(|(_, power)| power.max(0))
             .sum()
     }
@@ -2720,7 +2777,7 @@ impl Game {
         self.tap_permanent(tapped, false);
         payment.begin_costs();
         match options[..] {
-            [paid] => payment.help_paid(object, How::Tapped, paid.toward, paid.color),
+            [paid] => payment.help_tap_paid(object, paid),
             _ => {
                 payment.owed.insert(
                     0,
@@ -2751,7 +2808,7 @@ impl Game {
             .find(|paid| paid.mode() == mode)
             .ok_or_else(|| AgentError("not something this tap can pay".into()))?;
         payment.owed.remove(0);
-        payment.help_paid(tapped, How::Tapped, paid.toward, paid.color);
+        payment.help_tap_paid(tapped, paid);
         self.advance_payment(player, payment)
     }
 
@@ -2779,7 +2836,8 @@ impl Game {
             ));
         };
         self.tap_permanent(tapped, false);
-        pay_pip_with(cost, receipt, object, How::Tapped, paid.toward, paid.color);
+        *cost = paid.remaining(cost);
+        receipt.contribute(object, How::Tapped, paid.toward);
         Ok(())
     }
 }

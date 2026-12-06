@@ -1794,7 +1794,7 @@ fn hama_exiles_a_milled_spell_and_casts_it_by_waterbending() {
         .collect();
     cast(&mut s, "Hama, the Bloodbender");
     for _ in 0..3 {
-        choose_mode(&mut s, 0); // {U} for {U/B}
+        spend_named(&mut s, |label| label.starts_with("Spend {U}"));
     }
     spend_colorless(&mut s);
     assert_eq!(top_spell(&s).spent.amounts(), [0, 3, 0, 0, 0, 2]);
@@ -2018,7 +2018,7 @@ fn hama_casts_an_opponents_artifact_under_your_control() {
         .collect();
     cast(&mut s, "Hama, the Bloodbender");
     for _ in 0..3 {
-        choose_mode(&mut s, 0); // {U} for {U/B}
+        spend_named(&mut s, |label| label.starts_with("Spend {U}"));
     }
     spend_colorless(&mut s);
     assert_eq!(top_spell(&s).spent.amounts(), [0, 3, 0, 0, 0, 2]);
@@ -4140,7 +4140,7 @@ fn earth_kingdom_soldier_offers_zero_one_or_two_distinct_own_creatures() {
         let b = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let opponent = s.force_permanent_on_battlefield(1, "Gray Ogre");
         cast(&mut s, "Earth Kingdom Soldier");
-        choose_mode(&mut s, 0); // {G} for {G/W}
+        spend_named(&mut s, |label| label.starts_with("Spend {G}"));
         spend_colorless(&mut s);
         assert_eq!(top_spell(&s).spent.amounts(), [0, 0, 0, 0, 1, 4]);
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
@@ -8156,7 +8156,7 @@ fn ally_entry_context_buffs_the_entering_ally_and_haru_earthbends() {
     s.force_permanent_on_battlefield(0, "Haru, Hidden Talent");
     let land = s.force_permanent_on_battlefield(0, "Forest");
     cast(&mut s, "Pretending Poxbearers");
-    choose_mode(&mut s, 0); // {W} for {W/B}
+    spend_named(&mut s, |label| label.starts_with("Spend {W}"));
     spend_colorless(&mut s);
     assert_eq!(top_spell(&s).spent.amounts(), [1, 0, 0, 0, 0, 1]);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
@@ -8597,7 +8597,7 @@ fn jet_entry_damage_and_death_choose_up_to_two_distinct_creatures() {
     let other = s.force_permanent_on_battlefield(1, "Gnarled Professor");
     cast(&mut s, "Jet, Freedom Fighter");
     for _ in 0..3 {
-        choose_mode(&mut s, 1); // {W} for {R/W}
+        spend_named(&mut s, |label| label.starts_with("Spend {W}"));
     }
     spend_colorless(&mut s);
     assert_eq!(top_spell(&s).spent.amounts(), [3, 0, 0, 0, 0, 2]);
@@ -17767,8 +17767,52 @@ fn foggy_swamp_visions_waits_for_its_controllers_next_end_step() {
 }
 
 #[test]
+fn suki_hybrid_cost_accepts_any_green_white_combination() {
+    let name = "Suki, Kyoshi Warrior";
+    let mut root = five_color_unfunded_setup(&[name]);
+    let suki = force_new_card_in_hand(&mut root, 0, name);
+    let printed = &root.game().state[suki];
+    assert_eq!(printed.mana_cost.as_ref().unwrap().mana_value, 4);
+    assert_eq!(printed.colors(), [Color::Green, Color::White].into());
+
+    for pool in ["3G", "3W", "4"] {
+        let mut s = root.clone();
+        s.set_player_mana_pool(0, pool);
+        assert!(!castable(&mut s, suki), "unexpected cast with {pool}");
+    }
+
+    for pool in ["2GG", "2WW", "2GW"] {
+        let mut s = root.clone();
+        s.set_player_mana_pool(0, pool);
+        cast_card(&mut s, suki);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority, "{pool}");
+        assert_eq!(top_spell(&s).spent.amounts(), Mana::parse(pool).mana);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+
+    // CR 601.2h: only a real choice about what to spend needs an offer.
+    for (halves, spent, left) in [
+        (["G", "G"], "2GG", "WW"),
+        (["G", "W"], "2GW", "GW"),
+        (["W", "W"], "2WW", "GG"),
+    ] {
+        let mut s = root.clone();
+        s.set_player_mana_pool(0, "2GGWW");
+        cast_card(&mut s, suki);
+        for color in halves {
+            spend_named(&mut s, |label| {
+                label.starts_with(&format!("Spend {{{color}}}"))
+            });
+        }
+        spend_colorless(&mut s);
+        assert_eq!(top_spell(&s).spent.amounts(), Mana::parse(spent).mana);
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(left));
+    }
+}
+
+#[test]
 fn suki_cda_power_applies_in_hand_library_graveyard_exile_stack_and_outside() {
-    let mut s = five_color_setup(&["Suki, Kyoshi Warrior", "Gray Ogre"]);
+    let mut s = five_color_unfunded_setup(&["Suki, Kyoshi Warrior", "Gray Ogre"]);
     let suki = library_card(&s, 0, "Suki, Kyoshi Warrior");
     assert_eq!(s.game().object_pt(suki).0, 0);
     s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -17795,8 +17839,8 @@ fn suki_cda_power_applies_in_hand_library_graveyard_exile_stack_and_outside() {
     s.game_mut()
         .state
         .place_object(suki, PlayerId(0), ZoneType::Hand);
+    s.set_player_mana_pool(0, "2GG");
     cast_card(&mut s, suki);
-    spend_colorless(&mut s);
     let suki = now(&s, suki);
     assert_eq!(s.game().object_pt(suki).0, 2);
     // A control-changing effect changes the spell's "you", not its owner.

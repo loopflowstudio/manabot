@@ -1122,11 +1122,13 @@ can supply generic mana while a white creature remains available to convoke
 a white pip for Guardian of Vitu-Ghazi. The player chooses convoke, improvise
 and delve contributions even with automatic mana payment.
 
-Hybrid mana symbols are announced one at a time before targeting (CR 601.2b).
-The caster sees each side that leaves a payable completion. A forced side
-advances immediately. The announcement fixes a concrete mana obligation, so
-taxes and reducers price the chosen colors and the two-generic sides of
-monocolored hybrid symbols. Printed mana value and colors follow the card.
+The same mana payment matches either color of a two-color hybrid symbol
+(CR 107.4e and 601.2h). Exact floating mana pays without an extra decision.
+If different units can be spent, the ordinary mana-spend decision records
+what the caster uses. When the half affects the total cost, such as a
+monocolored hybrid symbol or a matching colored reduction, the caster fixes
+the half before pricing and only sees choices that leave a payable completion.
+Printed mana value and colors follow the card.
 
 Costs chosen while casting use the kicker choice: bargain
 (`AdditionalCost::Bargain`) adds a `Sacrifice` component toward `Bargain` and

@@ -29,6 +29,11 @@ const SETS: &[(&str, &str, usize)] = &[
         31,
     ),
     (
+        "msh",
+        "https://magic.wizards.com/en/news/feature/marvel-super-heroes-release-notes",
+        30,
+    ),
+    (
         "tla",
         "https://magic.wizards.com/en/news/feature/avatar-the-last-airbender-release-notes",
         36,

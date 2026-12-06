@@ -951,19 +951,34 @@ impl ManaCost {
             .map_or(&[], Vec::as_slice)
     }
 
-    /// The two concrete obligations for a symbol in announcement order.
-    pub fn hybrid_options(&self, index: usize) -> Option<[(Color, u8); 2]> {
-        if let Some(&[first, second]) = self.hybrid.get(index) {
-            return Some([(first, 1), (second, 1)]);
-        }
+    /// The obligations for a symbol that must be fixed before pricing.
+    /// Two-color symbols only need this when a colored reduction applies.
+    pub fn hybrid_options(&self, index: usize, announce_pairs: bool) -> Option<[(Color, u8); 2]> {
+        let index = if announce_pairs {
+            if let Some(&[first, second]) = self.hybrid.get(index) {
+                return Some([(first, 1), (second, 1)]);
+            }
+            index - self.hybrid.len()
+        } else {
+            index
+        };
         self.monocolored_hybrid()
-            .get(index - self.hybrid.len())
+            .get(index)
             .map(|&color| [(color, 1), (Color::Generic, 2)])
     }
 
     /// Replace the announced hybrid symbols with their chosen obligations.
-    pub fn with_announced_hybrid(mut self, count: usize, mana: [u8; 7]) -> Self {
-        let paired = count.min(self.hybrid.len());
+    pub fn with_announced_hybrid(
+        mut self,
+        count: usize,
+        mana: [u8; 7],
+        announce_pairs: bool,
+    ) -> Self {
+        let paired = if announce_pairs {
+            count.min(self.hybrid.len())
+        } else {
+            0
+        };
         self.hybrid.drain(..paired);
         let consumed = count - paired;
         if consumed > 0 {
@@ -985,20 +1000,40 @@ impl ManaCost {
         self
     }
 
-    /// This cost less `reduction` (CR 118.7b, 118.7c): each colored symbol removes
-    /// one of that color, or one generic when none of that color is left;
-    /// generic in `reduction` removes generic.
+    /// This cost less `reduction` (CR 118.7b-e): each colored symbol removes
+    /// one of that color, else one generic;
+    /// generic in `reduction` removes generic. A hybrid symbol removes the
+    /// same hybrid pip, else both of its colors' pips, else one of them,
+    /// else one generic.
     pub fn reduced_by(&self, reduction: &ManaCost) -> ManaCost {
         let mut out = self.clone();
         let generic = Color::Generic as usize;
         for (slot, &count) in reduction.cost.iter().enumerate() {
-            let colored = if slot == generic {
-                0
+            let mut left = count;
+            if slot != generic {
+                let colored = out.cost[slot].min(left);
+                out.cost[slot] -= colored;
+                left -= colored;
+            }
+            out.cost[generic] = out.cost[generic].saturating_sub(left);
+        }
+        for pip in &reduction.hybrid {
+            if let Some(at) = out.hybrid.iter().position(|p| p == pip) {
+                out.hybrid.remove(at);
+                continue;
+            }
+            let [a, b] = pip.map(|c| c as usize);
+            if a != b && out.cost[a] > 0 && out.cost[b] > 0 {
+                out.cost[a] -= 1;
+                out.cost[b] -= 1;
+                out.hybrid.push(*pip);
+            } else if out.cost[a] > 0 {
+                out.cost[a] -= 1;
+            } else if out.cost[b] > 0 {
+                out.cost[b] -= 1;
             } else {
-                out.cost[slot].min(count)
-            };
-            out.cost[slot] -= colored;
-            out.cost[generic] = out.cost[generic].saturating_sub(count - colored);
+                out.cost[generic] = out.cost[generic].saturating_sub(1);
+            }
         }
         out.update_mana_value();
         out
@@ -1016,6 +1051,19 @@ impl ManaCost {
         let mut out = self.clone();
         debug_assert!(out.cost[color as usize] > 0, "the pip is owed");
         out.cost[color as usize] = out.cost[color as usize].saturating_sub(1);
+        out.update_mana_value();
+        out
+    }
+
+    /// This cost with one copy of the specified hybrid symbol paid.
+    pub fn less_hybrid_pip(&self, pair: [Color; 2]) -> ManaCost {
+        let mut out = self.clone();
+        let index = out
+            .hybrid
+            .iter()
+            .position(|&pip| pip == pair)
+            .expect("hybrid pip is owed");
+        out.hybrid.remove(index);
         out.update_mana_value();
         out
     }
@@ -2162,6 +2210,24 @@ mod tests {
             ("{1}{U}{U}", "{W}{W}{W}", "{U}{U}"),
             ("{3}{G}", "{2}{G}{G}", "{0}"),
             ("{X}{2}{R/W}{R}", "{R}{R}{R}", "{X}{R/W}"),
+        ] {
+            assert_eq!(
+                ManaCost::parse(cost).reduced_by(&ManaCost::parse(reduction)),
+                ManaCost::parse(expected),
+                "{cost} less {reduction}"
+            );
+        }
+    }
+
+    #[test]
+    fn hybrid_reductions_follow_cr_118_7e() {
+        for (cost, reduction, expected) in [
+            ("{5}{R/G}{R/G}", "{3}{R/G}", "{2}{R/G}"),
+            ("{R}{G}", "{R/G}", "{R/G}"),
+            ("{2}{R}", "{R/G}", "{2}"),
+            ("{3}", "{R/G}", "{2}"),
+            ("{2}{R/G}", "{R}", "{1}{R/G}"),
+            ("{C}{W}{U}{B}{R}{G}", "{R}{W}{B}", "{C}{U}{G}"),
         ] {
             assert_eq!(
                 ManaCost::parse(cost).reduced_by(&ManaCost::parse(reduction)),

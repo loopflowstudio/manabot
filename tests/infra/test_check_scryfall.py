@@ -405,6 +405,4 @@ def test_native_catalog_face_join_and_snapshot_agreement() -> None:
         expected = snapshot[engine["name"]]
         assert engine["type_line"] == expected["type_line"], engine["name"]
         issues.extend(check.compare_faces(engine, expected, f"{engine['name']}: "))
-    assert issues == [
-        "Suki, Kyoshi Warrior: mana_cost is '{2}{G}{W}', Scryfall has '{2}{G/W}{G/W}'"
-    ]
+    assert issues == []
