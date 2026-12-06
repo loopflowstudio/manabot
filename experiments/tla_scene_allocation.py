@@ -9,7 +9,6 @@ from itertools import combinations
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import traceback
 from typing import Literal
 
 from etude.checkpoints import CheckpointRecord
@@ -81,7 +80,6 @@ CHECKPOINT_EVERY = 100
 TRAINING_HOURS = 11.5
 GROUP_USD_PER_HOUR = Decimal("2.75")
 STARTUP_HOURS = Decimal("0.25")  # RunPod startup allowance used in the quote.
-SCORING_USD = Decimal("4.00")
 
 
 class Config(tla_trophy.Config):
@@ -92,33 +90,6 @@ class Config(tla_trophy.Config):
     workers: int = Field(default=1, ge=1)
     threads: int = Field(default=1, ge=1)
     combat_probe_every: int = Field(default=0, ge=0)
-
-
-class ParityProbeConfig(BaseModel):
-    device: Literal["cpu", "cuda"] = "cuda"
-
-
-def probe_parity(config: ParityProbeConfig) -> None:
-    from etude.train.tracking import track
-
-    from manabot.infra.provenance import engine_source_paths
-
-    with track(config=config) as run:
-        print(f"engine={source_bundle_sha256(engine_source_paths())}", flush=True)
-        print(f"world={managym.world_identity()['card_digest']}", flush=True)
-        failures = []
-        for arm in ARMS:
-            try:
-                verify_cuda_parity(arm, device=config.device)
-            except AssertionError:
-                failures.append(arm)
-                traceback.print_exc()
-        run.log(
-            {"passed": len(ARMS) - len(failures), "failed": len(failures)},
-            arms=len(ARMS),
-        )
-        if failures:
-            raise AssertionError(f"parity failed: {', '.join(failures)}")
 
 
 def settings(config: Config) -> SelfPlay:
@@ -133,35 +104,17 @@ def train(config: Config) -> None:
 def training_jobs(
     revision: str = "HEAD",
     training_hours: float = TRAINING_HOURS,
-    parity_probe: bool = False,
-) -> list[TrainingJob[Config] | TrainingJob[ParityProbeConfig]]:
+) -> list[TrainingJob[Config]]:
     """Quote and launch together so the attempt deadlines use grouped prices."""
     if not 0 < training_hours <= TRAINING_HOURS:
         raise ValueError(
             f"training-hours must be positive and at most {TRAINING_HOURS:g}"
         )
     setup = machine_setup(" --extra artifacts")
-    if parity_probe:
-        return [
-            TrainingJob(
-                name="blackwell-parity",
-                train=probe_parity,
-                config=ParityProbeConfig(),
-                smoke=ParityProbeConfig(device="cpu"),
-                setup=setup,
-                repo=str(tla_trophy.ROOT),
-                revision=revision,
-                extras=("artifacts",),
-                seeds=(SEED,),
-                max_hours=0.25,
-                max_usd=Decimal("0.50"),
-                max_attempts=1,
-            )
-        ]
     slot_cap = (
         GROUP_USD_PER_HOUR * (Decimal(str(training_hours)) + STARTUP_HOURS) / len(ARMS)
     ).quantize(Decimal("0.01"), rounding=ROUND_UP)
-    jobs: list[TrainingJob[Config] | TrainingJob[ParityProbeConfig]] = []
+    jobs: list[TrainingJob[Config]] = []
     for arm in ARMS:
         if (scene := SCENES.get(arm)) is not None:
             validate_training_head_width(scene.width, scene.heads)
@@ -513,8 +466,8 @@ class ScoringSelection(BaseModel):
     finalists: tuple[str, ...] = ()
     runs: dict[str, str] | None = None
     rationale: str = ""
-    max_hours: float = Field(default=3.5, gt=0)
-    max_usd: Decimal = Field(default=SCORING_USD, gt=0)
+    max_hours: float = Field(default=2.0, gt=0)
+    max_usd: Decimal = Field(default=Decimal("3.40"), gt=0)
 
     @model_validator(mode="after")
     def validate_roster(self) -> "ScoringSelection":
@@ -638,7 +591,6 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     return [
         EvalJob(
             play_batch=play_fdn if fdn else play_tla,
-            workers=1,
             tournament=Benchmark(
                 name=f"{TLA_ARENA}{'-partial' if missing else ''}-{stage}",
                 environment=environment,

@@ -109,7 +109,6 @@ def test_paid_grid_resolves_standing_learning_and_safe_update_five() -> None:
             ) == (256, 256, 256)
             assert resolved.game_errors.unreadable_threshold == 0.01
     assert sum(request.job.max_usd for request in jobs) == Decimal("32.34")
-    assert study.SCORING_USD == Decimal("4.00")
 
 
 @pytest.mark.parametrize(
@@ -194,12 +193,13 @@ def test_scoring_keeps_capped_milestones_and_pins_fdn_separately(
     (primary,) = study.eval_jobs(state)
     assert primary.name.endswith("-equal-time")
     assert len(primary.tournament.seatings) == 28 * 64
-    assert primary.max_usd == Decimal("4.00") and primary.max_hours == 3.5
+    assert primary.max_usd == Decimal("3.40") and primary.max_hours == 2.0
     for stage, count in (("equal-update", 28 * 64), ("trajectory-native", 21 * 32)):
         path.write_text(json.dumps({"stage": stage, "max_hours": 1, "max_usd": "0.75"}))
         (job,) = study.eval_jobs(state)
         assert job.name.endswith("-" + stage)
         assert job.max_usd == Decimal("0.75") and job.max_hours == 1
+        assert job.workers is None
         assert job.tournament.environment == primary.tournament.environment
         assert len(job.tournament.seatings) == count
         if stage == "trajectory-native":
@@ -223,6 +223,7 @@ def test_scoring_keeps_capped_milestones_and_pins_fdn_separately(
     (fdn,) = study.eval_jobs(state)
     assert fdn.name.endswith("-fdn-top")
     assert len(fdn.tournament.seatings) == 6 * 64
+    assert fdn.max_usd == primary.max_usd and fdn.max_hours == primary.max_hours
     assert fdn.tournament.environment != primary.tournament.environment
     path.write_text('{"stage":"equal-time"}')
     (reopened,) = study.eval_jobs(state)
@@ -250,6 +251,7 @@ def test_scoring_keeps_capped_milestones_and_pins_fdn_separately(
     monkeypatch.setattr(study, "play_deals", inspect_pairing)
     for job, expected_arena in ((primary, study.TLA_ARENA), (fdn, study.FDN_ARENA)):
         assert job.play_batch is not None and not job.environment
+        assert job.workers is None
         expected_source = job.inputs[0].sha256
         job.play_batch(tuple(job.tournament.seatings[0].matches()), lambda _: None)
 

@@ -55,18 +55,27 @@ selection rationale. Etude 0.5.3 reserves the sum of compatible evaluation jobs,
 so declare one stage per quote. `tla_scene_allocation_scoring.json` pins the seven
 u800 run addresses, leaving the earlier learners out of every stage. Change
 `stage` to `equal-update`, `trajectory-native` or `fdn-top`, retaining `runs`. For FDN,
-add `finalists`, `checkpoints` and `rationale`. Use `max_hours` and `max_usd`
-when a later-stage quote needs different limits. Stage changes leave the TLA
+add `finalists`, `checkpoints` and `rationale`. Stage changes leave the TLA
 environment identity stable. All scoring uses CUDA BF16 and four replay-verified
 legs per scored deal.
 
+On December 6, before any matches played, scoring moved to `rp-l40s-s6`.
+Etude sizes the CUDA worker pool from host resources, with up to four workers
+on this 12-vCPU template. Each stage defaults to 2 hours and a USD 3.40 cap
+including startup. Override `max_hours` and `max_usd` only if the selected
+stage needs different limits and fits the remaining study budget.
+
 Once the seven pinned runs have ended and delivered trained milestones, quote
-the selected stage. The launcher skips already-admitted training runs.
+the selected stage from the scorer on the `90b35f24ddd8` training engine.
+Apply the scoring declaration changes there before the first match. Check
+the rebuilt engine's card digest against the checkpoint receipts, then hold
+that scoring source fixed across TLA stages. The launcher skips
+already-admitted training runs.
 
 ```sh
 uv run --extra artifacts --extra evaluation --with etude-sdk==0.5.3 etude launch \
   experiments/tla_scene_allocation.py --quote \
-  --rent rp-pro6000-s8 --source r2://manabot/jobs/tla_scene_allocation
+  --rent rp-l40s-s6 --source r2://manabot/jobs/tla_scene_allocation
 ```
 
 ## Local gate and launch status
