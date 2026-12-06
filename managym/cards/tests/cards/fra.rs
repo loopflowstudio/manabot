@@ -1184,6 +1184,67 @@ fn proxy_protects_the_next_cast_and_plan_counts_only_noncreature_casts() {
 }
 
 #[test]
+fn plan_for_all_outcomes_counts_its_own_cast_and_triggers_above_the_next_turns_spell() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        inspect::{card_of, counters_of, now, zone_of},
+        play::{cast_card, cast_owned, resolve_top, select_card, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Plan for All Outcomes", "Sol Ring", "Counterspell"]);
+    let counter = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
+    s.set_player_mana_pool(0, "4U");
+    cast_owned(&mut s, "Plan for All Outcomes");
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Plan for All Outcomes")
+            .len(),
+        1
+    );
+    assert!(s.battlefield_permanents_named(0, "Jace Token").is_empty());
+    let same_turn = cast_owned(&mut s, "Sol Ring");
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, same_turn), Some(ZoneType::Battlefield));
+    assert!(s.battlefield_permanents_named(0, "Jace Token").is_empty());
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "C");
+    s.set_player_mana_pool(1, "UU");
+    let ring = cast_owned(&mut s, "Sol Ring");
+    assert!(s.battlefield_permanents_named(0, "Jace Token").is_empty());
+
+    let assert_empowered = |branch: &Scenario| {
+        let [jace] = branch.battlefield_permanents_named(0, "Jace Token")[..] else {
+            panic!("Plan empowers exactly one Jace");
+        };
+        assert_eq!(counters_of(branch, jace, CounterKind::Loyalty), 1);
+    };
+    let mut ordinary = s.clone();
+    resolve_top(&mut ordinary);
+    let jace = ordinary.battlefield_permanents_named(0, "Jace Token")[0];
+    let jace_card = card_of(&ordinary, jace);
+    select_card(&mut ordinary, jace_card);
+    assert_eq!(zone_of(&ordinary, ring), Some(ZoneType::Stack));
+    assert_empowered(&ordinary);
+    settle(&mut ordinary);
+    assert_eq!(zone_of(&ordinary, ring), Some(ZoneType::Battlefield));
+
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(now(&s, ring))));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Graveyard));
+    assert!(s.battlefield_permanents_named(0, "Jace Token").is_empty());
+    settle(&mut s);
+    assert_empowered(&s);
+}
+
+#[test]
 fn empower_spells_and_graveyard_activation_keep_their_other_instructions() {
     use crate::support::{
         game::{five_color_setup, move_from_library},
@@ -2394,7 +2455,10 @@ fn loyalty_activation_triggers_read_the_cost_paid() {
             observation_rows::InputRows,
         },
         flow::turn::StepKind,
-        state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType},
+        state::{
+            game_object::PlayerId, permanent::CounterKind, stack_object::StackObject,
+            zone::ZoneType,
+        },
     };
     let theorist = "The Theorist, Jace Beleren";
     let mut s = five_color_setup(&[
@@ -2457,7 +2521,21 @@ fn loyalty_activation_triggers_read_the_cost_paid() {
     );
     let cards = hand(&s, 0).len();
     activate(&mut s, jace, 3);
+    assert_eq!(hand(&s, 0).len(), cards);
+    s.advance_until(
+        |s| hand(s, 0).len() > cards || s.game().state.stack_objects.is_empty(),
+        "Mind Sculptor should draw while the loyalty ability is on the stack".into(),
+    );
+    assert_eq!(hand(&s, 0).len(), cards + 1);
+    assert!(s
+        .game()
+        .state
+        .stack_objects
+        .iter()
+        .any(|ability| matches!(ability, StackObject::ActivatedAbility(_))));
+    assert!(s.battlefield_permanents_named(0, "Beast Token").is_empty());
     settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Beast Token").len(), 1);
     assert_eq!(hand(&s, 0).len(), cards + 1);
 }
 
@@ -2517,7 +2595,7 @@ fn ajani_unrelenting_loyalty_abilities() {
     use crate::support::{
         game::{enter_battlefield, five_color_setup, move_to_hand},
         inspect::{counters_of, keywords},
-        play::{activate, settle},
+        play::{activate, resolve_top, settle},
     };
     use managym::{
         flow::turn::StepKind,
@@ -2530,10 +2608,13 @@ fn ajani_unrelenting_loyalty_abilities() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     assert_eq!(counters_of(&s, ajani, CounterKind::Loyalty), 5);
     activate(&mut s, ajani, 0);
-    settle(&mut s);
-    // Trigger resolves BEFORE +1 (stack LIFO), so the newly created Cadet also gets +1/+0 and haste!
+    assert!(s.battlefield_permanents_named(0, "Cadet").is_empty());
+    resolve_top(&mut s);
     let cadets = s.battlefield_permanents_named(0, "Cadet");
     assert_eq!(cadets.len(), 1);
+    assert_eq!(s.game().characteristics(cadets[0]).pt(), (2, 2));
+    assert!(!keywords(&s, cadets[0]).has(Keyword::Haste));
+    settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
     assert!(keywords(&s, ogre).has(Keyword::Haste));
     assert_eq!(s.game().characteristics(cadets[0]).pt(), (3, 2));
@@ -9902,6 +9983,53 @@ fn danitha_cast_triggers_read_all_targets_and_sword_uses_one_quota() {
 }
 
 #[test]
+fn danitha_spear_triggers_once_for_two_opposing_targets_and_survives_countering() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        inspect::{card_of, counters, now, zone_of},
+        play::{cast_card, cast_owned, resolve_top, settle, target_opponent},
+    };
+    use managym::state::{stack_object::StackObject, target::Target, zone::ZoneType};
+
+    let spear = "Danitha, Spear of Agony";
+    let mut s = five_color_unfunded_setup(&[spear, "Arc Trail", "Gray Ogre", "Counterspell"]);
+    let danitha = s.force_permanent_on_battlefield(0, spear);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let counter = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
+    s.set_player_mana_pool(0, "CR");
+    s.set_player_mana_pool(1, "UU");
+    let trail = cast_owned(&mut s, "Arc Trail");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    target_opponent(&mut s);
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::Spell(_), StackObject::TriggeredAbility(_)]
+    ));
+
+    let mut ordinary = s.clone();
+    resolve_top(&mut ordinary);
+    assert_eq!(counters(&ordinary, danitha), 1);
+    assert_eq!(zone_of(&ordinary, trail), Some(ZoneType::Stack));
+    settle(&mut ordinary);
+    assert_eq!(
+        zone_of(&ordinary, card_of(&s, ogre)),
+        Some(ZoneType::Graveyard)
+    );
+    ordinary.assert_life(1, 19);
+
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(now(&s, trail))));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, trail), Some(ZoneType::Graveyard));
+    assert_eq!(counters(&s, danitha), 0);
+    settle(&mut s);
+    assert_eq!(counters(&s, danitha), 1);
+    assert_eq!(zone_of(&s, card_of(&s, ogre)), Some(ZoneType::Battlefield));
+    s.assert_life(1, 20);
+}
+
+#[test]
 fn danitha_disjunction_counts_overlapping_alternatives_once() {
     use crate::support::{
         game::{five_color_setup, move_to_hand},
@@ -10443,6 +10571,42 @@ fn solitary_cell_pays_only_with_legends_and_fires_committed_discard_triggers() {
 }
 
 #[test]
+fn koth_of_the_homestead_lets_its_controller_order_both_plains_triggers() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::counters,
+        play::{play_land, resolve_top},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::PlayerId, target::Target},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Koth of the Homestead", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Koth of the Homestead");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let life = s.life(0);
+    play_land(&mut s, "Plains");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(s.action_space().actions.len(), 2);
+
+    let mut first_results = Vec::new();
+    for first in [0, 1] {
+        let mut branch = s.clone();
+        branch.step_action(first);
+        assert!(branch.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut branch);
+        first_results.push((branch.life(0) - life, counters(&branch, ogre)));
+        resolve_top(&mut branch);
+        assert_eq!(branch.life(0), life + 1);
+        assert_eq!(counters(&branch, ogre), 1);
+    }
+    first_results.sort_unstable();
+    assert_eq!(first_results, [(0, 1), (1, 0)]);
+}
+
+#[test]
 fn germinate_recruits_uses_gross_life_gain_after_homestead_and_propagator() {
     use crate::support::{
         game::{enter_battlefield, five_color_unfunded_setup, move_from_library},
@@ -10676,6 +10840,61 @@ fn gardenize_banks_own_deaths_for_its_controllers_first_main() {
             Mana::parse("GGG")
         );
     }
+}
+
+#[test]
+fn proft_offers_payment_after_scry_and_surveil_finish_moving_cards() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::{counters, library_top, now, zone_of},
+        play::{activate, cast_owned, choose, pass_until, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+
+    let name = "Proft, Consulting Detective";
+    let mut s = five_color_unfunded_setup(&[name, "Opt", "Surveillance Phantasm"]);
+    let proft = s.force_permanent_on_battlefield(0, name);
+    let phantasm = s.force_permanent_on_battlefield(0, "Surveillance Phantasm");
+    let pinned = pin_top(&mut s, &["Island", "Plains", "Forest"]);
+
+    let mut surveil = s.clone();
+    surveil.set_player_mana_pool(0, "5U");
+    activate(&mut surveil, phantasm, 0);
+    pass_until(&mut surveil, ActionSpaceKind::LookAndSelect);
+    select_card(&mut surveil, pinned[0]);
+    pass_until(&mut surveil, ActionSpaceKind::PayOrNot);
+    assert_eq!(zone_of(&surveil, pinned[0]), Some(ZoneType::Graveyard));
+    assert_eq!(library_top(&surveil, 0), now(&surveil, pinned[1]));
+    assert_eq!(counters(&surveil, proft), 0);
+    choose(&mut surveil, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut surveil);
+    assert_eq!(zone_of(&surveil, pinned[1]), Some(ZoneType::Hand));
+    assert_eq!(counters(&surveil, proft), 1);
+
+    s.set_player_mana_pool(0, "2U");
+    cast_owned(&mut s, "Opt");
+    pass_until(&mut s, ActionSpaceKind::Scry);
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::ScryCard {
+                to_bottom: true,
+                ..
+            }
+        )
+    });
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    assert_eq!(zone_of(&s, pinned[0]), Some(ZoneType::Library));
+    assert_eq!(zone_of(&s, pinned[1]), Some(ZoneType::Hand));
+    assert_eq!(library_top(&s, 0), now(&s, pinned[2]));
+    assert_eq!(counters(&s, proft), 0);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, pinned[2]), Some(ZoneType::Hand));
+    assert_eq!(counters(&s, proft), 1);
 }
 
 #[test]
@@ -13176,7 +13395,10 @@ fn vraska_soul_of_stone_sculptures_obey_summoning_sickness_unless_hasted() {
         inspect::{can_activate, keywords},
         play::{bolt, settle, tap_for_mana},
     };
-    use managym::state::card::Keyword;
+    use managym::state::{
+        card::{CardType, Keyword},
+        subtype::subtype_corresponds_to,
+    };
 
     let mut s = five_color_setup(&[
         "Vraska, Soul of Stone",
@@ -13194,6 +13416,14 @@ fn vraska_soul_of_stone_sculptures_obey_summoning_sickness_unless_hasted() {
     let [sculpture] = s.battlefield_permanents_named(0, "Sculpture Treasure Token")[..] else {
         panic!("one Sculpture Treasure")
     };
+    let view = s.game().characteristics(sculpture);
+    for (subtype, kind) in [
+        ("Sculpture", CardType::Creature),
+        ("Treasure", CardType::Artifact),
+    ] {
+        assert!(view.has_subtype(subtype));
+        assert!(subtype_corresponds_to(subtype, kind));
+    }
     assert!(keywords(&s, sculpture).has(Keyword::Vigilance));
     assert!(!can_activate(&s, sculpture));
 
@@ -13208,6 +13438,42 @@ fn vraska_soul_of_stone_sculptures_obey_summoning_sickness_unless_hasted() {
     assert!(hasted
         .battlefield_permanents_named(0, "Sculpture Treasure Token")
         .is_empty());
+}
+
+#[test]
+fn vraska_soul_of_stone_creates_its_token_before_its_spell_and_after_a_counter() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        inspect::{now, zone_of},
+        play::{cast_card, cast_owned, resolve_top, settle},
+    };
+    use managym::state::{target::Target, zone::ZoneType};
+
+    let name = "Vraska, Soul of Stone";
+    let token = "Sculpture Treasure Token";
+    let mut s = five_color_unfunded_setup(&[name, "Sol Ring", "Counterspell"]);
+    s.force_permanent_on_battlefield(0, name);
+    let counter = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
+    s.set_player_mana_pool(0, "C");
+    s.set_player_mana_pool(1, "UU");
+    let ring = cast_owned(&mut s, "Sol Ring");
+    assert!(s.battlefield_permanents_named(0, token).is_empty());
+
+    let mut ordinary = s.clone();
+    resolve_top(&mut ordinary);
+    assert_eq!(ordinary.battlefield_permanents_named(0, token).len(), 1);
+    assert_eq!(zone_of(&ordinary, ring), Some(ZoneType::Stack));
+    settle(&mut ordinary);
+    assert_eq!(zone_of(&ordinary, ring), Some(ZoneType::Battlefield));
+
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(now(&s, ring))));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Graveyard));
+    assert!(s.battlefield_permanents_named(0, token).is_empty());
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, token).len(), 1);
 }
 
 #[test]
