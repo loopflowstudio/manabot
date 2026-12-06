@@ -2299,3 +2299,47 @@ fn nick_fury_may_transform_a_double_faced_hero_it_puts_onto_the_battlefield() {
         assert_eq!(bruce.len(), 1, "accept={accept}: {seen:?}");
     }
 }
+
+/// Losing Wonder Man after one activation takes the extra activation with him.
+#[test]
+fn removing_wonder_man_takes_the_extra_power_up_activation_with_him() {
+    use crate::support::{game::enter_battlefield, play::activate};
+    let mut s = five_color_unfunded_setup(&[
+        "Wonder Man, Hollywood Hero",
+        "Quicksilver, Brash Blur",
+        "Lightning Strike",
+    ]);
+    let wonder = enter_battlefield(&mut s, "Wonder Man, Hollywood Hero");
+    let quick = enter_battlefield(&mut s, "Quicksilver, Brash Blur");
+    let activations = |s: &Table| {
+        has_action(
+            s,
+            |action| matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == quick),
+        )
+    };
+    s.set_player_mana_pool(0, "4R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, quick, 0);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "4RR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(activations(&s), "Wonder Man grants a second activation");
+    // Wonder Man is 4/4: two Strikes.
+    for _ in 0..2 {
+        let strike = force_new_card_in_hand(&mut s, 0, "Lightning Strike");
+        s.set_player_mana_pool(0, "4RR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, strike);
+        assert!(s.choose_target(managym::state::target::Target::Permanent(wonder)));
+        choose_mode(&mut s, 0);
+        resolve_top(&mut s);
+        settle(&mut s);
+    }
+    assert!(
+        s.game().state.permanents[wonder].is_none(),
+        "Wonder Man died"
+    );
+    s.set_player_mana_pool(0, "4R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!activations(&s));
+}
