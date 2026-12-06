@@ -13,7 +13,7 @@ from etude.jobs import Checkpoints, ExperimentState, OutMember, TrainingRunSumma
 from etude.records import ArtifactRef
 import pytest
 
-from experiments import state_reinjection as study
+from experiments import credit_assignment_forks, state_reinjection as study
 from manabot.pools import Pool, PoolSplit
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.panels import MODULE_NORMS
@@ -88,7 +88,7 @@ def test_production_shapes_keep_fresh_learning_fixed(
             for i in range(size)
         )
 
-    monkeypatch.setattr(study, "read_playable_pools", pools)
+    monkeypatch.setattr(credit_assignment_forks, "read_playable_pools", pools)
     parent = study.settings(study.Config(arm="parent-u400"))
     learning = parent.learning
     assert isinstance(learning, DampedPolicyLearning)

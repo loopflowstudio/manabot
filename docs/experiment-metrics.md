@@ -462,57 +462,22 @@ ahead of the per-module norm charts.
 
 ## Fresh critic Brier
 
-Every damped-policy update with at least one completed fresh trajectory logs
-game-weighted critic Brier score across normalized game progress under
-`fresh_critic_brier/*`, with no extra forwards or games. Read them directly
-from Etude update rows:
+Damped-policy updates log `fresh_critic_brier/overall` and each populated
+`fresh_critic_brier/decile_0` through `decile_9` using collection-time
+predictions. Each score is the mean squared error between the predicted win
+probability `clip((V + 1) / 2, 0, 1)` and the observed outcome (loss 0, draw
+0.5, win 1).
 
-```python
-from etude.train.read import read
-from manabot.reports.update_metrics import updates_from_run
+Each fresh same-seat trajectory with a terminal win, draw or loss contributes
+one mean overall and one to each decile it visits. Progress runs from its
+first collected decision to its terminal decision. A singleton falls in
+decile 0. With exact quotas, a terminal segment may start partway through a
+game. Snapshot rows and bootstrapped tails contribute nothing. Updates with
+no qualifying trajectories omit these metrics.
 
-updates = updates_from_run(read(runs_dir, experiment, run_id))
-for update, row in list(updates.items())[:2]:
-    print(
-        update,
-        row.get("fresh_critic_brier/overall"),
-        row.get("fresh_critic_brier/decile_0"),
-        row.get("fresh_critic_brier/decile_9"),
-    )
-```
-
-```text
-1 0.1642 0.2391 0.0314
-2 0.1588 0.2364 0.0289
-```
-
-Each qualifying update logs `fresh_critic_brier/overall` and the populated
-progress deciles,
-`fresh_critic_brier/decile_0` (`0–10%`) through `fresh_critic_brier/decile_9`
-(`90–100%`):
-
-- **Units:** collection-time critic values mapped to win-probability units
-  $\hat{p} = \operatorname{clip}((V + 1)/2, 0, 1)$, scored as
-  $(\hat{p} - y)^2$ against the trajectory's true terminal outcome
-  $y = (r + 1)/2 \in \{0, 0.5, 1\}$. A 50/50 prediction has Brier
-  `0.25` on a win or loss and `0` on a draw. Other terminal reward
-  values are not outcome labels and are excluded.
-- **Scope:** completed fresh trajectories only (`episode_source == 0` when
-  present). Snapshot continuations and censored/bootstrapped tails from
-  exact-quota batch cuts are excluded. Progress runs from the first decision
-  collected in a same-seat trajectory to its terminal decision. A terminal
-  segment in an exact-quota batch can start partway through a game. A
-  one-decision trajectory contributes to decile 0. When no fresh trajectory
-  qualifies, all `fresh_critic_brier/*` keys stay absent rather than zero.
-- **Game weighting:** each completed fresh trajectory contributes equal weight
-  to `overall` and to every progress decile it populates, so long games do not
-  drown out short ones. Experiment reports may summarize early, mid, and late
-  curves as report-side means over deciles.
-
-Because single-game Brier includes irreducible future draw and policy sampling
-variance, treat it as an online calibration tracker during training; use the
-offline [real-game value lens](evaluation.md#real-game-value-lens) to separate
-reducible critic error from draw noise on fixed held-out roots.
+Brier includes variance from future draws and policy sampling. The offline
+[real-game value lens](evaluation.md#real-game-value-lens) estimates that
+variance on fixed held-out roots.
 
 ## Checkpoint behaviour against the heuristic
 

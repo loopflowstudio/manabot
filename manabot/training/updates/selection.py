@@ -12,7 +12,7 @@ lambda-target minus collection prediction, not independent ground-truth error.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal, NotRequired, TypedDict, cast
+from typing import Literal, NotRequired, TypedDict
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -140,26 +140,12 @@ def select_sources(
     return order, tuple(summaries)
 
 
-class FreshCriticBrier(TypedDict):
-    overall: float
-    decile_0: NotRequired[float]
-    decile_1: NotRequired[float]
-    decile_2: NotRequired[float]
-    decile_3: NotRequired[float]
-    decile_4: NotRequired[float]
-    decile_5: NotRequired[float]
-    decile_6: NotRequired[float]
-    decile_7: NotRequired[float]
-    decile_8: NotRequired[float]
-    decile_9: NotRequired[float]
-
-
 def fresh_critic_brier(
     values: np.ndarray,
     rewards: np.ndarray,
     boundaries: TrajectoryBoundaries,
     sources: np.ndarray | None,
-) -> FreshCriticBrier | None:
+) -> dict[str, float] | None:
     """Score collection predictions on fresh same-seat segments with a WDL outcome.
 
     A trajectory contributes one mean overall and one mean to each bin it visits.
@@ -194,17 +180,13 @@ def fresh_critic_brier(
             trajectories += 1
     if not trajectories:
         return None
-    # Only the declared decile keys can be produced by the fixed-width bins.
-    return cast(
-        FreshCriticBrier,
-        {
-            "overall": overall / trajectories,
-            **{
-                f"decile_{i}": float(totals[i] / counts[i])
-                for i in np.flatnonzero(counts)
-            },
+    return {
+        "overall": overall / trajectories,
+        **{
+            f"decile_{i}": float(totals[i] / counts[i])
+            for i in np.flatnonzero(counts)
         },
-    )
+    }
 
 
 class SelectionGroup(TypedDict):
@@ -411,7 +393,7 @@ class UpdateDiagnostics(TypedDict, total=False):
     action_types: list[int]
     selected_action_types: list[int]
     source_selection: dict[str, SourceDiagnostics]
-    fresh_critic_brier: FreshCriticBrier
+    fresh_critic_brier: dict[str, float]
     selection_groups: list[SelectionGroup]
     cast_timing: dict[CastTimingBucket, CastTimingDiagnostics]
     value_scale: ValueScale

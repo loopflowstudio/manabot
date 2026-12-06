@@ -868,29 +868,9 @@ uv run --extra mlx python scripts/run_value_lens.py score \
   --backend mlx --precision bf16
 ```
 
-Selected columns from an illustrative 64-root summary:
-
-```text
-| slice | n | gap_mse | gap_mse_se | gap_rmse_pp | corr |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| overall | 64 | 0.0190 | 0.0041 | 13.8 | 0.812 |
-| contested (15-85%) | 34 | 0.0303 | 0.0079 | 17.4 | 0.561 |
-| contested midgame (T2-7) | 22 | 0.0357 | 0.0121 | 18.9 | 0.482 |
-| contested before late (T2-5) | 15 | 0.0441 | 0.0164 | 21.0 | 0.426 |
-| contested late (T6+) | 14 | 0.0199 | 0.0084 | 14.1 | 0.640 |
-```
-
-For a fast local CPU smoke without fetched deck corpora, pass `--match gray-ogre`:
-
-```sh
-uv run python scripts/run_value_lens.py capture \
-  --checkpoint "$SMOKE_CKPT" \
-  --match gray-ogre --games 4 --roots 4 --pilot 2 --half 2 --streams 4 \
-  --out-dir .runs/value-lens/smoke
-uv run python scripts/run_value_lens.py score \
-  --cache .runs/value-lens/smoke \
-  --checkpoint "$SMOKE_CKPT"
-```
+For a CPU fixture with Gray Ogre decks, pass `--match gray-ogre`. The
+[state re-injection smoke](../experiments/reports/state_reinjection.md#local-handoff-smoke)
+includes checkpoint creation, root capture and cache re-scoring.
 
 How the estimator works:
 
@@ -925,23 +905,18 @@ How the estimator works:
   turn buckets (`T0–1`, `T2–4`, `T5–7`, `T8+`), all ten progress deciles
   (`0..9`), and conditional slices (hellbent opponent, behind-board +
   ahead-hand).
-- **Re-scoring and `--self-rollouts`:** `save_root_pack` and `load_root_pack`
-  persist the roots and parent rollout outcomes in `root-pack.json`, a
-  private artifact containing the inputs needed to replay both seats.
-  `score_critic_on_roots`
-  restores each root with `GameSnapshot.from_replay_json` and evaluates the
-  candidate through its own observation space. Without `--self-rollouts`,
-  `score` measures how closely the candidate's critic agrees with the
-  **parent policy's** cached continuations. Pass `--self-rollouts` to re-run
-  the `2 * N_half` scoring continuations under the candidate's own policy
-  (keeping the cached `p_pilot` slice membership fixed so arms compare on the
-  exact same roots) when making arm-versus-arm calibration claims.
+- **Re-scoring.** The private `root-pack.json` contains both seats' replay
+  inputs and parent rollout outcomes. By default, `score` measures agreement
+  with the parent's continuations using the candidate's own observation
+  space. For arm-specific calibration, pass `--self-rollouts` to play both
+  scoring halves with the candidate. The cached parent pilot fixes slice
+  membership across all arms.
 
 **Limits and error handling.** On closed decklists, `shuffle_libraries` leaves
 the opponent's hidden hand fixed, so part of the measured `gap_mse` floor is
 hidden-hand uncertainty the critic cannot observe. Terminal draws count as
 half a win. A rollout that hits
-`ObservationCapacity`, truncation, or a step limit records `NaN` and is
+`ObservationCapacity`, truncation, or a step limit is cached as `null` and
 excluded from its half's mean. If all draws in a scoring half fail, that
 root does not enter the estimates. Failures that depend on game outcomes
 can bias the read. Empty slices report `n=0` with `NaN` metrics. `gap_mse_se`

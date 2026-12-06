@@ -4,13 +4,12 @@
 import argparse
 from collections.abc import Iterator, Sequence
 from pathlib import Path
-from typing import Literal
 
 import numpy as np
 
 from manabot.backends.inference import load_evaluator
-from manabot.data import ROOT, fetch_data, load_manifest
 from manabot.eval.policy_games import PolicyGame
+from manabot.eval.probe_decks import deck_populations
 from manabot.eval.value_lens import (
     MAX_GAME_STEPS,
     RootPack,
@@ -25,14 +24,8 @@ from manabot.eval.value_lens import (
 from manabot.infra.identity import file_sha256
 from manabot.model.world import validate_agent_decks
 from manabot.policy.inference import PolicyEvaluator, V11Policy
-from manabot.recipes.tla_trophy_pools import (
-    POOLS as TLA_POOLS,
-    deck,
-    read_playable_pools,
-)
 import managym
 
-FDN_POOLS = "experiments/data/mtg540/pools-v1/corpus.json"
 PACK_NAME = "root-pack.json"
 
 
@@ -90,35 +83,13 @@ def arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     return args
 
 
-def _held_out_groups(
-    population: Literal["tla", "fdn", "tla-fdn"],
-) -> list[tuple[managym.Deck, ...]]:
-    paths = {"tla": [TLA_POOLS], "fdn": [FDN_POOLS], "tla-fdn": [TLA_POOLS, FDN_POOLS]}[
-        population
-    ]
-    manifest = load_manifest()
-    fetch_data(paths, manifest=manifest)
-    groups = [
-        tuple(
-            deck(pool)
-            for pool in read_playable_pools(
-                ROOT / path, manifest.files[path].sha256, "held_out"
-            )
-        )
-        for path in paths
-    ]
-    if any(len(group) < 2 for group in groups):
-        raise ValueError("each selected held-out population needs two playable decks")
-    return groups
-
-
 def _games(
     policy: PolicyEvaluator[V11Policy],
     args: argparse.Namespace,
     rng: np.random.Generator,
 ) -> Iterator[PolicyGame]:
     config = policy.policy.observation_space.config
-    groups = [] if args.match else _held_out_groups(args.population)
+    groups = [] if args.match else deck_populations(args.population)
     if groups:
         # Balance the budget without making set and progress-decile parity agree.
         schedule = rng.permutation(np.arange(args.games) % len(groups))

@@ -424,14 +424,12 @@ class BatchPlan:
     ) -> None:
         """Stage requested pre-step roots on their live episodes."""
         policy = self.config.capture
-        # Stop before requesting another native decision or consuming another RNG draw.
-        limit = policy.max_captures_per_batch
-        if (limit is not None and self.capture_count >= limit) or (
-            policy.every_n_decisions is None and not policy.probability
-        ):
+        if policy.every_n_decisions is None and not policy.probability:
             return
         eligible = (d for d in decisions if self.wants_capture(d, predicate))
         selected = {}
+        # Check the cap before advancing the lazy metadata reads or capture RNG.
+        limit = policy.max_captures_per_batch
         while limit is None or self.capture_count < limit:
             decision = next(eligible, None)
             if decision is None:

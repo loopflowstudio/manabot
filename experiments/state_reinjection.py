@@ -20,6 +20,7 @@ from etude.spec import Input, Variable
 from etude.train.tracking import track
 
 from experiments import fdn_vs_fdn_tla as joint
+from experiments.credit_assignment_forks import training_decks
 from manabot.backends.torch.runtime import admit_execution
 from manabot.eval.card_metrics import CARD_ROLLUPS
 from manabot.eval.tla_trophy_deals import scoring_sources, trophy_heuristic
@@ -29,9 +30,7 @@ from manabot.infra.provenance import source_bundle_sha256
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import REFERENCE_UPDATES
 from manabot.recipes.tla_trophy_cohort import LARGE
-from manabot.recipes.tla_trophy_pools import deck, read_playable_pools
 from manabot.sim.registration import EvalPrecision
-from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
     DampedPolicyLearning,
     IterationSchedule,
@@ -99,26 +98,6 @@ class Config(tla_trophy.Config):
     fixture: bool = False
 
 
-def _roster() -> UniformDecks:
-    groups = [
-        read_playable_pools(
-            joint.corpus_path(pop), joint.corpus_input(pop).sha256, "train"
-        )
-        for pop in joint.POPULATIONS
-    ]
-    return UniformDecks(
-        decks=tuple(deck(pool) for group in groups for pool in group),
-        entry_ids=tuple(
-            f"{pop}:{pool.id}"
-            for pop, group in zip(joint.POPULATIONS, groups, strict=True)
-            for pool in group
-        ),
-        group_sizes=tuple(map(len, groups)),
-        sampling="uniform-independent-v1",
-        decklists="closed",
-    )
-
-
 def settings(config: Config, *, pretrained: Path | None = None) -> SelfPlay:
     learning = PARENT_LEARNING if config.arm == PARENT else FORK_LEARNING
     board = FILTERS.get(config.arm)
@@ -150,7 +129,7 @@ def settings(config: Config, *, pretrained: Path | None = None) -> SelfPlay:
         match=MatchConfig(hero_deck=ogres, villain_deck=ogres, decklists="closed")
         if config.fixture
         else None,
-        deck_source=None if config.fixture else _roster(),
+        deck_source=None if config.fixture else training_decks(),
         observation=ObservationConfig(
             policy_input_version=11,
             max_facts=128 if config.fixture else 2048,

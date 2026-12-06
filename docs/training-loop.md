@@ -364,53 +364,17 @@ with at least two legal actions qualify. Use `fresh_only`, `min_legal_actions`,
 legal action count, current branch, and — when `board_filter` is set — the
 current `full_turn` and player `life` tuple (`None` otherwise).
 
-Pass a `BoardFilter` (`manabot.training.rollout.snapshots`) to restrict
-captures by observable board state with zero lookahead:
+The midgame restart arm uses this filter. Both players must have at least
+6 life, and their totals may differ by at most 10.
 
 ```python
-from manabot.training.learning import DampedPolicyLearning
-from manabot.training.rollout.snapshots import (
-    BoardFilter,
-    CapturePolicy,
-    SnapshotConfig,
-)
-
-snapshot = SnapshotConfig(
-    capacity=512,
-    replay_fraction=0.20,
-    fresh_floor=0.80,
-    group_size=1,
-    horizon=None,
-    signal="uniform",
-    shuffle_libraries=True,
-    capture=CapturePolicy(
-        probability=0.05,
-        min_legal_actions=3,
-        max_captures_per_batch=32,
-        board_filter=BoardFilter(
-            min_full_turn=2,
-            max_full_turn=7,
-            min_lowest_life=6,
-            max_life_diff=10,
-        ),
-    ),
-)
-learning = DampedPolicyLearning(
-    gradient="damped_policy",
-    snapshot_value_lambda=1.0,
-    snapshot_critic_scope="all",
-)
+BoardFilter(min_full_turn=2, max_full_turn=7, min_lowest_life=6, max_life_diff=10)
 ```
 
-`BoardFilter` takes any non-empty conjunction of `min_full_turn`,
-`max_full_turn`, `min_lowest_life` (`min(life) >= bound`), and `max_life_diff`
-(`abs(life[0] - life[1]) <= bound`). Full turns convert engine half-turns via
-`(turn + 1) // 2`. Contradictory bounds (`min_full_turn > max_full_turn`) or an
-empty filter fail validation. When `board_filter` is set, the collector reads
-`vector.slot_metadata(mask)` only for slots passing the cheaper checks and stops
-once `max_captures_per_batch` is reached; opening a collector with `board_filter`
-on a custom vector lacking `slot_metadata` raises `ValueError` immediately. When
-`board_filter` is `None`, `slot_metadata` is never called.
+A full turn is `(turn + 1) // 2`. Specify at least one bound. The collector
+reads native board metadata for eligible slots while it has room for more
+captures. A custom vector used with a board filter must implement
+`slot_metadata(mask)`. [Midgame and late restart recipe](../experiments/state_reinjection.py)
 
 The replay allowance is `min(replay_fraction, 1 - fresh_floor)` of episode
 starts. An empty bank starts fresh games and accrues no credit. Once the
