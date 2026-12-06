@@ -274,3 +274,5 @@ def test_knowledge_index_paths_and_triggers_are_valid() -> None:
         assert (ROOT / str(entry["path"])).exists(), f"{eid}: missing {entry['path']}"
     hits = search_entries("checkpoint safetensors torch-free", entries)
     assert hits and hits[0]["id"] == "checkpoint-metadata-torch-free"
+    lens_hits = search_entries("brier value calibration critic", entries)
+    assert lens_hits and lens_hits[0]["id"] == "value-lens"
