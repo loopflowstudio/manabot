@@ -152,6 +152,7 @@ def render(tmp_path, wave, inventory, capsys):
         )
         return capsys.readouterr().out
 
+    run.collation = src / "collation"
     return run
 
 
@@ -209,6 +210,59 @@ def test_release_coverage_and_ownership(render, inventory):
         in result
     )
     assert "| Limited (main) | sos | 1 (booster_flags_unpopulated)" in result
+
+
+def write_collation(directory, code, *cards):
+    directory.mkdir(exist_ok=True)
+    (directory / f"{code}.json").write_text(
+        json.dumps(
+            {
+                "cards": [
+                    {"oracle_id": oid, "name": name, "is_basic": basic}
+                    for oid, name, basic in cards
+                ]
+            }
+        )
+    )
+
+
+def test_collation_is_the_limited_target(render):
+    hero = (identity(1), "Hero // Mask", False)
+    basic = (identity(90), "Plains", True)
+
+    assert "Limited (collation)" not in render("fin", bulk=None)
+
+    write_collation(render.collation, "fin", hero, basic)
+    result = render("fin", bulk=None)
+    assert (
+        "| Limited (collation) | fin | 1 | requires --bulk | requires --bulk | 1 |"
+        in result
+    )
+    assert "missing_collation" not in result
+    assert "collation_missing_cards" not in result
+    assert "collation_target_mismatch: fin — 2 only in Limited targets" in result
+
+    write_collation(
+        render.collation,
+        "fin",
+        hero,
+        basic,
+        (identity(13), "Banned Hero", False),
+        (identity(2), "Relic", False),
+        (identity(77), "Stray Card", False),
+    )
+    result = render("fin", bulk=None)
+    assert "fin — 0 only in Limited targets, 1 only in collation" in result
+    assert "collation_missing_cards: fin — 3 cards" in result
+    missing = render("fin", bulk=None, mode="missing")
+    assert "## Missing: fin collation" in missing
+    # Cards a target list already names are listed under that target.
+    assert f"| Stray Card | — | — | — | — | — | — | — | {identity(77)} |" in missing
+    assert "Plains" not in missing
+
+
+def test_booster_target_without_collation_is_a_problem(render):
+    assert "missing_collation: fin" in render("fin", bulk=None)
 
 
 def test_defects_and_standard_gaps_in_filtered_reports(render):
