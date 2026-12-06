@@ -13949,6 +13949,55 @@ fn cloud_midgar_mercenary_while_equipped_doubles_cloud_and_attached_equipment_on
     );
 }
 
+/// CR 603.2d: Cloud doubles triggers of abilities of Cloud and its Equipment,
+/// not the delayed triggered abilities those triggers create (CR 603.7e). The
+/// doubled attack trigger creates two watchers, each of which fires once.
+#[test]
+fn cloud_midgar_mercenary_delayed_trigger_created_by_equipped_cloud_fires_once() {
+    use managym::state::ability::{
+        Ability, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, Per, TriggerCondition,
+        TriggerSubject,
+    };
+
+    let mut s = five_color_setup(&["Cloud, Midgar Mercenary", "Goldvein Pick"]);
+    let cloud = ready(&mut s, 0, "Cloud, Midgar Mercenary");
+    let pick = s.force_permanent_on_battlefield(0, "Goldvein Pick");
+    let cloud_obj = card_of(&s, cloud);
+    s.game_mut().state[cloud_obj]
+        .abilities
+        .push(Ability::Triggered {
+            condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+            intervening_if: None,
+            program: vec![Effect::CreateDelayedTrigger {
+                intervening_if: None,
+                remember: None,
+                x: None,
+                event: DelayedEvent::EndStep { your_turn: true },
+                frequency: DelayedFrequency::Once,
+                expiry: DelayedExpiry::ThisTurn,
+                program: vec![Effect::gain_life(1)].into(),
+            }]
+            .into(),
+        });
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, pick, 0);
+    assert!(s.choose_target(Target::Permanent(cloud)));
+    resolve_everything(&mut s);
+
+    let life = s.life(0);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, cloud);
+    resolve_everything(&mut s);
+    assert_eq!(s.life(0), life, "watchers wait for the end step");
+    s.advance_to_step(StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(
+        s.life(0),
+        life + 2,
+        "two watchers from the doubled trigger fire once each, not four times"
+    );
+}
+
 /// Ruling 71ddf46d7420: Cloud makes an ability trigger an additional time
 /// rather than copying it, so each instance chooses its own target.
 #[test]
@@ -14366,6 +14415,38 @@ fn judgment_bolt_deals_five_and_equipment_count_to_controller() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     resolve_everything(&mut s);
     assert_eq!(s.life(1), opp_life, "fizzled Judgment Bolt deals 0 to controller");
+}
+
+/// CR 120.2 / 608.2c: Judgment Bolt's damage to the creature and to its
+/// controller is one simultaneous event, so lifelink gains one lump of
+/// 5 + X life and Aerith Gainsborough triggers once.
+#[test]
+fn judgment_bolt_lifelink_gains_one_lump_for_both_damage_recipients() {
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&[
+        "Judgment Bolt",
+        "Goldvein Pick",
+        "Aerith Gainsborough",
+        "Hill Giant",
+    ]);
+    let aerith = ready(&mut s, 0, "Aerith Gainsborough");
+    s.force_permanent_on_battlefield(0, "Goldvein Pick");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let jb = force_new_card_in_hand(&mut s, 0, "Judgment Bolt");
+    let life = s.life(0);
+    s.set_player_mana_pool(0, "3R");
+    cast_card(&mut s, jb);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    let spell = crate::support::inspect::stack_spell_card(&s, "Judgment Bolt");
+    s.game_mut().state[spell].keywords.insert(Keyword::Lifelink);
+    resolve_everything(&mut s);
+    assert_eq!(s.life(0), life + 6, "5 to the creature + 1 Equipment to its controller");
+    assert_eq!(
+        counters_of(&s, aerith, CounterKind::PlusOnePlusOne),
+        1,
+        "one life-gain event triggers Aerith once"
+    );
 }
 
 /// Slash of Light counts creatures you control plus Equipment you control at

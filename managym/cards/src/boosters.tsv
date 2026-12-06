@@ -147,53 +147,6 @@ fdn.lightshell_duo	blb
 fdn.linden_the_steadfast_queen	eld
 fdn.redcap_gutter_dweller	woe
 fdn.suspicious_shambler	j22
-fin.adelbert_steiner	fin
-fin.aerith_gainsborough	fin
-fin.al_bhed_salvagers	fin
-fin.barret_wallace	fin
-fin.bartz_and_boko	fin
-fin.black_waltz_no_3	fin
-fin.blazing_bomb	fin
-fin.cactuar	fin
-fin.cid_timeless_artificer	fin
-fin.cloud_midgar_mercenary	fin
-fin.cloud_of_darkness	fin
-fin.demon_wall	fin
-fin.ether	fin
-fin.gaelicat	fin
-fin.galufs_final_act	fin
-fin.gigantoad	fin
-fin.golbez_crystal_collector	fin
-fin.graha_tia	fin
-fin.gran_pulse_ochu	fin
-fin.hope_estheim	fin
-fin.jenova_ancient_calamity	fin
-fin.judge_magister_gabranth	fin
-fin.jumbo_cactuar	fin
-fin.kain_traitorous_dragoon	fin
-fin.loporrit_scout	fin
-fin.magic_pot	fin
-fin.matoya_archon_elder	fin
-fin.minwu_white_mage	fin
-fin.nibelheim_aflame	fin
-fin.omega_heartless_evolution	fin
-fin.prompto_argentum	fin
-fin.queen_brahne	fin
-fin.ride_the_shoopuf	fin
-fin.sahagin	fin
-fin.scorpion_sentinel	fin
-fin.self_destruct	fin
-fin.shambling_cieth	fin
-fin.shantotto_tactician_magician	fin
-fin.slash_of_light	fin
-fin.snow_villiers	fin
-fin.tellah_great_sage	fin
-fin.the_prima_vista	fin
-fin.tidus_blitzball_star	fin
-fin.tifa_lockhart	fin
-fin.torgal_a_fine_hound	fin
-fin.ultros_obnoxious_octopus	fin
-fin.youre_not_alone	fin
 frf.flamewake_phoenix	frf
 frf.humble_defector	a25 cmr frf
 frf.valorous_stance	2xm dbl frf inr j22 jmp
@@ -491,7 +444,7 @@ psal.frenzied_goblin	a25 j22 m15 rav
 psal.three_dreams	rav
 psnc.giada_font_of_hope	snc
 ptk.corrupt_court_official	snc
-rav.dark_confidant	2xm fin mm2 mma rav rvr
+rav.dark_confidant	2xm mm2 mma rav rvr
 rav.doubling_season	2xm bbd cmm mma rav woe
 rav.guardian_of_vitu_ghazi	rav
 rav.last_gasp	bbd jmp rav rvr uma
