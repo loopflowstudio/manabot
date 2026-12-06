@@ -745,19 +745,21 @@ two and rated abilities remain unresolved, each unresolved ability's rules
 structure determines its staging and play needs, and the card earns shared
 follow-up games grouped by starting zone, with a separate inset-spell game.
 Each follow-up has its own seed, runs within the command cap, and ends early
-once its wanted abilities have resolved. Shared follow-ups use half the cap
-unless a battlefield start needs at least three loyalty activations from
-the same planeswalker, which need more turns.
+once its wanted abilities have resolved. Battlefield follow-ups for three or
+more activations of the same planeswalker or for a transforming Saga's back
+face can use the full cap to reach the extra turns. Other shared follow-ups
+use half the cap.
 
 - **Battlefield.** The card starts ready. Its unresolved abilities determine
   what to stage, such as loyalty for planeswalkers, lore counters for Sagas
-  (one below the earliest missing chapter, or before the final chapter when
-  only a transforming back face is wanted), or creatures, tokens, and other
-  permanents. A shared start budgets enough loyalty for the remaining
+  (one below the earliest wanted chapter, counting a chapter that turns
+  the Saga over when a back-face ability is wanted), or creatures, tokens, and
+  other permanents. A shared start budgets enough loyalty for the remaining
   activations and can stage another planeswalker as a target or to exercise
   a trigger that needs a loyalty activation or a planeswalker death.
   Turn-dependent follow-ups pass on unrelated support spells so play
-  reaches the next step or turn sooner.
+  reaches the next step or turn sooner. The selector can send a creature with
+  a wanted tap trigger into combat so attacking taps it.
 - **Graveyard.** The card can activate abilities, trigger from the graveyard
   (such as playing a land for graveyard landfall), or take a legal cast route
   such as Disturb or Flashback, including routes to a transformed back face.

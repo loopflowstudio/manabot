@@ -32,7 +32,7 @@ use crate::{
         ability::{
             Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, DayNight, Effect,
             EffectValue, HistoryTurn, ObjectProperty, ObjectSelector, PaymentCost, PlayerQuantity,
-            PlayerSelector, TriggerCondition, TriggerSubject, TurnCount,
+            PlayerSelector, TriggerCondition, TriggerProgram, TriggerSubject, TurnCount,
         },
         card::{
             AbilityRating, ActivationZone, CardDefId, CardType, EntryChoiceKind, InsetSpell,
@@ -459,6 +459,9 @@ fn combat_trigger(condition: &TriggerCondition) -> bool {
         TriggerCondition::Attacks { .. }
             | TriggerCondition::Trains { .. }
             | TriggerCondition::BecomesBlocked { .. }
+            | TriggerCondition::BecomesTapped {
+                subject: TriggerSubject::This,
+            }
             | TriggerCondition::SourceDealsDamage
             | TriggerCondition::SourceDealsCombatDamage
             | TriggerCondition::DealsCombatDamage { .. }
@@ -558,6 +561,43 @@ fn meld_result<'a>(mut effects: impl Iterator<Item = &'a Effect>) -> Option<Card
         Effect::OptionalPayment { if_paid, .. } => meld_result(if_paid.iter()),
         _ => None,
     })
+}
+
+fn transforming_chapter(front: &PrintedCharacteristics) -> Option<u8> {
+    front
+        .abilities
+        .iter()
+        .filter_map(|ability| {
+            let Ability::Triggered {
+                condition: TriggerCondition::Chapter { chapter },
+                program: TriggerProgram::Effects(effects),
+                ..
+            } = ability
+            else {
+                return None;
+            };
+            let transforms = effects.contains(&Effect::TransformSource)
+                || effects.windows(2).any(|pair| {
+                    matches!(
+                        pair,
+                        [
+                            Effect::Move {
+                                what: ObjectSelector::This,
+                                to: ZoneType::Exile,
+                                ..
+                            },
+                            Effect::Move {
+                                what: ObjectSelector::Moved,
+                                to: ZoneType::Battlefield,
+                                transformed: true,
+                                ..
+                            }
+                        ]
+                    )
+                });
+            transforms.then_some(*chapter)
+        })
+        .min()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -715,6 +755,16 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
     let CoverageKey(face, kind, index) = key;
     let printed = pack.definition(face).unwrap();
     let mut needs = Vec::new();
+    if face != front
+        && pack
+            .back_face_row(front)
+            .is_some_and(|(back, _)| face == back)
+    {
+        let front = pack.definition(front).unwrap();
+        if let Some(chapter) = transforming_chapter(front) {
+            needs.push(Need::BeforeChapter(chapter));
+        }
+    }
     let planeswalker = CardPredicate::card_type(CardType::Planeswalker);
     if face == front && printed.types.is_planeswalker() {
         needs.push(Need::CounterAtLeast(
@@ -1000,7 +1050,6 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 }
                 TriggerCondition::Chapter { chapter } if face == front => {
                     needs.push(Need::BeforeChapter(*chapter));
-                    needs.push(Need::AdvanceTurn);
                 }
                 TriggerCondition::NthCounter { kind, nth } if face == front => {
                     needs.push(Need::InitialCounter(*kind, i32::from(*nth) - 1));
@@ -1388,15 +1437,16 @@ fn choose(
                 if matches!(effect.as_ref(), Effect::Sacrifice { exploit: true, .. }))
             });
     let advance_turn = followup == Some(ZoneType::Battlefield)
-        && active_needs().any(|need| {
-            matches!(
-                need,
-                Need::AdvanceTurn
-                    | Need::Planeswalker {
-                        use_walker: WalkerUse::Activate(_),
-                        ..
-                    }
-            )
+        && active_needs().any(|need| match need {
+            Need::BeforeChapter(_) => {
+                on_board.is_some_and(|(_, object)| game.state[object].definition_id == card)
+            }
+            Need::AdvanceTurn
+            | Need::Planeswalker {
+                use_walker: WalkerUse::Activate(_),
+                ..
+            } => true,
+            _ => false,
         });
     let protect_source =
         followup.is_some() && !player && !wants_opposing_target && !needs(Need::ExposeSource);
@@ -2112,18 +2162,24 @@ fn coverage_with(
             };
             // The same walker can activate only once per turn. Two
             // round trips through priority can take more than half the cap.
-            let needs_three_turns = origin == Some(ZoneType::Battlefield)
-                && targets
+            let needs_extra_turns = origin == Some(ZoneType::Battlefield)
+                && (targets
                     .values()
                     .flat_map(|needs| *needs)
                     .filter(|need| matches!(need, Need::SpendLoyalty(_)))
                     .nth(2)
-                    .is_some();
+                    .is_some()
+                    // A Saga returns transformed during a later main phase.
+                    // Its new creature may need an untap before it can tap or attack.
+                    || targets.iter().any(|(key, needs)| {
+                        key.0 != id
+                            && needs.iter().any(|need| matches!(need, Need::BeforeChapter(_)))
+                    }));
             let case = Case::new(
                 start_for(id, origin.map(|zone| (zone, targets))),
                 seed,
                 card_seed_key(key) ^ salt,
-                if origin.is_some() && !needs_three_turns {
+                if origin.is_some() && !needs_extra_turns {
                     max_commands / 2
                 } else {
                     max_commands
@@ -2206,6 +2262,7 @@ mod tests {
             ("Counterspell", false, Spell, 0, Hand),
             ("Mossborn Hydra", false, Triggered, 0, Battlefield),
             ("Drake Hatcher", false, Triggered, 1, Battlefield),
+            ("Gran-Gran", false, Triggered, 0, Battlefield),
             ("Midnight Reaper", false, Triggered, 0, Battlefield),
             ("Koma, World-Eater", false, Static, 1, Hand),
             ("Gorehorn Raider", false, Triggered, 0, Hand),
@@ -2260,6 +2317,85 @@ mod tests {
                 outcome.counts.get(&key),
             );
         }
+    }
+
+    #[test]
+    fn saga_stages_before_the_transform_or_the_earliest_wanted_chapter() {
+        let pack = default_content_pack();
+        let front = pack.definition_id("The Legend of Kuruk").unwrap();
+        let back = pack.back_face_row(front).unwrap().0;
+        let chapter_one = CoverageKey(front, AbilityKind::Triggered, 0);
+        let spirit = CoverageKey(back, AbilityKind::Triggered, 0);
+        let chapter_needs = needs(front, chapter_one);
+        let spirit_needs = needs(front, spirit);
+        for (wanted, lore, expected) in [
+            (
+                Exercise::from([(spirit, spirit_needs.as_slice())]),
+                2,
+                spirit,
+            ),
+            (
+                Exercise::from([
+                    (chapter_one, chapter_needs.as_slice()),
+                    (spirit, spirit_needs.as_slice()),
+                ]),
+                0,
+                chapter_one,
+            ),
+        ] {
+            let origin = ZoneType::Battlefield;
+            let start = start_for(front, Some((origin, &wanted)));
+            assert!(start
+                .post_counters
+                .iter()
+                .any(|counters| counters.counter == CounterKind::Lore && counters.count == lore));
+            let outcome = run_case(
+                Case::new(
+                    start,
+                    24301,
+                    card_seed_key("tla.the_legend_of_kuruk") ^ 0xc8d2_487a_5b56_cb29,
+                    64,
+                    DEFAULT_CASE_TIMEOUT_MS,
+                    false,
+                ),
+                Actions::Choose(&mut |game, space, rng| {
+                    choose(game, space, rng, front, &wanted, Some(origin))
+                }),
+                case_clock,
+                |_, _| Err("unexpected timeout".into()),
+                |_| {},
+            );
+            assert!(outcome.failure.is_none(), "{:?}", outcome.failure);
+            assert!(
+                outcome
+                    .counts
+                    .get(&expected)
+                    .is_some_and(|c| c.resolved > 0),
+                "{lore} {expected:?}: {:?}",
+                outcome.counts.get(&expected)
+            );
+        }
+    }
+
+    #[test]
+    fn saga_back_face_can_activate_after_its_next_untap() {
+        let root = std::env::temp_dir().join(format!("coverage-saga-{}", std::process::id()));
+        let summary = coverage(
+            CoverageScope::Cards("tla.the_legend_of_kyoshi"),
+            24301,
+            128,
+            DEFAULT_CASE_TIMEOUT_MS,
+            &root.join("coverage.json"),
+            &root,
+        )
+        .unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+        assert_eq!(summary.failures, 0, "{summary}");
+        assert_eq!(
+            summary.never_reached + summary.stacked_never_resolved,
+            0,
+            "{summary}"
+        );
     }
 
     #[test]
