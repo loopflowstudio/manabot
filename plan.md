@@ -2,7 +2,7 @@
 
 ## Outcome & demo
 
-Every built card in HOB (193 cards, 553 WotC rulings, 78 zero-ruling cards) and currently built FIN batches 1–3 (156 cards, 615 WotC rulings, 52 zero-ruling cards; union 344 cards, 1,168 rulings, 125 zero-ruling cards) has every WotC Oracle ruling recorded in `managym/tests/fixtures/oracle_rulings.jsonl` as `tested` (pointing to a witness that actually asserts the ruling), `out-of-scope` (with reason), or `needs` (with missing card/mechanic slugs), and every zero-ruling card recorded in `managym/tests/fixtures/oracle_rulings_none.txt`. Any rules divergence exposed by a ruling is verified against the Comprehensive Rules and Oracle text (never against other engines) and either fixed in this branch or tracked with a filed bug Task and `#[ignore = "<id>: <reason>"]` reproducing witness. HOB (188/188 target cards built) is added to `CLOSED_SETS` in `managym/tests/rules/oracle_rulings_ledger.rs`.
+Every built card in HOB (193 cards, 553 WotC rulings, 78 zero-ruling cards) and currently built FIN batches 1–3 (156 cards, 615 WotC rulings, 52 zero-ruling cards; union 344 cards, 1,168 rulings, 125 zero-ruling cards) has every WotC Oracle ruling recorded in `managym/tests/fixtures/oracle_rulings.jsonl` as `tested` (pointing to a witness that actually asserts the ruling), `out-of-scope` (with reason), or `needs` (with missing card/mechanic slugs), and every zero-ruling card recorded in `managym/tests/fixtures/oracle_rulings_none.txt`. Any rules divergence exposed by a ruling is verified against the Comprehensive Rules and Oracle text (never against other engines) and either fixed in this branch or tracked with a filed bug Task and `#[ignore = "<id>: <reason>"]` reproducing witness. HOB and FIN are added to `CLOSED_SETS` in `managym/tests/rules/oracle_rulings_ledger.rs`: a set is closed when every *built* card printed in it is audited, which is what the gate checks and what `rulings_census.py --set <set>` reports.
 
 **Headless acceptance check (demo):**
 
@@ -13,7 +13,7 @@ uv run --no-project python scripts/rulings_census.py --set vow --set fra --set h
 ```
 
 Both commands exit 0 with:
-- `oracle_rulings_ledger_is_valid` passing with `CLOSED_SETS` including `("hob", 553)` (verified against the live census snapshot).
+- `oracle_rulings_ledger_is_valid` passing with `CLOSED_SETS` including `("fin", 615)` and `("hob", 553)` (both verified against the live census at final sync).
 - Live census reporting `missing rulings: 0`, `missing zero-ruling cards: 0`, `stale rows: 0` across `vow`, `fra`, `hob`, `fin`.
 - All added/updated witness tests passing in debug via `uv run --no-sync python scripts/verify_plan.py run`.
 
@@ -23,8 +23,11 @@ Both commands exit 0 with:
 - **Canonical ledger files:**
   - `managym/tests/fixtures/oracle_rulings.jsonl` — sorted by `(card, published_at, ruling_hash)`. Identical `ruling_hash` across cards must share the exact same `summary` and classification (`status`, plus `reason` or `needs` when non-tested; `tested` rows may cite different witnesses).
   - `managym/tests/fixtures/oracle_rulings_none.txt` — sorted catalog keys with zero WotC rulings. Six scoped cards (`lea.forest`, `lea.island`, `lea.mountain`, `lea.plains`, `lea.swamp`, `ody.syncopate`) are already present; 119 remain to add (`73` HOB, `46` FIN).
-  - `managym/tests/rules/oracle_rulings_ledger.rs` — offline CI guard (`oracle_rulings_ledger_is_valid`). Add `("hob", 553)` to `CLOSED_SETS` (alphabetical: `fra`, `hob`, `vow`).
-- **Closed-set gate scope decision (FIN):** Do **not** add `"fin"` to `CLOSED_SETS` yet. `hob` is 100% built (188/188 targets in `.lf/wave/coverage/targets/hob.tsv`), whereas `fin` has 149/305 targets built and 156 unbuilt across `MTG-714` (active right now in `card-implement`), `MTG-710`, `MTG-715`, and `MTG-713`. Because `CLOSED_SETS` fails whenever any built card in `cards_printed_in(set)` is missing from the ledger or the set total drifts, pinning `"fin"` before FIN 4–7 land would break `MTG-714` on merge. Every FIN 1–3 row in `oracle_rulings.jsonl` and `oracle_rulings_none.txt` is still checked by `oracle_rulings_ledger_is_valid` (schema, dates, ordering, shared classifications, test existence) and verified complete by `scripts/rulings_census.py --set fin`.
+  - `managym/tests/rules/oracle_rulings_ledger.rs` — offline CI guard (`oracle_rulings_ledger_is_valid`). Add `("fin", 615)` and `("hob", 553)` to `CLOSED_SETS` (alphabetical: `fin`, `fra`, `hob`, `vow`).
+  - `managym/README.md#oracle-rulings-ledger` — updated in `write-docs` to list VOW, FRA, HOB, and built FIN cards as closed, include `--set hob --set fin` in the census example, note Commander as an `out-of-scope` reason, and clarify that `CLOSED_SETS` gates built cards (so batches adding cards to a closed set bump the pinned count).
+  - `docs/development.md#card-batch-handoff-checks` — updated in `write-docs` so card-batch handoff guidance notes updating `CLOSED_SETS` when adding cards to an already closed set (such as FIN batches 4–7) as well as on upstream ruling changes.
+- **Closed-set gate scope decision (FIN):** Pin `("fin", <live census count, 615 at the probe>)`. The gate has no notion of "fully built": it asserts that every card `cards_printed_in(set)` already returns is in the ledger and that the row count matches the pin. FIN 1–3 meets that after this Task. `card-implement` and `card-review` on main already require each card batch to classify its own cards' rulings and pass `rulings_census.py --set <set>`; pinning FIN makes CI enforce that for `MTG-714`, `MTG-710`, `MTG-715` and `MTG-713`, each of which audits its cards and bumps the one count. Leaving FIN ungated would let `MTG-714` (whose checkout predates the ledger) merge unaudited cards that no Task owns.
+  - **Fallback at final sync:** if main by then contains built FIN cards outside this Task's audit (a batch merged first without rulings), do not absorb them. Leave `fin` unpinned, list those card keys in the PR summary as owed by their batch Task, and say so plainly in the closure report.
 - **Witness test targets:**
   - `managym/cards/tests/cards/hob.rs` (`--test hob`, currently 193 tests) — HOB native cards.
   - `managym/cards/tests/cards/fin.rs` (`--test fin`, currently 239 tests) — FIN 1–3 native cards.
@@ -45,8 +48,8 @@ From live snapshot `2026-12-06T10:00:32.711+00:00` (dumped to `.lf/scratch/hob_f
   - `fin`: 156 cards (104 with 615 rulings, 52 with none; 5 basics + `ody.syncopate` already in `oracle_rulings_none.txt`). Native: 612 rulings (`fin.*`); reprints: `ogw.wastes` (3).
 - **Heavy deduplication:** The 1,168 rows collapse to **362 unique `ruling_hash`es**:
   - **54 rows (15 hashes)** are already classified in `oracle_rulings.jsonl` from VOW/FRA (Flashback x6, copy/modal/excess-damage/free-X=0/token-exile/informational note).
-  - **839 additional rows (72 shared hashes)** are mechanic boilerplate and multi-card shared rulings, most of which already have named witnesses in `managym/tests/fixtures/mechanic_rulings.jsonl` (HOB: 31 tested across Adventure, Amass, Hone, Landfall, Recruit, Storied; FIN: 38 tested + 2 Commander `out-of-scope` across Transforming DFC, Saga creatures/update, Meld, Flashback, Landfall, Town).
-  - **284 rows** are card-specific singletons (137 `hob`, 139 `fin`, 3 `ogw`, 1 `por`, 4 `xln`).
+  - **839 additional rows (72 new shared hashes)** are mechanic boilerplate and multi-card shared rulings, most of which already have named witnesses in `managym/tests/fixtures/mechanic_rulings.jsonl` (HOB: 31 tested across Adventure, Amass, Hone, Landfall, Recruit, Storied; FIN: 38 tested + 2 Commander `out-of-scope` across Transforming DFC, Saga creatures/update, Meld, Flashback, Landfall, Town).
+  - **275 rows** are new card-specific singletons (133 `hob`, 134 `fin`, 3 `ogw`, 1 `por`, 4 `xln`). Nine more single-row hashes are among the 15 already classified. 54 + 839 + 275 = 1,168.
 - **Verified classification traps caught during probes:**
   - `ogw.wastes` (`40226c4b706f`): Limited basic-land station exclusion **is** modeled in `managym::format::limited::Limited` and already tested in `cards::ogw::wastes_is_a_typeless_basic_land` — classify `tested`, not `out-of-scope`.
   - `fin.zodiark_umbral_god` (`41cb1af55e44`), `fin.malboro` (`8bdb670eacfb`), `fin.jecht_reluctant_guardian` (`83b3cf8b3837`): mention turn order, but also state 2-player-testable simultaneous sacrifice / step ordering. Verify each against CR 101.4 instead of blanketing `out-of-scope`.
@@ -61,8 +64,8 @@ From live snapshot `2026-12-06T10:00:32.711+00:00` (dumped to `.lf/scratch/hob_f
 
 - **Deletions:** None planned (unless an engine fix retires dead helper code, in which case delete it in the same commit). Clean up temporary `.lf/scratch/hob_fin_*` files only if desired after `build` (they are untracked scratch).
 - **Exclusions:**
-  - Unbuilt FIN cards (batches 4–7: `MTG-714`, `MTG-710`, `MTG-715`, `MTG-713`) and adding `"fin"` to `CLOSED_SETS`.
-  - Joining `mechanic_rulings.jsonl` and `oracle_rulings.jsonl` by `ruling_hash` (separate Task `81d2a5`).
+  - Unbuilt FIN cards (batches 4–7: `MTG-714`, `MTG-710`, `MTG-715`, `MTG-713`); each batch audits its own cards against the pinned gate.
+  - Joining `mechanic_rulings.jsonl` and `oracle_rulings.jsonl` by `ruling_hash`, and storing each ruling once instead of once per carrying card (separate Task `81d2a5`; keep the row schema from main here).
   - Other built sets (`tla` -> `610f86`, `fdn` -> `f90b3f`, remaining sets -> `795ee9`).
   - Existing open CR 117.3c Task `8d3663` (already shipping in `#832`); if any HOB/FIN ruling hits CR 117.3c, reference `8d3663` with an ignored witness rather than duplicating the fix.
 
@@ -71,7 +74,9 @@ From live snapshot `2026-12-06T10:00:32.711+00:00` (dumped to `.lf/scratch/hob_f
 ### Pass 1: Shared rulings, reprints, zero-ruling cards, and high-risk divergence audit
 De-risk the engine early while closing ~80% of total rows:
 1. Add all 119 missing zero-ruling HOB/FIN cards to `managym/tests/fixtures/oracle_rulings_none.txt` (sorted).
-2. Classify all 78 shared `ruling_hash`es (884 rows) plus the 15 VOW/FRA-overlapping hashes (54 rows):
+2. Classify the 72 new shared `ruling_hash`es (839 rows) plus the 15 VOW/FRA-overlapping hashes (54 rows, prefilled by `--dump-missing`; verify, don't retype):
+   - **Author by ruling, not by row.** Keep one scratch table keyed by `ruling_hash` (status, test or reason or needs, summary) for all 362 rulings and expand it to ledger rows from the `--dump-missing` stubs, so shared summaries and classifications cannot drift. Out-of-scope `reason` strings must match exactly per hash: reuse `informational note` and `multiplayer (Two-Headed Giant)` from main and fix one string for Commander color identity before writing the first row.
+   - **Match the witness to where the ruling's truth lives.** One shared witness is enough when the behavior is shared engine code (lore-counter removal, casting as an Adventure, token copies of DFCs). When the ruling reads each card's own definition (back-face color indicator `ce5beda4cc2f`, front-face mana value `929a99db124b`, per-face characteristics `9b9d71d6e178`, and any similar Adventure/Town/Saga data ruling), the cited witness iterates every carrying card in the catalog rather than one example.
    - Re-verify every cited `mechanic_rulings.jsonl` witness actually asserts every clause of the WotC ruling text (strengthen or split tests if any clause is unverified).
    - Write/verify witnesses for shared hashes not in `mechanic_rulings.jsonl` (linked-ability multi-exile summing on `hob.bifur_melodic_rider`/`hob.wizards_staff`, Wizard token trigger resolution, flicker new-object & token-ceases-to-exist, empty-hand discard, X=0 in graveyard/copy, ETB/enters-with on token copies, play-from-exile timing, alternate flashback phrasing).
 3. Audit all 8 reprint rulings (`ogw.wastes`, `por.wood_elves`, `xln.settle_the_wreckage`) — check `ogw.wastes` `0f25a16e5f10` ("can't choose Wastes as a land type": verify whether any catalog card asks to choose a land type or classify `needs` / `tested` accurately).
@@ -89,17 +94,18 @@ De-risk the engine early while closing ~80% of total rows:
 5. Fix any exposed engine/card divergences (or file bug Tasks + ignored witnesses) and verify affected test binaries + `oracle_rulings_ledger_is_valid`.
 
 ### Pass 2: Remaining HOB singletons & HOB closed-set gate
-1. Audit all remaining `hob.*` singleton rulings (137 total HOB singletons minus Pass 1) against CR and Oracle text.
+1. Audit all remaining `hob.*` singleton rulings (133 new HOB singletons minus Pass 1) against CR and Oracle text.
 2. Reuse existing `cards::hob::*` tests only where they genuinely assert the ruling; add/extend focused tests in `managym/cards/tests/cards/hob.rs` (keeping `cards()` order) for every uncovered ruling.
 3. Fix any HOB card/engine divergences (or file bug Task + ignored witness).
-4. Add `("hob", 553)` to `CLOSED_SETS` in `managym/tests/rules/oracle_rulings_ledger.rs` (using the live census count).
+4. Add `("hob", 553)` to `CLOSED_SETS` in `managym/tests/rules/oracle_rulings_ledger.rs` (using the live census count) and name HOB as closed in `managym/README.md#oracle-rulings-ledger`.
 5. Run `oracle_rulings_ledger_is_valid`, `--test hob --test n_r --test s_z`, and `uv run --no-project python scripts/rulings_census.py --set hob` -> 0 missing, 0 stale.
 
 ### Pass 3: Remaining FIN 1–3 singletons
-1. Audit all remaining `fin.*` singleton rulings (139 total FIN singletons minus Pass 1) against CR and Oracle text.
+1. Audit all remaining `fin.*` singleton rulings (134 new FIN singletons minus Pass 1) against CR and Oracle text.
 2. Reuse existing `cards::fin::*` tests only where they genuinely assert the ruling; add/extend focused tests in `managym/cards/tests/cards/fin.rs` (keeping `cards()` order) for every uncovered ruling.
 3. Fix any FIN card/engine divergences (or file bug Task + ignored witness).
-4. Run `oracle_rulings_ledger_is_valid`, `--test fin --test n_r`, and `uv run --no-project python scripts/rulings_census.py --set fin` -> 0 missing, 0 stale.
+4. Sync with main, re-run the live `--set fin` census, and add `("fin", <count>)` to `CLOSED_SETS` plus the README sentence (or take the fallback above if another batch merged unaudited FIN cards).
+5. Run `oracle_rulings_ledger_is_valid`, `--test fin --test n_r`, and `uv run --no-project python scripts/rulings_census.py --set fin` -> 0 missing, 0 stale.
 
 ### Pass 4: Verification, receipt refresh (if needed), and closure report
 1. Re-run fresh live census across all four audited sets:
@@ -110,3 +116,8 @@ De-risk the engine early while closing ~80% of total rows:
    - Run observability/vocabulary checks and refresh conformance receipts (`./scripts/record-conformance`) and Academy fixtures (`uv run --extra dev python scripts/refresh_academy_fixtures.py`) in place if digests or traces changed.
 3. Run `uv run --no-sync python scripts/verify_plan.py run`, `uv run --no-project python scripts/card_tests.py`, `cargo fmt --all -- --check`, and `cargo clippy --all-targets --all-features -- -D warnings`.
 4. Compile the per-set counts table (built cards, WotC rulings, active tested, ignored witnesses, needs, out-of-scope, snapshot timestamp) and list every fixed or filed divergence for the PR summary.
+
+## Deferred findings
+
+- **One ruling is stored once per carrying card** (concept review, 2026-12-06). After this Task the ledger is ~2,234 rows over ~700 rulings, with the same summary and classification repeated per card and policed by `same_classification` (Rust) and `ledger()` (Python). 43 of 46 shared tested hashes on main cite a single witness. A ruling table keyed by hash plus card→hash membership removes both guards. Belongs to `81d2a5`; recommend widening it and running it before `610f86`, `f90b3f` and `795ee9` add more rows. Estimated ~300 lines across guard, census and tests plus a mechanical fixture rewrite.
+- **The pinned count only catches deleted rows offline.** New WotC rulings on closed sets are found only by the live census, which CI does not run. Note, no change proposed.

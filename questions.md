@@ -1,6 +1,8 @@
 # Open questions & headless assumptions
 
-1. **Adding `"fin"` to `CLOSED_SETS` in `managym/tests/rules/oracle_rulings_ledger.rs`:**
-   - **Assumption taken:** Add `("hob", 553)` to `CLOSED_SETS` (all 188/188 HOB targets are built), and leave `"fin"` out of `CLOSED_SETS` until FIN batches 4–7 land.
-   - **Why:** FIN currently has 149/305 targets built and `MTG-714` (FIN 4) is actively running in parallel. `CLOSED_SETS` asserts that every card in `managym_cards::cards_printed_in(set)` is audited and matches a fixed total, so pinning `"fin"` now would break `MTG-714` on merge. Every FIN 1–3 row we add to `oracle_rulings.jsonl` and `oracle_rulings_none.txt` is still schema-, order-, classification-, and test-checked by `oracle_rulings_ledger_is_valid`, and verified zero-missing by `scripts/rulings_census.py --set fin`.
-   - **Reversible:** One-line addition `("fin", 615)` in `CLOSED_SETS` if Jack Heart prefers forcing FIN 4–7 PRs to audit Oracle rulings inline as each batch lands.
+1. **Pin `"fin"` in `CLOSED_SETS` now, or wait until FIN 4–7 land?**
+   - **Assumption taken (changed by concept review, 2026-12-06):** pin both `("hob", 553)` and `("fin", <live count, 615 at the probe>)`.
+   - **Why:** the gate checks that every *built* card printed in a set is audited; it has no notion of a fully built set, and FIN 1–3 meets it after this Task. `card-implement` and `card-review` already make each card batch classify its own cards' rulings, so the pin turns that prose into CI. Without it, `MTG-714` (checkout predates the ledger; its plan covers only `mechanic_rulings.jsonl`) can merge ~51 unaudited cards that no Task owns, and `MTG-710` inherits a failing `--set fin` census.
+   - **Cost:** `MTG-714`, `MTG-710`, `MTG-715` and `MTG-713` must each audit their cards' Oracle rulings and bump the count before merging. `MTG-714` meets this on its next sync with main.
+   - **Fallback:** if a FIN batch merges unaudited cards before this Task's final sync, leave `fin` unpinned and report the owed cards instead of absorbing them.
+   - **Reversible:** delete the `("fin", …)` entry; then file a "Close Oracle rulings for FIN 4–7" Task, since `795ee9` does not name FIN.
