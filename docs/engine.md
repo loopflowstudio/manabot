@@ -2851,6 +2851,68 @@ through moves the engine made asks the support helpers `now`, `zone_of` and
 moves it with `move_card` (`tests/support/game.rs`), which moves whatever
 object the card is now and returns the one it becomes.
 
+#### Transition handles
+
+Inside `managym/src/flow/`, direct zone-moving and object-cessation helpers do
+not take a bare `ObjectId` or return an overloaded `ObjectId`. They consume a
+non-`Copy`, non-`Clone` `LatestAppearance` handle and return a `#[must_use]`
+`Transition` (`flow/identity.rs`, `pub(crate)`) that separates the departed
+appearance (read-only LKI) from the arrival (act on it):
+
+```rust
+let handle = game.latest_appearance(ogre)?;
+let exiled = game.move_appearance(handle, ZoneType::Exile)?;
+
+// `departed` is `Option<DepartedObject>` (Copy, LKI-only); `None` on first-zone entry.
+let departed = exiled.departed.expect("leaving a zone retires the old id");
+assert_eq!(departed.lki(&game).unwrap().from_zone, ZoneType::Battlefield);
+
+// `exiled.arrival` is the next `LatestAppearance`. Consuming it moves the exiled card;
+// the original `ogre` id is now stale, so re-acquiring a handle returns `None`.
+let returned = game.move_appearance(exiled.arrival, ZoneType::Battlefield)?;
+assert!(game.latest_appearance(ogre).is_none());
+let returned_id: ObjectId = returned.arrival.into_id();
+```
+
+Three transparent `pub(crate)` wrappers over `ObjectId` carry these roles:
+
+| Type | Trait bounds | Role |
+| --- | --- | --- |
+| `LatestAppearance` | `!Copy`, `!Clone` | Acquired via `GameState::latest_appearance` / `Game::latest_appearance` when `zones.is_latest(id)` holds (which admits newly allocated tokens, outside-game cards and separated meld partners in addition to in-zone objects). Consumed by direct movers, `mint_appearance`, `renew_library_appearance` and `cease_object`; use `id()` to inspect or `into_id()` to store into `Copy` state. |
+| `DepartedObject` | `Copy` | Read-only handle to a retired appearance: `lki(&Game)`, `spell_lki(&Game)` and `id()`. No zone-moving or cessation helper accepts it. |
+| `Transition` | `#[must_use]` | `{ departed: Option<DepartedObject>, arrival: LatestAppearance, meld_arrival: Option<LatestAppearance> }`. `departed` is `None` when an object enters its first zone (no prior id is retired); `meld_arrival` holds the separated partner when a melded permanent leaves. |
+
+- **Direct moves** (`move_appearance`, `move_object_with_entry`,
+  `put_library_top_in_hand`, `reveal_object_to_hand`, `commit_draw`) return
+  `Option<Transition>`. A move that does not happen (already in that zone,
+  stale id, or a non-battlefield token refused under CR 111.8) consumes the
+  handle and returns `None`; a caller that still needs the object re-acquires
+  it with `latest_appearance`. Infallible appearance mints
+  (`TrackedState::mint_appearance`, `renew_library_appearance` for CR 701.20d)
+  return `Transition`.
+- **Cessation** goes through `Game::cease_object(handle, from, owner) -> DepartedObject`,
+  which removes the object from its zone and records the quiet transition in
+  physical-copy capture in one call.
+- **Event batches** keep `ObjectId` in `ProposedEvent::ZoneMove` and
+  `EventResult.moved` because batches are `Clone` and can suspend for
+  replacement choices. `commit_proposed_event` acquires `LatestAppearance` once
+  at `commit_zone_move` (returning an uncommitted `EventResult` with a
+  `debug_assert!` if stale), and `EventResult.departed: Option<DepartedObject>`
+  carries the retired appearance for death triggers and `moved_from` bindings.
+- **Paid-object selectors** (`ObjectSelector::Paid(how)`) resolve through one
+  shared helper across `select`, `GameValueEnv::property` and
+  `Effect::BecomeCopy`: the paying appearance's battlefield LKI when present
+  (CR 608.2h), otherwise `paid_appearance` (CR 400.7j).
+- **Public wrappers and limits:** `Game::move_object` and `Game::manifest` keep
+  their `ObjectId -> ObjectId` signatures (returning the original id when no
+  move happens), and `ObjectId` stays `Copy` in stored state and wire types.
+  Because object ids still originate from `Copy` state (events, frames,
+  targets, selections), a caller's original `ObjectId` binding stays in scope
+  after a move and two handles can still be acquired for one appearance. These
+  types make move results un-droppable and separate departed LKI reads from
+  arrivals; they do not make stale `ObjectId` use statically impossible, so the
+  runtime `is_latest` checks remain in place.
+
 #### Names
 
 A binding's name says which id it holds:
