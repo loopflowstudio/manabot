@@ -558,6 +558,35 @@ fn ballista_wielder_keeps_a_damaged_creature_from_blocking() {
     s.assert_life(1, 18);
 }
 
+#[test]
+fn ballista_faces_keep_their_own_blocking_effects() {
+    let mut s = five_color_setup(&["Ballista Watcher", "Hill Giant", "Gray Ogre"]);
+    s.game_mut().scenario_set_day_night(DayNight::Day);
+    let ballista = s.force_permanent_on_battlefield(0, "Ballista Watcher");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    clear_summoning_sickness(&mut s, ballista);
+    activate(&mut s, ballista, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    assert_eq!(name(&s, ballista), "Ballista Wielder");
+    settle(&mut s);
+    assert_eq!(permanent(&s, giant).damage, 1);
+    assert!(!s.game().cant_block(giant));
+
+    activate(&mut s, ballista, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.game_mut().scenario_set_day_night(DayNight::Day);
+    assert_eq!(name(&s, ballista), "Ballista Watcher");
+    assert_eq!(permanent(&s, giant).damage, 2);
+    attack(&mut s, &[ogre]);
+    assert!(!can_be_blocked(&mut s, ogre));
+}
+
 /// Volatile Arsonist deals its damage to its creature and player targets
 /// at once (CR 608.2c): with lifelink its controller gains 2 life in one
 /// event, so a "whenever you gain life" trigger fires once.
@@ -2678,30 +2707,31 @@ fn gryffwing_cavalry_pays_to_give_an_attacker_flying() {
     let mut s = five_color_setup(&["Gryffwing Cavalry", "Gray Ogre"]);
     let cavalry = s.force_permanent_on_battlefield(0, "Gryffwing Cavalry");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+
+    let mut no_target = s.clone();
+    let plains = [
+        no_target.force_permanent_on_battlefield(0, "Plains"),
+        no_target.force_permanent_on_battlefield(0, "Plains"),
+    ];
+    attack(&mut no_target, &[cavalry]);
+    assert_eq!(no_target.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(stack_len(&no_target), 0, "no legal target, no payment");
+    assert!(plains
+        .iter()
+        .all(|&land| !permanent(&no_target, land).tapped));
+
     attack(&mut s, &[cavalry, ogre]);
     s.set_player_mana_pool(0, "WW");
-    for _ in 0..20 {
-        match s.action_space().kind {
-            ActionSpaceKind::ChooseTarget => {
-                assert!(
-                    !offered_targets(&s).contains(&Target::Permanent(cavalry)),
-                    "it has flying"
-                );
-                assert!(s.choose_target(Target::Permanent(ogre)));
-            }
-            ActionSpaceKind::Priority if stack_len(&s) == 0 => break,
-            ActionSpaceKind::Priority => s.pass_priority(),
-            _ => {
-                let pay = s
-                    .action_space()
-                    .actions
-                    .iter()
-                    .position(|a| !matches!(a, Action::Decline { .. }))
-                    .unwrap();
-                s.step_action(pay);
-            }
-        }
-    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(offered_targets(&s), [Target::Permanent(ogre)]);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(stack_len(&s), 1);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    settle(&mut s);
     assert!(keywords(&s, ogre).has(Keyword::Flying));
 }
 
@@ -5120,7 +5150,11 @@ fn bloodcrazed_socialite_grows_by_sacrificing_blood_as_it_attacks() {
 
 #[test]
 fn bloodvial_purveyor_feeds_casters_and_feasts_on_their_blood() {
-    let mut s = five_color_setup(&["Bloodvial Purveyor", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Bloodvial Purveyor",
+        "Gray Ogre",
+        "Ajani, Caller of the Pride",
+    ]);
     let purveyor = s.force_permanent_on_battlefield(0, "Bloodvial Purveyor");
     s.advance_to_active_step(1, StepKind::Main);
     s.set_player_mana_pool(1, "RRR");
@@ -5133,13 +5167,23 @@ fn bloodvial_purveyor_feeds_casters_and_feasts_on_their_blood() {
     blood(&mut s, 1);
     blood(&mut s, 0);
     s.advance_to_active_step(0, StepKind::Main);
-    attack_and_settle(&mut s, &[purveyor]);
-    let view = s.game().characteristics(purveyor);
-    assert_eq!(
-        (view.power, view.toughness),
-        (7, 6),
-        "the defender's two Blood, not ours"
-    );
+    let walker = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    clear_summoning_sickness(&mut s, purveyor);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    for defender in [
+        AttackTarget::Player(PlayerId(1)),
+        AttackTarget::Permanent(card_of(&s, walker)),
+    ] {
+        let mut branch = s.clone();
+        choose(&mut branch, |action| {
+            matches!(action, Action::DeclareAttacker { permanent, attack: Some(target), .. }
+                if *permanent == purveyor && *target == defender)
+        });
+        settle(&mut branch);
+        assert_eq!(attack_target(&branch, purveyor), Some(defender));
+        assert_eq!(branch.game().characteristics(purveyor).pt(), (7, 6));
+    }
 }
 
 /// Bloodcaster bleeds for nontoken deaths, and creating the fifth Blood
@@ -6060,6 +6104,26 @@ fn wedding_invitation_draws_then_frees_a_vampire_with_lifelink() {
     assert!(inspect::keywords(&s, epicure).has(Keyword::Lifelink));
 }
 
+#[test]
+fn wedding_invitation_does_not_undo_a_declared_block() {
+    let mut s = five_color_setup(&["Wedding Invitation", "Gray Ogre", "Hill Giant"]);
+    let invitation = s.force_permanent_on_battlefield(0, "Wedding Invitation");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+
+    attack(&mut s, &[ogre]);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    activate(&mut s, invitation, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.game().cant_be_blocked(ogre));
+
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 20);
+    assert_eq!(permanent(&s, giant).damage, 2);
+}
+
 fn refresh(s: &mut Scenario) {
     s.game_mut().scenario_refresh_priority().unwrap();
 }
@@ -6577,6 +6641,20 @@ fn faithbound_judge_counts_to_three_judgments_then_attacks() {
         assert!(asked.contains(&ogre));
         assert_eq!(asked.contains(&judge), expected >= 3, "{expected}");
     }
+}
+
+#[test]
+fn faithbound_judge_keeps_attacking_after_losing_judgment_counters() {
+    let mut s = five_color_setup(&["Faithbound Judge"]);
+    let judge = s.force_permanent_on_battlefield(0, "Faithbound Judge");
+    set_counters(&mut s, judge, CounterKind::Judgment, 3);
+    attack(&mut s, &[judge]);
+    assert_eq!(declared_attackers(&s), [judge]);
+
+    set_counters(&mut s, judge, CounterKind::Judgment, 0);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 16);
+    assert_eq!(counters_of(&s, judge, CounterKind::Judgment), 0);
 }
 
 /// Disturbed from the graveyard, Sinner's Judgment enchants a player (CR
@@ -7276,6 +7354,41 @@ fn militia_rallier_untaps_its_attacking_partner() {
     assert!(permanent(&s, rallier).tapped);
 }
 
+#[test]
+fn militia_rallier_targets_untapped_creatures_and_cannot_add_attackers() {
+    let mut s = five_color_setup(&[
+        "Militia Rallier",
+        "Gray Ogre",
+        "Hill Giant",
+        "Llanowar Elves",
+    ]);
+    let rallier = s.force_permanent_on_battlefield(0, "Militia Rallier");
+    let partner = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let tapped = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let untapped = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    clear_summoning_sickness(&mut s, tapped);
+    s.game_mut().state.permanents[tapped]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+
+    attack(&mut s, &[rallier, partner]);
+    assert_eq!(declared_attackers(&s), [rallier, partner]);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(!permanent(&s, untapped).tapped);
+    let mut choose_untapped = s.clone();
+    assert!(choose_untapped.choose_target(Target::Permanent(untapped)));
+    settle(&mut choose_untapped);
+    assert!(!permanent(&choose_untapped, untapped).tapped);
+
+    assert!(s.choose_target(Target::Permanent(tapped)));
+    settle(&mut s);
+    assert!(!permanent(&s, tapped).tapped);
+    assert_eq!(declared_attackers(&s), [rallier, partner]);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 15);
+}
+
 /// The blockers offered `attacker` in the defending player's declaration.
 fn can_be_blocked(s: &mut Scenario, attacker: PermanentId) -> bool {
     walk_block_declaration(s)
@@ -7330,6 +7443,45 @@ fn gutter_shortcut_makes_its_lone_attacking_host_unblockable() {
         let attackers = if alone { vec![ogre] } else { vec![ogre, giant] };
         assert_eq!(attack_wanting(&mut s, &attackers).len(), attackers.len());
         assert_eq!(can_be_blocked(&mut s, ogre), !alone, "{alone}");
+    }
+}
+
+#[test]
+fn gutter_skulker_and_shortcut_stay_blocked_when_their_partner_leaves() {
+    for disturb in [false, true] {
+        let mut s = five_color_setup(&[
+            "Gutter Skulker",
+            "Gray Ogre",
+            "Hill Giant",
+            "Lightning Bolt",
+        ]);
+        let attacker = if disturb {
+            let host = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            disturb_onto(&mut s, "Gutter Skulker", host);
+            settle(&mut s);
+            host
+        } else {
+            s.force_permanent_on_battlefield(0, "Gutter Skulker")
+        };
+        let partner = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let blocker = s.force_permanent_on_battlefield(1, "Hill Giant");
+        until_end_of_turn(&mut s, blocker, Modification::pump(0, 1));
+        let partner_card = card_of(&s, partner);
+        attack(&mut s, &[attacker, partner]);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        choose(&mut s, |action| {
+            matches!(action, Action::DeclareBlocker { blocker: b, attacker: Some(a), .. }
+                if *b == blocker && *a == attacker)
+        });
+
+        bolt(&mut s, partner);
+        assert_eq!(zone_of(&s, partner_card), Some(ZoneType::Graveyard));
+        assert_eq!(declared_attackers(&s), [attacker]);
+        assert!(s.game().state.combat.as_ref().unwrap().is_blocked(attacker));
+
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.assert_life(1, 20);
+        assert_eq!(permanent(&s, blocker).damage, if disturb { 2 } else { 3 });
     }
 }
 
@@ -7476,6 +7628,58 @@ fn fleeting_spirit_exiles_three_for_first_strike_and_blinks_until_end_step() {
         !keywords(&s, back).has(Keyword::FirstStrike),
         "a new object"
     );
+}
+
+#[test]
+fn fleeting_spirit_can_leave_between_first_strike_and_regular_damage() {
+    let mut s = five_color_setup(&["Fleeting Spirit", "Hill Giant", "Gray Ogre", "Plains"]);
+    let spirit = s.force_permanent_on_battlefield(0, "Fleeting Spirit");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let spirit_card = card_of(&s, spirit);
+    for card in ["Plains", "Hill Giant", "Gray Ogre"] {
+        plant_in_graveyard(&mut s, 0, card);
+    }
+    let discard = force_new_card_in_hand(&mut s, 0, "Plains");
+    activate(&mut s, spirit, 0);
+    while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        let card = offered_cards(&s)[0];
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    // Keep the blocker alive to deal regular combat damage if Spirit stays.
+    until_end_of_turn(&mut s, giant, Modification::pump(0, 1));
+    attack(&mut s, &[spirit, ogre]);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    choose(&mut s, |action| {
+        matches!(action, Action::DeclareBlocker { blocker, attacker: Some(a), .. }
+            if *blocker == giant && *a == spirit)
+    });
+    s.advance_until(
+        |s| {
+            s.action_space().kind == ActionSpaceKind::Priority
+                && s.game()
+                    .state
+                    .combat
+                    .as_ref()
+                    .is_some_and(|combat| combat.in_first_strike_damage_step())
+        },
+        "priority after first strike damage".into(),
+    );
+    assert_eq!(permanent(&s, giant).damage, 3);
+    s.assert_life(1, 20);
+
+    let mut stays = s.clone();
+    stays.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(zone_of(&stays, spirit_card), Some(ZoneType::Graveyard));
+
+    activate(&mut s, spirit, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, discard), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, spirit_card), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 18);
+    assert_eq!(zone_of(&s, spirit_card), Some(ZoneType::Exile));
 }
 
 fn offers_first_strike(s: &Scenario, spirit: PermanentId) -> bool {
@@ -8479,6 +8683,44 @@ fn sigardian_paladin_tracks_plus_one_counters_you_put_on_creatures() {
     assert!(!has_both(&s), "a new turn");
 }
 
+#[test]
+fn sigardian_paladin_grant_outlasts_its_target_restrictions() {
+    let mut s = five_color_setup(&["Sigardian Paladin", "Gray Ogre", "Hill Giant"]);
+    let paladin = s.force_permanent_on_battlefield(0, "Sigardian Paladin");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    plus_one(&mut s, ogre, 1);
+    let has_grant = |s: &Scenario| {
+        let k = keywords(s, ogre);
+        k.has(Keyword::Trample) && k.has(Keyword::Lifelink)
+    };
+    assert!(!has_grant(&s));
+    activate(&mut s, paladin, 0);
+    assert_eq!(offered_targets(&s), [Target::Permanent(ogre)]);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(has_grant(&s));
+    assert!(!keywords(&s, giant).has(Keyword::Trample));
+
+    plus_one(&mut s, ogre, 0);
+    assert!(has_grant(&s));
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::SetTypes {
+            types: vec![CardType::Artifact],
+            subtypes: Vec::new(),
+        },
+    );
+    assert!(!s.game().characteristics(ogre).is_creature());
+    assert!(has_grant(&s));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!keywords(&s, ogre).has(Keyword::Trample));
+    assert!(!keywords(&s, ogre).has(Keyword::Lifelink));
+}
+
 // ---------------------------------------------------------------------------
 // Zombies, Humans and +1/+1 counters
 // ---------------------------------------------------------------------------
@@ -8585,6 +8827,52 @@ fn sigardas_summons_makes_countered_creatures_four_four_flying_angels() {
     assert_eq!(s.game().characteristics(elves).pt(), (1, 1));
     assert!(!keywords(&s, elves).has(Keyword::Flying));
     assert_eq!(s.game().characteristics(theirs).pt(), (3, 3));
+}
+
+#[test]
+fn sigardas_summons_loss_reopens_ground_blocks_and_can_make_damage_lethal() {
+    for remove_summons in [false, true] {
+        let mut s = five_color_setup(&[
+            "Sigarda's Summons",
+            "Gray Ogre",
+            "Llanowar Elves",
+            "Hill Giant",
+            "Lightning Bolt",
+        ]);
+        let summons = s.force_permanent_on_battlefield(0, "Sigarda's Summons");
+        let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let wounded = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        let wounded_card = card_of(&s, wounded);
+        plus_one(&mut s, attacker, 1);
+        plus_one(&mut s, wounded, 1);
+        let burn = cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(wounded)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, burn), Some(ZoneType::Graveyard));
+        assert_eq!(permanent(&s, wounded).damage, 3);
+        attack(&mut s, &[attacker, wounded]);
+        assert!(keywords(&s, attacker).has(Keyword::Flying));
+        assert_eq!(declared_attackers(&s), [attacker, wounded]);
+        assert!(!can_be_blocked(&mut s.clone(), attacker));
+
+        if remove_summons {
+            let summons_card = card_of(&s, summons);
+            move_card(&mut s, summons_card, ZoneType::Graveyard);
+        } else {
+            plus_one(&mut s, attacker, 0);
+            plus_one(&mut s, wounded, 0);
+        }
+        pass_and_settle(&mut s);
+        assert_eq!(zone_of(&s, wounded_card), Some(ZoneType::Graveyard));
+        assert_eq!(
+            s.game().characteristics(attacker).pt(),
+            if remove_summons { (3, 3) } else { (2, 2) }
+        );
+        assert!(!keywords(&s, attacker).has(Keyword::Flying));
+        assert!(!has_subtype(&s, attacker, "Angel"));
+        assert!(can_be_blocked(&mut s, attacker));
+    }
 }
 
 /// Unholy Officiant grows itself for {4}{W}.
