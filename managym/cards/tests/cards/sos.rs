@@ -2348,3 +2348,650 @@ fn lluwen_exchange_student_pest_friend_pest_token_and_sorcery_activation() {
         .collect();
     assert_eq!(copies.len(), 1);
 }
+
+#[test]
+fn increment_rules_thresholds_swap_buff_countered_and_noncreature() {
+    use crate::support::{
+        game::{move_to_hand, until_end_of_turn},
+        inspect::{counters, offered_targets},
+        play::{cast, resolve_top, spend_colorless},
+    };
+    use managym::state::card::CardType;
+
+    let mut s = response_priority_setup(&[
+        "Topiary Lecturer",
+        "Berta, Wise Extrapolator",
+        "Lightning Bolt",
+        "Runeclaw Bear",
+        "Giant Growth",
+        "Counterspell",
+    ]);
+    let lecturer = s.force_permanent_on_battlefield(0, "Topiary Lecturer"); // 1/2
+    let berta = s.force_permanent_on_battlefield(0, "Berta, Wise Extrapolator"); // 1/4
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    // 1) Mana spent <= min(power, toughness) (1 <= 1): Increment does NOT trigger.
+    let mut no_trigger = s.clone();
+    let bolt = move_to_hand(&mut no_trigger, "Lightning Bolt");
+    cast_card(&mut no_trigger, bolt);
+    assert!(no_trigger.choose_target(Target::Player(PlayerId(1))));
+    // Only Lightning Bolt is on the stack (no Increment triggers).
+    assert_eq!(no_trigger.game().state.stack_objects.len(), 1);
+    settle(&mut no_trigger);
+    assert_eq!(counters(&no_trigger, lecturer), 0);
+    assert_eq!(counters(&no_trigger, berta), 0);
+
+    // 2) Mana spent > power (2 > 1) triggers even though spent <= toughness (2 <= 2, 2 <= 4).
+    //    Also resolves BEFORE the triggering spell, and STILL resolves if the spell is countered.
+    let mut countered =
+        response_priority_setup(&["Topiary Lecturer", "Runeclaw Bear", "Counterspell"]);
+    let lec = countered.force_permanent_on_battlefield(0, "Topiary Lecturer");
+    let bear = move_to_hand(&mut countered, "Runeclaw Bear");
+    cast_card(&mut countered, bear);
+    spend_colorless(&mut countered);
+    // Stack has [Runeclaw Bear, Increment trigger] -> Increment is on top!
+    assert_eq!(countered.game().state.stack_objects.len(), 2);
+    // Pass to opponent and counter Runeclaw Bear before Increment resolves.
+    countered.pass_priority();
+    let cs = move_from_library(&mut countered, 1, "Counterspell", ZoneType::Hand);
+    cast_card(&mut countered, cs);
+    if !offered_targets(&countered).is_empty() {
+        assert!(countered.choose_target(Target::StackSpell(bear)));
+    }
+    resolve_top(&mut countered); // Counterspell counters Runeclaw Bear
+    assert_eq!(zone_of(&countered, bear), Some(ZoneType::Graveyard));
+    // Increment trigger is STILL on the stack and resolves to put a +1/+1 counter!
+    assert_eq!(countered.game().state.stack_objects.len(), 1);
+    resolve_top(&mut countered);
+    assert_eq!(counters(&countered, lec), 1);
+
+    // 3) Stat-swap mid-stack (ruling): Berta is 1/4, cast 2-mana spell (2 > power 1).
+    //    While trigger is on stack, apply +2/-3 (now 3/1: 2 <= power 3, 2 > toughness 1).
+    //    Increment still passes intervening-if at resolution!
+    let mut swapped = five_color_setup(&["Berta, Wise Extrapolator", "Runeclaw Bear"]);
+    let b = swapped.force_permanent_on_battlefield(0, "Berta, Wise Extrapolator");
+    let b_obj = card_of(&swapped, b);
+    let bear = move_to_hand(&mut swapped, "Runeclaw Bear");
+    cast_card(&mut swapped, bear);
+    spend_colorless(&mut swapped);
+    assert_eq!(swapped.game().state.stack_objects.len(), 2);
+    until_end_of_turn(&mut swapped, b, Modification::pump(2, -3));
+    let _ = b_obj;
+    assert_eq!(
+        (
+            swapped.game().characteristics(b).power,
+            swapped.game().characteristics(b).toughness
+        ),
+        (3, 1)
+    );
+    resolve_top(&mut swapped);
+    assert_eq!(counters(&swapped, b), 1);
+
+    // 4) Buffing both stats >= spent while on stack fails resolution intervening-if.
+    let mut buffed = five_color_setup(&["Topiary Lecturer", "Runeclaw Bear", "Giant Growth"]);
+    let l = buffed.force_permanent_on_battlefield(0, "Topiary Lecturer");
+    let bear = move_to_hand(&mut buffed, "Runeclaw Bear");
+    cast_card(&mut buffed, bear);
+    spend_colorless(&mut buffed);
+    assert_eq!(buffed.game().state.stack_objects.len(), 2);
+    let gg = move_to_hand(&mut buffed, "Giant Growth");
+    cast_card(&mut buffed, gg);
+    if !offered_targets(&buffed).is_empty() {
+        assert!(buffed.choose_target(Target::Permanent(l)));
+    }
+    resolve_top(&mut buffed); // Giant Growth makes Lecturer 4/5
+    resolve_top(&mut buffed); // Increment rechecks: 2 <= 4 and 2 <= 5 -> does nothing!
+    assert_eq!(counters(&buffed, l), 0);
+
+    // 5) Noncreature permanent with Increment neither triggers nor resolves.
+    let mut noncreature_trigger = five_color_setup(&["Topiary Lecturer", "Runeclaw Bear"]);
+    let l = noncreature_trigger.force_permanent_on_battlefield(0, "Topiary Lecturer");
+    until_end_of_turn(
+        &mut noncreature_trigger,
+        l,
+        Modification::SetTypes {
+            types: vec![CardType::Artifact],
+            subtypes: vec![],
+        },
+    );
+    noncreature_trigger.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut noncreature_trigger, "Runeclaw Bear");
+    spend_colorless(&mut noncreature_trigger);
+    assert_eq!(noncreature_trigger.game().state.stack_objects.len(), 1);
+    settle(&mut noncreature_trigger);
+    assert_eq!(counters(&noncreature_trigger, l), 0);
+
+    let mut noncreature_resolve = five_color_setup(&["Topiary Lecturer", "Runeclaw Bear"]);
+    let l = noncreature_resolve.force_permanent_on_battlefield(0, "Topiary Lecturer");
+    cast(&mut noncreature_resolve, "Runeclaw Bear");
+    spend_colorless(&mut noncreature_resolve);
+    assert_eq!(noncreature_resolve.game().state.stack_objects.len(), 2);
+    until_end_of_turn(
+        &mut noncreature_resolve,
+        l,
+        Modification::SetTypes {
+            types: vec![CardType::Artifact],
+            subtypes: vec![],
+        },
+    );
+    resolve_top(&mut noncreature_resolve); // No longer a creature -> does nothing!
+    assert_eq!(counters(&noncreature_resolve, l), 0);
+}
+
+#[test]
+fn ambitious_augmenter_transfers_counters_including_minus_and_token_multiplier() {
+    use crate::support::{
+        inspect::{counters, offered_targets},
+        play::{activate, cast_card, spend_colorless},
+    };
+    use managym::state::{
+        ability::{Effect, ObjectSelector},
+        card::{ActivatedAbilityDefinition, ReplacementEffect},
+        permanent::CounterKind,
+        predicate::CardPredicate,
+    };
+
+    let mut base = response_priority_setup(&["Ambitious Augmenter", "Hero's Downfall", "Gray Ogre"]);
+    let aug = base.force_permanent_on_battlefield(0, "Ambitious Augmenter");
+    let aug_obj = card_of(&base, aug);
+    let kill = |s: &mut Scenario, target: PermanentId| {
+        // Have opponent cast Hero's Downfall so Augmenter's own Increment does not trigger.
+        s.pass_priority();
+        let downfall = move_from_library(s, 1, "Hero's Downfall", ZoneType::Hand);
+        cast_card(s, downfall);
+        if !offered_targets(s).is_empty() {
+            assert!(s.choose_target(Target::Permanent(target)));
+        }
+        spend_colorless(s);
+        settle(s);
+    };
+
+    // 1) Dies with 0 counters: intervening-if prevents trigger (no Fractal token).
+    let mut no_counters = base.clone();
+    kill(&mut no_counters, aug);
+    assert!(no_counters
+        .battlefield_permanents_named(0, "Fractal Token")
+        .is_empty());
+
+    // 2) Dies with +1/+1 and non-+1/+1 (Trample + Quest) counters: all kinds placed on Fractal.
+    let mut multi = base.clone();
+    {
+        let p = multi.game_mut().state.permanents[aug].as_mut().unwrap();
+        p.change_counters(CounterKind::PlusOnePlusOne, 2);
+        p.change_counters(CounterKind::Trample, 1);
+        p.change_counters(CounterKind::Quest, 3);
+    }
+    multi.game_mut().scenario_refresh_priority().unwrap();
+    kill(&mut multi, aug);
+    let fractals = multi.battlefield_permanents_named(0, "Fractal Token");
+    assert_eq!(fractals.len(), 1);
+    let f = fractals[0];
+    assert_eq!(counters(&multi, f), 2);
+    assert_eq!(
+        multi.game().state.permanents[f]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::Trample),
+        1
+    );
+    assert_eq!(
+        multi.game().state.permanents[f]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::Quest),
+        3
+    );
+    assert!(crate::support::inspect::keywords(&multi, f).has(Keyword::Trample));
+
+    // 3) Lethal -1/-1 counters alongside +1/+1 counters: SBA LKI sees both kinds before
+    //    annihilation, putting 2 +1/+1 and 3 -1/-1 on the 0/0 Fractal (which dies to 0 toughness).
+    let mut lethal_minus = base.clone();
+    let giver = lethal_minus.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giver_obj = card_of(&lethal_minus, giver);
+    lethal_minus.game_mut().state[giver_obj]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: vec![Effect::put_counters(
+                ObjectSelector::each_you_control(CardPredicate::subtype("Turtle")),
+                CounterKind::MinusOneMinusOne,
+                3,
+            )],
+            ..Default::default()
+        });
+    lethal_minus.game_mut().state.permanents[aug]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::PlusOnePlusOne, 2);
+    lethal_minus.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut lethal_minus, giver, 0);
+    settle(&mut lethal_minus);
+    assert_eq!(zone_of(&lethal_minus, aug_obj), Some(ZoneType::Graveyard));
+    assert!(lethal_minus
+        .battlefield_permanents_named(0, "Fractal Token")
+        .is_empty());
+
+    // 4) Token multiplier (Anointed Procession): puts Augmenter's counters on EACH token.
+    let mut doubled = base.clone();
+    let doubler = doubled.force_permanent_on_battlefield(0, "Gray Ogre");
+    let doubler_obj = card_of(&doubled, doubler);
+    doubled.game_mut().state[doubler_obj]
+        .replacement_effects
+        .push(ReplacementEffect::MultiplyTokens { multiplier: 2 });
+    doubled.game_mut().state.permanents[aug]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::PlusOnePlusOne, 2);
+    doubled.game_mut().scenario_refresh_priority().unwrap();
+    let _ = CardPredicate::creature();
+    kill(&mut doubled, aug);
+    let fractals = doubled.battlefield_permanents_named(0, "Fractal Token");
+    assert_eq!(fractals.len(), 2);
+    for f in fractals {
+        assert_eq!(counters(&doubled, f), 2);
+    }
+}
+
+#[test]
+fn berta_wise_extrapolator_stack_mana_trigger_and_x_fractal() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_to_hand},
+        inspect::counters,
+        play::{activate, cast_card, choose, resolve_top, spend_colorless},
+    };
+    use managym::state::mana::Mana;
+
+    let mut s = response_priority_setup(&["Berta, Wise Extrapolator", "Runeclaw Bear"]);
+    let berta = s.force_permanent_on_battlefield(0, "Berta, Wise Extrapolator");
+    clear_summoning_sickness(&mut s, berta);
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    // Casting a 2-mana spell triggers Increment (2 > power 1).
+    let bear = move_to_hand(&mut s, "Runeclaw Bear");
+    cast_card(&mut s, bear);
+    spend_colorless(&mut s);
+    resolve_top(&mut s); // Increment puts a +1/+1 counter on Berta.
+    assert_eq!(counters(&s, berta), 1);
+
+    // Berta's mana-adding triggered ability uses the stack (not a mana ability)!
+    assert_eq!(s.game().state.stack_objects.len(), 2); // [Runeclaw Bear, Berta trigger]
+    s.set_player_mana_pool(0, "");
+    // Opponent gets priority to respond before Berta's trigger adds mana.
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    // Let Berta's trigger resolve -> controller chooses color (mode 1 = Blue).
+    s.pass_priority();
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    assert_eq!(s.game().state.players[0].mana_pool.mana(), &Mana::parse("U"));
+    settle(&mut s);
+
+    // {X}, {T}: Create a 0/0 Fractal token and put X +1/+1 counters on it.
+    let mut x3 = s.clone();
+    x3.set_player_mana_pool(0, "CCC");
+    activate(&mut x3, berta, 0);
+    choose(&mut x3, |a| matches!(a, Action::ChooseMode { mode: 3, .. }));
+    spend_colorless(&mut x3);
+    settle(&mut x3);
+    let fractals = x3.battlefield_permanents_named(0, "Fractal Token");
+    assert_eq!(fractals.len(), 1);
+    assert_eq!(counters(&x3, fractals[0]), 3);
+    assert_eq!(x3.game().characteristics(fractals[0]).power, 3);
+}
+
+#[test]
+fn fractal_tender_ward_and_each_end_step_counter_history() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{counters, offered_targets},
+        play::{activate, cast_card, choose, resolve_top, spend_colorless},
+    };
+    use managym::state::{
+        ability::{Effect, ObjectSelector},
+        card::ActivatedAbilityDefinition,
+        permanent::CounterKind,
+        zone::ZoneType,
+    };
+
+    let mut s = response_priority_setup(&[
+        "Fractal Tender",
+        "Gray Ogre",
+        "Hero's Downfall",
+        "Runeclaw Bear",
+    ]);
+    let tender = s.force_permanent_on_battlefield(0, "Fractal Tender");
+    let helper = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let opp_helper = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let helper_obj = card_of(&s, helper);
+    let opp_obj = card_of(&s, opp_helper);
+    // Ability 0 on your helper: put a Quest counter on Fractal Tender (non-+1/+1 counter).
+    s.game_mut().state[helper_obj]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: vec![Effect::put_counters(
+                ObjectSelector::each_you_control(
+                    managym::state::predicate::CardPredicate::subtype("Elf"),
+                ),
+                CounterKind::Quest,
+                1,
+            )],
+            ..Default::default()
+        });
+    // Ability 1 on your helper: flicker Fractal Tender (exile and return).
+    s.game_mut().state[helper_obj]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: vec![
+                Effect::move_to(
+                    ObjectSelector::each_you_control(
+                        managym::state::predicate::CardPredicate::subtype("Elf"),
+                    ),
+                    ZoneType::Exile,
+                ),
+                Effect::move_to(ObjectSelector::Moved, ZoneType::Battlefield),
+            ],
+            ..Default::default()
+        });
+    // Ability 0 on opponent's helper: opponent puts a +1/+1 counter on your Fractal Tender.
+    s.game_mut().state[opp_obj]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: vec![Effect::put_counters(
+                ObjectSelector::each(
+                    managym::state::ability::ObjectClause::permanent_opponent_controls(
+                        managym::state::predicate::CardPredicate::subtype("Elf"),
+                    ),
+                ),
+                CounterKind::PlusOnePlusOne,
+                1,
+            )],
+            ..Default::default()
+        });
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    // 1) Ward {2} triggers when opponent targets Fractal Tender.
+    let mut ward = s.clone();
+    ward.pass_priority();
+    let downfall = move_from_library(&mut ward, 1, "Hero's Downfall", ZoneType::Hand);
+    cast_card(&mut ward, downfall);
+    assert!(ward.choose_target(Target::Permanent(tender)));
+    spend_colorless(&mut ward);
+    assert_eq!(ward.game().state.stack_objects.len(), 2); // Hero's Downfall + Ward {2}
+    resolve_top(&mut ward);
+    // Decline ward payment -> Hero's Downfall is countered.
+    choose(&mut ward, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut ward);
+    assert_eq!(ward.battlefield_permanents_named(0, "Fractal Tender").len(), 1);
+
+    // 2) No counter put this turn -> end step does NOT trigger.
+    let mut none = s.clone();
+    none.advance_to_active_step(0, StepKind::End);
+    settle(&mut none);
+    assert!(none.battlefield_permanents_named(0, "Fractal Token").is_empty());
+
+    // 3) Opponent puts a counter on Fractal Tender -> does NOT trigger ("if you put").
+    let mut by_opp = s.clone();
+    by_opp.pass_priority();
+    activate(&mut by_opp, opp_helper, 0);
+    settle(&mut by_opp);
+    assert_eq!(counters(&by_opp, tender), 1);
+    by_opp.advance_to_active_step(0, StepKind::End);
+    settle(&mut by_opp);
+    assert!(by_opp.battlefield_permanents_named(0, "Fractal Token").is_empty());
+
+    // 4) Intervening-if: putting a counter DURING end step does not retroactively trigger.
+    let mut during_end = s.clone();
+    during_end.advance_to_active_step(0, StepKind::End);
+    assert!(during_end.game().state.stack_objects.is_empty());
+    activate(&mut during_end, helper, 0);
+    settle(&mut during_end);
+    assert!(during_end.battlefield_permanents_named(0, "Fractal Token").is_empty());
+
+    // 5) You put a counter before end step -> triggers at YOUR end step and makes a 3/3 Fractal,
+    //    and does NOT trigger again on opponent's end step unless you put a counter on their turn.
+    let mut yours = s.clone();
+    activate(&mut yours, helper, 0);
+    settle(&mut yours);
+    yours.advance_to_active_step(0, StepKind::End);
+    assert_eq!(yours.game().state.stack_objects.len(), 1);
+    settle(&mut yours);
+    let fractals = yours.battlefield_permanents_named(0, "Fractal Token");
+    assert_eq!(fractals.len(), 1);
+    assert_eq!(counters(&yours, fractals[0]), 3);
+
+    // Advance to opponent's main phase and put a counter on Fractal Tender during opponent's turn ->
+    // triggers at OPPONENT'S end step too ("each end step")!
+    yours.advance_to_active_step(1, StepKind::Main);
+    yours.pass_priority();
+    activate(&mut yours, helper, 0);
+    settle(&mut yours);
+    yours.advance_to_active_step(1, StepKind::End);
+    assert_eq!(yours.game().state.stack_objects.len(), 1);
+    settle(&mut yours);
+    assert_eq!(yours.battlefield_permanents_named(0, "Fractal Token").len(), 2);
+
+    // 6) Blinking Fractal Tender resets its identity (CR 400.7): old counter history does not carry.
+    let mut blinked = s.clone();
+    activate(&mut blinked, helper, 0);
+    settle(&mut blinked);
+    activate(&mut blinked, helper, 1);
+    settle(&mut blinked);
+    blinked.advance_to_active_step(0, StepKind::End);
+    assert!(blinked.game().state.stack_objects.is_empty());
+    let _ = (move_to_hand, offered_targets);
+}
+
+#[test]
+fn tester_of_the_tangential_reflexive_move_counters() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{counters, hand, offered_targets},
+        play::{cast_card, choose, resolve_top, spend_colorless},
+    };
+    use managym::state::{
+        card::ReplacementEffect, permanent::CounterKind, predicate::CardPredicate,
+    };
+
+    let mut base = response_priority_setup(&[
+        "Tester of the Tangential",
+        "Pensive Professor",
+        "Gray Ogre",
+        "Hero's Downfall",
+    ]);
+    let tester = base.force_permanent_on_battlefield(0, "Tester of the Tangential");
+    let prof = base.force_permanent_on_battlefield(0, "Pensive Professor");
+    let ogre = base.force_permanent_on_battlefield(0, "Gray Ogre");
+    base.game_mut().state.permanents[tester]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::PlusOnePlusOne, 3);
+    base.game_mut().scenario_refresh_priority().unwrap();
+
+    // 1) Normal move X=2 onto Pensive Professor: target chosen AFTER paying X via reflexive trigger,
+    //    opponent can respond to reflexive trigger, and Pensive Professor draws a card!
+    let pay_x = |s: &mut Scenario, x: usize| {
+        choose(s, |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == x));
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::PayOrNot {
+            choose(s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        spend_colorless(s);
+    };
+    let mut moved = base.clone();
+    let hand_before = hand(&moved, 0).len();
+    moved.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    moved.set_player_mana_pool(0, "CCCCC");
+    assert_eq!(moved.game().state.stack_objects.len(), 1);
+    resolve_top(&mut moved); // Beginning-of-combat trigger resolves -> offers ChoosePaymentX
+    pay_x(&mut moved, 2);
+    // Reflexive trigger now prompts target ("another target creature" — Tester excluded!).
+    let targets = offered_targets(&moved);
+    assert!(!targets.contains(&Target::Permanent(tester)));
+    assert!(targets.contains(&Target::Permanent(prof)));
+    assert!(targets.contains(&Target::Permanent(ogre)));
+    assert!(moved.choose_target(Target::Permanent(prof)));
+    // Reflexive trigger is now on the stack and opponent can respond before it resolves.
+    assert_eq!(moved.game().state.stack_objects.len(), 1);
+    moved.pass_priority();
+    assert_eq!(moved.action_space().player, Some(PlayerId(1)));
+    settle(&mut moved);
+    assert_eq!(counters(&moved, tester), 1);
+    assert_eq!(counters(&moved, prof), 2);
+    // Pensive Professor triggered from counters moved onto it and drew 1 card!
+    assert_eq!(hand(&moved, 0).len(), hand_before + 1);
+
+    // 2) Paying X=5 > available (3) moves all 3 available counters (CR 609.3), and Doubling Season
+    //    doubles the placed counters to 6!
+    let mut doubled = base.clone();
+    let ogre_obj = card_of(&doubled, ogre);
+    doubled.game_mut().state[ogre_obj]
+        .replacement_effects
+        .push(ReplacementEffect::ModifyCounters {
+            kind: Some(CounterKind::PlusOnePlusOne),
+            predicate: CardPredicate::creature(),
+            multiplier: 2,
+            additional: 0,
+            effects_only: true,
+        });
+    doubled.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    doubled.set_player_mana_pool(0, "CCCCC");
+    resolve_top(&mut doubled);
+    pay_x(&mut doubled, 5);
+    assert!(doubled.choose_target(Target::Permanent(prof)));
+    settle(&mut doubled);
+    assert_eq!(counters(&doubled, tester), 0);
+    assert_eq!(counters(&doubled, prof), 6);
+
+    // 3) Paying X=0 triggers reflexive trigger, resolves moving 0 counters (no Professor draw).
+    let mut zero = base.clone();
+    let hand_before = hand(&zero, 0).len();
+    zero.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    zero.set_player_mana_pool(0, "CCCCC");
+    resolve_top(&mut zero);
+    pay_x(&mut zero, 0);
+    assert!(zero.choose_target(Target::Permanent(prof)));
+    settle(&mut zero);
+    assert_eq!(counters(&zero, tester), 3);
+    assert_eq!(counters(&zero, prof), 0);
+    assert_eq!(hand(&zero, 0).len(), hand_before);
+
+    // 4) Tester leaves battlefield while reflexive trigger is on stack -> moves 0 counters.
+    let mut departed = base.clone();
+    let hand_before = hand(&departed, 0).len();
+    departed.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    departed.set_player_mana_pool(0, "CCCCC");
+    departed.set_player_mana_pool(1, "CCCBB");
+    resolve_top(&mut departed);
+    pay_x(&mut departed, 2);
+    assert!(departed.choose_target(Target::Permanent(prof)));
+    departed.pass_priority();
+    let downfall = move_from_library(&mut departed, 1, "Hero's Downfall", ZoneType::Hand);
+    cast_card(&mut departed, downfall);
+    assert!(departed.choose_target(Target::Permanent(tester)));
+    spend_colorless(&mut departed);
+    settle(&mut departed);
+    assert_eq!(counters(&departed, prof), 0);
+    assert_eq!(hand(&departed, 0).len(), hand_before);
+    let _ = move_to_hand;
+}
+
+#[test]
+fn increment_supporting_cards_professor_tabulator_lecturer_colony_graffalon() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_to_hand},
+        inspect::{counters, hand, keywords, library_top, offered_cards},
+        play::{cast_card, choose, select_card, spend_colorless},
+    };
+    use managym::state::mana::Mana;
+
+    // 1) Pensive Professor (0/2): 1-mana spell triggers Increment (1 > 0), putting a +1/+1 counter
+    //    which triggers Pensive Professor to draw a card.
+    let mut prof_s = five_color_setup(&["Pensive Professor", "Lightning Bolt"]);
+    let prof = prof_s.force_permanent_on_battlefield(0, "Pensive Professor");
+    let hand_before = hand(&prof_s, 0).len();
+    let bolt = move_to_hand(&mut prof_s, "Lightning Bolt");
+    cast_card(&mut prof_s, bolt);
+    assert!(prof_s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut prof_s);
+    assert_eq!(counters(&prof_s, prof), 1);
+    assert_eq!(hand(&prof_s, 0).len(), hand_before + 1);
+
+    // 2) Textbook Tabulator (0/3): ETB surveil 2 puts chosen card into graveyard, keeps other on top.
+    let mut tab_s = five_color_setup(&["Textbook Tabulator", "Gray Ogre"]);
+    let tab_card = move_to_hand(&mut tab_s, "Textbook Tabulator");
+    let top_before = library_top(&tab_s, 0);
+    cast_card(&mut tab_s, tab_card);
+    spend_colorless(&mut tab_s);
+    crate::support::play::resolve_top(&mut tab_s); // Textbook Tabulator enters, ETB trigger goes on stack
+    crate::support::play::resolve_top(&mut tab_s); // ETB Surveil 2 opens LookAndSelect
+    let offered = offered_cards(&tab_s);
+    assert_eq!(offered.len(), 2);
+    assert!(offered.contains(&top_before));
+    select_card(&mut tab_s, top_before);
+    choose(&mut tab_s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut tab_s);
+    assert_eq!(zone_of(&tab_s, top_before), Some(ZoneType::Graveyard));
+
+    // 3) Topiary Lecturer (1/2): {T} adds {G} equal to its power (1 -> 2 after Increment).
+    let mut lec_s = crate::support::game::five_color_unfunded_setup(&[
+        "Topiary Lecturer",
+        "Runeclaw Bear",
+    ]);
+    let lec = lec_s.force_permanent_on_battlefield(0, "Topiary Lecturer");
+    lec_s.allow_priority_floats();
+
+    let mut before_inc = lec_s.clone();
+    clear_summoning_sickness(&mut before_inc, lec);
+    before_inc.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::tap_for_mana(&mut before_inc, lec);
+    assert_eq!(
+        before_inc.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("G")
+    );
+
+    lec_s.set_player_mana_pool(0, "CG");
+    let bear = move_to_hand(&mut lec_s, "Runeclaw Bear");
+    lec_s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut lec_s, bear);
+    spend_colorless(&mut lec_s);
+    settle(&mut lec_s);
+    assert_eq!(counters(&lec_s, lec), 1);
+    clear_summoning_sickness(&mut lec_s, lec);
+    lec_s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::tap_for_mana(&mut lec_s, lec);
+    assert_eq!(
+        lec_s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("GG")
+    );
+
+    // 4) Cuboid Colony (Flash, Flying, Trample) can be cast on opponent's turn, and
+    //    Hungry Graffalon (3/4 Reach) triggers on 4-mana spell but not 3-mana spell.
+    let mut keywords_s = response_priority_setup(&[
+        "Cuboid Colony",
+        "Hungry Graffalon",
+        "Gray Ogre",
+        "Serra Angel",
+    ]);
+    let graf = keywords_s.force_permanent_on_battlefield(0, "Hungry Graffalon");
+    let colony_card = move_from_library(&mut keywords_s, 1, "Cuboid Colony", ZoneType::Hand);
+    // Cast Cuboid Colony with Flash during player 0's main phase.
+    keywords_s.pass_priority();
+    cast_card(&mut keywords_s, colony_card);
+    settle(&mut keywords_s);
+    let colony = keywords_s.battlefield_permanents_named(1, "Cuboid Colony")[0];
+    let colony_kw = keywords(&keywords_s, colony);
+    assert!(colony_kw.has(Keyword::Flash));
+    assert!(colony_kw.has(Keyword::Flying));
+    assert!(colony_kw.has(Keyword::Trample));
+    assert!(keywords(&keywords_s, graf).has(Keyword::Reach));
+
+    // 3-mana spell does not increment 3/4 Hungry Graffalon; 5-mana Serra Angel does.
+    let ogre = move_to_hand(&mut keywords_s, "Gray Ogre");
+    cast_card(&mut keywords_s, ogre);
+    spend_colorless(&mut keywords_s);
+    settle(&mut keywords_s);
+    assert_eq!(counters(&keywords_s, graf), 0);
+    let angel = move_to_hand(&mut keywords_s, "Serra Angel");
+    cast_card(&mut keywords_s, angel);
+    spend_colorless(&mut keywords_s);
+    settle(&mut keywords_s);
+    assert_eq!(counters(&keywords_s, graf), 1);
+}

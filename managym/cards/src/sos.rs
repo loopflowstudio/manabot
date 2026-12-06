@@ -72,6 +72,15 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         lluwen_exchange_student(),
         scheming_silvertongue(),
         spiritcall_enthusiast(),
+        ambitious_augmenter(),
+        berta_wise_extrapolator(),
+        cuboid_colony(),
+        fractal_tender(),
+        hungry_graffalon(),
+        pensive_professor(),
+        tester_of_the_tangential(),
+        textbook_tabulator(),
+        topiary_lecturer(),
     ]
 }
 
@@ -1917,6 +1926,347 @@ fn spiritcall_enthusiast() -> CardDefinition {
                 })
                 .into(),
             )),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+const INCREMENT_TEXT: &str = "Increment (Whenever you cast a spell, if the amount of mana you spent is greater than this creature's power or toughness, put a +1/+1 counter on this creature.)";
+
+fn increment() -> Ability {
+    let spent = ObjectSelector::Triggering.property(ObjectProperty::ManaSpent, Aggregate::Sum);
+    Ability::Triggered {
+        condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
+        intervening_if: Some(Condition::AllOf(vec![
+            Condition::SourceMatches(CardPredicate::creature()),
+            Condition::AnyOf(vec![
+                Condition::Compare {
+                    left: Box::new(spent.clone()),
+                    op: CompareOp::Gt,
+                    right: Box::new(
+                        ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                    ),
+                },
+                Condition::Compare {
+                    left: Box::new(spent),
+                    op: CompareOp::Gt,
+                    right: Box::new(
+                        ObjectSelector::This.property(ObjectProperty::Toughness, Aggregate::Sum),
+                    ),
+                },
+            ]),
+        ])),
+        program: vec![Effect::put_counters(
+            ObjectSelector::This,
+            CounterKind::PlusOnePlusOne,
+            1,
+        )]
+        .into(),
+    }
+}
+
+fn ambitious_augmenter() -> CardDefinition {
+    let text = format!(
+        "{INCREMENT_TEXT}\nWhen this creature dies, if it had one or more counters on it, create a 0/0 green and blue Fractal creature token, then put this creature's counters on that token."
+    );
+    CardDefinition {
+        key: "sos.ambitious_augmenter",
+        scryfall_id: "85629088-2007-4db5-9397-bac12a3d7498",
+        printed: PrintedCharacteristics {
+            name: "Ambitious Augmenter".into(),
+            mana_cost: Some(ManaCost::parse("{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Turtle".into(), "Wizard".into()],
+            power: Some(1),
+            toughness: Some(1),
+            text_box: text.into(),
+            abilities: vec![
+                increment(),
+                Ability::Triggered {
+                    condition: TriggerCondition::dies(TriggerSubject::This),
+                    intervening_if: Some(Condition::TriggeringHadCounters),
+                    program: vec![
+                        Effect::create_tokens("token.fractal", 1),
+                        Effect::PutCountersFrom {
+                            from: ObjectSelector::This,
+                            on: ObjectSelector::CreatedThisWay,
+                        },
+                    ]
+                    .into(),
+                },
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn berta_wise_extrapolator() -> CardDefinition {
+    let text = format!(
+        "{INCREMENT_TEXT}\nWhenever one or more +1/+1 counters are put on Berta, add one mana of any color.\n{{X}}, {{T}}: Create a 0/0 green and blue Fractal creature token and put X +1/+1 counters on it."
+    );
+    CardDefinition {
+        key: "sos.berta_wise_extrapolator",
+        scryfall_id: "75f89c36-c81d-4580-9a5c-218fed0c5c9a",
+        printed: PrintedCharacteristics {
+            name: "Berta, Wise Extrapolator".into(),
+            supertypes: vec!["Legendary".into()],
+            mana_cost: Some(ManaCost::parse("{2}{G}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Frog".into(), "Druid".into()],
+            power: Some(1),
+            toughness: Some(4),
+            text_box: text.into(),
+            abilities: vec![
+                increment(),
+                Ability::Triggered {
+                    condition: TriggerCondition::PutsCountersOn {
+                        who: Actor::AnyPlayer,
+                        kind: Some(CounterKind::PlusOnePlusOne),
+                        subject: TriggerSubject::This,
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::any_color_mana()].into(),
+                },
+            ],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{X}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![
+                    Effect::create_tokens("token.fractal", 1),
+                    Effect::put_counters(
+                        ObjectSelector::CreatedThisWay,
+                        CounterKind::PlusOnePlusOne,
+                        EffectValue::X,
+                    ),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn cuboid_colony() -> CardDefinition {
+    let text = format!("Flash\nFlying, trample\n{INCREMENT_TEXT}");
+    CardDefinition {
+        key: "sos.cuboid_colony",
+        scryfall_id: "6384d135-7780-4d75-9e95-71bce506948e",
+        printed: PrintedCharacteristics {
+            name: "Cuboid Colony".into(),
+            mana_cost: Some(ManaCost::parse("{G}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Insect".into()],
+            power: Some(1),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::Flash, Keyword::Flying, Keyword::Trample]),
+            text_box: text.into(),
+            abilities: vec![increment()],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn fractal_tender() -> CardDefinition {
+    let text = format!(
+        "Ward {{2}}\n{INCREMENT_TEXT}\nAt the beginning of each end step, if you put a counter on this creature this turn, create a 0/0 green and blue Fractal creature token and put three +1/+1 counters on it."
+    );
+    CardDefinition {
+        key: "sos.fractal_tender",
+        scryfall_id: "ea7f5262-4ddb-410a-be72-4bac6af9b4ec",
+        printed: PrintedCharacteristics {
+            name: "Fractal Tender".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Elf".into(), "Wizard".into()],
+            power: Some(3),
+            toughness: Some(3),
+            text_box: text.into(),
+            statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse(
+                "{2}",
+            )))],
+            abilities: vec![
+                increment(),
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
+                    intervening_if: Some(Condition::PutCounterOnSourceThisTurn { kind: None }),
+                    program: vec![
+                        Effect::create_tokens("token.fractal", 1),
+                        Effect::put_counters(
+                            ObjectSelector::CreatedThisWay,
+                            CounterKind::PlusOnePlusOne,
+                            3,
+                        ),
+                    ]
+                    .into(),
+                },
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn hungry_graffalon() -> CardDefinition {
+    let text = format!("Reach\n{INCREMENT_TEXT}");
+    CardDefinition {
+        key: "sos.hungry_graffalon",
+        scryfall_id: "030b1272-5990-4bc9-8fc1-82cc05602060",
+        printed: PrintedCharacteristics {
+            name: "Hungry Graffalon".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Giraffe".into()],
+            power: Some(3),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Reach]),
+            text_box: text.into(),
+            abilities: vec![increment()],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn pensive_professor() -> CardDefinition {
+    let text = format!(
+        "{INCREMENT_TEXT}\nWhenever one or more +1/+1 counters are put on this creature, draw a card."
+    );
+    CardDefinition {
+        key: "sos.pensive_professor",
+        scryfall_id: "66d47940-84f9-4479-8562-45e5148435d4",
+        printed: PrintedCharacteristics {
+            name: "Pensive Professor".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Wizard".into()],
+            power: Some(0),
+            toughness: Some(2),
+            text_box: text.into(),
+            abilities: vec![
+                increment(),
+                Ability::Triggered {
+                    condition: TriggerCondition::PutsCountersOn {
+                        who: Actor::AnyPlayer,
+                        kind: Some(CounterKind::PlusOnePlusOne),
+                        subject: TriggerSubject::This,
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::draw_cards(1.into())].into(),
+                },
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn tester_of_the_tangential() -> CardDefinition {
+    let text = format!(
+        "{INCREMENT_TEXT}\nAt the beginning of combat on your turn, you may pay {{X}}. When you do, move X +1/+1 counters from this creature onto another target creature."
+    );
+    CardDefinition {
+        key: "sos.tester_of_the_tangential",
+        scryfall_id: "bbd708ec-eef4-4f45-99dd-60e1cec4b991",
+        printed: PrintedCharacteristics {
+            name: "Tester of the Tangential".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Djinn".into(), "Wizard".into()],
+            power: Some(1),
+            toughness: Some(1),
+            text_box: text.into(),
+            abilities: vec![
+                increment(),
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(
+                        TurnStep::Combat,
+                        Actor::You,
+                    ),
+                    intervening_if: None,
+                    program: vec![Effect::OptionalManaPaymentX {
+                        if_paid: vec![Effect::WhenYouDo {
+                            x: None,
+                            program: vec![Effect::another_target(
+                                TargetSpec::creature(),
+                                |target| {
+                                    vec![Effect::MoveCounters {
+                                        from: ObjectSelector::This,
+                                        to: ObjectSelector::Target(target),
+                                        kind: CounterKind::PlusOnePlusOne,
+                                        count: EffectValue::X,
+                                    }]
+                                },
+                            )]
+                            .into(),
+                        }],
+                    }]
+                    .into(),
+                },
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn textbook_tabulator() -> CardDefinition {
+    let text = format!(
+        "{INCREMENT_TEXT}\nWhen this creature enters, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)"
+    );
+    CardDefinition {
+        key: "sos.textbook_tabulator",
+        scryfall_id: "56f54fee-b48d-4582-8982-ca4c7b8ef553",
+        printed: PrintedCharacteristics {
+            name: "Textbook Tabulator".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Frog".into(), "Wizard".into()],
+            power: Some(0),
+            toughness: Some(3),
+            text_box: text.into(),
+            abilities: vec![
+                increment(),
+                Ability::Triggered {
+                    condition: TriggerCondition::enters(TriggerSubject::This),
+                    intervening_if: None,
+                    program: vec![Effect::Surveil { count: 2 }].into(),
+                },
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn topiary_lecturer() -> CardDefinition {
+    let text = format!(
+        "{INCREMENT_TEXT}\n{{T}}: Add an amount of {{G}} equal to this creature's power."
+    );
+    CardDefinition {
+        key: "sos.topiary_lecturer",
+        scryfall_id: "4f16a1c2-0a07-45e4-b025-3aa0c0b03812",
+        printed: PrintedCharacteristics {
+            name: "Topiary Lecturer".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Elf".into(), "Druid".into()],
+            power: Some(1),
+            toughness: Some(2),
+            text_box: text.into(),
+            abilities: vec![increment()],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::AddMana {
+                    mana: Mana::parse("G"),
+                    amount: ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                    until_end_of_combat: false,
+                }],
+                ..Default::default()
+            }],
             ..Default::default()
         },
         ..Default::default()
