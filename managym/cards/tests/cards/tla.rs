@@ -2939,9 +2939,10 @@ fn azula_announces_both_modes_then_binds_independent_targets_including_same_obje
             s.force_permanent_on_battlefield(1, "Gnarled Professor")
         };
         let spell = cast(&mut s, "Azula Always Lies");
-        assert_eq!(zone_of(&s, spell), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
         assert_eq!(s.action_space().actions.len(), 2);
         choose_mode(&mut s, 0);
+        assert_eq!(top_spell(&s).chosen_modes, [0]);
         choose_mode(&mut s, 1);
         assert!(s.choose_target(Target::Permanent(first)));
         assert!(s.choose_target(Target::Permanent(second)));
@@ -11202,7 +11203,7 @@ fn waterbending_lesson_resolution_payment_names_the_creature_tapped() {
 /// payment, suspends a decision of its own; the creature already tapped to
 /// waterbend is still what has paid.
 #[test]
-fn waterbending_lesson_tap_stays_named_while_a_mana_ability_is_being_paid() {
+fn a_mana_ability_paid_inside_a_waterbending_lesson_shows_its_own_cost() {
     let (mut s, _, _) = lesson_payment(
         &[
             "Waterbending Lesson",
@@ -11218,15 +11219,25 @@ fn waterbending_lesson_tap_stays_named_while_a_mana_ability_is_being_paid() {
         &mut s,
         |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == creature),
     );
-    // The Prism's own {1} is a decision inside the Lesson's payment.
-    activate_named(&mut s, "Prophetic Prism", 0);
-    assert_ne!(s.action_space().kind, ActionSpaceKind::Waterbend);
     let context = s.game().decision_context(PlayerId(0)).unwrap();
     let [paid] = context.paid.as_slice() else {
         panic!("one tap: {:?}", context.paid)
     };
     assert_eq!(paid.phrase, "tapped Callous Inspector to waterbend");
-    assert_eq!(paid.object.as_ref().unwrap().label, "Callous Inspector");
+    // The Prism's own {1} is a decision inside the Lesson's payment: its
+    // context is the Prism's cost, with nothing of it paid yet (CR 605.3a).
+    activate_named(&mut s, "Prophetic Prism", 0);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Waterbend);
+    let context = s.game().decision_context(PlayerId(0)).unwrap();
+    assert_eq!(
+        context
+            .source
+            .0
+            .as_ref()
+            .map(|source| source.label.as_str()),
+        Some("Prophetic Prism")
+    );
+    assert!(context.paid.is_empty(), "{:?}", context.paid);
 }
 
 #[test]
@@ -11499,7 +11510,9 @@ fn yip_yip_buffs_and_grants_flying_to_allies_only() {
 }
 
 /// A filter cannot fund Yue by using the tap already owed to Yue herself.
-/// One extra floating mana makes the same nested activation legal.
+/// One extra floating mana makes the same nested activation legal. The
+/// filter is a mana ability, so it is asked before any waterbend tap
+/// (CR 601.2g-h).
 #[test]
 fn yue_reserves_her_tap_through_nested_mana_payment() {
     for pool in ["1", "2"] {
@@ -11514,19 +11527,12 @@ fn yue_reserves_her_tap_through_nested_mana_payment() {
         s.set_player_mana_pool(0, pool);
         s.game_mut().skip_trivial = true;
         activate(&mut s, yue, 0);
-        for helper in &helpers[..2] {
-            crate::support::play::command(
-                &mut s,
-                |a| matches!(a, Action::WaterbendTap { permanent, .. } if permanent == helper),
-            );
-        }
         assert!(!tapped(&s, yue), "Yue's tap is owed, not yet committed");
-        assert!(helpers[..2].iter().all(|helper| tapped(&s, *helper)));
         let filter_offered = s.action_space().actions.iter().any(|a| {
             matches!(a, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == prism)
         });
-        // Remaining {3}: after Prism's fee/output, the pool is unchanged,
-        // Prism is tapped and only one helper remains. Yue cannot pay twice.
+        // {5}: after Prism's fee and output the pool is unchanged, Prism is
+        // tapped and three helpers remain. Yue cannot pay twice.
         assert_eq!(filter_offered, pool == "2");
         if filter_offered {
             crate::support::play::command(
@@ -11538,13 +11544,14 @@ fn yue_reserves_her_tap_through_nested_mana_payment() {
             crate::support::play::command(&mut s, |a| {
                 matches!(a, Action::ChooseMode { mode: 4, .. })
             });
-        } else {
+        }
+        if !filter_offered {
             crate::support::play::command(
                 &mut s,
                 |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == prism),
             );
         }
-        // The remaining helper tap and payment are sole actions, skipped
+        // The helper taps and payment left are sole actions, skipped
         // natively. No earlier tap is refunded on either continuation/fork.
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
         assert!(tapped(&s, yue));
@@ -13244,7 +13251,8 @@ fn wan_shi_tong_rejects_unpayable_x_without_changing_state() {
         settle(&mut s);
         let wan = permanent_of(&s, object).unwrap();
         assert_eq!(counters(&s, wan), x as i32);
-        assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + x / 2);
+        // Wan Shi Tong left the hand as it was announced (CR 601.2a).
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + x / 2);
         assert_eq!(
             lands.iter().filter(|land| tapped(&s, **land)).count(),
             x + 2
@@ -19094,6 +19102,48 @@ fn permanent_details_hide_manifest_and_foretold_identities() {
     );
 }
 
+/// CR 601.2f: Gran-Gran's reduction is read with the Lesson already on the
+/// stack (CR 601.2a), so a Lesson cast from the graveyard doesn't count
+/// toward its own reduction.
+#[test]
+fn gran_gran_does_not_count_the_lesson_being_cast_from_the_graveyard() {
+    for others in [2, 3] {
+        let mut s = five_color_unfunded_setup(&[
+            "Iroh, Grand Lotus",
+            "Gran-Gran",
+            "Waterbending Lesson",
+            "Firebending Lesson",
+            "Accumulate Wisdom",
+            "Combustion Technique",
+        ]);
+        s.force_permanent_on_battlefield(0, "Iroh, Grand Lotus");
+        s.force_permanent_on_battlefield(0, "Gran-Gran");
+        let lesson = plant_in_graveyard(&mut s, 0, "Waterbending Lesson");
+        for name in [
+            "Firebending Lesson",
+            "Accumulate Wisdom",
+            "Combustion Technique",
+        ]
+        .into_iter()
+        .take(others)
+        {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        // Flashback {1} with no mana: payable only if three other Lessons
+        // remain in the graveyard once this one is on the stack.
+        assert_eq!(can_cast(&s, lesson), others == 3, "{others} other Lessons");
+        if others == 3 {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::CastSpell { object, .. } if *object == lesson),
+            );
+            assert!(!s.game().state.turn.casts.this_turn[0].is_empty());
+            assert_eq!(top_spell(&s).cast_from, ZoneType::Graveyard);
+        }
+    }
+}
+
 #[test]
 fn vizier_and_hakoda_share_one_cast_offer_for_the_top_ally() {
     let mut s = five_color_setup(&[
@@ -19147,4 +19197,44 @@ fn iroh_combines_only_equal_flashback_casts() {
     };
     assert_eq!(offers(rats), [(4, 4)]);
     assert_eq!(offers(inspiration), [(4, 7), (5, 3)]);
+}
+
+/// Waterbend {8} with exactly four lands and four tappable permanents: mana
+/// abilities come first (CR 601.2g), then each tap that is offered pays.
+#[test]
+fn aang_waterbend_eight_from_four_lands_and_four_taps_pays_every_offered_way() {
+    use managym::state::player::ManaPayment;
+    for payment in [ManaPayment::Auto, ManaPayment::default()] {
+        for last in [false, true] {
+            let mut s = five_color_unfunded_setup(&[
+                "Aang, Swift Savior",
+                "Waterbending Scroll",
+                "Omashu City",
+                "Gray Ogre",
+            ]);
+            // Lands and tappers alternate in battlefield order, so a payment
+            // witness read in that order names a tap before its last land.
+            for name in ["Plains", "Island", "Waterbending Scroll", "Omashu City"] {
+                s.force_permanent_on_battlefield(0, name);
+            }
+            let aang = s.force_permanent_on_battlefield(0, "Aang, Swift Savior");
+            for name in ["Forest", "Gray Ogre", "Gray Ogre"] {
+                s.force_permanent_on_battlefield(0, name);
+            }
+            s.game_mut().mana_payment = [payment; 2];
+            activate(&mut s, aang, 0);
+            for _ in 0..40 {
+                if s.action_space().kind == ActionSpaceKind::Priority {
+                    break;
+                }
+                let count = s.action_space().actions.len();
+                s.step_action(if last { count - 1 } else { 0 });
+            }
+            assert_eq!(
+                top_activation(&s).source_object,
+                s.game().state.permanents[aang].as_ref().unwrap().object,
+                "{payment:?}, last {last}"
+            );
+        }
+    }
 }

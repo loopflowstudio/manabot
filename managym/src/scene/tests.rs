@@ -208,8 +208,8 @@ fn scene_reads_lone_flashback_offers_and_the_announced_spell() {
             panic!("expected a flashback spell")
         };
         if name == "Rockalanche" {
-            assert_eq!(scene.nodes[scene.ask.holder].definition, node.definition);
-            assert!(matches!(&node.data, NodeData::Object(data) if data.stack_depth == 0));
+            assert!(std::ptr::eq(&scene.nodes[scene.ask.holder], node));
+            assert!(matches!(&node.data, NodeData::Object(data) if data.stack_depth == 1));
         }
     }
 }

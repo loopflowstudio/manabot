@@ -124,5 +124,9 @@ def test_the_spell_being_paid_for_is_announced_with_its_target(
     assert context.announcing == "spell"
     assert context.source.label == "Lightning Bolt"
     assert [target.object.label for target in context.targets] == ["Seat 2"]
-    hand = {card.id for card in seen[0].projection.agent.hand}
-    assert context.source.display_id in hand
+    agent = seen[0].projection.agent
+    assert context.source.display_id in {card.id for card in agent.stack}
+    assert context.source.display_id not in {card.id for card in agent.hand}
+    assert [entry.label for entry in seen[0].projection.stack_objects or []] == [
+        "Lightning Bolt"
+    ]

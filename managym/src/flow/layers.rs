@@ -1210,10 +1210,86 @@ impl SourcePlan {
                 _ => {}
             }
         }
+        reads.state.hand |= !self.independent_of_hand();
         self.layers = layers;
         self.reads = reads;
         self
     }
+
+    /// Type counts and fixed bonuses can survive a hand change. An unclassified
+    /// expression can read a hand indirectly, e.g. through a graveyard Maro.
+    fn independent_of_hand(&self) -> bool {
+        fn subtype_only(predicate: &CardPredicate) -> bool {
+            predicate
+                .subtype
+                .as_ref()
+                .is_some_and(|subtype| *predicate == CardPredicate::subtype(subtype))
+        }
+        let [(_, Operation::Modify(modification))] = self.parts.as_slice() else {
+            return false;
+        };
+        match modification {
+            Modification::ModifyPt {
+                power: EffectValue::Fixed(_),
+                toughness: EffectValue::Fixed(_),
+            } => {}
+            Modification::SetBasePt {
+                power: Some(power),
+                toughness: None,
+            } if counts_by_card_type(power) => {}
+            _ => return false,
+        }
+        let scope = match &self.scope {
+            StaticScope::This | StaticScope::Attached => true,
+            StaticScope::Other(p)
+            | StaticScope::OtherYouControl(p)
+            | StaticScope::All(p)
+            | StaticScope::YouControl(p)
+            | StaticScope::OpponentsControl(p) => subtype_only(p),
+            _ => false,
+        };
+        scope
+            && match &self.condition {
+                None => true,
+                Some(Condition::Compare { left, right, .. }) => {
+                    matches!(right.as_ref(), EffectValue::Fixed(_))
+                        && matches!(left.as_ref(), EffectValue::Objects { of, in_zone: None }
+                            if matches!(of.as_ref(), ObjectSelector::ZoneMatching {
+                                zone: ZoneType::Graveyard, predicate, except: None, ..
+                            } if subtype_only(predicate)))
+                }
+                _ => false,
+            }
+    }
+}
+
+fn counts_by_card_type(value: &EffectValue) -> bool {
+    let EffectValue::Objects { of, in_zone: None } = value else {
+        return false;
+    };
+    let predicate = if let ObjectSelector::ZoneMatching {
+        zone: ZoneType::Graveyard,
+        predicate,
+        except: None,
+        owner: _,
+    } = of.as_ref()
+    {
+        predicate
+    } else if let Some(predicate) = of.as_each_you_control() {
+        predicate
+    } else {
+        return false;
+    };
+    // Compare the whole predicate so a new field cannot silently qualify.
+    predicate.none_of.iter().all(|p| {
+        p.card_type
+            .is_some_and(|ty| *p == CardPredicate::card_type(ty))
+    }) && *predicate
+        == CardPredicate {
+            card_type: predicate.card_type,
+            none_of: predicate.none_of.clone(),
+            ..Default::default()
+        }
 }
 
 #[inline]
@@ -1854,6 +1930,15 @@ pub(super) fn evaluate_board<T>(
                 let Some(layer) = layer(&record.modification) else {
                     continue;
                 };
+                // These resolved records bind their target and all values when
+                // created. Keep the conservative hand read for other operations.
+                reads.hand |= !matches!(
+                    record.modification,
+                    Modification::BecomeCreature
+                        | Modification::SetBasePt { .. }
+                        | Modification::ModifyPt { .. }
+                        | Modification::AddKeywords(_)
+                );
                 let operation = if record.modification == Modification::HasAbilitiesOfSource {
                     if Some(record.timestamp) != latest_inherit {
                         continue;

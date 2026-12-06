@@ -185,6 +185,61 @@ fn teval_delve_never_exiles_the_spell_being_cast_from_the_graveyard() {
     assert!(offered.contains(&now(&s, third)));
 }
 
+/// Thrill of Possibility ({1}{R}, discard a card) with Teval, one Mountain
+/// and an empty graveyard: the card the cost discards can pay {1} by delve,
+/// since costs are paid in any order once mana abilities are done (CR
+/// 601.2g-h, 702.66a). The Mountain pays {R}.
+#[test]
+fn teval_thrill_discards_hill_giant_then_delves_it() {
+    use crate::support::{inspect::zone_of, play::castable};
+    use managym::state::{
+        ability::Actor,
+        card::{GraveyardMover, Redirect, ReplacementEffect},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Teval, Arbiter of Virtue",
+        "Thrill of Possibility",
+        "Hill Giant",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    let thrill = force_new_card_in_hand(&mut s, 0, "Thrill of Possibility");
+    assert!(!castable(&mut s, thrill), "nothing to discard");
+    let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre = card_of(&s, ogre);
+    s.game_mut().state[ogre]
+        .replacement_effects
+        .push(ReplacementEffect::GraveyardInstead {
+            what: GraveyardMover::OwnedBy(Actor::Opponent),
+            to: Redirect::Exile,
+        });
+    assert!(
+        !castable(&mut s, thrill),
+        "a redirected discard cannot pay delve"
+    );
+    s.game_mut().state[ogre].replacement_effects.clear();
+    assert!(castable(&mut s, thrill));
+    cast_card(&mut s, thrill);
+    select_card(&mut s, giant);
+    assert_eq!(offered_cards(&s), [now(&s, giant)]);
+    select_card(&mut s, giant);
+    let spell = top_spell(&s);
+    assert_eq!(spell.spent.total(), 1);
+    assert_eq!(
+        spell
+            .spent
+            .contributed(How::Exiled, Toward::Delve)
+            .collect::<Vec<_>>(),
+        [now(&s, giant)]
+    );
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Exile));
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, hand + 2);
+}
+
 #[test]
 fn vizier_filters_twinmaw_profiles_and_mana() {
     use crate::support::{

@@ -590,6 +590,16 @@ impl Game {
             })
     }
 
+    /// A selected grant remains the spell's authority after it leaves its
+    /// old appearance (CR 601.2a).
+    pub(super) fn issued_grant(&self, object: ObjectId, key: usize) -> Option<&PlayGrant> {
+        self.state
+            .cast_permissions
+            .grants
+            .iter()
+            .find(|grant| grant.object == object && grant.key == key)
+    }
+
     pub(crate) fn grant_by_key(&self, object: ObjectId, key: usize) -> Option<&PlayGrant> {
         self.grants_naming(object).find(|grant| grant.key == key)
     }
@@ -663,6 +673,20 @@ impl Game {
         land
     }
 
+    pub(super) fn cast_play_permission(
+        &self,
+        object: ObjectId,
+        cast: super::game::CastChoices,
+    ) -> Option<PlayPermission<'_>> {
+        let route = cast.route?;
+        if let (Some(origin), PlayRoute::Grant(key)) = (cast.origin, route) {
+            return self
+                .issued_grant(origin.object, key)
+                .map(PlayGrant::permission);
+        }
+        self.resolve_play_permission(object, route)
+    }
+
     pub(crate) fn resolve_play_permission(
         &self,
         object: ObjectId,
@@ -674,7 +698,11 @@ impl Game {
                 return self.grant_by_key(object, key).map(PlayGrant::permission)
             }
             PlayRoute::SelfCard(slot) => {
+                // Disturb selects the back face for the spell, but the
+                // permission still comes from the original front.
                 let (play, keyword) = self.state[object]
+                    .retained_base()
+                    .1
                     .statics
                     .get(usize::from(slot))?
                     .play_permission()?;

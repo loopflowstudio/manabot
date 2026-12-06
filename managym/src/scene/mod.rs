@@ -775,7 +775,19 @@ impl Projection<'_> {
                 (How::Beheld, _) => answer(AnswerLabel::Beheld),
                 _ => continue,
             };
-            self.object_edge(subject, paid.object, role);
+            // The receipt names the card in hand that was chosen. Once the
+            // discard has happened (CR 601.2h) the card is shown where it
+            // was put.
+            let object = match paid.how {
+                How::Discarded if !self.cards.contains_key(&paid.object) => self
+                    .game
+                    .state
+                    .zones
+                    .successor(paid.object)
+                    .unwrap_or(paid.object),
+                _ => paid.object,
+            };
+            self.object_edge(subject, object, role);
         }
     }
 
