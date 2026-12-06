@@ -258,6 +258,7 @@ pub struct CheckSummary {
 pub struct FuzzSummary {
     pub cases: usize,
     pub commands: usize,
+    pub probe_samples: usize,
 }
 
 #[derive(Clone)]

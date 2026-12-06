@@ -1021,8 +1021,9 @@ compare the original step, action tape, last matching checkpoint and error.
 
 ### Differential conformance checks
 
-`semantic_conformance` runs three differential invariant checks inside `fuzz`,
-`coverage`, `replay` and `semantic_conformance_tests`. The checks live in
+`semantic_conformance` runs three differential invariant checks in `fuzz`,
+`coverage`, and `replay` of failure receipts. `semantic_conformance_tests`
+also exercises the checks. They live in
 `src/conformance/differential.rs` and its `proposals` module. None are
 called from `Game::step`, Python bindings, `VectorEnv` or benchmarks, so
 release engine loops pay zero runtime cost. Run a bounded fuzz pass and the
@@ -1070,9 +1071,9 @@ under `semantic_conformance replay <receipt.json>`:
   characteristics at the time of the hit. The check requires the ordered
   first occurrences to match and every additional snapshot to match a
   later hit in ledger order.
-- **No-op write silence** (cloned `Game` snapshots at setup, every 16th step
-  and terminal state, seeded deterministically with
-  `mix_seed(choice_seed, step)`). Applies no-op state writes — tapping a tapped
+- **No-op write silence** (cloned `Game` snapshots at setup, after every 16
+  commands, and at the final boundary even when coverage stops early).
+  Applies no-op state writes — tapping a tapped
   permanent, untapping an untapped permanent (including with stun counters),
   zero life change, zero counter change or removing from zero
   (even with `ModifyCounters` active), zero player-counter change, zero damage,
@@ -1080,8 +1081,9 @@ under `semantic_conformance replay <receipt.json>`:
   and asserts that the conformance
   `Checkpoint` (`state_hash` and
   `[events, pending_events, observation_events]` counts) stays byte-identical.
-- **Replacement and prohibition dispatch** (on the same sampled clones, plus
-  constructed-board tests). Checks CR 614.17 (prohibited life changes and
+- **Replacement and prohibition dispatch** (on clones at the same boundaries,
+  seeded with `mix_seed(choice_seed, completed_commands)`, plus constructed-board
+  tests). Checks CR 614.17 (prohibited life changes and
   destruction of indestructible permanents leave `Checkpoint` byte-identical
   and apply no replacement, with `pending.applied` empty), CR 614.5 (distinct
   `ReplacementId`s within one candidate set, no re-application and termination),
