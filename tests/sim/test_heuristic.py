@@ -105,7 +105,7 @@ def test_heuristic_registration_versions_native_sources() -> None:
     assert {"continuation.rs", "effect_execution.rs"}.isdisjoint(
         path.name for path in sources
     )
-    assert isinstance(build_code_player(native, seed=42), HeuristicPlayer)
+    assert isinstance(build_code_player(native.player_spec, seed=42), HeuristicPlayer)
 
 
 @pytest.mark.parametrize("version", [{}, {"version": "native-v3"}])
@@ -114,7 +114,7 @@ def test_registered_heuristic_rejects_other_versions(version: dict[str, str]) ->
         random_anchor(), "heuristic", player_id="native"
     ).model_copy(update={"player_spec": {"kind": "heuristic", **version}})
     with pytest.raises(ValueError, match="Use a new tournament"):
-        build_code_player(native, seed=42)
+        build_code_player(native.player_spec, seed=42)
 
 
 @pytest.mark.parametrize("capacity", [None, True, 0, -1, "64"])
@@ -132,7 +132,7 @@ def test_registered_heuristic_rejects_invalid_capacity(capacity: object) -> None
         }
     )
     with pytest.raises(ValueError, match="explicit first-legal support"):
-        build_code_player(registration, seed=213)
+        build_code_player(registration.player_spec, seed=213)
 
 
 def test_recorded_vector_accepts_native_heuristic() -> None:

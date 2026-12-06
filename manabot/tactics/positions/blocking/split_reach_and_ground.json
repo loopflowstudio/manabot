@@ -1,0 +1,49 @@
+{
+  "name": "split_reach_and_ground",
+  "category": "blocking",
+  "note": "Use Walltop Sentries on the boosted Glider Kids, and trade Earth Kingdom Soldier for the Raider. The tapped flyer untaps with a clear attack.",
+  "decks": {
+    "hero": {"Earth Kingdom Soldier": 1, "First-Time Flyer": 1, "Plains": 37, "Walltop Sentries": 1},
+    "villain": {"Fire Nation Raider": 1, "Glider Kids": 1, "Plains": 38}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "battlefield": [
+        {"name": "Walltop Sentries"},
+        {"name": "Earth Kingdom Soldier"},
+        {"name": "First-Time Flyer", "tapped": true, "counters": {"plus_one_plus_one": 1}}
+      ]
+    },
+    "villain": {
+      "life": 2,
+      "battlefield": [
+        {"name": "Glider Kids", "counters": {"plus_one_plus_one": 1}},
+        {"name": "Fire Nation Raider"}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "decline"},
+    {"kind": "decline"},
+    {"kind": "pass"},
+    {"kind": "attack", "card": "Fire Nation Raider"},
+    {"kind": "attack", "card": "Glider Kids"}
+  ],
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "block", "card": "Earth Kingdom Soldier", "attacker": "Fire Nation Raider"},
+    {"kind": "block", "card": "Walltop Sentries", "attacker": "Glider Kids"},
+    {"kind": "pass"},
+    {"kind": "play_land", "card": "Plains"},
+    {"kind": "attack", "card": "First-Time Flyer"}
+  ],
+  "traps": [
+    [{"kind": "decline"}],
+    [
+      {"kind": "block", "card": "Earth Kingdom Soldier", "attacker": "Fire Nation Raider"},
+      {"kind": "decline"}
+    ]
+  ],
+  "win_by": 3
+}

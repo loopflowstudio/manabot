@@ -1,0 +1,156 @@
+<h1>Ship Review: Verified Tactics Suite &amp; Nine Classic Cards (MTG-535 / PR #672)</h1>
+
+<p><strong>Where the implemented cards live:</strong> all 9 remaining classic card definitions added for this work live inside <strong>PR #672</strong> (not a separate PR): <code>Dark Ritual</code> (<code>lea</code>), <code>Swords to Plowshares</code> (<code>lea</code>), <code>Diminish</code> (<code>m11</code>), <code>Rishadan Port</code> (<code>mmq</code>), <code>Seething Song</code> (<code>mrd</code>), <code>Goblin Sharpshooter</code> (<code>ons</code>), <code>Stifle</code> (<code>scg</code>), <code>Goblin Bombardment</code> (<code>tmp</code>), and <code>Rancor</code> (<code>ulg</code>). A 10th card originally added here, <code>Fling</code> (<code>sth</code>), already landed on <code>main</code> in <code>c3205c05c</code> (MTG-589), so PR #672 keeps only its directed test in <code>sth.rs</code>.</p>
+
+<h2>1. What was built</h2>
+
+<p><code>manabot.tactics</code> replaces the retired S1&ndash;S5 scenario trackers with a proof-backed CPU tactical competency suite of <strong>115 admitted win-or-lose positions across 11 categories</strong> (10 public-information categories of 10&ndash;14 positions each, plus 10 TLA-legal <code>playing_around</code> hidden-hand positions). Every position&rsquo;s right line is proved to force a game win by <code>win_by(turn)</code> against every legal villain reply, and every tempting wrong line (<code>traps</code>) is proved to lose to a villain refutation.</p>
+
+<p>Instead of writing brittle board-state assertions or trusting a heuristic villain, you now have four CLI commands under <code>python -m manabot.tactics</code>:</p>
+<ul>
+  <li><strong><code>score</code></strong> &mdash; score a checkpoint or baseline (<code>random</code>, <code>heuristic</code>, <code>flat_mc</code>) across <code>all</code> (115), <code>tla</code> (91), or frozen <code>tla-launch</code> (40) in ~3&ndash;5 s on 4 CPU workers, emitting deterministic <code>results.json</code> and <code>report.md</code> (with a <code>Lost hand</code> column naming the villain hand that beat the checkpoint on <code>playing_around</code> misses).</li>
+  <li><strong><code>matrix</code></strong> &mdash; score any mix of checkpoints, baselines, and calibration cohorts on one shared worker pool and emit a side-by-side policy &times; category heat map (<code>matrix.html</code>, <code>matrix.md</code>, <code>matrix.json</code>) with per-cell position drill-down.</li>
+  <li><strong><code>validate [--admit]</code></strong> &mdash; prove a candidate position (win line, allowed prefixes, traps, cook search, random/heuristic/flat-MC ladder, and 347-card TLA Limited substitution probe for <code>playing_around</code>) and optionally record it into <code>admitted.json</code>.</li>
+  <li><strong><code>calibrate</code></strong> &mdash; score a cohort of checkpoints against held-out full-game win rates and check rank correlation per model group.</li>
+</ul>
+
+<p><strong>How to try it:</strong> <code>uv run python -m manabot.tactics score --solver heuristic --out .runs/tactics-try &amp;&amp; cat .runs/tactics-try/report.md</code></p>
+
+<p>Real output on <code>w160l8</code> update 2000 (4 CPU workers, ~5 s wall, byte-identical across repeated runs):</p>
+<pre>115 positions · subset `all` · suite `79449fb1bdba…`
+| Category       | Solved | Rate  |
+| playing_around | 3/10   | 30.0% |
+| Overall        | 44/115 | 38.3% |
+
+Misses on playing_around name the refuting hidden hand:
+| playing_around/keep_the_flyer_out_of_a_pumped_block | beyond_heuristic   | 0.0% | Yip Yip!                |
+| playing_around/leave_quench_for_the_sweeper         | beyond_heuristic   | 0.0% | Ruinous Waterbending    |
+| playing_around/pay_for_the_counter                  | heuristic_solvable | 0.0% | Island; It'll Quench Ya!|</pre>
+
+<p>Real calibration readout on the frozen 40-position <code>tla-launch</code> suite (<code>experiments/reports/tactics_win_or_lose_calibration.md</code>) and follow-up multi-model check (11 checkpoints, 128 held-out TLA games each): within one training trajectory, tactics solve rates grow unevenly (<code>w160l8</code> &rho; = 0.667, <code>w64</code> &rho; = 0.295; refuted the &rho; &ge; 0.80 prediction), and across heterogeneous architectures (e.g. QK-RMSNorm + <code>logit_z_loss</code> vs longer-trained baseline) greedy tactics scores diagnose category-specific skills like <code>combat_tricks</code> without substituting for paired tournament win rate.</p>
+
+<h2>2. How it works</h2>
+
+<p>A puzzle declares decks, initial setup, an optional <code>prelude</code>, the tested <code>tactic_steps</code> window, a reference <code>win</code> line, <code>allow_prefixes</code>, at least one <code>trap</code>, a turn deadline <code>win_by</code>, and (for <code>playing_around</code> only) <code>villain_hidden_cards</code>:</p>
+
+<lf-diff path="manabot/tactics/positions/playing_around/pay_for_the_counter.json" lines="50-82">
+  <lf-note line="53">Present only on playing_around. Possible root hands are derived from villain's remaining deck cards rather than hand-authored.</lf-note>
+  <lf-note line="55">Unlisted winning openings within tactic_steps are rejected as cooks unless declared here.</lf-note>
+</lf-diff>
+
+<p>For single-world positions, <code>adversary</code> runs iterative AND-OR minimax over native <code>managym</code> forks with a transposition table keyed by <code>state_digest()</code>. For <code>playing_around</code>, <code>refute</code> + <code>belief_refutation</code> expand every villain reply across worlds, group reached states by canonical alpha-renamed hero view (<code>hero_view_key</code>), and require one shared hero action index per indistinguishable view:</p>
+
+<lf-diff path="manabot/tactics/adversary.py" lines="153-235">
+  <lf-note line="166">Single-world positions bypass belief grouping and take the exact single-world AND-OR path.</lf-note>
+  <lf-note line="179">Villain replies across worlds are grouped by hero_view_key; if any group is refutable, villain can steer there.</lf-note>
+  <lf-note line="228">Every indistinguishable world shares one action space, so one hero index must win every member.</lf-note>
+</lf-diff>
+
+<p>Scoring uses the same belief partition against a concealing villain: when the solver&rsquo;s move loses the belief, villain plays the proof&rsquo;s refutation (holding back an instant if concealing refutes); while hero still has a forced win, villain plays the first reply that beats a passive hero (else native heuristic) so conversion still counts:</p>
+
+<lf-diff path="manabot/tactics/score.py" lines="180-224">
+  <lf-note line="202">The checkpoint chooses once from the shared hero view; that index is applied to every world in the belief.</lf-note>
+  <lf-note line="204">events=True matches what the policy actually observes during play.</lf-note>
+</lf-diff>
+
+<p>The 9 classic cards live in their first-printing set modules (<code>lea</code>, <code>m11</code>, <code>mmq</code>, <code>mrd</code>, <code>ons</code>, <code>scg</code>, <code>tmp</code>, <code>ulg</code>), reusing native rules machinery. <code>Seething Song</code> and <code>Swords to Plowshares</code> share printed helpers in <code>managym-cards-shared</code> so <code>sos.rs</code> prepared insets bind the exact same definitions:</p>
+
+<lf-diff path="managym/cards/shared/src/lib.rs" lines="106-135">
+  <lf-note line="107">Shared between mrd.rs and sos.rs (Blazing Firesinger's prepared inset).</lf-note>
+  <lf-note line="119">Shared between lea.rs and sos.rs prepared inset.</lf-note>
+</lf-diff>
+
+<h2>3. Key data structures and APIs</h2>
+
+<ul>
+  <li><strong><code>Position</code></strong> (<code>manabot/tactics/position.py</code>) &mdash; strict Pydantic model for each JSON puzzle under <code>manabot/tactics/positions/&lt;category&gt;/&lt;name&gt;.json</code>. Enforces <code>win_by: PositiveInt</code>, non-empty <code>win</code> and <code>traps</code>, and <code>villain_hidden_cards</code> iff <code>category == "playing_around"</code>. <code>Position.worlds</code> derives every distinct root hand from <code>decks.villain</code> minus setup cards.</li>
+  <li><strong><code>Admission</code> / <code>AdmissionIndex</code> / <code>Suite</code></strong> (<code>manabot/tactics/admission.py</code>) &mdash; stored in <code>manabot/tactics/admitted.json</code> (schema v3). Each <code>Admission</code> binds <code>digest = canonical_sha256({"position": ..., "card_digest": ...})</code>, proof <code>seed</code>, <code>nodes</code>, <code>band</code> (<code>heuristic_solvable</code> vs <code>beyond_heuristic</code>), and random/heuristic ladder counts. <code>tla_launch</code> freezes the 40-position calibration roster independently of later TLA additions.</li>
+  <li><strong><code>Search</code> / <code>Outcome</code> / <code>Refutation</code></strong> (<code>manabot/tactics/adversary.py</code>) &mdash; shared 200k-node budget and dual memo tables (<code>table[state_digest]</code> for single-world minimax, <code>beliefs[(view, sorted_world_digests)]</code> for information-set search).</li>
+  <li><strong><code>DealResult</code> / <code>SuiteResult</code> / <code>MatrixResult</code></strong> (<code>manabot/tactics/score.py</code>, <code>run.py</code>, <code>matrix.py</code>) &mdash; structured outputs serialized to <code>results.json</code> / <code>matrix.json</code> and rendered to Markdown + self-contained HTML heat map.</li>
+  <li><strong>Internal-only surface</strong> &mdash; <code>manabot/tactics/</code> is intentionally off <code>PUBLIC_MODULES</code> (<code>tests/public_api.json</code> unchanged), and all tactics modules stay Torch-free except worker checkpoint loading (enforced by <code>tests/test_package_boundaries.py</code>).</li>
+</ul>
+
+<lf-diff path="manabot/tactics/position.py" lines="144-201">
+  <lf-note line="157">File-format boundary once PR #672 merges: changing this field name or semantics invalidates stored playing_around JSONs.</lf-note>
+</lf-diff>
+
+<h2>4. Trade-offs and invariants going forward</h2>
+
+<ul>
+  <li><strong>Win-or-lose only (no board predicates).</strong> Every puzzle terminates in a game win by <code>win_by</code>. Non-terminal board-advantage puzzles cannot be expressed without changing the schema and proof contract.</li>
+  <li><strong>Closed decklists + single-card format probe on <code>playing_around</code>.</strong> Scoring uses closed decklists (matching <code>tla_trophies</code> training). Admission verifies both the authored-deck belief and every single-card substitution from the 347-card TLA Limited pool (3,444 pairs) so no unlisted format card favors a trap. Single-world categories assume unseen villain cards are basic lands (0 of 4,226 measured TLA pairs favored a trap).</li>
+  <li><strong>Event-free wins, event-aware traps/scoring.</strong> Admission proves wins and allowed prefixes without <code>recent_events</code> (so hero cannot exploit skipped-priority timing tells), while traps, cooks, and checkpoint scoring include events (matching what a real policy reads).</li>
+  <li><strong>Refuses decision-memory / belief checkpoints for now.</strong> <code>score_checkpoint</code> raises explicitly rather than silently dropping decision history across the prelude or root fork.</li>
+  <li><strong>Card catalog coupling.</strong> Adding or editing any card changes <code>card_digest</code>, which invalidates <code>admitted.json</code> digests and requires re-running <code>validate --admit</code> plus refreshing Academy/conformance receipts (as happened twice during this sync onto <code>main</code>).</li>
+  <li><strong>S1&ndash;S5 retired.</strong> <code>manabot/verify/scenarios.py</code>, <code>scenario_validation.py</code>, <code>checkpoint_scenarios.py</code>, and replay <code>scenario_root</code> branches are deleted; old traces using <code>scenario_root</code> no longer replay.</li>
+  <li><strong>Security surface:</strong> none touched (no auth, credentials, telemetry, deployment, or untrusted network input; HTML output in <code>matrix.py</code> escapes all strings via <code>html.escape</code>).</li>
+</ul>
+
+<h2>5. Findings</h2>
+
+<lf-component name="decision" id="f1" title="F1. Keep or split the 9 classic card definitions from PR #672" recommendation="Drop">
+  <p>PR #672 currently bundles 9 classic card definitions (<code>Dark Ritual</code>, <code>Swords to Plowshares</code>, <code>Diminish</code>, <code>Rishadan Port</code>, <code>Seething Song</code>, <code>Goblin Sharpshooter</code>, <code>Stifle</code>, <code>Goblin Bombardment</code>, <code>Rancor</code>) plus their conformance/Academy receipt refreshes alongside the <code>manabot/tactics</code> suite and 24 non-TLA positions that use them. Keeping them in PR #672 avoids redoing the conformance receipts twice; splitting them into a card-only PR first would make PR #672 smaller and let cards land independently.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="F2. Score checkpoints with decision memory or belief features" recommendation="File Task">
+  <p><code>score_checkpoint</code> currently refuses checkpoints that enable decision memory or belief features, which excludes the models most able to play around hidden cards. Supporting them requires feeding decision records along the scored line and across the pre-fork prelude.</p>
+  <button data-lf='{"kind":"task.create","title":"Score decision-memory and belief checkpoints on the tactics suite"}'>File Task</button>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="F3. Journaled setup edits so tactics positions replay in Academy" recommendation="File Task">
+  <p>Positions build their root via <code>scenario_*</code> plus <code>edit_game_state</code>, so <code>to_replay_json()</code> cannot export them for Academy and 50 of 115 positions rely on preludes (up to 23 choices). Adding journaled hand/graveyard/exile edits and setup attributes in <code>managym/src/flow/state_edit.rs</code> would let tactics misses open directly in Academy.</p>
+  <button data-lf='{"kind":"task.create","title":"Add journaled setup edits in managym so tactics positions replay in Academy"}'>File Task</button>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="F4. Etude design: benchmark-suite eval kind + heat-matrix report panel (loopflowstudio/etude)" recommendation="File Task">
+  <p>Today <code>etude.report.Report</code> accepts one <code>Score</code> table (<code>games</code>) and only 1D <code>Curve</code> panels over 2-seat <code>Matches</code>. Getting the tactics heat matrix automatically for every run&rsquo;s checkpoints in our Etude experiment template needs an <strong>Etude design task in <code>loopflowstudio/etude</code></strong> for two primitives: (1) a single-policy deterministic benchmark-suite eval kind (writing per-position / per-category rows keyed by checkpoint + suite identity alongside paired <code>games</code>), and (2) a heat-matrix report panel (checkpoint &times; category grid with baseline rows and per-cell drill-down) alongside <code>Curve</code>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="F5. Wire tactics matrix into our Etude experiment template &amp; run 91-position TLA recalibration (manabot)" recommendation="File Task">
+  <p>Once Etude supports benchmark evals + heat-matrix panels (F4), wire <code>manabot.tactics</code> into our standing TLA experiment template (<code>experiments/tla_frontier.py</code>) so every trained run emits checkpoint-by-category tactics matrices automatically, and run the deferred 91-position TLA recalibration (81 public + 10 <code>playing_around</code> against the current villain, plus the non-land-draw probe).</p>
+  <button data-lf='{"kind":"task.create","title":"Wire tactics heat matrix into our Etude experiment template and recalibrate on all 91 TLA positions"}'>File Task</button>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="F6. Belief-weighted EV and revealed-hand playing_around puzzles" recommendation="File Task">
+  <p>Current <code>playing_around</code> requires strict dominance across every derived hand (<code>&forall; h &isin; H</code>). Puzzles where playing around a spell genuinely loses to a blank hand need a prior over hands (connecting to <code>OpponentDeckHypothesizer</code>) or explicit revealed-hand support.</p>
+  <button data-lf='{"kind":"task.create","title":"Add belief-weighted EV and revealed-hand playing_around tactics puzzles"}'>File Task</button>
+</lf-component>
+
+<lf-component name="decision" id="f7" title="F7. Small CLI rough edges from QA (up-front failure reporting &amp; concise validate output)" recommendation="Drop">
+  <p>QA noted two polish items: (1) a whole-run error like a corrupt checkpoint or missing <code>--extra mlx</code> repeats once per position (40&ndash;115 lines) instead of failing once up front; (2) single-position <code>validate</code> prints ~200 lines of JSON with no short summary line. Both are small and easy to fix here if you want them before merge, or drop.</p>
+</lf-component>
+
+<h2>6. Questions</h2>
+
+<div data-choice="q1" data-label="1. The 9 classic cards in PR #672">
+  <p><strong>1.</strong> Keep the 9 classic card definitions inside PR #672, or split them into their own PR first? Recommended: <strong>1a</strong>.</p>
+  <button data-value="1a">1a. Keep all 9 cards in PR #672 as-is</button>
+  <button data-value="1b">1b. Split the 9 cards + conformance receipts into a separate PR first</button>
+</div>
+
+<div data-choice="q2" data-label="2. File-format &amp; contract boundaries before merge">
+  <p><strong>2.</strong> Confirm the irreversible schema/contract choices (<code>villain_hidden_cards</code> on <code>playing_around</code> only, closed-decklist scoring + single-card format probe, S1&ndash;S5 deleted)? Recommended: <strong>2a</strong>.</p>
+  <button data-value="2a">2a. Keep as built</button>
+  <button data-value="2b">2b. Change a boundary before merge (specify below)</button>
+</div>
+
+<div data-multiselect="q3" data-label="3. Which deferred findings should become Tasks now?">
+  <p><strong>3.</strong> Pick which follow-up Tasks to file (leave unchecked to defer/drop):</p>
+  <button data-value="3a">3a. F2 &mdash; Score decision-memory / belief checkpoints</button>
+  <button data-value="3b">3b. F3 &mdash; Journaled setup edits for Academy replay</button>
+  <button data-value="3c">3c. F4 &mdash; Etude design task in <code>etude</code> (benchmark eval kind + heat-matrix report panel)</button>
+  <button data-value="3d">3d. F5 &mdash; Wire tactics heat matrix into our Etude experiment template + 91-pos TLA recalibration</button>
+  <button data-value="3e">3e. F6 &mdash; Belief-weighted EV / revealed-hand playing_around</button>
+</div>
+
+<div data-choice="q4" data-label="4. Next step for PR #672">
+  <p><strong>4.</strong> Ready to delete <code>scratch/</code> and go to delivery on PR #672, or fix F7 / build more first? Recommended: <strong>4a</strong>.</p>
+  <button data-value="4a">4a. Go on to delivery (delete scratch/ and land PR #672)</button>
+  <button data-value="4b">4b. Fix F7 (up-front score errors / short validate summary) here first</button>
+  <button data-value="4c">4c. Build more (specify below)</button>
+</div>
+
+<div data-question="q5" data-label="5. Notes or changes to record in the plan">
+  <p><strong>5.</strong> Anything else you want changed or noted before delivery?</p>
+  <textarea rows="3" placeholder="Optional notes..."></textarea>
+</div>

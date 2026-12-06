@@ -1,21 +1,49 @@
 //! Tempest.
 use managym_state::{
-    ability::{Ability, Effect, ObjectSelector, TriggerSubject},
+    ability::{Ability, Effect, ObjectSelector, PaymentCost, TargetSpec, TriggerSubject},
     card::{
-        CardDefinition, CardType, CardTypes, EntersUnder, Keyword, PrintedCharacteristics,
-        StaticAbility,
+        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntersUnder, Keyword,
+        PrintedCharacteristics, SacrificeCost, StaticAbility,
     },
     mana::ManaCost,
     predicate::CardPredicate,
 };
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
+        goblin_bombardment(),
         overrun(),
         rolling_thunder(),
         lobotomy(),
         unstable_shapeshifter(),
         root_maze(),
     ]
+}
+
+fn goblin_bombardment() -> CardDefinition {
+    CardDefinition {
+        key: "tmp.goblin_bombardment",
+        scryfall_id: "179e954f-1d90-4ef4-b800-25845cc338e2",
+        printed: PrintedCharacteristics {
+            name: "Goblin Bombardment".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
+                    count: 1,
+                    predicate: CardPredicate::creature(),
+                    another: false,
+                })],
+                effects: vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::Target(TargetSpec::any_target()),
+                )],
+                ..Default::default()
+            }],
+            text_box: "Sacrifice a creature: This enchantment deals 1 damage to any target.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn unstable_shapeshifter() -> CardDefinition {

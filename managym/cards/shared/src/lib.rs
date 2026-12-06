@@ -151,6 +151,39 @@ pub fn lightning_bolt_printed() -> PrintedCharacteristics {
     }
 }
 
+/// Seething Song's printed characteristics, also used as a prepared inset.
+pub fn seething_song_printed() -> PrintedCharacteristics {
+    PrintedCharacteristics {
+        name: "Seething Song".into(),
+        mana_cost: Some(ManaCost::parse("{2}{R}")),
+        types: CardTypes::new([CardType::Instant]),
+        spell_effects: vec![Effect::add_mana(Mana::parse("RRRRR"))],
+        text_box: "Add {R}{R}{R}{R}{R}.".into(),
+        ..Default::default()
+    }
+}
+
+/// Swords to Plowshares's printed characteristics, also used as a prepared inset.
+pub fn swords_to_plowshares_printed() -> PrintedCharacteristics {
+    PrintedCharacteristics {
+        name: "Swords to Plowshares".into(),
+        mana_cost: Some(ManaCost::parse("{W}")),
+        types: CardTypes::new([CardType::Instant]),
+        spell_effects: vec![
+            Effect::exile(ObjectSelector::Target(TargetSpec::creature())),
+            Effect::ForPlayer {
+                player: PlayerSelector::TargetController,
+                effects: vec![Effect::gain_life(
+                    ObjectSelector::Target(TargetSpec::creature())
+                        .property(ObjectProperty::Power, Aggregate::Sum),
+                )],
+            },
+        ],
+        text_box: "Exile target creature. Its controller gains life equal to its power.".into(),
+        ..Default::default()
+    }
+}
+
 /// Disa's named token uses the card's Oracle characteristics (CR 111.11).
 pub fn tarmogoyf_printed() -> PrintedCharacteristics {
     let card_types = ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::default())

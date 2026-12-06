@@ -1,0 +1,51 @@
+at: 636bbdaf99cf34d4ffd33917deba588f84df03e6
+first:
+  - path: docs/evaluation.md
+    why: Scoring, matrix, admission rules, and calibration workflow
+  - path: manabot/tactics/positions/playing_around/pay_for_the_counter.json
+    why: Example hidden-hand puzzle with win, allow_prefixes, and trap
+  - path: manabot/tactics/position.py
+    why: Position schema, typed choices, and derived hidden hands
+  - path: manabot/tactics/play.py
+    why: World construction, hand identity, and canonical hero views
+  - path: manabot/tactics/adversary.py
+    why: Two-sided AND-OR search and belief refutations across worlds
+  - path: manabot/tactics/proof.py
+    why: Authored lines, cook search, and unlisted format-card checks
+  - path: manabot/tactics/validation.py
+    why: Proof and ladder evidence behind accept/modify/abandon verdicts
+  - path: manabot/tactics/admission.py
+    why: Admitted identities, digest binding, and frozen launch roster
+  - path: manabot/tactics/score.py
+    why: Belief-synchronized greedy scoring against a concealing villain
+  - path: manabot/tactics/run.py
+    why: CPU worker pool, JSON payload, and Markdown report
+  - path: manabot/tactics/matrix.py
+    why: Policy-by-category heat matrix CLI and HTML renderer
+  - path: manabot/tactics/__main__.py
+    why: CLI entry point for validate, score, calibrate, and matrix
+  - path: managym/cards/shared/src/lib.rs
+    why: Shared Seething Song and Swords to Plowshares printed helpers
+  - path: managym/cards/src/
+    why: Nine classic first-printing card definitions added for tactics
+  - path: tests/tactics/
+    why: Proof, playing-around, admission, calibration, and matrix tests
+  - path: experiments/reports/tactics_win_or_lose_calibration.md
+    why: Frozen calibration prediction and measured checkpoint results
+  - path: manabot/tactics/CATALOG.md
+    why: Candidate coverage and remaining card dependencies
+  - path: manabot/tactics/admitted.json
+    why: Recorded proof and ladder evidence for all 115 positions
+hide:
+  - path: managym/academy/fixtures/
+    why: Regenerated Academy fixtures replayed through live Commands
+  - path: managym/tests/fixtures/scryfall_cards.json
+    why: Scryfall shells for the added classic printings
+  - path: conformance/authored-match-w17-v2/
+    why: Regenerated authored-match authority receipt for expanded catalog
+  - path: conformance/authored-match-parity-w17-v2/
+    why: Regenerated live/headless parity receipt for expanded catalog
+  - path: conformance/semantic-kernel-w17-v6/
+    why: Regenerated semantic-kernel conformance evidence for expanded catalog
+  - path: managym/Cargo.lock
+    why: Workspace dependency update for managym-cards-m

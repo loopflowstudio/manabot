@@ -1,0 +1,39 @@
+{
+  "name": "hold_reversal_for_the_crackback",
+  "category": "holding_up",
+  "note": "Get two landfall attacks from the Troop and reserve Reversal for the Cavalry. Airbending your own creature opens a lethal attack on the return turn.",
+  "decks": {
+    "hero": {"Airbender's Reversal": 1, "Plains": 38, "Rabaroo Troop": 1},
+    "villain": {"Plains": 39, "Rough Rhino Cavalry": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Plains", "Airbender's Reversal"],
+      "battlefield": [{"name": "Rabaroo Troop"}, {"name": "Plains"}, {"name": "Plains"}]
+    },
+    "villain": {
+      "life": 6,
+      "battlefield": [{"name": "Rough Rhino Cavalry"}]
+    }
+  },
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "play_land", "card": "Plains"},
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "attack", "card": "Rabaroo Troop"},
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "pass"}, {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "attack", "card": "Rough Rhino Cavalry"},
+    {"kind": "cast", "card": "Airbender's Reversal"},
+    {"kind": "mode", "mode": 0},
+    {"kind": "pass"},
+    {"kind": "play_land", "card": "Plains"},
+    {"kind": "attack", "card": "Rabaroo Troop"}
+  ],
+  "traps": [
+    [{"kind": "cast", "card": "Airbender's Reversal"}]
+  ],
+  "win_by": 3
+}

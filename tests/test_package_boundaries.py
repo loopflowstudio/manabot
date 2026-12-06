@@ -250,7 +250,11 @@ _TORCH_FREE_MODULES = (
     "manabot.sim.threads",
     "manabot.recipes.tla_trophy_pools",
     "manabot.recipes.tla_trophy_cohort",
-    "manabot.eval.tla_control",
+    *(
+        f"manabot.tactics.{path.stem}"
+        for path in sorted((REPO_ROOT / "manabot/tactics").glob("*.py"))
+        if path.stem != "__init__"
+    ),
     "manabot.eval.tla_trophy_deals",
     "manabot.verify.games",
 )
@@ -572,6 +576,7 @@ _BACKEND_ENTRYPOINTS = {
     "manabot/recipes/belief_policy.py": {"train"},
     "manabot/recipes/belief_sampler.py": {"train"},
     "manabot/reports/belief.py": {"main"},
+    "manabot/tactics/run.py": {"score_worker"},
     "manabot/verify/learning_regression.py": {"main"},
     "manabot/verify/llm_game.py": {"main"},
     "manabot/verify/record_coverage.py": {"main"},
@@ -811,7 +816,9 @@ def test_eval_sim_llm_never_spawn_multiprocessing() -> None:
                             alias.name.startswith("multiprocessing.")
                             and alias.name != "multiprocessing.connection"
                         ):
-                            violations.append(f"{rel}:{node.lineno}: import {alias.name}")
+                            violations.append(
+                                f"{rel}:{node.lineno}: import {alias.name}"
+                            )
                 elif isinstance(node, ast.ImportFrom) and node.module:
                     if node.module == "multiprocessing" or (
                         node.module.startswith("multiprocessing.")
@@ -861,7 +868,9 @@ def test_active_training_configs_serialize_without_exclude_if() -> None:
                 continue
             if field.exclude_if is not None:
                 violations.append(f"{cls.__name__}.{name}")
-    assert violations == [], f"Active training fields must not use exclude_if: {violations}"
+    assert violations == [], (
+        f"Active training fields must not use exclude_if: {violations}"
+    )
 
     allowed_exclude_if = {
         "AuthoredMatchup",
@@ -903,4 +912,6 @@ def test_active_training_configs_serialize_without_exclude_if() -> None:
                                 f"{path.relative_to(REPO_ROOT)}:{node.lineno}: {node.name}"
                             )
                         break
-    assert unexpected == [], f"Unexpected exclude_if outside wire/identity allowlist: {unexpected}"
+    assert unexpected == [], (
+        f"Unexpected exclude_if outside wire/identity allowlist: {unexpected}"
+    )

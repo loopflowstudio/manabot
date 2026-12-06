@@ -1,0 +1,50 @@
+{
+  "name": "pump_through_the_attackers_death",
+  "category": "combat_tricks",
+  "note": "Once the deathtouch block is committed, put three extra power on the trampler. The blocked creature dies but assigns enough excess damage to win first.",
+  "decks": {
+    "hero": {"Badgermole": 1, "Cunning Maneuver": 1, "Fire Nation Raider": 1, "Mountain": 37},
+    "villain": {"Plains": 38, "Rough Rhino Cavalry": 1, "Walltop Sentries": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Cunning Maneuver"],
+      "battlefield": [
+        {"name": "Badgermole", "counters": {"plus_one_plus_one": 1}},
+        {"name": "Fire Nation Raider"},
+        {"name": "Mountain"},
+        {"name": "Mountain"}
+      ]
+    },
+    "villain": {
+      "life": 5,
+      "battlefield": [
+        {"name": "Walltop Sentries"},
+        {"name": "Rough Rhino Cavalry"}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "attack", "card": "Fire Nation Raider"},
+    {"kind": "attack", "card": "Badgermole"},
+    {"kind": "pass"},
+    {"kind": "block", "card": "Rough Rhino Cavalry", "attacker": "Fire Nation Raider"},
+    {"kind": "block", "card": "Walltop Sentries", "attacker": "Badgermole"}
+  ],
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "cast", "card": "Cunning Maneuver"},
+    {"kind": "target", "side": "hero", "card": "Badgermole"},
+    {"kind": "mode", "mode": 3}
+  ],
+  "traps": [
+    [
+      {"kind": "cast", "card": "Cunning Maneuver"},
+      {"kind": "target", "card": "Fire Nation Raider", "side": "hero"}
+    ],
+    [{"kind": "pass"}]
+  ],
+  "win_by": 1
+}

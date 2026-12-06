@@ -1,0 +1,126 @@
+{
+  "name": "save_the_attack_trigger_answer",
+  "category": "holding_up",
+  "note": "Keep a Mountain for Lightning Bolt. The Warden has enough mana to deal the last point if you tap out to develop the Student.",
+  "decks": {
+    "hero": {
+      "Firebending Student": 1,
+      "Glider Kids": 1,
+      "Lightning Bolt": 1,
+      "Mountain": 37
+    },
+    "villain": {
+      "Mountain": 39,
+      "Vindictive Warden": 1
+    }
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": [
+        "Firebending Student",
+        "Lightning Bolt"
+      ],
+      "battlefield": [
+        {
+          "name": "Glider Kids",
+          "tapped": true,
+          "counters": {
+            "plus_one_plus_one": 2
+          }
+        },
+        {
+          "name": "Mountain"
+        },
+        {
+          "name": "Mountain"
+        }
+      ]
+    },
+    "villain": {
+      "life": 4,
+      "battlefield": [
+        {
+          "name": "Vindictive Warden"
+        },
+        {
+          "name": "Mountain"
+        }
+      ]
+    }
+  },
+  "tactic_steps": 1,
+  "win": [
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "cast",
+      "card": "Lightning Bolt"
+    },
+    {
+      "kind": "target",
+      "side": "villain",
+      "card": "Vindictive Warden"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "cast",
+      "card": "Firebending Student"
+    },
+    {
+      "kind": "play_land",
+      "card": "Mountain"
+    },
+    {
+      "kind": "attack",
+      "card": "Glider Kids"
+    }
+  ],
+  "allow_prefixes": [
+    [
+      {
+        "kind": "cast",
+        "card": "Lightning Bolt"
+      }
+    ]
+  ],
+  "traps": [
+    [
+      {
+        "kind": "cast",
+        "card": "Firebending Student"
+      }
+    ]
+  ],
+  "win_by": 3
+}

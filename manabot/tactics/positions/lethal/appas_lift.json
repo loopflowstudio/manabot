@@ -1,0 +1,29 @@
+{
+  "name": "appas_lift",
+  "category": "lethal",
+  "note": "Lift the ground creature with Appa\u2019s attack trigger to deliver the extra evasive damage.",
+  "decks": {
+    "hero": {"Appa, Loyal Sky Bison": 1, "First-Time Flyer": 1, "Plains": 37, "Water Tribe Rallier": 1},
+    "villain": {"Plains": 38, "Serpent of the Pass": 1, "Water Tribe Rallier": 1}
+  },
+  "setup": {
+    "hero": {
+      "battlefield": [{"name": "Water Tribe Rallier"}, {"name": "Appa, Loyal Sky Bison"}, {"name": "First-Time Flyer"}]
+    },
+    "villain": {
+      "battlefield": [{"name": "Serpent of the Pass", "counters": {"plus_one_plus_one": 5}}, {"name": "Water Tribe Rallier"}],
+      "life": 7
+    }
+  },
+  "win": [
+    {"kind": "attack", "card": "First-Time Flyer"},
+    {"kind": "attack", "card": "Appa, Loyal Sky Bison"},
+    {"kind": "attack", "card": "Water Tribe Rallier"},
+    {"kind": "mode", "mode": 0},
+    {"kind": "target", "side": "hero", "card": "Water Tribe Rallier"}
+  ],
+  "traps": [
+    [{"kind": "decline"}]
+  ],
+  "win_by": 1
+}

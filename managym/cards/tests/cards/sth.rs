@@ -2,10 +2,37 @@
 
 use crate::support::{
     game::five_color_setup,
-    inspect::tapped,
-    play::{enter_and_settle, settle},
+    inspect::{card_of, tapped, zone_of},
+    play::{cast, enter_and_settle, select_card, settle, spend_colorless},
 };
-use managym::flow::turn::StepKind;
+use managym::{
+    flow::turn::StepKind,
+    state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    },
+};
+
+#[test]
+fn fling_deals_the_sacrificed_creatures_last_known_power() {
+    let mut s = five_color_setup(&["Fling", "Giant Growth", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let fodder = card_of(&s, giant);
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+
+    cast(&mut s, "Fling");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    select_card(&mut s, fodder);
+    spend_colorless(&mut s);
+    assert_eq!(zone_of(&s, fodder), Some(ZoneType::Graveyard));
+    assert!(s.game().state.permanents[ogre].is_some());
+    s.assert_life(1, 20);
+    settle(&mut s);
+    s.assert_life(1, 14);
+}
 
 #[test]
 fn intruder_alarm_stops_untapping_until_a_creature_enters() {

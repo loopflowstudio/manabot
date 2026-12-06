@@ -3,9 +3,26 @@
 use crate::support::{
     game::{five_color_setup, move_card, move_to_hand},
     inspect::{can_activate, can_activate_card, permanent_of, tapped},
-    play::{activate_card, settle},
+    play::{activate_card, cast, settle},
 };
-use managym::state::zone::ZoneType;
+use managym::{
+    flow::turn::StepKind,
+    state::{game_object::Target, zone::ZoneType},
+};
+
+#[test]
+fn diminish_changes_base_stats_without_erasing_pump() {
+    let mut s = five_color_setup(&["Diminish", "Giant Growth", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    for spell in ["Giant Growth", "Diminish"] {
+        cast(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+    }
+    assert_eq!(s.game().characteristics(giant).pt(), (4, 4));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(s.game().characteristics(giant).pt(), (3, 3));
+}
 
 #[test]
 fn cr_113_6m_reassembling_skeleton_activates_only_from_graveyard() {
@@ -43,7 +60,7 @@ fn cr_115_7e_redirect_can_swap_arc_trails_distinct_targets() {
     use managym::{
         agent::action::Action,
         experience::{RetargetSubjectView, StackRenderId},
-        state::game_object::{PlayerId, Target},
+        state::game_object::PlayerId,
     };
 
     let mut s = five_color_setup(&["Arc Trail", "Redirect", "Runeclaw Bear", "Llanowar Elves"]);
