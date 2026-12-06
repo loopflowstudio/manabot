@@ -1393,7 +1393,8 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   instead. `TriggerSubject::matching(Actor::Opponent, CardPredicate::creature(), false)`
   matches a creature an opponent controls. The subject uses the same
   `Whose` restriction as `ObjectClause`, static and entry scopes, and
-  graveyard replacements.
+  object-scoped replacement effects (`GraveyardInstead`, `ExileIfWouldDie`,
+  and `ConniveInstead`).
   Object events include
   `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`,
   `Blocks { subject, attacker }`, `BecomesBlocked { subject, by }`,
@@ -1930,7 +1931,52 @@ normally and spell copies still cease to exist rather than being exiled
   restricts controller, a card in a zone without a controller (such as a hand
   or library) falls back to its owner (CR 108.4a).
 
-[Necrodominance](../managym/cards/src/mh3.rs) · [Dryad Militant](../managym/cards/src/prtr.rs)
+For battlefield-only death exiles ("would die, exile it instead", CR 700.4),
+use `ReplacementEffect::ExileIfWouldDie { whose, predicate, then, linked, gain_life }`
+instead of `GraveyardInstead`:
+
+```rust
+// The Darkness Crystal: "If a nontoken creature an opponent controls would die,
+// exile it instead and you gain 2 life."
+ReplacementEffect::ExileIfWouldDie {
+    whose: Whose::controlled_by(Actor::Opponent),
+    predicate: CardPredicate {
+        card_type: Some(CardType::Creature),
+        ..CardPredicate::nontoken()
+    },
+    then: Vec::new(),
+    linked: true,
+    gain_life: 2,
+}
+
+// Head of the Hunt: "If a creature an opponent controls would die, exile it instead.
+// When you do, create a 2/2 green Wolf creature token."
+ReplacementEffect::ExileIfWouldDie {
+    whose: Whose::controlled_by(Actor::Opponent),
+    predicate: CardPredicate::creature(),
+    then: vec![Effect::create_tokens("token.wolf_2_2_g", 1)],
+    linked: false,
+    gain_life: 0,
+}
+```
+
+With The Darkness Crystal on the battlefield, a dying nontoken creature an
+opponent controls is exiled linked to the Crystal (CR 607.2a) and you gain 2
+life immediately without using the stack (CR 614.6), while an opponent's
+creature token still dies normally. With Head of the Hunt, an opponent's
+creature token also matches `CardPredicate::creature()` and is exiled instead,
+firing the `then` reflexive trigger for the Wolf token only when the replaced
+move puts the creature into exile (CR 603.12).
+
+- `ExileIfWouldDie` functions while its source is on the battlefield and
+  matches dying permanents by `whose` (evaluating the permanent's controller
+  and owner independently, so a stolen creature owned by you and controlled by
+  an opponent matches both `Whose::controlled_by(Actor::Opponent)` and
+  `Whose::owned_by(Actor::You)`) and `predicate` (tokens match unless excluded
+  with `CardPredicate::nontoken()`).
+- `Whose::ANY` omits `whose` in serialized programs.
+
+[Necrodominance](../managym/cards/src/mh3.rs) · [Dryad Militant](../managym/cards/src/prtr.rs) · [The Darkness Crystal](../managym/cards/src/fin.rs) · [Head of the Hunt](../managym/cards/src/hob.rs)
 
 ### Play permissions
 
@@ -3361,6 +3407,32 @@ a remaining permanent chooses which one connives next. If it has left the
 battlefield, use its last controller and never put its counter on a new
 appearance. Draw replacements and discard choices finish before the next
 permanent connives. No one receives priority in between.
+
+`ReplacementEffect::ConniveInstead { whose, predicate, effects }` replaces a
+matching permanent's connive with `effects` run as the replacement source's
+controller (CR 614.1a). For example, Leader, Super-Genius
+([`managym/cards/src/msh.rs`](../managym/cards/src/msh.rs)) draws an extra card
+before the remembered creature connives:
+
+```rust
+ReplacementEffect::ConniveInstead {
+    whose: Whose::controlled_by(Actor::You),
+    predicate: CardPredicate::creature(),
+    effects: vec![
+        Effect::draw_cards(1.into()),
+        Effect::Connive {
+            what: ObjectSelector::Remembered,
+        },
+    ],
+}
+```
+
+With Leader, Super-Genius on the battlefield, when a creature you control
+connives you draw a card first and then that creature connives (the same
+replacement cannot apply to the inner connive again, CR 614.5). `whose` checks
+the conniving permanent's controller (or last controller if it left the
+battlefield) and its object owner, and `Whose::ANY` omits `whose` in serialized
+programs.
 
 At a damage or counter replacement choice, Scene points the prompt at the
 recipient. It shows the proposed amount and the source the chooser can see.
