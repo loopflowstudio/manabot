@@ -155,6 +155,7 @@ impl BoardArithmeticProfile {
             | SuppressEntersTriggers(_)
             | EntersTapped { .. }
             | EntersUntapped { .. }
+            | KeepMarkedDamage
             | TriggersAdditionalTime(_)
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
@@ -181,7 +182,8 @@ impl BoardArithmeticProfile {
             | ProtectionFromEverything
             | PreventCombatDamage
             | PreventDamageDealtBy
-            | PreventDamageTo(_) => {
+            | PreventDamageTo(_)
+            | DoubleDamageReceived => {
                 self.damage_replacements = true;
             }
             ExileIfWouldDie | ExileIfWouldLeave => self.counter_or_zone_replacements = true,

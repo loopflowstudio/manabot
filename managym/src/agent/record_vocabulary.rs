@@ -439,6 +439,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Add(Box::new(EffectValue::Fixed(1))),
         Prevent(1),
         PreventAll,
+        RedirectToSource,
         PreventAndRemoveCounters { kind: counter, then: vec![] },
     );
     witnesses!(out, PlayDuration;
@@ -573,6 +574,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         LoyaltyAtInstantSpeed(predicate()),
         CantCast(predicate()),
         PreventDamageTo(predicate()),
+        DoubleDamageReceived,
         EntersWithCounters { kind: counter, count: 1 },
         // Other modifications are projected as fact rows or their own fields.
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,

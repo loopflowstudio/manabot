@@ -2275,6 +2275,9 @@ pub enum ObjectSelector {
     /// The permanent whose event fired the trigger ("that creature", "that
     /// token"), which the trigger keeps as its context.
     Triggering,
+    /// The player the trigger concerns ("that player" damaged), as an
+    /// `ApplyContinuous` recipient.
+    TriggeringPlayer,
     /// Objects captured when a delayed trigger was created, still in the same
     /// incarnation; separate from the object supplied by its triggering event.
     Remembered,
@@ -2556,6 +2559,7 @@ impl ObjectSelector {
             | Self::ClauseTarget(_)
             | Self::AllTargets
             | Self::Triggering
+            | Self::TriggeringPlayer
             | Self::Attached
             | Self::CreatedThisWay
             | Self::Amassed
@@ -4086,7 +4090,7 @@ impl ObjectSelector {
         match self {
             Self::This | Self::ExactSource | Self::Attached => Needs::SOURCE,
             Self::Affected => Needs::AFFECTED,
-            Self::Triggering => Needs::TRIGGERING,
+            Self::Triggering | Self::TriggeringPlayer => Needs::TRIGGERING,
             Self::Zone(_) => Needs::default(),
             Self::Matching { of, predicate } => of.needs().union(Needs::predicate(predicate)),
             Self::AttachedTo(of) => of.needs(),

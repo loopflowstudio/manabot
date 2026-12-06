@@ -208,6 +208,10 @@ pub enum Modification<N = i32> {
     /// they control matching the predicate is prevented, read as the damage
     /// is dealt (CR 611.2c, 615.1a).
     PreventDamageTo(Box<crate::predicate::CardPredicate>),
+    /// Replacement on a player: damage that would be dealt to them or to a
+    /// permanent they control is doubled, read as the damage is dealt
+    /// (CR 614.1, 611.2c). Each record doubles once, so two stack.
+    DoubleDamageReceived,
 }
 
 impl<N> Modification<N> {
@@ -300,6 +304,7 @@ impl<N> Modification<N> {
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
             Self::CantCast(spells) => Modification::CantCast(spells.clone()),
             Self::PreventDamageTo(permanents) => Modification::PreventDamageTo(permanents.clone()),
+            Self::DoubleDamageReceived => Modification::DoubleDamageReceived,
             Self::Hexproof => Modification::Hexproof,
             Self::ProtectionFromEverything => Modification::ProtectionFromEverything,
             Self::PhasedOut => Modification::PhasedOut,

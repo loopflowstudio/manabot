@@ -1987,6 +1987,13 @@ impl Game {
         if *what == ObjectSelector::You {
             return vec![Affected::Player(frame.controller)];
         }
+        if *what == ObjectSelector::TriggeringPlayer {
+            return frame
+                .triggering_player
+                .map(Affected::Player)
+                .into_iter()
+                .collect();
+        }
         // "When you next cast a creature spell ... it gains haste": the
         // triggering spell, while it is still on the stack.
         if *what == ObjectSelector::Triggering {
@@ -4714,6 +4721,7 @@ impl Game {
                     .collect()
             }
             ObjectSelector::Triggering => self.select_triggering(frame.context),
+            ObjectSelector::TriggeringPlayer => Vec::new(),
             ObjectSelector::OutsideGame => self.outside_game_candidates(
                 frame.controller,
                 &CardPredicate::default(),

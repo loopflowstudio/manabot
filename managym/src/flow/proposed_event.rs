@@ -745,6 +745,7 @@ impl ReplacementCandidate {
                 DamageTransform::PreventAll => "Prevent all damage".into(),
                 DamageTransform::Prevent(amount) => format!("Prevent {amount} damage"),
                 DamageTransform::Double => "Double the damage".into(),
+                DamageTransform::RedirectToSource => "Redirect the damage to this".into(),
                 DamageTransform::Add(_) => "Increase the damage".into(),
                 DamageTransform::PreventAndRemoveCounters { kind, .. } => {
                     format!("Prevent the damage and remove {} counters", kind.name())
@@ -3044,7 +3045,7 @@ impl Game {
                     transform,
                 } => {
                     kind.is_none_or(|c| c == combat)
-                        && self.damage_transform_applies(transform, target)
+                        && self.damage_transform_applies(transform, source, target)
                         && self.damage_source_matches(
                             dmg_source,
                             controller,
@@ -3086,6 +3087,28 @@ impl Game {
                     }),
             );
         }
+        // "Damage that would be dealt to that player or a permanent they
+        // control is doubled" is a record on the player, matched as the
+        // damage is dealt.
+        out.extend(
+            self.state
+                .effects
+                .on_player(affected_controller)
+                .filter(|effect| effect.modification == Modification::DoubleDamageReceived)
+                .filter_map(|effect| {
+                    let object = effect.source_object.or(damage_source)?;
+                    Some(ReplacementCandidate::effect_replacement(
+                        object,
+                        effect,
+                        ReplacementEffect::ModifyDamage {
+                            source: DamageSource::any(Actor::AnyPlayer),
+                            recipient: DamageRecipient::any(Actor::AnyPlayer),
+                            combat: None,
+                            transform: DamageTransform::Double,
+                        },
+                    ))
+                }),
+        );
         // Protection is a prevention effect. The affected player may
         // order it with other replacements before the damage commits.
         let ProposedDamageTarget::Object(object) = target else {
@@ -3160,10 +3183,15 @@ impl Game {
     fn damage_transform_applies(
         &self,
         transform: &DamageTransform,
+        replacement_source: ObjectId,
         target: ProposedDamageTarget,
     ) -> bool {
-        let DamageTransform::PreventAndRemoveCounters { kind, .. } = transform else {
-            return true;
+        let kind = match transform {
+            DamageTransform::PreventAndRemoveCounters { kind, .. } => kind,
+            DamageTransform::RedirectToSource => {
+                return self.state.permanent_of(replacement_source).is_some();
+            }
+            _ => return true,
         };
         let ProposedDamageTarget::Object(object) = target else {
             return false;
@@ -3518,9 +3546,12 @@ impl Game {
                 *amount = 0
             }
             (
-                ProposedEvent::Damage { amount, .. },
+                ProposedEvent::Damage { amount, target, .. },
                 ReplacementEffect::ModifyDamage { transform, .. },
             ) => match transform {
+                DamageTransform::RedirectToSource => {
+                    *target = ProposedDamageTarget::Object(candidate.identity.source);
+                }
                 DamageTransform::PreventAll => *amount = 0,
                 DamageTransform::Prevent(prevented) => {
                     *amount = amount.saturating_sub_unsigned(*prevented).max(0);

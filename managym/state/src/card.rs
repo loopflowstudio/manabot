@@ -590,6 +590,11 @@ pub enum DamageTransform {
         kind: CounterKind,
         then: Vec<Effect>,
     },
+    /// "If damage would be dealt to [recipient], prevent that damage. This
+    /// deals that much damage to this permanent instead": a redirection
+    /// (CR 614.9) that survives "damage can't be prevented" and applies only
+    /// while the source is still on the battlefield.
+    RedirectToSource,
 }
 
 impl DamageTransform {
@@ -602,7 +607,7 @@ impl DamageTransform {
     pub fn prevents(&self) -> bool {
         match self {
             Self::Prevent(_) | Self::PreventAll | Self::PreventAndRemoveCounters { .. } => true,
-            Self::Double | Self::Add(_) => false,
+            Self::Double | Self::Add(_) | Self::RedirectToSource => false,
         }
     }
 }
@@ -2041,6 +2046,9 @@ pub enum StaticAbility {
     EntersUntapped {
         predicate: CardPredicate,
     },
+    /// Damage marked on this permanent isn't removed as the turn's cleanup
+    /// step ends (CR 514.2).
+    KeepMarkedDamage,
     /// "As long as this has [threshold], [predicate] lands are [subtype]"
     /// (CR 305.7): they lose all other land types and abilities and have
     /// that basic land type's mana ability.
@@ -2121,7 +2129,10 @@ impl StaticAbility {
     pub fn coverage_rating(&self) -> AbilityRating {
         use crate::effect::Modification;
         match self {
-            Self::EntersTapped { .. } | Self::EntersUntapped { .. } | Self::Protection(_) => {
+            Self::EntersTapped { .. }
+            | Self::EntersUntapped { .. }
+            | Self::KeepMarkedDamage
+            | Self::Protection(_) => {
                 AbilityRating::Application
             }
             Self::AttachedHas(_)

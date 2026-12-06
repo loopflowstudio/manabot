@@ -9669,3 +9669,108 @@ fn zack_fair_transfers_counters_and_equipment() {
         Some(permanent(&s, ogre).object)
     );
 }
+
+/// Bolt a target from the first player's seat and resolve it.
+fn bolt_at(s: &mut Scenario, target: Target) {
+    cast(s, "Lightning Bolt");
+    assert!(s.choose_target(target));
+    spend_colorless(s);
+    resolve_top(s);
+    settle(s);
+}
+
+/// Damage to the controller and to their other permanents is dealt to Ancient
+/// Adamantoise instead (CR 614.9), and marked damage survives cleanup.
+#[test]
+fn adamantoise_takes_damage_for_its_controller_and_keeps_it_through_cleanup() {
+    let mut s = five_color_setup(&["Ancient Adamantoise", "Gray Ogre", "Lightning Bolt"]);
+    let turtle = s.force_permanent_on_battlefield(0, "Ancient Adamantoise");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    bolt_at(&mut s, Target::Player(PlayerId(0)));
+    s.assert_life(0, 20);
+    assert_eq!(permanent(&s, turtle).damage, 3);
+    bolt_at(&mut s, Target::Permanent(ogre));
+    assert_eq!(permanent(&s, ogre).damage, 0);
+    assert_eq!(permanent(&s, turtle).damage, 6);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(permanent(&s, turtle).damage, 6);
+}
+
+/// Opponents' creatures and life total are not Adamantoise's to take.
+#[test]
+fn adamantoise_leaves_the_opponents_damage_alone() {
+    let mut s = five_color_setup(&["Ancient Adamantoise", "Lightning Bolt"]);
+    let turtle = s.force_permanent_on_battlefield(0, "Ancient Adamantoise");
+    bolt_at(&mut s, Target::Player(PlayerId(1)));
+    s.assert_life(1, 17);
+    assert_eq!(permanent(&s, turtle).damage, 0);
+}
+
+/// Without its abilities the Adamantoise's damage clears at cleanup.
+#[test]
+fn adamantoise_clears_damage_at_cleanup_after_losing_abilities() {
+    let mut s = five_color_setup(&["Ancient Adamantoise"]);
+    let turtle = s.force_permanent_on_battlefield(0, "Ancient Adamantoise");
+    s.game_mut().state.permanents[turtle].as_mut().unwrap().damage = 4;
+    let affected = s.game().affected_permanent(turtle).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [affected],
+        Modification::LoseAllAbilities,
+        EffectDuration::Indefinite,
+    );
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(permanent(&s, turtle).damage, 0);
+}
+
+/// Dying exiles Adamantoise and makes ten tapped Treasures.
+#[test]
+fn adamantoise_dies_into_ten_tapped_treasures() {
+    let mut s = five_color_setup(&["Ancient Adamantoise", "Lightning Bolt"]);
+    let turtle = s.force_permanent_on_battlefield(0, "Ancient Adamantoise");
+    s.game_mut().state.permanents[turtle].as_mut().unwrap().damage = 19;
+    bolt_at(&mut s, Target::Player(PlayerId(0)));
+    resolve_everything(&mut s);
+    let treasures = s.battlefield_permanents_named(0, "Treasure Token");
+    assert_eq!(treasures.len(), 10);
+    assert!(treasures.iter().all(|&t| permanent(&s, t).tapped));
+}
+
+/// Stagger doubles later damage to the hit player and their permanents until
+/// the controller's next turn, and each hit stacks.
+#[test]
+fn lightning_stagger_doubles_damage_until_its_controllers_next_turn() {
+    let mut s = five_color_setup(&["Lightning, Army of One", "Gray Ogre", "Lightning Bolt"]);
+    let lightning = s.force_permanent_on_battlefield(0, "Lightning, Army of One");
+    let wall = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, wall, CounterKind::PlusOnePlusOne, 5);
+    s.game_mut().state.permanents[wall].as_mut().unwrap().tapped = true;
+    force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    force_lands(&mut s, 0, "Mountain", 2);
+    clear_summoning_sickness(&mut s, lightning);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, lightning);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    resolve_everything(&mut s);
+    s.assert_life(1, 17);
+    bolt_at(&mut s, Target::Player(PlayerId(1)));
+    s.assert_life(1, 11);
+    bolt_at(&mut s, Target::Permanent(wall));
+    assert_eq!(permanent(&s, wall).damage, 6);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(s
+        .game()
+        .state
+        .effects
+        .on_player(PlayerId(1))
+        .any(|e| e.modification == Modification::DoubleDamageReceived));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(s
+        .game()
+        .state
+        .effects
+        .on_player(PlayerId(1))
+        .all(|e| e.modification != Modification::DoubleDamageReceived));
+}

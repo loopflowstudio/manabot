@@ -1,6 +1,6 @@
 //! Final Fantasy.
 use managym_state::ability::{
-    Aggregate, CastFrom, CastManaValue, CastWindow, CompareOp, DamageKind, EntryCounters,
+    Aggregate, CastFrom, CastManaValue, CastWindow, CompareOp, DamageKind, DamageRecipientFilter, EntryCounters,
     HistoryTurn, Modes, ObjectProperty, PlayerQuantity, TargetsTogether, TriggerProgram, TurnCount,
 };
 use managym_state::cost_modification::{CostModification, CostSubject, CostTarget};
@@ -122,6 +122,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         the_darkness_crystal(),
         the_wandering_minstrel(),
         stolen_uniform(),
+        ancient_adamantoise(),
+        lightning_army_of_one(),
         zidane_tantalus_thief(),
         unexpected_request(),
         magitek_scythe(),
@@ -7551,6 +7553,85 @@ fn magitek_scythe() -> CardDefinition {
     }])];
     card.printed.statics = vec![attached_pump(2, 1)];
     card
+}
+
+fn ancient_adamantoise() -> CardDefinition {
+    let text_box = "Vigilance, ward {3}\nDamage isn't removed from this creature during cleanup steps.\nAll damage that would be dealt to you and other permanents you control is dealt to this creature instead.\nWhen this creature dies, exile it and create ten tapped Treasure tokens.";
+    typed_card(
+        "fin.ancient_adamantoise",
+        "4c139f30-5ecd-48fd-ae7c-ec2cc98889ff",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Ancient Adamantoise".into(),
+            mana_cost: Some(ManaCost::parse("{5}{G}{G}{G}")),
+            subtypes: subtypes(&["Turtle"]),
+            power: Some(8),
+            toughness: Some(20),
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            statics: vec![
+                StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{3}"))),
+                StaticAbility::KeepMarkedDamage,
+            ],
+            replacement_effects: vec![ReplacementEffect::ModifyDamage {
+                source: DamageSource::any(Actor::AnyPlayer),
+                recipient: DamageRecipient {
+                    by: Actor::You,
+                    players: true,
+                    permanents: Some(CardPredicate::default()),
+                    this: false,
+                    except_source: true,
+                },
+                combat: None,
+                transform: DamageTransform::RedirectToSource,
+            }],
+            abilities: vec![dies_trigger(vec![
+                Effect::exile(ObjectSelector::This),
+                Effect::CreateToken {
+                    token: "token.treasure".into(),
+                    count: 10.into(),
+                    tapped_and_attacking: false,
+                    tapped: true,
+                    base_pt: None,
+                },
+            ])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn lightning_army_of_one() -> CardDefinition {
+    let text_box = "First strike, trample, lifelink\nStagger \u{2014} Whenever Lightning deals combat damage to a player, until your next turn, if a source would deal damage to that player or a permanent that player controls, it deals double that damage instead.";
+    typed_card(
+        "fin.lightning_army_of_one",
+        "1103da9c-300c-406b-997d-9e5bb7cd02d6",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Lightning, Army of One".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}{W}")),
+            supertypes: vec!["Legendary".into()],
+            subtypes: subtypes(&["Human", "Soldier"]),
+            power: Some(3),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::FirstStrike, Keyword::Trample, Keyword::Lifelink]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::DealsDamage {
+                    kind: DamageKind::Combat,
+                    source: TriggerSubject::This,
+                    to: DamageRecipientFilter::Player(Actor::AnyPlayer),
+                },
+                intervening_if: None,
+                program: vec![Effect::ApplyContinuous {
+                    affected: ObjectSelector::TriggeringPlayer,
+                    modification: Modification::DoubleDamageReceived,
+                    duration: EffectDuration::UntilYourNextTurn,
+                }]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
 }
 
 fn zack_fair() -> CardDefinition {

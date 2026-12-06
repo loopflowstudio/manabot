@@ -1696,6 +1696,7 @@ fn describe_selector(
             target_description(target)
         ),
         ObjectSelector::Triggering => format!("that {}", triggering.noun),
+        ObjectSelector::TriggeringPlayer => "that player".into(),
         ObjectSelector::Attached => "the permanent this is attached to".into(),
         ObjectSelector::AttachedTo(of) => format!(
             "the permanents attached to {}",
@@ -3278,6 +3279,17 @@ fn continuous_description_in(
             "{subject} enters with additional {} counters: {}",
             kind.name(),
             base(&Some(count.clone()))
+        ),
+        Modification::DoubleDamageReceived => format!(
+            "Damage that would be dealt to {} or a permanent {} would be doubled{until}",
+            match affected {
+                ObjectSelector::You => "you",
+                _ => "that player",
+            },
+            match affected {
+                ObjectSelector::You => "you control",
+                _ => "they control",
+            },
         ),
         Modification::PreventDamageTo(permanents) => {
             let whose = match affected {

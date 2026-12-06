@@ -282,8 +282,17 @@ impl Game {
         new_life - old_life
     }
     pub(crate) fn clear_damage(&mut self) {
+        let mut keepers = Vec::new();
+        self.for_each_functioning_static(None, |source, ability| {
+            if matches!(ability, StaticAbility::KeepMarkedDamage) {
+                keepers.extend(source.permanent);
+            }
+        });
         for index in 0..self.state.permanents.len() {
             let permanent_id = PermanentId(index);
+            if keepers.contains(&permanent_id) {
+                continue;
+            }
             self.state.clear_damage(permanent_id);
         }
     }

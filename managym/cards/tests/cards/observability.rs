@@ -458,6 +458,10 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             "Modification::PreventDamageTo",
             Seen::Via("its shared-effect row with the protected permanents as its program"),
         ),
+        Modification::DoubleDamageReceived => (
+            "Modification::DoubleDamageReceived",
+            Seen::Via("its shared-effect row on the player; the doubled damage lands in life and damage columns"),
+        ),
         Modification::ProtectionFromEverything => (
             "Modification::ProtectionFromEverything",
             Seen::Via("its shared-effect row; the action tensor omits targets naming the player"),
@@ -558,6 +562,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::CantCast(Box::default())),
         (true, Modification::ProtectionFromEverything),
         (true, Modification::PreventDamageTo(Box::default())),
+        (true, Modification::DoubleDamageReceived),
         permanent(Modification::PhasedOut),
         permanent(Modification::Control),
         permanent(Modification::ModeChosen { mode: 1 }),
@@ -599,6 +604,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Targets(_) => "ObjectSelector::Targets",
         ObjectSelector::TargetAndSameName(_) => "ObjectSelector::TargetAndSameName",
         ObjectSelector::Triggering => "ObjectSelector::Triggering",
+        ObjectSelector::TriggeringPlayer => "ObjectSelector::TriggeringPlayer",
         ObjectSelector::Attached => "ObjectSelector::Attached",
         ObjectSelector::AttachedTo(_) => "ObjectSelector::AttachedTo",
         ObjectSelector::CanEquip { .. } => "ObjectSelector::CanEquip",
@@ -2369,6 +2375,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "zhao_taps_nonbasic_lands_and_makes_them_mountains_once_he_conquers",
         ),
+        StaticAbility::KeepMarkedDamage => witnessed(
+            "StaticAbility::KeepMarkedDamage",
+            Seen::Via("the permanent's damage column, which survives cleanup"),
+            "Ancient Adamantoise",
+            "fin",
+            "adamantoise_takes_damage_for_its_controller_and_keeps_it_through_cleanup",
+        ),
         StaticAbility::EntersUntapped { .. } => witnessed(
             "StaticAbility::EntersUntapped",
             Seen::Via("the entering permanent's tapped column"),
@@ -2626,6 +2639,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::EntersUntapped {
             predicate: CardPredicate::card_type(CardType::Land),
         },
+        StaticAbility::KeepMarkedDamage,
         StaticAbility::SetsLandType(StaticLandType {
             predicate: CardPredicate::creature(),
             subtype: "Mountain".into(),
