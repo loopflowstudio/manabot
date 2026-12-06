@@ -301,6 +301,7 @@ PYTHON_CHECKS = {
         "tests/infra/test_bench_card_rebuild.py",
         "tests/infra/test_verify_plan.py",
     ),
+    "scripts/build_managym_extension.py": ("tests/infra/test_verify_plan.py",),
     "scripts/bench_card_rebuild.py": ("tests/infra/test_bench_card_rebuild.py",),
     "scripts/verify_plan.py": ("tests/infra/test_verify_plan.py",),
     "scripts/release/prepare.py": ("tests/infra/test_release.py",),
