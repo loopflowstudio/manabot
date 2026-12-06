@@ -1,0 +1,13 @@
+at: 47af210eb2c7daad7a126ad0ead7b771b471b1ae
+first:
+  - path: experiments/reports/tactics_recalibration.md
+    why: Report with findings and the blocked Etude wiring
+  - path: experiments/tactics_recalibration.py
+    why: Recalibration, shell ablation, non-land probe
+  - path: docs/evaluation.md
+    why: Evaluation doc update
+hide:
+  - path: experiments/data.manifest.json
+    why: Published artifact manifest
+  - path: experiments/ledger.tsv
+    why: Ledger rows
