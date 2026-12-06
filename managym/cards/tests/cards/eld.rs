@@ -15,6 +15,45 @@ use managym::{
 };
 
 #[test]
+fn giant_killer_uses_its_creature_face_in_the_graveyard_and_as_a_creature_spell() {
+    use crate::support::{
+        game::{move_card, pin_top, response_priority_setup},
+        inspect::{now, top_spell},
+        play::cast_profile,
+    };
+    use managym::state::{card::SpellProfile, mana::Color};
+
+    let bird = "Most Decrepit Old Bird";
+    let mut s = response_priority_setup(&["Giant Killer", bird, "Think Twice"]);
+    s.set_player_mana_pool(0, "1U");
+    let milled = pin_top(
+        &mut s,
+        &["Giant Killer", "Think Twice", "Island", "Mountain"],
+    );
+    let bird = move_to_hand(&mut s, bird);
+    cast_profile(&mut s, bird, SpellProfile::Adventure);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, milled[1]), Some(ZoneType::Hand));
+    let assert_creature = |s: &Scenario, zone| {
+        assert_eq!(zone_of(s, milled[0]), Some(zone));
+        let shown = &s.game().state[now(s, milled[0])];
+        assert_eq!(shown.name, "Giant Killer");
+        assert!(shown.types.is_creature());
+        assert_eq!(shown.colors(), [Color::White].into_iter().collect());
+        assert_eq!(shown.mana_value_with_x(0), 1);
+    };
+    assert_creature(&s, ZoneType::Graveyard);
+    let in_hand = move_card(&mut s, milled[0], ZoneType::Hand);
+    assert_creature(&s, ZoneType::Hand);
+    s.set_player_mana_pool(0, "W");
+    cast_profile(&mut s, in_hand, SpellProfile::Front);
+    assert_eq!(top_spell(&s).profile, SpellProfile::Front);
+    assert_creature(&s, ZoneType::Stack);
+    settle(&mut s);
+    assert_creature(&s, ZoneType::Battlefield);
+}
+
+#[test]
 fn fetch_lands_have_distinct_entry_and_life_rules() {
     use managym::flow::event::GameEvent;
 
