@@ -16,11 +16,10 @@
 //     control, then their untap step phases their permanents in (CR 702.26a).
 
 use crate::{
-    cards::content_pack::default_content_pack,
     experience::PresentationRule,
     flow::game::Game,
     state::{
-        card::{CardDefId, Keyword, Keywords, PrintedCharacteristics, StaticAbility},
+        card::{CardDefId, Keyword, Keywords, StaticAbility},
         effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::Color,
@@ -119,6 +118,9 @@ impl Game {
         for object in phased_out {
             if let Ok(id) = self.lookup_current_permanent(object) {
                 self.remove_permanent_from_combat(id);
+                if self.is_prepared(object) {
+                    self.remove_prepared_copy(object);
+                }
             }
         }
         if changes_control {
@@ -126,7 +128,7 @@ impl Game {
         }
     }
 
-    /// Earthbend's animation (CR 702.182a): the object becomes a 0/0 creature
+    /// Earthbend's animation (CR 701.66a): the object becomes a 0/0 creature
     /// with haste in addition to its other types, as three records of one
     /// timestamp (layers 4, 7b and 6) that last as long as the object does.
     pub fn animate_permanent(
@@ -186,15 +188,6 @@ impl Game {
     /// The definition whose activated and triggered abilities the permanent
     /// has from its latest `HasAbilitiesOfSource` record (Koh). Callers that
     /// offer or fire those abilities check ability loss themselves.
-    pub(crate) fn inherited_definition(
-        &self,
-        permanent_id: PermanentId,
-    ) -> Option<&'static PrintedCharacteristics> {
-        default_content_pack()
-            .definition(self.inherited_definition_id(permanent_id)?)
-            .map(|row| &*row.printed)
-    }
-
     pub(crate) fn inherited_definition_id(&self, permanent_id: PermanentId) -> Option<CardDefId> {
         self.effects_on(permanent_id)
             .filter(|effect| effect.modification == Modification::HasAbilitiesOfSource)
@@ -466,13 +459,15 @@ impl Game {
             })
             .collect();
         let is_phased = |object: ObjectId| phased.iter().any(|(other, ..)| *other == object);
-        let mut phasing_in: Vec<ObjectId> = phased
-            .iter()
-            .filter(|(_, controller, attached)| {
-                *controller == player && !attached.is_some_and(is_phased)
-            })
-            .map(|(object, ..)| *object)
-            .collect();
+        let mut phasing_in = Vec::new();
+        for &(object, controller, attached) in &phased {
+            if controller == player
+                && !attached.is_some_and(is_phased)
+                && !phasing_in.contains(&object)
+            {
+                phasing_in.push(object);
+            }
+        }
         let mut index = 0;
         while index < phasing_in.len() {
             let host = phasing_in[index];
@@ -488,6 +483,11 @@ impl Game {
                 && matches!(effect.affected, Affected::Object(object) if phasing_in.contains(&object))
         });
         self.refresh_control();
+        for object in phasing_in {
+            if self.is_prepared(object) {
+                self.create_prepared_copy(object);
+            }
+        }
     }
 
     /// `player`'s turn begins: their "until your next turn" records and
@@ -588,7 +588,7 @@ impl Game {
         }
     }
 
-    fn end_effects(&mut self, ends: impl Fn(&ContinuousEffect) -> bool) -> bool {
+    pub(super) fn end_effects(&mut self, ends: impl Fn(&ContinuousEffect) -> bool) -> bool {
         if !self.state.effects.iter().any(&ends) {
             return false;
         }

@@ -123,7 +123,7 @@ fn noxious_gearhulk() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::another(TargetSpec::creature()),
                     effects: vec![Effect::OptionalPayment {
                         cost: PaymentCost::Mana(ManaCost::default()),
@@ -141,7 +141,8 @@ fn noxious_gearhulk() -> CardDefinition {
                         ],
                         if_declined: vec![],
                     }],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -284,10 +285,10 @@ fn veteran_motorist() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::Crews { subject: TriggerSubject::This },
                     intervening_if: None,
-                    effects: vec![Effect::until_end_of_turn(
+                    program: vec![Effect::until_end_of_turn(
                         ObjectSelector::Triggering,
                         Modification::pump(1, 1),
-                    )],
+                    )].into(),
                 },
             ],
             text_box: "When this creature enters, scry 2.\nWhenever this creature crews a Vehicle, that Vehicle gets +1/+1 until end of turn.".into(),

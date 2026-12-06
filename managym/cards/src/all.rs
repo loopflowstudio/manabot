@@ -23,10 +23,11 @@ fn false_demise() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::dies(TriggerSubject::Attached),
                 intervening_if: None,
-                effects: vec![Effect::put_onto_battlefield(
+                program: vec![Effect::put_onto_battlefield(
                     ObjectSelector::Triggering,
                     false,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

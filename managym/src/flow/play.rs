@@ -25,7 +25,10 @@ use crate::{
         },
         knowledge::Announcement,
         modes::ModeSelection,
-        payment::{bargain_cost, AnnouncedSpell, CostComponent, Help, Operation, Payment},
+        payment::{
+            bargain_cost, AnnouncedSpell, CostComponent, CostPermissionContext, Help, Operation,
+            Payment,
+        },
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
         statics::{Asker, CastProhibition, PlayerPlayRules},
         turn::{PhaseKind, StepKind},
@@ -89,7 +92,6 @@ fn find_payable_hybrid(
 /// grant identity and spending context when the copy is activated.
 fn copiable_activation(ability: &ActivatedAbilityDefinition) -> Arc<CopyException> {
     let mut retained = ability.clone();
-    retained.granted_by = None;
     retained.acquired = None;
     retained.mana_cost.purpose = SpendingContext::Resolving;
     Arc::new(CopyException::GrantActivated(Box::new(retained)))
@@ -1051,48 +1053,30 @@ impl Game {
         life: u32,
         extra: &[CostComponent],
     ) -> bool {
-        let card = cast.spell(&self.state[object]);
-        // A sacrificed or foraged permanent can still tap for mana first,
-        // but can't also be sacrificed for it.
-        let sacrifice = extra.iter().find_map(|part| match part {
-            CostComponent::Sacrifice(cost, _) => Some(cost),
-            _ => None,
-        });
-        if let Some(additional) = sacrifice {
-            let candidates =
-                self.sacrifice_candidates(player, &additional.predicate, Asker::Source(object));
-            return self.can_pay_mana_with_sacrifices(
-                player,
-                cost,
-                candidates,
-                additional.count,
-                life,
-            );
-        }
-        if cast.kicked && card.bargain() {
-            return self
-                .sacrifice_candidates(player, &bargain_cost().predicate, Asker::Source(object))
-                .any(|id| self.can_pay_mana_and_life(player, cost, Some(id), life));
-        }
-        if extra
+        let bargain = (cast.kicked && cast.spell(&self.state[object]).bargain()).then(bargain_cost);
+        let sacrifice = extra
             .iter()
-            .any(|part| matches!(part, CostComponent::Forage { .. }))
+            .find_map(|part| match part {
+                CostComponent::Sacrifice(cost, _) => Some(cost),
+                _ => None,
+            })
+            .or(bargain.as_ref());
+        if sacrifice.is_none()
+            && extra
+                .iter()
+                .any(|part| matches!(part, CostComponent::Forage { .. }))
         {
             return self.can_forage(player, object, cost, life);
         }
         let help = self.spell_help(player, object, cast, cost);
-        if help != Help::default() {
-            let pool = self.pooled_mana(player);
-            self.payable_with_help_and_life(
-                player,
-                &pool,
-                cost,
-                crate::flow::payment::CostPermissionContext::from_help(help),
-                life,
-            )
-        } else {
-            self.can_pay_mana_and_life(player, cost, None, life)
-        }
+        self.payable_with_help_and_life(
+            player,
+            &self.pooled_mana(player),
+            cost,
+            CostPermissionContext::from_help(help),
+            life,
+            sacrifice.map(|cost| (cost, Asker::Source(object))),
+        )
     }
 
     /// CR 601.3a allows proposing an X spell if any legal announcement is permitted.
@@ -1629,7 +1613,6 @@ impl Game {
     }
 
     pub(super) fn finish_casting(&mut self, targeting: SpellTargeting) -> Result<(), AgentError> {
-        let division = targeting.cast.spell(&self.state[targeting.object]).division;
         let player = targeting.player;
         let spell = AnnouncedSpell {
             object: targeting.object,
@@ -1638,47 +1621,8 @@ impl Game {
             targets: targeting.targets.chosen,
             target_req_indices: targeting.targets.clauses,
             target_divisions: targeting.targets.divisions,
-            target_shares: Vec::new(),
         };
-        if division > 0 && !spell.targets.is_empty() {
-            self.pending_choice = Some(PendingChoice::DivideAmongTargets {
-                player,
-                spell: Box::new(spell),
-            });
-            Ok(())
-        } else {
-            self.begin_payment(player, Operation::Spell(spell))
-        }
-    }
-
-    pub(crate) fn divide_target_action(
-        &mut self,
-        player: PlayerId,
-        amount: usize,
-    ) -> Result<(), AgentError> {
-        let Some(PendingChoice::DivideAmongTargets {
-            player: chooser,
-            spell,
-        }) = self.pending_choice.as_mut()
-        else {
-            return Err(AgentError("no target division pending".into()));
-        };
-        if *chooser != player
-            || !spell
-                .shares(spell.cast.spell(&self.state[spell.object]).division)
-                .contains(&amount)
-        {
-            return Err(AgentError("illegal target share".into()));
-        }
-        spell.target_shares.push(amount as u8);
-        if spell.target_shares.len() == spell.targets.len() {
-            let Some(PendingChoice::DivideAmongTargets { spell, .. }) = self.pending_choice.take()
-            else {
-                unreachable!()
-            };
-            self.begin_payment(player, Operation::Spell(*spell))?;
-        }
-        Ok(())
+        self.begin_payment(player, Operation::Spell(spell))
     }
 
     /// Whether `cast` takes `card`'s exile-from-hand alternative cost: such a
@@ -1727,7 +1671,6 @@ impl Game {
             targets,
             target_req_indices,
             target_divisions,
-            target_shares,
         }) = payment.operation
         else {
             unreachable!("activation prepared before costs")
@@ -1758,7 +1701,6 @@ impl Game {
             unreachable!("just pushed spell")
         };
         let paid = u32::from(payment.receipt.total());
-        spell.target_shares = target_shares;
         spell.chosen_modes = chosen_modes;
         spell.spent = payment.receipt;
         spell.target_divisions = target_divisions;
@@ -2219,8 +2161,9 @@ impl Game {
             source: SpendingObject::new(
                 definition.subtypes.iter().map(String::as_str),
                 definition.has_all_creature_types(),
-                definition.types.is_creature(),
+                &definition.types,
             ),
+            equip: ability.equip,
         };
         self.price_card_activation_cost(player, self.state.object_of(card), ability, cost)
     }
@@ -2301,7 +2244,7 @@ impl Game {
             source_definition_id,
             inherited_from,
             ability_index,
-            ability.granted_by,
+            ability.acquired,
             &ability.effects,
         );
         if tap {
@@ -2313,10 +2256,6 @@ impl Game {
         self.state
             .record_activation(permanent_id, ability_index, &ability);
 
-        debug_assert!(
-            ability.granted_by.is_none() || ability.acquired.is_some(),
-            "attached ability grant must carry an Acquired grant key"
-        );
         let id = self.state.id_gen_mut().next_id();
         self.coverage_activated(id, source_object, ability_index, &ability);
         Ok(ActivatedAbilityOnStack {
@@ -2338,7 +2277,6 @@ impl Game {
                 .and_then(|p| p.attached_object()),
             x,
             loyalty_change: None,
-            granted_by: ability.granted_by,
             acquired: ability.acquired,
             paid: PaymentReceipt::default(),
         })
@@ -2390,7 +2328,6 @@ impl Game {
             attached: None,
             x: 0,
             loyalty_change: None,
-            granted_by: None,
             acquired: None,
             paid: PaymentReceipt::default(),
         })
@@ -2409,6 +2346,7 @@ impl Game {
             requirement,
             AbilitySource::new(object, None),
             super::resolution::TargetingSource::printed(player, face),
+            0,
         )
         .filter(move |target| *target != Target::StackSpell(object))
     }

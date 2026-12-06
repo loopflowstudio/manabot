@@ -78,6 +78,7 @@ def _serialize_cast_permission(permission: managym.CastPermission) -> dict[str, 
         "face_down",
         "play_lands",
         "pay_life",
+        "until_your_next_end_step",
     ):
         if getattr(permission, key):
             terms[key] = True
@@ -226,6 +227,7 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "keywords": _keywords(permanent.characteristics.keywords) or None,
         "combat_damage_to_players": list(permanent.combat_damage_to_players) or None,
         "damaged_permanents": list(permanent.damaged_permanents) or None,
+        "crewed_vehicles": list(permanent.crewed_vehicles) or None,
         "ability_resolutions": list(permanent.ability_resolutions) or None,
         "used_abilities": list(permanent.used_abilities) or None,
         "attacked_this_turn": bool(permanent.attacked_this_turn) or None,
@@ -270,6 +272,8 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "combat_damage_taken": history.combat_damage_taken,
         "equip_abilities_activated": history.equip_abilities_activated,
         "max_attack_batch_power": history.max_attack_batch_power,
+        "combat_phases": history.combat_phases,
+        "end_steps": history.end_steps,
         "life_lost": history.life_lost,
     }
     return {key: value for key, value in values.items() if value}
@@ -459,6 +463,11 @@ def _serialize_player(
             else {}
         ),
         **(
+            {"additional_end_steps": player.additional_end_steps}
+            if player.additional_end_steps
+            else {}
+        ),
+        **(
             {"turn_history": turn_history}
             if (turn_history := _turn_history(player.turn_history))
             else {}
@@ -473,6 +482,11 @@ def _serialize_player(
         **(
             {"spent_graveyard_types": spent}
             if (spent := player.spent_graveyard_types)
+            else {}
+        ),
+        **(
+            {"combat_damage_sources": sources}
+            if (sources := player.combat_damage_sources)
             else {}
         ),
         **({"hexproof": True} if player.hexproof else {}),

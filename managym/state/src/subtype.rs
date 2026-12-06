@@ -508,6 +508,17 @@ pub fn subtype_corresponds_to(subtype: &str, card_type: crate::card::CardType) -
     subtype_category(subtype) == Some(wanted)
 }
 
+/// The basic land types in WUBRG order (CR 205.3i); `PropertyValue::basic_land_types`
+/// assigns bits in this order.
+pub const BASIC_LAND_TYPES: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+
+/// Whether `name` is one of the five basic land types (CR 205.3i).
+pub fn is_basic_land_type(name: &str) -> bool {
+    BASIC_LAND_TYPES
+        .iter()
+        .any(|basic| basic.eq_ignore_ascii_case(name))
+}
+
 /// CR 205.3m. An unlisted name is not a creature type; debug builds reject it,
 /// so a new subtype must be classified before any rule reads it.
 pub fn is_creature_type(subtype: &str) -> bool {

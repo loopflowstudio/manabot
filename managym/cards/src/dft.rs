@@ -42,7 +42,7 @@ fn caradora_heart_of_alacria() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::choose_one(vec![
+                program: vec![Effect::choose_one(vec![
                     vec![
                         Effect::select_cards(
                             ObjectSelector::Zone(ZoneType::Library),
@@ -58,7 +58,8 @@ fn caradora_heart_of_alacria() -> CardDefinition {
                         Effect::ShuffleLibrary,
                     ],
                     vec![],
-                ])],
+                ])]
+                .into(),
             }],
             replacement_effects: vec![ReplacementEffect::ModifyCounters {
                 effects_only: false,
@@ -99,10 +100,11 @@ fn alacrian_jaguar() -> CardDefinition {
                         Per::Object,
                     )),
                 },
-                effects: vec![Effect::until_end_of_turn(
+                program: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::pump(2, 2),
-                )],
+                )]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::saddle(1)],

@@ -134,11 +134,12 @@ fn mentor_of_the_meek() -> CardDefinition {
                         ..CardPredicate::creature()
                     }),
                 },
-                effects: vec![Effect::OptionalPayment {
+                program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::parse("{1}")),
                     if_paid: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     if_declined: vec![],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -235,11 +236,12 @@ fn stromkirk_noble() -> CardDefinition {
                     to: Some(Actor::AnyPlayer),
                     per: Per::Object,
                 },
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
                     1,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -362,7 +364,7 @@ fn delver_of_secrets() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
-                effects: vec![Effect::select_cards(
+                program: vec![Effect::select_cards(
                     top.clone(),
                     CardPredicate::default(),
                     0,
@@ -382,7 +384,7 @@ fn delver_of_secrets() -> CardDefinition {
                         },
                     ],
                     vec![],
-                )],
+                )].into(),
             }],
             text_box: "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature.".into(),
             ..Default::default()

@@ -313,8 +313,11 @@ impl PermanentDamageHistory {
         self.0 & Self::TAKEN_THIS_TURN != 0
     }
 
-    pub fn record_taken(&mut self) {
+    /// Return whether this is the first damage dealt to it this turn.
+    pub fn record_taken(&mut self) -> bool {
+        let first = !self.taken_this_turn();
         self.0 |= Self::TAKEN_THIS_TURN;
+        first
     }
 
     /// This battlefield incarnation has dealt positive combat damage (CR 120.2, 400.7).
@@ -371,6 +374,8 @@ pub struct Permanent {
     pub tapped: bool,
     pub summoning_sick: bool,
     pub damage: i32,
+    /// Whether a source with deathtouch dealt damage since the last SBA check
+    /// (CR 704.5h). Unlike marked damage, this expires at that check.
     pub deathtouch_damage: bool,
     #[serde(flatten)]
     pub damage_history: PermanentDamageHistory,
@@ -383,6 +388,7 @@ pub struct Permanent {
     #[serde(skip_serializing_if = "Counters::is_empty")]
     pub counters: Counters,
     /// Keyword-counter timestamps, renewed on additions (CR 613.7c).
+    /// An unmapped counter entered with the permanent at timestamp `id`.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub keyword_counter_timestamps: std::collections::BTreeMap<CounterKind, PublicId>,
     /// Its timestamp (CR 613.7d/e): when it entered, renewed when an Aura or

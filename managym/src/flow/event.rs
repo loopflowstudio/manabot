@@ -116,6 +116,10 @@ pub enum GameEvent {
         /// The card arrived face down: its identity is not public.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         face_down: bool,
+        /// The card left a public zone, excluding face-down exile (CR 400.2,
+        /// 406.3). Face-down battlefield identities are tracked separately.
+        #[serde(skip)]
+        public_source: bool,
         /// Every player saw the card as it moved: it arrived face up in a
         /// public zone, or was shuffled into a library. Only a seen card can
         /// trigger its own discard ability (CR 603.2f).
@@ -295,6 +299,11 @@ pub enum GameEvent {
     Surveilled {
         player: PlayerId,
     },
+    /// A player flipped a coin and won or lost the flip (CR 705.2).
+    CoinFlipped {
+        player: PlayerId,
+        won: bool,
+    },
     /// A player searched their library (CR 701.23), whatever it found.
     LibrarySearched {
         player: PlayerId,
@@ -415,6 +424,7 @@ pub enum EventKind {
     Bent,
     Scried,
     LibrarySearched,
+    CoinFlipped,
     CombatDamageToPlayers,
     CombatDamageTotals,
     PermanentsDied,
@@ -490,6 +500,7 @@ impl GameEvent {
             GameEvent::Surveilled { .. } => EventKind::Surveilled,
             GameEvent::Proliferated { .. } => EventKind::Proliferated,
             GameEvent::LibrarySearched { .. } => EventKind::LibrarySearched,
+            GameEvent::CoinFlipped { .. } => EventKind::CoinFlipped,
             GameEvent::CombatDamageToPlayers { .. } => EventKind::CombatDamageToPlayers,
             GameEvent::CombatDamageTotals { .. } => EventKind::CombatDamageTotals,
             GameEvent::PermanentsDied { .. } => EventKind::PermanentsDied,

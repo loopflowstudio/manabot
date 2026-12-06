@@ -251,7 +251,7 @@ fn witness_protection_removes_the_enchantment_trigger_it_would_cause() {
                     )),
                 },
                 intervening_if: None,
-                effects: vec![Effect::draw_cards(1.into())],
+                program: vec![Effect::draw_cards(1.into())].into(),
             },
         );
         let library = s.zone_size(0, ZoneType::Library);

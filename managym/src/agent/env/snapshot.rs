@@ -39,7 +39,7 @@ pub struct GameSnapshot {
     mana_floats: [ManaFloats; 2],
     mana_payment: [ManaPayment; 2],
     heuristics: [Option<Box<Heuristic>>; 2],
-    heuristic_events: Vec<EventData>,
+    last_step_events: Vec<GameEvent>,
     decision_events: bool,
     policies: [PlayerPolicy; 2],
     reset_seed: u64,
@@ -136,7 +136,7 @@ impl Env {
             mana_floats: game.mana_floats,
             mana_payment: game.mana_payment,
             heuristics: self.heuristics.clone(),
-            heuristic_events: self.heuristic_events.clone(),
+            last_step_events: self.last_step_events.clone(),
             decision_events: self.decision_events,
             policies: self.player_policies,
             reset_seed: self.reset_seed,
@@ -265,7 +265,7 @@ impl GameSnapshot {
         Env {
             game: Some(game),
             heuristics: self.heuristics.clone(),
-            heuristic_events: self.heuristic_events.clone(),
+            last_step_events: self.last_step_events.clone(),
             decision_events: self.decision_events,
             player_policies: self.policies,
             provenance: self.provenance.clone(),
@@ -529,11 +529,25 @@ mod tests {
         let Some(PendingChoice::Pay { payment, .. }) = &mut altered.pending_choice else {
             unreachable!();
         };
-        let Operation::Activation { ability, .. } = &mut payment.operation else {
+        let Operation::Activation {
+            ability,
+            ability_index,
+            ..
+        } = &mut payment.operation
+        else {
             unreachable!();
         };
-        let grantor = ability.granted_by.unwrap().grantor;
-        assert!(ability.acquired.take().is_some());
+        let grant = ability.acquired.take().expect("announced attached grant");
+        let grantor = grant.attachment.unwrap().grantor;
+        let source = game.permanent_object(target).unwrap();
+        assert!(game.activation_catalog_program(
+            source,
+            game.state[source].definition_id,
+            None,
+            *ability_index,
+            Some(grant),
+            &ability.effects,
+        ));
         assert_ne!(altered.state_digest(), snapshot.state_digest());
         let raw = snapshot.to_replay_json().unwrap();
         let rebuilt = GameSnapshot::from_replay_json(&raw).unwrap();
@@ -560,7 +574,7 @@ mod tests {
                 panic!("the paid ability must reach the stack");
             };
             assert_eq!(ability.targets, [Target::Permanent(target)]);
-            assert_eq!(ability.granted_by.unwrap().grantor, grantor);
+            assert_eq!(ability.acquired, Some(grant));
         }
         assert_eq!(
             restored.state_digest().unwrap(),

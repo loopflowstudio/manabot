@@ -76,7 +76,7 @@ fn mirrorwing_dragon() -> CardDefinition {
                     predicate: CardPredicate::instant_or_sorcery(),
                 },
                 intervening_if: None,
-                effects: vec![Effect::ForPlayer {
+                program: vec![Effect::ForPlayer {
                     player: PlayerSelector::TriggeringPlayer,
                     effects: vec![Effect::CopySpell {
                         what: ObjectSelector::Triggering,
@@ -85,7 +85,8 @@ fn mirrorwing_dragon() -> CardDefinition {
                             ObjectSelector::each_other_you_control(CardPredicate::creature()),
                         ),
                     }],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -223,7 +224,7 @@ fn graf_rats() -> CardDefinition {
                 intervening_if: Some(Condition::OwnsMeldPair {
                     partner: SCAVENGERS.into(),
                 }),
-                effects: vec![
+                program: vec![
                     Effect::ExileMeldPair {
                         partner: SCAVENGERS.into(),
                     },
@@ -231,7 +232,8 @@ fn graf_rats() -> CardDefinition {
                         fronts: ["Graf Rats".into(), SCAVENGERS.into()],
                         result: HOST.into(),
                     },
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

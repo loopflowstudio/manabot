@@ -1,4 +1,5 @@
 //! Foundations behavior through ordinary activation, payment and combat.
+use managym::state::ability::TriggerProgram;
 use managym::state::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
 
 use crate::assert_raid;
@@ -1800,11 +1801,12 @@ fn attack_batch_each_doubled_occurrence_keeps_its_attacker() {
             )),
         },
         intervening_if: None,
-        effects: vec![Effect::put_counters(
+        program: vec![Effect::put_counters(
             ObjectSelector::Triggering,
             CounterKind::PlusOnePlusOne,
             1,
-        )],
+        )]
+        .into(),
     };
     until_end_of_turn(
         &mut s,
@@ -2165,11 +2167,12 @@ fn power_batch_once_each_turn_checks_each_attacker_before_spending_the_grant() {
             }),
         },
         intervening_if: Some(Condition::TriggeringHadCounters),
-        effects: vec![Effect::put_counters(
+        program: vec![Effect::put_counters(
             ObjectSelector::Triggering,
             CounterKind::PlusOnePlusOne,
             1,
-        )],
+        )]
+        .into(),
     };
     until_end_of_turn(
         &mut s,
@@ -2228,11 +2231,12 @@ fn power_batch_wrapped_hits_keep_the_creature_and_damage_of_each_hit() {
                 }),
             },
             intervening_if: None,
-            effects: vec![Effect::put_counters(
+            program: vec![Effect::put_counters(
                 ObjectSelector::Triggering,
                 CounterKind::PlusOnePlusOne,
                 EffectValue::TriggeringAmount,
-            )],
+            )]
+            .into(),
         })),
     );
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -2284,7 +2288,7 @@ fn power_batch_printed_intervening_condition_publishes_pending_power() {
             CompareOp::Ge,
             3,
         )),
-        effects: vec![Effect::gain_life(1)],
+        program: vec![Effect::gain_life(1)].into(),
     }];
     clear_summoning_sickness(&mut s, ogre);
     set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
@@ -2332,7 +2336,7 @@ fn power_batch_grantors_with_one_timestamp_have_separate_turn_limits() {
             condition: Box::new(TriggerCondition::attacks(TriggerSubject::This, Per::Object)),
         },
         intervening_if: None,
-        effects: vec![Effect::gain_life(1)],
+        program: vec![Effect::gain_life(1)].into(),
     };
     s.game_mut().apply_continuous(
         None,
@@ -2838,12 +2842,12 @@ fn modal_trigger_rechecks_its_intervening_if_on_resolution() {
                 ObjectSelector::each_you_control(CardPredicate::creature()).count(),
                 2,
             )),
-            effects: vec![Effect::TriggerModes(Modes {
+            program: TriggerProgram::Modes(Modes {
                 modes: vec![vec![Effect::gain_life(2)], vec![Effect::gain_life(5)]],
                 min: 0,
                 up_to: None,
                 unchosen: false,
-            })],
+            }),
         },
     );
     s.advance_until(
@@ -3521,7 +3525,7 @@ fn conqueror_drain_loop(
                 who: Actor::You,
                 nth: None,
             },
-            effects: [Effect::LoseLife {
+            program: [Effect::LoseLife {
                 player: PlayerSelector::EachOpponent,
                 amount: EffectValue::Fixed(1),
             }]
@@ -3531,7 +3535,8 @@ fn conqueror_drain_loop(
                 kind: CounterKind::Poison,
                 count: 1,
             }))
-            .collect(),
+            .collect::<Vec<_>>()
+            .into(),
         },
     );
     if herald {
@@ -3666,7 +3671,7 @@ fn a_state_trigger_loop_draws_while_its_condition_stays_true() {
                     .property(ObjectProperty::Counters(CounterKind::Page), Aggregate::Sum),
                 4,
             )),
-            effects: vec![Effect::gain_life(1)],
+            program: vec![Effect::gain_life(1)].into(),
         },
     );
     set_counters(&mut s, ogre, CounterKind::Page, 4);
@@ -3691,14 +3696,15 @@ fn an_untap_trigger_loop_draws_when_the_trigger_untaps_its_source() {
             condition: TriggerCondition::BecomesUntapped {
                 subject: TriggerSubject::This,
             },
-            effects: vec![
+            program: vec![
                 Effect::Tap {
                     what: ObjectSelector::This,
                 },
                 Effect::Untap {
                     what: ObjectSelector::This,
                 },
-            ],
+            ]
+            .into(),
         },
     );
     s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
@@ -3774,7 +3780,7 @@ fn conqueror_gain_chain(
                 who: Actor::You,
                 nth: None,
             },
-            effects,
+            program: effects.into(),
         },
     );
     clear_hand(&mut s, 0);
@@ -7869,7 +7875,7 @@ fn grant_coil_death_trigger(s: &mut Scenario, coil: managym::state::game_object:
         Modification::GrantTriggered(Box::new(Ability::Triggered {
             condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
-            effects: vec![Effect::gain_life(3)],
+            program: vec![Effect::gain_life(3)].into(),
         })),
         EffectDuration::EndOfTurn,
     );
@@ -8719,7 +8725,7 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
     s.game_mut().state[object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
         intervening_if: None,
-        effects: vec![Effect::TriggerModes(Modes {
+        program: TriggerProgram::Modes(Modes {
             modes: vec![
                 vec![return_creature(Some(4))],
                 vec![return_creature(None)],
@@ -8728,7 +8734,7 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
             min: 0,
             up_to: None,
             unchosen: false,
-        })],
+        }),
     }];
     let ogre = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
     move_from_library(&mut s, 0, "Driver of the Dead", ZoneType::Graveyard);
@@ -9396,7 +9402,8 @@ fn divine_resilience_targets_one_creature_or_any_number_when_kicked() {
 /// Fiery Annihilation offers only Equipment attached to its creature
 /// target, exiles it with the damage, and exiles the creature if it would
 /// die. Equipment moved to another creature in response is an illegal
-/// target and stays, while the damage still resolves.
+/// target and stays, while the damage still resolves. Hexproof on the
+/// creature also makes its still-attached Equipment target illegal.
 #[test]
 fn fiery_annihilation_exiles_only_equipment_still_attached_to_its_target() {
     use crate::support::{
@@ -9431,7 +9438,7 @@ fn fiery_annihilation_exiles_only_equipment_still_attached_to_its_target() {
     attach(&mut s, on_ogre, ogre);
     let giant_card = s.game().permanent_object(giant).unwrap();
     let root = s.snapshot();
-    for moved in [false, true] {
+    for (moved, protected) in [(false, false), (true, false), (false, true)] {
         s.restore(&root);
         cast_card(&mut s, spell);
         assert!(s.choose_target(Target::Permanent(giant)));
@@ -9442,9 +9449,26 @@ fn fiery_annihilation_exiles_only_equipment_still_attached_to_its_target() {
         if moved {
             attach(&mut s, on_giant, ogre);
         }
+        if protected {
+            until_end_of_turn(
+                &mut s,
+                giant,
+                Modification::AddKeywords(managym::state::card::Keywords::of(&[Keyword::Hexproof])),
+            );
+        }
         settle(&mut s);
-        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Exile));
-        assert_eq!(s.game().state.permanents[on_giant].is_some(), moved);
+        assert_eq!(
+            zone_of(&s, giant_card),
+            Some(if protected {
+                ZoneType::Battlefield
+            } else {
+                ZoneType::Exile
+            })
+        );
+        assert_eq!(
+            s.game().state.permanents[on_giant].is_some(),
+            moved || protected
+        );
         assert!(s.game().state.permanents[on_ogre].is_some());
     }
     // A creature without Equipment leaves only the declined second clause.

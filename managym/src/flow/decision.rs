@@ -34,13 +34,12 @@ use crate::{
         retarget::Retargeted,
         sba::SbaProgress,
         statics::Asker,
-        turn::OnceEachTurnKey,
     },
     state::{
-        ability::{Effect, LibraryEnd},
+        ability::{Effect, LibraryEnd, ObjectSelector},
         card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
         effect::CopyException,
-        game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
+        game_object::{AbilitySource, CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         knowledge::LibraryKnowledge,
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
@@ -187,6 +186,19 @@ pub enum FrameCompletion {
 }
 
 impl FrameCompletion {
+    /// Child effect scopes resolve the same ability as their parent. Costs
+    /// and replacement procedures are separate work, even with a saved caller.
+    pub(super) fn resolving_ability(&self) -> Option<PublicId> {
+        match self {
+            Self::Ability(id) => Some(*id),
+            Self::Frame(parent)
+            | Self::Selection(parent)
+            | Self::Pass(parent)
+            | Self::Event { frame: parent, .. } => parent.completion.resolving_ability(),
+            _ => None,
+        }
+    }
+
     /// Whether this completion finishes a whole spell, ability or rule
     /// batch rather than returning to a caller inside the same resolution.
     fn ends_instruction(&self) -> bool {
@@ -232,8 +244,6 @@ impl FrameCompletion {
 /// chosen object as the final target. Presence is checked separately on use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ResolutionTarget {
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub share: u8,
     pub target: Target,
     pub requirement: usize,
     pub legal: bool,
@@ -327,6 +337,10 @@ pub struct EffectFrame {
     pub life_lost: i32,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub cards_drawn: i32,
+    /// Counters actually removed by this scope's `RemoveCounters`
+    /// instructions; a child scope starts its own count.
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub counters_removed: i32,
     /// Inside a draw replacement's instructions: the replacements already
     /// applied to the draw they replace, which never apply to the draws
     /// those instructions make (CR 614.5).
@@ -376,6 +390,10 @@ pub struct EffectFrame {
     /// card's position. A nested selection names its own pool, never this.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub selected_library_top: bool,
+    /// Whether the controller won the scope's latest coin flip
+    /// (`Condition::WonFlip`, CR 705.2).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub won_flip: bool,
     /// The permanent the resolving player chose for the instruction now
     /// running over a `Chosen` selector; cleared once it has run.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -412,10 +430,14 @@ pub struct EffectFrame {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub grantor: Option<ObjectId>,
-    /// The printed index of the resolving triggered ability on its source,
-    /// which keys its "do this only once each turn" use.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ability: Option<usize>,
+    /// The resolving triggered ability's per-turn identity. The canonical frame
+    /// writes its slot here; the source, printed face and grant are adjacent.
+    #[serde(
+        rename = "ability",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_ability_index"
+    )]
+    pub ability_key: Option<crate::state::ability::AbilityKey>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ability_face: Option<crate::state::card::CardDefId>,
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited the
@@ -425,6 +447,13 @@ pub struct EffectFrame {
     /// Effects still to execute.
     pub queue: VecDeque<Effect>,
     pub completion: FrameCompletion,
+}
+
+fn serialize_ability_index<S: serde::Serializer>(
+    key: &Option<crate::state::ability::AbilityKey>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serde::Serialize::serialize(&key.map(|key| key.index), serializer)
 }
 
 /// Runtime progress through one authored `ForEachTarget`, not another program.
@@ -452,8 +481,19 @@ impl EffectFrame {
     }
 
     pub(crate) fn bind_source(&mut self, source: Option<ObjectId>, reference: Option<ObjectId>) {
-        self.source_identity =
-            crate::state::game_object::AbilitySource::optional(source, reference);
+        self.source_identity = AbilitySource::optional(source, reference);
+    }
+
+    pub(super) fn at_announcement(
+        controller: PlayerId,
+        source_identity: Option<AbilitySource>,
+        x: i32,
+    ) -> Self {
+        Self {
+            source_identity,
+            x,
+            ..Self::new(controller, Vec::new())
+        }
     }
 
     /// Give the current instruction an isolated scope and retain its suffix.
@@ -489,6 +529,7 @@ impl EffectFrame {
             excess_damage: 0,
             life_lost: 0,
             cards_drawn: 0,
+            counters_removed: 0,
             draw_applied: None,
             chosen_value: None,
             accepting: [false; 2],
@@ -498,6 +539,7 @@ impl EffectFrame {
             unselected: Vec::new(),
             selected_revealed: false,
             selected_library_top: false,
+            won_flip: false,
             selected_from: None,
             moved: Vec::new(),
             moved_from: Arc::default(),
@@ -510,7 +552,7 @@ impl EffectFrame {
             attached: None,
             triggering_player: None,
             grantor: None,
-            ability: None,
+            ability_key: None,
             ability_face: None,
             acquired: None,
             queue: effects.into(),
@@ -545,7 +587,7 @@ impl EffectFrame {
             attached: self.attached,
             triggering_player: self.triggering_player,
             grantor: self.grantor,
-            ability: self.ability,
+            ability_key: self.ability_key,
             ability_face: self.ability_face,
             acquired: self.acquired,
             draw_applied: self.draw_applied.clone(),
@@ -626,12 +668,35 @@ impl EffectFrame {
         }
     }
 
-    /// Eligible chosen slots for the active clause, in original order.
-    pub fn active_targets(&self) -> impl Iterator<Item = ResolutionTarget> + '_ {
+    pub(super) fn legal_slots(
+        &self,
+        requirement: Option<usize>,
+    ) -> impl Iterator<Item = ResolutionTarget> + Clone + '_ {
         self.targets
             .iter()
             .copied()
-            .filter(|slot| slot.legal && slot.requirement == self.active_requirement)
+            .filter(move |slot| slot.legal && requirement.is_none_or(|i| slot.requirement == i))
+    }
+
+    /// Eligible chosen slots for the active clause, in original order.
+    pub fn active_targets(&self) -> impl Iterator<Item = ResolutionTarget> + Clone + '_ {
+        self.legal_slots(Some(self.active_requirement))
+    }
+
+    /// The legal announced slots named by a selector, before checking presence.
+    /// Untargeted selectors have no slots; a declined clause has an empty iterator.
+    pub(super) fn slots(
+        &self,
+        selector: &ObjectSelector,
+    ) -> Option<impl Iterator<Item = ResolutionTarget> + '_> {
+        let (requirement, limit) = match selector {
+            ObjectSelector::Target(_) => (Some(self.active_requirement), 1),
+            ObjectSelector::Targets(_) => (Some(self.active_requirement), usize::MAX),
+            ObjectSelector::ClauseTarget(index) => (Some(*index), usize::MAX),
+            ObjectSelector::AllTargets => (None, usize::MAX),
+            _ => return None,
+        };
+        Some(self.legal_slots(requirement).take(limit))
     }
 
     /// First legal chosen target of the active requirement, if any.
@@ -787,6 +852,16 @@ pub struct PendingManaBonus {
     pub(crate) printed_index: Option<usize>,
 }
 
+/// Who sees a selection pool that lies in its chooser's library.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LibraryLook {
+    /// Only the chooser (and players sharing their information) looked.
+    Private,
+    /// The instruction revealed every pool card to all players.
+    Revealed,
+}
+
 /// The zone a card selection draws from and the predicate its candidates
 /// were read with.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -794,6 +869,10 @@ pub enum SelectionDomain {
     /// A privately inspected prefix. Resampling only re-reads its pool.
     #[serde(rename = "library_top")]
     LibraryTop(Arc<ZoneSelection>),
+    /// Cards an earlier instruction looked at, still in the library (a
+    /// nested pick among them). Resampling re-reads which qualify.
+    #[serde(rename = "library_pool")]
+    LibraryPool(Arc<ZoneSelection>),
     /// A search re-reads the whole zone. Its bare selection is the form
     /// recorded in existing state digests.
     #[serde(untagged)]
@@ -803,7 +882,9 @@ pub enum SelectionDomain {
 impl SelectionDomain {
     pub fn selection(&self) -> &ZoneSelection {
         match self {
-            Self::Zone(selection) | Self::LibraryTop(selection) => selection,
+            Self::Zone(selection) | Self::LibraryTop(selection) | Self::LibraryPool(selection) => {
+                selection
+            }
         }
     }
 
@@ -811,7 +892,7 @@ impl SelectionDomain {
     pub fn whole_zone(&self) -> Option<&Arc<ZoneSelection>> {
         match self {
             Self::Zone(selection) => Some(selection),
-            Self::LibraryTop(_) => None,
+            Self::LibraryTop(_) | Self::LibraryPool(_) => None,
         }
     }
 }
@@ -851,8 +932,10 @@ pub struct SelectionWalk {
     pub from: crate::state::ability::ObjectSelector,
     /// Each chooser picks only among objects they control.
     pub own: bool,
-    pub min: usize,
-    pub max: Option<usize>,
+    /// Read for each chooser as "you"; the resolving player's bounds are
+    /// already `Fixed`.
+    pub min: crate::state::ability::EffectValue,
+    pub max: Option<crate::state::ability::EffectValue>,
     pub max_total_power: Option<i32>,
     /// Players still to choose, in order.
     pub waiting: Vec<PlayerId>,
@@ -1032,6 +1115,11 @@ pub enum Decision {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         #[serde(serialize_with = "crate::state::game_object::exact")]
         pool: Vec<ObjectId>,
+        /// Who sees a pool of cards in the chooser's library that no
+        /// `LibraryTop` domain names: a nested selection from cards looked
+        /// at or revealed earlier in the same instruction (CR 401.2, 701.20a).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        look: Option<LibraryLook>,
         #[serde(serialize_with = "crate::state::game_object::exact")]
         candidates: Vec<ObjectId>,
         #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -1134,11 +1222,10 @@ pub enum Decision {
     CastDuringResolution {
         player: PlayerId,
         offer: CastOffer,
-        /// The once-each-turn option `(exact source, printed face, ability index)` casting
+        /// The once-each-turn ability key casting
         /// spends ("Do this only once each turn"); declining keeps it.
         #[serde(skip_serializing_if = "Option::is_none")]
-        #[serde(serialize_with = "crate::state::game_object::exact")]
-        spends: Option<OnceEachTurnKey>,
+        spends: Option<crate::state::ability::AbilityKey>,
     },
     /// `player` exiles a matching card from `owner`'s graveyard or a
     /// nontoken permanent `owner` controls (or declines, when `up_to`);
@@ -1311,12 +1398,9 @@ impl Decision {
             | Self::Scry { player, looked, .. }
             | Self::ManifestDread { player, looked }
             | Self::Surveil { player, looked, .. } => Some((*player, looked)),
-            Self::SelectCards {
-                player,
-                pool,
-                from: Some(SelectionDomain::LibraryTop(_)),
-                ..
-            } => Some((*player, pool)),
+            Self::SelectCards { player, pool, .. } if self.library_look().is_some() => {
+                Some((*player, pool))
+            }
             Self::OrderLibrary {
                 player, object_ids, ..
             } => Some((*player, object_ids)),
@@ -1381,7 +1465,28 @@ impl Decision {
             } => looked,
             Self::ChoosePile { face_up, .. } => face_up,
             Self::OpponentSplitsRevealed { revealed, .. } => revealed,
+            Self::SelectCards { pool, .. }
+                if self.library_look() == Some(LibraryLook::Revealed) =>
+            {
+                pool
+            }
             _ => &[],
+        }
+    }
+
+    /// Who sees a card selection's pool of cards in its chooser's library:
+    /// a `LibraryTop` domain is a private look, and a nested selection from
+    /// cards looked at or revealed earlier carries its own `look`.
+    pub fn library_look(&self) -> Option<LibraryLook> {
+        match self {
+            Self::SelectCards {
+                look: Some(look), ..
+            } => Some(*look),
+            Self::SelectCards {
+                from: Some(SelectionDomain::LibraryTop(_)),
+                ..
+            } => Some(LibraryLook::Private),
+            _ => None,
         }
     }
 
@@ -1541,8 +1646,21 @@ impl Game {
         parts
     }
 
+    /// Stack entries for resolving abilities in the caller chain, outermost first.
+    pub(crate) fn resolving_abilities(&self) -> impl DoubleEndedIterator<Item = PublicId> + '_ {
+        self.resolution_continuation()
+            .into_iter()
+            .filter_map(|part| match part {
+                ResolutionRef::Frame(EffectFrame {
+                    completion: FrameCompletion::Ability(id),
+                    ..
+                }) => Some(*id),
+                _ => None,
+            })
+    }
+
     /// Record that the exact source took its ability's once-each-turn option.
-    pub(crate) fn spend_once_each_turn(&mut self, key: OnceEachTurnKey) {
+    pub(crate) fn spend_once_each_turn(&mut self, key: crate::state::ability::AbilityKey) {
         *self
             .state
             .turn
@@ -1583,20 +1701,24 @@ impl Game {
                             .is_some_and(|permanent| permanent.controller == player)
                 })
                 .collect();
-            // A power budget is checked per pick against the signed remaining
-            // total (`available_selections`), so the whole pool stays offered:
-            // a negative-power pick can make room for one over the budget.
-            let candidates = pool.clone();
-            if candidates.len() > walk.min && walk.max != Some(0) {
-                let max = walk.max.unwrap_or(candidates.len());
+            let mut bound = |value: &crate::state::ability::EffectValue| {
+                self.effect_value_for(value, frame, player).max(0) as usize
+            };
+            let min = bound(&walk.min);
+            let max = walk.max.as_ref().map(&mut bound).unwrap_or(pool.len());
+            if pool.len() > min && max > 0 {
+                // A power budget is checked per pick against the signed remaining
+                // total (`available_selections`), so the whole pool stays offered:
+                // a negative-power pick can make room for one over the budget.
                 return Some(Decision::SelectCards {
                     origin: SelectionOrigin::Other,
                     player,
                     from: None,
+                    candidates: pool.clone(),
                     pool,
-                    candidates,
+                    look: None,
                     selected: Vec::new(),
-                    min: walk.min,
+                    min,
                     max,
                     may: false,
                     distinct_names: false,
@@ -1605,10 +1727,11 @@ impl Game {
                     walk: Some(Box::new(walk)),
                 });
             }
-            let forced = if walk.min > 0 { candidates } else { Vec::new() };
-            walk.unchosen
-                .extend(pool.into_iter().filter(|object| !forced.contains(object)));
-            walk.chosen.extend(forced);
+            if min > 0 {
+                walk.chosen.extend(pool);
+            } else {
+                walk.unchosen.extend(pool);
+            }
         }
         let SelectionWalk {
             chosen,
@@ -1649,10 +1772,29 @@ impl Game {
                 .filter_map(|object| self.state.permanent_of(object))
                 .collect();
         }
+        let attachments = match (effect.as_ref(), asker) {
+            (
+                Effect::Attach {
+                    attachment,
+                    what: ObjectSelector::Chosen { .. },
+                    ..
+                },
+                Asker::Frame(frame),
+            ) if !matches!(attachment, ObjectSelector::Chosen { .. }) => {
+                Some(self.selected_permanents(attachment, frame))
+            }
+            _ => None,
+        };
         self.battlefield_permanents(*player)
             .into_iter()
             .filter(|id| self.permanent_matches_predicate(*id, predicate, asker))
             .filter(|id| !excluded.contains(id))
+            .filter(|&host| {
+                attachments.as_ref().is_none_or(|ids| {
+                    ids.iter()
+                        .any(|&attachment| self.can_attach_to(attachment, host))
+                })
+            })
             .collect()
     }
 
@@ -1961,6 +2103,8 @@ impl Game {
                         if let Some(vehicle) = self.state.permanent_of(ability.source_object) {
                             use crate::state::payment::{How, Toward};
                             for object in ability.paid.contributed(How::Tapped, Toward::Crew) {
+                                // CR 702.122d: paying the cost crews the Vehicle.
+                                self.state.turn.record_crew(object, ability.source_object);
                                 if let Some(creature) = self.state.permanent_of(object) {
                                     self.emit_trigger_event(GameEvent::Crews { creature, vehicle });
                                 }
@@ -2131,6 +2275,7 @@ impl Game {
                 | EventBinding::OwnSacrifices
                 | EventBinding::Exploit { .. }
                 | EventBinding::Destroyed
+                | EventBinding::Shuffle { .. }
         ) {
             frame.moved.clear();
             let mut departures = Vec::new();
@@ -2297,11 +2442,9 @@ impl Game {
     pub(crate) fn suspended_decision_action_space(&self) -> Option<ActionSpace> {
         let _payments = self.payment_scan();
         let suspended = self.state.suspended_decision.as_ref()?;
-        let source_focus = suspended
-            .frame
-            .source()
-            .map(|object_id| vec![self.observed_object_id(object_id)])
-            .unwrap_or_default();
+        let visible = self.visible_objects(self.decision_controller(suspended.decision.player()));
+        let source_focus = || visible.source_focus(suspended.frame.source());
+        let entry_focus = |object| visible.focus_id(object).into_iter().collect();
         let space = match &suspended.decision {
             Decision::OrderMeldedCards { player, .. } => ActionSpace {
                 player: Some(*player),
@@ -2312,7 +2455,7 @@ impl Game {
                         mode,
                     })
                     .collect(),
-                focus: source_focus,
+                focus: source_focus(),
             },
             Decision::AssignCombatDamage {
                 player,
@@ -2345,7 +2488,7 @@ impl Game {
                         mode,
                     })
                     .collect(),
-                focus: source_focus,
+                focus: source_focus(),
             },
             Decision::EnterAttacking {
                 player,
@@ -2354,7 +2497,7 @@ impl Game {
             } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::ChooseTarget,
-                focus: vec![self.state.entry_object(*object).id],
+                focus: entry_focus(*object),
                 actions: defenders
                     .iter()
                     .map(|defender| Action::ChooseTarget {
@@ -2381,7 +2524,7 @@ impl Game {
                     })
                     .chain([Action::Decline { player: *player }])
                     .collect(),
-                focus: vec![self.state.entry_object(*object_id).id],
+                focus: entry_focus(*object_id),
             },
             Decision::ChoosePaymentX { player, .. } => ActionSpace {
                 player: Some(*player),
@@ -2396,7 +2539,7 @@ impl Game {
                     })
                     .chain([Action::Decline { player: *player }])
                     .collect(),
-                focus: source_focus,
+                focus: source_focus(),
             },
             Decision::SearchNamed {
                 player,
@@ -2414,7 +2557,7 @@ impl Game {
                     }),
                     self.can_stop_named_search(*owner, name.as_deref(), *remaining, *any_number),
                 ),
-                focus: source_focus,
+                focus: source_focus(),
             },
             Decision::ManaUpfront {
                 player,
@@ -2437,7 +2580,7 @@ impl Game {
                     player: Some(*player),
                     kind,
                     actions,
-                    focus: source_focus,
+                    focus: source_focus(),
                 }
             }
             Decision::Payment(payment) | Decision::Behold(payment) => {
@@ -2461,10 +2604,7 @@ impl Game {
                         player: Some(player),
                         kind: ActionSpaceKind::LookAndSelect,
                         actions,
-                        focus: payment
-                            .entry
-                            .map(|object| vec![self.state[object].id])
-                            .unwrap_or(source_focus),
+                        focus: payment.entry.map(entry_focus).unwrap_or_else(source_focus),
                     });
                 }
                 if let Some(CostComponent::AnyOf(branches)) = payment.current() {
@@ -2483,7 +2623,7 @@ impl Game {
                         player: Some(player),
                         kind: ActionSpaceKind::Modal,
                         actions,
-                        focus: source_focus,
+                        focus: source_focus(),
                     });
                 }
                 let tail_payable = self.can_pay_remaining_tail(payment);
@@ -2504,7 +2644,7 @@ impl Game {
                             player: Some(player),
                             kind: ActionSpaceKind::Discard,
                             actions,
-                            focus: source_focus,
+                            focus: source_focus(),
                         });
                     }
                     // Paying life is one action under manual and automatic
@@ -2521,7 +2661,7 @@ impl Game {
                             player: Some(player),
                             kind: ActionSpaceKind::PayOrNot,
                             actions,
-                            focus: source_focus,
+                            focus: source_focus(),
                         });
                     }
                     Some(CostComponent::Mana { cost, help }) => (cost, *help),
@@ -2543,7 +2683,7 @@ impl Game {
                         player: Some(player),
                         kind: ActionSpaceKind::PayOrNot,
                         actions,
-                        focus: source_focus,
+                        focus: source_focus(),
                     });
                 }
                 let actions =
@@ -2556,13 +2696,13 @@ impl Game {
                         ActionSpaceKind::PayOrNot
                     },
                     actions,
-                    focus: source_focus,
+                    focus: source_focus(),
                 }
             }
             Decision::ManaSpend { player, cost, .. } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
-                focus: source_focus,
+                focus: source_focus(),
                 actions: self
                     .mana_spend_choices(*player, cost)
                     .iter()
@@ -2578,7 +2718,7 @@ impl Game {
             } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
-                focus: source_focus,
+                focus: source_focus(),
                 actions: self.mana_choice_actions(*player, choices),
             },
             Decision::ChooseObject {
@@ -2593,7 +2733,7 @@ impl Game {
                         .map(|id| self.state.permanents[id].as_ref().unwrap().object),
                     *optional,
                 ),
-                focus: source_focus,
+                focus: source_focus(),
             },
             Decision::Retarget {
                 player,
@@ -2613,7 +2753,7 @@ impl Game {
                         })
                         .chain(keep.then_some(Action::Decline { player: *player }))
                         .collect(),
-                    focus: source_focus,
+                    focus: source_focus(),
                 }
             }
             Decision::DistributeCounters { player, .. } => ActionSpace {
@@ -2627,7 +2767,7 @@ impl Game {
                         object: self.state.permanents[id].as_ref().unwrap().object,
                     })
                     .collect(),
-                focus: source_focus,
+                focus: source_focus(),
             },
             Decision::DiscardFromRevealedHand {
                 player, optional, ..
@@ -2639,7 +2779,7 @@ impl Game {
                     self.card_objects(self.revealed_hand_candidates(&suspended.decision)),
                     *optional,
                 ),
-                focus: source_focus,
+                focus: source_focus(),
             },
             Decision::ExileLinked { player, up_to, .. } => {
                 let cards =
@@ -2715,7 +2855,7 @@ impl Game {
                         .filter(|object| !selected.contains(object)),
                     false,
                 ),
-                focus: source_focus,
+                focus: source_focus(),
             },
 
             decision @ Decision::SelectCards {
@@ -2725,7 +2865,7 @@ impl Game {
                 may,
                 ..
             } => {
-                let object_ids = self.available_selections(decision);
+                let object_ids: Vec<_> = self.available_selections(decision).collect();
                 ActionSpace {
                     player: Some(*player),
                     kind: ActionSpaceKind::LookAndSelect,
@@ -2763,7 +2903,7 @@ impl Game {
                     },
                     Action::Decline { player: *player },
                 ],
-                focus: source_focus,
+                focus: source_focus(),
             },
             Decision::Proliferate {
                 player, candidates, ..
@@ -2778,7 +2918,7 @@ impl Game {
                     })
                     .chain(std::iter::once(Action::Decline { player: *player }))
                     .collect(),
-                focus: source_focus,
+                focus: source_focus(),
             },
             Decision::ManifestDread { player, looked } => ActionSpace {
                 player: Some(*player),
@@ -2825,7 +2965,7 @@ impl Game {
                 player: Some(*player),
                 focus: questions
                     .iter()
-                    .map(|q| self.state.entry_object(q.entrant()).id)
+                    .filter_map(|q| visible.focus_id(q.entrant()))
                     .collect(),
                 actions: (0..questions.len())
                     .map(|mode| Action::ChooseMode {
@@ -2843,11 +2983,11 @@ impl Game {
                     | Decision::NameCard {
                         after: AfterNaming::Entry { question },
                         ..
-                    } => question.object.map_or_else(
-                        || source_focus,
-                        |object| vec![self.state.entry_object(object).id],
-                    ),
-                    _ => source_focus,
+                    } => question
+                        .object
+                        .map(entry_focus)
+                        .unwrap_or_else(source_focus),
+                    _ => source_focus(),
                 },
                 actions: (0..scope.option_count())
                     .map(|mode| Action::ChooseMode {
@@ -2861,7 +3001,7 @@ impl Game {
                     Decision::PartitionPiles { looked, next, .. } => {
                         self.object_focus(&looked[*next..=*next])
                     }
-                    _ => source_focus,
+                    _ => source_focus(),
                 };
                 ActionSpace {
                     player: Some(*player),
@@ -2884,7 +3024,7 @@ impl Game {
                         mode,
                     })
                     .collect(),
-                focus: source_focus,
+                focus: source_focus(),
             },
             Decision::LegendRule { player, groups, .. } => ActionSpace {
                 player: Some(*player),
@@ -2918,7 +3058,7 @@ impl Game {
                     player: Some(*player),
                     kind: ActionSpaceKind::Learn,
                     actions,
-                    focus: source_focus,
+                    focus: source_focus(),
                 }
             }
         };
@@ -3107,11 +3247,18 @@ impl Game {
             return self.advance_mana_spend(Some(*mode));
         }
         let mut suspended = self.state.suspended_decision_mut().take().unwrap();
-        let available_selections = matches!(
-            (&suspended.decision, action),
-            (Decision::SelectCards { .. }, Action::SelectCard { .. })
-        )
-        .then(|| self.available_selections(&suspended.decision));
+        if let (Decision::SelectCards { selected, max, .. }, Action::SelectCard { object, .. }) =
+            (&suspended.decision, action)
+        {
+            if selected.len() >= *max
+                || !self
+                    .available_selections(&suspended.decision)
+                    .any(|id| id == *object)
+            {
+                *self.state.suspended_decision_mut() = Some(suspended);
+                return Err(AgentError("not an available selection candidate".into()));
+            }
+        }
         match (&mut suspended.decision, action) {
             (Decision::EnterAttacking { defenders, .. }, Action::ChooseTarget { target, .. })
                 if let Some(defender) = defenders
@@ -3848,7 +3995,14 @@ impl Game {
                         .filter_map(|object| self.state.permanent_of(*object))
                         .map(Target::Permanent)
                         .collect();
-                    self.publish_spell_copies(*spell, *player, exceptions, targets);
+                    let departed = self.frame_departed_spell(&suspended.frame).cloned();
+                    self.publish_spell_copies(
+                        *spell,
+                        *player,
+                        exceptions,
+                        targets,
+                        departed.as_deref(),
+                    );
                     self.run_frame(suspended.frame);
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -4119,16 +4273,16 @@ impl Game {
                     object: object_id, ..
                 },
             ) => {
-                let available = available_selections.expect("selection action");
-                if !available.contains(object_id) || selected.len() >= *max {
-                    *self.state.suspended_decision_mut() = Some(suspended);
-                    return Err(AgentError("not an available selection candidate".into()));
-                }
                 selected.push(*object_id);
                 let (at_max, enough) = (selected.len() == *max, selected.len() >= *min);
                 // Read again after the pick: a name or total-power limit can
                 // rule out what remains.
-                if at_max || self.available_selections(&suspended.decision).is_empty() {
+                if at_max
+                    || self
+                        .available_selections(&suspended.decision)
+                        .next()
+                        .is_none()
+                {
                     debug_assert!(enough);
                     self.finish_card_selection(suspended);
                 } else {
@@ -4365,7 +4519,10 @@ impl Game {
             || (origin == SelectionOrigin::OutsideGame && self.state.zones.is_latest(object))
     }
 
-    fn available_selections(&self, decision: &Decision) -> Vec<ObjectId> {
+    fn available_selections<'a>(
+        &'a self,
+        decision: &'a Decision,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
         let Decision::SelectCards {
             origin,
             candidates,
@@ -4393,17 +4550,13 @@ impl Game {
             .filter(|_| *distinct_names)
             .map(|&object| self.state.entry_object(object).name.as_str())
             .collect();
-        candidates
-            .iter()
-            .copied()
-            .filter(|&object| {
-                self.selection_present(*origin, object)
-                    && !chosen.contains(&object)
-                    && (!*distinct_names
-                        || !names.contains(self.state.entry_object(object).name.as_str()))
-                    && power_left.is_none_or(|left| self.selection_power(object) <= left)
-            })
-            .collect()
+        candidates.iter().copied().filter(move |&object| {
+            self.selection_present(*origin, object)
+                && !chosen.contains(&object)
+                && (!*distinct_names
+                    || !names.contains(self.state.entry_object(object).name.as_str()))
+                && power_left.is_none_or(|left| self.selection_power(object) <= left)
+        })
     }
 
     /// The top `count` objects of `player`'s library, including transient visitors.
@@ -4786,7 +4939,7 @@ impl Game {
             if self.was_revealed_in_library(player, *object)
                 && self.library_from_top(player).nth(position) != Some(*object)
             {
-                *object = self.state.renew_library_appearance(player, *object);
+                *object = self.renew_library_appearance(player, *object);
             }
         }
         let knowledge = self.state.known_library_mut(player);
@@ -4872,7 +5025,7 @@ impl Game {
             if self.was_revealed_in_library(player, *object)
                 && (random || index_of(self, *object) != before)
             {
-                *object = self.state.renew_library_appearance(player, *object);
+                *object = self.renew_library_appearance(player, *object);
             }
         }
         self.state

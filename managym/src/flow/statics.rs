@@ -2306,6 +2306,7 @@ impl Game {
             Condition::DuringCombat => {
                 self.state.turn.current_phase_kind() == crate::flow::turn::PhaseKind::Combat
             }
+            Condition::FirstOfTurn(occurrence) => self.state.turn.first_of_turn(*occurrence),
             Condition::YourTurn => self.active_player() == controller,
             Condition::HasEnduringStory => self.state.players[controller.0].enduring_story,
             Condition::DayNight(when) => self.state.turn.day_night == Some(*when),
@@ -2359,6 +2360,13 @@ impl Game {
                         history.noncombat_damage_taken > 0
                     })
             }
+            Condition::DealtCombatDamageBy {
+                who,
+                source: predicate,
+            } => self.state.turn.combat_hit_sources.iter().any(|hit| {
+                who.includes(controller, hit.player)
+                    && self.lki_matches_predicate(&hit.source, predicate, asker)
+            }),
             Condition::SourceDealtCombatDamage => {
                 source_permanent().is_some_and(|permanent| permanent.damage_history.dealt_combat())
             }
@@ -2426,7 +2434,7 @@ impl Game {
                 self.recorded_object_matches_predicate(object, predicate, asker)
             }),
             Condition::SourceUnprepared => {
-                source_permanent().is_some_and(|p| self.prepared_copy(p.object).is_none())
+                source_permanent().is_some_and(|p| !self.is_prepared(p.object))
             }
             // A departed attacker's row stays in `attack_targets`; only
             // creatures still in combat count (CR 506.4).
@@ -2466,6 +2474,7 @@ impl Game {
                 ).unwrap_or(false))
             }
             Condition::Moved => frame.is_some_and(|frame| !frame.moved.is_empty()),
+            Condition::WonFlip => frame.is_some_and(|frame| frame.won_flip),
             Condition::TargetControlledByYou => {
                 let Some(Target::Permanent(permanent_id)) =
                     frame.and_then(EffectFrame::primary_target)
@@ -2586,7 +2595,8 @@ impl Game {
     pub(crate) fn can_tap_grantor(&self, ability: &ActivatedAbilityDefinition) -> bool {
         !ability.taps_grantor()
             || ability
-                .granted_by
+                .acquired
+                .and_then(|grant| grant.attachment)
                 .and_then(|grant| self.state.permanent_of(grant.grantor))
                 .and_then(|id| self.state.permanents[id].as_ref())
                 .is_some_and(|grantor| !grantor.tapped)
@@ -2609,25 +2619,6 @@ impl Game {
                 permanent_id,
                 Characteristics::restricted_by_summoning_sickness,
             )
-    }
-
-    /// Lethal-damage check (CR 704.5g) against the permanent's
-    /// `characteristics`.
-    pub(crate) fn has_lethal_damage(
-        &self,
-        permanent_id: PermanentId,
-        characteristics: &Characteristics,
-    ) -> bool {
-        let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
-            return false;
-        };
-        if !characteristics.is_creature() {
-            return false;
-        }
-        if permanent.deathtouch_damage && permanent.damage > 0 {
-            return true;
-        }
-        permanent.damage >= characteristics.toughness
     }
 }
 
