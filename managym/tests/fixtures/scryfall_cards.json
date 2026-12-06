@@ -248,6 +248,19 @@
       "Flying"
     ]
   },
+  "0265fd20-a85d-49ce-b338-4c40843a5b18": {
+    "id": "0265fd20-a85d-49ce-b338-4c40843a5b18",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Unexpected Request",
+    "type_line": "Sorcery",
+    "mana_cost": "{2}{R}",
+    "colors": [
+      "R"
+    ],
+    "oracle_text": "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. You may attach an Equipment you control to that creature. If you do, unattach it at the beginning of the next end step.",
+    "keywords": []
+  },
   "026e7167-d665-43d0-a51e-8df2d68cdb5e": {
     "id": "026e7167-d665-43d0-a51e-8df2d68cdb5e",
     "set": "fin",
@@ -450,6 +463,19 @@
       "Halflingcycling"
     ]
   },
+  "038710ca-c756-4e66-a9de-278e676c9f5b": {
+    "id": "038710ca-c756-4e66-a9de-278e676c9f5b",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Aettir and Priwen",
+    "type_line": "Legendary Artifact — Equipment",
+    "mana_cost": "{6}",
+    "colors": [],
+    "oracle_text": "Equipped creature has base power and toughness X/X, where X is your life total.\nEquip {5}",
+    "keywords": [
+      "Equip"
+    ]
+  },
   "038bec82-24a0-4764-a1a0-671f597ebc35": {
     "id": "038bec82-24a0-4764-a1a0-671f597ebc35",
     "set": "shm",
@@ -587,6 +613,22 @@
       "Alliance"
     ]
   },
+  "04a38b92-619e-4fe8-b0cb-6fa31f0824ff": {
+    "id": "04a38b92-619e-4fe8-b0cb-6fa31f0824ff",
+    "set": "msh",
+    "layout": "saga",
+    "name": "The Coming of Galactus",
+    "type_line": "Enchantment — Saga",
+    "mana_cost": "{2}{B}{B}{G}",
+    "colors": [
+      "B",
+      "G"
+    ],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — Destroy up to one target nonland permanent.\nII, III — Each opponent loses 2 life.\nIV — Create Galactus, a legendary 16/16 black Elder Alien creature token with flying, trample, and \"Whenever Galactus attacks, destroy target land.\"",
+    "keywords": [
+      "Trample"
+    ]
+  },
   "04c68dbd-e61b-49a7-aa17-da6b26c9fd29": {
     "id": "04c68dbd-e61b-49a7-aa17-da6b26c9fd29",
     "set": "vow",
@@ -614,6 +656,19 @@
     ],
     "oracle_text": "When Crescent Island Temple enters, for each Shrine you control, create a 1/1 red Monk creature token with prowess. (Whenever you cast a noncreature spell, it gets +1/+1 until end of turn.)\nWhenever another Shrine you control enters, create a 1/1 red Monk creature token with prowess.",
     "keywords": []
+  },
+  "04d327a3-1699-4556-b681-a957671ad142": {
+    "id": "04d327a3-1699-4556-b681-a957671ad142",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Lion Heart",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{4}",
+    "colors": [],
+    "oracle_text": "When this Equipment enters, it deals 2 damage to any target.\nEquipped creature gets +2/+1.\nEquip {2}",
+    "keywords": [
+      "Equip"
+    ]
   },
   "04e491a1-b195-45bb-bf06-345eaee30b81": {
     "id": "04e491a1-b195-45bb-bf06-345eaee30b81",
@@ -1255,6 +1310,22 @@
     "oracle_text": "{5}: Creatures you control get +1/+1 until end of turn.",
     "keywords": []
   },
+  "0a1d6dcd-bd41-4f57-a35b-6613811fe4d4": {
+    "id": "0a1d6dcd-bd41-4f57-a35b-6613811fe4d4",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Adventurer's Airship",
+    "type_line": "Artifact — Vehicle",
+    "mana_cost": "{3}",
+    "colors": [],
+    "power": "3",
+    "toughness": "2",
+    "oracle_text": "Flying\nWhenever this Vehicle attacks, draw a card, then discard a card.\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)",
+    "keywords": [
+      "Flying",
+      "Crew"
+    ]
+  },
   "0a6a6ff0-b1cd-4b06-bd31-612690094e0e": {
     "id": "0a6a6ff0-b1cd-4b06-bd31-612690094e0e",
     "set": "hob",
@@ -1694,6 +1765,19 @@
       }
     ]
   },
+  "0d80c511-2f4d-4f77-8143-7b49b2b19fae": {
+    "id": "0d80c511-2f4d-4f77-8143-7b49b2b19fae",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Stolen Uniform",
+    "type_line": "Instant",
+    "mana_cost": "{U}",
+    "colors": [
+      "U"
+    ],
+    "oracle_text": "Choose target creature you control and target Equipment. Gain control of that Equipment until end of turn. Attach it to the chosen creature. When you lose control of that Equipment this turn, if it's attached to a creature you control, unattach it.",
+    "keywords": []
+  },
   "0d83d2d9-b9d0-47f5-989b-f2c726401ade": {
     "id": "0d83d2d9-b9d0-47f5-989b-f2c726401ade",
     "set": "khm",
@@ -2101,6 +2185,19 @@
     "oracle_text": "As this creature enters, choose an opponent.\nLost Order of Jarkeld's power and toughness are each equal to 1 plus the number of creatures the chosen player controls.",
     "keywords": []
   },
+  "0f93b6ac-54ce-45d0-8549-19307406e6e5": {
+    "id": "0f93b6ac-54ce-45d0-8549-19307406e6e5",
+    "set": "fin",
+    "layout": "normal",
+    "name": "The Darkness Crystal",
+    "type_line": "Legendary Artifact",
+    "mana_cost": "{2}{B}{B}",
+    "colors": [
+      "B"
+    ],
+    "oracle_text": "Black spells you cast cost {1} less to cast.\nIf a nontoken creature an opponent controls would die, instead exile it and you gain 2 life.\n{4}{B}{B}, {T}: Put target creature card exiled with The Darkness Crystal onto the battlefield tapped under your control with two additional +1/+1 counters on it.",
+    "keywords": []
+  },
   "0feb9817-56e1-465a-851c-b2fe202aa8ae": {
     "id": "0feb9817-56e1-465a-851c-b2fe202aa8ae",
     "set": "hob",
@@ -2161,6 +2258,21 @@
       "Flash"
     ]
   },
+  "105a937b-289c-47b5-96a4-654c697bbb7d": {
+    "id": "105a937b-289c-47b5-96a4-654c697bbb7d",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Hero in Training",
+    "type_line": "Creature — Human Hero",
+    "mana_cost": "{2}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "When this creature enters, draw a card. If you control another Hero, you gain 2 life.",
+    "keywords": []
+  },
   "10644127-3da0-484e-9afc-de26d9c34390": {
     "id": "10644127-3da0-484e-9afc-de26d9c34390",
     "set": "msh",
@@ -2176,6 +2288,23 @@
     "oracle_text": "Power-up — {5}{U}: Put a +1/+1 counter on this creature and draw two cards. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)",
     "keywords": [
       "Power-up"
+    ]
+  },
+  "107cb521-9806-47dc-92d8-b43112b63caa": {
+    "id": "107cb521-9806-47dc-92d8-b43112b63caa",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Agent 13, Sharon Carter",
+    "type_line": "Legendary Creature — Human Spy Hero",
+    "mana_cost": "{2}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "3",
+    "toughness": "2",
+    "oracle_text": "Whenever a creature you control attacks alone, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
+    "keywords": [
+      "Investigate"
     ]
   },
   "10874416-fa4c-4aa3-b885-4351d011d208": {
@@ -2297,6 +2426,28 @@
     "toughness": "2",
     "oracle_text": "This creature gets +3/+2 as long as there are four or more creature cards in your graveyard.\n{T}: Add one mana of any color.",
     "keywords": []
+  },
+  "1103da9c-300c-406b-997d-9e5bb7cd02d6": {
+    "id": "1103da9c-300c-406b-997d-9e5bb7cd02d6",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Lightning, Army of One",
+    "type_line": "Legendary Creature — Human Soldier",
+    "mana_cost": "{1}{R}{W}",
+    "colors": [
+      "R",
+      "W"
+    ],
+    "power": "3",
+    "toughness": "2",
+    "oracle_text": "First strike, trample, lifelink\nStagger — Whenever Lightning deals combat damage to a player, until your next turn, if a source would deal damage to that player or a permanent that player controls, it deals double that damage instead.",
+    "keywords": [
+      "Lifelink",
+      "Stagger",
+      "First strike",
+      "Trample",
+      "Double"
+    ]
   },
   "11040ecd-3153-4029-b42b-1441bc51ec34": {
     "id": "11040ecd-3153-4029-b42b-1441bc51ec34",
@@ -2465,6 +2616,40 @@
         "toughness": "2",
         "oracle_text": "Flying"
       }
+    ]
+  },
+  "11f1d378-c78c-402a-ac46-2d32598c23e7": {
+    "id": "11f1d378-c78c-402a-ac46-2d32598c23e7",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Samurai's Katana",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{2}{R}",
+    "colors": [
+      "R"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +2/+2, has trample and haste, and is a Samurai in addition to its other types.\nMurasame — Equip {5}",
+    "keywords": [
+      "Murasame",
+      "Job select",
+      "Equip"
+    ]
+  },
+  "11fc8221-756a-4919-9272-38793e9c1ad9": {
+    "id": "11fc8221-756a-4919-9272-38793e9c1ad9",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Super-Skrull",
+    "type_line": "Legendary Creature — Skrull Shapeshifter Villain",
+    "mana_cost": "{1}{B}{B}{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "4",
+    "toughness": "5",
+    "oracle_text": "Flying\n{2}{W}: Create a 0/4 colorless Wall creature token with defender.\n{3}{G}: Super-Skrull gets +4/+4 until end of turn.\n{4}{R}: Super-Skrull deals 4 damage to target creature.\n{5}{U}: Target player draws four cards.",
+    "keywords": [
+      "Flying"
     ]
   },
   "1205ac7e-4d4e-4849-b3ae-1e4e0558fd96": {
@@ -2669,6 +2854,23 @@
       "Amass"
     ]
   },
+  "1383e587-df58-4b45-9067-b9399e90b9ed": {
+    "id": "1383e587-df58-4b45-9067-b9399e90b9ed",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Agent Phil Coulson",
+    "type_line": "Legendary Creature — Human Spy Hero",
+    "mana_cost": "{1}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "Vigilance\n{T}: Put a +1/+1 counter on each other Hero you control.",
+    "keywords": [
+      "Vigilance"
+    ]
+  },
   "1397f689-dca1-4d35-864b-92c5606afb9a": {
     "id": "1397f689-dca1-4d35-864b-92c5606afb9a",
     "set": "blb",
@@ -2768,6 +2970,22 @@
     "keywords": [
       "Crew",
       "Firebending"
+    ]
+  },
+  "13e81e32-7246-46b9-872e-cde77cedd197": {
+    "id": "13e81e32-7246-46b9-872e-cde77cedd197",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Coral Sword",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{R}",
+    "colors": [
+      "R"
+    ],
+    "oracle_text": "Flash\nWhen this Equipment enters, attach it to target creature you control. That creature gains first strike until end of turn.\nEquipped creature gets +1/+0.\nEquip {1}",
+    "keywords": [
+      "Equip",
+      "Flash"
     ]
   },
   "1400155f-8911-45fd-aab2-998c8a28292c": {
@@ -2881,6 +3099,21 @@
       "Empower Jace",
       "Behold"
     ]
+  },
+  "1467d7c9-00d8-43f1-b4e7-a279d2b10503": {
+    "id": "1467d7c9-00d8-43f1-b4e7-a279d2b10503",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Patriot, Shield Wielder",
+    "type_line": "Legendary Creature — Human Hero",
+    "mana_cost": "{1}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "{2}, {T}: Another target creature you control gets +2/+0 and gains hexproof until end of turn. (It can't be the target of spells or abilities your opponents control.)",
+    "keywords": []
   },
   "148bbaab-bc7b-46ab-8e18-ade69d71d847": {
     "id": "148bbaab-bc7b-46ab-8e18-ade69d71d847",
@@ -3498,6 +3731,19 @@
       "Landfall"
     ]
   },
+  "19bd0885-baaa-40f2-9c59-b1ea53807540": {
+    "id": "19bd0885-baaa-40f2-9c59-b1ea53807540",
+    "set": "fin",
+    "layout": "normal",
+    "name": "The Wind Crystal",
+    "type_line": "Legendary Artifact",
+    "mana_cost": "{2}{W}{W}",
+    "colors": [
+      "W"
+    ],
+    "oracle_text": "White spells you cast cost {1} less to cast.\nIf you would gain life, you gain twice that much life instead.\n{4}{W}{W}, {T}: Creatures you control gain flying and lifelink until end of turn.",
+    "keywords": []
+  },
   "19cc91f0-e724-41ac-b6d8-9a293bd63b42": {
     "id": "19cc91f0-e724-41ac-b6d8-9a293bd63b42",
     "set": "hob",
@@ -3578,6 +3824,23 @@
     "toughness": "1",
     "oracle_text": "",
     "keywords": []
+  },
+  "1a9b8723-4383-4c14-b24d-52863af8703d": {
+    "id": "1a9b8723-4383-4c14-b24d-52863af8703d",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Tonberry",
+    "type_line": "Creature — Salamander Horror",
+    "mana_cost": "{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "2",
+    "toughness": "1",
+    "oracle_text": "This creature enters tapped with a stun counter on it. (If it would become untapped, remove a stun counter from it instead.)\nChef's Knife — During your turn, this creature has first strike and deathtouch.",
+    "keywords": [
+      "Chef's Knife"
+    ]
   },
   "1affba6d-2cca-4cdf-8690-1e23ffbe8462": {
     "id": "1affba6d-2cca-4cdf-8690-1e23ffbe8462",
@@ -4398,6 +4661,21 @@
     "oracle_text": "Flying\nWhenever you draw your second card each turn, create a 1/1 blue Faerie creature token with flying.",
     "keywords": [
       "Flying"
+    ]
+  },
+  "20e93f86-9e20-4e08-9bf7-ae6ebebf6876": {
+    "id": "20e93f86-9e20-4e08-9bf7-ae6ebebf6876",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Falcon's Wing Harness",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{1}{U}",
+    "colors": [
+      "U"
+    ],
+    "oracle_text": "When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +1/+1 and has flying and ward {1}. (Whenever equipped creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {1}.)\nEquip {2}{U} ({2}{U}: Attach to target creature you control. Equip only as a sorcery.)",
+    "keywords": [
+      "Equip"
     ]
   },
   "211045e1-85c7-4088-b830-a2afa0fe520b": {
@@ -5673,6 +5951,22 @@
     "oracle_text": "When this creature enters, you gain life equal to the greatest toughness among other creatures you control.",
     "keywords": []
   },
+  "2ac03e90-1e16-453f-88e4-a0448db73403": {
+    "id": "2ac03e90-1e16-453f-88e4-a0448db73403",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Bard's Bow",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{2}{G}",
+    "colors": [
+      "G"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +2/+2, has reach, and is a Bard in addition to its other types.\nPerseus's Bow — Equip {6} ({6}: Attach to target creature you control. Equip only as a sorcery.)",
+    "keywords": [
+      "Job select",
+      "Equip"
+    ]
+  },
   "2ae83b4e-e5a4-4c98-8d16-eef3c71b8ff2": {
     "id": "2ae83b4e-e5a4-4c98-8d16-eef3c71b8ff2",
     "set": "tla",
@@ -5851,6 +6145,38 @@
       "Power-up",
       "Trample",
       "Fight"
+    ]
+  },
+  "2c89acf5-20f0-4441-b96f-2c5cacd685fb": {
+    "id": "2c89acf5-20f0-4441-b96f-2c5cacd685fb",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Okoye, Dora Milaje Leader",
+    "type_line": "Legendary Creature — Human Warrior Hero",
+    "mana_cost": "{3}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "3",
+    "toughness": "2",
+    "oracle_text": "When Okoye enters, create two 1/1 white Soldier creature tokens.\nAttacking creature tokens you control have first strike.",
+    "keywords": []
+  },
+  "2c8aab8d-2dfe-49c8-9aa8-536b0587b467": {
+    "id": "2c8aab8d-2dfe-49c8-9aa8-536b0587b467",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Leader, Super-Genius",
+    "type_line": "Legendary Creature — Gamma Scientist Villain",
+    "mana_cost": "{2}{U}{U}",
+    "colors": [
+      "U"
+    ],
+    "power": "1",
+    "toughness": "3",
+    "oracle_text": "If a creature you control would connive, instead you draw a card, then that creature connives.\nAt the beginning of combat on your turn, target creature you control connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)",
+    "keywords": [
+      "Connive"
     ]
   },
   "2c9b8582-8887-4652-82e2-f9b11ee21545": {
@@ -6480,6 +6806,22 @@
     "oracle_text": "Creatures you control get +1/+0 and gain indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy them.)",
     "keywords": []
   },
+  "30db372e-0b4c-4e16-9667-bf3fda666f72": {
+    "id": "30db372e-0b4c-4e16-9667-bf3fda666f72",
+    "set": "fin",
+    "layout": "normal",
+    "name": "White Mage's Staff",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{1}{W}",
+    "colors": [
+      "W"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+1, has \"Whenever this creature attacks, you gain 1 life,\" and is a Cleric in addition to its other types.\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)",
+    "keywords": [
+      "Job select",
+      "Equip"
+    ]
+  },
   "30df3e33-2f17-4067-99f1-5db6b0f41fd4": {
     "id": "30df3e33-2f17-4067-99f1-5db6b0f41fd4",
     "set": "fdn",
@@ -6903,6 +7245,19 @@
       "First strike"
     ]
   },
+  "339acb17-4b8e-4836-9cc5-8a0a946ebc73": {
+    "id": "339acb17-4b8e-4836-9cc5-8a0a946ebc73",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Arc Reactor",
+    "type_line": "Artifact",
+    "mana_cost": "{5}",
+    "colors": [],
+    "oracle_text": "Improvise (Your artifacts can help cast this spell. Each artifact you tap after you're done activating mana abilities pays for {1}.)\nThis artifact enters tapped.\n{T}: Add {C}{C}{C}.",
+    "keywords": [
+      "Improvise"
+    ]
+  },
   "33b97433-e16c-422e-a0ca-f6b1e98d8681": {
     "id": "33b97433-e16c-422e-a0ca-f6b1e98d8681",
     "set": "tla",
@@ -7223,6 +7578,38 @@
       "Enchant"
     ]
   },
+  "35e11911-799c-4d82-9109-3ca27964bef0": {
+    "id": "35e11911-799c-4d82-9109-3ca27964bef0",
+    "set": "msh",
+    "layout": "normal",
+    "name": "U.S.Agent, John Walker",
+    "type_line": "Legendary Creature — Human Soldier Hero",
+    "mana_cost": "{3}{W/B}",
+    "colors": [
+      "B",
+      "W"
+    ],
+    "power": "3",
+    "toughness": "2",
+    "oracle_text": "When U.S.Agent enters, create a colorless Equipment artifact token named Sturdy Shield with \"Equipped creature gets +1/+2\" and equip {2}. Attach it to U.S.Agent.",
+    "keywords": []
+  },
+  "35e8f140-055f-4fc7-a765-fb030d828214": {
+    "id": "35e8f140-055f-4fc7-a765-fb030d828214",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Black Mage's Rod",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{1}{B}",
+    "colors": [
+      "B"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+0, has \"Whenever you cast a noncreature spell, this creature deals 1 damage to each opponent,\" and is a Wizard in addition to its other types.\nEquip {3}",
+    "keywords": [
+      "Job select",
+      "Equip"
+    ]
+  },
   "36012810-0e83-4640-8ba7-7262229f1b84": {
     "id": "36012810-0e83-4640-8ba7-7262229f1b84",
     "set": "fdn",
@@ -7391,6 +7778,19 @@
     "oracle_text": "{G}: Exile target card from a graveyard. If it was a creature card, put a +1/+1 counter on this creature and you gain 1 life.",
     "keywords": []
   },
+  "374d7383-a1a7-4eea-91f7-290180e14cc9": {
+    "id": "374d7383-a1a7-4eea-91f7-290180e14cc9",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Buster Sword",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{3}",
+    "colors": [],
+    "oracle_text": "Equipped creature gets +3/+2.\nWhenever equipped creature deals combat damage to a player, draw a card, then you may cast a spell from your hand with mana value less than or equal to that damage without paying its mana cost.\nEquip {2}",
+    "keywords": [
+      "Equip"
+    ]
+  },
   "377f1a20-b270-4b07-9892-7170cd0bee38": {
     "id": "377f1a20-b270-4b07-9892-7170cd0bee38",
     "set": "tdsk",
@@ -7553,6 +7953,27 @@
     "keywords": [
       "Amass",
       "Flashback"
+    ]
+  },
+  "38e87542-50f7-4812-9338-84e4b9b7bb44": {
+    "id": "38e87542-50f7-4812-9338-84e4b9b7bb44",
+    "set": "msh",
+    "layout": "normal",
+    "name": "M.O.D.O.K.",
+    "type_line": "Legendary Artifact Creature — Villain",
+    "mana_cost": "{3}{B}{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "Flying, lifelink\nMental Organism — Pay 3 life: M.O.D.O.K. connives. Activate only during your turn. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)\nDesigned Only for Killing — Creatures your opponents control get -1/-1.",
+    "keywords": [
+      "Mental Organism",
+      "Flying",
+      "Lifelink",
+      "Designed Only for Killing",
+      "Connive"
     ]
   },
   "38eca0ae-d400-4afb-9a45-7100f4cd7149": {
@@ -8063,6 +8484,23 @@
       "Cycling"
     ]
   },
+  "3b72c9e9-1cb2-4374-873a-53af293d86d0": {
+    "id": "3b72c9e9-1cb2-4374-873a-53af293d86d0",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Luke Cage, Power Man",
+    "type_line": "Legendary Creature — Human Hero",
+    "mana_cost": "{3}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "2",
+    "toughness": "5",
+    "oracle_text": "Unbreakable Skin — Whenever Luke Cage attacks alone, he gets +2/+0 and gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy him.)",
+    "keywords": [
+      "Unbreakable Skin"
+    ]
+  },
   "3b74a806-ed74-458e-8903-d3d084e9f507": {
     "id": "3b74a806-ed74-458e-8903-d3d084e9f507",
     "set": "eld",
@@ -8174,6 +8612,22 @@
         "mana_cost": "{B}",
         "oracle_text": "Return target creature card from your graveyard to your hand."
       }
+    ]
+  },
+  "3c379a3f-bde1-4dc1-9843-afcb5f40792f": {
+    "id": "3c379a3f-bde1-4dc1-9843-afcb5f40792f",
+    "set": "msh",
+    "layout": "saga",
+    "name": "Avengers: Under Siege",
+    "type_line": "Enchantment — Saga",
+    "mana_cost": "{2}{B}{R}",
+    "colors": [
+      "B",
+      "R"
+    ],
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Create two 2/1 black Villain creature tokens with menace.\nII — This Saga deals 2 damage to each non-Villain creature and each opponent.\nIII — Create a Treasure token for each Villain you control.",
+    "keywords": [
+      "Treasure"
     ]
   },
   "3c9faf98-11bb-4407-aec9-d0d43dbaba34": {
@@ -8580,6 +9034,25 @@
     "oracle_text": "{3}{G}: This creature becomes a Werewolf. Put two +1/+1 counters on it and you draw a card. Activate only once.",
     "keywords": []
   },
+  "3f56c0e7-5b07-48e3-b0ca-5d09ddc8de9a": {
+    "id": "3f56c0e7-5b07-48e3-b0ca-5d09ddc8de9a",
+    "set": "msh",
+    "layout": "normal",
+    "name": "The Sentry, Golden Guardian",
+    "type_line": "Legendary Creature — Human Hero",
+    "mana_cost": "{3}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "5",
+    "toughness": "5",
+    "oracle_text": "Flying, vigilance, indestructible\nWhen The Sentry enters, target opponent creates The Void, a legendary 5/5 black Horror Villain creature token with flying, indestructible, and \"The Void attacks each combat if able.\"",
+    "keywords": [
+      "Flying",
+      "Indestructible",
+      "Vigilance"
+    ]
+  },
   "3f57e0f9-e232-489c-b991-d0d23f75d8dd": {
     "id": "3f57e0f9-e232-489c-b991-d0d23f75d8dd",
     "set": "tla",
@@ -8771,6 +9244,25 @@
     "oracle_text": "This land enters tapped.\n{T}: Add {C}.\n{3}, {T}, Return this land to its owner's hand: Search your library for a Gate card, put it onto the battlefield, then shuffle. If you control ten or more Gates with different names, you win the game.",
     "keywords": []
   },
+  "401f9ccf-f30c-4777-9a5b-4c340e724fff": {
+    "id": "401f9ccf-f30c-4777-9a5b-4c340e724fff",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Kree Commandos",
+    "type_line": "Creature — Kree Soldier Villain",
+    "mana_cost": "{2}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "2",
+    "toughness": "1",
+    "oracle_text": "Flying, vigilance\nProwess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)",
+    "keywords": [
+      "Flying",
+      "Prowess",
+      "Vigilance"
+    ]
+  },
   "4085a5bf-a71b-4c73-9b39-0dcc328fe11b": {
     "id": "4085a5bf-a71b-4c73-9b39-0dcc328fe11b",
     "set": "zen",
@@ -8875,6 +9367,21 @@
     "toughness": "3",
     "oracle_text": "Whenever a nontoken artifact creature you control deals combat damage to a player, that player gets two poison counters. (A player with ten or more poison counters loses the game.)",
     "keywords": []
+  },
+  "4122ae40-800d-4b6b-93c9-aa503c33f1a9": {
+    "id": "4122ae40-800d-4b6b-93c9-aa503c33f1a9",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Panther Pounce",
+    "type_line": "Instant",
+    "mana_cost": "{W}",
+    "colors": [
+      "W"
+    ],
+    "oracle_text": "Target player investigates. Target creature gets +1/+0 and gains flying until end of turn. Untap it. (To investigate, create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
+    "keywords": [
+      "Investigate"
+    ]
   },
   "41463827-46de-40c4-ac2b-1fdf6aa36f65": {
     "id": "41463827-46de-40c4-ac2b-1fdf6aa36f65",
@@ -9370,6 +9877,22 @@
     ],
     "oracle_text": "Arc Trail deals 2 damage to any target and 1 damage to any other target.",
     "keywords": []
+  },
+  "446506c5-5e1d-4b42-aef3-ea247d7881ef": {
+    "id": "446506c5-5e1d-4b42-aef3-ea247d7881ef",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Paladin's Arms",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{2}{W}",
+    "colors": [
+      "W"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +2/+1, has ward {1}, and is a Knight in addition to its other types.\nLightbringer and Hero's Shield — Equip {4} ({4}: Attach to target creature you control. Equip only as a sorcery.)",
+    "keywords": [
+      "Job select",
+      "Equip"
+    ]
   },
   "448de757-ac16-4529-b851-1a1331b821a5": {
     "id": "448de757-ac16-4529-b851-1a1331b821a5",
@@ -10233,6 +10756,22 @@
     "oracle_text": "",
     "keywords": []
   },
+  "4938e23f-b5da-493b-9904-af61a3733ba0": {
+    "id": "4938e23f-b5da-493b-9904-af61a3733ba0",
+    "set": "msh",
+    "layout": "normal",
+    "name": "S.H.I.E.L.D. Spy Kit",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{W}",
+    "colors": [
+      "W"
+    ],
+    "oracle_text": "Equipped creature gets +1/+1.\nWhenever equipped creature attacks alone, untap it and scry 1. (Look at the top card of your library. You may put that card on the bottom.)\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+    "keywords": [
+      "Equip",
+      "Scry"
+    ]
+  },
   "4951bf75-1a88-4c85-b4e9-063d84f1dabf": {
     "id": "4951bf75-1a88-4c85-b4e9-063d84f1dabf",
     "set": "gtc",
@@ -10324,6 +10863,19 @@
     "power": "2",
     "toughness": "2",
     "oracle_text": "Whenever another creature you control enters, put a +1/+1 counter on that creature.",
+    "keywords": []
+  },
+  "49e36cac-3999-40b3-91b3-85af4fded679": {
+    "id": "49e36cac-3999-40b3-91b3-85af4fded679",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Dark Deed",
+    "type_line": "Instant",
+    "mana_cost": "{1}{B}",
+    "colors": [
+      "B"
+    ],
+    "oracle_text": "Target creature gets -4/-4 until end of turn.",
     "keywords": []
   },
   "4a1f1472-55b4-450d-8e4d-7297130a0cf3": {
@@ -10445,6 +10997,21 @@
     "oracle_text": "When this creature enters, gain control of target creature with mana value less than or equal to the number of Vampires you control until end of turn. Untap that creature. It gains haste until end of turn.",
     "keywords": []
   },
+  "4b2fffb8-d538-4772-8fbc-9bec3b9c4d9c": {
+    "id": "4b2fffb8-d538-4772-8fbc-9bec3b9c4d9c",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Crowd of True Believers",
+    "type_line": "Creature — Human Citizen",
+    "mana_cost": "{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "1",
+    "toughness": "2",
+    "oracle_text": "{T}: Target creature you control that's attacking alone gets +1/+0 until end of turn. You gain 1 life.",
+    "keywords": []
+  },
   "4b3a4c7d-3126-4bde-9dca-cb6a1e2f37c9": {
     "id": "4b3a4c7d-3126-4bde-9dca-cb6a1e2f37c9",
     "set": "fdn",
@@ -10460,6 +11027,20 @@
     "oracle_text": "Flying\nWhenever you cast a noncreature or Dragon spell, this creature deals 1 damage to each opponent.",
     "keywords": [
       "Flying"
+    ]
+  },
+  "4b5433ac-0d36-4472-bf8b-d22f0ffd367b": {
+    "id": "4b5433ac-0d36-4472-bf8b-d22f0ffd367b",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Captain America's Shield",
+    "type_line": "Legendary Artifact — Equipment",
+    "mana_cost": "{2}",
+    "colors": [],
+    "oracle_text": "Indestructible\nEquipped creature gets +0/+8 and has vigilance.\nWhenever equipped creature attacks, tap target creature defending player controls.\nEquip {2}",
+    "keywords": [
+      "Indestructible",
+      "Equip"
     ]
   },
   "4b546bcf-2e86-42af-bf32-81c7fd36ef8c": {
@@ -10584,6 +11165,25 @@
     ],
     "oracle_text": "Creatures you control gain trample until end of turn. (Each of those creatures can deal excess combat damage to the player or planeswalker it's attacking.)\nDraw a card.",
     "keywords": []
+  },
+  "4c139f30-5ecd-48fd-ae7c-ec2cc98889ff": {
+    "id": "4c139f30-5ecd-48fd-ae7c-ec2cc98889ff",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Ancient Adamantoise",
+    "type_line": "Creature — Turtle",
+    "mana_cost": "{5}{G}{G}{G}",
+    "colors": [
+      "G"
+    ],
+    "power": "8",
+    "toughness": "20",
+    "oracle_text": "Vigilance, ward {3}\nDamage isn't removed from this creature during cleanup steps.\nAll damage that would be dealt to you and other permanents you control is dealt to this creature instead.\nWhen this creature dies, exile it and create ten tapped Treasure tokens.",
+    "keywords": [
+      "Vigilance",
+      "Treasure",
+      "Ward"
+    ]
   },
   "4c3c5778-4760-4a8c-8d8d-693e29a0a74b": {
     "id": "4c3c5778-4760-4a8c-8d8d-693e29a0a74b",
@@ -11025,6 +11625,21 @@
     "oracle_text": "This creature enters tapped.",
     "keywords": []
   },
+  "4f352b5e-9731-4a8e-b872-db5d3bf32211": {
+    "id": "4f352b5e-9731-4a8e-b872-db5d3bf32211",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Quina, Qu Gourmet",
+    "type_line": "Legendary Creature — Qu",
+    "mana_cost": "{2}{G}",
+    "colors": [
+      "G"
+    ],
+    "power": "2",
+    "toughness": "3",
+    "oracle_text": "If one or more tokens would be created under your control, those tokens plus a 1/1 green Frog creature token are created instead.\n{2}, Sacrifice a Frog: Put a +1/+1 counter on Quina.",
+    "keywords": []
+  },
   "4f442970-5355-4abf-8684-17daaa8e469b": {
     "id": "4f442970-5355-4abf-8684-17daaa8e469b",
     "set": "tla",
@@ -11194,6 +11809,20 @@
     "oracle_text": "{1}: Add one mana of any color. Activate only once each turn.\n{5}, {T}, Sacrifice this artifact: It deals 5 damage to target creature.",
     "keywords": []
   },
+  "4fe5952d-f50f-443a-b960-657fc4bc1965": {
+    "id": "4fe5952d-f50f-443a-b960-657fc4bc1965",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Vibranium Energy Daggers",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{1}",
+    "colors": [],
+    "oracle_text": "Indestructible (Effects that say \"destroy\" don't destroy this Equipment.)\nEquipped creature gets +2/+2.\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)",
+    "keywords": [
+      "Indestructible",
+      "Equip"
+    ]
+  },
   "4ff6da82-d7dd-4b59-b7e6-30670cea7169": {
     "id": "4ff6da82-d7dd-4b59-b7e6-30670cea7169",
     "set": "fra",
@@ -11300,6 +11929,19 @@
     "keywords": [
       "Flashback"
     ]
+  },
+  "50a6aa80-79a3-46f3-9cc1-5bf663b64976": {
+    "id": "50a6aa80-79a3-46f3-9cc1-5bf663b64976",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Hire a Crew",
+    "type_line": "Instant",
+    "mana_cost": "{2}{R}",
+    "colors": [
+      "R"
+    ],
+    "oracle_text": "Create a 2/1 black Villain creature token with menace, then creatures you control get +1/+0 until end of turn. (A creature with menace can't be blocked except by two or more creatures.)",
+    "keywords": []
   },
   "50bf5c8b-f218-46b7-843c-8d8083f02fd2": {
     "id": "50bf5c8b-f218-46b7-843c-8d8083f02fd2",
@@ -12787,6 +13429,23 @@
     "oracle_text": "Destroy target creature or planeswalker.",
     "keywords": []
   },
+  "59c4a1a2-623c-43b2-8005-ecb5c6436c10": {
+    "id": "59c4a1a2-623c-43b2-8005-ecb5c6436c10",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Magitek Armor",
+    "type_line": "Artifact — Vehicle",
+    "mana_cost": "{3}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "4",
+    "toughness": "4",
+    "oracle_text": "When this Vehicle enters, create a 1/1 colorless Hero creature token.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)",
+    "keywords": [
+      "Crew"
+    ]
+  },
   "59d38ef7-5017-4ea3-b97f-a8fe12d03e98": {
     "id": "59d38ef7-5017-4ea3-b97f-a8fe12d03e98",
     "set": "m21",
@@ -12915,6 +13574,21 @@
       "W"
     ],
     "oracle_text": "When Southern Air Temple enters, put X +1/+1 counters on each creature you control, where X is the number of Shrines you control.\nWhenever another Shrine you control enters, put a +1/+1 counter on each creature you control.",
+    "keywords": []
+  },
+  "5c21a120-4ec7-46ec-974a-2204edb92abb": {
+    "id": "5c21a120-4ec7-46ec-974a-2204edb92abb",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Project Deathlok Soldier",
+    "type_line": "Artifact Creature — Zombie Soldier",
+    "mana_cost": "{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "1",
+    "toughness": "2",
+    "oracle_text": "{2}{B}: Return this card from your graveyard to your hand.",
     "keywords": []
   },
   "5c28b012-5efb-488f-a1c1-09e2dddfd6ee": {
@@ -13898,6 +14572,21 @@
       "Fight"
     ]
   },
+  "620376d0-dc0c-405f-8121-eb36d9b4f4c2": {
+    "id": "620376d0-dc0c-405f-8121-eb36d9b4f4c2",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Trickster's Stratagem",
+    "type_line": "Sorcery",
+    "mana_cost": "{3}{U}",
+    "colors": [
+      "U"
+    ],
+    "oracle_text": "The owner of target creature an opponent controls puts it into their library second from the top or on the bottom. Then up to one target creature you control connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)",
+    "keywords": [
+      "Connive"
+    ]
+  },
   "621839e1-2756-4cdc-a25c-5f76ea98dd87": {
     "id": "621839e1-2756-4cdc-a25c-5f76ea98dd87",
     "set": "fdn",
@@ -14483,6 +15172,23 @@
       "Proliferate"
     ]
   },
+  "6572aafe-18ed-4182-92e9-25f003f5fe3d": {
+    "id": "6572aafe-18ed-4182-92e9-25f003f5fe3d",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Swordsman, Sharp Scoundrel",
+    "type_line": "Legendary Creature — Human Hero Villain",
+    "mana_cost": "{1}{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "Whenever another Villain you control enters, attach up to one target Equipment you control to target creature you control.\nWhenever an equipped creature you control attacks, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)",
+    "keywords": [
+      "Connive"
+    ]
+  },
   "65998e94-15a0-41f1-8288-730b957f81df": {
     "id": "65998e94-15a0-41f1-8288-730b957f81df",
     "set": "frf",
@@ -14586,6 +15292,22 @@
     ],
     "oracle_text": "Draw X cards. If X is 10 or more, instead shuffle your graveyard into your library, draw X cards, untap up to five lands, and you have no maximum hand size for the rest of the game.\nExile Finale of Revelation.",
     "keywords": []
+  },
+  "6678501e-6349-4e37-ab4c-a31a3d408d52": {
+    "id": "6678501e-6349-4e37-ab4c-a31a3d408d52",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Stuck in Summoner's Sanctum",
+    "type_line": "Enchantment — Aura",
+    "mana_cost": "{2}{U}",
+    "colors": [
+      "U"
+    ],
+    "oracle_text": "Flash\nEnchant artifact or creature\nWhen this Aura enters, tap enchanted permanent.\nEnchanted permanent doesn't untap during its controller's untap step and its activated abilities can't be activated.",
+    "keywords": [
+      "Enchant",
+      "Flash"
+    ]
   },
   "66906ed4-baac-4be0-9359-34f453d1a04a": {
     "id": "66906ed4-baac-4be0-9359-34f453d1a04a",
@@ -15560,6 +16282,24 @@
     "oracle_text": "This creature gets +1/+1 for each creature card in your graveyard.\n{X}{B/G}, {T}, Sacrifice another creature: Search your library for a creature card with mana value X or less, put it onto the battlefield, then shuffle. Activate only as a sorcery.",
     "keywords": []
   },
+  "6ce7f494-2a19-4b11-94d4-fc5e5a7068bd": {
+    "id": "6ce7f494-2a19-4b11-94d4-fc5e5a7068bd",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Diamond Weapon",
+    "type_line": "Legendary Artifact Creature — Elemental",
+    "mana_cost": "{7}{G}{G}",
+    "colors": [
+      "G"
+    ],
+    "power": "8",
+    "toughness": "8",
+    "oracle_text": "This spell costs {1} less to cast for each permanent card in your graveyard.\nReach\nImmune — Prevent all combat damage that would be dealt to Diamond Weapon.",
+    "keywords": [
+      "Reach",
+      "Immune"
+    ]
+  },
   "6cfaa182-3fec-4907-8814-b4d29c33cec3": {
     "id": "6cfaa182-3fec-4907-8814-b4d29c33cec3",
     "set": "hob",
@@ -15941,6 +16681,23 @@
     "toughness": "2",
     "oracle_text": "Other Elves you control get +1/+1.\n{G}, {T}: Create a 1/1 green Elf Warrior creature token.",
     "keywords": []
+  },
+  "709ffd07-706c-471f-b74d-4637afa11686": {
+    "id": "709ffd07-706c-471f-b74d-4637afa11686",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Stark Industries Executive",
+    "type_line": "Creature — Human Advisor",
+    "mana_cost": "{R}",
+    "colors": [
+      "R"
+    ],
+    "power": "1",
+    "toughness": "2",
+    "oracle_text": "{2}, {T}: Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+    "keywords": [
+      "Treasure"
+    ]
   },
   "70b6670f-a9fa-4d75-b0a7-c01b5071a514": {
     "id": "70b6670f-a9fa-4d75-b0a7-c01b5071a514",
@@ -17148,6 +17905,22 @@
     "oracle_text": "When this creature enters, you gain 3 life.",
     "keywords": []
   },
+  "77bc419d-ff69-4e7c-afe6-faca383a5ed7": {
+    "id": "77bc419d-ff69-4e7c-afe6-faca383a5ed7",
+    "set": "fin",
+    "layout": "normal",
+    "name": "The Wandering Minstrel",
+    "type_line": "Legendary Creature — Human Bard",
+    "mana_cost": "{G}{U}",
+    "colors": [
+      "G",
+      "U"
+    ],
+    "power": "1",
+    "toughness": "3",
+    "oracle_text": "Lands you control enter untapped.\nThe Minstrel's Ballad — At the beginning of combat on your turn, if you control five or more Towns, create a 2/2 Elemental creature token that's all colors.\n{3}{W}{U}{B}{R}{G}: Other creatures you control get +X/+X until end of turn, where X is the number of Towns you control.",
+    "keywords": []
+  },
   "77c273d3-ef0f-40c6-baf5-e39279d10509": {
     "id": "77c273d3-ef0f-40c6-baf5-e39279d10509",
     "set": "m12",
@@ -17454,6 +18227,23 @@
     "oracle_text": "Trample, haste\nWhenever this creature deals combat damage to a player, draw two cards.\nAt the beginning of the end step, sacrifice this creature.",
     "keywords": [
       "Haste",
+      "Trample"
+    ]
+  },
+  "7a50d2ac-101d-41e1-b400-18fa7d2d7125": {
+    "id": "7a50d2ac-101d-41e1-b400-18fa7d2d7125",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Phantom Train",
+    "type_line": "Artifact — Vehicle",
+    "mana_cost": "{3}{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "4",
+    "toughness": "4",
+    "oracle_text": "Trample\nSacrifice another artifact or creature: Put a +1/+1 counter on this Vehicle. It becomes a Spirit artifact creature in addition to its other types until end of turn.",
+    "keywords": [
       "Trample"
     ]
   },
@@ -18386,6 +19176,23 @@
     "oracle_text": "When this creature dies, it deals 3 damage to any target.",
     "keywords": []
   },
+  "802e663e-9529-46da-8af4-eb9ca07971b1": {
+    "id": "802e663e-9529-46da-8af4-eb9ca07971b1",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Machinesmith Automaton",
+    "type_line": "Artifact Creature — Robot Villain",
+    "mana_cost": "{2}{R}",
+    "colors": [
+      "R"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "Trample\nWhenever another artifact you control enters, put a +1/+1 counter on this creature.",
+    "keywords": [
+      "Trample"
+    ]
+  },
   "804589b7-3ef9-473d-97cc-c61a2d41f70d": {
     "id": "804589b7-3ef9-473d-97cc-c61a2d41f70d",
     "set": "hob",
@@ -18640,6 +19447,19 @@
     "oracle_text": "At the beginning of combat on your turn, if you control another creature with power 4 or greater, put a +1/+1 counter on this creature.",
     "keywords": []
   },
+  "822b0249-e1df-453d-8b60-75a5196ed818": {
+    "id": "822b0249-e1df-453d-8b60-75a5196ed818",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Villainous Hideout",
+    "type_line": "Land",
+    "mana_cost": "",
+    "colors": [],
+    "oracle_text": "{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a Villain spell or to activate an ability of a Villain source.\n{3}, {T}: Target Villain you control connives. Activate only as a sorcery. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)",
+    "keywords": [
+      "Connive"
+    ]
+  },
   "8234090e-9df1-4915-90ef-8a4bc6212655": {
     "id": "8234090e-9df1-4915-90ef-8a4bc6212655",
     "set": "dtk",
@@ -18832,6 +19652,21 @@
     ],
     "oracle_text": "At the beginning of your upkeep, choose one that hasn't been chosen —\n• This enchantment deals 4 damage to any target and you gain 4 life.\n• Target opponent discards two cards.\n• Draw two cards.\n• You lose the game.",
     "keywords": []
+  },
+  "82d35a61-3c87-405d-b857-cf43067cb1c4": {
+    "id": "82d35a61-3c87-405d-b857-cf43067cb1c4",
+    "set": "tmsh",
+    "layout": "token",
+    "name": "Wall",
+    "type_line": "Token Creature — Wall",
+    "mana_cost": "",
+    "colors": [],
+    "power": "0",
+    "toughness": "4",
+    "oracle_text": "Defender",
+    "keywords": [
+      "Defender"
+    ]
   },
   "832a58cd-804d-4c1a-b24e-478357873b93": {
     "id": "832a58cd-804d-4c1a-b24e-478357873b93",
@@ -19132,6 +19967,19 @@
     "oracle_text": "Return target creature to its owner's hand.",
     "keywords": []
   },
+  "851e842e-a497-4c36-90ee-8d64f806c378": {
+    "id": "851e842e-a497-4c36-90ee-8d64f806c378",
+    "set": "dmu",
+    "layout": "normal",
+    "name": "Take Up the Shield",
+    "type_line": "Instant",
+    "mana_cost": "{1}{W}",
+    "colors": [
+      "W"
+    ],
+    "oracle_text": "Put a +1/+1 counter on target creature. It gains lifelink and indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)",
+    "keywords": []
+  },
   "85506a24-8d60-475c-9f43-65994caca7d4": {
     "id": "85506a24-8d60-475c-9f43-65994caca7d4",
     "set": "xln",
@@ -19159,6 +20007,21 @@
     "keywords": [
       "Vigilance"
     ]
+  },
+  "857fef2e-df1f-4ec6-a262-f6fa52389cf9": {
+    "id": "857fef2e-df1f-4ec6-a262-f6fa52389cf9",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Agents of HYDRA",
+    "type_line": "Creature — Human Spy Villain",
+    "mana_cost": "{1}{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "1",
+    "toughness": "1",
+    "oracle_text": "When this creature dies, create a 2/1 black Villain creature token with menace. (It can't be blocked except by two or more creatures.)",
+    "keywords": []
   },
   "859bda9a-fa90-4ad3-b0c1-6fc62e27c12f": {
     "id": "859bda9a-fa90-4ad3-b0c1-6fc62e27c12f",
@@ -19539,6 +20402,21 @@
     "oracle_text": "Each player sacrifices a creature or planeswalker of their choice. If you sacrificed a permanent this way, you may return another permanent card from your graveyard to your hand.",
     "keywords": []
   },
+  "87f1e69a-6d74-4982-afda-82613637799a": {
+    "id": "87f1e69a-6d74-4982-afda-82613637799a",
+    "set": "msh",
+    "layout": "normal",
+    "name": "The Mind Stone",
+    "type_line": "Legendary Artifact — Infinity Stone",
+    "mana_cost": "{1}{W}",
+    "colors": [
+      "W"
+    ],
+    "oracle_text": "Indestructible\n{T}: Add {W}.\n{5}{W}, {T}: Harness The Mind Stone. (Once harnessed, its ∞ ability is active.)\n∞ — At the beginning of your end step, exile up to one other target nonland permanent you control, then return that card to the battlefield under its owner's control.",
+    "keywords": [
+      "Indestructible"
+    ]
+  },
   "88040748-ad76-4b9a-bd4e-87e5980e9816": {
     "id": "88040748-ad76-4b9a-bd4e-87e5980e9816",
     "set": "ice",
@@ -19825,6 +20703,20 @@
     ],
     "oracle_text": "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. (It can attack and {T} this turn.)",
     "keywords": []
+  },
+  "8b691d42-3498-4d47-9a46-f7c376df8886": {
+    "id": "8b691d42-3498-4d47-9a46-f7c376df8886",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Magitek Scythe",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{4}",
+    "colors": [],
+    "oracle_text": "A Test of Your Reflexes! — When this Equipment enters, you may attach it to target creature you control. If you do, that creature gains first strike until end of turn and must be blocked this turn if able.\nEquipped creature gets +2/+1.\nEquip {2}",
+    "keywords": [
+      "Equip",
+      "A Test of Your Reflexes!"
+    ]
   },
   "8b82753b-284c-44ba-9d48-d28913f02a5f": {
     "id": "8b82753b-284c-44ba-9d48-d28913f02a5f",
@@ -20233,6 +21125,25 @@
     "oracle_text": "Whenever this creature attacks while you control a creature with power 4 or greater, this creature gets +1/+0 and gains menace until end of turn. (It can't be blocked except by two or more creatures.)",
     "keywords": []
   },
+  "8dc209ed-0d4c-4d0c-90e8-04cadc3d4c3d": {
+    "id": "8dc209ed-0d4c-4d0c-90e8-04cadc3d4c3d",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Falcon, Winged Wonder",
+    "type_line": "Legendary Creature — Human Hero",
+    "mana_cost": "{4}{U}",
+    "colors": [
+      "U"
+    ],
+    "power": "3",
+    "toughness": "4",
+    "oracle_text": "Flying\nAvian Telepathy — When Falcon enters, create Redwing, a legendary 1/1 blue Bird Scout creature token with flying and \"Whenever Redwing attacks, surveil 1.\" (Look at the top card of your library. You may put it into your graveyard.)",
+    "keywords": [
+      "Flying",
+      "Surveil",
+      "Avian Telepathy"
+    ]
+  },
   "8de79312-2046-425e-9919-49afe19be81b": {
     "id": "8de79312-2046-425e-9919-49afe19be81b",
     "set": "sos",
@@ -20589,6 +21500,24 @@
     "toughness": "2",
     "oracle_text": "",
     "keywords": []
+  },
+  "905bbfdf-17c4-4493-a842-3112947d8e13": {
+    "id": "905bbfdf-17c4-4493-a842-3112947d8e13",
+    "set": "tmsh",
+    "layout": "token",
+    "name": "Redwing",
+    "type_line": "Token Legendary Creature — Bird Scout",
+    "mana_cost": "",
+    "colors": [
+      "U"
+    ],
+    "power": "1",
+    "toughness": "1",
+    "oracle_text": "Flying\nWhenever Redwing attacks, surveil 1.",
+    "keywords": [
+      "Flying",
+      "Surveil"
+    ]
   },
   "905d3e02-ea06-45e7-9adb-c8e7583323a2": {
     "id": "905d3e02-ea06-45e7-9adb-c8e7583323a2",
@@ -21014,6 +21943,19 @@
     "oracle_text": "Whenever you draw your second card each turn, put a +1/+1 counter on this creature.",
     "keywords": []
   },
+  "928dfa54-1ead-4eff-a538-36cb94f05b78": {
+    "id": "928dfa54-1ead-4eff-a538-36cb94f05b78",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Pym Particles",
+    "type_line": "Sorcery",
+    "mana_cost": "{U}",
+    "colors": [
+      "U"
+    ],
+    "oracle_text": "Target creature gains vigilance until end of turn and can't be blocked this turn.\nDraw a card.",
+    "keywords": []
+  },
   "92c6f09d-b525-4e8c-a87c-a74df9dc3b1e": {
     "id": "92c6f09d-b525-4e8c-a87c-a74df9dc3b1e",
     "set": "hob",
@@ -21025,6 +21967,23 @@
     "oracle_text": "When this Equipment enters, attach it to target Dwarf you control.\nEquipped creature gets +2/+2 and has ward {1}. (Whenever equipped creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {1}.)\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)",
     "keywords": [
       "Equip"
+    ]
+  },
+  "92dad216-ef8e-4af2-a3c6-1d215721c478": {
+    "id": "92dad216-ef8e-4af2-a3c6-1d215721c478",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Quake, Agent of S.H.I.E.L.D.",
+    "type_line": "Legendary Creature — Inhuman Spy Hero",
+    "mana_cost": "{2}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "3",
+    "toughness": "3",
+    "oracle_text": "Seismic Takedown — Whenever you cast a noncreature spell, tap target creature or land.",
+    "keywords": [
+      "Seismic Takedown"
     ]
   },
   "92f4ad73-42bf-45c0-8bb6-0b44043c81ef": {
@@ -21261,6 +22220,23 @@
     "oracle_text": "You may cast this spell as though it had flash if you pay {2} more to cast it. (You may cast it any time you could cast an instant.)\nWhen this creature enters, you may return target tapped creature an opponent controls to its owner's hand.",
     "keywords": []
   },
+  "950ee302-5512-43c5-ac7c-b2b06f4177bf": {
+    "id": "950ee302-5512-43c5-ac7c-b2b06f4177bf",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Edgar, King of Figaro",
+    "type_line": "Legendary Creature — Human Artificer Noble",
+    "mana_cost": "{4}{U}{U}",
+    "colors": [
+      "U"
+    ],
+    "power": "4",
+    "toughness": "5",
+    "oracle_text": "When Edgar enters, draw a card for each artifact you control.\nTwo-Headed Coin — The first time you flip one or more coins each turn, those coins come up heads and you win those flips.",
+    "keywords": [
+      "Two-Headed Coin"
+    ]
+  },
   "952bd18f-29f0-422e-a28e-4fc7ce21b9c9": {
     "id": "952bd18f-29f0-422e-a28e-4fc7ce21b9c9",
     "set": "vow",
@@ -21432,6 +22408,23 @@
     "oracle_text": "Whenever another Ally you control enters, earthbend 1. (Target land you control becomes a 0/0 creature with haste that's still a land. Put a +1/+1 counter on it. When it dies or is exiled, return it to the battlefield tapped.)",
     "keywords": [
       "Earthbend"
+    ]
+  },
+  "96630531-8eb7-4e3e-8d63-60c562a5571b": {
+    "id": "96630531-8eb7-4e3e-8d63-60c562a5571b",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Dragoon's Lance",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{1}{W}",
+    "colors": [
+      "W"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+0 and is a Knight in addition to its other types.\nDuring your turn, equipped creature has flying.\nGae Bolg — Equip {4}",
+    "keywords": [
+      "Gae Bolg",
+      "Job select",
+      "Equip"
     ]
   },
   "9670f754-f41f-45ac-8e8b-025ad2c0f66b": {
@@ -21888,6 +22881,20 @@
       "Morbid"
     ]
   },
+  "995033f0-873d-4e46-b0c9-98ec8ef270ff": {
+    "id": "995033f0-873d-4e46-b0c9-98ec8ef270ff",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Monk's Fist",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{2}",
+    "colors": [],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+0 and is a Monk in addition to its other types.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+    "keywords": [
+      "Job select",
+      "Equip"
+    ]
+  },
   "99582781-613e-4a33-aec7-7569b4a961aa": {
     "id": "99582781-613e-4a33-aec7-7569b4a961aa",
     "set": "fin",
@@ -22249,6 +23256,23 @@
       "Waterbend"
     ]
   },
+  "9bf0b1e9-32b5-4591-8dd2-6b5f9768c72d": {
+    "id": "9bf0b1e9-32b5-4591-8dd2-6b5f9768c72d",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Wakandan Royal Guard",
+    "type_line": "Creature — Human Soldier Hero",
+    "mana_cost": "{4}{G}",
+    "colors": [
+      "G"
+    ],
+    "power": "4",
+    "toughness": "4",
+    "oracle_text": "Vigilance\nWhen this creature enters, put a +1/+1 counter on target creature. If that creature is another Hero, put two +1/+1 counters on it instead.",
+    "keywords": [
+      "Vigilance"
+    ]
+  },
   "9bf5e4ad-a6e9-4b7c-a1ec-8246d3a3b6ca": {
     "id": "9bf5e4ad-a6e9-4b7c-a1ec-8246d3a3b6ca",
     "set": "khm",
@@ -22559,6 +23583,23 @@
       "Flying"
     ]
   },
+  "9da83b07-4978-4af7-be51-8aa8f35ec0bb": {
+    "id": "9da83b07-4978-4af7-be51-8aa8f35ec0bb",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Beatrix, Loyal General",
+    "type_line": "Legendary Creature — Human Soldier",
+    "mana_cost": "{4}{W}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "4",
+    "toughness": "4",
+    "oracle_text": "Vigilance (Attacking doesn't cause this creature to tap.)\nAt the beginning of combat on your turn, you may attach any number of Equipment you control to target creature you control.",
+    "keywords": [
+      "Vigilance"
+    ]
+  },
   "9ddb8715-341b-400a-b6eb-f3f90518157c": {
     "id": "9ddb8715-341b-400a-b6eb-f3f90518157c",
     "set": "tla",
@@ -22608,6 +23649,21 @@
       "Surveil",
       "Vigilance",
       "Defender"
+    ]
+  },
+  "9e0034dd-396e-46af-b931-0daa25da4406": {
+    "id": "9e0034dd-396e-46af-b931-0daa25da4406",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Hour of Defeat",
+    "type_line": "Instant",
+    "mana_cost": "{3}{B}",
+    "colors": [
+      "B"
+    ],
+    "oracle_text": "Destroy target creature. Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)",
+    "keywords": [
+      "Surveil"
     ]
   },
   "9e07a38a-2d88-4b01-9634-f24cbc8d96d6": {
@@ -22984,6 +24040,23 @@
     "toughness": "2",
     "oracle_text": "At the beginning of your upkeep, each player draws a card.\nWhenever an opponent draws a card, that player loses 1 life.",
     "keywords": []
+  },
+  "a12ff7c3-6ae0-4098-9240-ff3fd16a5288": {
+    "id": "a12ff7c3-6ae0-4098-9240-ff3fd16a5288",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Sage's Nouliths",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{1}{U}",
+    "colors": [
+      "U"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+0, has \"Whenever this creature attacks, untap target attacking creature,\" and is a Cleric in addition to its other types.\nHagneia — Equip {3}",
+    "keywords": [
+      "Hagneia",
+      "Job select",
+      "Equip"
+    ]
   },
   "a147b94f-dfcf-44ce-8a73-b2fe6c4efc0e": {
     "id": "a147b94f-dfcf-44ce-8a73-b2fe6c4efc0e",
@@ -23631,6 +24704,19 @@
     "oracle_text": "When Gaius van Baelsar enters, choose one —\n• Each player sacrifices a creature token of their choice.\n• Each player sacrifices a nontoken creature of their choice.\n• Each player sacrifices an enchantment of their choice.",
     "keywords": []
   },
+  "a50feebf-c660-43f1-9fae-75294703b346": {
+    "id": "a50feebf-c660-43f1-9fae-75294703b346",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Futurist Forge",
+    "type_line": "Artifact",
+    "mana_cost": "{1}{U}",
+    "colors": [
+      "U"
+    ],
+    "oracle_text": "When this artifact enters, draw a card.\n{3}{U}, Sacrifice this artifact: Draw two cards.",
+    "keywords": []
+  },
   "a5183681-447b-4023-91f7-00e9338f4417": {
     "id": "a5183681-447b-4023-91f7-00e9338f4417",
     "set": "fra",
@@ -23874,6 +24960,39 @@
     "power": "1",
     "toughness": "3",
     "oracle_text": "{T}: Add {G}.",
+    "keywords": []
+  },
+  "a6b5af82-3646-44f9-ac12-1d7fa698f037": {
+    "id": "a6b5af82-3646-44f9-ac12-1d7fa698f037",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Ninja's Blades",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{2}{B}",
+    "colors": [
+      "B"
+    ],
+    "oracle_text": "Job select\nEquipped creature gets +1/+1, is a Ninja in addition to its other types, and has \"Whenever this creature deals combat damage to a player, draw a card, then discard a card. That player loses life equal to the discarded card's mana value.\"\nMutsunokami — Equip {2}",
+    "keywords": [
+      "Job select",
+      "Equip",
+      "Mutsunokami"
+    ]
+  },
+  "a6d58067-337d-43dc-b4a3-c6acc701d450": {
+    "id": "a6d58067-337d-43dc-b4a3-c6acc701d450",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Cloud, Planet's Champion",
+    "type_line": "Legendary Creature — Human Soldier Mercenary",
+    "mana_cost": "{3}{R}{W}",
+    "colors": [
+      "R",
+      "W"
+    ],
+    "power": "4",
+    "toughness": "4",
+    "oracle_text": "During your turn, as long as Cloud is equipped, it has double strike and indestructible. (This creature deals both first-strike and regular combat damage. Damage and effects that say \"destroy\" don't destroy this creature.)\nEquip abilities you activate that target Cloud cost {2} less to activate.",
     "keywords": []
   },
   "a6e021da-2397-4ad3-a07b-65c701df531a": {
@@ -24467,6 +25586,23 @@
       "Airbend"
     ]
   },
+  "a9db550e-ed1f-4973-a7f5-ec2e6adb8e6b": {
+    "id": "a9db550e-ed1f-4973-a7f5-ec2e6adb8e6b",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Agent of Atlas",
+    "type_line": "Creature — Human Spy Hero",
+    "mana_cost": "{1}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)",
+    "keywords": [
+      "Prowess"
+    ]
+  },
   "a9ee50d4-c878-457b-964d-29c039ce9852": {
     "id": "a9ee50d4-c878-457b-964d-29c039ce9852",
     "set": "blb",
@@ -24562,6 +25698,24 @@
       }
     ]
   },
+  "aa192912-c9ee-403f-8a46-a338c9edb4b9": {
+    "id": "aa192912-c9ee-403f-8a46-a338c9edb4b9",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Absolute Virtue",
+    "type_line": "Legendary Creature — Avatar Warrior",
+    "mana_cost": "{6}{W}{U}",
+    "colors": [
+      "U",
+      "W"
+    ],
+    "power": "8",
+    "toughness": "8",
+    "oracle_text": "This spell can't be countered.\nFlying\nYou have protection from each of your opponents. (You can't be dealt damage, enchanted, or targeted by anything controlled by your opponents.)",
+    "keywords": [
+      "Flying"
+    ]
+  },
   "aa1df08a-ccef-44cf-936a-838e238c27c1": {
     "id": "aa1df08a-ccef-44cf-936a-838e238c27c1",
     "set": "roe",
@@ -24620,6 +25774,24 @@
     ],
     "oracle_text": "({U/R} can be paid with either {U} or {R}.)\nWhen you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.",
     "keywords": []
+  },
+  "aa8dbbb9-36a5-48e0-9e30-aeed0fb5d522": {
+    "id": "aa8dbbb9-36a5-48e0-9e30-aeed0fb5d522",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Black Widow, Double Agent",
+    "type_line": "Legendary Creature — Human Hero Villain",
+    "mana_cost": "{1}{W}{B}",
+    "colors": [
+      "B",
+      "W"
+    ],
+    "power": "3",
+    "toughness": "2",
+    "oracle_text": "Deathtouch\nWhenever a creature you control attacks alone, it gains first strike and menace until end of turn. (It can't be blocked except by two or more creatures.)",
+    "keywords": [
+      "Deathtouch"
+    ]
   },
   "aaae15dd-11b6-4421-99e9-365c7fe4a5d6": {
     "id": "aaae15dd-11b6-4421-99e9-365c7fe4a5d6",
@@ -24742,6 +25914,27 @@
       "Food"
     ]
   },
+  "ab96b656-100e-491a-a8c9-94dbb9482c4d": {
+    "id": "ab96b656-100e-491a-a8c9-94dbb9482c4d",
+    "set": "msh",
+    "layout": "normal",
+    "name": "A.I.M. Scientists",
+    "type_line": "Creature — Human Scientist Villain",
+    "mana_cost": "{3}{U}",
+    "colors": [
+      "U"
+    ],
+    "power": "3",
+    "toughness": "3",
+    "oracle_text": "When this creature enters, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)\nBasic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)",
+    "keywords": [
+      "Landcycling",
+      "Basic landcycling",
+      "Typecycling",
+      "Cycling",
+      "Connive"
+    ]
+  },
   "abb06b1c-5d4e-49b9-9c4a-e60ab656a257": {
     "id": "abb06b1c-5d4e-49b9-9c4a-e60ab656a257",
     "set": "fdn",
@@ -24774,6 +25967,21 @@
     "keywords": [
       "Landfall"
     ]
+  },
+  "abf24a09-0a54-4e1d-a515-ed5ae99294be": {
+    "id": "abf24a09-0a54-4e1d-a515-ed5ae99294be",
+    "set": "tugl",
+    "layout": "token",
+    "name": "Squirrel",
+    "type_line": "Token Creature — Squirrel",
+    "mana_cost": "",
+    "colors": [
+      "G"
+    ],
+    "power": "1",
+    "toughness": "1",
+    "oracle_text": "",
+    "keywords": []
   },
   "abfbb255-a39b-4df5-bfb6-5298584e89f0": {
     "id": "abfbb255-a39b-4df5-bfb6-5298584e89f0",
@@ -25312,6 +26520,23 @@
     ],
     "oracle_text": "When Proft's Eidetic Memory enters, draw a card.\nYou have no maximum hand size.\nAt the beginning of combat on your turn, if you've drawn more than one card this turn, put X +1/+1 counters on target creature you control, where X is the number of cards you've drawn this turn minus one.",
     "keywords": []
+  },
+  "af6bc9d2-5783-489a-8963-af65f54f4f17": {
+    "id": "af6bc9d2-5783-489a-8963-af65f54f4f17",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Guerrilla Gorilla",
+    "type_line": "Creature — Ape Soldier Hero",
+    "mana_cost": "{1}{G}",
+    "colors": [
+      "G"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "Reach\nSacrifice this creature: Destroy target noncreature artifact or noncreature enchantment. Activate only as a sorcery.",
+    "keywords": [
+      "Reach"
+    ]
   },
   "af6e46b8-62ed-4bca-ba38-a821f225b59f": {
     "id": "af6e46b8-62ed-4bca-ba38-a821f225b59f",
@@ -26260,6 +27485,23 @@
     "oracle_text": "{T}: Add an amount of {G} equal to this creature's power.",
     "keywords": []
   },
+  "b50dcc7c-260f-4d8c-9a9e-9244ec23a91e": {
+    "id": "b50dcc7c-260f-4d8c-9a9e-9244ec23a91e",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Dark Knight's Greatsword",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{2}{B}",
+    "colors": [
+      "B"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +3/+0 and is a Knight in addition to its other types.\nChaosbringer — Equip—Pay 3 life. Activate only once each turn.",
+    "keywords": [
+      "Chaosbringer",
+      "Job select",
+      "Equip"
+    ]
+  },
   "b51d3259-c41c-4f64-9666-0a9e676c812f": {
     "id": "b51d3259-c41c-4f64-9666-0a9e676c812f",
     "set": "tla",
@@ -26844,6 +28086,19 @@
     "oracle_text": "Whenever you cast a noncreature spell, create a Clue token. (It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\n{T}: Until end of turn, target artifact token you control becomes a 3/1 Construct artifact creature with flying.",
     "keywords": []
   },
+  "b9162d08-a6ba-4e6e-b82c-9b092bd781dd": {
+    "id": "b9162d08-a6ba-4e6e-b82c-9b092bd781dd",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Ultima Weapon",
+    "type_line": "Legendary Artifact — Equipment",
+    "mana_cost": "{7}",
+    "colors": [],
+    "oracle_text": "Whenever equipped creature attacks, destroy target creature an opponent controls.\nEquipped creature gets +7/+7.\nEquip {7}",
+    "keywords": [
+      "Equip"
+    ]
+  },
   "b9a41cfc-f329-4e69-a785-835f69c7d2ba": {
     "id": "b9a41cfc-f329-4e69-a785-835f69c7d2ba",
     "set": "vow",
@@ -27381,6 +28636,21 @@
       "Training"
     ]
   },
+  "bd2db3f5-fd0d-4817-af90-6bea1f07e16b": {
+    "id": "bd2db3f5-fd0d-4817-af90-6bea1f07e16b",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Item Shopkeep",
+    "type_line": "Creature — Human Citizen",
+    "mana_cost": "{1}{R}",
+    "colors": [
+      "R"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "Whenever you attack, target attacking equipped creature gains menace until end of turn. (It can't be blocked except by two or more creatures.)",
+    "keywords": []
+  },
   "bd32d736-7a58-46b9-90b4-2cac3c3e80a1": {
     "id": "bd32d736-7a58-46b9-90b4-2cac3c3e80a1",
     "set": "fra",
@@ -27570,6 +28840,23 @@
     "colors": [],
     "oracle_text": "{2}, {T}, Sacrifice this token: You gain 3 life.",
     "keywords": []
+  },
+  "bfa4e927-1d6f-4a64-9801-7d168a5ef3f6": {
+    "id": "bfa4e927-1d6f-4a64-9801-7d168a5ef3f6",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Astrologian's Planisphere",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{1}{U}",
+    "colors": [
+      "U"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature is a Wizard in addition to its other types and has \"Whenever you cast a noncreature spell and whenever you draw your third card each turn, put a +1/+1 counter on this creature.\"\nDiana — Equip {2}",
+    "keywords": [
+      "Job select",
+      "Diana",
+      "Equip"
+    ]
   },
   "bfed1a95-bd67-4e16-a781-81866028af2f": {
     "id": "bfed1a95-bd67-4e16-a781-81866028af2f",
@@ -27878,6 +29165,25 @@
     "oracle_text": "At the beginning of your upkeep, if you control six or more lands, create a 5/5 red Dragon creature token with flying.",
     "keywords": []
   },
+  "c22bb4d5-6b6f-4c43-b005-48ae4042739d": {
+    "id": "c22bb4d5-6b6f-4c43-b005-48ae4042739d",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Ghost, Spectral Saboteur",
+    "type_line": "Legendary Creature — Human Rogue Villain",
+    "mana_cost": "{2}{U/B}",
+    "colors": [
+      "B",
+      "U"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "Flash\nIntangibility — Ghost can't be blocked.",
+    "keywords": [
+      "Intangibility",
+      "Flash"
+    ]
+  },
   "c2303f11-2c82-44d5-893a-8e71dece7746": {
     "id": "c2303f11-2c82-44d5-893a-8e71dece7746",
     "set": "vow",
@@ -27946,6 +29252,35 @@
     "keywords": [
       "Waterbend"
     ]
+  },
+  "c2dcfd0a-3f52-4616-a09a-fd2db8b6b93e": {
+    "id": "c2dcfd0a-3f52-4616-a09a-fd2db8b6b93e",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Thief's Knife",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{2}{U}",
+    "colors": [
+      "U"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+1, has \"Whenever this creature deals combat damage to a player, draw a card,\" and is a Rogue in addition to its other types.\nEquip {4}",
+    "keywords": [
+      "Job select",
+      "Equip"
+    ]
+  },
+  "c2e446e1-e384-4d5f-8099-544f78c08510": {
+    "id": "c2e446e1-e384-4d5f-8099-544f78c08510",
+    "set": "msh",
+    "layout": "normal",
+    "name": "HYDRA Infiltration",
+    "type_line": "Enchantment",
+    "mana_cost": "{3}{B}",
+    "colors": [
+      "B"
+    ],
+    "oracle_text": "When this enchantment enters, target opponent discards two cards.\nWhenever a creature you control attacks alone, target opponent loses 1 life and you gain 1 life.",
+    "keywords": []
   },
   "c2ea16cd-801e-478a-b924-5431582b70d1": {
     "id": "c2ea16cd-801e-478a-b924-5431582b70d1",
@@ -28113,6 +29448,23 @@
     "keywords": [
       "Trample",
       "Ward"
+    ]
+  },
+  "c3d0f02f-dfaf-47b6-8053-514417f4dfe2": {
+    "id": "c3d0f02f-dfaf-47b6-8053-514417f4dfe2",
+    "set": "msh",
+    "layout": "normal",
+    "name": "S.H.I.E.L.D. Deployment Drone",
+    "type_line": "Artifact Creature — Robot",
+    "mana_cost": "{2}{U}",
+    "colors": [
+      "U"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "Flying\nWhen this creature enters, create a 1/1 white Soldier creature token.",
+    "keywords": [
+      "Flying"
     ]
   },
   "c3eb2ae5-10de-4c3d-91c8-8734befc80b2": {
@@ -28840,6 +30192,21 @@
     "oracle_text": "You draw two cards and you lose 2 life. Create a 0/1 black Wizard creature token with \"Whenever you cast a noncreature spell, this token deals 1 damage to each opponent.\"\nWizards you control get +1/+0 and gain lifelink until end of turn.",
     "keywords": []
   },
+  "c96cae63-7625-48e3-aaba-5b1632a8642d": {
+    "id": "c96cae63-7625-48e3-aaba-5b1632a8642d",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Sleep Magic",
+    "type_line": "Enchantment — Aura",
+    "mana_cost": "{U}",
+    "colors": [
+      "U"
+    ],
+    "oracle_text": "Enchant creature\nWhen this Aura enters, tap enchanted creature.\nEnchanted creature doesn't untap during its controller's untap step.\nWhen enchanted creature is dealt damage, sacrifice this Aura.",
+    "keywords": [
+      "Enchant"
+    ]
+  },
   "c976edeb-0fa1-4647-a16c-870d8a3c30c6": {
     "id": "c976edeb-0fa1-4647-a16c-870d8a3c30c6",
     "set": "m3c",
@@ -29202,6 +30569,22 @@
     "oracle_text": "When this Equipment enters, amass Goblins 1, then attach this Equipment to the amassed Army. (To amass Goblins 1, put a +1/+1 counter on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)\nEquipped creature gets +1/+0 and has menace.\nEquip {4}",
     "keywords": [
       "Amass",
+      "Equip"
+    ]
+  },
+  "cb98a7dd-542e-4448-b3bb-ff5d67a36535": {
+    "id": "cb98a7dd-542e-4448-b3bb-ff5d67a36535",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Warrior's Sword",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{3}{R}",
+    "colors": [
+      "R"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +3/+2 and is a Warrior in addition to its other types.\nEquip {5} ({5}: Attach to target creature you control. Equip only as a sorcery.)",
+    "keywords": [
+      "Job select",
       "Equip"
     ]
   },
@@ -30380,6 +31763,19 @@
       }
     ]
   },
+  "d42e5fed-67ac-46d7-a5d4-78f661f3e8b4": {
+    "id": "d42e5fed-67ac-46d7-a5d4-78f661f3e8b4",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Excalibur II",
+    "type_line": "Legendary Artifact — Equipment",
+    "mana_cost": "{1}",
+    "colors": [],
+    "oracle_text": "Whenever you gain life, put a charge counter on Excalibur II.\nEquipped creature gets +1/+1 for each charge counter on Excalibur II.\nEquip {3}",
+    "keywords": [
+      "Equip"
+    ]
+  },
   "d43d9686-a5e4-413b-8a34-3430788dd1b9": {
     "id": "d43d9686-a5e4-413b-8a34-3430788dd1b9",
     "set": "vow",
@@ -30503,6 +31899,21 @@
     "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {B} or {G}.",
     "keywords": []
   },
+  "d55a4c02-1aa4-454c-9041-84937377a53b": {
+    "id": "d55a4c02-1aa4-454c-9041-84937377a53b",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Ultima, Origin of Oblivion",
+    "type_line": "Legendary Creature — God",
+    "mana_cost": "{5}",
+    "colors": [],
+    "power": "4",
+    "toughness": "4",
+    "oracle_text": "Flying\nWhenever Ultima attacks, put a blight counter on target land. For as long as that land has a blight counter on it, it loses all land types and abilities and has \"{T}: Add {C}.\"\nWhenever you tap a land for {C}, add an additional {C}.",
+    "keywords": [
+      "Flying"
+    ]
+  },
   "d573ef03-4730-45aa-93dd-e45ac1dbaf4a": {
     "id": "d573ef03-4730-45aa-93dd-e45ac1dbaf4a",
     "set": "lea",
@@ -30514,6 +31925,19 @@
       "R"
     ],
     "oracle_text": "Lightning Bolt deals 3 damage to any target.",
+    "keywords": []
+  },
+  "d585e218-3dc8-4fbd-8ad2-795fbc9b2155": {
+    "id": "d585e218-3dc8-4fbd-8ad2-795fbc9b2155",
+    "set": "fin",
+    "layout": "normal",
+    "name": "The Earth Crystal",
+    "type_line": "Legendary Artifact",
+    "mana_cost": "{2}{G}{G}",
+    "colors": [
+      "G"
+    ],
+    "oracle_text": "Green spells you cast cost {1} less to cast.\nIf one or more +1/+1 counters would be put on a creature you control, twice that many +1/+1 counters are put on that creature instead.\n{4}{G}{G}, {T}: Distribute two +1/+1 counters among one or two target creatures you control.",
     "keywords": []
   },
   "d58e20ab-c5ca-4295-884d-78efdaa83243": {
@@ -30617,6 +32041,24 @@
     "oracle_text": "Power-up — {4}{G}: Put a +1/+1 counter on Hercules. He gains vigilance, indestructible, and haste until end of turn. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn.)",
     "keywords": [
       "Power-up"
+    ]
+  },
+  "d656b085-fb86-4d2f-a4fc-b65f6ed9f001": {
+    "id": "d656b085-fb86-4d2f-a4fc-b65f6ed9f001",
+    "set": "tmsh",
+    "layout": "token",
+    "name": "The Void",
+    "type_line": "Token Legendary Creature — Horror Villain",
+    "mana_cost": "",
+    "colors": [
+      "B"
+    ],
+    "power": "5",
+    "toughness": "5",
+    "oracle_text": "Flying, indestructible\nThe Void attacks each combat if able.",
+    "keywords": [
+      "Flying",
+      "Indestructible"
     ]
   },
   "d68eab2e-89dd-4377-b7af-01512b1804a0": {
@@ -30951,6 +32393,23 @@
       }
     ]
   },
+  "d8b94ebb-0b3a-4e68-8c0c-3a61ac32f3ef": {
+    "id": "d8b94ebb-0b3a-4e68-8c0c-3a61ac32f3ef",
+    "set": "msh",
+    "layout": "normal",
+    "name": "The Unbeatable Squirrel Girl",
+    "type_line": "Legendary Creature — Squirrel Human Hero",
+    "mana_cost": "{1}{G}{G}{G}",
+    "colors": [
+      "G"
+    ],
+    "power": "4",
+    "toughness": "4",
+    "oracle_text": "Do You Like Squirrels? — Whenever The Unbeatable Squirrel Girl enters or attacks, create a 1/1 green Squirrel creature token.\nI LOVE Squirrels! — {1}{G}{G}{G}: Create X 1/1 green Squirrel creature tokens, where X is the number of Squirrels you control.",
+    "keywords": [
+      "I LOVE Squirrels!"
+    ]
+  },
   "d8f69cea-823c-482b-a605-8138b3d950e6": {
     "id": "d8f69cea-823c-482b-a605-8138b3d950e6",
     "set": "vow",
@@ -30968,6 +32427,23 @@
       "Flying"
     ]
   },
+  "d8f91212-2ff5-4024-8f14-86bb5c4a9754": {
+    "id": "d8f91212-2ff5-4024-8f14-86bb5c4a9754",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Yellowjacket, Heartless Marauder",
+    "type_line": "Legendary Creature — Human Rogue Villain",
+    "mana_cost": "{1}{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "1",
+    "toughness": "2",
+    "oracle_text": "Flying\nWhenever another Villain you control enters, Yellowjacket gets +1/+0 and gains lifelink until end of turn.",
+    "keywords": [
+      "Flying"
+    ]
+  },
   "d9039a58-2f17-4b8a-b714-3a2f0b46f057": {
     "id": "d9039a58-2f17-4b8a-b714-3a2f0b46f057",
     "set": "fra",
@@ -30980,6 +32456,24 @@
     ],
     "oracle_text": "When this enchantment enters, it deals X damage to any target.\nCreatures you control have trample.",
     "keywords": []
+  },
+  "d911f8c6-88a5-4f66-a400-4df72b49c351": {
+    "id": "d911f8c6-88a5-4f66-a400-4df72b49c351",
+    "set": "tmsh",
+    "layout": "token",
+    "name": "Galactus",
+    "type_line": "Token Legendary Creature — Elder Alien",
+    "mana_cost": "",
+    "colors": [
+      "B"
+    ],
+    "power": "16",
+    "toughness": "16",
+    "oracle_text": "Flying, trample\nWhenever Galactus attacks, destroy target land.",
+    "keywords": [
+      "Flying",
+      "Trample"
+    ]
   },
   "d92bce20-308e-4841-aaf8-8e20698292e7": {
     "id": "d92bce20-308e-4841-aaf8-8e20698292e7",
@@ -31084,6 +32578,21 @@
       "Flash"
     ]
   },
+  "d9b5e156-0764-44e0-b0c7-de2561ea9e04": {
+    "id": "d9b5e156-0764-44e0-b0c7-de2561ea9e04",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Agents of S.H.I.E.L.D.",
+    "type_line": "Creature — Human Spy Hero",
+    "mana_cost": "{2}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "2",
+    "toughness": "4",
+    "oracle_text": "Whenever a creature you control attacks alone, that creature gets +1/+1 until end of turn.",
+    "keywords": []
+  },
   "d9c88546-13c9-4d7e-a618-cb2ccd1dbc0f": {
     "id": "d9c88546-13c9-4d7e-a618-cb2ccd1dbc0f",
     "set": "bro",
@@ -31123,6 +32632,23 @@
     "oracle_text": "Return up to two target creature cards from your graveyard to your hand, then discard a card.",
     "keywords": []
   },
+  "d9fda3fc-569d-49f8-a2ed-e0b1d6668426": {
+    "id": "d9fda3fc-569d-49f8-a2ed-e0b1d6668426",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Summoner's Grimoire",
+    "type_line": "Artifact — Book Equipment",
+    "mana_cost": "{3}{G}",
+    "colors": [
+      "G"
+    ],
+    "oracle_text": "Job select\nEquipped creature is a Shaman in addition to its other types and has \"Whenever this creature attacks, you may put a creature card from your hand onto the battlefield. If that card is an enchantment card, it enters tapped and attacking.\"\nAbraxas — Equip {3}",
+    "keywords": [
+      "Job select",
+      "Equip",
+      "Abraxas"
+    ]
+  },
   "da0f147b-95ed-4f32-9b46-6a633ae31976": {
     "id": "da0f147b-95ed-4f32-9b46-6a633ae31976",
     "set": "fdn",
@@ -31155,6 +32681,19 @@
     "toughness": "4",
     "oracle_text": "",
     "keywords": []
+  },
+  "da23a10f-7ac6-4cdc-a35c-ef6bba6b6b6f": {
+    "id": "da23a10f-7ac6-4cdc-a35c-ef6bba6b6b6f",
+    "set": "tmsh",
+    "layout": "token",
+    "name": "Sturdy Shield",
+    "type_line": "Token Artifact — Equipment",
+    "mana_cost": "",
+    "colors": [],
+    "oracle_text": "Equipped creature gets +1/+2.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+    "keywords": [
+      "Equip"
+    ]
   },
   "da2c83d4-a95f-47ff-a08f-694eb78d6b9b": {
     "id": "da2c83d4-a95f-47ff-a08f-694eb78d6b9b",
@@ -31215,6 +32754,22 @@
     "oracle_text": "Teamwork 1 (As an additional cost to cast this spell, you may tap any number of creatures you control with total power 1 or more.)\nTarget creature gains double strike until end of turn. If this spell was cast using teamwork, that creature also gains trample until end of turn.",
     "keywords": [
       "Teamwork"
+    ]
+  },
+  "db4557ad-4141-4dae-870e-a587506f4914": {
+    "id": "db4557ad-4141-4dae-870e-a587506f4914",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Stolen Stark Tech",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{1}{B}",
+    "colors": [
+      "B"
+    ],
+    "oracle_text": "Flash\nWhen this Equipment enters, attach it to target creature you control. That creature gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)\nEquipped creature gets +1/+0.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+    "keywords": [
+      "Equip",
+      "Flash"
     ]
   },
   "db61361b-bd12-453e-abc2-bbe09b66e3d9": {
@@ -31818,6 +33373,22 @@
       "Haste"
     ]
   },
+  "e0579955-75f9-47a9-8b03-e287d120826a": {
+    "id": "e0579955-75f9-47a9-8b03-e287d120826a",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Red Mage's Rapier",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{1}{R}",
+    "colors": [
+      "R"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature has \"Whenever you cast a noncreature spell, this creature gets +2/+0 until end of turn\" and is a Wizard in addition to its other types.\nEquip {3}",
+    "keywords": [
+      "Job select",
+      "Equip"
+    ]
+  },
   "e0846820-e595-4743-8a28-29c57d728677": {
     "id": "e0846820-e595-4743-8a28-29c57d728677",
     "set": "fdn",
@@ -31848,6 +33419,21 @@
     "toughness": "5",
     "oracle_text": "Whenever Carth enters or a planeswalker you control dies, look at the top seven cards of your library. You may reveal a planeswalker card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\nPlaneswalkers' loyalty abilities you activate cost an additional [+1] to activate.",
     "keywords": []
+  },
+  "e0af8436-797b-4e1f-b21a-d8e93701c3c9": {
+    "id": "e0af8436-797b-4e1f-b21a-d8e93701c3c9",
+    "set": "fin",
+    "layout": "normal",
+    "name": "The Water Crystal",
+    "type_line": "Legendary Artifact",
+    "mana_cost": "{2}{U}{U}",
+    "colors": [
+      "U"
+    ],
+    "oracle_text": "Blue spells you cast cost {1} less to cast.\nIf an opponent would mill one or more cards, they mill that many cards plus four instead.\n{4}{U}{U}, {T}: Each opponent mills cards equal to the number of cards in your hand.",
+    "keywords": [
+      "Mill"
+    ]
   },
   "e0bb07cd-9b74-4ba7-8089-27a565d74197": {
     "id": "e0bb07cd-9b74-4ba7-8089-27a565d74197",
@@ -32245,6 +33831,39 @@
     "oracle_text": "When Toph enters, you may discard a card. If you do, return target instant or sorcery card from your graveyard to your hand.\nWhenever you cast a spell, earthbend 1. If that spell is a Lesson, put an additional +1/+1 counter on that land. (Target land you control becomes a 0/0 creature with haste that's still a land. Put a +1/+1 counter on it. When it dies or is exiled, return it to the battlefield tapped.)",
     "keywords": [
       "Earthbend"
+    ]
+  },
+  "e3c84944-23b8-40d7-9b25-c746b08b4dc4": {
+    "id": "e3c84944-23b8-40d7-9b25-c746b08b4dc4",
+    "set": "tfin",
+    "layout": "token",
+    "name": "Frog",
+    "type_line": "Token Creature — Frog",
+    "mana_cost": "",
+    "colors": [
+      "G"
+    ],
+    "power": "1",
+    "toughness": "1",
+    "oracle_text": "",
+    "keywords": []
+  },
+  "e42c7d9d-8685-415b-8c5d-6ab2165863b9": {
+    "id": "e42c7d9d-8685-415b-8c5d-6ab2165863b9",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Zidane, Tantalus Thief",
+    "type_line": "Legendary Creature — Human Mutant Scout",
+    "mana_cost": "{3}{R}{W}",
+    "colors": [
+      "R",
+      "W"
+    ],
+    "power": "3",
+    "toughness": "3",
+    "oracle_text": "When Zidane enters, gain control of target creature an opponent controls until end of turn. Untap it. It gains lifelink and haste until end of turn.\nWhenever an opponent gains control of a permanent from you, you create a Treasure token.",
+    "keywords": [
+      "Treasure"
     ]
   },
   "e433e7f0-7417-4dfe-a7a4-3f222b0a835f": {
@@ -32970,6 +34589,22 @@
     "oracle_text": "When this enchantment enters and at the beginning of your upkeep, you lose 1 life and create a Clue token. (It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nWhenever you attack, put X +1/+1 counters on target attacking creature, where X is the number of permanents you've sacrificed this turn. If X is three or more, that creature gains lifelink until end of turn.",
     "keywords": []
   },
+  "e87f3a26-c2e5-47c7-b19d-bc01cb794805": {
+    "id": "e87f3a26-c2e5-47c7-b19d-bc01cb794805",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Super Suit",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{1}{U}",
+    "colors": [
+      "U"
+    ],
+    "oracle_text": "Flash\nWhen this Equipment enters, attach it to target creature you control. Untap that creature.\nEquipped creature gets +1/+2.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+    "keywords": [
+      "Equip",
+      "Flash"
+    ]
+  },
   "e8895479-26cb-4ee8-98ca-6d46c43f0dbd": {
     "id": "e8895479-26cb-4ee8-98ca-6d46c43f0dbd",
     "set": "tla",
@@ -33027,6 +34662,22 @@
     "keywords": [
       "Flash"
     ]
+  },
+  "e94ccedb-1d27-4098-8823-d8d99b30387c": {
+    "id": "e94ccedb-1d27-4098-8823-d8d99b30387c",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Madame Hydra",
+    "type_line": "Legendary Creature — Human Villain",
+    "mana_cost": "{2}{B}{R}",
+    "colors": [
+      "B",
+      "R"
+    ],
+    "power": "2",
+    "toughness": "3",
+    "oracle_text": "Whenever you cast a Villain spell, create a 2/1 black Villain creature token with menace. (It can't be blocked except by two or more creatures.)",
+    "keywords": []
   },
   "e95eba5c-e0d6-46b4-a0be-8e373b2185ea": {
     "id": "e95eba5c-e0d6-46b4-a0be-8e373b2185ea",
@@ -33222,6 +34873,23 @@
     "oracle_text": "({T}: Add {R}.)",
     "keywords": []
   },
+  "eaf2251a-ffaf-4055-9474-7e3d08d89609": {
+    "id": "eaf2251a-ffaf-4055-9474-7e3d08d89609",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Baron Strucker, HYDRA Overlord",
+    "type_line": "Legendary Creature — Human Villain",
+    "mana_cost": "{2}{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "Villain spells you cast cost {1} less to cast.\nWhenever another Villain you control enters, you may have it connive. Do this only once each turn. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)",
+    "keywords": [
+      "Connive"
+    ]
+  },
   "eaf9dc77-c83b-49cf-84be-6bd791cb925e": {
     "id": "eaf9dc77-c83b-49cf-84be-6bd791cb925e",
     "set": "fra",
@@ -33339,6 +35007,19 @@
       "G"
     ],
     "oracle_text": "Destroy target nonland permanent and all other permanents with the same name as that permanent.",
+    "keywords": []
+  },
+  "eb98cbc3-749c-44f4-974c-00be1286d69e": {
+    "id": "eb98cbc3-749c-44f4-974c-00be1286d69e",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Evil Reawakened",
+    "type_line": "Sorcery",
+    "mana_cost": "{4}{B}",
+    "colors": [
+      "B"
+    ],
+    "oracle_text": "Return target creature card from your graveyard to the battlefield with two additional +1/+1 counters on it.",
     "keywords": []
   },
   "ebd12ac1-d1b2-4e22-9a17-8f3964294e35": {
@@ -34061,6 +35742,21 @@
     "oracle_text": "Goblin Negotiation deals X damage to target creature. Create a number of 1/1 red Goblin creature tokens equal to the amount of excess damage dealt to that creature this way.",
     "keywords": []
   },
+  "f21f9161-5945-40da-8da0-446f6a4a1c23": {
+    "id": "f21f9161-5945-40da-8da0-446f6a4a1c23",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Zack Fair",
+    "type_line": "Legendary Creature — Human Soldier",
+    "mana_cost": "{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "0",
+    "toughness": "1",
+    "oracle_text": "Zack Fair enters with a +1/+1 counter on it.\n{1}, Sacrifice Zack Fair: Target creature you control gains indestructible until end of turn. Put Zack Fair's counters on that creature and attach an Equipment that was attached to Zack Fair to that creature.",
+    "keywords": []
+  },
   "f22610e9-6b14-4914-bb67-bd6723bec9aa": {
     "id": "f22610e9-6b14-4914-bb67-bd6723bec9aa",
     "set": "tla",
@@ -34139,6 +35835,21 @@
     "keywords": [
       "Flash",
       "Landfall"
+    ]
+  },
+  "f26613a1-b4ad-4c7f-8dd9-8f82de995f0c": {
+    "id": "f26613a1-b4ad-4c7f-8dd9-8f82de995f0c",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Super Intelligence",
+    "type_line": "Enchantment — Aura",
+    "mana_cost": "{U}",
+    "colors": [
+      "U"
+    ],
+    "oracle_text": "Enchant creature\nAt the beginning of the upkeep of enchanted creature's controller, that player draws a card.",
+    "keywords": [
+      "Enchant"
     ]
   },
   "f26e1f55-284c-4540-bf5c-ebc7ab9687ab": {
@@ -34582,6 +36293,23 @@
       "Reach"
     ]
   },
+  "f52a5ba3-a618-4f52-9d33-ba85345eb627": {
+    "id": "f52a5ba3-a618-4f52-9d33-ba85345eb627",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Red Room Recruit",
+    "type_line": "Creature — Human Spy Villain",
+    "mana_cost": "{1}{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "1",
+    "toughness": "2",
+    "oracle_text": "When this creature enters, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)",
+    "keywords": [
+      "Connive"
+    ]
+  },
   "f5324741-353a-4a70-adb2-b631b00806dd": {
     "id": "f5324741-353a-4a70-adb2-b631b00806dd",
     "set": "fra",
@@ -34611,6 +36339,23 @@
     "oracle_text": "Equipped creature gets +1/+1 and has \"{15}, Exile The Dominion Bracelet: You control target opponent during their next turn. This ability costs {X} less to activate, where X is this creature's power. Activate only as a sorcery.\" (You see all cards that player could see and make all decisions for them.)\nEquip {1}",
     "keywords": [
       "Equip"
+    ]
+  },
+  "f54197b8-6279-43ee-9340-69bd22cf3775": {
+    "id": "f54197b8-6279-43ee-9340-69bd22cf3775",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Madame Masque",
+    "type_line": "Legendary Creature — Human Villain",
+    "mana_cost": "{4}{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "3",
+    "toughness": "2",
+    "oracle_text": "When Madame Masque enters, she connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)\nWhenever you draw your second card each turn, create a 2/1 black Villain creature token with menace. (It can't be blocked except by two or more creatures.)",
+    "keywords": [
+      "Connive"
     ]
   },
   "f54f1c1d-6a22-43e9-a842-0a1ae25b323c": {
@@ -35448,6 +37193,24 @@
       }
     ]
   },
+  "fb96ee86-5139-472a-9c4b-8a8a4280fc7e": {
+    "id": "fb96ee86-5139-472a-9c4b-8a8a4280fc7e",
+    "set": "msh",
+    "layout": "normal",
+    "name": "Kang, Temporal Tyrant",
+    "type_line": "Legendary Creature — Human Villain",
+    "mana_cost": "{2}{U}{B}",
+    "colors": [
+      "B",
+      "U"
+    ],
+    "power": "3",
+    "toughness": "4",
+    "oracle_text": "Whenever Kang attacks, he connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)\nWhenever you draw your second card each turn, each opponent loses 1 life and you gain 1 life.",
+    "keywords": [
+      "Connive"
+    ]
+  },
   "fbaa4800-30cc-4a80-a6cc-9a24ada9eb40": {
     "id": "fbaa4800-30cc-4a80-a6cc-9a24ada9eb40",
     "set": "jou",
@@ -35578,6 +37341,30 @@
     "power": "0",
     "toughness": "5",
     "oracle_text": "This creature gets +2/+0 for each Mountain you control.\nWhenever you attack with creatures with total power 12 or greater for the first time each turn, untap all attacking creatures. After this phase, there is an additional combat phase.",
+    "keywords": []
+  },
+  "fc408575-8ef7-4043-b6b7-b38cef7c97d1": {
+    "id": "fc408575-8ef7-4043-b6b7-b38cef7c97d1",
+    "set": "fin",
+    "layout": "normal",
+    "name": "The Masamune",
+    "type_line": "Legendary Artifact — Equipment",
+    "mana_cost": "{3}",
+    "colors": [],
+    "oracle_text": "As long as equipped creature is attacking, it has first strike and must be blocked if able.\nEquipped creature has \"If a creature dying causes a triggered ability of this creature or an emblem you own to trigger, that ability triggers an additional time.\"\nEquip {2}",
+    "keywords": [
+      "Equip"
+    ]
+  },
+  "fc7d1912-7e27-49ef-bd98-375d975a42b0": {
+    "id": "fc7d1912-7e27-49ef-bd98-375d975a42b0",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Starting Town",
+    "type_line": "Land — Town",
+    "mana_cost": "",
+    "colors": [],
+    "oracle_text": "This land enters tapped unless it's your first, second, or third turn of the game.\n{T}: Add {C}.\n{T}, Pay 1 life: Add one mana of any color.",
     "keywords": []
   },
   "fc924972-5014-45d1-9676-6a76d862b205": {
@@ -35817,6 +37604,25 @@
     "mana_cost": "",
     "colors": [],
     "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {U} or {R}.",
+    "keywords": []
+  },
+  "fe592a5c-5e6e-40ed-8818-f4651bcf2fe8": {
+    "id": "fe592a5c-5e6e-40ed-8818-f4651bcf2fe8",
+    "set": "tfin",
+    "layout": "token",
+    "name": "Elemental",
+    "type_line": "Token Creature — Elemental",
+    "mana_cost": "",
+    "colors": [
+      "B",
+      "G",
+      "R",
+      "U",
+      "W"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "This token is all colors.",
     "keywords": []
   },
   "fe692959-64ca-4065-9f9e-1abe590e3d0f": {
@@ -36060,6 +37866,23 @@
     "oracle_text": "Flash (You may cast this spell any time you could cast an instant.)\nWhen this enchantment enters, exile target creature an opponent controls until this enchantment leaves the battlefield.",
     "keywords": [
       "Flash"
+    ]
+  },
+  "ff976428-2145-4630-aab1-08870b90b2f0": {
+    "id": "ff976428-2145-4630-aab1-08870b90b2f0",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Machinist's Arsenal",
+    "type_line": "Artifact — Equipment",
+    "mana_cost": "{4}{W}",
+    "colors": [
+      "W"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +2/+2 for each artifact you control and is an Artificer in addition to its other types.\nMachina — Equip {4} ({4}: Attach to target creature you control. Equip only as a sorcery.)",
+    "keywords": [
+      "Machina",
+      "Job select",
+      "Equip"
     ]
   },
   "ffb5786b-6825-4ebf-a1e1-80011340adbb": {

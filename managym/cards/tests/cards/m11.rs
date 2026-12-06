@@ -2,7 +2,7 @@
 use crate::support::game::Scenario;
 use crate::support::inspect::card_of;
 use crate::support::play::stack_departures;
-use managym::state::game_object::PlayerId;
+use managym::state::game_object::{PlayerId, Target};
 
 use crate::support::{
     game::{five_color_setup, move_card, move_to_hand},
@@ -150,6 +150,18 @@ fn departure_each_hoarding_dragon_recovers_only_its_exiled_artifact() {
         );
         settle(&mut s);
         assert_eq!(zone_of(&s, artifact), Some(ZoneType::Exile));
+        let observer = managym::agent::observation::Observation::for_player(s.game(), PlayerId(1));
+        assert!(
+            observer.opponent_cards.iter().any(|row| {
+                row.id
+                    == s.game().state[crate::support::inspect::now(&s, artifact)]
+                        .id
+                        .0 as i32
+                    && !row.face_down
+                    && row.zone == ZoneType::Exile
+            }),
+            "the exiled artifact is visible to the opponent"
+        );
         (card_of(&s, dragon), artifact)
     });
     let root = s.snapshot();
@@ -181,6 +193,36 @@ fn departure_each_hoarding_dragon_recovers_only_its_exiled_artifact() {
     stack_departures(&mut s);
     settle(&mut s);
     assert_eq!(zone_of(&s, artifact), Some(ZoneType::Exile));
+}
+
+#[test]
+fn hoarding_dragon_dying_before_its_search_leaves_the_hoard_exiled() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library_card, permanent_of, zone_of},
+        play::{cast, choose_mode, resolve_top, select_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Hoarding Dragon", "Sol Ring", "Hero's Downfall"]);
+    let ring = library_card(&s, 0, "Sol Ring");
+    let dragon = cast(&mut s, "Hoarding Dragon");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let body = permanent_of(&s, dragon).unwrap();
+    cast(&mut s, "Hero's Downfall");
+    assert!(s.choose_target(Target::Permanent(body)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, dragon), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
+        choose_mode(&mut s, 0);
+    }
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Library));
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    select_card(&mut s, ring);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Exile));
 }
 
 #[test]
@@ -282,4 +324,37 @@ fn ajanis_pridemate_gets_one_counter_per_life_gain_event() {
     settle(&mut s);
     assert_eq!(s.life(0), 23);
     assert_eq!(counters_of(&s, mate, CounterKind::PlusOnePlusOne), 2);
+}
+
+#[test]
+fn ajanis_pridemate_dies_before_its_simultaneous_lifegain_trigger_resolves() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, zone_of},
+        play::{attack_with_group, choose, pass_until},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Ajani's Pridemate", "Healer's Hawk", "Runeclaw Bear"]);
+    let mate = s.force_permanent_on_battlefield(0, "Ajani's Pridemate");
+    let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let card = card_of(&s, mate);
+    for attacker in [mate, hawk] {
+        clear_summoning_sickness(&mut s, attacker);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[mate, hawk]);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    choose(&mut s, |a| {
+        matches!(a, Action::DeclareBlocker { blocker, attacker: Some(attacker), .. }
+        if *blocker == bear && *attacker == mate)
+    });
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(0, 21);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }

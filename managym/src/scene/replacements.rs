@@ -353,10 +353,15 @@ impl Projection<'_> {
                 definition,
                 controller,
                 count,
+                added,
                 entry,
             } => {
                 let mut terms = token_program(definition)?;
                 terms.extend(program(count)?);
+                for (source, extra) in added.as_deref().into_iter().flatten() {
+                    terms.extend(token_program(source)?);
+                    terms.extend(program(extra)?);
+                }
                 self.entry_terms(entry, &mut terms)?;
                 if self
                     .game
@@ -375,6 +380,12 @@ impl Projection<'_> {
                 EventWord::Draw,
                 program(draw_step)?,
                 Some(self.target(Target::Player(*player))),
+                frame.source(),
+            ),
+            ProposedEvent::Connive { conniver, .. } => (
+                EventWord::Connive,
+                program(&())?,
+                self.replacement_object(*conniver),
                 frame.source(),
             ),
             ProposedEvent::Destroy { .. } | ProposedEvent::Sacrifice { .. } => {

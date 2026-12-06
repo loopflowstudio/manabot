@@ -320,22 +320,43 @@ fn mocking_sprite_reduces_only_instant_and_sorcery_spells() {
         inspect::top_spell,
         play::{cast_card, castable, settle},
     };
-    use managym::state::{
-        game_object::{PlayerId, Target},
-        player::ManaPayment,
+    use managym::{
+        agent::observation::Observation,
+        state::{
+            game_object::{PlayerId, Target},
+            mana::ManaCost,
+            player::ManaPayment,
+        },
     };
     let mut s = five_color_unfunded_setup(&["Mocking Sprite", "Lightning Strike", "Gray Ogre"]);
-    force_lands(&mut s, 0, "Mountain", 2);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     let strike = force_new_card_in_hand(&mut s, 0, "Lightning Strike");
     let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     assert!(!castable(&mut s, ogre));
     s.force_permanent_on_battlefield(0, "Mocking Sprite");
+    let mut no_red = s.clone();
+    no_red.set_player_mana_pool(0, "5");
+    assert!(
+        !castable(&mut no_red, strike),
+        "generic mana cannot pay the red symbol"
+    );
+    force_lands(&mut s, 0, "Mountain", 2);
     assert!(!castable(&mut s, ogre), "a creature spell is not reduced");
     assert!(castable(&mut s, strike));
     cast_card(&mut s, strike);
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     assert_eq!(top_spell(&s).spent.total(), 1);
+    let obs = Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(obs.stack_objects[0].effective_mana_value(), Some(2));
+    assert_eq!(
+        obs.stack_objects[0]
+            .spell
+            .as_ref()
+            .unwrap()
+            .characteristics
+            .mana_cost,
+        ManaCost::parse("{1}{R}")
+    );
     settle(&mut s);
     s.assert_life(1, 17);
 }
@@ -345,15 +366,22 @@ fn mocking_sprite_reduces_only_instant_and_sorcery_spells() {
 #[test]
 fn stroke_of_midnight_gives_the_targets_controller_a_human() {
     use crate::support::{
-        game::{five_color_setup, until_end_of_turn},
-        play::{cast, settle},
+        game::{five_color_setup, move_card, until_end_of_turn},
+        inspect::card_of,
+        play::{cast, settle, spend_colorless},
     };
     use managym::state::{
         card::{Keyword, Keywords},
         effect::Modification,
         game_object::Target,
+        zone::ZoneType,
     };
-    for (owner, indestructible) in [(1, false), (0, false), (1, true)] {
+    for (owner, indestructible, removed) in [
+        (1, false, false),
+        (0, false, false),
+        (1, true, false),
+        (1, false, true),
+    ] {
         let mut s = five_color_setup(&["Stroke of Midnight", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(owner, "Gray Ogre");
         if indestructible {
@@ -365,11 +393,16 @@ fn stroke_of_midnight_gives_the_targets_controller_a_human() {
         }
         cast(&mut s, "Stroke of Midnight");
         assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        if removed {
+            let card = card_of(&s, ogre);
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
         settle(&mut s);
         assert_eq!(s.game().state.permanents[ogre].is_some(), indestructible);
         assert_eq!(
             s.battlefield_permanents_named(owner, "Human Token").len(),
-            1
+            usize::from(!removed)
         );
         assert!(s
             .battlefield_permanents_named(1 - owner, "Human Token")
@@ -433,6 +466,27 @@ fn ruby_checks_ferocious_before_the_battlesong_berserker_trigger_resolves() {
             if starts_at_four { (3, 4) } else { (1, 2) }
         );
     }
+}
+
+#[test]
+fn ruby_keeps_her_attack_trigger_after_losing_the_four_power_creature() {
+    use crate::support::{
+        game::{move_card, response_priority_setup},
+        inspect::card_of,
+        play::{attack_with, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = response_priority_setup(&["Ruby, Daring Tracker", "Craw Wurm"]);
+    let ruby = s.force_permanent_on_battlefield(0, "Ruby, Daring Tracker");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, ruby);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let card = card_of(&s, wurm);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ruby).pt(), (3, 4));
 }
 
 #[test]

@@ -116,6 +116,12 @@ impl<T: ExactIds> ExactIds for [T] {
     }
 }
 
+impl<T: ExactIds + ?Sized> ExactIds for Box<T> {
+    fn serialize_exact<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        (**self).serialize_exact(serializer)
+    }
+}
+
 impl<T: ExactIds> ExactIds for Vec<T> {
     fn serialize_exact<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.as_slice().serialize_exact(serializer)
@@ -378,6 +384,12 @@ pub struct ObjectLki {
     pub battlefield: Arc<BattlefieldFacts>,
     #[serde(serialize_with = "exact")]
     pub attached_to: Option<AttachmentTarget>,
+    /// The permanents attached to it as it last existed, so a departed host's
+    /// "equipment that was attached to it" survives its leaving (CR 603.10a).
+    /// Boxed and absent when nothing was attached, so every departure's
+    /// record stays small.
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "exact")]
+    pub attachments: Option<Box<Vec<ObjectId>>>,
     /// Second component's slot appearance immediately before the meld separates.
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "exact")]
     pub meld_partner: Option<ObjectId>,
@@ -562,6 +574,8 @@ pub enum Target {
     /// An activated or triggered ability on the stack, by its stack object id.
     StackAbility(PublicId),
     GraveyardCard(#[serde(serialize_with = "exact")] ObjectId),
+    /// A card in exile, linked to the targeting ability's source (CR 607.2a).
+    ExiledCard(#[serde(serialize_with = "exact")] ObjectId),
 }
 
 // Typed index wrappers — prevent accidental cross-collection indexing.
