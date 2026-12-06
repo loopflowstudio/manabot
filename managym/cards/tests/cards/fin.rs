@@ -16073,3 +16073,50 @@ fn from_father_to_son_puts_the_vehicle_in_hand_from_hand_and_onto_the_battlefiel
     let (s, vehicle) = search_vehicle(true);
     assert_eq!(zone_of(&s, now(&s, vehicle)), Some(ZoneType::Battlefield));
 }
+
+#[test]
+fn the_final_days_flashback_makes_one_horror_per_creature_card_in_the_graveyard() {
+    use crate::support::cards::assert_creature_tokens;
+    let mut s = five_color_setup(&["The Final Days", "Gray Ogre"]);
+    for _ in 0..3 {
+        let ogre = crate::support::inspect::library_card(&s, 0, "Gray Ogre");
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let _ = ogre;
+    }
+    let spell = plant_in_graveyard(&mut s, 0, "The Final Days");
+    s.set_player_mana_pool(0, "4BB");
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_creature_tokens(&s, "Horror", 3, (2, 2), &[Color::Black], &[]);
+    assert_eq!(zone_of(&s, now(&s, spell)), Some(ZoneType::Exile));
+}
+
+#[test]
+fn louisoixs_sacrifice_counters_noncreature_spells_but_not_creature_spells() {
+    use managym::state::target::Target;
+    let mut s = five_color_setup(&["Louisoix's Sacrifice", "Lightning Bolt", "Gray Ogre"]);
+    let sacrifice = force_new_card_in_hand(&mut s, 1, "Louisoix's Sacrifice");
+    // A creature spell is not a legal target.
+    s.set_player_mana_pool(0, "2R");
+    let ogre = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.set_player_mana_pool(1, "2U");
+    let _ = ogre;
+    assert!(!castable(&mut s, sacrifice), "a lone creature spell is no legal target");
+    // A noncreature spell is.
+    let mut s = five_color_setup(&["Louisoix's Sacrifice", "Lightning Bolt"]);
+    let sacrifice = force_new_card_in_hand(&mut s, 1, "Louisoix's Sacrifice");
+    s.set_player_mana_pool(0, "R");
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.set_player_mana_pool(1, "2U");
+    cast_card(&mut s, sacrifice);
+    assert!(s.choose_target(Target::StackSpell(now(&s, bolt))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+    assert_eq!(s.life(1), 20);
+}
