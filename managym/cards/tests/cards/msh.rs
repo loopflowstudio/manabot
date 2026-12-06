@@ -2252,3 +2252,50 @@ fn tapping_an_attacker_for_teamwork_keeps_it_attacking() {
     assert!(tapped(&s, angel));
     assert!(s.game().state.permanents[angel].as_ref().unwrap().attacking);
 }
+
+/// Nick Fury may transform a double-faced Hero he puts onto the battlefield;
+/// declining leaves it front face up.
+#[test]
+fn nick_fury_may_transform_a_double_faced_hero_it_puts_onto_the_battlefield() {
+    use crate::support::{
+        game::{enter_battlefield, pin_library_top},
+        play::activate,
+    };
+    for accept in [true, false] {
+        let mut s =
+            five_color_unfunded_setup(&["Nick Fury, Agent of S.H.I.E.L.D.", "Bruce Banner"]);
+        let fury = enter_battlefield(&mut s, "Nick Fury, Agent of S.H.I.E.L.D.");
+        pin_library_top(&mut s, 0, &["Bruce Banner"]);
+        s.set_player_mana_pool(0, "WUBRG");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, fury, 0);
+        let mut seen = Vec::new();
+        for _ in 0..12 {
+            let frame = s.game().semantic_decision_frame().unwrap();
+            let labels: Vec<String> = frame.offers.iter().map(|o| o.label.clone()).collect();
+            seen.push(labels.clone());
+            let want = |l: &str| labels.iter().position(|x| x.contains(l));
+            if let Some(i) = want("Bruce Banner") {
+                s.step_action(i);
+            } else if let Some(i) = want(if accept { "PayCost" } else { "DeclineChoice" }) {
+                s.step_action(i);
+                break;
+            } else {
+                if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+                    panic!("stuck {seen:?}");
+                }
+                s.pass_priority();
+            }
+        }
+        settle(&mut s);
+        let bruce = s.battlefield_permanents_named(
+            0,
+            if accept {
+                "The Incredible Hulk"
+            } else {
+                "Bruce Banner"
+            },
+        );
+        assert_eq!(bruce.len(), 1, "accept={accept}: {seen:?}");
+    }
+}
