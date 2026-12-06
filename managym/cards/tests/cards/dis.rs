@@ -148,6 +148,7 @@ fn condemn_puts_an_equipped_attacker_in_its_owners_library_and_pays_its_controll
 
     let mut bounced = s.clone();
     bounced.set_player_mana_pool(0, "U");
+    bounced.pass_priority(); // the caster holds priority until they pass (CR 117.3c)
     cast_card(&mut bounced, unsummon);
     assert!(bounced.choose_target(Target::Permanent(stolen)));
     settle(&mut bounced);
