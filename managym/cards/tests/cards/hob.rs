@@ -3324,6 +3324,211 @@ fn bard_and_eruth_draw_replacements_are_ordered_per_draw() {
     }
 }
 
+#[test]
+fn bard_replacements_multiply_for_each_bard() {
+    use crate::support::{inspect::hand, play::cast};
+    use managym::state::player::ManaPayment;
+
+    for bards in 1..=3 {
+        let mut s = five_color_setup(&[
+            "Bard, King of Dale",
+            "Sakashima of a Thousand Faces",
+            "Divination",
+            "Long-Bodied Grey Dog",
+        ]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.force_permanent_on_battlefield(0, "Sakashima of a Thousand Faces");
+        for _ in 0..bards {
+            enter_and_settle(&mut s, "Bard, King of Dale");
+        }
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Bard, King of Dale")
+                .len(),
+            bards
+        );
+
+        let before = hand(&s, 0).len();
+        cast(&mut s, "Divination");
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len() - before, 2 * (1 << bards));
+
+        enter_and_settle(&mut s, "Long-Bodied Grey Dog");
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Treasure Token").len(),
+            1 << bards
+        );
+    }
+}
+
+#[test]
+fn bard_doubles_each_kind_in_one_token_creation_in_either_replacement_order() {
+    use crate::support::{
+        inspect::offer_labels,
+        play::{cast, choose_mode, resolve_top},
+    };
+    use managym::state::player::ManaPayment;
+
+    for bard_first in [true, false] {
+        let mut s = five_color_setup(&[
+            "Bard, King of Dale",
+            "Draconic Visitor",
+            "Face Yourself",
+            "Gray Ogre",
+            "Solemn Simulacrum",
+        ]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        enter_and_settle(&mut s, "Bard, King of Dale");
+        enter_and_settle(&mut s, "Draconic Visitor");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Solemn Simulacrum");
+        cast(&mut s, "Face Yourself");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        let labels = offer_labels(&s);
+        assert_eq!(labels.len(), 2, "{labels:?}");
+        let bard = labels
+            .iter()
+            .position(|label| label.contains("Bard"))
+            .expect("Bard's replacement");
+        choose_mode(&mut s, if bard_first { bard } else { 1 - bard });
+        settle(&mut s);
+
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+        assert_eq!(s.battlefield_permanents_named(0, "Dragon Token").len(), 2);
+        assert!(s
+            .battlefield_permanents_named(0, "Solemn Simulacrum")
+            .is_empty());
+    }
+}
+
+#[test]
+fn bard_doubled_twins_enter_together_and_both_leave_at_the_end_step() {
+    use crate::support::{
+        game::{clear_summoning_sickness, inject_ability},
+        inspect::{card_of, zone_of},
+        play::cast,
+    };
+    use managym::flow::event::GameEvent;
+    use managym::state::{
+        ability::{Ability, Condition, Effect, ObjectSelector, TriggerCondition, TriggerSubject},
+        player::ManaPayment,
+        predicate::CardPredicate,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Bard, King of Dale", "Gray Ogre", "Splinter Twin"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let bard = enter_and_settle(&mut s, "Bard, King of Dale");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let tokens = CardPredicate::token();
+    // Each entry must already see both twins for its trigger to be created.
+    inject_ability(
+        &mut s,
+        bard,
+        Ability::Triggered {
+            condition: TriggerCondition::EntersTheBattlefield {
+                subject: TriggerSubject::you_control(tokens.clone()),
+            },
+            intervening_if: Some(Condition::at_least(
+                ObjectSelector::each_you_control(tokens).count(),
+                2,
+            )),
+            program: vec![Effect::gain_life(1)].into(),
+        },
+    );
+    clear_summoning_sickness(&mut s, ogre);
+    cast(&mut s, "Splinter Twin");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let life = s.life(0);
+    activate(&mut s, ogre, 0);
+    settle(&mut s);
+    let copies: Vec<_> = s
+        .battlefield_permanents_named(0, "Gray Ogre")
+        .into_iter()
+        .filter(|&id| id != ogre)
+        .collect();
+    let &[first, second] = copies.as_slice() else {
+        panic!("two twins")
+    };
+    let values = s.game().characteristics(first);
+    assert_eq!(values, s.game().characteristics(second));
+    assert_eq!(values.pt(), (2, 2));
+    assert!(values.keywords.has(Keyword::Haste));
+    assert_eq!(s.life(0), life + 2, "both entries saw the full batch");
+
+    let twins = [first, second].map(|id| card_of(&s, id));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), [ogre]);
+    let events = s.drain_events();
+    for token in twins {
+        assert!(events.iter().any(|event| matches!(
+            event,
+            GameEvent::CardMoved { departed: Some(id), from: Some(ZoneType::Battlefield), to: ZoneType::Exile, .. }
+                if *id == token
+        )));
+        assert_eq!(zone_of(&s, token), None);
+    }
+}
+
+#[test]
+fn bard_doubled_token_copies_make_independent_entry_choices() {
+    use crate::support::{
+        game::{clear_summoning_sickness, set_counters},
+        inspect::counters,
+        play::{cast, choose_mode, resolve_top},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_setup(&[
+        "Bard, King of Dale",
+        "Clone",
+        "Mossborn Hydra",
+        "Wind Drake",
+        "Splinter Twin",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    enter_and_settle(&mut s, "Bard, King of Dale");
+    let clone = s.force_permanent_on_battlefield(0, "Clone");
+    let hydra = s.force_permanent_on_battlefield(1, "Mossborn Hydra");
+    let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+    // Keep the uncopied Clone and its donor alive without changing their copiable values.
+    set_counters(&mut s, clone, CounterKind::PlusOnePlusOne, 2);
+    set_counters(&mut s, hydra, CounterKind::PlusOnePlusOne, 3);
+    clear_summoning_sickness(&mut s, clone);
+    cast(&mut s, "Splinter Twin");
+    assert!(s.choose_target(Target::Permanent(clone)));
+    settle(&mut s);
+    activate(&mut s, clone, 0);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.action_space().kind,
+        ActionSpaceKind::Modal,
+        "choose which token to decide first"
+    );
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::Permanent(hydra)));
+    assert!(
+        s.battlefield_permanents_named(0, "Mossborn Hydra")
+            .is_empty(),
+        "neither token has entered"
+    );
+    assert!(s.choose_target(Target::Permanent(drake)));
+    settle(&mut s);
+    let hydra_copy = permanent_named(&s, "Mossborn Hydra");
+    let drake_copy = permanent_named(&s, "Wind Drake");
+    assert_eq!(counters(&s, hydra_copy), 1);
+    assert_eq!(counters(&s, drake_copy), 0);
+    assert_eq!(s.game().characteristics(hydra_copy).pt(), (1, 1));
+    assert!(s
+        .game()
+        .characteristics(drake_copy)
+        .keywords
+        .has(Keyword::Flying));
+}
+
 const ARMY: &str = "Goblin Army Token";
 
 fn army_counters(s: &crate::support::game::Scenario, player: usize) -> Vec<i32> {
@@ -4870,13 +5075,30 @@ fn bards_company_has_flash_with_a_human_and_recruits() {
 #[test]
 fn celebrate_the_mountain_king_exiles_until_it_leaves_and_recruits() {
     use crate::support::{
-        game::{move_card, pin_top},
-        inspect::{library_card, zone_of},
+        game::{move_card, pin_top, set_counters},
+        inspect::{card_of, counters, library_card, now, permanent, permanent_of, zone_of},
     };
-    use managym::state::zone::ZoneType;
-    let mut s = five_color_setup(&["Celebrate the Mountain-king", "Gray Ogre"]);
+    use managym::state::{game_object::AttachmentTarget, zone::ZoneType};
+    let mut s = five_color_setup(&[
+        "Celebrate the Mountain-king",
+        "Gray Ogre",
+        "Eagle's Rescue",
+        "Colossus Hammer",
+    ]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let card = crate::support::inspect::card_of(&s, ogre);
+    let card = card_of(&s, ogre);
+    let aura = s.force_permanent_on_battlefield(1, "Eagle's Rescue");
+    let equipment = s.force_permanent_on_battlefield(1, "Colossus Hammer");
+    let aura_card = card_of(&s, aura);
+    let equipment_card = card_of(&s, equipment);
+    for id in [aura, equipment] {
+        s.game_mut().state.permanents[id]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(card));
+    }
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(s.game().characteristics(ogre).pt(), (15, 15));
     pin_top(&mut s, &["Gray Ogre"]);
     let celebrate = library_card(&s, 0, "Celebrate the Mountain-king");
     move_card(&mut s, celebrate, ZoneType::Battlefield);
@@ -4897,16 +5119,149 @@ fn celebrate_the_mountain_king_exiles_until_it_leaves_and_recruits() {
         }
     }
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, aura_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, equipment_card), Some(ZoneType::Battlefield));
+    assert!(permanent(&s, equipment).attached_to.is_none());
     assert_eq!(
         s.battlefield_permanents_named(0, "Human Soldier Token")
             .len(),
         1
     );
-    let celebrate = crate::support::inspect::now(&s, celebrate);
     move_card(&mut s, celebrate, ZoneType::Graveyard);
     s.game_mut().scenario_refresh_priority().unwrap();
     settle(&mut s);
-    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    let returned = permanent_of(&s, card).expect("Ogre returns");
+    assert_ne!(now(&s, card), card);
+    assert_eq!(counters(&s, returned), 0);
+}
+
+#[test]
+fn celebrate_the_mountain_king_returns_the_card_before_state_based_actions() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{card_of, permanent, permanent_of, zone_of},
+        play::{cast_card, enter_until_target, resolve_top},
+    };
+    use managym::state::{
+        ability::{Effect, ObjectClause, ObjectSelector},
+        player::ManaPayment,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&[
+        "Celebrate the Mountain-king",
+        "Anthem of Champions",
+        "Disenchant",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let anthem = s.force_permanent_on_battlefield(1, "Anthem of Champions");
+    let anthem_card = card_of(&s, anthem);
+    let soldier = s
+        .game_mut()
+        .create_token("token.human_soldier", PlayerId(1))
+        .unwrap();
+    let celebrate = enter_until_target(&mut s, "Celebrate the Mountain-king");
+    assert!(s.choose_target(Target::Permanent(anthem)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, anthem_card), Some(ZoneType::Exile));
+    assert_eq!(s.game().characteristics(soldier).pt(), (1, 1));
+
+    // Deal lethal damage earlier in the same resolution that destroys Celebrate.
+    let removal = move_to_hand(&mut s, "Disenchant");
+    s.game_mut().state[removal].spell_effects.insert(
+        0,
+        Effect::deal_damage(1, ObjectSelector::each(ObjectClause::creature())),
+    );
+    let source = permanent_of(&s, celebrate).unwrap();
+    cast_card(&mut s, removal);
+    assert!(s.choose_target(Target::Permanent(source)));
+    resolve_top(&mut s);
+
+    assert_eq!(zone_of(&s, celebrate), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, anthem_card), Some(ZoneType::Battlefield));
+    assert!(
+        s.game().state.stack_objects.is_empty(),
+        "return does not use the stack"
+    );
+    assert_eq!(s.game().characteristics(soldier).pt(), (2, 2));
+    assert_eq!(
+        permanent(&s, soldier).damage,
+        1,
+        "Anthem returned in time to save the Soldier"
+    );
+}
+
+#[test]
+fn celebrate_the_mountain_king_exiles_nothing_if_removed_in_response() {
+    use crate::support::{
+        inspect::{card_of, now, permanent_of, zone_of},
+        play::{cast, enter_until_target, resolve_top},
+    };
+    use managym::state::{player::ManaPayment, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Celebrate the Mountain-king", "Gray Ogre", "Disenchant"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    let celebrate = enter_until_target(&mut s, "Celebrate the Mountain-king");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    if s.action_space().player == Some(PlayerId(1)) {
+        s.pass_priority();
+    }
+    assert_eq!(
+        zone_of(&s, card),
+        Some(ZoneType::Battlefield),
+        "exile trigger still pending"
+    );
+    assert!(!s.game().state.stack_objects.is_empty());
+    let source = permanent_of(&s, celebrate).unwrap();
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(source)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, celebrate), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert_eq!(permanent_of(&s, card), Some(ogre));
+    assert_eq!(now(&s, card), card, "the Ogre never changed zones");
+}
+
+#[test]
+fn celebrate_the_mountain_king_cannot_return_an_exiled_token() {
+    use crate::support::{
+        inspect::{card_of, permanent_of, zone_of},
+        play::{cast, enter_until_target},
+    };
+    use managym::{
+        flow::event::GameEvent,
+        state::{player::ManaPayment, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Celebrate the Mountain-king", "Disenchant"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let token = s
+        .game_mut()
+        .create_token("token.knight_3_3_w", PlayerId(1))
+        .unwrap();
+    let object = card_of(&s, token);
+    let celebrate = enter_until_target(&mut s, "Celebrate the Mountain-king");
+    assert!(s.choose_target(Target::Permanent(token)));
+    settle(&mut s);
+    assert!(s.drain_events().iter().any(|event| matches!(
+        event,
+        GameEvent::CardMoved { departed: Some(id), from: Some(ZoneType::Battlefield), to: ZoneType::Exile, .. }
+            if *id == object
+    )));
+    assert_eq!(
+        s.zone_size(1, ZoneType::Exile),
+        0,
+        "the exiled token ceased to exist"
+    );
+
+    let source = permanent_of(&s, celebrate).unwrap();
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(source)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, celebrate), Some(ZoneType::Graveyard));
+    assert!(s.battlefield_permanents_named(1, "Knight Token").is_empty());
 }
 
 /// Long-Bodied Grey Dog's Treasure enters tapped; Lake-town Lookout recruits
