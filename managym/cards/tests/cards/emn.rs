@@ -37,6 +37,82 @@ fn imprisoned_in_the_moon_makes_a_colorless_land_that_taps_for_colorless() {
     );
 }
 
+#[test]
+fn chittering_host_buffs_the_other_creatures_present_when_the_trigger_resolves() {
+    use crate::support::{
+        inspect::{card_of, offered_cards, permanent_of},
+        play::{play_and_settle, resolve_top, select_card},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{card::Keyword, player::ManaPayment},
+    };
+
+    let mut s = five_color_setup(&[
+        "Graf Rats",
+        "Midnight Scavengers",
+        "Gray Ogre",
+        "Spectral Sailor",
+        "Llanowar Elves",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Graf Rats");
+    let scavengers = s.force_permanent_on_battlefield(0, "Midnight Scavengers");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let partner = card_of(&s, scavengers);
+    assert_eq!(offered_cards(&s), [partner]);
+    select_card(&mut s, partner);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Chittering Host").len(),
+        1
+    );
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    s.set_player_mana_pool(0, "U");
+    let sailor = cast(&mut s, "Spectral Sailor");
+    resolve_top(&mut s);
+    let sailor = permanent_of(&s, sailor).unwrap();
+    assert_eq!(s.game().characteristics(sailor).power, 1);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "G");
+    let late = play_and_settle(&mut s, "Llanowar Elves");
+    let late = s.game().state.permanent_of(late).unwrap();
+    for (creature, power, menace) in [(ogre, 3, true), (sailor, 2, true), (late, 1, false)] {
+        let view = s.game().characteristics(creature);
+        assert_eq!(view.power, power);
+        assert_eq!(view.keywords.has(Keyword::Menace), menace);
+    }
+}
+
+#[test]
+fn midnight_scavengers_can_return_an_x_creature_at_its_graveyard_mana_value() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{now, offered_targets, zone_of},
+        play::{enter_until_target, select_card},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Midnight Scavengers", "Magma Pummeler", "Hill Giant"]);
+    let pummeler = plant_in_graveyard(&mut s, 0, "Magma Pummeler");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    enter_until_target(&mut s, "Midnight Scavengers");
+    let pummeler_now = now(&s, pummeler);
+    let target = Target::GraveyardCard(pummeler_now);
+    assert_eq!(offered_targets(&s), [target]);
+    assert!(s.choose_target(target));
+    crate::support::play::resolve_top(&mut s);
+    select_card(&mut s, pummeler_now);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, pummeler), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+}
+
 /// A basic land keeps its land subtype, which still corresponds to its one
 /// card type (CR 205.1a, 205.3d), but loses its intrinsic `{T}: Add {G}`
 /// (CR 305.6) with its other abilities: it taps only for `{C}`.

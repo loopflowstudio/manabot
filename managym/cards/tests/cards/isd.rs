@@ -631,19 +631,38 @@ fn heartless_summoning_discounts_creatures_and_shrinks_them() {
 fn delver_of_secrets_flips_only_on_an_instant_or_sorcery() {
     use crate::support::{
         game::pin_top,
-        inspect::offered_cards,
-        play::{pass_until, select_card},
+        inspect::{library_top, offered_cards},
+        play::{choose, pass_until, select_card},
     };
-    for (top, flips) in [("Giant Growth", true), ("Gray Ogre", false)] {
+    use managym::{agent::action::Action, flow::event::GameEvent};
+    for (top, reveal, flips) in [
+        ("Giant Growth", true, true),
+        ("Gray Ogre", true, false),
+        ("Giant Growth", false, false),
+    ] {
         let mut s = five_color_setup(&["Delver of Secrets", top]);
         let delver = s.force_permanent_on_battlefield(0, "Delver of Secrets");
         let tops = pin_top(&mut s, &[top]);
         s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
         s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-        assert_eq!(offered_cards(&s).len(), 1);
-        select_card(&mut s, tops[0]);
+        assert_eq!(offered_cards(&s), tops);
+        let definition = s.game().state[tops[0]].definition_id;
+        s.drain_events();
+        if reveal {
+            select_card(&mut s, tops[0]);
+        } else {
+            choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+        }
         settle(&mut s);
+        assert_eq!(library_top(&s, 0), tops[0]);
+        assert_eq!(
+            s.drain_events().iter().any(|event| matches!(
+                event, GameEvent::CardRevealed { definition: shown, .. } if *shown == definition
+            )),
+            reveal,
+            "{top}"
+        );
         let face = s.game().characteristics(delver);
         if flips {
             assert_eq!(face.name, "Insectile Aberration");

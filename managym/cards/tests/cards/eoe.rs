@@ -307,12 +307,17 @@ fn dominion_bracelet_exiles_the_chosen_grantor_at_the_equipped_price() {
         ]);
         s.force_permanent_on_battlefield(0, "Sakashima of a Thousand Faces");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let bracelets = [0, 1].map(|_| {
+        let bracelets = [0, 1].map(|copy| {
             let bracelet = s.force_permanent_on_battlefield(0, "The Dominion Bracelet");
             s.set_player_mana_pool(0, "1");
             activate(&mut s, bracelet, 0);
             assert!(s.choose_target(Target::Permanent(ogre)));
             settle(&mut s);
+            if copy == 0 {
+                let equipped = s.game().characteristics(ogre);
+                assert_eq!(equipped.power, 3);
+                assert_eq!(equipped.activated_abilities[0].mana_cost.generic(), 12);
+            }
             card_of(&s, bracelet)
         });
         let view = s.game().characteristics(ogre);
