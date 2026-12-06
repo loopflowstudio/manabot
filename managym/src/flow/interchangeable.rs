@@ -940,12 +940,7 @@ impl<'a> ReferenceCensus<'a> {
             GameEvent::CardMoved {
                 object_id,
                 departed,
-                from: _,
-                to: _,
-                controller: _,
-                discarded: _,
-                face_down: _,
-                visible: _,
+                ..
             } => {
                 self.mark_object(*object_id);
                 self.mark_opt_object(*departed);

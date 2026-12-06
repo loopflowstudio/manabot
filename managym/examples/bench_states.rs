@@ -2967,6 +2967,7 @@ fn run(
                                 controller: PlayerId(actor),
                                 face_down: false,
                                 discarded: false,
+                                public_source: false,
                                 visible: true,
                             },
                         );

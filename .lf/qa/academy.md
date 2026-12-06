@@ -30,3 +30,8 @@
 - **Real WebSocket drop / reconnect:** put a local TCP forwarder between browser and uvicorn, drop the socket mid-decision, reconnect, and verify pending decision recovery, stale-revision rejection, and `/?game=<id>` resume from `play.sqlite` after a server restart.
 - Match offer captions without anchoring to their first word (shortcuts prefix the caption). A press during the opponent read-out only dismisses it. Wait for `[data-testid=action-option]:enabled:not([aria-disabled])` before sending a decision.
 - **Two-tab isolation:** open `/?game=<id>` in two tabs, submit in one, and verify the other rejects stale revisions without overwriting `sessionStorage['academy.tab.<game>']`.
+
+## Policy event delivery
+
+- Run `uv run python -m pytest tests/academy/test_policy_runtime.py -k 'test_observe_policies_delivers_recent_events_to_waiting_seat'`. Watch's waiting policy must get opponent draws with zone and controller intact but no card slot.
+- To check recovery, serve two in-process factories with `managym.academy.launch.serve(policies=…, discover=False)` and log each seat's `view.observation.recent_events`. Step a Watch game, restart on the same traces directory, then reopen the game and compare the re-observed rows seat by seat.
