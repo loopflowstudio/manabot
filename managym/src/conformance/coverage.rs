@@ -147,6 +147,8 @@ const DISCARD_SPELL: &str = "Abandon Attachments";
 const FRIENDLY_TARGET_SPELL: &str = "Giant Growth";
 const BURN_SPELL: &str = "Lightning Bolt";
 const TIMED_INSTANT: &str = "Opt";
+const ADVENTURE_CREATURE: &str = "Giant Killer";
+const GRAVEYARD_EXILER: &str = "Lantern of the Lost";
 const SUPPORT_SPELLS: [&str; 3] = ["Three Tree Mascot", LIFEGAIN_SPELL, DISCARD_SPELL];
 const OPPONENT_INTERACTION: [&str; 3] = [FRIENDLY_TARGET_SPELL, "Unsummon", BURN_SPELL];
 const GATE_LAND: &str = "Azorius Guildgate";
@@ -248,15 +250,18 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
                 Need::BurnOpponent(_) => (Actor::You, BURN_SPELL),
                 Need::LibraryEvent { who, event } => (*who, event.spell()),
                 Need::TimedCast(_) => (Actor::You, TIMED_INSTANT),
+                Need::CastFromExile => (Actor::You, ADVENTURE_CREATURE),
                 Need::CastChosenColor(who) if !who.is_opponent() => {
                     (Actor::You, FRIENDLY_TARGET_SPELL)
                 }
                 Need::PermanentEntry {
                     prop: Some(name), ..
                 } => (Actor::You, *name),
-                Need::CrewWithSource { vehicle, .. } => {
-                    if !battlefield.contains(vehicle) {
-                        battlefield.extend(support(&[vehicle]));
+                Need::CrewWithSource { vehicle: name, .. }
+                | Need::ExileGraveyard { prop: name }
+                | Need::StagePermanent(name) => {
+                    if !battlefield.contains(name) {
+                        battlefield.extend(support(&[name]));
                     }
                     continue;
                 }
@@ -487,14 +492,26 @@ fn combat_trigger(condition: &TriggerCondition) -> bool {
     )
 }
 
-fn visit_trigger(condition: &TriggerCondition, visit: &mut impl FnMut(&TriggerCondition)) {
-    visit(condition);
-    if let TriggerCondition::AnyOf(conditions) = condition {
-        for condition in conditions {
-            visit_trigger(condition, visit);
+fn visit_trigger(
+    condition: &TriggerCondition,
+    from: Option<ZoneType>,
+    visit: &mut impl FnMut(&TriggerCondition, Option<ZoneType>),
+) {
+    visit(condition, from);
+    match condition {
+        TriggerCondition::FromZone { zone, condition } => {
+            visit_trigger(condition, Some(*zone), visit);
         }
-    } else if let Some(inner) = condition.inner() {
-        visit_trigger(inner, visit);
+        TriggerCondition::AnyOf(conditions) => {
+            for condition in conditions {
+                visit_trigger(condition, from, visit);
+            }
+        }
+        _ => {
+            if let Some(inner) = condition.inner() {
+                visit_trigger(inner, from, visit);
+            }
+        }
     }
 }
 
@@ -767,6 +784,11 @@ enum Need {
         event: LibraryEvent,
     },
     TimedCast(CastWindow),
+    CastFromExile,
+    StagePermanent(&'static str),
+    ExileGraveyard {
+        prop: &'static str,
+    },
     Raid,
     Combat,
     AnimateVehicle,
@@ -859,6 +881,18 @@ fn threshold_need(condition: &Condition, printed: &PrintedCharacteristics) -> Op
             who: Actor::You,
             use_walker: WalkerUse::Activate(0),
         }),
+        EffectValue::Objects { of, in_zone: None }
+            if minimum == 1
+                && *op != CompareOp::Eq
+                && matches!(of.as_ref(),
+                ObjectSelector::ZoneMatching {
+                    except: None, zone: ZoneType::Exile, owner: Actor::You, predicate,
+                } if *predicate == CardPredicate::default()) =>
+        {
+            Some(Need::ExileGraveyard {
+                prop: GRAVEYARD_EXILER,
+            })
+        }
         EffectValue::Player {
             who: PlayerSelector::You,
             quantity: PlayerQuantity::LifeTotal,
@@ -1087,7 +1121,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 });
             }
         }
-        visit_trigger(condition, &mut |event| {
+        visit_trigger(condition, None, &mut |event, from| {
             let mut require = |required, need| {
                 if required {
                     needs.push(need);
@@ -1186,6 +1220,27 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
             );
             needs.extend(CastWindow::for_trigger(event).map(Need::TimedCast));
             match event {
+                TriggerCondition::Casts {
+                    who,
+                    predicate,
+                    nth: None,
+                    targets,
+                } if from == Some(ZoneType::Exile)
+                    && !who.is_opponent()
+                    && *predicate == CardPredicate::default()
+                    && targets.is_any() =>
+                {
+                    needs.push(Need::CastFromExile);
+                }
+                TriggerCondition::LeavesGraveyard {
+                    whose: Actor::You,
+                    predicate,
+                    ..
+                } if *predicate == CardPredicate::default() => {
+                    needs.push(Need::ExileGraveyard {
+                        prop: GRAVEYARD_EXILER,
+                    });
+                }
                 TriggerCondition::LosesLife { who } if !who.is_you() => {
                     needs.push(Need::BurnOpponent(BurnTiming::WithSource));
                 }
@@ -1293,10 +1348,19 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                             whose, predicate, ..
                         },
                 } if !whose.controlled_by.is_opponent() && !whose.owned_by.is_opponent() => {
-                    needs.push(Need::PermanentEntry {
-                        predicate: predicate.clone(),
-                        prop: entry_prop(front, predicate),
-                    });
+                    match from {
+                        Some(ZoneType::Exile) if **predicate == CardPredicate::default() => {
+                            // An Adventure creature enters from the stack.
+                            // Y'shtola returns an exiled creature directly.
+                            needs.push(Need::StagePermanent("Y'shtola Rhul"));
+                            needs.push(Need::AdvanceTurn);
+                        }
+                        None => needs.push(Need::PermanentEntry {
+                            predicate: predicate.clone(),
+                            prop: entry_prop(front, predicate),
+                        }),
+                        _ => {}
+                    }
                 }
                 _ => {}
             }
@@ -1570,6 +1634,15 @@ fn choose(
             .filter(|&object| is_card(object))
             .map(|object| (permanent, object))
     });
+    let wants_exiler = |name: &str| {
+        wanted.iter().any(|(key, needs)| {
+            unresolved(key)
+                && on_board.is_some_and(|(_, object)| game.state[object].definition_id == key.0)
+                && needs
+                    .iter()
+                    .any(|need| matches!(need, Need::ExileGraveyard { prop } if *prop == name))
+        })
+    };
     let life_lost = game.state.turn.history[1].life_lost;
     let waiting_for_burn = followup == Some(ZoneType::Hand)
         && priority
@@ -1807,7 +1880,7 @@ fn choose(
             wants_friendly_target && on_board.is_some(),
         ),
     ];
-    let staged_cast_rank = |caster, object: ObjectId| {
+    let staged_cast_rank = |caster, object: ObjectId, profile| {
         followup?;
         let name = game.state[object].name.as_str();
         wanted
@@ -1830,6 +1903,14 @@ fn choose(
                                 .is_some_and(|source| source.attacking),
                             CastWindow::OpponentsTurn => game.state.turn.active_player != caster,
                         })
+                    }
+                    Need::CastFromExile if caster == PlayerId(0) && name == ADVENTURE_CREATURE => {
+                        source().is_some()
+                            && matches!(
+                                (profile, game.state.zones.zone_of(object)),
+                                (SpellProfile::Adventure, Some(ZoneType::Hand))
+                                    | (SpellProfile::Front, Some(ZoneType::Exile))
+                            )
                     }
                     _ => return None,
                 };
@@ -1879,6 +1960,12 @@ fn choose(
         } = *action
         {
             if player && followup.is_some() && game.state.stack_objects.is_empty() {
+                if game
+                    .permanent_object(permanent)
+                    .is_some_and(|object| wants_exiler(&game.state[object].name))
+                {
+                    return 7;
+                }
                 let own_cost = if on_board.is_some_and(|(source, _)| source == permanent) {
                     if animate_vehicle {
                         Some(Toward::Crew)
@@ -1922,8 +2009,14 @@ fn choose(
         {
             return 8;
         }
-        if let Action::CastSpell { player, object, .. } = *action {
-            if let Some(rank) = staged_cast_rank(player, object) {
+        if let Action::CastSpell {
+            player,
+            object,
+            profile,
+            ..
+        } = *action
+        {
+            if let Some(rank) = staged_cast_rank(player, object, profile) {
                 return rank;
             }
         }
@@ -2940,6 +3033,10 @@ mod tests {
     #[test]
     fn coverage_followups_reach_staged_programs() {
         let cards = [
+            ("tla.fire_lord_zuko", AbilityKind::Triggered, 1),
+            ("tla.fire_lord_zuko", AbilityKind::Triggered, 2),
+            ("fin.fang_fearless_lcie", AbilityKind::Triggered, 0),
+            ("vow.dreadlight_monstrosity", AbilityKind::Activated, 0),
             ("m20.brineborn_cutthroat", AbilityKind::Triggered, 0),
             ("tla.fire_lord_azula", AbilityKind::Triggered, 1),
             ("dft.alacrian_jaguar", AbilityKind::Triggered, 0),

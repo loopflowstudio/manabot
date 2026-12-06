@@ -767,6 +767,9 @@ use half the cap.
   noncombat damage, or to satisfy a life-loss condition before the end step.
   For triggers that watch another permanent enter, follow-ups can cast a
   matching Shrine or flying creature after the source is in play.
+  An Adventure supplies a cast from exile, while a return directly to the
+  battlefield supplies an entry from exile. A staged Lantern of the Lost
+  can move cards out of the graveyard to exercise zone-dependent abilities.
   Follow-ups can saddle a Mount before attacking, crew a Vehicle before
   attacking or sacrificing it, or tap the tested creature to crew a staged
   Vehicle when the trigger cares which creature paid the cost.
