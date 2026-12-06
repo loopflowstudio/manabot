@@ -311,10 +311,7 @@ PYTHON_CHECKS = {
     "scripts/external_census.py": (EXTERNAL_CENSUS, RULINGS_CENSUS),
     "scripts/rulings_census.py": (RULINGS_CENSUS,),
     "managym/cards/tests/cards/check_scryfall.py": (SCRYFALL_CHECK,),
-    "managym/academy/card_faces.py": (
-        SCRYFALL_CHECK,
-        "tests/academy/test_card_faces.py",
-    ),
+    "managym/academy/card_faces.py": (SCRYFALL_CHECK, "tests/academy/test_card_faces.py"),
     "managym/src/python/bindings.rs": (VECTOR_SNAPSHOTS, GAME_SNAPSHOTS),
     "managym/src/python/layout_bindings.rs": OBSERVATION_PYTHON,
     "manabot/env/observation.py": ("tests/env/test_observation.py", NAMED_LAYOUT),
