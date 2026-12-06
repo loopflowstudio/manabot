@@ -509,16 +509,7 @@ Run the Rust commands in `managym/` so Cargo picks up the workspace configuratio
 (cd managym && cargo test -p managym-engine --lib state_edit)
 ```
 
-**Admitted-card test coverage.** Every admitted card in the catalog (including
-basic lands, with no exception list) must be named as a string literal in
-`managym/cards/tests/cards/<definition_set>.rs` (comments stripped; known rules
-bugs keep an `#[ignore = "<id>: <reason>"]` reproducer there).
-`managym-cards --test catalog` (`scryfall::`) enforces this in CI `Rust Tests`,
-and `tests/infra/test_card_coverage_audit.py` enforces the same rule in CI
-`Python Unit Tests`. Locally, `uv run python scripts/cards/coverage.py report`
-prints any `admitted_untested` lines under `## Problems` and to stderr and
-exits 1 (`--set <set>` scopes the check to that selection).
-[Card coverage guide](../managym/cards/tests/cards/README.md#coverage)
+For an `admitted_untested` failure, see the [card coverage guide](../managym/cards/tests/cards/README.md#coverage).
 
 **Mechanic closure.** A mechanic (and so a set) is closed only when every
 ruling in its Wizards release-notes section is `tested` or `out-of-scope` in
