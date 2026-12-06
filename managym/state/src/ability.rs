@@ -37,6 +37,18 @@ impl Ability {
         }
     }
 
+    /// "Whenever you draw your second card each turn, [effects]."
+    pub fn on_second_draw(effects: Vec<Effect>) -> Self {
+        Self::Triggered {
+            condition: TriggerCondition::Draws {
+                who: Actor::You,
+                nth: Some(2),
+            },
+            intervening_if: None,
+            program: effects.into(),
+        }
+    }
+
     /// A Saga's chapter ability (CR 714.2).
     pub fn chapter(chapter: u8, effects: Vec<Effect>) -> Self {
         Self::Triggered {

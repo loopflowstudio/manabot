@@ -2781,7 +2781,78 @@ fn connive_counts_only_nonland_discards() {
         // The drawn card is the only card in hand, so it is discarded at once.
         assert!(hand(&s, 0).is_empty());
         let id = permanent_of(&s, recruit).expect("recruit on the battlefield");
-        assert_eq!(counters_of(&s, id, CounterKind::PlusOnePlusOne), expected, "{discard}");
+        assert_eq!(
+            counters_of(&s, id, CounterKind::PlusOnePlusOne),
+            expected,
+            "{discard}"
+        );
         s.assert_zone_size(0, ZoneType::Graveyard, 1);
     }
+}
+
+/// The draw inside Madame Masque's own connive is a second card for the turn,
+/// so the token waits for the connive to finish (CR 701.50a, 603.3).
+#[test]
+fn madame_masque_conniving_as_second_draw_makes_a_villain() {
+    use crate::support::{
+        game::{move_card, pin_top},
+        inspect::hand,
+        play::enter_and_settle,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Madame Masque", "Gray Ogre", "Island"]);
+    pin_top(&mut s, &["Island", "Gray Ogre"]);
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    let first = hand(&s, 0)[0];
+    move_card(&mut s, first, ZoneType::Graveyard);
+    enter_and_settle(&mut s, "Madame Masque");
+    s.advance_until(
+        |s| s.game().state.stack_objects.len() == 1,
+        "expected the second-draw trigger".into(),
+    );
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Villain Token").len(), 1);
+}
+
+/// Kang's second-draw trigger drains one life.
+#[test]
+fn kang_drains_on_the_second_draw_each_turn() {
+    let mut s = five_color_unfunded_setup(&["Kang, Temporal Tyrant"]);
+    s.force_permanent_on_battlefield(0, "Kang, Temporal Tyrant");
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    s.assert_life(1, 20);
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    s.advance_until(
+        |s| s.game().state.stack_objects.len() == 1,
+        "expected the second-draw trigger".into(),
+    );
+    settle(&mut s);
+    s.assert_life(1, 19);
+    s.assert_life(0, 21);
+}
+
+/// Trickster's Stratagem puts the opposing creature second from the top and
+/// the optional second target connives.
+#[test]
+fn tricksters_stratagem_tucks_then_connives() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{counters_of, library},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_unfunded_setup(&["Trickster's Stratagem", "Gray Ogre", "Island"]);
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Island");
+    }
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    pin_top(&mut s, &["Gray Ogre"]);
+    let stratagem = force_new_card_in_hand(&mut s, 0, "Trickster's Stratagem");
+    cast_card(&mut s, stratagem);
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    assert!(s.choose_target(Target::Permanent(mine)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert!(!library(&s, 1).is_empty());
+    assert_eq!(counters_of(&s, mine, CounterKind::PlusOnePlusOne), 1);
 }

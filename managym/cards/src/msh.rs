@@ -27,6 +27,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         construct_a_cosmic_cube(),
         aim_scientists(),
         red_room_recruit(),
+        madame_masque(),
+        kang_temporal_tyrant(),
+        tricksters_stratagem(),
     ]
     .into_iter()
     .chain(hero_mdfcs())
@@ -1852,6 +1855,90 @@ fn red_room_recruit() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![Ability::enters(Effect::connive(ObjectSelector::This))],
             text_box: CONNIVE_REMINDER.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+const CONNIVE_THIS: &str = "(Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)";
+
+fn madame_masque() -> CardDefinition {
+    CardDefinition {
+        key: "msh.madame_masque",
+        scryfall_id: "f54197b8-6279-43ee-9340-69bd22cf3775",
+        printed: PrintedCharacteristics {
+            name: "Madame Masque".into(),
+            mana_cost: Some(ManaCost::parse("{4}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Villain".into()],
+            power: Some(3),
+            toughness: Some(2),
+            abilities: vec![
+                Ability::enters(Effect::connive(ObjectSelector::This)),
+                Ability::on_second_draw(vec![Effect::create_tokens("token.villain", 1)]),
+            ],
+            text_box: format!("When Madame Masque enters, she connives. {CONNIVE_THIS}\nWhenever you draw your second card each turn, create a 2/1 black Villain creature token with menace. (It can't be blocked except by two or more creatures.)").into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn kang_temporal_tyrant() -> CardDefinition {
+    CardDefinition {
+        key: "msh.kang_temporal_tyrant",
+        scryfall_id: "fb96ee86-5139-472a-9c4b-8a8a4280fc7e",
+        printed: PrintedCharacteristics {
+            name: "Kang, Temporal Tyrant".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Villain".into()],
+            power: Some(3),
+            toughness: Some(4),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    program: Effect::connive(ObjectSelector::This).into(),
+                },
+                Ability::on_second_draw(vec![
+                    Effect::LoseLife { player: PlayerSelector::EachOpponent, amount: 1.into() },
+                    Effect::gain_life(1),
+                ]),
+            ],
+            text_box: format!("Whenever Kang attacks, he connives. {CONNIVE_THIS}\nWhenever you draw your second card each turn, each opponent loses 1 life and you gain 1 life.").into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn tricksters_stratagem() -> CardDefinition {
+    CardDefinition {
+        key: "msh.tricksters_stratagem",
+        scryfall_id: "620376d0-dc0c-405f-8121-eb36d9b4f4c2",
+        printed: PrintedCharacteristics {
+            name: "Trickster's Stratagem".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![
+                on_target(
+                    TargetSpec::creature_opponent_controls(),
+                    vec![Effect::OwnerPutsIntoLibrary {
+                        target: TargetSpec::creature_opponent_controls(),
+                        top: false,
+                        if_top: Vec::new(),
+                    }],
+                ),
+                up_to_one(
+                    TargetSpec::creature_you_control(),
+                    Effect::connive(ObjectSelector::Target(TargetSpec::creature_you_control())),
+                ),
+            ],
+            text_box: "The owner of target creature an opponent controls puts it into their library second from the top or on the bottom. Then up to one target creature you control connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)".into(),
             ..Default::default()
         },
         ..Default::default()
