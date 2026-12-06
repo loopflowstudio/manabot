@@ -283,6 +283,9 @@ impl Game {
             self.state.advance_step_from(step);
             let turn = &self.state.turn;
             let Some(skipped) = self.skipped_step((turn.current_phase, turn.current_step)) else {
+                if !turn.player_controls.is_empty() {
+                    self.state.turn.start_control_interval();
+                }
                 return;
             };
             self.remember_player_information(false);
