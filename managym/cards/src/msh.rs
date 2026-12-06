@@ -1,5 +1,14 @@
 //! Marvel Super Heroes.
 use managym_state::{
+    ability::{
+        Ability, Aggregate, CompareOp, Condition, Effect, EffectValue, Modes, ObjectProperty,
+        ObjectSelector, PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, WhenKicked,
+    },
+    effect::Modification,
+    payment::Toward,
+    permanent::CounterKind,
+    zone::ZoneType,
     card::{
         ActivationRestrictions, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
         Keywords, PrintedCharacteristics, StaticAbility,
@@ -15,6 +24,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         monica_rambeau(),
         construct_a_cosmic_cube(),
     ]
+    .into_iter()
+    .chain(teamwork_cards())
+    .collect()
 }
 
 fn ironheart_clever_champion() -> CardDefinition {
@@ -190,4 +202,491 @@ fn monica_rambeau() -> CardDefinition {
             ..Default::default()
         })),
     }
+}
+
+const TEAMWORK_REMINDER: &str = "(As an additional cost to cast this spell, you may tap any number of creatures you control with total power";
+
+fn teamwork_text(n: u8, rest: &str) -> String {
+    format!("Teamwork {n} {TEAMWORK_REMINDER} {n} or more.)\n{rest}")
+}
+
+fn teamwork_cards() -> Vec<CardDefinition> {
+    vec![
+        agent_maria_hill(),
+        atlantis_attacks(),
+        cruel_alliance(),
+        earths_mightiest_heroes(),
+        go_nuts(),
+        helicarrier_strike(),
+        hulk_smash(),
+        murdocks_crusade(),
+        repulsor_blast(),
+        team_tactics(),
+        too_evil_to_stay_dead(),
+        we_say_thee_nay(),
+        widows_bite(),
+    ]
+}
+
+/// A Teamwork spell: its cost, types and Teamwork N, around `body`.
+fn teamwork_spell(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    types: CardTypes,
+    teamwork: u8,
+    text: &str,
+    body: impl FnOnce(&mut PrintedCharacteristics),
+) -> CardDefinition {
+    let mut printed = PrintedCharacteristics {
+        name: name.into(),
+        mana_cost: Some(ManaCost::parse(cost)),
+        types,
+        additional_costs: vec![AdditionalCost::Teamwork(teamwork)],
+        text_box: teamwork_text(teamwork, text).into(),
+        ..Default::default()
+    };
+    body(&mut printed);
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed,
+        ..Default::default()
+    }
+}
+
+/// "Choose one. If this spell was cast using teamwork, choose both instead."
+fn choose_one_or_both(modes: Vec<Vec<Effect>>) -> Effect {
+    Effect::Modal(Modes {
+        modes,
+        when_kicked: Some(WhenKicked::ChooseAll),
+        ..Default::default()
+    })
+}
+
+/// "[Mode one]. If this spell was cast using teamwork, instead [mode two]."
+fn teamwork_instead(unkicked: Vec<Effect>, kicked: Vec<Effect>) -> Effect {
+    Effect::Modal(Modes {
+        modes: vec![unkicked, kicked],
+        when_kicked: Some(WhenKicked::Instead),
+        ..Default::default()
+    })
+}
+
+fn on_target(spec: TargetSpec, effects: Vec<Effect>) -> Effect {
+    Effect::TargetClause {
+        requirement: TargetRequirement::one(spec),
+        effects,
+    }
+}
+
+fn if_teamwork(then: Vec<Effect>, otherwise: Vec<Effect>) -> Effect {
+    Effect::If {
+        condition: Condition::Kicked,
+        then,
+        otherwise,
+    }
+}
+
+fn instant() -> CardTypes {
+    CardTypes::new([CardType::Instant])
+}
+
+fn sorcery() -> CardTypes {
+    CardTypes::new([CardType::Sorcery])
+}
+
+fn agent_maria_hill() -> CardDefinition {
+    CardDefinition {
+        key: "msh.agent_maria_hill",
+        scryfall_id: "9e327c67-1cf1-4d82-903c-b41c8e7cf747",
+        printed: PrintedCharacteristics {
+            name: "Agent Maria Hill".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Spy".into(), "Hero".into()],
+            power: Some(2),
+            toughness: Some(1),
+            abilities: vec![Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::BecomesTapped {
+                    subject: TriggerSubject::This,
+                    toward: Some(Toward::Teamwork),
+                },
+                program: vec![
+                    Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
+                    Effect::draw_cards(1.into()),
+                ]
+                .into(),
+            }],
+            text_box: "Whenever Agent Maria Hill becomes tapped to pay a teamwork cost, put a +1/+1 counter on her and draw a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn atlantis_attacks() -> CardDefinition {
+    let permanents = TargetSpec::permanent(CardPredicate::nonland());
+    teamwork_spell(
+        "msh.atlantis_attacks",
+        "40bc4380-055d-4913-93cb-280c9c1d1a87",
+        "Atlantis Attacks",
+        "{5}{U}{U}",
+        sorcery(),
+        4,
+        "Choose one. If this spell was cast using teamwork, choose both instead.\n• Target player creates a 6/5 blue Leviathan creature token with hexproof.\n• Return one or two target nonland permanents to their owners' hands.",
+        |printed| {
+            printed.spell_effects = vec![choose_one_or_both(vec![
+                vec![Effect::ForPlayer {
+                    player: PlayerSelector::Target(Box::new(TargetSpec::player())),
+                    effects: vec![Effect::create_tokens("token.leviathan_6_5_u_hexproof", 1)],
+                }],
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        min: 1,
+                        max: 2,
+                        ..TargetRequirement::one(permanents.clone())
+                    },
+                    effects: vec![Effect::return_to_hand(ObjectSelector::Target(permanents))],
+                }],
+            ])];
+        },
+    )
+}
+
+fn cruel_alliance() -> CardDefinition {
+    let small = TargetSpec::permanent(CardPredicate {
+        max_mana_value: Some(3),
+        ..CardPredicate::creature()
+    });
+    let any = TargetSpec::creature();
+    teamwork_spell(
+        "msh.cruel_alliance",
+        "d895d5a1-d382-438b-8551-e142bb5142af",
+        "Cruel Alliance",
+        "{2}{B}",
+        sorcery(),
+        2,
+        "Exile target creature with mana value 3 or less. If this spell was cast using teamwork, instead exile target creature and you gain 3 life.",
+        |printed| {
+            printed.spell_effects = vec![teamwork_instead(
+                vec![on_target(
+                    small.clone(),
+                    vec![Effect::exile(ObjectSelector::Target(small))],
+                )],
+                vec![on_target(
+                    any.clone(),
+                    vec![
+                        Effect::exile(ObjectSelector::Target(any)),
+                        Effect::gain_life(3),
+                    ],
+                )],
+            )];
+        },
+    )
+}
+
+fn earths_mightiest_heroes() -> CardDefinition {
+    let from_top = || ObjectSelector::LibraryTop(Box::new(8.into()));
+    let pick = |max: i32| {
+        Effect::select_cards(
+            from_top(),
+            CardPredicate::creature(),
+            0,
+            EffectValue::Fixed(max),
+            vec![
+                Effect::put_onto_battlefield(ObjectSelector::Selected, false),
+                Effect::move_to(ObjectSelector::Unselected, ZoneType::Graveyard),
+            ],
+            vec![Effect::move_to(ObjectSelector::Unselected, ZoneType::Graveyard)],
+        )
+    };
+    teamwork_spell(
+        "msh.earths_mightiest_heroes",
+        "b3534144-0738-4bbc-8d77-c78e28ce42eb",
+        "Earth's Mightiest Heroes",
+        "{4}{G}{G}",
+        sorcery(),
+        5,
+        "Reveal the top eight cards of your library. You may put a creature card from among them onto the battlefield. If this spell was cast using teamwork, put any number of creature cards from among them onto the battlefield instead. Put the rest into your graveyard.",
+        |printed| {
+            printed.spell_effects = vec![
+                Effect::Reveal { what: from_top() },
+                if_teamwork(vec![pick(8)], vec![pick(1)]),
+            ];
+        },
+    )
+}
+
+/// "Target creature you control deals damage equal to its power to target
+/// creature an opponent controls" and "fights", as one mode's two clauses.
+fn mine_acts_on_theirs(act: impl FnOnce(ObjectSelector, ObjectSelector) -> Effect) -> Vec<Effect> {
+    let mine = TargetSpec::creature_you_control();
+    let theirs = TargetSpec::creature_opponent_controls();
+    vec![
+        on_target(
+            mine.clone(),
+            vec![Effect::Remember {
+                what: ObjectSelector::Target(mine),
+            }],
+        ),
+        on_target(
+            theirs.clone(),
+            vec![Effect::If {
+                condition: Condition::compare(
+                    ObjectSelector::Remembered.count(),
+                    CompareOp::Ge,
+                    1,
+                ),
+                then: vec![act(ObjectSelector::Remembered, ObjectSelector::Target(theirs))],
+                otherwise: Vec::new(),
+            }],
+        ),
+    ]
+}
+
+fn go_nuts() -> CardDefinition {
+    let creature = TargetSpec::creature();
+    teamwork_spell(
+        "msh.go_nuts",
+        "152a7b5b-2d95-45d3-8fd9-0ca1d5a79f8b",
+        "Go Nuts!",
+        "{G}",
+        sorcery(),
+        3,
+        "Choose one. If this spell was cast using teamwork, choose both instead.\n• Put a +1/+1 counter on target creature.\n• Target creature you control fights target creature an opponent controls.",
+        |printed| {
+            printed.spell_effects = vec![choose_one_or_both(vec![
+                vec![on_target(
+                    creature.clone(),
+                    vec![Effect::put_counters(
+                        ObjectSelector::Target(creature),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
+                )],
+                mine_acts_on_theirs(|first, second| Effect::Fight { first, second }),
+            ])];
+        },
+    )
+}
+
+fn helicarrier_strike() -> CardDefinition {
+    let combatant = TargetSpec::permanent(CardPredicate {
+        in_combat: true,
+        ..CardPredicate::creature()
+    });
+    teamwork_spell(
+        "msh.helicarrier_strike",
+        "6e518842-ce44-4af2-8f38-89869828294a",
+        "Helicarrier Strike",
+        "{W}",
+        instant(),
+        2,
+        "Helicarrier Strike deals 2 damage to target attacking or blocking creature. If this spell was cast using teamwork, it deals 4 damage to that creature instead.",
+        |printed| {
+            let hit = |amount| vec![Effect::deal_damage(amount, ObjectSelector::Target(combatant.clone()))];
+            printed.spell_effects = vec![on_target(
+                combatant.clone(),
+                vec![if_teamwork(hit(4), hit(2))],
+            )];
+        },
+    )
+}
+
+fn hulk_smash() -> CardDefinition {
+    let artifact = TargetSpec::permanent(
+        CardPredicate::card_type(CardType::Artifact).and_not(CardPredicate::creature()),
+    );
+    teamwork_spell(
+        "msh.hulk_smash",
+        "0d01bc37-ebf4-4f08-9beb-fef8787f8e7a",
+        "HULK SMASH!",
+        "{1}{R}",
+        instant(),
+        4,
+        "Choose one. If this spell was cast using teamwork, choose both instead.\n• Destroy target noncreature artifact.\n• Target creature you control deals damage equal to its power to target creature an opponent controls.",
+        |printed| {
+            printed.spell_effects = vec![choose_one_or_both(vec![
+                vec![on_target(
+                    artifact.clone(),
+                    vec![Effect::destroy(ObjectSelector::Target(artifact))],
+                )],
+                mine_acts_on_theirs(|source, victim| Effect::DealDamage {
+                    amount: source.clone().property(ObjectProperty::Power, Aggregate::Sum),
+                    what: victim,
+                    by: Some(source),
+                }),
+            ])];
+        },
+    )
+}
+
+fn murdocks_crusade() -> CardDefinition {
+    let big = TargetSpec::permanent(CardPredicate {
+        min_toughness: Some(4),
+        ..CardPredicate::creature()
+    });
+    let enchantment = TargetSpec::permanent(CardPredicate {
+        min_mana_value: Some(4),
+        ..CardPredicate::card_type(CardType::Enchantment)
+    });
+    teamwork_spell(
+        "msh.murdocks_crusade",
+        "98df64ca-39c3-47e6-8143-4106c8e9cf59",
+        "Murdock's Crusade",
+        "{1}{W}",
+        sorcery(),
+        4,
+        "Choose one. If this spell was cast using teamwork, choose both instead.\n• Street Justice — Exile target creature with toughness 4 or greater.\n• Legal Justice — Exile target enchantment with mana value 4 or greater.",
+        |printed| {
+            printed.spell_effects = vec![choose_one_or_both(vec![
+                vec![on_target(
+                    big.clone(),
+                    vec![Effect::exile(ObjectSelector::Target(big))],
+                )],
+                vec![on_target(
+                    enchantment.clone(),
+                    vec![Effect::exile(ObjectSelector::Target(enchantment))],
+                )],
+            ])];
+        },
+    )
+}
+
+fn repulsor_blast() -> CardDefinition {
+    let creature = TargetSpec::creature();
+    teamwork_spell(
+        "msh.repulsor_blast",
+        "837265b0-fc15-4d96-9d6b-fd1c78534262",
+        "Repulsor Blast",
+        "{3}{R}",
+        sorcery(),
+        2,
+        "Repulsor Blast deals 5 damage to target creature. If this spell was cast using teamwork, it also deals 2 damage to that creature's controller.",
+        |printed| {
+            printed.spell_effects = vec![on_target(
+                creature.clone(),
+                vec![
+                    Effect::deal_damage(5, ObjectSelector::Target(creature)),
+                    if_teamwork(
+                        vec![Effect::ForPlayer {
+                            player: PlayerSelector::TargetController,
+                            effects: vec![Effect::deal_damage(2, ObjectSelector::You)],
+                        }],
+                        Vec::new(),
+                    ),
+                ],
+            )];
+        },
+    )
+}
+
+fn team_tactics() -> CardDefinition {
+    let creature = TargetSpec::creature();
+    let gains = |keyword| {
+        Effect::until_end_of_turn(
+            ObjectSelector::Target(TargetSpec::creature()),
+            Modification::AddKeywords(Keywords::of(&[keyword])),
+        )
+    };
+    teamwork_spell(
+        "msh.team_tactics",
+        "db1c7a71-3d01-4f2a-9b25-2a19bb0d1a56",
+        "Team Tactics",
+        "{1}{R}",
+        instant(),
+        1,
+        "Target creature gains double strike until end of turn. If this spell was cast using teamwork, that creature also gains trample until end of turn.",
+        |printed| {
+            printed.spell_effects = vec![on_target(
+                creature,
+                vec![
+                    gains(Keyword::DoubleStrike),
+                    if_teamwork(vec![gains(Keyword::Trample)], Vec::new()),
+                ],
+            )];
+        },
+    )
+}
+
+fn too_evil_to_stay_dead() -> CardDefinition {
+    let cheap = TargetSpec::graveyard_card_you_own(CardPredicate {
+        max_mana_value: Some(4),
+        ..CardPredicate::creature()
+    });
+    let any = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+    let revive = |spec: TargetSpec| {
+        vec![on_target(
+            spec.clone(),
+            vec![Effect::put_onto_battlefield(ObjectSelector::Target(spec), false)],
+        )]
+    };
+    teamwork_spell(
+        "msh.too_evil_to_stay_dead",
+        "f471e9ce-73bb-4090-98f2-f591c7cf4efe",
+        "Too Evil to Stay Dead",
+        "{2}{B}",
+        sorcery(),
+        4,
+        "Choose target creature card in your graveyard with mana value 4 or less. If this spell was cast using teamwork, instead choose target creature card in your graveyard. Return the chosen card to the battlefield.",
+        |printed| {
+            printed.spell_effects = vec![teamwork_instead(revive(cheap), revive(any))];
+        },
+    )
+}
+
+fn we_say_thee_nay() -> CardDefinition {
+    let counter = |tax: &str| Effect::CounterUnlessPays {
+        x: None,
+        cost: PaymentCost::Mana(ManaCost::parse(tax)),
+        exile_if: None,
+    };
+    let mut card = teamwork_spell(
+        "msh.we_say_thee_nay",
+        "13b70321-75bd-4d44-b9f6-5f062a5dda0f",
+        "We Say Thee Nay!",
+        "{1}{U}",
+        instant(),
+        2,
+        "Counter target spell unless its controller pays {2}. Counter that spell unless its controller pays {4} instead if this spell was cast using teamwork.",
+        |printed| {
+            printed.subtypes = vec!["Arcane".into()];
+            printed.targeting = vec![TargetRequirement::one(TargetSpec::spell())];
+            printed.spell_effects = vec![if_teamwork(vec![counter("{4}")], vec![counter("{2}")])];
+        },
+    );
+    card.printed.types = CardTypes::new([CardType::Instant]);
+    card
+}
+
+fn widows_bite() -> CardDefinition {
+    let creature = TargetSpec::creature();
+    teamwork_spell(
+        "msh.widows_bite",
+        "dbee18af-9ade-4251-81a1-f6e7ffbf480f",
+        "Widow's Bite",
+        "{1}{B}",
+        instant(),
+        3,
+        "Choose one. If this spell was cast using teamwork, choose both instead.\n• Target creature gains deathtouch until end of turn.\n• Target creature gets -2/-2 until end of turn.",
+        |printed| {
+            let on_creature = |modification| {
+                vec![on_target(
+                    creature.clone(),
+                    vec![Effect::until_end_of_turn(
+                        ObjectSelector::Target(creature.clone()),
+                        modification,
+                    )],
+                )]
+            };
+            printed.spell_effects = vec![choose_one_or_both(vec![
+                on_creature(Modification::AddKeywords(Keywords::of(&[Keyword::Deathtouch]))),
+                on_creature(Modification::pump(-2, -2)),
+            ])];
+        },
+    )
 }

@@ -87,6 +87,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         beast_4_4_g(),
         beast_4_4_g_trample(),
         leviathan_8_8_u_hexproof(),
+        leviathan_6_5_u_hexproof(),
         villain(),
         zeppelin(),
         zombie(),
@@ -1163,6 +1164,22 @@ fn beast_4_4_g_trample() -> TokenDefinition {
                 4,
                 4,
                 [Color::Green],
+            )
+        },
+    )
+}
+
+fn leviathan_6_5_u_hexproof() -> TokenDefinition {
+    token(
+        "token.leviathan_6_5_u_hexproof",
+        "71211c95-8698-4570-abf7-3579988a329e",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Hexproof]),
+            ..creature(
+                face([CardType::Creature], &["Leviathan"], "Hexproof"),
+                6,
+                5,
+                [Color::Blue],
             )
         },
     )

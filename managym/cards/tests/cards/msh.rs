@@ -330,3 +330,51 @@ fn monica_and_photon_cast_for_their_own_cost_and_keep_the_chosen_face() {
         assert_eq!(branch.game().state[grave].name, "Monica Rambeau");
     }
 }
+
+use managym::state::game_object::{ObjectId, PermanentId, Target};
+
+/// Take the teamwork option, choose `targets` in order, then tap `taps`.
+fn cast_with_teamwork(
+    s: &mut crate::support::game::Scenario,
+    targets: &[PermanentId],
+    taps: &[ObjectId],
+) {
+    choose(s, |a| matches!(a, Action::PayCost { .. }));
+    for &target in targets {
+        choose(
+            s,
+            |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == target),
+        );
+    }
+    for &object in taps {
+        choose(
+            s,
+            |a| matches!(a, Action::SelectCard { object: o, .. } if *o == object),
+        );
+    }
+}
+
+#[test]
+fn go_nuts_with_teamwork_chooses_both_and_maria_hill_trips_on_the_tap() {
+    use crate::support::inspect::counters_of;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Agent Maria Hill", "Gray Ogre"]);
+    let maria = s.force_permanent_on_battlefield(0, "Agent Maria Hill");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Go Nuts!");
+    s.set_player_mana_pool(0, "G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, card);
+    let maria_object = card_of(&s, maria);
+    let ogre_object = card_of(&s, ogre);
+    cast_with_teamwork(&mut s, &[ogre, ogre, foe], &[maria_object, ogre_object]);
+    settle(&mut s);
+    assert!(tapped(&s, maria) && tapped(&s, ogre));
+    assert_eq!(counters_of(&s, maria, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert!(
+        s.game().state.permanents[foe].is_none(),
+        "the fight killed the opposing Ogre"
+    );
+}
