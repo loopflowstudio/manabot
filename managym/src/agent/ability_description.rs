@@ -2296,6 +2296,7 @@ fn player_value_description(
         PlayerQuantity::LifeTotal => format!("{} life total", possessive()),
         PlayerQuantity::StartingLife => format!("{} starting life total", possessive()),
         PlayerQuantity::CardsInHand => format!("the number of cards in {} hand", possessive()),
+        PlayerQuantity::CardsInLibrary => format!("the number of cards in {} library", possessive()),
         PlayerQuantity::TurnsTaken => format!("the number of turns {player} has taken"),
         PlayerQuantity::CreaturesAttackedThisTurn if *who == PlayerSelector::You => {
             "the number of creatures you attacked with this turn".into()

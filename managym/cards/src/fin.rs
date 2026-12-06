@@ -18,7 +18,7 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CardDefinition,
         CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform, EntryChoiceKind,
-        EntryScope, EntryUnless, Keyword, Keywords, ManaAbility, MeldResultDefinition,
+        EntryScope, EntryUnless, InsetSpell, Keyword, Keywords, ManaAbility, MeldResultDefinition,
         PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, StaticAbility,
         StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope, TransformAction,
         TriggeredManaAbility, TriggeredManaOutput,
@@ -125,6 +125,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         phantom_train(),
         magitek_armor(),
         adventurers_airship(),
+        ishgard_the_holy_see(),
+        jidoor_aristocratic_capital(),
+        lindblum_industrial_regency(),
+        midgar_city_of_mako(),
+        zanarkand_ancient_metropolis(),
         the_earth_crystal(),
         the_wind_crystal(),
         the_water_crystal(),
@@ -7673,6 +7678,162 @@ fn magitek_armor() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+/// A tapped `Land — Town` whose Adventure is printed beneath it (CR 716).
+fn town_adventure(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    color: &str,
+    inset: PrintedCharacteristics,
+) -> CardDefinition {
+    let mut definition = town(
+        key,
+        scryfall_id,
+        PrintedCharacteristics {
+            name: name.into(),
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
+            mana_abilities: vec![ManaAbility {
+                mana: Mana::parse(color),
+            }],
+            text_box: format!("This land enters tapped.\n{{T}}: Add {{{color}}}.").into(),
+            ..Default::default()
+        },
+    );
+    definition.printed.inset = Some(InsetSpell::Adventure(inset.into()));
+    definition
+}
+
+fn adventure_spell(
+    name: &str,
+    cost: &str,
+    ty: CardType,
+    text_box: &str,
+    spell_effects: Vec<Effect>,
+) -> PrintedCharacteristics {
+    PrintedCharacteristics {
+        name: name.into(),
+        mana_cost: Some(ManaCost::parse(cost)),
+        types: CardTypes::new([ty]),
+        subtypes: subtypes(&["Adventure"]),
+        spell_effects,
+        text_box: text_box.into(),
+        ..Default::default()
+    }
+}
+
+fn ishgard_the_holy_see() -> CardDefinition {
+    let cards = TargetSpec::graveyard_card_you_own(CardPredicate {
+        card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+        ..Default::default()
+    });
+    town_adventure(
+        "fin.ishgard_the_holy_see",
+        "068bc755-9d3d-430b-abc5-c775a5415bf9",
+        "Ishgard, the Holy See",
+        "W",
+        adventure_spell(
+            "Faith & Grief",
+            "{3}{W}{W}",
+            CardType::Sorcery,
+            "Return up to two target artifact and/or enchantment cards from your graveyard to your hand. (Then exile this card. You may play the land later from exile.)",
+            vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(2, cards.clone()),
+                effects: vec![Effect::return_to_hand(ObjectSelector::Targets(cards))],
+            }],
+        ),
+    )
+}
+
+fn jidoor_aristocratic_capital() -> CardDefinition {
+    let opponent = TargetSpec::opponent();
+    town_adventure(
+        "fin.jidoor_aristocratic_capital",
+        "98b2d5b5-f85b-4c42-a0f5-a76f6af304ba",
+        "Jidoor, Aristocratic Capital",
+        "U",
+        adventure_spell(
+            "Overture",
+            "{4}{U}{U}",
+            CardType::Sorcery,
+            "Target opponent mills half their library, rounded down. (Then exile this card. You may play the land later from exile.)",
+            vec![Effect::MillCards {
+                count: EffectValue::player(
+                    PlayerSelector::Target(Box::new(opponent.clone())),
+                    PlayerQuantity::CardsInLibrary,
+                )
+                .div_down(2),
+                target: Some(opponent),
+                player: None,
+            }],
+        ),
+    )
+}
+
+fn lindblum_industrial_regency() -> CardDefinition {
+    town_adventure(
+        "fin.lindblum_industrial_regency",
+        "548dd152-f0b6-4e8f-9afc-a4ec1671b648",
+        "Lindblum, Industrial Regency",
+        "R",
+        adventure_spell(
+            "Mage Siege",
+            "{2}{R}",
+            CardType::Instant,
+            "Create a 0/1 black Wizard creature token with \"Whenever you cast a noncreature spell, this token deals 1 damage to each opponent.\" (Then exile this card. You may play the land later from exile.)",
+            vec![Effect::create_tokens("token.wizard_0_1_b", 1)],
+        ),
+    )
+}
+
+fn midgar_city_of_mako() -> CardDefinition {
+    town_adventure(
+        "fin.midgar_city_of_mako",
+        "8a837256-6bb4-4a60-962d-d2793548d26c",
+        "Midgar, City of Mako",
+        "B",
+        adventure_spell(
+            "Reactor Raid",
+            "{2}{B}",
+            CardType::Sorcery,
+            "You may sacrifice an artifact or creature. If you do, draw two cards. (Then exile this card. You may play the land later from exile.)",
+            vec![
+                Effect::may_sacrifice(
+                    CardPredicate {
+                        card_types_any: vec![CardType::Artifact, CardType::Creature],
+                        ..Default::default()
+                    },
+                    false,
+                ),
+                Effect::if_you_do(vec![Effect::draw_cards(2.into())]),
+            ],
+        ),
+    )
+}
+
+fn zanarkand_ancient_metropolis() -> CardDefinition {
+    town_adventure(
+        "fin.zanarkand_ancient_metropolis",
+        "881e4c00-3b9a-47a1-bf66-1badda994c88",
+        "Zanarkand, Ancient Metropolis",
+        "G",
+        adventure_spell(
+            "Lasting Fayth",
+            "{4}{G}{G}",
+            CardType::Sorcery,
+            "Create a 1/1 colorless Hero creature token. Put a +1/+1 counter on it for each land you control. (Then exile this card. You may play the land later from exile.)",
+            vec![
+                Effect::create_tokens("token.hero", 1),
+                Effect::put_counters(
+                    ObjectSelector::CreatedThisWay,
+                    CounterKind::PlusOnePlusOne,
+                    ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
+                        .count(),
+                ),
+            ],
+        ),
+    )
 }
 
 fn adventurers_airship() -> CardDefinition {

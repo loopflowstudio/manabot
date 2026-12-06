@@ -1848,6 +1848,7 @@ pub enum PlayerQuantity {
     LifeTotal,
     StartingLife,
     CardsInHand,
+    CardsInLibrary,
     /// Turns this player has begun, including the current one ("your first,
     /// second, or third turn of the game").
     TurnsTaken,

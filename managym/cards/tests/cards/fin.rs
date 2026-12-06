@@ -15106,3 +15106,83 @@ fn buster_sword_free_cast_of_a_tiered_spell_still_chooses_and_pays_a_tier() {
     settle(&mut s);
     assert_eq!(s.game().state.permanents[ogre].as_ref().unwrap().damage, 1);
 }
+
+fn land_adventure_cast(
+    s: &mut Scenario,
+    name: &str,
+    profile: managym::state::card::SpellProfile,
+) -> ObjectId {
+    let card = force_new_card_in_hand(s, 0, name);
+    crate::support::play::cast_profile(s, card, profile);
+    card
+}
+
+fn can_play_land_from(s: &mut Scenario, object: ObjectId) -> bool {
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PlayLand { object: o, .. } if *o == object))
+}
+
+// Release notes: fin/adventure #1, #2, #4, #6, #8, #9 (CR 716.2a-d, 305.2)
+#[test]
+fn overture_mills_half_then_exiles_jidoor_to_be_played_as_a_land() {
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_setup(&["Jidoor, Aristocratic Capital"]);
+    let library_size = library(&s, 1).len();
+    let card = land_adventure_cast(&mut s, "Jidoor, Aristocratic Capital", SpellProfile::Adventure);
+    let spell = top_spell(&s).object;
+    assert_eq!(s.game().state[spell].name, "Overture");
+    assert_eq!(s.game().state[spell].mana_value_cost().map(|c| c.mana_value), Some(6));
+    target_opponent(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(library(&s, 1).len(), library_size - library_size / 2);
+    let exiled = now(&s, card);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    let object = &s.game().state[exiled];
+    assert_eq!(object.name, "Jidoor, Aristocratic Capital");
+    assert_eq!(object.mana_value_cost().map(|c| c.mana_value).unwrap_or(0), 0);
+    assert!(object.types.is_land());
+    // CR 305.2: it is an ordinary land play from exile.
+    assert!(can_play_land_from(&mut s, exiled));
+}
+
+// Release notes: fin/adventure #5 (CR 716.3d)
+#[test]
+fn exiling_jidoor_another_way_grants_no_land_play() {
+    let mut s = five_color_setup(&["Jidoor, Aristocratic Capital"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Jidoor, Aristocratic Capital");
+    let exiled = move_card(&mut s, card, ZoneType::Exile);
+    assert!(!can_play_land_from(&mut s, exiled));
+}
+
+// Release notes: fin/adventure #4 (a countered Adventure never exiles)
+#[test]
+fn a_countered_town_adventure_goes_to_the_graveyard() {
+    use crate::support::game::{move_from_library, response_priority_setup};
+    use managym::state::card::SpellProfile;
+    let mut s = response_priority_setup(&["Midgar, City of Mako", "Counterspell"]);
+    s.game_mut().skip_trivial = false;
+    let card = land_adventure_cast(&mut s, "Midgar, City of Mako", SpellProfile::Adventure);
+    let spell = top_spell(&s).object;
+    let counter = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn lasting_fayth_counts_lands_for_the_heros_counters() {
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_setup(&["Zanarkand, Ancient Metropolis"]);
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Forest");
+    }
+    land_adventure_cast(&mut s, "Zanarkand, Ancient Metropolis", SpellProfile::Adventure);
+    resolve_everything(&mut s);
+    let hero = s.battlefield_permanents_named(0, "Hero Token")[0];
+    assert_eq!(counters_of(&s, hero, CounterKind::PlusOnePlusOne), 3);
+}
