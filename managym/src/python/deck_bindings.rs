@@ -27,6 +27,7 @@ use crate::{
     },
     format::{
         basic_lands, basics, card_count,
+        collation::BoosterCollation,
         constructed::{
             Constructed, CONSTRUCTED_MAX_COPIES, CONSTRUCTED_MAX_SIDEBOARD, CONSTRUCTED_MIN_CARDS,
         },
@@ -610,6 +611,61 @@ impl CardPool {
 }
 
 #[pymethods]
+impl BoosterCollation {
+    /// Set codes with a checked-in collation. A set with cards not yet
+    /// authored lists here but `of_set` rejects it.
+    #[staticmethod]
+    #[pyo3(name = "sets")]
+    fn py_sets() -> Vec<&'static str> {
+        Self::sets()
+    }
+
+    /// The Play Booster of a complete set: paper by default, Arena with `arena=True`.
+    #[staticmethod]
+    #[pyo3(name = "of_set", signature = (set_code, *, arena=false))]
+    fn py_of_set(set_code: &str, arena: bool) -> PyResult<Self> {
+        Self::of_set(set_code, arena).map_err(value_error)
+    }
+
+    #[getter(set)]
+    fn py_set(&self) -> &'static str {
+        self.set()
+    }
+
+    #[getter(arena)]
+    fn py_arena(&self) -> bool {
+        self.arena()
+    }
+
+    #[getter(pack_size)]
+    fn py_pack_size(&self) -> usize {
+        self.pack_size()
+    }
+
+    /// Cards a pack can hold, bool `[cards]`.
+    #[getter(cards)]
+    fn py_cards(&self, py: Python<'_>) -> PyResult<PyObject> {
+        numpy_bools(py, &self.card_mask(), &[card_count()])
+    }
+
+    /// Packs `0..count` of `seed`; pack `i` depends on `(seed, i)` only.
+    #[pyo3(name = "open_packs")]
+    fn py_open_packs(&self, seed: u64, count: usize) -> PyResult<Vec<CardPool>> {
+        self.open_packs(seed, count).map_err(value_error)
+    }
+
+    /// Packs `0..packs` of `seed` merged into one pool.
+    #[pyo3(name = "open_sealed", signature = (seed, packs=6))]
+    fn py_open_sealed(&self, seed: u64, packs: usize) -> PyResult<CardPool> {
+        self.open_sealed(seed, packs).map_err(value_error)
+    }
+
+    fn __repr__(&self) -> String {
+        format!("BoosterCollation({:?}, arena={})", self.set(), self.arena())
+    }
+}
+
+#[pymethods]
 impl Limited {
     #[new]
     #[pyo3(signature = (cards=None))]
@@ -914,6 +970,7 @@ pub fn register(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<CardPool>()?;
     // `managym.format` mirrors `src/format/`: rules, not the cards available.
     let format = PyModule::new_bound(py, "format")?;
+    format.add_class::<BoosterCollation>()?;
     format.add_class::<Limited>()?;
     format.add_class::<LimitedBuild>()?;
     format.add_class::<Constructed>()?;

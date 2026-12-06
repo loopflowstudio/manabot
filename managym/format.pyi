@@ -10,6 +10,32 @@ import numpy as np
 
 from . import CardPool, Deck, DeckIssue
 
+class BoosterCollation:
+    """One set's Play Booster: realistic seeded packs and sealed pools.
+
+    Foils are ordinary cards. A set with cards not yet authored is listed by
+    ``sets()`` but ``of_set`` raises ``ValueError`` naming them."""
+    @staticmethod
+    def sets() -> list[str]:
+        """Set codes with a collation, including incomplete ones."""
+    @staticmethod
+    def of_set(set_code: str, *, arena: bool = False) -> BoosterCollation:
+        """The paper Play Booster (Arena's with ``arena=True``) of a complete set."""
+    @property
+    def set(self) -> str: ...
+    @property
+    def arena(self) -> bool: ...
+    @property
+    def pack_size(self) -> int: ...
+    @property
+    def cards(self) -> np.ndarray:
+        """Cards a pack can hold, bool ``[cards]``."""
+    def open_packs(self, seed: int, count: int) -> list[CardPool]:
+        """Packs ``0..count`` of ``seed``; pack ``i`` depends on ``(seed, i)`` only,
+        so a draft is ``open_packs(seed, seats * rounds)``."""
+    def open_sealed(self, seed: int, packs: int = 6) -> CardPool:
+        """Packs ``0..packs`` of ``seed`` merged into one pool."""
+
 class Limited:
     """Limited rules: at least 40 main-deck cards, basics free, no copy limit.
 
