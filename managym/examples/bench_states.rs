@@ -10,6 +10,8 @@ mod fin;
 mod fin_equipment;
 #[path = "bench_states/fin_faces.rs"]
 mod fin_faces;
+#[path = "bench_states/fin_history.rs"]
+mod fin_history;
 #[path = "bench_states/hob.rs"]
 mod hob;
 #[path = "bench_states/hob_history.rs"]
@@ -197,6 +199,7 @@ fn states() -> impl Iterator<Item = (&'static str, &'static str)> {
         .chain(fin::STATES)
         .chain(fin_faces::STATES)
         .chain(fin_equipment::STATES)
+        .chain(fin_history::STATES)
         .chain(hob_history::STATES)
         .copied()
 }
@@ -394,6 +397,7 @@ fn recipe(name: &str, size: usize) -> Recipe {
         | "dollhouse-constructs" => vow::seats(name, size, &mut seats),
         name if spg::contains(name) => spg::seats(name, size, &mut seats),
         name if fin_equipment::contains(name) => fin_equipment::seats(name, size, &mut seats),
+        name if fin_history::contains(name) => fin_history::seats(name, size, &mut seats),
         name if fin_faces::contains(name) => fin_faces::seats(name, size, &mut seats),
         name if fin::contains(name) => fin::seats(name, size, &mut seats),
         "blood-payment" | "forebear-graveyard" => {
@@ -1352,6 +1356,7 @@ fn build(recipe: &Recipe) -> Env {
             | "mixed-pools"
             | "paradise-druid-taps"
             | "paradise-druid-control"
+            | "ether-mana-search"
     ) {
         setup.mana_floats[0] = ManaFloats::All;
     }
@@ -1829,6 +1834,9 @@ fn build(recipe: &Recipe) -> Env {
     }
     if fin_equipment::contains(&recipe.state) {
         fin_equipment::prepare(recipe, &mut env);
+    }
+    if fin_history::contains(&recipe.state) {
+        fin_history::prepare(recipe, &mut env);
     }
     env.scenario_refresh().unwrap();
     env
@@ -2355,6 +2363,10 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
         }
         name if fin_equipment::contains(name) => {
             result.extend(fin_equipment::checkpoints(recipe, root));
+            return result;
+        }
+        name if fin_history::contains(name) => {
+            result.extend(fin_history::checkpoints(recipe, root));
             return result;
         }
         name if fin_faces::contains(name) => {
@@ -3615,6 +3627,7 @@ mod tests {
             .iter()
             .chain(fin_faces::STATES)
             .chain(fin_equipment::STATES)
+            .chain(fin_history::STATES)
         {
             assert_choices_at_every_size(name);
         }
