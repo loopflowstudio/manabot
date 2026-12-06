@@ -92,3 +92,8 @@
     competitive in the six-arm table. It would use the new critic bound, so
     it also waits on assumption 22.
 
+28. **Wait for durable roster evidence.** Keep the scoring pin unchanged
+    until the replacement runs close and the positive raw milestones are
+    visible in R2. Launcher update counters alone are not scoreable
+    checkpoints. Assumption 26 still governs a partial screen.
+
