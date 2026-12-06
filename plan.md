@@ -328,3 +328,7 @@ Deferred to CI: GameEvent::Connived decision, check_scryfall.py, judge_qa_census
 - Done: Hero in Training printing id fixed (check_scryfall needs the rebuilt extension to confirm), unused mut removed, cargo fmt; `Effect::connive -> Self`; `{attached}'s controller's` wording. msh:: 137 and mechanic_rulings_ledger pass.
 - Decided against `GameEvent::Connived`/APNAP multi-connive: no card watches connive or connives several objects; msh/connive #3 summary reworded to what its test witnesses. Add both with the first card that needs them.
 - Remaining: target 4 (Phase/Forge/XMage edge tests: Leader/Connive, Harnessed/∞, MSH-01 incl. Pym Particles at msh.rs ~3512, Arc Reactor Improvise, dmu.take_up_the_shield), target 5 (judge_qa_census fetch+check, rebuild extension, check_scryfall, fixtures/conformance, final SHA+counts).
+
+## Pass 21 result
+- Done: Pym Particles test now witnesses vigilance and the fizzle (target moved to graveyard, no draw); commit follows ea5d1a528b/d1b1ac1cb5 chain.
+- Remaining target 4: Leader/Connive edge tests, Harnessed/∞ edges, Crowd of True Believers, Super Intelligence, Arc Reactor Improvise payment (see woe.rs:275 for the WaterbendTap/Toward::Improvise pattern), dmu.take_up_the_shield lifelink/fizzle. Then target 5.
