@@ -805,15 +805,15 @@ After syncing a sibling Task, compare the candidate commit in
 integrated head to the PR and wait for its Engine Budget comparison before
 acting on a regression or moving the reference.
 
-**Current reference for deferred mana spending.** Commit `8409fd0a2d`
-keeps produced mana in the pool until the cost is paid. Fancy Footwork now
-offers a second generic spend on step seed 7, letting the payer leave either
-white or green mana in the pool. Each Search-64 seed changes one rollout's
-winner at the opening decision even though the mulligan offers and selected
-action are unchanged. The paired run records 115,398 steps instead of 116,086
-and stays within every timing limit. These are different trajectories, so the
-timings do not isolate the cost of the matcher.
-[PR #824 CI run 47634316863](https://github.com/loopflowstudio/manabot/actions/runs/47634316863)
+**Current reference for deferred mana spending.** Commit `8337d4279d`
+keeps produced mana in the pool until the cost is paid and retains priority
+for the player who acted. The paired run against the priority-only reference
+changes all three Search-64 digests and records 115,326 steps instead of
+115,786 across 512 games. Worst reply is 2.038 → 2.040 s, total search time
+80.722 → 85.107 s, and throughput 27,715 → 26,434 steps/s. All three pass
+at the same 10% tolerance. The changed trajectories mean these timings do
+not isolate the cost of the matcher.
+[PR #824 CI run 47643278904](https://github.com/loopflowstudio/manabot/actions/runs/47643278904)
 
 **Previous reference: MTG-382 manual source choices.** Commit `d35d1a421d` is
 adopted from [PR #554 CI run 44134904565](https://github.com/loopflowstudio/manabot/actions/runs/44134904565)
