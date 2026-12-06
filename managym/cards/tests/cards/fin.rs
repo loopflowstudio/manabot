@@ -9306,6 +9306,36 @@ fn fin_graveyard_and_meld_triggers_recheck_their_condition_on_resolution() {
     assert_eq!(battlefield_tokens(&s, 0).len(), 0);
 }
 
+/// Trance Kuja's doubling covers damage to permanents too: 4 combat damage
+/// into an 8-toughness wall is 8 and kills it.
+#[test]
+fn trance_kuja_doubles_combat_damage_to_a_blocking_permanent() {
+    let mut s = five_color_setup(&["Kuja, Genome Sorcerer", "Wall of Stone"]);
+    let kuja = s.force_permanent_on_battlefield(0, "Kuja, Genome Sorcerer");
+    let wall = s.force_permanent_on_battlefield(1, "Wall of Stone");
+    transform(&mut s, kuja);
+    clear_summoning_sickness(&mut s, kuja);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, kuja);
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+            break;
+        }
+        s.pass_priority();
+    }
+    s.declare_block();
+    for _ in 0..10 {
+        if s.game().state.permanents[wall].is_none() {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert!(
+        s.game().state.permanents[wall].is_none(),
+        "4 doubled to 8 destroys the 0/8 wall"
+    );
+}
+
 fn ultimecia_end_step(graveyard_cards: usize) -> Scenario {
     let mut s = five_color_setup(&["Ultimecia, Time Sorceress"]);
     s.force_permanent_on_battlefield(0, "Ultimecia, Time Sorceress");
