@@ -1,4 +1,4 @@
-//! Boolean feasibility for payments funded by independent single-unit taps.
+//! Match payments funded by independent single-unit taps.
 //! Each permanent contributes one unit, however many mana modes or help
 //! options that tap has. Concrete steps and receipts still use the engine.
 
@@ -130,6 +130,10 @@ impl TapSupply {
     }
 }
 
+fn pays_with(output: &Mana, pip: &Pip<'_>) -> bool {
+    pooled_units(output).any(|(color, restriction, _)| pip.accepts(color, restriction))
+}
+
 /// A tap whose only other cost is a fixed mana fee (possibly zero), and
 /// whose output is one unit. Only use this on independent projections.
 pub(super) fn fixed_fee_unit_tap(ability: &ManaActivation) -> bool {
@@ -152,7 +156,6 @@ pub(super) fn fixed_fee_unit_tap(ability: &ManaActivation) -> bool {
 }
 
 /// Immutable totals and identity-to-class lookup for one source projection.
-/// Source order matters to witness selection, but not to these counts.
 #[derive(Debug)]
 pub(super) struct SupplyIndex {
     classes: Vec<(TapSupply, u32)>,
@@ -286,6 +289,105 @@ impl SupplyIndex {
         exact.then_some(false)
     }
 
+    /// Realize a single mana-only cost. No spending choices are needed in
+    /// the witness: once the pool covers the cost, the engine chooses units.
+    /// An uncovered cost is definitive only when no supply was omitted.
+    pub(super) fn plan(
+        &self,
+        sources: &[ManaSource],
+        pool: &Mana,
+        demand: &Demand<'_>,
+    ) -> Option<Option<Vec<PaymentStep>>> {
+        let incomplete = || self.incomplete(|_, count| count);
+        if !demand.life_payable {
+            return (!incomplete()).then_some(None);
+        }
+        let mut flow = Flow::new(demand, 0);
+        for (color, restriction, count) in pooled_units(pool) {
+            flow.supply(demand, count.into(), false, |pip| {
+                pip.accepts(color, restriction)
+            });
+        }
+        // Make a maximum assignment from the pool first. The next pass can
+        // reroute it through other pips, but never displaces a pooled unit.
+        let remaining = flow.unpaid(demand.total);
+        if remaining == 0 {
+            return Some(Some(vec![PaymentStep::Spend]));
+        }
+        let mut nodes = vec![None; self.classes.len()];
+        for (index, (supply, count)) in self.classes.iter().enumerate().rev() {
+            nodes[index] = flow.supply(demand, *count, false, |pip| supply.pays(pip));
+        }
+        if flow.unpaid(remaining) != 0 {
+            return (!incomplete()).then_some(None);
+        }
+        let mut assignments: Vec<Vec<_>> = nodes
+            .into_iter()
+            .map(|node| {
+                node.into_iter()
+                    .flat_map(|node| flow.assigned(node))
+                    .collect()
+            })
+            .collect();
+        let mut unpaid = remaining;
+        let mut path = Vec::with_capacity(unpaid as usize + 1);
+        for source in sources {
+            let Some(&class) = self.untapped.get(&source.permanent) else {
+                continue;
+            };
+            let assigned = &mut assignments[class];
+            let Some((pip, count)) = assigned.last_mut() else {
+                continue;
+            };
+            let pip = &demand.pips[*pip];
+            if source
+                .fixed
+                .as_ref()
+                .is_some_and(|out| out.total() == 1 && pays_with(out, pip))
+            {
+                path.push(PaymentStep::Fixed(source.permanent));
+            } else {
+                let (kind, mode) = source
+                    .abilities
+                    .iter()
+                    .filter(|ability| fixed_fee_unit_tap(ability) && ability.cost.mana_value == 0)
+                    .find_map(|ability| {
+                        ability
+                            .outputs
+                            .iter()
+                            .position(|out| pays_with(out, pip))
+                            .map(|mode| (ability.kind, mode))
+                    })
+                    .expect("a matched tap can produce its assigned unit");
+                path.extend([
+                    kind.step(source.permanent),
+                    PaymentStep::Spend,
+                    PaymentStep::Output(mode),
+                ]);
+            }
+            *count -= 1;
+            if *count == 0 {
+                assigned.pop();
+            }
+            unpaid -= 1;
+            if unpaid == 0 {
+                break;
+            }
+        }
+        debug_assert_eq!(unpaid, 0);
+        path.push(PaymentStep::Spend);
+        Some(Some(path))
+    }
+
+    fn incomplete(&self, available: impl Fn(usize, u32) -> u32) -> bool {
+        self.incomplete_non_taps
+            || self
+                .classes
+                .iter()
+                .enumerate()
+                .any(|(class, (supply, count))| supply.incomplete && available(class, *count) != 0)
+    }
+
     fn eligible_counts(
         &self,
         candidates: &[PermanentId],
@@ -355,16 +457,7 @@ impl SupplyIndex {
         }
         let available =
             |class, count| count - excluded.iter().filter(|id| **id == Some(class)).count() as u32;
-        let incomplete = || {
-            self.incomplete_non_taps
-                || self
-                    .classes
-                    .iter()
-                    .enumerate()
-                    .any(|(class, (supply, count))| {
-                        supply.incomplete && available(class, *count) != 0
-                    })
-        };
+        let incomplete = || self.incomplete(available);
         let funds = |pip: &Pip<'_>| {
             pooled_units(pool).chain(
                 late_output
@@ -417,7 +510,7 @@ impl SupplyIndex {
                 !pip.fee && pip.accepts(color, restriction)
             });
         }
-        let paid = flow.covers(demand.total.checked_add(remaining_taps)?);
+        let paid = flow.unpaid(demand.total.checked_add(remaining_taps)?) == 0;
         (paid || !incomplete()).then_some(paid)
     }
 }
@@ -615,9 +708,9 @@ impl Flow {
         count: u32,
         counted: bool,
         accepts: impl Fn(&Pip<'_>) -> bool,
-    ) {
+    ) -> Option<usize> {
         if count == 0 {
-            return;
+            return None;
         }
         let node = self.heads.len();
         if let Some(cost) = self.counted.filter(|_| counted) {
@@ -634,9 +727,25 @@ impl Flow {
                 self.connect(node, i + 2, count.min(pip.count));
             }
         }
+        (self.heads.len() > node).then_some(node)
     }
 
-    fn covers(mut self, mut remaining: u32) -> bool {
+    fn assigned(&self, node: usize) -> impl Iterator<Item = (usize, u32)> + '_ {
+        std::iter::successors(Some(self.heads[node]), |&edge| {
+            let next = self.edges[edge].next;
+            (next != Self::END).then_some(next)
+        })
+        .filter_map(|edge| {
+            let to = self.edges[edge].to;
+            let count = self.edges[edge ^ 1].spare;
+            (to >= 2 && count > 0).then(|| (to - 2, count))
+        })
+    }
+
+    fn unpaid(&mut self, mut remaining: u32) -> u32 {
+        if self.heads[Self::SOURCE] == Self::END {
+            return remaining;
+        }
         let mut level = vec![usize::MAX; self.heads.len()];
         let mut queue = Vec::with_capacity(self.heads.len());
         let mut next = self.heads.clone();
@@ -659,7 +768,7 @@ impl Flow {
                 }
             }
             if level[Self::SINK] == usize::MAX {
-                return false;
+                break;
             }
             next.copy_from_slice(&self.heads);
             while remaining > 0 {
@@ -670,7 +779,7 @@ impl Flow {
                 remaining -= paid;
             }
         }
-        true
+        remaining
     }
 
     fn augment(&mut self, node: usize, limit: u32, level: &[usize], next: &mut [usize]) -> u32 {

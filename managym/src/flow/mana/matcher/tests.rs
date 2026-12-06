@@ -158,10 +158,105 @@ fn indexed_payment_matches_exhaustive_taps_and_spends() {
                             "board {mask:b}, reversed {reverse}, {pool:?}, {costs:?}, excluded {excluded:?}"
                         );
                     }
+                    if let [Obligation::Pay {
+                        cost,
+                        taps: Taps::None,
+                    }] = costs.as_slice()
+                    {
+                        let plan = index.plan(&board, &pool, &demand).unwrap();
+                        assert_eq!(plan.is_some(), exhaustive(&board, None, &pool, costs));
+                        if let Some(plan) = plan {
+                            assert!(produce_from_plan(&board, &pool, &plan).can_pay(cost));
+                        }
+                    }
                 }
             }
         }
     }
+}
+
+fn produce_from_plan(sources: &[ManaSource], pool: &Mana, plan: &[PaymentStep]) -> Mana {
+    let mut used = FastHashSet::default();
+    let mut pool = pool.clone();
+    let mut steps = plan.iter();
+    loop {
+        let (id, activation) = match steps.next().unwrap() {
+            PaymentStep::Fixed(id) => (*id, None),
+            PaymentStep::Activate(id, activation) => (*id, Some(*activation)),
+            PaymentStep::Spend => break,
+            step => panic!("unexpected {step:?}"),
+        };
+        assert!(used.insert(id), "tap used twice");
+        let source = sources
+            .iter()
+            .find(|source| source.permanent == id)
+            .unwrap();
+        assert!(source.untapped);
+        let output = if let Some(activation) = activation {
+            let (Some(PaymentStep::Spend), Some(PaymentStep::Output(mode))) =
+                (steps.next(), steps.next())
+            else {
+                panic!("expected a paid zero-fee activation and output mode");
+            };
+            let ability = source
+                .abilities
+                .iter()
+                .find(|ability| ability.kind == ManaActivationKind::Activated(activation))
+                .unwrap();
+            &ability.outputs[*mode]
+        } else {
+            source.fixed.as_ref().unwrap()
+        };
+        pool.add(output);
+    }
+    assert!(steps.next().is_none());
+    pool
+}
+
+#[test]
+fn indexed_plan_reroutes_a_floating_unit_and_expands_distinct_class_members() {
+    let mut blue = source(0, Some("U"), vec![]);
+    let red = Mana::parse("R");
+    let cost = ManaCost::parse("{R/G}{U/R}");
+    let owed = [Obligation::mana(cost.clone())];
+    let demand = Demand::new(life_budget(20), &owed).unwrap();
+    let index = SupplyIndex::all(std::slice::from_ref(&blue));
+    let plan = index
+        .plan(std::slice::from_ref(&blue), &red, &demand)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        plan,
+        [PaymentStep::Fixed(blue.permanent), PaymentStep::Spend]
+    );
+    assert!(produce_from_plan(&[blue.clone()], &red, &plan).can_pay(&cost));
+
+    blue.untapped = false;
+    let modal = |id, activation| {
+        let mut ability = tapping_ability(vec![Mana::parse("U"), Mana::parse("R")]);
+        ability.kind = ManaActivationKind::Activated(activation);
+        source(id, None, vec![ability])
+    };
+    // Equal supply classes need not have the same native ability index.
+    let board = [blue, modal(1, 2), modal(2, 4)];
+    let empty = Mana::default();
+    let plan = SupplyIndex::all(&board)
+        .plan(&board, &empty, &demand)
+        .unwrap()
+        .unwrap();
+    assert!(matches!(
+        &plan[..],
+        [
+            PaymentStep::Activate(PermanentId(1), 2),
+            PaymentStep::Spend,
+            PaymentStep::Output(_),
+            PaymentStep::Activate(PermanentId(2), 4),
+            PaymentStep::Spend,
+            PaymentStep::Output(_),
+            PaymentStep::Spend
+        ]
+    ));
+    assert!(produce_from_plan(&board, &empty, &plan).can_pay(&cost));
 }
 
 #[test]

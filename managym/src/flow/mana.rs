@@ -2954,13 +2954,16 @@ impl PaymentModel<'_> {
         policy: SourcePolicy,
         tap: Option<PermanentId>,
     ) -> Option<Vec<PaymentStep>> {
-        // Arithmetic plans are cheaper than retaining and comparing a full
-        // board key. Keep the cache for identity-preserving searches.
         if tap.is_none() {
+            if policy != SourcePolicy::FixedOnly {
+                if let Some(path) = self.indexed_plan(&pool, &obligations, policy) {
+                    return path;
+                }
+            }
+            // The fixed payer's search for useful follow-ups is bounded.
+            // Retain its first-witness seed, including bundled production.
             if let Some(direct) = self.direct(&obligations, policy) {
-                let path = self.direct_witness(pool.clone(), &direct);
-                debug_assert_eq!(path, self.search(pool, obligations.clone(), policy));
-                return path;
+                return self.direct_witness(pool, &direct);
             }
         }
         let uncached = || match tap {
@@ -3015,6 +3018,46 @@ impl PaymentModel<'_> {
             path: path.clone(),
         }));
         path
+    }
+
+    /// A single mana-only spend can use the matched pool directly. A saved
+    /// caller may need specific units left over, so its ordered witness still
+    /// comes from the exact solver.
+    fn indexed_plan(
+        &self,
+        pool: &Mana,
+        obligations: &[Obligation],
+        policy: SourcePolicy,
+    ) -> Option<Option<Vec<PaymentStep>>> {
+        let [Obligation::Pay {
+            taps: Taps::None, ..
+        }, tail @ ..] = obligations
+        else {
+            return None;
+        };
+        if !tail
+            .iter()
+            .all(|owed| matches!(owed, Obligation::PayLife(_)))
+        {
+            return None;
+        }
+        let demand = Demand::new(self.life, obligations)?;
+        if let Some(payable) = demand.without_taps(pool) {
+            return Some(payable.then(|| vec![PaymentStep::Spend]));
+        }
+        let plan = |index: &SupplyIndex| index.plan(&self.sources, pool, &demand);
+        match policy {
+            SourcePolicy::All => self.with_supply(plan),
+            SourcePolicy::FixedOnly | SourcePolicy::AutomaticPrefix => {
+                // Before the only Spend, AutomaticPrefix also uses fixed
+                // taps exclusively. A pool-first unit match minimizes taps.
+                plan(&SupplyIndex::projected(
+                    self.sources
+                        .iter()
+                        .map(|source| (source, true, std::iter::empty())),
+                ))
+            }
+        }
     }
 
     /// The pool already includes the tap's output. Reserve its untapped
@@ -6617,7 +6660,10 @@ impl Game {
                 SourcePolicy::FixedOnly
             )
         );
-        let can_pay = fixed_payable || self.choice_tap_witness(player, cost, model, pool).is_some();
+        let can_pay = fixed_payable
+            || self.with_choice_tap_model(player, cost, model, |model, owed| {
+                model.payable(pool.clone(), owed, SourcePolicy::All)
+            }) == Some(true);
         (fixed_payable, can_pay)
     }
 
@@ -6704,7 +6750,10 @@ impl Game {
         model: PaymentModel<'_>,
     ) -> Option<Vec<AutomaticTap>> {
         let pool = self.pooled_mana(player);
-        let path = self.choice_tap_witness(player, cost, &model, &pool)?;
+        let path = self.with_choice_tap_model(player, cost, &model, |model, owed| {
+            model.plan(pool.clone(), owed, SourcePolicy::All)
+        })??;
+        let mut positions = None;
         let mut taps = Vec::new();
         let mut steps = path.into_iter();
         while let Some(step) = steps.next() {
@@ -6713,10 +6762,15 @@ impl Game {
                 PaymentStep::Spend => break,
                 _ => unreachable!("automatic witness contains only tap abilities"),
             };
-            let index = model
-                .sources
-                .iter()
-                .position(|s| s.permanent == permanent)?;
+            let positions = positions.get_or_insert_with(|| {
+                model
+                    .sources
+                    .iter()
+                    .enumerate()
+                    .map(|(i, source)| (source.permanent, i))
+                    .collect::<FastHashMap<_, _>>()
+            });
+            let index = positions[&permanent];
             let source = &model.sources[index];
             let (output, activated_index) = match step {
                 PaymentStep::Activate(_, ability) => {
@@ -6801,15 +6855,14 @@ impl Game {
         Some(taps.into_iter().map(|(_, tap)| tap).collect())
     }
 
-    /// Restrict the model to automatic taps and find their concrete modes.
-    /// Execution and preview prune the returned witness.
-    fn choice_tap_witness(
+    /// Price or plan using only activations suitable for automatic execution.
+    fn with_choice_tap_model<T>(
         &self,
         player: PlayerId,
         cost: &ManaCost,
         model: &PaymentModel,
-        pool: &Mana,
-    ) -> Option<Vec<PaymentStep>> {
+        query: impl FnOnce(&PaymentModel<'_>, Vec<Obligation>) -> T,
+    ) -> Option<T> {
         let mut has_automatic = false;
         let mut has_manual = false;
         for ability in model.sources.iter().flat_map(|s| &s.abilities) {
@@ -6825,13 +6878,13 @@ impl Game {
         let mut obligations = vec![Obligation::mana(cost.clone())];
         obligations.extend(self.saved_obligations(player));
         if !has_manual {
-            return model.plan(pool.clone(), obligations, SourcePolicy::All);
+            return Some(query(model, obligations));
         }
         let mut choice_model = model.clone();
         for source in Arc::make_mut(&mut choice_model.sources) {
             source.abilities.retain(|activation| activation.automatic);
         }
-        choice_model.plan(pool.clone(), obligations, SourcePolicy::All)
+        Some(query(&choice_model, obligations))
     }
 
     /// Costs of the callers suspended behind the payment now being made.

@@ -232,6 +232,11 @@ impl<'a> CoupledPayment<'a> {
         {
             return None;
         }
+        if let Some(path) =
+            model.indexed_plan(pool, &[Obligation::mana(helped.cost.clone())], policy)
+        {
+            return path;
+        }
         model.direct_witness(
             pool.clone(),
             &DirectPayment {
@@ -1156,12 +1161,14 @@ impl CoupledSearch<'_, '_> {
                 })
         });
         if let Some(payment) = direct {
-            #[cfg(debug_assertions)]
-            let expected = projected_plan(pool.clone(), concrete.clone());
-            let path = model.direct_witness(pool, &payment);
-            #[cfg(debug_assertions)]
-            assert_eq!(path, expected);
-            return path;
+            // This branch projected away the activations. Asking for a
+            // fixed-only match reads the same remaining taps in place.
+            if payment.split.is_none() {
+                if let Some(path) = model.indexed_plan(&pool, &concrete, SourcePolicy::FixedOnly) {
+                    return path;
+                }
+            }
+            return model.direct_witness(pool, &payment);
         }
         projected_plan(pool, concrete)
     }

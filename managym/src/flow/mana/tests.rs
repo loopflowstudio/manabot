@@ -921,8 +921,8 @@ fn a_payment_scan_keeps_sources_until_its_last_guard_ends() {
 }
 
 #[test]
-fn direct_payment_taps_in_source_order_and_keeps_waterbend_taps_it_needs() {
-    // Source order, not usefulness: the Forest ahead of the Islands is tapped.
+fn independent_payment_skips_irrelevant_taps_and_keeps_waterbend_taps_it_needs() {
+    // Skip the Forest and expand the first of the matched Islands.
     let model = PaymentModel {
         scan: None,
         coupled: None,
@@ -939,11 +939,7 @@ fn direct_payment_taps_in_source_order_and_keeps_waterbend_taps_it_needs() {
         .unwrap();
     assert_eq!(
         path,
-        vec![
-            PaymentStep::Fixed(PermanentId(0)),
-            PaymentStep::Fixed(PermanentId(1)),
-            PaymentStep::Spend,
-        ]
+        vec![PaymentStep::Fixed(PermanentId(1)), PaymentStep::Spend,]
     );
     assert!(!model.payable(Mana::default(), vec![pay("UUU")], SourcePolicy::All));
 

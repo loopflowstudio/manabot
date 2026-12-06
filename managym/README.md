@@ -1900,6 +1900,12 @@ preview is the first half of the payment itself (`Game::automatic_taps`, which
 does not use. The call is read-only: the state digest, RNG, revision, trace
 and pending decision are the same before and after it.
 
+When a single mana cost needs simple choice taps, the matcher assigns
+floating units first, then picks taps and colors to cover the rest. The
+engine still spends the resulting pool through the normal payment rules,
+including restrictions and spend effects. Ordered costs and bundled mana
+outputs can use the exact payment search instead.
+
 `viewer`, `revision` and `fingerprint` bind the question to one decision. A
 viewer who is not the chooser, a revision that has moved on or a fingerprint
 from another offer set raises `managym.AgentError` and returns no plan.
