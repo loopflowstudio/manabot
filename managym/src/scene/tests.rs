@@ -1033,14 +1033,18 @@ fn radiant_restraints_scene_links_the_chosen_player() {
         .find(|(_, card)| card.owner == owner && card.name == "Radiant Grace")
         .unwrap()
         .0;
-    let front = game.move_object_with_entry(
-        grace,
-        ZoneType::Battlefield,
-        ZoneEntry {
-            attached_to: Some(AttachmentTarget::Permanent(host)),
-            ..ZoneEntry::default()
-        },
-    );
+    let front = game
+        .move_object_with_entry(
+            game.latest_appearance(grace).unwrap(),
+            ZoneType::Battlefield,
+            ZoneEntry {
+                attached_to: Some(AttachmentTarget::Permanent(host)),
+                ..ZoneEntry::default()
+            },
+        )
+        .unwrap()
+        .arrival
+        .into_id();
     let attachment = EdgeKind::Attached.word();
     game.refresh_priority_actions(owner);
     let scene = project(&game).unwrap();
@@ -1480,13 +1484,8 @@ fn nested_library_selections_show_their_looked_at_pool() {
     game.scenario_force_card_in_hand(PlayerId(0), "Memories Returning")
         .unwrap();
     let spell = in_hand(&game, "Memories Returning").unwrap();
-    game.push_spell_to_stack(
-        spell,
-        PlayerId(0),
-        Vec::new(),
-        Vec::new(),
-        Default::default(),
-    );
+    game.announce_spell_on_stack(PlayerId(0), spell, Default::default())
+        .unwrap();
     game.resolve_top_of_stack();
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     assert_eq!(looked(&game), 5, "the caster's first pick");
@@ -1522,13 +1521,8 @@ fn nested_library_selections_show_their_looked_at_pool() {
         vec![lands],
     )];
     game.state[vessel].targeting = Vec::new();
-    game.push_spell_to_stack(
-        vessel,
-        PlayerId(0),
-        Vec::new(),
-        Vec::new(),
-        Default::default(),
-    );
+    game.announce_spell_on_stack(PlayerId(0), vessel, Default::default())
+        .unwrap();
     game.resolve_top_of_stack();
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     assert_eq!(looked(&game), 3, "the hand pick");
