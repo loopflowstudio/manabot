@@ -5628,13 +5628,125 @@ fn yuriko_locks_both_players_and_rewards_the_only_attacker_at_a_player() {
 #[test]
 fn tam_proliferates_once_per_distinct_planeswalker_type() {
     use crate::support::{
-        game::{clear_summoning_sickness, five_color_unfunded_setup, set_counters},
-        inspect::{assert_choice_contract, offered_targets},
+        game::{
+            clear_summoning_sickness, five_color_unfunded_setup, move_from_library, set_counters,
+        },
+        inspect::{assert_choice_contract, counters_of, offered_targets_with_aliases},
         play::{activate, choose, resolve_top},
     };
     use managym::{
         agent::action::Action,
         state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            player::ManaPayment,
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Tam, the Possibility",
+        "Ajani Resolute",
+        "Ajani, Caller of the Pride",
+        "Chandra, Chill of Compliance",
+        "The Theorist, Jace Beleren",
+        "Gray Ogre",
+    ]);
+    let tam = s.force_permanent_on_battlefield(0, "Tam, the Possibility");
+    clear_summoning_sickness(&mut s, tam);
+    let [ajani, other_ajani, chandra, jace] = [
+        (0, "Ajani Resolute"),
+        (0, "Ajani, Caller of the Pride"),
+        (0, "Chandra, Chill of Compliance"),
+        (1, "The Theorist, Jace Beleren"),
+    ]
+    .map(|(seat, name)| {
+        let walker = s.force_permanent_on_battlefield(seat, name);
+        set_counters(&mut s, walker, CounterKind::Loyalty, 3);
+        walker
+    });
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    set_counters(&mut s, ogre, CounterKind::Stun, 1);
+    let exiled = move_from_library(&mut s, 0, "Forest", ZoneType::Exile);
+    s.game_mut()
+        .state
+        .object_counters
+        .entry(exiled)
+        .or_default()
+        .change(CounterKind::Croak, 1);
+    s.game_mut().state.players[0]
+        .counters
+        .change(CounterKind::Poison, 2);
+    s.game_mut().state.players[1]
+        .counters
+        .change(CounterKind::Poison, 1);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "WUBRG");
+    activate(&mut s, tam, 0);
+    resolve_top(&mut s);
+
+    let mut eligible = [ajani, other_ajani, chandra, jace, ogre]
+        .map(Target::Permanent)
+        .to_vec();
+    let you = Target::Player(PlayerId(0));
+    let opponent = Target::Player(PlayerId(1));
+    eligible.extend([you, opponent]);
+    eligible.sort_unstable();
+
+    for (permanent, player) in [(ogre, opponent), (ajani, you)] {
+        assert_choice_contract(&s);
+        let mut offered = offered_targets_with_aliases(&s);
+        offered.sort_unstable();
+        assert_eq!(offered, eligible);
+        let target = Target::Permanent(permanent);
+        assert!(s.choose_target(target));
+        assert!(!offered_targets_with_aliases(&s).contains(&target));
+        assert!(s.choose_target(player));
+        choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    }
+
+    assert!(s.game().state.suspended_decision.is_none());
+    assert!(s.game().state.turn.history[0].proliferated);
+    assert!(!s.game().state.turn.history[1].proliferated);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 3);
+    assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 2);
+    assert_eq!(counters_of(&s, ajani, CounterKind::Loyalty), 4);
+    for unchosen in [other_ajani, chandra, jace] {
+        assert_eq!(counters_of(&s, unchosen, CounterKind::Loyalty), 3);
+    }
+    assert_eq!(
+        s.game().state.players[0].counters.get(CounterKind::Poison),
+        3
+    );
+    assert_eq!(
+        s.game().state.players[1].counters.get(CounterKind::Poison),
+        2
+    );
+    assert_eq!(
+        s.game().state.object_counters[&exiled].get(CounterKind::Croak),
+        1
+    );
+}
+
+#[test]
+fn tam_locks_proliferations_at_resolution_and_finishes_before_priority() {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand,
+            inject_ability, set_counters,
+        },
+        inspect::{can_cast, card_of, counters_of, offered_targets},
+        play::{activate, choose, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            ability::{
+                Ability, Actor, Aggregate, Condition, Effect, KeywordAction, ObjectProperty,
+                ObjectSelector, TriggerCondition,
+            },
+            card::{CardType, StaticAbility, StaticScope, StaticTypeGrant},
             game_object::{PlayerId, Target},
             permanent::CounterKind,
             player::ManaPayment,
@@ -5644,56 +5756,98 @@ fn tam_proliferates_once_per_distinct_planeswalker_type() {
     let mut s = five_color_unfunded_setup(&[
         "Tam, the Possibility",
         "Ajani Resolute",
-        "Ajani, Caller of the Pride",
         "Chandra, Chill of Compliance",
         "Gray Ogre",
+        "Lightning Bolt",
+        "Unsummon",
     ]);
     let tam = s.force_permanent_on_battlefield(0, "Tam, the Possibility");
-    clear_summoning_sickness(&mut s, tam);
-    for name in [
-        "Ajani Resolute",
-        "Ajani, Caller of the Pride",
-        "Chandra, Chill of Compliance",
-    ] {
-        let walker = s.force_permanent_on_battlefield(0, name);
-        set_counters(&mut s, walker, CounterKind::Loyalty, 3);
-    }
-    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
-    set_counters(&mut s, ogre, CounterKind::Stun, 1);
-    s.game_mut().state.players[1]
-        .counters
-        .change(CounterKind::Poison, 1);
-    s.game_mut().mana_payment[0] = ManaPayment::Auto;
-    s.set_player_mana_pool(0, "WUBRG");
-    activate(&mut s, tam, 0);
-    resolve_top(&mut s);
-
-    assert!(!s.game().state.turn.history[0].proliferated);
-    for iteration in 0..2 {
-        assert_choice_contract(&s);
-        assert!(s.choose_target(Target::Permanent(ogre)));
-        assert!(!offered_targets(&s).contains(&Target::Permanent(ogre)));
-        assert!(s.choose_target(Target::Player(PlayerId(1))));
-        let permanent = s.game().state.permanents[ogre].as_ref().unwrap();
-        assert_eq!(permanent.counter_count(CounterKind::Stun), 1 + iteration);
-        assert_eq!(
-            s.game().state.players[1].counters.get(CounterKind::Poison),
-            1 + iteration
-        );
-        choose(&mut s, |action| matches!(action, Action::Decline { .. }));
-    }
-
-    assert!(s.game().state.suspended_decision.is_none());
-    assert!(s.game().state.turn.history[0].proliferated);
-    assert!(!s.game().state.turn.history[1].proliferated);
-    let permanent = s.game().state.permanents[ogre].as_ref().unwrap();
-    assert_eq!(permanent.counter_count(CounterKind::PlusOnePlusOne), 4);
-    assert_eq!(permanent.counter_count(CounterKind::Stun), 3);
-    assert_eq!(
-        s.game().state.players[1].counters.get(CounterKind::Poison),
-        3
+    let tam_object = card_of(&s, tam);
+    inject_ability(
+        &mut s,
+        tam_object,
+        Ability::Triggered {
+            condition: TriggerCondition::Performs {
+                who: Actor::You,
+                any_of: vec![KeywordAction::Proliferate],
+            },
+            intervening_if: None,
+            program: vec![Effect::gain_life(1)].into(),
+        },
     );
+    let ajani = place_pw(&mut s, 0, "Ajani Resolute");
+    let chandra = place_pw(&mut s, 0, "Chandra, Chill of Compliance");
+    set_counters(&mut s, chandra, CounterKind::Loyalty, 3);
+
+    // Make the first proliferation itself change the number of types, with
+    // no intervening priority or state-based action needed.
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_object = card_of(&s, ogre);
+    let plus = CounterKind::PlusOnePlusOne;
+    set_counters(&mut s, ogre, plus, 1);
+    set_counters(&mut s, ogre, CounterKind::Loyalty, 1);
+    s.game_mut().state[ogre_object]
+        .statics
+        .push(StaticAbility::TypeGrant(StaticTypeGrant {
+            scope: StaticScope::This,
+            types: vec![CardType::Planeswalker],
+            subtypes: vec!["Jace".into()],
+            condition: Some(Condition::not(Condition::at_least(
+                ObjectSelector::This.property(ObjectProperty::Counters(plus), Aggregate::Sum),
+                2,
+            ))),
+        }));
+    assert!(s.game().characteristics(ogre).has_subtype("Jace"));
+
+    clear_summoning_sickness(&mut s, tam);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    let unsummon = force_new_card_in_hand(&mut s, 1, "Unsummon");
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.set_player_mana_pool(0, "WUBRG");
+    s.set_player_mana_pool(1, "RU");
+    activate(&mut s, tam, 0);
+    s.pass_priority();
+    assert!(can_cast(&s, bolt));
+    assert!(can_cast(&s, unsummon));
+    choose(
+        &mut s,
+        |action| matches!(action, Action::CastSpell { object, .. } if *object == bolt),
+    );
+    assert!(s.choose_target(Target::Permanent(chandra)));
+    resolve_top(&mut s);
+    assert!(s.game().state.permanents[chandra].is_none());
+
+    // Three types at activation, two at resolution, one after the first choice.
+    resolve_top(&mut s);
+    let assert_proliferation_choice = |s: &Scenario| {
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        assert!(s
+            .action_space()
+            .actions
+            .iter()
+            .all(|action| matches!(action, Action::ChooseTarget { .. } | Action::Decline { .. })));
+        assert!(offered_targets(s).contains(&Target::Permanent(ajani)));
+        s.assert_life(0, 20);
+    };
+    assert_proliferation_choice(&s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_proliferation_choice(&s);
+    assert_eq!(counters_of(&s, ogre, plus), 1);
+    assert!(!s.game().state.turn.history[0].proliferated);
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    assert_eq!(counters_of(&s, ogre, plus), 2);
+    assert!(!s.game().characteristics(ogre).types.is_planeswalker());
+    assert_proliferation_choice(&s);
+    let ajani_loyalty = counters_of(&s, ajani, CounterKind::Loyalty);
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    assert!(s.game().state.suspended_decision.is_none());
+    assert_eq!(counters_of(&s, ajani, CounterKind::Loyalty), ajani_loyalty);
+    assert_eq!(counters_of(&s, ogre, plus), 2);
+    settle(&mut s);
+    s.assert_life(0, 22);
+    s.pass_priority();
+    assert!(can_cast(&s, unsummon));
 }
 
 #[test]
