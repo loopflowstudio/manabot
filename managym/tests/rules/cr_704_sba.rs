@@ -316,6 +316,8 @@ fn cr_704_3_sba_trigger_sba_chain_reaches_fixpoint_before_priority() {
     s.pass_priority();
 
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(s.game().state.priority.consecutive_passes, 1);
     assert_eq!(s.game().state.stack_objects.len(), 1);
     let StackObject::TriggeredAbility(triggered) = &s.game().state.stack_objects[0] else {
         panic!("Dragonfly death trigger should be on the stack");
@@ -325,7 +327,6 @@ fn cr_704_3_sba_trigger_sba_chain_reaches_fixpoint_before_priority() {
     assert!(s.game().state.pending_triggers.is_empty());
     assert!(s.game().state.priority.sba_done);
 
-    s.pass_priority();
     s.pass_priority();
 
     s.assert_game_over();
@@ -546,7 +547,8 @@ fn cr_117_5_equivalent_seeded_stabilization_replay_is_identical() {
         left.game().state.deterministic_hash(),
         right.game().state.deterministic_hash()
     );
-    for step in 0..3 {
+    // Trigger placement during stabilization does not erase the first pass.
+    for step in 0..2 {
         left.pass_priority();
         right.pass_priority();
         assert_eq!(
