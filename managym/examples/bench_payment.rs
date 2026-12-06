@@ -7,6 +7,7 @@
 //! computing that position's legal actions. A digest folds every action count
 //! so a behavior change shows beside the counts. Run in release:
 //! `cargo run --release --features benchmark --example bench_payment --manifest-path managym/Cargo.toml -- boards`.
+use managym::agent::action::ActionSpaceKind;
 use managym::agent::env::Env;
 use managym::benchmark_payments::{reset, snapshot, Metrics};
 use managym::state::player::ManaFloats;
@@ -106,6 +107,10 @@ fn board(label: &str, battlefield: &[(&str, usize)], hand: &[&str]) {
         PlayerConfig::new("idle", deck(&[("Plains", 40)])),
     ])
     .unwrap();
+    // The game opens on mulligan decisions; boards are edited at the first priority.
+    while env.action_space_kind() != Some(ActionSpaceKind::Priority) {
+        env.step(0).unwrap();
+    }
     env.scenario_clear_hand(0).unwrap();
     let mut permanents = 0;
     for (name, n) in battlefield {
