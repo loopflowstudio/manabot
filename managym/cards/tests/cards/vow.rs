@@ -88,6 +88,33 @@ fn wolfkin_outcast_costs_two_less_with_a_werewolf() {
     }
 }
 
+#[test]
+fn oakshade_stalker_can_pay_its_flash_surcharge_at_night() {
+    let mut s = five_color_setup(&["Oakshade Stalker"]);
+    let stalker = force_new_card_in_hand(&mut s, 0, "Oakshade Stalker");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+
+    s.set_player_mana_pool(0, "3G");
+    assert!(!castable(&mut s, stalker), "one short of the flash cost");
+    s.set_player_mana_pool(0, "4G");
+    assert!(castable(&mut s, stalker));
+    cast_card(&mut s, stalker);
+    spend_colorless(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    assert_eq!(
+        s.game().state[top_spell(&s).object].name,
+        "Oakshade Stalker"
+    );
+    settle(&mut s);
+    assert_eq!(
+        name(&s, permanent_of(&s, stalker).unwrap()),
+        "Moonlit Ambusher"
+    );
+}
+
 /// Lambholt Raconteur pings for 1 when you cast a noncreature spell; Into
 /// the Night's resolution then makes it night and Lambholt Ravager pings 2.
 #[test]
@@ -6968,18 +6995,34 @@ fn disturbed_auras_grant_their_printed_bonuses() {
 /// attacks, and Clever Distraction gives its host the same trigger.
 #[test]
 fn distracting_geist_and_clever_distraction_tap_a_defending_creature() {
-    let mut s = five_color_setup(&["Distracting Geist", "Gray Ogre"]);
-    let geist = s.force_permanent_on_battlefield(0, "Distracting Geist");
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    disturb_onto(&mut s, "Distracting Geist", ogre);
-    settle(&mut s);
-    clear_summoning_sickness(&mut s, geist);
-    clear_summoning_sickness(&mut s, ogre);
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, ogre);
-    settle(&mut s);
-    assert!(permanent(&s, blocker).tapped);
+    for disturbed in [false, true] {
+        let mut s = five_color_setup(&["Distracting Geist", "Gray Ogre", "Hill Giant"]);
+        let ally = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let other_blocker = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let attacker = if disturbed {
+            let host = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            disturb_onto(&mut s, "Distracting Geist", host);
+            settle(&mut s);
+            host
+        } else {
+            s.force_permanent_on_battlefield(0, "Distracting Geist")
+        };
+        for id in [attacker, ally] {
+            clear_summoning_sickness(&mut s, id);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[attacker, ally]);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        let targets = inspect::offered_targets_with_aliases(&s);
+        assert_eq!(targets.len(), 2);
+        assert!(targets.contains(&Target::Permanent(blocker)));
+        assert!(targets.contains(&Target::Permanent(other_blocker)));
+        assert!(s.choose_target(Target::Permanent(blocker)));
+        settle(&mut s);
+        assert!(permanent(&s, blocker).tapped);
+        assert!(!permanent(&s, other_blocker).tapped);
+    }
 }
 
 /// Binding Geist's attack gives an opposing creature -2/-0 this turn.
@@ -11209,6 +11252,47 @@ fn alchemists_gambit_end_step_loss_belongs_to_its_own_extra_turn() {
 }
 
 #[test]
+fn alchemists_gambit_end_step_loss_expires_if_its_end_step_is_skipped() {
+    for (profile, mana) in [
+        (SpellProfile::Front, "1RR"),
+        (SpellProfile::Cleaved, "4UUR"),
+    ] {
+        let mut s = five_color_setup(&["Alchemist's Gambit", "Sundial of the Infinite"]);
+        let sundial = s.force_permanent_on_battlefield(0, "Sundial of the Infinite");
+        let gambit = force_new_card_in_hand(&mut s, 0, "Alchemist's Gambit");
+        s.set_player_mana_pool(0, mana);
+        play::cast_profile(&mut s, gambit, profile);
+        resolve_top_and_settle(&mut s);
+        assert!(s.game().state.delayed_triggers.is_empty());
+
+        let turn = s.game().state.turn.turn_number;
+        advance_to_next_turn_step(&mut s, StepKind::Main);
+        assert_eq!(s.active_player(), 0, "the Gambit extra turn");
+        assert_eq!(
+            s.game().state.delayed_triggers.len(),
+            usize::from(profile == SpellProfile::Front),
+            "only the uncleaved Gambit creates a loss trigger"
+        );
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, sundial, 0);
+        spend_colorless(&mut s);
+        resolve_top_and_settle(&mut s);
+        assert_eq!(
+            (s.game().state.turn.turn_number, s.active_player()),
+            (turn + 2, 1)
+        );
+        assert!(s.game().state.delayed_triggers.is_empty());
+
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert!(
+            !s.game().is_game_over(),
+            "the loss cannot fire on a later end step"
+        );
+    }
+}
+
+#[test]
 fn alchemists_gambit_goes_to_graveyard_if_countered() {
     let mut s = five_color_setup(&["Alchemist's Gambit", "Negate"]);
     let gambit = cast_paid(&mut s, "Alchemist's Gambit");
@@ -11973,6 +12057,38 @@ fn foreboding_statue_counts_omens_off_the_stack_and_transforms() {
     assert_eq!(s.game().characteristics(statue).pt(), (5, 5));
 }
 
+#[test]
+fn foreboding_statue_cannot_tap_between_untapping_and_transforming() {
+    let mut s = five_color_unfunded_setup(&["Foreboding Statue", "Lightning Bolt"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let statue = s.force_permanent_on_battlefield(0, "Foreboding Statue");
+    clear_summoning_sickness(&mut s, statue);
+    set_counters(&mut s, statue, CounterKind::Omen, 2);
+    bolt_self(&mut s);
+    assert!(inspect::tapped(&s, statue));
+    assert_eq!(counters_of(&s, statue, CounterKind::Omen), 3);
+
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::TriggeredAbility(_)]
+    ));
+    assert!(
+        !can_activate(&s, statue),
+        "still tapped with the trigger on the stack"
+    );
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(name(&s, statue), "Forsaken Thresher");
+    assert!(!inspect::tapped(&s, statue));
+    assert!(
+        !can_activate(&s, statue),
+        "only the back face remains at priority"
+    );
+    assert_eq!(counters_of(&s, statue, CounterKind::Omen), 3);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}
+
 /// Investigator's Journal enters with suspect counters equal to the most
 /// creatures any one player controls, and removes one to draw.
 #[test]
@@ -12275,6 +12391,32 @@ fn change_of_fortune_discards_edgars_awakening_and_counts_the_turns_discards() {
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
     assert_eq!(hand(&s, 0).len(), 6);
+}
+
+#[test]
+fn edgars_awakening_can_only_be_discarded_when_instructed() {
+    let mut s = five_color_setup(&["Edgar's Awakening", "Gray Ogre"]);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let awakening = force_new_card_in_hand(&mut s, 0, "Edgar's Awakening");
+    assert!(castable(&mut s, awakening), "its normal sorcery is legal");
+    assert!(s.action_space().actions.iter().all(|action| matches!(
+        action,
+        Action::PassPriority { .. } | Action::CastSpell { .. }
+    )));
+    assert_eq!(zone_of(&s, awakening), Some(ZoneType::Hand));
+    assert_eq!(stack_len(&s), 0);
+
+    let token = blood(&mut s, 0);
+    s.set_player_mana_pool(0, "1B");
+    activate(&mut s, token, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    select_card(&mut s, awakening);
+    spend_colorless(&mut s);
+    assert_eq!(zone_of(&s, awakening), Some(ZoneType::Graveyard));
+    assert!(matches!(
+        s.game().state.stack_objects.last(),
+        Some(StackObject::TriggeredAbility(_))
+    ));
 }
 
 /// Witness the Future's card targets must belong to its target player
