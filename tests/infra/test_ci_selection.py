@@ -66,6 +66,12 @@ def selected(
         ("scripts/cards/limited_sheets.py", {"python_unit"}),
         ("scripts/cards/refresh_printings.py", {"python_unit"}),
         ("managym/cards/tests/cards/check_scryfall.py", {"python_unit"}),
+        ("managym/tests/fixtures/scryfall_exceptions.json", {"python_unit"}),
+        ("scripts/refresh_card_fixture.py", {"python_unit"}),
+        (
+            "managym/tests/fixtures/scryfall_cards.json",
+            {"rust", "python_unit", "semantic_conformance"},
+        ),
         (
             "managym/academy/card_faces.py",
             {"python_unit", "academy_integration", "protocol_v1"},

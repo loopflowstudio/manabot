@@ -4,14 +4,14 @@
 
 - Define each card as one function in the set file of its *first* printing under `managym/cards/src/` (basics are `lea.*`).
 - Static abilities and additional costs are variants of `StaticAbility`/`AdditionalCost`, never new `PrintedCharacteristics` fields; new behavior is a rules-type variant plus a directed test in `managym/cards/tests/cards/<set>.rs`.
-- Adding a definition shifts name-ordered definition IDs; rebuild the extension, run `uv run --extra dev python scripts/refresh_academy_fixtures.py`, and re-record the canonical conformance receipts in place with `./scripts/record-conformance` (never add suffixed copies).
-- Set a token's `scryfall_id` to its first token printing, or `None` only if never printed (e.g., Lita's Zeppelin).
-- CI checks printing IDs and token keys offline. To compare face structure and printed fields against exact printings, run `tests/cards/check_scryfall.py` outside CI. [Scryfall printing check](tests/cards/README.md#scryfall-printing-check)
-- Keep printing metadata outside card definitions and digests; after adding cards, rebuild and run `uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>`. In `scripts/cards/limited_sheets.py`, use whole-set booster membership only after verifying every card is in boosters. Select bonus sheets by set, release date, or printing-ID fixture.
+- Adding a definition shifts name-ordered definition IDs; rebuild, run `uv run --extra dev python scripts/refresh_academy_fixtures.py`, and re-record conformance receipts in place with `./scripts/record-conformance` (never add suffixed copies).
+- Set a token's `scryfall_id` to its first token printing (`None` only if unprinted).
+- After adding cards, meld results, or printed tokens, rebuild and run `uv run python scripts/refresh_card_fixture.py`. Fix mismatches against printed cards and Oracle text; add to `scryfall_exceptions.json` only when Scryfall is demonstrably wrong, citing evidence in `reason`. [Scryfall check](tests/cards/README.md#scryfall-printing-check)
+- Keep printing metadata outside card definitions and digests; after adding cards, rebuild and run `uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>`. In `scripts/cards/limited_sheets.py`, use whole-set booster membership only when every card is in boosters; select bonus sheets by set, release date, or printing-ID fixture.
 - Keep `managym/state/src/subtype.rs` aligned with CR 205.3m (not Scryfall's broader catalog); check creature types via `is_creature_type`, never by excluding other subtypes.
 - Test keyword-storage changes across word boundaries without widening frozen observations; non-evergreen keywords use fact rows.
 - Support is definition (world pool = all non-fixture `DefinitionKind::Card`). Restrict sets via `world::set_cards`/`managym.set_cards`, never per-pack allowlists. Tests never gate cards, and known rules bugs never disable playable cards (file bug Tasks).
-- Test CR examples using the catalog cards they name (define missing cards alongside the test, or record a missing keyword mechanic in the CR example ledger).
+- Test CR examples with the catalog cards they name (define missing cards alongside the test, or log a missing mechanic in the CR example ledger).
 
 ## Effects, triggers, and mana
 
@@ -27,6 +27,5 @@
 - Constructed-position helpers must clear viewer-knowledge facts invalidated by direct injections (library reorders clear positional knowledge; hand removals clear hand minima).
 - `five_color_setup` holds 4 copies per card; a 5th `force_permanent_on_battlefield` returns an existing copy. `force_permanent_on_battlefield` skips entry events/triggers and leaves creatures summoning-sick — use `enter_and_settle`/`play_and_settle`, or `clear_summoning_sickness` / `ready=true`.
 - With exact untapped lands, manual payment auto-finishes after its last choice; calling `pay_rest` then overruns into next priority.
-- Fetch Scryfall printings with `curl` from `api.scryfall.com` (framework Python lacks a CA bundle; space `cards/search` by 2s) and **append text** to `managym/tests/fixtures/scryfall_cards.json` — loading and re-dumping JSON silently drops duplicate card names.
 - Finish native spending decisions in funded fixtures before passing priority or inspecting cast spells; call `spend_colorless` to preserve colors in `five_color_setup`.
 - Drive a resolving spell/ability to test zone moves with mandatory choices (e.g., meld pair ordering); the resolution frame retains the move until committed.
