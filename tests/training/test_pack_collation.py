@@ -1,5 +1,6 @@
 """Seeded Play Booster packs: determinism, Limited fit and error handling."""
 
+from functools import cache
 import json
 
 import pytest
@@ -98,17 +99,13 @@ def test_hob_booster_pool_comes_from_its_collation() -> None:
 
 
 # 17Lands Arena Premier Draft unopened packs (tests/fixtures/collation) against
-# packs opened here. Every metric of every set stays within |z| <= Z_LIMIT
-# except the named gaps below, whose causes are not established; each has its
-# own bound so it cannot grow unnoticed.
+# packs opened here. FIN's Through the Ages sheet gives too little weight to
+# mythics (0.0233 per pack modeled vs. 0.0337 observed). Bound the two affected
+# z-scores separately so that gap cannot grow unnoticed.
 Z_LIMIT = 3.0
-OPENED_PACKS = 5_000
 KNOWN_GAPS: dict[tuple[str, str], float] = {
-    ("fin", "land"): -4.4,
-    ("fra", "five_color_commons"): 5.3,
-    ("tla", "uncommon"): 3.6,
-    ("tla", "land"): -3.6,
-    ("tla", "common"): -3.0,
+    ("fin", "mythic"): -3.6,
+    ("fin", "mythic_rate"): -3.7,
 }
 GAP_SLACK = 1.0
 
@@ -118,9 +115,10 @@ def sample() -> dict:
     return json.loads(validate_collation.FIXTURE.read_text(encoding="utf-8"))["sets"]
 
 
+@cache
 def _opened(set_code: str) -> dict:
     collation = validate_collation.load_collation(set_code)
-    packs = validate_collation.opened_packs(set_code, OPENED_PACKS)
+    packs = validate_collation.opened_packs(set_code, validate_collation.OPENED_PACKS)
     return validate_collation.summarize(
         packs, validate_collation.cards_by_name(collation)
     )
@@ -140,6 +138,36 @@ def test_opened_packs_match_17lands_unopened_packs(set_code: str, sample: dict) 
             assert abs(z) <= Z_LIMIT, (metric, z)
         else:
             assert abs(z - gap) <= GAP_SLACK, (metric, z, gap)
+
+
+@pytest.mark.parametrize("set_code", validate_collation.SETS)
+def test_balanced_common_sheet_rates_match_17lands_by_color_count(
+    set_code: str, sample: dict
+) -> None:
+    collation = validate_collation.load_collation(set_code)
+    arena = collation["boosters"]["arena"]
+    if isinstance(arena, str):
+        arena = collation["boosters"][arena]
+    opened, real = _opened(set_code), sample[set_code]
+    for sheet_name, sheet in arena["sheets"].items():
+        if not sheet.get("balance_colors"):
+            continue
+        by_arity: dict[int, list[str]] = {}
+        for index, _ in sheet["cards"]:
+            card = collation["cards"][index]
+            assert card["rarity"] == "common"
+            arity = min(2, len(card["colors"]))
+            by_arity.setdefault(arity, []).append(card["name"])
+        for arity, names in by_arity.items():
+            opened_rate, arena_rate = (
+                sum(data["cards"].get(name, 0) for name in names)
+                / (data["packs"] * len(names))
+                for data in (opened, real)
+            )
+            assert opened_rate == pytest.approx(arena_rate, rel=0.06), (
+                sheet_name,
+                arity,
+            )
 
 
 @pytest.mark.parametrize("set_code", validate_collation.SETS)

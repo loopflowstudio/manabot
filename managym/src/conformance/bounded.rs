@@ -12,9 +12,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{
-    atomic_write_json, checkpoint, invariants, panic_message, player_configs, selected_action,
-    semantic_action_index, Checkpoint, ConformancePair, FuzzSummary, Orientation, CONTRACT_ID,
-    OPTIMIZED_ID, REFERENCE_ID,
+    atomic_write_json, checkpoint,
+    differential::{check_sampled_proposals, LifeBaseline},
+    invariants, panic_message, player_configs, selected_action, semantic_action_index, Checkpoint,
+    ConformancePair, FuzzSummary, Orientation, CONTRACT_ID, OPTIMIZED_ID, REFERENCE_ID,
 };
 use crate::{
     agent::action::{Action, ActionSpace},
@@ -33,6 +34,7 @@ use crate::{
 };
 
 const FAILURE_SCHEMA_VERSION: u32 = 3;
+const PROBE_INTERVAL: usize = 16;
 pub const DEFAULT_CASE_TIMEOUT_MS: u64 = 30_000;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -247,6 +249,7 @@ struct Progress {
 
 pub(super) struct CaseOutcome {
     pub commands: usize,
+    probe_samples: usize,
     pub counts: std::collections::BTreeMap<CoverageKey, AbilityCounts>,
     pub failure: Option<FailureReceipt>,
     slowest_step: Option<(usize, Duration)>,
@@ -316,6 +319,13 @@ pub(super) fn run_case(
             }
         }
     };
+    let finish_timing = |progress: &mut Progress| {
+        let elapsed = clock().saturating_sub(progress.started.take().unwrap());
+        if elapsed >= timeout {
+            stop(progress, elapsed);
+        }
+        elapsed
+    };
     thread::scope(|scope| {
         scope.spawn(|| {
             let mut progress = progress.lock().unwrap();
@@ -336,20 +346,33 @@ pub(super) fn run_case(
 
         let mut execution = None;
         let mut slowest_step = None;
+        let mut probe_samples = 0;
+        let mut sample = |game: &Game, commands: usize| -> Result<(), String> {
+            let seed = mix_seed(case.choice_seed, commands as u64);
+            check_sampled_proposals(game, seed, commands)?;
+            #[cfg(test)]
+            if tests::FAIL_PROBE_SEED.get() == Some(seed) {
+                return Err(format!(
+                    "differential replacement after {commands} commands: injected probe failure"
+                ));
+            }
+            probe_samples += 1;
+            Ok(())
+        };
         let result = catch_unwind(AssertUnwindSafe(|| -> Result<(), String> {
             execution = Some(case.start.build(case.game_seed, case.reference.is_some())?);
             let execution = execution.as_mut().unwrap();
-            invariants::check(execution.game())?;
+            let life_baseline = LifeBaseline::capture(execution.game());
+            invariants::check(execution.game(), &life_baseline)?;
+            sample(execution.game(), 0)?;
             let initial = checkpoint(execution.game())?;
             {
                 let mut progress = progress.lock().unwrap();
-                let elapsed = clock().saturating_sub(progress.started.take().unwrap());
-                if elapsed >= timeout {
-                    stop(&mut progress, elapsed);
-                }
+                finish_timing(&mut progress);
                 progress.receipt.last_matching_checkpoint = Some(initial);
             }
             let mut rng = ChaCha8Rng::seed_from_u64(case.choice_seed);
+            let mut commands = 0;
             for step in 0..case.max_commands {
                 let game = execution.game();
                 if game.is_game_over() {
@@ -388,16 +411,29 @@ pub(super) fn run_case(
                 }
                 let checkpoint = execution.step(index, &action)?;
                 after_step(execution);
-                invariants::check(execution.game())?;
-                let mut progress = progress.lock().unwrap();
-                let elapsed = clock().saturating_sub(progress.started.take().unwrap());
-                if elapsed >= timeout {
-                    stop(&mut progress, elapsed);
+                invariants::check(execution.game(), &life_baseline)?;
+                commands += 1;
+                if commands % PROBE_INTERVAL == 0 {
+                    sample(execution.game(), commands)?;
                 }
+                let mut progress = progress.lock().unwrap();
+                let elapsed = finish_timing(&mut progress);
                 progress.receipt.last_matching_checkpoint = Some(checkpoint);
                 if slowest_step.is_none_or(|(_, previous)| elapsed > previous) {
                     slowest_step = Some((step, elapsed));
                 }
+            }
+            // Coverage can stop before the cap, and replay stops at the end
+            // of its tape. Both must probe that same completed boundary.
+            if commands % PROBE_INTERVAL != 0 {
+                {
+                    let mut progress = progress.lock().unwrap();
+                    progress.started = Some(clock());
+                    changed.notify_one();
+                }
+                sample(execution.game(), commands)?;
+                let mut progress = progress.lock().unwrap();
+                finish_timing(&mut progress);
             }
             Ok(())
         }));
@@ -423,6 +459,7 @@ pub(super) fn run_case(
         });
         CaseOutcome {
             commands,
+            probe_samples,
             counts,
             failure,
             slowest_step,
@@ -452,6 +489,7 @@ pub fn fuzz(
         Orientation::SacrificeRightVsLeft,
     ];
     let mut commands = 0;
+    let mut probe_samples = 0;
     for index in 0..cases {
         let start = Start::authored(orientations[index % orientations.len()])?;
         let case = Case::new(
@@ -480,8 +518,13 @@ pub fn fuzz(
             return Err(fail(&receipt));
         }
         commands += outcome.commands;
+        probe_samples += outcome.probe_samples;
     }
-    Ok(FuzzSummary { cases, commands })
+    Ok(FuzzSummary {
+        cases,
+        commands,
+        probe_samples,
+    })
 }
 
 pub(super) fn replay_failure_receipt(
@@ -561,9 +604,14 @@ pub(super) fn replay_failure_with(
 mod tests {
     use super::*;
     use std::{
+        cell::Cell,
         fs,
         sync::atomic::{AtomicU64, Ordering},
     };
+
+    thread_local! {
+        pub(super) static FAIL_PROBE_SEED: Cell<Option<u64>> = const { Cell::new(None) };
+    }
 
     fn probe(timeout_ms: u64) -> Case {
         let start = Start {
@@ -743,6 +791,49 @@ mod tests {
                 .unwrap()
                 .contains("panic: paired replay control")
         );
+    }
+
+    #[test]
+    fn differential_probe_failures_replay_at_setup_interval_and_early_stop() {
+        let root = std::env::temp_dir().join(format!("bounded-probes-{}", std::process::id()));
+        let mut case = probe(DEFAULT_CASE_TIMEOUT_MS);
+        case.max_commands = 32;
+        for boundary in [0_usize, 16, 17] {
+            FAIL_PROBE_SEED.set(Some(mix_seed(case.choice_seed, boundary as u64)));
+            let mut chosen = 0;
+            let receipt = run_case(
+                case.clone(),
+                Actions::Choose(&mut |game, space, rng| {
+                    if chosen == 17 {
+                        return None;
+                    }
+                    chosen += 1;
+                    choose_uniform(game, space, rng)
+                }),
+                case_clock,
+                |_, _| Err("unexpected timeout".into()),
+                |_| {},
+            )
+            .failure
+            .expect("sampled boundary must surface the injected failure");
+            let error = format!(
+                "differential replacement after {boundary} commands: injected probe failure"
+            );
+            assert_eq!(receipt.error, error);
+            assert_eq!(receipt.action_tape.len(), boundary);
+            let step = boundary.saturating_sub(1);
+            assert_eq!(receipt.failing_step, step);
+            let path = receipt
+                .persist(&root, &format!("probe-{boundary}"))
+                .unwrap();
+            let receipt: FailureReceipt = super::super::load_json(&path).unwrap();
+            assert_eq!(
+                replay_failure_receipt(&path, &receipt).unwrap(),
+                format!("reproduced failure at step {step}: {error}")
+            );
+            FAIL_PROBE_SEED.set(None);
+        }
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

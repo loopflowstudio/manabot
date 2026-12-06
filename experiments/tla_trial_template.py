@@ -69,4 +69,17 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 
 def report() -> Report:
-    return control_report(NAME, PRESET, version=COMPARISON)
+    return control_report(
+        NAME,
+        PRESET,
+        version=COMPARISON,
+        # Populate once results land (see docs/experiments.md#writing-a-report):
+        # title="...",
+        # summary="...",
+        # tier="experiment",
+        # verdict="promoted",
+        # tags=("tla", "training"),
+        # revisit=("...",),
+        # lead=Curve(..., caption="..."),
+        # body=markdown_file("reports/<name>.md"),
+    )
