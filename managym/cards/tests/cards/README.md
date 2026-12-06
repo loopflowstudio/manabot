@@ -284,7 +284,8 @@ and Prepare insets, and double-faced tokens.
 After changing the catalog, rebuild the native extension and refresh the
 snapshot. The default fetches printings from Scryfall in batches. Pass
 `--bulk .cache/scryfall/default-cards.jsonl.gz` to use a local Default Cards
-archive. A missing printing leaves the previous snapshot in place.
+archive. If any catalog printing cannot be fetched, the script names it on
+stderr, exits 1, and leaves the existing snapshot untouched.
 [Extension rebuild instructions](../../../AGENTS.md#rust-commands-and-bindings) ·
 [Scryfall bulk downloads](https://scryfall.com/docs/api/bulk-data)
 

@@ -471,6 +471,22 @@ def test_refresh_projects_native_faces_and_leaves_snapshot_on_missing_printing(
     assert "set.missing: missing Scryfall printing missing" in capsys.readouterr().err
 
 
+def test_live_refresh_fails_and_names_unfetched_printing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    rows = [row(), row("set.missing", index=1, scryfall_id="missing")]
+    monkeypatch.setattr(managym, "content_pool", lambda _: {"definitions": rows})
+    fixture = tmp_path / "scryfall_cards.json"
+    fixture.write_text('{"stale": {}}\n', encoding="utf-8")
+    monkeypatch.setattr(refresh, "FIXTURE", fixture)
+    monkeypatch.setattr(
+        refresh, "printings", lambda ids, bulk=None: {PRINTING_ID: printing(**face())}
+    )
+    assert refresh.main([]) == 1
+    assert fixture.read_text(encoding="utf-8") == '{"stale": {}}\n'
+    assert capsys.readouterr().err == "set.missing: missing Scryfall printing missing\n"
+
+
 def test_native_catalog_face_join_and_snapshot_agreement() -> None:
     rows = managym.content_pool(managym.WORLD_SETUP)["definitions"]
     definitions = json.loads(managym.card_definitions_json())
