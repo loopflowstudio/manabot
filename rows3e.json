@@ -1,0 +1,6 @@
+[
+{"card":"fin.eden_seat_of_the_sanctum","ruling_hash":"b94fd926d45c","test":"eden_mills_two_and_may_sacrifice_to_return_another_permanent_card","summary":"Eden's target is chosen when the reflexive trigger goes on the stack, after the sacrifice."},
+{"card":"fin.prishes_wanderings","ruling_hash":"6663ad038af0","test":"prishes_wanderings_fetches_a_basic_or_town_and_counters_even_on_a_miss","summary":"Prishe's target is chosen when the reflexive trigger goes on the stack, after the search."},
+{"card":"fin.gilgamesh_master_at_arms","ruling_hash":"a43ec99415b3","test":"gilgamesh_puts_equipment_from_the_top_six_and_may_attach_one_to_a_samurai","summary":"The reflexive attach offers no Equipment that cannot legally attach to the chosen creature."},
+{"card":"fin.gilgamesh_master_at_arms","ruling_hash":"c19d6286c139","status":"needs","needs":["job-select"],"summary":"A job-select Equipment entering via Gilgamesh orders its trigger with the reflexive attach."}
+]
