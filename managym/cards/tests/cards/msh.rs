@@ -5121,6 +5121,30 @@ fn wolverine_heals_prior_damage_when_dealt_new_damage() {
     );
 }
 
+/// Damage a shield counter prevents to 0 is not dealt, so Wolverine heals
+/// nothing: the 3 already marked stays.
+#[test]
+fn wolverine_does_not_heal_when_new_damage_is_prevented() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{counters_of, permanent},
+        play::cast,
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Wolverine, Fierce Fighter", "Lightning Strike"]);
+    let wolverine = s.force_permanent_on_battlefield(0, "Wolverine, Fierce Fighter");
+    s.game_mut().state.permanents[wolverine]
+        .as_mut()
+        .unwrap()
+        .damage = 3;
+    set_counters(&mut s, wolverine, CounterKind::Shield, 1);
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Permanent(wolverine)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, wolverine, CounterKind::Shield), 0);
+    assert_eq!(permanent(&s, wolverine).damage, 3);
+}
+
 #[test]
 fn wolverine_healing_stays_on_wolverine_when_adamantoise_redirects_damage() {
     use crate::support::{inspect::permanent, play::spend_colorless};
