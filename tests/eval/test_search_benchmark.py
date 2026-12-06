@@ -244,7 +244,7 @@ def test_hidden_state_cannot_reach_chooser_and_skips_draw_no_worlds(
     skipped = search.decision_context(
         env, frame, resident.active, layout, skip, seed, deadline
     )
-    assert search.flat_mirror_choice(skipped, search_ladder.FLAT).reason == "floor-skip"
+    assert search.flat_mirror_choice(skipped, FLAT).reason == "floor-skip"
     assert not calls
     original = search.decision_context(
         env, frame, resident.active, layout, prior, seed, deadline
@@ -316,6 +316,10 @@ def test_filtering_and_ladder_keep_the_same_seeded_flat_choice(
     floor = np.zeros_like(prior)
     floor[0] = 1
     assert compare(floor, 37) == search.SearchChoice(0, "floor-skip", skipped=True)
+
+
+FLAT = search_ladder.frozen_arm("w64", 0.1, "flat_mirror")
+TREE = search_ladder.frozen_arm("w64", 0.1, "mirror_tree")
 
 
 def test_calibration_freezes_by_band_floor_and_repeated_budget() -> None:
@@ -391,6 +395,22 @@ def test_l40s_screen_declares_six_eager_cuda_shards(
             assert anchor.players[1].config["version"] == "native-v4"
 
 
+def test_external_chooser_matchups_get_distinct_slots() -> None:
+    custom = search.SearchArm(algorithm="top2_flat", budget=32)
+    jobs = search.search_eval_jobs(
+        deployment=search_ladder.W64_DEPLOYMENT,
+        environment=Environment(name="test", files="0" * 64),
+        play=search_benchmark_experiment.play,
+        arms=(search.RAW, custom),
+        panel="screen",
+    )
+    assert len(jobs) == 4
+    assert len({job.environment for job in jobs}) == 4
+    for job in jobs:
+        shard = {item.name: item.value for item in job.environment}
+        assert shard["MANABOT_SEARCH_SHARD"] == job.tournament.name
+
+
 def test_stage_cap_counts_both_anchors() -> None:
     stage = search_ladder.Stage.model_validate(
         {
@@ -415,9 +435,7 @@ def test_summarize_pairs_anchors_from_separate_shards(
     stage = search_ladder.Stage(
         deals=1,
         search_execution=search.SearchExecution(placement="local", threads=1),
-        comparisons=(
-            search_ladder.Comparison(name="flat", candidate=search_ladder.FLAT),
-        ),
+        comparisons=(search_ladder.Comparison(name="flat", candidate=FLAT),),
     )
     path = tmp_path / "stage.json"
     path.write_text(stage.model_dump_json())
@@ -526,7 +544,7 @@ def measured(
     label: str,
     deals: tuple[search.DealResult, ...],
     *,
-    candidate: search.SearchArm = search_ladder.FLAT,
+    candidate: search.SearchArm = FLAT,
     opponent: search.SearchArm = search.RAW,
     target: float | None = None,
 ) -> search_ladder.MeasuredComparison:
@@ -574,8 +592,8 @@ def test_report_includes_missed_target_and_duel_ratio() -> None:
     duel = measured(
         "duel",
         (search.DealResult(7, score=0.75, times=((0.57,), (0.50,))),),
-        candidate=search_ladder.TREE,
-        opponent=search_ladder.FLAT,
+        candidate=TREE,
+        opponent=FLAT,
         target=0.50,
     )
     report = search_ladder.render_results("fixture", [duel])
@@ -621,6 +639,7 @@ def stored_result(
     reason: str = "delegated",
     skipped: bool | None = None,
     wins: int | None = None,
+    opponent_seconds: float | None = None,
 ) -> Result:
     from hashlib import sha256
 
@@ -642,7 +661,9 @@ def stored_result(
                 {
                     "seat": seat,
                     "game": leg,
-                    "seconds": seconds,
+                    "seconds": seconds
+                    if seat == 0 or opponent_seconds is None
+                    else opponent_seconds,
                     "depth": 0,
                     "mean_leaf_ply": 0.0,
                     "root_branches": 0,
@@ -697,6 +718,7 @@ def test_calibrate_cli_reads_raw_and_custom_members_with_one_pass_id(
                         seconds,
                         execution={"placement": "local", "threads": 1},
                         wins=1 if heuristic else 4 if first else 3,
+                        opponent_seconds=None if heuristic else 0.021,
                     ),
                 )
     members = sorted(path.name for path in (root / "test").iterdir() if path.is_dir())
@@ -729,7 +751,8 @@ def test_calibrate_cli_reads_raw_and_custom_members_with_one_pass_id(
     )
     search_ladder.main()
     result = json.loads(capsys.readouterr().out)
-    assert result["raw_seconds"] == pytest.approx(0.02)
+    # The raw opponent's seat in the candidate match, not raw vs raw, sets the intercept.
+    assert result["raw_seconds"] == pytest.approx(0.021)
     assert result["closest_budget"] == 32
     assert result["closest_mean_seconds"] == pytest.approx(0.49)
     assert result["next_budget"] is None
@@ -767,10 +790,10 @@ def test_calibrate_cli_reads_raw_and_custom_members_with_one_pass_id(
         in report
     )
     assert "Not yet held" not in report
-    # If only the custom arm exists, calibration explicitly names the missing raw screen.
+    # Without a raw-vs-raw screen the in-match raw seat still calibrates.
     shutil.rmtree(root / "test" / raw)
-    with pytest.raises(ValueError, match="needs a raw vs raw screen"):
-        search_ladder.main()
+    search_ladder.main()
+    assert json.loads(capsys.readouterr().out)["raw_seconds"] == pytest.approx(0.021)
 
 
 @pytest.mark.parametrize("changed", ["placement", "threads"])
@@ -823,7 +846,7 @@ def test_named_retry_checks_worker_threads_and_etude_allocation(tmp_path: Path) 
         deployment=search_ladder.W64_DEPLOYMENT,
         environment=Environment(name="test", files="0" * 64),
         play=search_benchmark_experiment.play,
-        arms=(search_ladder.FLAT,),
+        arms=(FLAT,),
         panel="screen",
         opponents=(search.RAW,),
         positions=(192, 193),
@@ -922,7 +945,7 @@ def test_historical_deal_retains_unverified_placement_and_suffix_skips(
         deployment=search_ladder.W64_DEPLOYMENT,
         environment=Environment(name="test", files="0" * 64),
         play=search_benchmark_experiment.play,
-        arms=(search_ladder.FLAT,),
+        arms=(FLAT,),
         panel="screen",
         opponents=(search.RAW,),
         positions=(192,),
@@ -971,7 +994,7 @@ def test_retry_can_have_the_same_etude_member_name(
         deployment=search_ladder.W64_DEPLOYMENT,
         environment=Environment(name="test", files="0" * 64),
         play=search_benchmark_experiment.play,
-        arms=(search_ladder.FLAT,),
+        arms=(FLAT,),
         panel="screen",
         opponents=(search.RAW,),
         positions=(192,),

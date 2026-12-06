@@ -684,7 +684,17 @@ def search_eval_jobs(
                 ),
             ),
             inputs=(corpus_input(),),
-            environment=variables,
+            # Etude groups equivalent worker environments into one machine job;
+            # naming the matchup gives each its own slot without changing match identity.
+            environment=(
+                *variables,
+                Variable(
+                    name="MANABOT_SEARCH_SHARD",
+                    value=search_tournament_name(
+                        deployment.name, panel, pass_id, arm, opponent
+                    ),
+                ),
+            ),
             setup=machine_setup("".join(f" --extra {extra}" for extra in extras)),
             extras=extras,
             max_hours=max_hours,

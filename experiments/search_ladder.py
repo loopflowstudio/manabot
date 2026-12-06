@@ -26,9 +26,8 @@ from etude.eval.result import Result
 from etude.jobs import EvalJob, ExperimentState
 from etude.records import ArtifactRef
 from etude.run import RunListing
-from etude.spec import Variable
 from etude.storage import storage_from_uri
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from manabot.eval.agents import resident_policies
 from manabot.eval.pairing import PairingSpec
@@ -106,8 +105,37 @@ W384_DEPLOYMENT = SearchDeployment(
 DEPLOYMENTS = {
     deployment.name: deployment for deployment in (W64_DEPLOYMENT, W384_DEPLOYMENT)
 }
-FLAT = SearchArm(algorithm="flat_mirror", budget=32)
-TREE = SearchArm(algorithm="mirror_tree", budget=128)
+
+
+class FrozenBudget(StrictModel):
+    """An integer budget frozen from a calibration screen, keyed in `FROZEN`."""
+
+    algorithm: str
+    budget: int = Field(gt=0)
+    screen: str  # the Etude run (or "estimate") that measured it
+
+
+# (deployment, target seconds, algorithm) -> budget. Start from L4 estimates; each
+# L40S screen read back with `calibrate` replaces them with the closest measured value.
+FROZEN: dict[tuple[str, float, str], FrozenBudget] = {
+    ("w64", 0.1, "flat_mirror"): FrozenBudget(
+        algorithm="flat_mirror", budget=32, screen="estimate-l4"
+    ),
+    ("w64", 0.1, "mirror_tree"): FrozenBudget(
+        algorithm="mirror_tree", budget=128, screen="estimate-l4"
+    ),
+    ("w384l8", 0.1, "flat_mirror"): FrozenBudget(
+        algorithm="flat_mirror", budget=32, screen="estimate-l4"
+    ),
+    ("w384l8", 0.1, "mirror_tree"): FrozenBudget(
+        algorithm="mirror_tree", budget=128, screen="estimate-l4"
+    ),
+}
+
+
+def frozen_arm(deployment: str, target: float, algorithm: str) -> SearchArm:
+    frozen = FROZEN[(deployment, target, algorithm)]
+    return SearchArm(algorithm=frozen.algorithm, budget=frozen.budget)
 
 
 class Comparison(StrictModel):
@@ -122,7 +150,7 @@ class Comparison(StrictModel):
 
 
 class Stage(StrictModel):
-    deployment: Literal["w64", "w384l8"] = "w64"
+    deployment: str = "w64"
     panel: Literal["screen", "confirm"] = "screen"
     pass_id: str = Field(default="initial", pattern=r"^[a-z0-9-]+$")
     workers: int = Field(default=1, gt=0)
@@ -133,12 +161,19 @@ class Stage(StrictModel):
     max_hours_per_job: float = Field(default=2, gt=0, allow_inf_nan=False)
     max_usd_per_job: Decimal | None = Field(default=Decimal("2.50"), gt=0)
 
+    @field_validator("deployment")
+    @classmethod
+    def known_deployment(cls, name: str) -> str:
+        if name not in DEPLOYMENTS:
+            raise ValueError(f"deployment must be one of {sorted(DEPLOYMENTS)}")
+        return name
+
 
 INITIAL = Stage(
     comparisons=(
         Comparison(name="raw", candidate=RAW),
-        Comparison(name="flat", candidate=FLAT),
-        Comparison(name="tree", candidate=TREE),
+        Comparison(name="flat", candidate=frozen_arm("w64", 0.1, "flat_mirror")),
+        Comparison(name="tree", candidate=frozen_arm("w64", 0.1, "mirror_tree")),
     )
 )
 
@@ -180,16 +215,7 @@ def jobs_for(stage: Stage) -> list[EvalJob]:
         raise ValueError("stage exceeds the USD 20 study cap")
     environment = search_environment(extra_sources=(Path(__file__),))
     return [
-        # Etude groups equivalent worker environments into one machine job.
-        # Keep each matchup in its own slot without changing its match identity.
-        job.model_copy(
-            update={
-                "environment": (
-                    *job.environment,
-                    Variable(name="MANABOT_SEARCH_SHARD", value=job.tournament.name),
-                )
-            }
-        )
+        job
         for comparison in stage.comparisons
         for job in search_eval_jobs(
             deployment=deployment,
@@ -728,7 +754,8 @@ def calibrate(
     if not isfinite(target) or target <= 0:
         raise ValueError("calibration target must be a positive number of seconds")
     history = []
-    raw_seconds = None
+    raw_fallback = None
+    in_match_raw: list[float] = []
     original = None
     deployment = None
     listing = RunListing.read(storage_from_uri(source))
@@ -772,9 +799,13 @@ def calibrate(
             deployment = runtime
             timing = Timing.measure([time for deal in deals for time in deal.times[0]])
             if raw:
-                if raw_seconds is None:
-                    raw_seconds = timing.mean
+                # Fallback for held stages that seated raw vs raw.
+                raw_fallback = raw_fallback or timing.mean
                 continue
+            # The raw opponent's seat in this same match shares its machine load.
+            in_match = [time for deal in deals for time in deal.times[1]]
+            if in_match:
+                in_match_raw.append(Timing.measure(in_match).mean)
             arm = record.candidate
             settings = (arm.algorithm, arm.params)
             if original is None:
@@ -784,9 +815,11 @@ def calibrate(
                     "calibration history must vary only the candidate's integer budget"
                 )
             history.append(BudgetTiming(arm.budget, timing))
+    raw_seconds = in_match_raw[-1] if in_match_raw else raw_fallback
     if raw_seconds is None or not history:
         raise ValueError(
-            "calibration needs a raw vs raw screen and a measured search budget"
+            "calibration needs a candidate-vs-raw screen with raw-seat times"
+            " (or a held raw vs raw screen) and a measured search budget"
         )
     measured = calibrate_budget(history, raw_seconds=raw_seconds, target=target)
     return json.dumps(
