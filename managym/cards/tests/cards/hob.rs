@@ -2851,6 +2851,61 @@ fn old_fat_spider_and_duskwatch_hunter_evade_and_spider_draws_when_targeted() {
     }
 }
 
+#[test]
+fn old_fat_spider_draws_once_above_a_spell_that_targets_it_twice() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{hand, permanent, top_spell, zone_of},
+        play::{cast_card, resolve_top},
+    };
+    use managym::state::{
+        ability::{TargetRequirement, TargetSpec},
+        stack_object::StackObject,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Old Fat Spider", "Lightning Bolt", "Counterspell"]);
+    let spider = s.force_permanent_on_battlefield(1, "Old Fat Spider");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    // Two independent target clauses may name the same object (CR 115.3).
+    s.game_mut().state[bolt].targeting = vec![TargetRequirement::one(TargetSpec::creature()); 2];
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    let before = hand(&s, 1).len();
+    cast_card(&mut s, bolt);
+    let target = Target::Permanent(spider);
+    assert!(s.choose_target(target));
+    assert!(s.choose_target(target));
+
+    let [StackObject::Spell(spell), StackObject::TriggeredAbility(draw)] =
+        s.game().state.stack_objects.as_slice()
+    else {
+        panic!("expected exactly one Spider trigger above the spell");
+    };
+    assert_eq!(spell.targets, [target, target]);
+    assert_eq!(draw.controller, PlayerId(1));
+    let spell = spell.object;
+
+    let mut countered = s.clone();
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 1).len(), before + 1);
+    assert_eq!(top_spell(&s).object, spell);
+    assert_eq!(permanent(&s, spider).damage, 0);
+    resolve_top(&mut s);
+    assert!(permanent(&s, spider).damage > 0);
+    assert_eq!(hand(&s, 1).len(), before + 1);
+
+    countered.pass_priority();
+    cast_card(&mut countered, counter);
+    assert!(countered.choose_target(Target::StackSpell(spell)));
+    resolve_top(&mut countered);
+    assert_eq!(zone_of(&countered, bolt), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&countered, 1).len(), before - 1, "draw still pending");
+    assert_eq!(countered.game().state.stack_objects.len(), 1);
+    resolve_top(&mut countered);
+    assert_eq!(hand(&countered, 1).len(), before, "Spider still draws once");
+    assert_eq!(permanent(&countered, spider).damage, 0);
+}
+
 /// Gigantic Big Bear can't be countered: Confusticate and Bebother's
 /// counter mode targets it, its controller declines to pay, and it still
 /// resolves.
@@ -4230,9 +4285,11 @@ fn gandalf_spark_starter_divided_damage_and_illegal_target() {
     };
     use managym::{
         agent::action::Action,
+        experience::{PresentationKind, PresentationRule},
         state::{stack_object::StackObject, zone::ZoneType},
     };
     let mut s = five_color_setup(&["Gandalf, Spark Starter", "Gray Ogre"]);
+    s.game_mut().enable_presentation();
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let other = s.force_permanent_on_battlefield(1, "Gray Ogre");
     enter_until_decision(&mut s, "Gandalf, Spark Starter");
@@ -4246,6 +4303,17 @@ fn gandalf_spark_starter_divided_damage_and_illegal_target() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     choose(&mut s, |action| matches!(action, Action::Decline { .. }));
     assert_eq!(divisions(&s), vec![3]);
+    let trigger = s.game().state.stack_objects.last().unwrap().id();
+    let ogre_card = card_of(&s, ogre);
+    move_card(&mut s, ogre_card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(s.game().presentation_facts(PlayerId(0)).iter().any(|fact| {
+        fact.rule == Some(PresentationRule::IllegalTargets)
+            && fact.lines.iter().any(|line| {
+                matches!(line.kind, PresentationKind::Countered { stack } if stack.0 == u64::from(trigger.0))
+            })
+    }));
+
     s.restore(&root);
     for target in [
         Target::Permanent(ogre),
@@ -4289,7 +4357,6 @@ fn gandalf_spark_starter_divided_damage_and_illegal_target() {
     assert_eq!(s.zone_size(1, ZoneType::Battlefield), 1, "the Ogre died");
 
     s.restore(&divided);
-    let ogre_card = card_of(&s, ogre);
     move_card(&mut s, ogre_card, ZoneType::Graveyard);
     settle(&mut s);
     assert_eq!(s.life(1), 19, "the player still takes exactly 1");
@@ -7454,6 +7521,7 @@ fn bilbos_gambit_gift_order_uncounterable_return_and_prohibition() {
         let gambit = force_new_card_in_hand(&mut s, 0, "Bilbo's Gambit");
         cast_card(&mut s, gambit);
         assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
         assert!(s
             .game()
             .decision_context(PlayerId(0))
@@ -7467,7 +7535,17 @@ fn bilbos_gambit_gift_order_uncounterable_return_and_prohibition() {
                 matches!(a, Action::Decline { .. })
             }
         });
+        assert!(s.choose_target(Target::StackSpell(ogre)));
         spend_colorless(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        let spell = crate::support::inspect::top_spell(&s);
+        assert_eq!(spell.kicked, promise, "one optional additional cost");
+        assert_eq!(spell.targets, [Target::StackSpell(ogre)]);
+        for player in [0, 1] {
+            assert!(s
+                .battlefield_permanents_named(player, "Treasure Token")
+                .is_empty());
+        }
         let events_before = s.game().state.events.len();
         settle(&mut s);
 
@@ -7523,6 +7601,151 @@ fn bilbos_gambit_gift_order_uncounterable_return_and_prohibition() {
         );
         let _ = theirs;
     }
+}
+
+#[test]
+fn bilbos_gambit_gives_no_gift_if_it_does_not_resolve() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{now, top_spell, zone_of},
+        play::{cast, cast_card, resolve_top, spend_colorless},
+    };
+    use managym::{agent::action::ActionType, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Bilbo's Gambit", "Gray Ogre", "Counterspell"]);
+    let ogre = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    let ogre = now(&s, ogre);
+    let gambit = cast(&mut s, "Bilbo's Gambit");
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    assert!(s.choose_target(Target::StackSpell(ogre)));
+    spend_colorless(&mut s);
+    let spell = top_spell(&s).object;
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+
+    for target in [spell, ogre] {
+        let mut branch = s.clone();
+        branch.pass_priority();
+        cast_card(&mut branch, counter);
+        assert!(branch.choose_target(Target::StackSpell(target)));
+        resolve_top(&mut branch);
+        if target == ogre {
+            assert_eq!(top_spell(&branch).object, spell, "target already gone");
+            resolve_top(&mut branch);
+        } else {
+            assert_eq!(top_spell(&branch).object, ogre, "Gambit never returned it");
+            resolve_top(&mut branch);
+        }
+        assert_eq!(zone_of(&branch, gambit), Some(ZoneType::Graveyard));
+        assert!(branch
+            .battlefield_permanents_named(1, "Treasure Token")
+            .is_empty());
+        let next_ogre = force_new_card_in_hand(&mut branch, 0, "Gray Ogre");
+        assert!(crate::support::play::castable(&mut branch, next_ogre));
+    }
+
+    let other_gambit = force_new_card_in_hand(&mut s, 1, "Bilbo's Gambit");
+    s.pass_priority();
+    cast_card(&mut s, other_gambit);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, gambit), Some(ZoneType::Hand));
+    assert_eq!(top_spell(&s).object, ogre);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Treasure Token")
+        .is_empty());
+    let next_ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    assert!(crate::support::play::castable(&mut s, next_ogre));
+}
+
+#[test]
+#[ignore = "3acdbe: a spell copy gives the gift to the copy controller's opponent"]
+fn bilbos_gambit_copied_by_opponent_gives_to_the_original_recipient() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{now, top_spell, zone_of},
+        play::{cast, cast_card, choose, resolve_top, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind, ActionType},
+        state::zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Bilbo's Gambit", "Gray Ogre", "Fork"]);
+    let ogre = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    let ogre_spell = now(&s, ogre);
+    cast(&mut s, "Bilbo's Gambit");
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    assert!(s.choose_target(Target::StackSpell(ogre_spell)));
+    spend_colorless(&mut s);
+    let original = top_spell(&s).object;
+
+    let fork = force_new_card_in_hand(&mut s, 1, "Fork");
+    s.pass_priority();
+    cast_card(&mut s, fork);
+    assert!(s.choose_target(Target::StackSpell(original)));
+    resolve_top(&mut s);
+    if s.action_space().kind != ActionSpaceKind::Priority {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    let copy = top_spell(&s);
+    assert_ne!(copy.object, original);
+    assert_eq!(copy.controller, PlayerId(1));
+    assert_eq!(copy.targets, [Target::StackSpell(ogre_spell)]);
+    resolve_top(&mut s);
+    assert_eq!(top_spell(&s).object, original, "only the copy resolved");
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    assert_eq!(
+        [0, 1].map(|p| s.battlefield_permanents_named(p, "Treasure Token").len()),
+        [0, 1],
+        "the copy controller was already the promised recipient"
+    );
+}
+
+#[test]
+fn entering_as_a_copy_of_a_gift_permanent_does_not_promise_the_gift() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{card_of, permanent_of},
+        play::{cast_card, cast_clone_as, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionType,
+        state::card::{AdditionalCost, GiftKind},
+    };
+
+    // The built Gift card is an instant. Put that keyword on a fixture
+    // permanent spell and use the real Clone for the battlefield copy.
+    let mut s = five_color_setup(&["Gray Ogre", "Clone"]);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.game_mut().state[ogre]
+        .additional_costs
+        .push(AdditionalCost::Gift(GiftKind::Treasure));
+    cast_card(&mut s, ogre);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Treasure Token").len(),
+        1,
+        "the original has given the promised gift"
+    );
+    let original = permanent_of(&s, ogre).unwrap();
+    let clone = cast_clone_as(&mut s, original);
+    let copy = permanent_of(&s, clone).unwrap();
+    assert_eq!(
+        s.game().state[card_of(&s, copy)].gift(),
+        Some(GiftKind::Treasure)
+    );
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Gray Ogre"),
+        [original, copy]
+    );
+    assert_eq!(s.battlefield_permanents_named(1, "Treasure Token").len(), 1);
 }
 
 /// Inside Information exiles the opponent's top X: lands are played and
@@ -8418,6 +8641,53 @@ fn wizards_staff_doubles_equipped_prowess_and_dies_triggers_and_equip_routes() {
     assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
     settle(&mut s);
     assert_eq!(s.game().characteristics(animals).pt(), (6, 6));
+}
+
+#[test]
+fn wizards_staff_doubles_prowess_but_not_a_replacement_effect() {
+    use crate::support::{
+        inspect::{card_of, mode_labels, zone_of},
+        play::{cast, resolve_top, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Wizard's Staff",
+        "Head of the Hunt",
+        "Gray Ogre",
+        "Scorching Dragonfire",
+    ]);
+    let staff = s.force_permanent_on_battlefield(0, "Wizard's Staff");
+    let head = s.force_permanent_on_battlefield(0, "Head of the Hunt");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    activate(&mut s, staff, 1);
+    assert!(s.choose_target(Target::Permanent(head)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+
+    cast(&mut s, "Scorching Dragonfire");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.game().characteristics(head).pt(),
+        (6, 5),
+        "two prowess triggers"
+    );
+    resolve_top(&mut s);
+    let labels = mode_labels(&s);
+    assert_eq!(labels.len(), 2, "{labels:?}");
+    let head = labels
+        .iter()
+        .position(|label| label == "Head of the Hunt: Exile instead of dying")
+        .unwrap();
+    s.step_action(head);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    assert_eq!(s.battlefield_permanents_named(0, "Wolf Token").len(), 1);
 }
 
 #[test]
