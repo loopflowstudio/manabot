@@ -1,38 +1,26 @@
-at: f99b9fc188f76266b4635aa011c1668b90878955
+at: b2520cfc50d5ab22ffacb8482f1135510c8b13a7
 first:
   - path: managym/README.md
-    why: Mana choices for Feed the Cycle and Wolfrider
-  - path: scratch/plan.md
-    why: Wolfrider measurements and rejected fork optimizations
-  - path: managym/src/flow/mana/coupled.rs
-    why: Retained failure keys and ordered payment search
-  - path: managym/src/flow/mana/profile.rs
-    why: Which layered mana abilities read the board
-  - path: managym/src/flow/mana.rs
-    why: Payment sources and their ordered witnesses
-  - path: managym/src/flow/proposed_event.rs
-    why: Per-permanent departure rules and functioning replacement sources
-  - path: managym/src/flow/layers.rs
-    why: Resolved bonuses that survive hand changes
-  - path: managym/src/flow/statics.rs
-    why: Counted-zone changes and indirect hand-size dependencies
-  - path: managym/src/flow/zones.rs
-    why: Front-face hand casts advance the hand revision
+    why: Casting, cost payment, and entering faces
   - path: managym/src/flow/play.rs
-    why: Move and price the announced spell
+    why: Announce the spell and price its costs
   - path: managym/src/flow/payment.rs
-    why: Ordered costs and their receipts
+    why: Ordered costs and the payer's receipt
   - path: managym/src/flow/mana/help.rs
-    why: Delve offers and borrowing costs without arrival credit
-  - path: managym/src/flow/interchangeable.rs
-    why: Which physical mana sources the rules can exchange
-  - path: managym/src/flow/mana/tests.rs
-    why: Borrowed costs and partial or excess delve credit
-  - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
-    why: Ordered output retries, positive fees and distinct sacrifices
-  - path: managym/cards/tests/cards/blb.rs
-    why: Food choices, graveyard destinations, and paid receipts
+    why: Which discards and sacrifices delve can use
+  - path: managym/src/flow/mana/coupled.rs
+    why: Find ordered payments on game forks
+  - path: managym/src/decision_context.rs
+    why: Show the active mana cost and its caller
+  - path: managym/src/flow/proposed_event.rs
+    why: Copy replacements precede the entering face choice
   - path: managym/cards/tests/cards/vow.rs
-    why: Wolfrider payments and replacement choices through native play
+    why: Wolfrider, Visionary, and night entry through native play
+  - path: managym/cards/tests/cards/blb.rs
+    why: Food reaches the graveyard before delve
+  - path: managym/tests/rules/cr_601_casting.rs
+    why: Inspect the announced spell on the stack
   - path: managym/examples/bench_states.rs
-    why: Reproduce work and verify behavior on sized boards
+    why: Reproduce the measured payment workloads
+  - path: scratch/plan.md
+    why: Handoff checks, performance measurements, and MTG-783 scope

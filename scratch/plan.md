@@ -1563,6 +1563,23 @@ Going from 32 to 63 Clones cost 2.98× the instructions and 2.94× the allocated
 
 ## Handoff Checks Record
 
+### Final compression handoff, 2026-12-05
+
+Tested source commit `b2520cfc50`. The dev build of the CPython 3.13
+extension was installed atomically in this checkout before the Python checks.
+No receipt or fixture needed regeneration.
+
+| Check | Result |
+|---|---|
+| `cargo check -p managym-cards` | Passed |
+| Focused Rust nextest run, two build jobs | 99 passed |
+| Included in the Rust run | 3 catalog conformance, 11 Scryfall, 23 state-edit and 20 semantic conformance tests. The other 42 cover casting, payment, native snapshots and entering faces. |
+| `test_text_observation.py -k "label or every_observed_field"` | 14 passed |
+| `test_input_scales.py`, `test_game_state_edits.py`, `test_pinned_pilot.py`, `test_authored_match_authority.py`, `test_authored_match_parity.py` | 53 passed, including the 174-Command replay |
+| `scripts/public_api.py check` | Matches the published API snapshot |
+
+The full debug suite, Engine Budget and Academy end-to-end checks remain with CI.
+
 Tested commit `b603d80de` (2026-12-03), extension rebuilt from it and installed.
 
 **Cause of every re-recorded digest:** the spell moves to the stack at CR 601.2a. In a field-by-field diff of the 14 regenerated semantic-kernel traces against base `87905b30c`, commands, action spaces, outcomes and per-game event totals are identical. Each `CastSpell` step's event boundary now includes the hand-to-stack move, which used to land at payment completion. Mid-cast state hashes, 48 pending-choice digests and the final hashes (from stack object allocation order) change with it. The authored-match receipt keeps its 174 commands and identical prompt, offer and event family counts. Its semantic events move between decisions, and the Academy demo labels all replayed unchanged. The pinned pilot replayed the same game. Decision 16, a mana payment with the creature spell now on the stack, moved by 3.7e-5 with an unchanged rank.
