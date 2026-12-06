@@ -85,3 +85,7 @@ Reuse the credit-assignment fork recipe's balanced training roster for the re-in
 - Enforce the existing no-overwrite pack contract at publication of the on-disk file, in addition to the CLI's early existing-pack check.
 - The installed Etude 0.5.3 launcher read the shared database. A no-rent quote for `parent-u400` against an empty run inventory selected `colab-g4-s4` but returned an unknown cost until assignment, with the $1.50 job budget. `rp-pro6000-s4` could not quote because the remote launcher lacks `RUNPOD_API_KEY` even with local Doppler injection. No rental was started and neither quote confirms the parent fits $1.50.
 - Review checks on the final Python diff: changed-file Ruff and whitespace checks passed, `scripts/check_loopflow_workflows.py` passed, `etude check` found one parent job, and 22 changed-behavior tests passed. Production runs remain pending. The existing native wheel was built before the main sync; the native runtime-only API leakage test must use the rebuilt wheel.
+
+## Landing CI repair
+
+- Keep the 8,000-byte QA budget. Shorten report replication and launch quoting instructions in place so the guide keeps its runnable checks without another document to maintain.
