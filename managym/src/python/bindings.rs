@@ -1729,6 +1729,8 @@ pub struct PyCastPermission {
     #[pyo3(get)]
     pub pay_life: bool,
     #[pyo3(get)]
+    pub put_lore_counter_on_source: bool,
+    #[pyo3(get)]
     pub until_your_next_end_step: bool,
     #[pyo3(get)]
     pub condition: Option<String>,
@@ -1755,6 +1757,7 @@ impl From<CastPermissionData> for PyCastPermission {
             face_down: value.face_down,
             play_lands: value.play_lands,
             pay_life: value.pay_life,
+            put_lore_counter_on_source: value.put_lore_counter_on_source,
             until_your_next_end_step: value.until_your_next_end_step,
             condition: value.condition,
         }

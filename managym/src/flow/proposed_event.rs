@@ -3034,6 +3034,24 @@ impl Game {
                 }
             }
         }
+        // Counters a resolved effect added to this permanent spell.
+        entries.extend(self.state.effects.on(object).filter_map(
+            |record| match record.modification {
+                Modification::EntersWithCounters { kind, count } => {
+                    Some(ReplacementCandidate::effect_replacement(
+                        object,
+                        record,
+                        ReplacementEffect::EntersWithCounters {
+                            on: EntryScope::This,
+                            kind,
+                            count: EffectValue::Fixed(count),
+                            condition: None,
+                        },
+                    ))
+                }
+                _ => None,
+            },
+        ));
         // Keep own replacements before battlefield/command-zone grants.
         entries.extend(self.matching_replacements(
             Some(entering_controller),
@@ -3471,6 +3489,11 @@ impl Game {
             self.state
                 .turn_history_mut(by)
                 .plus_one_counters_put_on_creatures += count.unsigned_abs();
+        }
+        if kind == CounterKind::Lore {
+            if let Some(saga) = self.permanent_object(permanent) {
+                self.state.turn.record_lore_counter(saga, by);
+            }
         }
         self.emit(GameEvent::CountersPut {
             permanent,

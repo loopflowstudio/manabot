@@ -78,6 +78,7 @@ def _serialize_cast_permission(permission: managym.CastPermission) -> dict[str, 
         "face_down",
         "play_lands",
         "pay_life",
+        "put_lore_counter_on_source",
         "until_your_next_end_step",
     ):
         if getattr(permission, key):

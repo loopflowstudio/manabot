@@ -335,6 +335,9 @@ impl Serialize for CastPermissionJson<'_> {
         if value.play_lands {
             map.serialize_entry("play_lands", &true)?;
         }
+        if value.put_lore_counter_on_source {
+            map.serialize_entry("put_lore_counter_on_source", &true)?;
+        }
         map.serialize_entry("player_id", &value.player_id)?;
         if value.prepared {
             map.serialize_entry("prepared", &true)?;

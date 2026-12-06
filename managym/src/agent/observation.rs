@@ -295,6 +295,9 @@ pub struct CastPermissionData {
     /// "Pay life equal to its mana value rather than pay its mana cost."
     #[serde(default)]
     pub pay_life: bool,
+    /// This turn the permitted player put a lore counter on the permanent that granted it.
+    #[serde(default)]
+    pub put_lore_counter_on_source: bool,
     /// Ends as the permitted player's next end step begins.
     #[serde(default)]
     pub until_your_next_end_step: bool,
@@ -719,7 +722,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 52] = [
+pub const MODIFICATION_NAMES: [&str; 53] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -772,6 +775,7 @@ pub const MODIFICATION_NAMES: [&str; 52] = [
     "PreventDamageDealtBy",
     "CantCast",
     "Prepared",
+    "EntersWithCounters",
 ];
 
 impl ContinuousEffectData {
@@ -945,6 +949,18 @@ impl ContinuousEffectData {
             }
             Modification::DamageCantBePrevented => "DamageCantBePrevented",
             Modification::PreventDamageDealtBy => "PreventDamageDealtBy",
+            Modification::EntersWithCounters { count, .. } => {
+                data.amount = Some(*count);
+                data.program =
+                    crate::cards::tokens::rules_tokens(modification, default_content_pack())
+                        .expect("registered entry counter modification");
+                data.description = Some(super::ability_description::continuous_description(
+                    &crate::state::ability::ObjectSelector::Triggering,
+                    &modification.map_amount(|n| (*n).into()),
+                    crate::state::effect::EffectDuration::Indefinite,
+                ));
+                "EntersWithCounters"
+            }
         };
         debug_assert!(
             MODIFICATION_NAMES.contains(&name),

@@ -465,6 +465,13 @@ pub struct TurnState {
         serialize_with = "crate::state::game_object::exact"
     )]
     pub crewed_this_turn: Vec<(ObjectId, ObjectId)>,
+    /// Exact battlefield appearances each player put a lore counter on this
+    /// turn, sorted and deduplicated; a Saga's entry counter included.
+    #[serde(
+        skip_serializing_if = "Vec::is_empty",
+        serialize_with = "crate::state::game_object::exact"
+    )]
+    pub lore_counters_put_this_turn: Vec<(ObjectId, PlayerId)>,
     /// Once-each-turn uses by exact source, ability set and slot. A
     /// `TriggerCondition::OnceEachTurn` is recorded as it fires, an
     /// `Effect::MayOnceEachTurn` option as it is taken.
@@ -628,6 +635,18 @@ impl TurnState {
     }
 
     /// Whether `crewer` crewed `vehicle` this turn, both as these exact appearances.
+    pub(crate) fn record_lore_counter(&mut self, saga: ObjectId, by: PlayerId) {
+        if let Err(index) = self.lore_counters_put_this_turn.binary_search(&(saga, by)) {
+            self.lore_counters_put_this_turn.insert(index, (saga, by));
+        }
+    }
+
+    pub fn put_lore_counter_on(&self, by: PlayerId, saga: ObjectId) -> bool {
+        self.lore_counters_put_this_turn
+            .binary_search(&(saga, by))
+            .is_ok()
+    }
+
     pub fn crewed_by(&self, crewer: ObjectId, vehicle: ObjectId) -> bool {
         self.crewed_this_turn
             .binary_search(&(crewer, vehicle))
@@ -655,6 +674,7 @@ impl TurnState {
 
             attacks_this_turn: Vec::new(),
             crewed_this_turn: Vec::new(),
+            lore_counters_put_this_turn: Vec::new(),
             damage_pairs: Default::default(),
             combat_hit_sources: Vec::new(),
             history: Default::default(),
@@ -868,6 +888,7 @@ impl TurnState {
         self.combat_hit_sources.clear();
         self.attacks_this_turn.clear();
         self.crewed_this_turn.clear();
+        self.lore_counters_put_this_turn.clear();
         let history = std::mem::take(&mut self.history);
         self.graveyard_arrivals.clear();
         let active_player = self.active_player;

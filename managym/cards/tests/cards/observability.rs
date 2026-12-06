@@ -434,6 +434,10 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             Seen::Via("its shared-effect row (modification id); OrderReplacement focuses the damage source"),
         ),
         Modification::CantBeCountered => ("Modification::CantBeCountered", Seen::Via("its shared-effect row on the spell")),
+        Modification::EntersWithCounters { .. } => (
+            "Modification::EntersWithCounters",
+            Seen::Via("its shared-effect row on the spell, with the counter program and amount"),
+        ),
         Modification::NextCreatureCastFlash => (
             "Modification::NextCreatureCastFlash",
             Seen::Via("its shared-effect row"),
@@ -558,6 +562,10 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::MultiplyTokens(2)),
         (true, Modification::DamageCantBePrevented),
         permanent(Modification::PreventDamageDealtBy),
+        permanent(Modification::EntersWithCounters {
+            kind: CounterKind::PlusOnePlusOne,
+            count: 1.into(),
+        }),
     ]
 }
 
@@ -738,7 +746,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 14] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 55] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 56] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -752,6 +760,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 55] {
         ability_triggers_this_turn: _,
         attacks_this_turn: _,
         crewed_this_turn: _,
+        lore_counters_put_this_turn: _,
         damage_pairs: _,
         combat_hit_sources: _,
         ability_resolutions_this_turn: _,
@@ -955,6 +964,10 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 55] {
         ),
         (
             "damage_pairs", Seen::Via("damage source and recipient relation"),
+        ),
+        (
+            "lore_counters_put_this_turn",
+            Seen::Via("the put_lore_counter_on_source term of each play grant it links"),
         ),
         (
             "crewed_this_turn",
@@ -1879,6 +1892,7 @@ fn ability_token(ability: &Ability) -> &'static str {
 fn condition_token(condition: &Condition) -> &'static str {
     match condition {
         Condition::YourTurn => "Condition::YourTurn",
+        Condition::PutLoreCounterOnSourceThisTurn => "Condition::PutLoreCounterOnSourceThisTurn",
         Condition::HasEnduringStory => "Condition::HasEnduringStory",
         Condition::DayNight(_) => "Condition::DayNight",
         Condition::DuringCombat => "Condition::DuringCombat",
@@ -1973,6 +1987,7 @@ fn condition_witnesses() -> Vec<Condition> {
             turn: managym::state::ability::HistoryTurn::LastTurn,
         },
         Condition::SourceDealtCombatDamage,
+        Condition::PutLoreCounterOnSourceThisTurn,
         Condition::DealtCombatDamageBy {
             who: Actor::Opponent,
             source: CardPredicate::creature(),
@@ -4267,6 +4282,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         face_down => [FactOccurrence(FactKind::EffectProgram)],
         play_lands => [FactOccurrence(FactKind::EffectProgram)],
         pay_life => [FactOccurrence(FactKind::EffectProgram)],
+        put_lore_counter_on_source => [FactOccurrence(FactKind::EffectProgram)],
         until_your_next_end_step => [FactOccurrence(FactKind::EffectProgram)],
         condition => [FactOccurrence(FactKind::EffectProgram)],
         foretold => [column(Card, card::PERMISSION_FORETOLD)],

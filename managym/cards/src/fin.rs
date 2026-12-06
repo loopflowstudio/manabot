@@ -20,7 +20,7 @@ use managym_state::{
     effect::{EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction, SpendPredicate},
     permanent::CounterKind,
-    permission::PlayDuration,
+    permission::{PlayDuration, PlayTerms},
     predicate::CardPredicate,
     zone::ZoneType,
 };
@@ -31,6 +31,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         zenos_yae_galvus(),
         gogo_master_of_mimicry(),
         kefka_court_mage(),
+        summon_brynhildr(),
+        summon_fenrir(),
         the_fire_crystal(),
         relms_sketching(),
         cecil(),
@@ -865,6 +867,119 @@ fn kefka_court_mage() -> CardDefinition {
             ..creature
         })),
     }
+}
+
+/// "When you next cast a creature spell this turn, ..."
+fn on_next_creature_spell(effects: Vec<Effect>) -> Effect {
+    Effect::CreateDelayedTrigger {
+        remember: None,
+        x: None,
+        event: DelayedEvent::YouCastSpell(Box::new(CardPredicate::creature())),
+        frequency: DelayedFrequency::Once,
+        expiry: DelayedExpiry::ThisTurn,
+        program: effects.into(),
+    }
+}
+
+fn summon_brynhildr() -> CardDefinition {
+    let text_box = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Chain — Exile the top card of your library. During any turn you put a lore counter on this Saga, you may play that card.\nII, III — Gestalt Mode — When you next cast a creature spell this turn, it gains haste until end of turn.";
+    let gestalt = || {
+        vec![on_next_creature_spell(vec![Effect::until_end_of_turn(
+            ObjectSelector::Triggering,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+        )])]
+    };
+    typed_card(
+        "fin.summon_brynhildr",
+        "bab5e9ce-6d55-4d1e-a9ac-c2b954191be9",
+        [CardType::Enchantment, CardType::Creature],
+        PrintedCharacteristics {
+            name: "Summon: Brynhildr".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            subtypes: subtypes(&["Saga", "Knight"]),
+            power: Some(2),
+            toughness: Some(1),
+            abilities: vec![
+                Ability::chapter(
+                    1,
+                    vec![
+                        Effect::exile(ObjectSelector::LibraryTop(Box::new(1.into()))),
+                        Effect::GrantPlay {
+                            what: ObjectSelector::Moved,
+                            until: PlayDuration::WhileInZone,
+                            terms: Box::new(PlayTerms {
+                                play_lands: true,
+                                condition: Some(Condition::PutLoreCounterOnSourceThisTurn),
+                                ..PlayTerms::default()
+                            }),
+                        },
+                    ],
+                ),
+                Ability::chapter(2, gestalt()),
+                Ability::chapter(3, gestalt()),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn summon_fenrir() -> CardDefinition {
+    let text_box = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Crescent Fang — Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\nII — Heavenward Howl — When you next cast a creature spell this turn, that creature enters with an additional +1/+1 counter on it.\nIII — Ecliptic Growl — Draw a card if you control the creature with the greatest power or tied for the greatest power.";
+    let yours = || ObjectSelector::each_you_control(CardPredicate::creature());
+    let greatest = |of: ObjectSelector| of.property(ObjectProperty::Power, Aggregate::Max);
+    typed_card(
+        "fin.summon_fenrir",
+        "3509171e-8d7d-4e9e-97a1-58e6c7d225ed",
+        [CardType::Enchantment, CardType::Creature],
+        PrintedCharacteristics {
+            name: "Summon: Fenrir".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            subtypes: subtypes(&["Saga", "Wolf"]),
+            power: Some(3),
+            toughness: Some(2),
+            abilities: vec![
+                Ability::chapter(
+                    1,
+                    vec![Effect::search_library(
+                        CardPredicate::basic_land(),
+                        1.into(),
+                        vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                    )],
+                ),
+                Ability::chapter(
+                    2,
+                    vec![on_next_creature_spell(vec![Effect::until_end_of_turn(
+                        ObjectSelector::Triggering,
+                        Modification::EntersWithCounters {
+                            kind: CounterKind::PlusOnePlusOne,
+                            count: 1.into(),
+                        },
+                    )])],
+                ),
+                Ability::chapter(
+                    3,
+                    vec![Effect::If {
+                        condition: Condition::AllOf(vec![
+                            Condition::at_least(yours().count(), 1),
+                            Condition::compare(
+                                greatest(yours()),
+                                CompareOp::Ge,
+                                greatest(ObjectSelector::each(
+                                    Scope::BATTLEFIELD,
+                                    CardPredicate::creature(),
+                                )),
+                            ),
+                        ]),
+                        then: vec![Effect::draw_cards(1.into())],
+                        otherwise: vec![],
+                    }],
+                ),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
 }
 
 fn the_fire_crystal() -> CardDefinition {

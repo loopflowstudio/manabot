@@ -762,6 +762,10 @@ pub enum Condition {
         partner: String,
     },
     YourTurn,
+    /// "During any turn you put a lore counter on this Saga": counters put as
+    /// it entered count (CR 714.3a), and the exact source still answers after
+    /// leaving the battlefield (CR 607.2a).
+    PutLoreCounterOnSourceThisTurn,
     DuringCombat,
     /// "If it's the first combat phase / end step of the turn": the
     /// occurrence is under way and none like it began earlier this turn.
@@ -1148,6 +1152,7 @@ impl Condition {
             | Self::SourceAttackingAlone
             | Self::SourceSaddled
             | Self::SourceDealtCombatDamage
+            | Self::PutLoreCounterOnSourceThisTurn
             | Self::SourceMatches(_) => Needs::SOURCE,
             Self::AttachedMatches(predicate) => Needs::SOURCE.union(Needs::predicate(predicate)),
             Self::CastFrom { .. } => Needs::FRAME.union(Needs::SOURCE),

@@ -385,6 +385,9 @@ pub struct LegacyCastPermissionView {
     /// Casting a spell with it pays life equal to the spell's mana value rather than its mana cost.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pay_life: bool,
+    /// This turn the permitted player put a lore counter on the permanent that granted it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub put_lore_counter_on_source: bool,
     /// Ends as the permitted player's next end step begins.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub until_your_next_end_step: bool,

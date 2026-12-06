@@ -1907,6 +1907,11 @@ impl Game {
         if let Some(spell) = self.spell_on_stack(object) {
             keywords = keywords.union(spell.spent.keywords_gained());
         }
+        for record in self.state.effects.on(object) {
+            if let Modification::AddKeywords(gained) = record.modification {
+                keywords = keywords.union(gained);
+            }
+        }
         if !self.layer_board().static_kinds.spell_keyword_grant {
             return keywords;
         }
@@ -2308,6 +2313,9 @@ impl Game {
             }
             Condition::FirstOfTurn(occurrence) => self.state.turn.first_of_turn(*occurrence),
             Condition::YourTurn => self.active_player() == controller,
+            Condition::PutLoreCounterOnSourceThisTurn => {
+                source.is_some_and(|saga| self.state.turn.put_lore_counter_on(controller, saga))
+            }
             Condition::HasEnduringStory => self.state.players[controller.0].enduring_story,
             Condition::DayNight(when) => self.state.turn.day_night == Some(*when),
             Condition::AnyGraveyardAtLeast { count } => [PlayerId(0), PlayerId(1)]

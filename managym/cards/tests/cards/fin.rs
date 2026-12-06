@@ -10,9 +10,9 @@ use crate::support::{
         offered_cards, permanent, permanent_of, top_spell, zone_of,
     },
     play::{
-        activate, attack_with, attack_with_group, cast, cast_card, choose, choose_mode, command,
-        move_and_settle, offers_ability, resolve_everything, resolve_top, select_card, settle,
-        spend_colorless, target_opponent,
+        activate, attack_with, attack_with_group, cast, cast_card, castable, choose, choose_mode,
+        command, enter_and_settle, flicker_permanent, move_and_settle, offers_ability,
+        resolve_everything, resolve_top, select_card, settle, spend_colorless, target_opponent,
     },
 };
 use managym::flow::zones::TransformCause;
@@ -33,6 +33,7 @@ use managym::{
         mana::{Color, Mana, SpendingContext},
         permanent::CounterKind,
         player::ManaFloats,
+        predicate::CardPredicate,
         zone::{ZoneSet, ZoneType},
     },
 };
@@ -5474,6 +5475,262 @@ fn sephiroth_entering_transformed_gets_no_emblem() {
     let source = s.game().permanent_object(sephiroth).unwrap();
     assert_eq!(s.game().state[source].name, "Sephiroth, One-Winged Angel");
     assert_eq!(emblem_count(&s), 0);
+}
+
+/// Put Summon: Brynhildr onto the battlefield with `top` for chapter I to
+/// exile, and return both cards.
+fn brynhildr_exiles(s: &mut Scenario, top: &str) -> (ObjectId, ObjectId) {
+    let exiled = pin_top(s, &[top])[0];
+    let saga = enter_and_settle(s, "Summon: Brynhildr");
+    let exiled = now(s, exiled);
+    assert_eq!(zone_of(s, exiled), Some(ZoneType::Exile));
+    (saga, exiled)
+}
+
+/// Pass priority until `player` holds it.
+fn pass_to_player(s: &mut Scenario, player: usize) {
+    if s.action_space().player != Some(PlayerId(player)) {
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().player, Some(PlayerId(player)));
+}
+
+/// Overwrite a new instant in `player`'s hand with the effect `effect` builds
+/// over a target of `spec`, cast it at `target`, and resolve it.
+fn cast_test_instant(
+    s: &mut Scenario,
+    player: usize,
+    spec: TargetSpec,
+    target: Target,
+    effect: impl FnOnce(ObjectSelector) -> Effect,
+) {
+    let instant = force_new_card_in_hand(s, player, "Lightning Bolt");
+    let card = &mut s.game_mut().state[instant];
+    card.targeting = vec![TargetRequirement::one(spec.clone())];
+    card.spell_effects = vec![effect(ObjectSelector::Target(spec))];
+    pass_to_player(s, player);
+    s.set_player_mana_pool(player, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(s, instant);
+    assert!(s.choose_target(target));
+    spend_colorless(s);
+    resolve_top(s);
+}
+
+fn next_own_main(s: &mut Scenario) {
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(s);
+}
+
+/// The entry lore counter opens the exiled card (CR 714.3a), the link
+/// outlives the Saga for that turn, and later turns need a new counter.
+#[test]
+fn brynhildr_card_is_playable_during_turns_you_put_a_lore_counter() {
+    let mut s = five_color_setup(&["Summon: Brynhildr", "Lightning Bolt"]);
+    let (saga, exiled) = brynhildr_exiles(&mut s, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    assert!(castable(&mut s, exiled));
+    let permission = &Observation::for_player(s.game(), PlayerId(1))
+        .opponent_cards
+        .iter()
+        .find(|card| !card.cast_permissions.is_empty())
+        .unwrap()
+        .cast_permissions[0]
+        .clone();
+    assert!(permission.put_lore_counter_on_source);
+
+    move_and_settle(&mut s, saga, ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "R");
+    assert!(castable(&mut s, exiled), "the link survives the Saga");
+
+    next_own_main(&mut s);
+    s.set_player_mana_pool(0, "R");
+    assert!(!castable(&mut s, exiled));
+}
+
+#[test]
+fn brynhildr_needs_your_own_counter_on_that_saga() {
+    let mut s = five_color_setup(&["Summon: Brynhildr", "Lightning Bolt"]);
+    let (saga, exiled) = brynhildr_exiles(&mut s, "Lightning Bolt");
+    let saga_permanent = permanent_of(&s, saga).unwrap();
+    next_own_main(&mut s);
+    assert_eq!(counters_of(&s, saga_permanent, CounterKind::Lore), 2);
+    s.set_player_mana_pool(0, "R");
+    assert!(castable(&mut s, exiled), "the turn's lore counter");
+
+    s.advance_to_active_step(1, StepKind::Main);
+    set_counters(&mut s, saga_permanent, CounterKind::Lore, 1);
+    let any = || TargetSpec::permanent(CardPredicate::default());
+    let add_lore = |on| Effect::put_counters(on, CounterKind::Lore, 1);
+    let saga_target = Target::Permanent(saga_permanent);
+    cast_test_instant(&mut s, 1, any(), saga_target, add_lore);
+    settle(&mut s);
+    pass_to_player(&mut s, 0);
+    s.set_player_mana_pool(0, "R");
+    assert!(!castable(&mut s, exiled), "the opponent's counter");
+
+    set_counters(&mut s, saga_permanent, CounterKind::Lore, 1);
+    cast_test_instant(&mut s, 0, any(), saga_target, add_lore);
+    settle(&mut s);
+    pass_to_player(&mut s, 0);
+    s.set_player_mana_pool(0, "R");
+    assert!(castable(&mut s, exiled), "your counter on their turn");
+}
+
+/// A blinked Brynhildr is a new object: its counters do not open the card
+/// the previous one exiled (CR 400.7, 607.2a).
+#[test]
+fn brynhildr_blinked_does_not_reopen_the_earlier_card() {
+    let mut s = five_color_setup(&[
+        "Summon: Brynhildr",
+        "Lightning Bolt",
+        "Giant Growth",
+        "Unsummon",
+    ]);
+    let (saga, first) = brynhildr_exiles(&mut s, "Lightning Bolt");
+    s.advance_to_active_step(1, StepKind::Main);
+    let second = pin_top(&mut s, &["Giant Growth"])[0];
+    let saga_permanent = permanent_of(&s, saga).unwrap();
+    pass_to_player(&mut s, 0);
+    s.set_player_mana_pool(0, "U");
+    flicker_permanent(&mut s, saga_permanent);
+    settle(&mut s);
+    pass_to_player(&mut s, 0);
+    s.set_player_mana_pool(0, "G");
+    let second = now(&s, second);
+    assert!(castable(&mut s, second));
+    s.set_player_mana_pool(0, "R");
+    assert!(!castable(&mut s, first));
+}
+
+/// Gestalt Mode: only the next creature spell, from the stack on to the
+/// permanent it becomes (CR 400.7a), and never a copy of it (CR 707.10).
+#[test]
+fn brynhildr_gives_the_next_creature_spell_haste() {
+    let mut s = five_color_setup(&["Summon: Brynhildr", "Forest", "Gray Ogre", "Lightning Bolt"]);
+    brynhildr_exiles(&mut s, "Forest");
+    next_own_main(&mut s);
+    s.set_player_mana_pool(0, "RRR");
+    let ogre = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let obs = Observation::for_player(s.game(), PlayerId(1));
+    assert!(obs.stack_objects[0]
+        .granted_keywords
+        .unwrap()
+        .has(Keyword::Haste));
+    let spell = Target::StackSpell(now(&s, ogre));
+    cast_test_instant(
+        &mut s,
+        0,
+        TargetSpec::spell_matching(CardPredicate::creature()),
+        spell,
+        |what| Effect::CopySpell {
+            what,
+            exceptions: Vec::new(),
+            targets: CopyTargets::MayChooseNew,
+        },
+    );
+    settle(&mut s);
+    let ogre = permanent_of(&s, ogre).unwrap();
+    assert!(keywords(&s, ogre).has(Keyword::Haste));
+    let copy = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Battlefield, PlayerId(0))
+        .iter()
+        .filter_map(|&object| s.game().state.permanent_of(object))
+        .find(|&id| id != ogre && s.game().characteristics(id).name == "Gray Ogre")
+        .expect("the copy resolved");
+    assert!(
+        !keywords(&s, copy).has(Keyword::Haste),
+        "copies inherit none"
+    );
+
+    s.set_player_mana_pool(0, "RRR");
+    let second = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let second = permanent_of(&s, second).unwrap();
+    assert!(!keywords(&s, second).has(Keyword::Haste));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!keywords(&s, ogre).has(Keyword::Haste), "until end of turn");
+}
+
+/// Cast Summon: Fenrir's second chapter: one watcher for the next creature.
+fn fenrir_howls(s: &mut Scenario) {
+    enter_and_settle(s, "Summon: Fenrir");
+    next_own_main(s);
+    assert_eq!(s.game().state.delayed_triggers.len(), 1);
+}
+
+#[test]
+fn fenrir_searches_then_adds_a_counter_to_the_next_creature() {
+    for (doubled, counters) in [(false, 1), (true, 2)] {
+        let mut s = five_color_setup(&["Summon: Fenrir", "Forest", "Gray Ogre", "Doubling Season"]);
+        s.set_player_mana_pool(0, "GGG");
+        cast(&mut s, "Summon: Fenrir");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        let land = offered_cards(&s)[0];
+        select_card(&mut s, land);
+        settle(&mut s);
+        let land = permanent_of(&s, land).expect("searched onto the battlefield");
+        assert!(permanent(&s, land).tapped);
+        next_own_main(&mut s);
+        if doubled {
+            s.force_permanent_on_battlefield(0, "Doubling Season");
+        }
+        for expected in [counters, 0] {
+            s.set_player_mana_pool(0, "RRR");
+            let ogre = cast(&mut s, "Gray Ogre");
+            spend_colorless(&mut s);
+            settle(&mut s);
+            let ogre = permanent_of(&s, ogre).unwrap();
+            assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), expected);
+        }
+    }
+}
+
+#[test]
+fn fenrir_howl_is_spent_on_a_countered_creature() {
+    let mut s = five_color_setup(&["Summon: Fenrir", "Forest", "Gray Ogre", "Lightning Bolt"]);
+    fenrir_howls(&mut s);
+    s.set_player_mana_pool(0, "RRR");
+    let first = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    move_and_settle(&mut s, first, ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "RRR");
+    let second = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let second = permanent_of(&s, second).unwrap();
+    assert_eq!(counters_of(&s, second, CounterKind::PlusOnePlusOne), 0);
+}
+
+#[test]
+fn fenrir_draws_only_with_the_greatest_power() {
+    for (opposing, drawn) in [(None, 1), (Some("Gray Ogre"), 1), (Some("Craw Wurm"), 0)] {
+        let mut s = five_color_setup(&["Summon: Fenrir", "Forest", "Gray Ogre", "Craw Wurm"]);
+        enter_and_settle(&mut s, "Summon: Fenrir");
+        next_own_main(&mut s);
+        if let Some(name) = opposing {
+            let creature = s.force_permanent_on_battlefield(1, name);
+            if name == "Gray Ogre" {
+                // Tied with Fenrir's 3 power.
+                set_counters(&mut s, creature, CounterKind::PlusOnePlusOne, 1);
+            }
+        }
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        let held = hand(&s, 0).len();
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), held + drawn, "{opposing:?}");
+    }
 }
 
 /// Cast Kefka with these hands and stop at the entry trigger's first pick.

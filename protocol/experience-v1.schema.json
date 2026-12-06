@@ -1313,6 +1313,10 @@
         "prepared": {
           "type": "boolean"
         },
+        "put_lore_counter_on_source": {
+          "description": "This turn the permitted player put a lore counter on the permanent that granted it.",
+          "type": "boolean"
+        },
         "source_permanent_id": {
           "description": "The public permanent sustaining this grant.",
           "type": [

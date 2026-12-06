@@ -377,6 +377,9 @@ class LegacyCastPermissionView(ProtocolModel):
     face_down: bool = Field(default=False, exclude_if=lambda value: not value)
     play_lands: bool = Field(default=False, exclude_if=lambda value: not value)
     pay_life: bool = Field(default=False, exclude_if=lambda value: not value)
+    put_lore_counter_on_source: bool = Field(
+        default=False, exclude_if=lambda value: not value
+    )
     until_your_next_end_step: bool = Field(
         default=False, exclude_if=lambda value: not value
     )

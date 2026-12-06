@@ -27,6 +27,7 @@ use super::{
     },
     game_object::{CopiableValues, ObjectId, PlayerId, PublicId},
     mana::{Color, Colors},
+    permanent::CounterKind,
 };
 
 /// How a continuous effect changes a player's maximum hand size (CR 402.2).
@@ -197,6 +198,12 @@ pub enum Modification<N = i32> {
     /// The permanent is prepared (CR 723.3), even while its associated
     /// spell copy does not exist during phasing.
     Prepared,
+    /// Replacement on one permanent spell: the permanent it becomes enters
+    /// with these additional counters (CR 614.1c).
+    EntersWithCounters {
+        kind: CounterKind,
+        count: N,
+    },
 }
 
 impl<N> Modification<N> {
@@ -279,6 +286,10 @@ impl<N> Modification<N> {
             Self::MaxHandSize(change) => Modification::MaxHandSize(*change),
             Self::DamageCantBePrevented => Modification::DamageCantBePrevented,
             Self::PreventDamageDealtBy => Modification::PreventDamageDealtBy,
+            Self::EntersWithCounters { kind, count } => Modification::EntersWithCounters {
+                kind: *kind,
+                count: amount(count),
+            },
             Self::CantBeCountered => Modification::CantBeCountered,
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::SkipsCombatPhasesNextTurn => Modification::SkipsCombatPhasesNextTurn,

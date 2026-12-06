@@ -220,6 +220,7 @@ impl BoardArithmeticProfile {
             | CantBeCountered
             | SkipsCombatPhasesNextTurn
             | Hexproof
+            | EntersWithCounters { .. }
             | ModeChosen { .. }
             | MultiplyTokens(_) => {}
         }

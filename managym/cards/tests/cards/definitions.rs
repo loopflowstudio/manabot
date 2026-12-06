@@ -82,8 +82,12 @@ fn walk_values(
                     ) => Needs::default(),
                     (_, "intervening_if" | "State") => Needs::SOURCE.union(Needs::TRIGGERING),
                     (_, "FlashIf")
-                    | ("AlternativeMana" | "terms" | "Prohibit", "condition")
+                    | ("AlternativeMana" | "Prohibit", "condition")
                     | ("Modes", "up_to") => Needs::default(),
+                    // An exact-object grant can keep its source to ask about
+                    // it; other play permissions ask the player alone.
+                    ("GrantPlay", "terms") => Needs::SOURCE,
+                    (_, "terms") => Needs::default(),
                     ("Restriction", "unless")
                     | ("ControllerHas" | "CastSpellsAsThoughFlash", "condition") => Needs::SOURCE,
                     (

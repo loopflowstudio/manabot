@@ -1413,9 +1413,25 @@ impl Game {
             entry.show_battlefield_face(&mut self.state[object_id]);
             let prepared = entry.prepared;
             let entry_modifications = entry.entry_modifications.take();
+            // CR 400.7a: keywords an effect gave a permanent spell stay on
+            // the permanent it becomes.
+            let carried: Vec<ContinuousEffect> = if old_zone == Some(ZoneType::Stack) {
+                self.state
+                    .effects
+                    .on(prior_object)
+                    .filter(|record| matches!(record.modification, Modification::AddKeywords(_)))
+                    .map(|record| ContinuousEffect {
+                        affected: Affected::Object(object_id),
+                        ..record.clone()
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
             entry.spell = entry.spell.or_else(|| cast.map(std::sync::Arc::new));
             let permanent_id =
                 self.install_permanent(object_id, holder, entry, self.state.turn.turn_number, true);
+            self.push_effects(carried);
             let printed_land = self.state[object_id].types.is_land();
             let is_land = entry_modifications
                 .as_ref()

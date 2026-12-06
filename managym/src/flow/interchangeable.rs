@@ -481,6 +481,7 @@ impl<'a> ReferenceCensus<'a> {
             combat_hit_sources,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,
+            lore_counters_put_this_turn,
             ability_triggers_this_turn,
             ability_resolutions_this_turn,
             extra_turns: _,
@@ -507,6 +508,9 @@ impl<'a> ReferenceCensus<'a> {
         damage_pairs.visit_objects(|obj| self.mark_object(obj));
         for hit in combat_hit_sources {
             self.walk_object_lki(&hit.source);
+        }
+        for &(saga, _) in lore_counters_put_this_turn {
+            self.mark_object(saga);
         }
         for &(crewer, vehicle) in crewed_this_turn {
             self.mark_object(crewer);

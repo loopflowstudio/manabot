@@ -758,6 +758,10 @@ A permanent that chose creatures for its linked abilities (Zenos yae Galvus)
 lists the ones still on the battlefield in `Permanent.chosen_permanents`, one
 chooser-and-chosen relation row each. Its `chosen` entry answer stays absent.
 
+A play permission linked to a Saga (Summon: Brynhildr) keeps answering after
+the Saga leaves. Its `put_lore_counter_on_source` term says whether the
+permitted player put a lore counter on that exact source this turn.
+
 Triggered ability continuation frames (`WAITING_TRIGGER`, `PLACING_TRIGGER`,
 `TRIGGERED_ABILITY` and `RESOLUTION`) populate `inherited_from` from the
 trigger or frame's own donor definition (never from `source_lki`, so a source's

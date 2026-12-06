@@ -893,6 +893,9 @@ pub(crate) fn condition_text(noun: &'static str, condition: &Condition) -> Strin
 fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
     match condition {
         Condition::YourTurn => "it is your turn".into(),
+        Condition::PutLoreCounterOnSourceThisTurn => {
+            "you put a lore counter on this permanent this turn".into()
+        }
         Condition::HasEnduringStory => "you have an enduring story".into(),
         Condition::DayNight(DayNight::Day) => "it's day".into(),
         Condition::DayNight(DayNight::Night) => "it's night".into(),
@@ -3207,6 +3210,11 @@ fn continuous_description_in(
         Modification::PreventCombatDamage => format!(
             "Prevent all combat damage that would be dealt to {}{until}",
             subject.to_lowercase()
+        ),
+        Modification::EntersWithCounters { kind, count } => format!(
+            "{subject} enters with additional {} counters: {}",
+            kind.name(),
+            base(&Some(count.clone()))
         ),
         Modification::PreventDamageDealtBy => format!(
             "Prevent all damage that would be dealt by {}{until}",

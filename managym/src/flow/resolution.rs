@@ -1979,6 +1979,17 @@ impl Game {
         if *what == ObjectSelector::You {
             return vec![Affected::Player(frame.controller)];
         }
+        // "When you next cast a creature spell ... it gains haste": the
+        // triggering spell, while it is still on the stack.
+        if *what == ObjectSelector::Triggering {
+            if let Some(Target::StackSpell(spell)) = frame.context {
+                return self
+                    .spell_on_stack(spell)
+                    .map(|_| Affected::Object(spell))
+                    .into_iter()
+                    .collect();
+            }
+        }
         if let Some(slots) = frame.slots(what) {
             // Target slots name players as well as objects.
             return slots
@@ -3068,13 +3079,17 @@ impl Game {
                     if !matches!(zone, Some(ZoneType::Exile | ZoneType::Graveyard)) {
                         continue;
                     }
+                    let reads_source = terms
+                        .condition
+                        .as_ref()
+                        .is_some_and(|c| !c.needs().fits(ValueNeeds::default()));
                     let grant = PlayGrant {
                         origin,
                         source: match until {
                             PlayDuration::WhileControllingSource
                             | PlayDuration::WhileSourceOnBattlefield
                             | PlayDuration::WhileSourceFunctions => frame.source_ref(),
-                            _ => None,
+                            _ => frame.source_ref().filter(|_| reads_source),
                         },
                         ..self.bind_play_grant(object, frame.controller, *until, (**terms).clone())
                     };
