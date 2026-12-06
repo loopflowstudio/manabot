@@ -34,14 +34,29 @@ rewrites only that list; an unknown name fails before anything is written.
 
 ## What to expect
 
-- Full run on the 2026-12-04 snapshot: 109 problem lines (85
-  `admitted_untested`, 22 `missing_booster_index`, 2 `missing_set_index`)
-  once FRA and its Special Guests are indexed.
+- `admitted_untested` is gated at a zero baseline (no exception list, and basic
+  lands are checked in both offline and `--bulk` modes). A clean full run of
+  `uv run --no-sync python scripts/cards/coverage.py report` exits 0 with zero
+  `admitted_untested` lines; non-gating problems (such as
+  `missing_booster_index`, `missing_set_index`, `open_defect`, `stale_defect`,
+  `admitted_review`, and `standard_outside_targets`) remain under `## Problems`
+  without failing the command.
+- Removing a card's string literal from its `<definition_set>.rs` (in a scratch
+  root where `managym/cards/tests` is copied rather than symlinked) causes
+  `coverage.py report` to print `admitted_untested: <key> (<name>) — no literal
+  in <set>.rs` under `## Problems` and to stderr and exit 1. `report --set <set>`
+  gates only cards in that selection; `--missing` and `--members` remain exit 0.
+- CI enforces the full catalog in both `Rust Tests`
+  (`(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog scryfall:: -- --test-threads 2)`)
+  and `Python Unit Tests`
+  (`uv run --no-sync python -m pytest tests/infra/test_card_coverage_audit.py -q`),
+  with both string scanners tested against
+  `managym/cards/tests/fixtures/rust_literals.{txt,json}`.
 - `refresh_printings.py` writes into `<root>/managym/cards/src`, so run it in a
   scratch root too (copy `scripts/cards`, `managym/cards/src` and
   `managym/cards/tests`). Compare one set's membership by splitting column 2
   of `boosters.tsv` on spaces; a line diff also shows other sets' Scryfall
-  drift (about 20 lines on the 2026-12-04 snapshot), which is main's.
+  drift, which is main's.
 - `--set` accepts any case; an unknown code fails "Unknown target or authored
   set"; a non-target authored set (`lea`) prints Admitted/Tested only and
   refuses `--missing`.

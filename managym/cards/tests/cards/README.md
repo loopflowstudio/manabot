@@ -96,9 +96,10 @@ Local verification and CI require that test to pass in their nextest JUnit repor
   Step through trigger placement before calling `settle`, which also returns
   when the stack and suspended decisions are already empty.
 
-Tests and coverage never qualify or gate a card. A card is supported when its
-set file defines it (see `managym/src/world.rs`); a missing test is a gap to
-fill, not a support decision.
+Test status and known rules bugs never change a card's runtime eligibility. A
+card is playable in the world pool as soon as its set file defines it (see
+`managym/src/world.rs`); CI separately requires every admitted card to have a
+test witness in `tests/cards/<definition_set>.rs`.
 
 ## Coverage
 
@@ -127,9 +128,24 @@ Omit `--missing` to inspect one set's offline counts and its problems list
 uv run python scripts/cards/coverage.py report --set fdn
 ```
 
-Add `--members` to see each identity's Oracle ID, owner, definition key,
-test witness status and verification. For an authored set outside the target
-lists, such as `lea`, `report --set lea` gives admission and test gaps.
+Omit `--set` to audit the whole catalog. Whenever an admitted card (including
+basic lands) has no string literal in
+`managym/cards/tests/cards/<definition_set>.rs`, `report` prints the missing
+cards under `## Problems` and to stderr and exits 1:
+
+```sh
+uv run python scripts/cards/coverage.py report
+```
+
+```text
+admitted_untested: lea.lightning_bolt (Lightning Bolt) — no literal in lea.rs (also named in fdn.rs)
+```
+
+`report --set <set>` gates only the cards in that selection; `--missing` and
+`--members` stay informational and exit 0. Add `--members` to see each
+identity's Oracle ID, owner, definition key, test witness status and
+verification. For an authored set outside the target lists, such as `lea`,
+`report --set lea` gives admission and test gaps.
 
 To include release dates, Standard legality gaps and Arena buckets, download
 [Scryfall Default Cards](https://scryfall.com/docs/api/bulk-data) and pass
@@ -186,7 +202,15 @@ None
   `managym/cards/tests/cards/<definition_set>.rs` with comments stripped, where
   `definition_set` is the prefix of the definition key before `.`. A filler
   mention counts as tested; mentions in other sets' test files appear only as a
-  hint and never count as tested.
+  hint and never count as tested. Every admitted card in the catalog (including
+  basic lands, with no exception list) must be tested: cards with known rules
+  bugs keep an `#[ignore = "<id>: <reason>"]` reproducer in
+  `<definition_set>.rs`, which satisfies the literal check. `coverage.py report`
+  prints gating failures (`admitted_untested` and closed-set collation failures)
+  to stderr and exits 1. CI enforces the full catalog in `Rust Tests`
+  (`cargo test -p managym-cards --test catalog scryfall::`) and `Python Unit
+  Tests` (`tests/infra/test_card_coverage_audit.py`), with both string scanners
+  verified against `managym/cards/tests/fixtures/rust_literals.{txt,json}`.
 - **Verified** means `admitted`, `tested`, and no open defect in `review.jsonl`.
 - Both report modes count the committed set, main-booster, sheet and cube lists.
   Bulk data supplies printing dates, paper Arena membership and the total of
@@ -280,7 +304,7 @@ uv run --extra dev python -m pytest tests/infra/test_check_scryfall.py -q
 # Oracle text, keyword flags and the naming catalog
 (cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 --test conformance_tests)
 
-# ID format and uniqueness, definition keys, reprints and booster pools
+# ID format and uniqueness, definition keys, reprints, booster pools and admitted-card test coverage
 (cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog scryfall:: -- --test-threads 2)
 ```
 

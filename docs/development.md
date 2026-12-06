@@ -478,10 +478,10 @@ engine and a warm launch cannot expose serialized startup.
 ### Card-batch handoff checks
 
 Run these checks on the final card slice. Together they cover registered cards
-against the Scryfall fixture, printings and set tables, card-attached Oracle
-rulings, release-note mechanic rulings, native state edits, decision and field
-labels in LLM text, and policy input readings. Add new checks here when they
-enumerate a whole vocabulary.
+against the Scryfall fixture, printings and set tables, admitted-card test
+coverage, card-attached Oracle rulings, release-note mechanic rulings, native
+state edits, decision and field labels in LLM text, and policy input readings.
+Add new checks here when they enumerate a whole vocabulary.
 
 Rebuild and atomically install the native extension for the current catalog
 ([extension rebuild instructions](../managym/AGENTS.md#rust-commands-and-bindings)).
@@ -508,6 +508,17 @@ Run the Rust commands in `managym/` so Cargo picks up the workspace configuratio
 (cd managym && cargo test --test rules_tests mechanic_rulings -- --nocapture)
 (cd managym && cargo test -p managym-engine --lib state_edit)
 ```
+
+**Admitted-card test coverage.** Every admitted card in the catalog (including
+basic lands, with no exception list) must be named as a string literal in
+`managym/cards/tests/cards/<definition_set>.rs` (comments stripped; known rules
+bugs keep an `#[ignore = "<id>: <reason>"]` reproducer there).
+`managym-cards --test catalog` (`scryfall::`) enforces this in CI `Rust Tests`,
+and `tests/infra/test_card_coverage_audit.py` enforces the same rule in CI
+`Python Unit Tests`. Locally, `uv run python scripts/cards/coverage.py report`
+prints any `admitted_untested` lines under `## Problems` and to stderr and
+exits 1 (`--set <set>` scopes the check to that selection).
+[Card coverage guide](../managym/cards/tests/cards/README.md#coverage)
 
 **Mechanic closure.** A mechanic (and so a set) is closed only when every
 ruling in its Wizards release-notes section is `tested` or `out-of-scope` in
@@ -542,7 +553,7 @@ fixed or filed. [Release-note mechanic rulings ledger](../managym/README.md#rele
 Then run the Python checks from the repository root:
 
 ```bash
-uv run --extra dev pytest tests/infra/test_check_scryfall.py -q
+uv run --extra dev pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py -q
 uv run --no-project python scripts/rulings_census.py --set <set>
 uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
 uv run --extra dev pytest tests/model/test_input_scales.py -q
@@ -659,7 +670,8 @@ neither skipped nor succeeded.
 | Native engine, `content/`, `conformance/`, shared Python/Cargo dependencies, CI selector or `ci.yml` | All |
 | `managym/tests/fixtures/scryfall_cards.json` | Rust, Python unit, semantic conformance |
 | `managym/tests/fixtures/scryfall_exceptions.json` | Python unit |
-| `managym/tests/` | Rust, semantic conformance |
+| `managym/cards/tests/fixtures/rust_literals.*` | Rust, Python unit |
+| `managym/tests/`, `managym/cards/tests/` | Rust, semantic conformance |
 | `managym/.config/nextest.toml` | Rust |
 | `managym/examples/bench_footprint.rs` | Rust |
 | Other `managym/examples/bench_*.rs`, `managym/examples/curated/` | Rust, engine budget |
