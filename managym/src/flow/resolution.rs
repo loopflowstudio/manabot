@@ -5321,7 +5321,7 @@ impl Game {
                         .as_ref()
                         .and_then(|ability| ability.source.as_deref())
                         .is_none_or(|predicate| {
-                            self.object_matches_predicate(source, predicate, asker)
+                            self.recorded_object_matches_predicate(source, predicate, asker)
                         })
                 })
             }),

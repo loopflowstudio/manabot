@@ -5396,6 +5396,41 @@ fn echo_copies_only_abilities_from_creature_sources() {
     assert_eq!(hand(&s, 0).len(), before + 6);
 }
 
+/// An ability whose creature source has already left the battlefield is still
+/// from a creature source, by last known information.
+#[test]
+fn echo_copies_an_ability_whose_creature_source_has_left() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::hand,
+        play::{activate, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Echo, Perceptive Prodigy", "Arcanis the Omnipotent"]);
+    let echo = s.force_permanent_on_battlefield(0, "Echo, Perceptive Prodigy");
+    let arcanis = s.force_permanent_on_battlefield(0, "Arcanis the Omnipotent");
+    for id in [echo, arcanis] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    let before = hand(&s, 0).len();
+    s.set_player_mana_pool(0, "9");
+    activate(&mut s, arcanis, 0);
+    let card = card_of(&s, arcanis);
+    crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, echo, 0);
+    let offered = ability_targets(&s);
+    assert_eq!(
+        offered.len(),
+        1,
+        "the departed creature's ability: {offered:?}"
+    );
+    assert!(s.choose_target(offered[0]));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 6);
+}
+
 /// Scientist Supreme copies an artifact's ability for 2 life, once each turn.
 #[test]
 fn scientist_supreme_copies_only_artifact_abilities_once_each_turn() {
