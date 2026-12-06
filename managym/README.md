@@ -811,14 +811,55 @@ jq -r '[(.card|split(".")[0]), .status] | @tsv' \
   managym/tests/fixtures/oracle_rulings.jsonl | sort | uniq -c
 
 # Find every row blocked on one mechanic across the rules ledgers.
-jq -r 'select(.needs|index("multi-blocking")?)|(.url // .rule // .card)' \
-  managym/tests/fixtures/{cr_examples,external_scenarios,oracle_rulings,judge_qa}.jsonl
+jq -c 'select(.needs|index("multi-blocking")?)' \
+  managym/tests/fixtures/{cr_examples,external_scenarios,oracle_rulings,mechanic_rulings,judge_qa}.jsonl
 ```
 
 The ledger covers card-attached WotC rulings for `catalog()` deck-entry cards.
 Meld-result rulings already appear on their deck-entry component cards; tokens,
 emblems, Scryfall non-WotC editorial notes, and general non-card release-note
-mechanic essays sit outside this ledger.
+mechanic rulings sit outside this ledger. The release-note ledger below tracks
+those directly, including sections with no card-attached Oracle ruling.
+
+### Release-note mechanic rulings ledger
+
+Each covered set has one row per mechanic ruling or prose rules update in
+Wizards' release notes, including rulings for returning mechanics. When adding
+a set, record its code, release-note URL and ruling count in the guard's
+`SETS` table. Sort the JSON lines by `(set, mechanic, n)`, numbering rulings
+from 1 within each section. Give each ruling its governing CR subrule and a
+one-line paraphrase.
+[Mechanic rulings ledger](tests/fixtures/mechanic_rulings.jsonl) ·
+[Guard and release-note sources](tests/rules/mechanic_rulings_ledger.rs)
+
+Use the [CR example ledger's status fields](#comprehensive-rules-example-ledger).
+A `tested` row points to a test using a real card from the set, or to a
+rules test for an engine-wide change. Follow current Comprehensive Rules
+when they supersede a published ruling. Keep the original ordinal and explain
+the change in the summary. For `needs`, name the missing behavior or card.
+Commander rulings and informational notes can be `out-of-scope`.
+
+Name the ruling beside its test, for example
+`// Release notes: vow/cleave #1 (CR 702.148a)`. When several sets share a
+ruling, put the scenario in `tests/support/cards.rs` and call it with each
+set's card. Card-specific Oracle rulings can reference the same test.
+
+Run the guard from the repository root to print the count table for a closing
+PR. The `tested` column counts rows with active witnesses. The `ignored`
+column counts rows whose witness carries a bug ticket. The guard reads test
+attributes to produce these counts.
+[Card-batch handoff checks](../docs/development.md#card-batch-handoff-checks)
+
+```bash
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests -E 'test(mechanic_rulings)' --no-capture
+```
+
+Inspect one section.
+
+```bash
+jq 'select(.set=="vow" and .mechanic=="cleave")' managym/tests/fixtures/mechanic_rulings.jsonl
+```
 
 ### Judge rules Q&A ledger
 
@@ -839,7 +880,8 @@ card or mechanic the interaction requires, including cards named without links.
 Each row has a unique question permalink (`url`), publication `date`,
 one-line `summary`, and current CR subrule (`rule`). Sort by numeric rule,
 then URL. An out-of-scope question governed solely by tournament policy can
-omit the rule and sorts first. The rules ledgers share these coverage statuses.
+omit the rule and sorts first. Coverage uses the same statuses as the
+[CR example ledger](#comprehensive-rules-example-ledger).
 
 - `tested` names a Rust witness as `rules::<module>::<test>` or
   `cards::<set>::<test>`. Fix divergences or tag a reproducing witness with

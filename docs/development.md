@@ -39,7 +39,7 @@ replace the `.so` atomically. [Extension rebuild instructions](../managym/AGENTS
   `--no-frontend`, `--demo learn`.
 - `uv run etude train manabot/recipes/local.py` runs a training smoke.
 
-Use the locked Etude client (`etude-sdk>=0.5.1`, pinned to `0.5.1` in
+Use the locked Etude client (`etude-sdk~=0.5.1`, pinned to `0.5.1` in
 `uv.lock` and `play-runtime`) for synchronous evaluation alongside
 `torch>=2.15.0`.
 
@@ -478,9 +478,10 @@ engine and a warm launch cannot expose serialized startup.
 ### Card-batch handoff checks
 
 Run these checks on the final card slice. Together they cover registered cards
-against the Scryfall fixture, printings and set tables, Oracle rulings coverage,
-native state edits, decision and field labels in LLM text, and policy input
-readings. Add new checks here when they enumerate a whole vocabulary.
+against the Scryfall fixture, printings and set tables, card-attached Oracle
+rulings, release-note mechanic rulings, native state edits, decision and field
+labels in LLM text, and policy input readings. Add new checks here when they
+enumerate a whole vocabulary.
 
 Rebuild and atomically install the native extension for the current catalog
 ([extension rebuild instructions](../managym/AGENTS.md#rust-commands-and-bindings)).
@@ -498,8 +499,19 @@ Run the Rust commands in `managym/` so Cargo picks up the workspace configuratio
 (cd managym && cargo test --test conformance_tests)
 (cd managym && cargo test -p managym-cards --test catalog scryfall::)
 (cd managym && cargo test --test rules_tests oracle_rulings)
+(cd managym && cargo test --test rules_tests mechanic_rulings -- --nocapture)
 (cd managym && cargo test -p managym-engine --lib state_edit)
 ```
+
+**Mechanic closure.** A mechanic (and so a set) is closed only when every
+ruling in its Wizards release-notes section is `tested` or `out-of-scope` in
+`managym/tests/fixtures/mechanic_rulings.jsonl` (known rules bugs stay `tested`
+with `#[ignore = "<bug task ID>: …"]` and do not block playable cards). For a newly
+closing set, add its `(set, url, count)` row to `SETS` in
+`managym/tests/rules/mechanic_rulings_ledger.rs`. A PR that closes a mechanic
+or set pastes the guard's per-`(set, mechanic)` count table
+(`total / tested / ignored / needs / out-of-scope`) and lists any divergences
+fixed or filed. [Release-note mechanic rulings ledger](../managym/README.md#release-note-mechanic-rulings-ledger)
 
 Then run the Python checks from the repository root:
 
@@ -510,7 +522,7 @@ uv run --extra dev pytest tests/model/test_input_scales.py -q
 ```
 
 Include the census's tested, out-of-scope, blocked (`needs`), and ignored
-`MTG-` bug-witness counts (plus any divergences fixed or filed) in the PR
+bug-witness counts (plus any divergences fixed or filed) in the PR
 description. [Oracle rulings ledger](../managym/README.md#oracle-rulings-ledger)
 
 When Python edit surfaces also changed, run:
@@ -1154,9 +1166,10 @@ The platform-specific `managym` wheels contain the compiled engine; its sdist
 needs Rust and a C linker (`--only-binary :all:` refuses source builds).
 `manabot` is a pure-Python wheel and gets the engine through its exact dependency.
 The engine's runtime requirements are NumPy and Pydantic. `manabot` retains its
-training requirements, including `torch>=2.15.0` and `etude-sdk>=0.5.1`.
-These minimums allow newer versions to resolve; they do not certify every future
-dependency release. Keep your project's lockfile for reproducibility. If
+training requirements, including `torch>=2.15.0` and `etude-sdk~=0.5.1`.
+The Etude requirement admits 0.5.x updates starting at 0.5.1. Etude 0.6
+removed `RunFiles.run_file`, which training uses for run declarations.
+Keep your project's lockfile for reproducibility. If
 resolution fails, check for an incompatible Python version, an older exact
 Torch/Etude pin in your project, or a missing wheel on the selected backend.
 Do not bypass dependency checks with `--no-deps`.

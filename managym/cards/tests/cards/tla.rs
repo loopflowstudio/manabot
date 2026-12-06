@@ -377,6 +377,7 @@ fn airbenders_reversal_destroys_an_attacker_or_airbends_your_creature() {
 /// earthbend's return trigger waits, the Mountain in exile carries a
 /// cast-only grant that viewers don't list and that never plays a land
 /// (`flow::action::identity_tests::an_airbent_land_cannot_be_played`).
+// Release notes: tla/airbend #5 (CR 701.65a)
 #[test]
 fn airbending_an_earthbent_land_grants_no_land_play() {
     let mut s = five_color_setup(&["Airbender's Reversal", "Earthbending Lesson"]);
@@ -415,11 +416,15 @@ fn airbending_an_earthbent_land_grants_no_land_play() {
     assert!(card.cast_permissions.is_empty());
     // Earthbend returns it to the battlefield, ending the grant.
     settle(&mut s);
-    assert_eq!(zone_of(&s, land), Some(ZoneType::Battlefield));
+    assert!(tapped(
+        &s,
+        permanent_of(&s, land).expect("earthbent land returned")
+    ));
 }
 
 /// Airbend exiles the target and lets its owner, and only its owner, cast
 /// that exiled card for {2} instead of its mana cost. Lands are not offered.
+// Release notes: tla/airbend #1 (CR 701.65a)
 #[test]
 fn airbending_lesson_exiles_and_owner_recasts_for_two() {
     let mut s = five_color_setup(&["Airbending Lesson", "Gray Ogre"]);
@@ -1407,6 +1412,7 @@ fn is_land_creature(s: &Scenario, id: PermanentId) -> bool {
 
 /// Earthbend N: only lands you control are offered; the land becomes a 0/0
 /// creature that is still a land, with N +1/+1 counters.
+// Release notes: tla/earthbend #1 (CR 701.66a)
 #[test]
 fn earthbending_lesson_animates_only_an_own_land_with_four_counters() {
     let mut s = five_color_setup(&["Earthbending Lesson"]);
@@ -1421,8 +1427,19 @@ fn earthbending_lesson_animates_only_an_own_land_with_four_counters() {
     assert!(is_land_creature(&s, forest));
     assert_eq!(counters(&s, forest), 4);
     assert_eq!(s.game().characteristics(forest).pt(), (4, 4));
-    let land = s.game().state.permanents[forest].as_ref().unwrap().object;
-    assert_eq!(zone_of(&s, land), Some(ZoneType::Battlefield));
+    assert!(keywords(&s, forest).has(Keyword::Haste));
+    let land = card_of(&s, forest);
+    for destination in [ZoneType::Graveyard, ZoneType::Exile] {
+        let mut branch = s.clone();
+        move_card(&mut branch, land, destination);
+        branch.game_mut().scenario_refresh_priority().unwrap();
+        branch.pass_priority();
+        settle(&mut branch);
+        let returned = permanent_of(&branch, land).expect("earthbent land returned");
+        assert!(tapped(&branch, returned));
+        assert!(!is_land_creature(&branch, returned));
+        assert_eq!(counters(&branch, returned), 0);
+    }
 }
 
 /// CR 205.3: Cave is a land type, so an earthbent Secret Tunnel is a creature
@@ -2058,6 +2075,7 @@ fn hama_casts_an_opponents_artifact_under_your_control() {
 /// Haru triggers for each other Ally entering, not for itself. Two earthbends
 /// on one land stack counters and leave two independent delayed returns: the
 /// land returns once, tapped, as a new object.
+// Release notes: tla/earthbend #5 (CR 701.66a)
 #[test]
 fn haru_earthbends_per_other_ally_and_a_doubly_bent_land_returns_once() {
     let mut s = five_color_setup(&[
@@ -2120,6 +2138,7 @@ fn hermitic_herbalist_offers_each_two_color_combination_once() {
 
 /// Exhaust (CR 702.177a): once activated, this object never offers the
 /// ability again, even after it resolves; a new object starts fresh.
+// Release notes: tla/exhaust #2 (CR 400.7)
 #[test]
 fn hog_monkey_exhausts_once_for_two_counters() {
     let mut s = five_color_setup(&["Hog-Monkey"]);
@@ -4643,6 +4662,7 @@ fn first_time_flyer_conditional_static_recomputes_on_read() {
     assert_eq!(s.game().characteristics(flyer).pt(), (1, 2));
 }
 
+// Release notes: tla/clue #1 (CR 111.10f)
 #[test]
 fn fortune_teller_clue_sacrifices_to_draw_and_ceases_to_exist() {
     let mut s = Scenario::new(
@@ -5077,6 +5097,7 @@ fn sozins_comet_grants_firebending_five_until_end_of_turn() {
 /// Each firebending instance a continuous effect grants is its own attack
 /// trigger (CR 702.189b), so Katara doubles each one: one Comet yields two
 /// five-mana triggers and two Comets four. Countering one leaves the rest.
+// Release notes: tla/firebending #4–5 (CR 702.189a, 605.1b)
 #[test]
 fn sozins_comet_grants_firebending_as_ordinary_attack_triggers_katara_doubles() {
     use managym::state::stack_object::StackObject;
@@ -7846,6 +7867,7 @@ fn spirit_water_revival_waterbends_its_additional_cost() {
     assert!(s.game().has_no_maximum_hand_size_effect(PlayerId(0)));
 }
 
+// Release notes: tla/waterbend #3 (CR 701.67b)
 #[test]
 fn spirit_water_revival_reduces_both_ordinary_mana_and_waterbend() {
     let mut s =
@@ -7877,6 +7899,7 @@ fn spirit_water_revival_reduces_both_ordinary_mana_and_waterbend() {
     s.assert_zone_size(0, ZoneType::Hand, before + 9);
 }
 
+// Release notes: tla/waterbend #1–2 (CR 701.67a–b)
 #[test]
 fn cr_701_67b_spirit_water_revival_taps_only_for_waterbend() {
     let mut s = five_color_unfunded_setup(&["Spirit Water Revival", "Gray Ogre", "Sol Ring"]);
@@ -10401,9 +10424,10 @@ fn uncle_iroh_reduces_lesson_spells_without_reducing_ordinary_spells() {
         .any(|a| matches!(a,Action::CastSpell{object,..} if *object==ordinary)));
 }
 
+// Release notes: tla/firebending #1–3 (CR 702.189a, 500.4)
 #[test]
 fn uncle_iroh_firebending_survives_steps_and_expires_after_combat() {
-    let mut s = five_color_setup(&["Uncle Iroh"]);
+    let mut s = combat_priority_setup(&["Uncle Iroh", "Lightning Bolt"]);
     let iroh = s.force_permanent_on_battlefield(0, "Uncle Iroh");
     s.game_mut().state.permanents[iroh]
         .as_mut()
@@ -10417,8 +10441,22 @@ fn uncle_iroh_firebending_survives_steps_and_expires_after_combat() {
     pass_until(&mut s, ActionSpaceKind::Priority);
     settle(&mut s);
     assert_eq!(combat_red(&s), 1);
-    s.advance_to_active_step(0, StepKind::DeclareBlockers);
-    assert_eq!(combat_red(&s), 1);
+    let mountain = permanent_named(&s, "Mountain");
+    s.force_card_in_hand(0, "Lightning Bolt");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == mountain),
+    );
+    assert_eq!(pool(&s).total(), 2);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    assert_eq!(pool(&s).total(), 1, "the Mountain's red emptied");
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    assert_eq!(combat_red(&s), 1, "still spendable after damage");
+    let mut spend = s.clone();
+    cast(&mut spend, "Lightning Bolt");
+    target_opponent(&mut spend);
+    settle(&mut spend);
+    assert_eq!(spend.life(1), 13, "Iroh's combat damage and the Bolt");
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert_eq!(combat_red(&s), 0);
 }
@@ -10702,6 +10740,7 @@ fn rallier_deck() -> BTreeMap<String, usize> {
     ])
 }
 
+// Release notes: tla/waterbend #5 (CR 701.67a, 302.6)
 #[test]
 fn waterbend_pays_entirely_with_creature_taps() {
     let mut s = Scenario::new(rallier_deck(), deck(&[("Plains", 40)]), 81);
@@ -12732,6 +12771,7 @@ fn the_earth_king_makes_a_bear_and_ramps_once_per_large_attacker() {
     );
 }
 
+// Release notes: tla/exhaust #1 (CR 702.177a)
 #[test]
 fn bitter_work_draws_for_a_large_attacker_and_exhausts_into_earthbend_four() {
     let mut s = five_color_setup(&["Bitter Work", "Craw Wurm", "Gray Ogre"]);
@@ -13263,6 +13303,7 @@ fn wan_shi_tong_rejects_unpayable_x_without_changing_state() {
 }
 
 /// CR 107.3b: airbend's {2} replaces {X}{U}{U}; X is zero, not free.
+// Release notes: tla/airbend #3 (CR 107.3b)
 #[test]
 fn wan_shi_tong_airbend_fixes_x_to_zero_and_pays_two() {
     let mut s = five_color_unfunded_setup(&["Wan Shi Tong, Librarian", "Glider Staff"]);
@@ -19257,4 +19298,250 @@ fn aang_waterbend_eight_from_four_lands_and_four_taps_pays_every_offered_way() {
             );
         }
     }
+}
+
+// Release notes: tla/flashback #1, #3–5 (CR 702.34a, 601.2f, 202.3)
+#[test]
+fn fire_nation_attacks_flashback_pays_the_alternative_cost_and_exiles_on_departure() {
+    crate::support::cards::flashback_cast_and_departure("Fire Nation Attacks", "8R", 5);
+}
+
+// Release notes: tla/flashback #2, #5–6 (CR 117.1a, 702.34a, 117.3b)
+#[test]
+fn rockalanche_and_fire_nation_attacks_follow_printed_timing_after_mill() {
+    crate::support::cards::flashback_after_mill("Fire Nation Attacks", "Rockalanche");
+}
+
+// Release notes: tla/food #1–2 (CR 205.3g, 118.10)
+#[test]
+fn canyon_crawler_food_is_an_artifact_and_can_only_be_sacrificed_once() {
+    let mut s = five_color_setup(&[
+        "Canyon Crawler",
+        "Solemn Simulacrum",
+        "Gray Ogre",
+        "Feed the Cycle",
+    ]);
+    enter_and_settle(&mut s, "Canyon Crawler");
+    crate::support::cards::food_subtype_and_sacrifice(&mut s);
+}
+
+// Release notes: tla/food #3 (CR 608.2b)
+#[test]
+fn canyon_crawler_food_trigger_fails_if_its_fixture_target_leaves() {
+    use managym::state::ability::{Ability, TargetSpec, TriggerProgram};
+    for remove_target in [false, true] {
+        let mut s = five_color_setup(&["Canyon Crawler", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        let crawler = move_to_hand(&mut s, "Canyon Crawler");
+        // TLA's printed Food-making abilities don't target. Put the real
+        // trigger's Food instruction behind a required target for this case.
+        let Ability::Triggered { program, .. } = &mut s.game_mut().state[crawler].abilities[0];
+        let TriggerProgram::Effects(effects) = program else {
+            panic!("nonmodal trigger")
+        };
+        effects.insert(
+            0,
+            Effect::tap(ObjectSelector::Target(TargetSpec::creature())),
+        );
+        cast_card(&mut s, crawler);
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        if remove_target {
+            move_card(&mut s, card, ZoneType::Hand);
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Food Token").len(),
+            usize::from(!remove_target)
+        );
+    }
+}
+
+// Release notes: tla/earthbend #2, #6 (CR 608.2b, 701.66a)
+#[test]
+fn earthbending_lesson_loses_its_target_and_does_not_return_a_bounced_land() {
+    for before_resolution in [true, false] {
+        let mut s = five_color_setup(&["Earthbending Lesson"]);
+        let land = s.force_permanent_on_battlefield(0, "Forest");
+        let card = card_of(&s, land);
+        cast(&mut s, "Earthbending Lesson");
+        assert!(s.choose_target(Target::Permanent(land)));
+        spend_colorless(&mut s);
+        if !before_resolution {
+            settle(&mut s);
+            assert!(is_land_creature(&s, land));
+            assert_eq!(s.game().state.delayed_triggers.len(), 1);
+        }
+        move_card(&mut s, card, ZoneType::Hand);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+        assert!(s.game().state.delayed_triggers.is_empty());
+    }
+}
+
+// Release notes: tla/earthbend #3–4 (CR 701.66a, 305.6)
+#[test]
+fn earthbending_lesson_keeps_basic_forest_type_mana_and_no_color() {
+    let mut s = five_color_setup(&["Earthbending Lesson"]);
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    cast(&mut s, "Earthbending Lesson");
+    assert!(s.choose_target(Target::Permanent(forest)));
+    settle(&mut s);
+    let view = s.game().characteristics(forest);
+    assert!(view.has_subtype("Forest"));
+    assert!(view.colors.is_empty());
+    assert!(view.keywords.has(Keyword::Haste));
+    s.set_player_mana_pool(0, "");
+    s.allow_priority_floats();
+    crate::support::play::tap_for_mana(&mut s, forest);
+    assert_eq!(pool(&s), &Mana::parse("G"));
+}
+
+// Release notes: tla/airbend #4 (CR 701.65a, 704.5d)
+#[test]
+fn glider_staff_airbent_token_ceases_to_exist() {
+    let mut s = five_color_setup(&["Glider Staff"]);
+    let token = s
+        .game_mut()
+        .create_token("token.ally", PlayerId(0))
+        .unwrap();
+    let object = card_of(&s, token);
+    cast(&mut s, "Glider Staff");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(token)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), None);
+    assert!(s.battlefield_permanents_named(0, "Ally Token").is_empty());
+}
+
+// Release notes: tla/airbend #2 (CR 701.65a, 118.9a, 118.9d)
+#[test]
+fn aang_airbends_firebending_lesson_and_its_owner_can_still_kick_it() {
+    let mut s = five_color_setup(&["Aang, Swift Savior", "Firebending Lesson", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let wurm_card = card_of(&s, wurm);
+    let lesson = cast(&mut s, "Firebending Lesson");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    spend_colorless(&mut s);
+    cast(&mut s, "Aang, Swift Savior");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::StackSpell(now(&s, lesson))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, lesson), Some(ZoneType::Exile));
+
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.set_player_mana_pool(0, "6");
+    cast_card(&mut s, lesson);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    assert!(top_spell(&s).kicked);
+    assert_eq!(top_spell(&s).spent.total(), 6);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, wurm_card), Some(ZoneType::Graveyard));
+}
+
+// Release notes: tla/airbend #2 (CR 118.9d, 701.65a)
+#[test]
+fn glider_staff_airbent_river_spirit_still_requires_waterbend() {
+    let mut s = five_color_unfunded_setup(&["Glider Staff", "Benevolent River Spirit"]);
+    let spirit = s.force_permanent_on_battlefield(0, "Benevolent River Spirit");
+    let card = card_of(&s, spirit);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "2W");
+    cast(&mut s, "Glider Staff");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(spirit)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "2");
+    assert!(
+        !castable(&mut s, card),
+        "the airbend cost alone is not enough"
+    );
+    s.set_player_mana_pool(0, "7");
+    cast_card(&mut s, card);
+    if s.action_space().kind == ActionSpaceKind::Waterbend {
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    let paid = &top_spell(&s).spent;
+    assert_eq!(paid.total(), 7);
+    settle(&mut s);
+    assert!(permanent_of(&s, card).is_some());
+}
+
+// Release notes: tla/waterbend #4 (CR 601.2g, 701.67a)
+#[test]
+fn beneath_a_waterbend_payment_mana_sources_cannot_also_contribute_a_tap() {
+    use crate::support::play::{pay_rest, tap_for_mana};
+    let mut s =
+        five_color_unfunded_setup(&["Benevolent River Spirit", "Bender's Waterskin", "Gray Ogre"]);
+    let skin = s.force_permanent_on_battlefield(0, "Bender's Waterskin");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let treasure = s
+        .game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    s.set_player_mana_pool(0, "2UU");
+    cast(&mut s, "Benevolent River Spirit");
+    for source in [skin, treasure] {
+        assert!(s.action_space().actions.iter().any(|action| matches!(
+            action, Action::WaterbendTap { permanent, .. } if *permanent == source
+        )));
+    }
+    tap_for_mana(&mut s, skin);
+    tap_for_mana(&mut s, treasure);
+    assert!(tapped(&s, skin));
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+    assert!(!s.choose_waterbend_tap(skin));
+    assert!(!s.choose_waterbend_tap(treasure));
+    assert!(s.choose_waterbend_tap(ogre));
+    pay_rest(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 6);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Benevolent River Spirit")
+            .len(),
+        1
+    );
+}
+
+// Release notes: tla/exhaust #3 (CR 602.2i, 603.3)
+#[test]
+fn hog_monkey_activation_trigger_goes_above_the_exhaust_ability() {
+    use managym::state::{
+        ability::{Ability, Actor, EffectValue, TriggerCondition},
+        predicate::CardPredicate,
+    };
+    let mut s = five_color_setup(&["Hog-Monkey"]);
+    let monkey = s.force_permanent_on_battlefield(0, "Hog-Monkey");
+    // The Monkey's only activated ability is its exhaust ability. Watch the
+    // activation through the standard activation event, with no tap cost.
+    until_end_of_turn(
+        &mut s,
+        monkey,
+        Modification::GrantTriggered(Box::new(Ability::Triggered {
+            condition: TriggerCondition::ActivatesAbility {
+                who: Actor::You,
+                source: CardPredicate::subtype("Monkey"),
+            },
+            intervening_if: None,
+            program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
+        })),
+    );
+    s.set_player_mana_pool(0, "5");
+    activate(&mut s, monkey, 0);
+    spend_colorless(&mut s);
+    let hand = hand(&s, 0).len();
+    resolve_top(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(counters(&s, monkey), 0);
+    settle(&mut s);
+    assert_eq!(counters(&s, monkey), 2);
 }
