@@ -838,12 +838,26 @@ impl<'game> Projection<'game> {
         Ok(())
     }
 
-    fn modes(&mut self, actions: &[Action], modes: &[Vec<Effect>]) -> Result<(), SceneReadError> {
+    /// `prices` is a Tiered spell's additional cost per bullet (CR 702.183),
+    /// shown ahead of the bullet's effect; empty for an ordinary modal choice.
+    fn modes(
+        &mut self,
+        actions: &[Action],
+        modes: &[Vec<Effect>],
+        prices: &[ManaCost],
+    ) -> Result<(), SceneReadError> {
         self.ask_term = Some(AskTerm::Modal);
         self.offers(actions, |_, action| {
             Ok((
                 match action {
-                    Action::ChooseMode { mode, .. } => effect_program(&modes[*mode])?,
+                    Action::ChooseMode { mode, .. } => {
+                        let mut text = match prices.get(*mode) {
+                            Some(price) => pips(price)?,
+                            None => Program::new(),
+                        };
+                        text.extend(effect_program(&modes[*mode])?);
+                        text
+                    }
                     Action::Decline { .. } => literal(Some(TextTerm::Decline.word()), Vec::new()),
                     _ => return Err(unsupported(action)),
                 },
@@ -1111,7 +1125,7 @@ impl<'game> Projection<'game> {
                 let modes = rule
                     .modes()
                     .ok_or_else(|| SceneReadError::projection("missing trigger modes"))?;
-                return self.modes(actions, &modes.modes);
+                return self.modes(actions, &modes.modes, &[]);
             }
             let text = Instructions::trigger(rule.program, &trigger.chosen_modes);
             self.bind(
@@ -1170,7 +1184,7 @@ impl<'game> Projection<'game> {
             match &suspended.decision {
                 Decision::Modal { modes, .. } => {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
-                    return self.modes(actions, modes);
+                    return self.modes(actions, modes, &[]);
                 }
                 Decision::Retarget { object, chosen, .. } => {
                     let node = self.resolving_node(&suspended.frame, &suspended.decision)?;
@@ -1879,7 +1893,8 @@ impl<'game> Projection<'game> {
             (Some(PendingChoice::SpellMode { object, cast, .. }), _) => {
                 let face = cast.spell(&game.state[*object]);
                 self.announce(*object)?;
-                self.modes(actions, &face.spell_modes().expect("announced modes").modes)
+                let rule = face.spell_modes().expect("announced modes");
+                self.modes(actions, &rule.modes, &rule.costs)
             }
             (Some(PendingChoice::ChooseTargets { targeting: t, .. }), _) => {
                 let text = self.spell_targeting(t)?;
