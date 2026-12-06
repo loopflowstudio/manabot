@@ -1861,7 +1861,7 @@ impl Game {
             cast,
             ..
         } = targeting;
-        targeting.write_choices_to(self.announced_spell_mut(object));
+        targeting.write_choices_to(self.announced_spell_mut(object)?);
         self.begin_payment(player, Operation::Spell { object, cast })
     }
 
@@ -1929,12 +1929,12 @@ impl Game {
 
     /// CR 601.2a–d: publish the partial announcement while choices are open.
     /// Once payment starts, the finalized choices are already on the stack.
-    pub(super) fn write_announced_choices(&mut self) {
+    pub(super) fn write_announced_choices(&mut self) -> Result<(), AgentError> {
         let targeting = match &self.pending_choice {
             Some(PendingChoice::ChooseTargets { targeting, .. }) => targeting.clone(),
             Some(PendingChoice::DivideAmount { parent, .. }) => {
                 let DivisionParent::Spell(targeting) = parent.as_ref() else {
-                    return;
+                    return Ok(());
                 };
                 targeting.clone()
             }
@@ -1969,13 +1969,18 @@ impl Game {
                 cast,
                 ..
             }) => SpellTargeting::new(*player, *object, *cast, Vec::new()),
-            _ => return,
+            _ => return Ok(()),
         };
-        let spell = self.announced_spell_mut(targeting.object);
+        let spell = self.announced_spell_mut(targeting.object)?;
         targeting.write_choices_to(spell);
+        Ok(())
     }
 
-    pub(super) fn commit_spell_payment(&mut self, player: PlayerId, payment: Payment) {
+    pub(super) fn commit_spell_payment(
+        &mut self,
+        player: PlayerId,
+        payment: Payment,
+    ) -> Result<(), AgentError> {
         let Operation::Spell { object, cast } = payment.operation else {
             unreachable!("activation prepared before costs")
         };
@@ -1997,7 +2002,7 @@ impl Game {
             self.state.effects.bind_next_spell(player, object);
         }
         // CR 601.2i — the spell, on the stack since 601.2a, becomes cast.
-        let spell = self.announced_spell_mut(object);
+        let spell = self.announced_spell_mut(object)?;
         let paid = u32::from(payment.receipt.total());
         let targets = spell.targets.clone();
         spell.spent = payment.receipt;
@@ -2020,6 +2025,7 @@ impl Game {
         }
         self.emit_permanents_targeted(&targets, Target::StackSpell(object), player);
         self.complete_announcement(Announcement::Spell);
+        Ok(())
     }
 
     /// Ward (CR 702.21) — each targeted permanent sees, once, the spell or

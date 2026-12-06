@@ -2069,7 +2069,7 @@ impl Game {
                         return Ok(());
                     }
                     FrameCompletion::Paid { player, payment } => {
-                        self.commit_spell_payment(player, payment);
+                        self.commit_spell_payment(player, payment)?;
                         if let Some(caller) = self.state.cast_caller_mut().take() {
                             let mut caller = *caller;
                             // The window stays open while it allows another

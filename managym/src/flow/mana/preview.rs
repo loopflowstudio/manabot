@@ -279,7 +279,7 @@ impl Game {
                     if let Operation::Activation { targets, .. } = &mut operation {
                         targets.extend(targeting.targets.chosen.iter().copied().chain([*target]));
                     }
-                    let owed = self.cost_components(player, &operation);
+                    let owed = self.cost_components(player, &operation)?;
                     if will_owe_a_choice(&owed) {
                         return Ok(PaymentPreview::needs_additional_cost());
                     }
@@ -364,7 +364,7 @@ impl Game {
                 let source = ActivationSource::Permanent(*permanent);
                 let operation =
                     Operation::activation(source, *ability_index, Box::new(ability.clone()), 0);
-                let owed = self.cost_components(player, &operation);
+                let owed = self.cost_components(player, &operation)?;
                 if ability.mana_cost.x > 0 || will_owe_a_choice(&owed) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,

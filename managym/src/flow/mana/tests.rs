@@ -136,7 +136,7 @@ fn announced_payment_owes_life_after_mana_across_nested_callers() {
     );
     let payment = Payment {
         stage: Default::default(),
-        owed: game.cost_components(player, &operation),
+        owed: game.cost_components(player, &operation).unwrap(),
         operation,
         receipt: Default::default(),
     };
@@ -2443,7 +2443,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
     let operation = Operation::Spell { object, cast };
     let payment = Payment {
         stage: Default::default(),
-        owed: game.cost_components(player, &operation),
+        owed: game.cost_components(player, &operation).unwrap(),
         operation,
         receipt: Default::default(),
     };
@@ -2523,7 +2523,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
     let op = Operation::Spell { object, cast };
     let pay = Payment {
         stage: Default::default(),
-        owed: convoke_game.cost_components(player, &op),
+        owed: convoke_game.cost_components(player, &op).unwrap(),
         operation: op,
         receipt: Default::default(),
     };
@@ -2610,7 +2610,7 @@ fn indexed_filter_fees_and_useful_tap_offers_preserve_exact_semantics() {
     let op = Operation::Spell { object, cast };
     let payment = Payment {
         stage: Default::default(),
-        owed: game.cost_components(player, &op),
+        owed: game.cost_components(player, &op).unwrap(),
         operation: op,
         receipt: Default::default(),
     };

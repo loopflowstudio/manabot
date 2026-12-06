@@ -45,7 +45,7 @@ pub(super) fn check(game: &Game) -> Result<(), String> {
         }
     }
     for seat in [PlayerId(0), PlayerId(1)] {
-        Observation::for_player(game, seat);
+        Observation::try_for_player(game, seat).map_err(|error| error.to_string())?;
     }
     Ok(())
 }

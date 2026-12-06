@@ -1564,11 +1564,11 @@ impl Game {
         &self,
         player: PlayerId,
         operation: &Operation<impl Borrow<ActivatedAbilityDefinition>>,
-    ) -> Vec<CostComponent> {
+    ) -> Result<Vec<CostComponent>, AgentError> {
         match operation {
             Operation::Spell { object, cast } => {
-                let spell = self.announced_spell(*object);
-                self.spell_cost_components(player, *object, *cast, &spell.targets)
+                let spell = self.announced_spell(*object)?;
+                Ok(self.spell_cost_components(player, *object, *cast, &spell.targets))
             }
             Operation::Activation {
                 source,
@@ -1684,7 +1684,7 @@ impl Game {
                         CostComponent::mana(ManaCost::default()),
                     ];
                 }
-                owed
+                Ok(owed)
             }
         }
     }
@@ -1695,7 +1695,7 @@ impl Game {
         player: PlayerId,
         operation: Operation,
     ) -> Result<(), AgentError> {
-        let owed = self.cost_components(player, &operation);
+        let owed = self.cost_components(player, &operation)?;
         self.advance_payment(
             player,
             Payment {

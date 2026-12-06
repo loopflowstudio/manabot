@@ -62,7 +62,7 @@ fn announce_activation(game: &mut Game, player: PlayerId, source: PermanentId) {
     );
     let payment = Payment {
         stage: Default::default(),
-        owed: game.cost_components(player, &operation),
+        owed: game.cost_components(player, &operation).unwrap(),
         operation,
         receipt: Default::default(),
     };

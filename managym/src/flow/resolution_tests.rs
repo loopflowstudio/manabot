@@ -8658,7 +8658,7 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                         owed: Vec::new(),
                         receipt: Default::default(),
                     };
-                    game.commit_spell_payment(player, payment);
+                    game.commit_spell_payment(player, payment).unwrap();
                     game.collect_waiting_triggers();
                 }
             }
