@@ -215,16 +215,16 @@ impl Game {
                     .position(|player| player.id == *id)
                 {
                     Some(self.decision_player(PlayerId(player)))
-                } else if let Some((permanent, _)) = self
-                    .state
-                    .permanents
-                    .iter()
-                    .enumerate()
-                    .find(|(_, permanent)| {
-                        permanent
-                            .as_ref()
-                            .is_some_and(|permanent| permanent.id == *id)
-                    })
+                } else if let Some((permanent, _)) =
+                    self.state
+                        .permanents
+                        .iter()
+                        .enumerate()
+                        .find(|(_, permanent)| {
+                            permanent
+                                .as_ref()
+                                .is_some_and(|permanent| permanent.id == *id)
+                        })
                 {
                     self.decision_target(
                         Target::Permanent(crate::state::game_object::PermanentId(permanent)),

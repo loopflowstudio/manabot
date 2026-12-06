@@ -1632,10 +1632,7 @@ pub(crate) fn receipt_matters(
 }
 
 /// Project the outstanding cost and committed payment onto its announcement frame.
-fn project_pending_payment(
-    out: &mut Projection<'_>,
-    payment: &Payment,
-) -> Result<(), AgentError> {
+fn project_pending_payment(out: &mut Projection<'_>, payment: &Payment) -> Result<(), AgentError> {
     match &payment.operation {
         Operation::Spell { object, .. } => {
             let spell = out.visible.game.announced_spell(*object)?;
@@ -3430,7 +3427,7 @@ mod tests {
             game.publish_action_space(game.suspended_decision_action_space().unwrap());
             let mut frames = game.continuation_frames(viewer);
             game.project_effect_execution(viewer, &mut frames, true)
-            .unwrap();
+                .unwrap();
             let frame = frames
                 .iter()
                 .find(|frame| frame.kind == 5)

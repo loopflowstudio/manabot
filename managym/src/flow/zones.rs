@@ -1948,11 +1948,10 @@ impl Game {
         &mut self,
         object: ObjectId,
     ) -> Result<&mut SpellOnStack, AgentError> {
-        let Some(index) = self
-            .state
-            .stack_objects
-            .iter()
-            .position(|item| matches!(item, StackObject::Spell(spell) if spell.object == object))
+        let Some(index) =
+            self.state.stack_objects.iter().position(
+                |item| matches!(item, StackObject::Spell(spell) if spell.object == object),
+            )
         else {
             return Err(missing_announced_spell(object));
         };
