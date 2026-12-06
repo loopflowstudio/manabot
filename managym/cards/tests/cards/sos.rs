@@ -180,59 +180,6 @@ fn joined_researchers_checks_the_opponents_end_step_after_the_draw() {
     }
 }
 
-#[test]
-fn copying_a_prepared_creature_and_removing_its_abilities_preserve_one_cast() {
-    use crate::support::{game::move_from_library, play::cast};
-    use managym::flow::turn::StepKind;
-    use managym::state::game_object::Target;
-
-    // The Researchers prepare at end step. A copy entering later has the
-    // printed trigger, but hasn't resolved it or prepared a spell of its own.
-    let mut s = five_color_setup(&["Joined Researchers", "Clone Legion", "Honest Work"]);
-    let original = s.force_permanent_on_battlefield(0, "Joined Researchers");
-    move_from_library(&mut s, 1, "Island", ZoneType::Hand);
-    s.advance_to_active_step(0, StepKind::End);
-    settle(&mut s);
-    let prepared = s
-        .game()
-        .state
-        .zones
-        .zone_objects(ZoneType::Exile, PlayerId(0))[0];
-    let mut copied = s.clone();
-    copied.advance_to_active_step(0, StepKind::Main);
-    copied.set_player_mana_pool(0, "7UU");
-    cast(&mut copied, "Clone Legion");
-    assert!(copied.choose_target(Target::Player(PlayerId(0))));
-    settle(&mut copied);
-    assert_eq!(
-        copied
-            .battlefield_permanents_named(0, "Joined Researchers")
-            .len(),
-        2
-    );
-    copied.assert_zone_size(0, ZoneType::Exile, 1);
-    copied.set_player_mana_pool(0, "1WW");
-    assert!(castable(&mut copied, prepared));
-
-    s.advance_to_active_step(1, StepKind::Main);
-    let aura = move_from_library(&mut s, 1, "Honest Work", ZoneType::Hand);
-    s.set_player_mana_pool(1, "U");
-    cast_card(&mut s, aura);
-    assert!(s.choose_target(Target::Permanent(original)));
-    settle(&mut s);
-    assert_eq!(s.game().characteristics(original).name, "Humble Merchant");
-    s.advance_to_active_step(0, StepKind::Main);
-    s.set_player_mana_pool(0, "1WW");
-    let before = [0, 1].map(|p| s.zone_size(p, ZoneType::Hand));
-    cast_card(&mut s, prepared);
-    assert!(s.choose_target(Target::Player(PlayerId(1))));
-    settle(&mut s);
-    for (p, hand_size) in before.into_iter().enumerate() {
-        s.assert_zone_size(p, ZoneType::Hand, hand_size + 3);
-    }
-    s.assert_zone_size(0, ZoneType::Exile, 0);
-}
-
 /// Sanar's Treasure activation waits for an instant or sorcery cast this
 /// turn, however that spell has since left the stack; a creature spell does
 /// not count. Its prepared Wild Idea finds an instant or sorcery, reveals it
@@ -347,6 +294,12 @@ fn only_exiled(s: &Scenario, name: &str) -> ObjectId {
     object
 }
 
+fn is_prepared(s: &Scenario, permanent: PermanentId) -> bool {
+    s.game()
+        .effects_on(permanent)
+        .any(|effect| effect.modification == Modification::Prepared)
+}
+
 #[test]
 fn glasswright_casts_only_its_creature_from_hand_and_its_sorcery_from_exile() {
     use crate::support::inspect::permanent_of;
@@ -355,11 +308,18 @@ fn glasswright_casts_only_its_creature_from_hand_and_its_sorcery_from_exile() {
     let mut s = response_priority_setup(&["Goblin Glasswright"]);
     let glasswright = move_from_library(&mut s, 0, "Goblin Glasswright", ZoneType::Hand);
     assert!(castable(&mut s, glasswright));
-    for action in &s.action_space().actions {
-        if let Action::CastSpell { profile, .. } = action {
-            assert_eq!(*profile, SpellProfile::Front);
-        }
-    }
+    let profiles: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::CastSpell {
+                object, profile, ..
+            } if *object == glasswright => Some(*profile),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(profiles, [SpellProfile::Front]);
     cast_card(&mut s, glasswright);
     settle(&mut s);
     assert!(permanent_of(&s, glasswright).is_some());
@@ -435,13 +395,23 @@ fn tomekeeper_prepares_once_unprepares_and_cannot_prepare_without_an_inset() {
     apply(&mut s, 0, glasswright);
     assert_eq!(only_exiled(&s, "Craft with Pride"), original);
 
+    let mut no_inset = s.clone();
+    apply(&mut no_inset, 0, ogre);
+    assert_eq!(only_exiled(&no_inset, "Craft with Pride"), original);
+    assert!(!is_prepared(&no_inset, ogre));
+
     let mut unprepared = s.clone();
-    apply(&mut unprepared, 1, glasswright);
-    unprepared.assert_zone_size(0, ZoneType::Exile, 0);
-    assert!(!castable(&mut unprepared, original));
-    apply(&mut unprepared, 0, ogre);
-    unprepared.assert_zone_size(0, ZoneType::Exile, 0);
-    assert!(unprepared.game().permanent_object(ogre).is_some());
+    for _ in 0..2 {
+        apply(&mut unprepared, 1, glasswright);
+        assert!(!is_prepared(&unprepared, glasswright));
+        assert_eq!(zone_of(&unprepared, original), None);
+        unprepared.assert_zone_size(0, ZoneType::Exile, 0);
+        assert!(!castable(&mut unprepared, original));
+    }
+    apply(&mut unprepared, 0, glasswright);
+    let refreshed = only_exiled(&unprepared, "Craft with Pride");
+    assert_ne!(refreshed, original);
+    assert!(castable(&mut unprepared, refreshed));
 
     cast_card(&mut s, original);
     settle(&mut s);
@@ -456,21 +426,29 @@ fn tomekeeper_prepares_once_unprepares_and_cannot_prepare_without_an_inset() {
 #[test]
 fn prepared_copy_follows_its_controllers_cast_permission() {
     use crate::support::{inspect::top_spell, play::spend_colorless};
-    use managym::flow::turn::StepKind;
 
-    let mut s = response_priority_setup(&["Goblin Glasswright", "Act of Treason"]);
+    let mut s = response_priority_setup(&["Goblin Glasswright", "Confiscate"]);
     let glasswright = enter_battlefield(&mut s, "Goblin Glasswright");
     let copy = only_exiled(&s, "Craft with Pride");
+    assert!(castable(&mut s, copy));
     s.advance_to_active_step(1, StepKind::Main);
-    let treason = move_from_library(&mut s, 1, "Act of Treason", ZoneType::Hand);
-    s.set_player_mana_pool(1, "CCR");
-    cast_card(&mut s, treason);
+    let aura = move_from_library(&mut s, 1, "Confiscate", ZoneType::Hand);
+    s.set_player_mana_pool(1, "CCCCUU");
+    cast_card(&mut s, aura);
     if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
         assert!(s.choose_target(Target::Permanent(glasswright)));
     }
     spend_colorless(&mut s);
     settle(&mut s);
     assert_eq!(only_exiled(&s, "Craft with Pride"), copy);
+
+    let mut owner_turn = s.clone();
+    owner_turn.advance_to_active_step(0, StepKind::Main);
+    owner_turn.set_player_mana_pool(0, "R");
+    assert_eq!(owner_turn.action_space().player, Some(PlayerId(0)));
+    assert_eq!(only_exiled(&owner_turn, "Craft with Pride"), copy);
+    assert!(!castable(&mut owner_turn, copy));
+
     s.set_player_mana_pool(1, "R");
     assert!(castable(&mut s, copy));
     cast_card(&mut s, copy);
@@ -496,10 +474,19 @@ fn prepared_copy_survives_only_if_cast_before_its_source_leaves() {
     let copy = only_exiled(&setup, "Craft with Pride");
     let source = card_of(&setup, glasswright);
 
+    // Priority and cleanup check state-based actions without removing this copy.
+    let mut persisted = setup.clone();
+    persisted.advance_to_active_step(1, StepKind::Main);
+    persisted.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(only_exiled(&persisted, "Craft with Pride"), copy);
+    assert!(castable(&mut persisted, copy));
+
     for cast_first in [false, true] {
         let mut s = setup.clone();
         if cast_first {
             cast_card(&mut s, copy);
+            s.assert_zone_size(0, ZoneType::Exile, 0);
+            assert!(!is_prepared(&s, glasswright));
         }
         let bolt = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Hand);
         s.set_player_mana_pool(1, "R");
@@ -619,6 +606,9 @@ fn glasswright_can_prepare_again_after_losing_abilities() {
     let land = s.force_permanent_on_battlefield(0, "Skycoach Waypoint");
     let copy = only_exiled(&s, "Craft with Pride");
     until_end_of_turn(&mut s, glasswright, Modification::LoseAllAbilities);
+    assert!(s.game().characteristics(glasswright).abilities_lost);
+    assert!(is_prepared(&s, glasswright));
+    assert_eq!(only_exiled(&s, "Craft with Pride"), copy);
     assert!(castable(&mut s, copy));
     cast_card(&mut s, copy);
     settle(&mut s);
@@ -705,6 +695,84 @@ fn changing_copiable_values_leaves_preparation_as_it_was() {
     glasswright_with_a_different_inset();
 }
 
+#[test]
+fn copying_a_prepared_creature_copies_its_inset_but_not_its_designation() {
+    use crate::support::play::{activate, spend_colorless};
+
+    let mut s = five_color_setup(&["Goblin Glasswright", "Hall of Echoes", "Skycoach Waypoint"]);
+    let original = enter_battlefield(&mut s, "Goblin Glasswright");
+    let hall = s.force_permanent_on_battlefield(0, "Hall of Echoes");
+    let waypoint = s.force_permanent_on_battlefield(0, "Skycoach Waypoint");
+    let prepared = only_exiled(&s, "Craft with Pride");
+
+    s.set_player_mana_pool(0, "CCCCC");
+    activate(&mut s, hall, 0);
+    assert!(s.choose_target(Target::Permanent(original)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(hall).name, "Goblin Glasswright");
+    assert!(is_prepared(&s, original));
+    assert!(!is_prepared(&s, hall));
+    assert_eq!(only_exiled(&s, "Craft with Pride"), prepared);
+
+    s.set_player_mana_pool(0, "CCC");
+    activate(&mut s, waypoint, 0);
+    assert!(s.choose_target(Target::Permanent(hall)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(is_prepared(&s, hall));
+    let exile = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0));
+    assert_eq!(exile.len(), 2);
+    assert!(exile.contains(prepared));
+    assert!(exile
+        .iter()
+        .all(|&id| s.game().state[id].name == "Craft with Pride"));
+}
+
+#[test]
+fn prepared_inset_stays_castable_after_type_or_copy_change() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::card::CardType;
+
+    let mut root = response_priority_setup(&["Goblin Glasswright", "Sol Ring"]);
+    let glasswright = enter_battlefield(&mut root, "Goblin Glasswright");
+    let original = only_exiled(&root, "Craft with Pride");
+    let ring = root.force_permanent_on_battlefield(1, "Sol Ring");
+
+    for copy in [false, true] {
+        let mut s = root.clone();
+        let name = if copy {
+            copy_permanent(&mut s, ring, [glasswright], EffectDuration::EndOfTurn);
+            "Sol Ring"
+        } else {
+            until_end_of_turn(
+                &mut s,
+                glasswright,
+                Modification::SetTypes {
+                    types: vec![CardType::Artifact],
+                    subtypes: vec![],
+                },
+            );
+            "Goblin Glasswright"
+        };
+        let characteristics = s.game().characteristics(glasswright);
+        assert_eq!(characteristics.name, name);
+        assert!(!characteristics.is_creature());
+        assert!(is_prepared(&s, glasswright));
+        assert_eq!(only_exiled(&s, "Craft with Pride"), original);
+        s.set_player_mana_pool(0, "R");
+        assert!(castable(&mut s, original));
+        cast_card(&mut s, original);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+        assert!(!is_prepared(&s, glasswright));
+    }
+}
+
 fn phase_out(s: &mut Scenario, permanent: PermanentId) {
     let affected = s.game().affected_permanent(permanent).unwrap();
     s.game_mut().apply_continuous(
@@ -762,10 +830,7 @@ fn prepared_permanent_without_an_inset_keeps_its_designation_on_phase_in() {
         s.advance_to_active_step(1, StepKind::Main);
         s.advance_to_active_step(0, StepKind::Main);
         assert!(!s.game().is_phased_out(glasswright));
-        assert!(s
-            .game()
-            .effects_on(glasswright)
-            .any(|effect| effect.modification == Modification::Prepared));
+        assert!(is_prepared(&s, glasswright));
         if duration == EffectDuration::EndOfTurn {
             assert_ne!(only_exiled(&s, "Craft with Pride"), original);
         } else {

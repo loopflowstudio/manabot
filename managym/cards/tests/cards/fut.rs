@@ -112,44 +112,83 @@ fn printed_creature_thornweald_archer() {
 
 #[test]
 fn tarmogoyf_counts_distinct_types_across_both_graveyards() {
-    use crate::support::{
-        game::{enter_battlefield, plant_in_graveyard},
-        inspect::card_of,
-    };
-    use managym::agent::observation::Observation;
+    use crate::support::game::{enter_battlefield, plant_in_graveyard};
 
     let mut s = five_color_setup(&["Tarmogoyf", "Traxos, Academy Guardian", "Lightning Bolt"]);
     let goyf = enter_battlefield(&mut s, "Tarmogoyf");
-    let goyf_object = card_of(&s, goyf);
-    assert_eq!(
-        (
-            s.game().characteristics(goyf).power,
-            s.game().characteristics(goyf).toughness
-        ),
-        (0, 1)
-    );
+    assert_eq!(s.game().characteristics(goyf).pt(), (0, 1));
     for player in [0, 1] {
         plant_in_graveyard(&mut s, player, "Traxos, Academy Guardian");
+        assert_eq!(s.game().characteristics(goyf).pt(), (2, 3));
     }
     plant_in_graveyard(&mut s, 1, "Lightning Bolt");
-    assert_eq!(
-        (
-            s.game().characteristics(goyf).power,
-            s.game().characteristics(goyf).toughness
-        ),
-        (3, 4)
-    );
-    s.game_mut().move_object(goyf_object, ZoneType::Graveyard);
-    let viewer = Observation::for_player(s.game(), PlayerId(0));
-    let goyf = viewer
-        .agent_cards
-        .iter()
-        .find(|card| card.characteristics.name == "Tarmogoyf")
-        .unwrap();
-    assert_eq!(
-        (goyf.characteristics.power, goyf.characteristics.toughness),
-        (3, 4)
-    );
+    assert_eq!(s.game().characteristics(goyf).pt(), (3, 4));
+}
+
+#[test]
+fn tarmogoyf_counts_itself_in_an_otherwise_creatureless_graveyard() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{library_card, now},
+        play::spend_colorless,
+    };
+
+    let mut s = five_color_setup(&["Tarmogoyf"]);
+    plant_in_graveyard(&mut s, 1, "Forest");
+    let goyf = library_card(&s, 0, "Tarmogoyf");
+    assert_eq!(s.game().object_pt(goyf), (1, 2));
+    let goyf = move_card(&mut s, goyf, ZoneType::Hand);
+    assert_eq!(s.game().object_pt(goyf), (1, 2));
+    cast_card(&mut s, goyf);
+    spend_colorless(&mut s);
+    let goyf = now(&s, goyf);
+    assert_eq!(s.game().object_pt(goyf), (1, 2));
+    settle(&mut s);
+    let goyf = move_card(&mut s, goyf, ZoneType::Exile);
+    assert_eq!(s.game().object_pt(goyf), (1, 2));
+    let goyf = move_card(&mut s, goyf, ZoneType::Graveyard);
+    assert_eq!(s.game().object_pt(goyf), (2, 3));
+}
+
+#[test]
+fn tarmogoyf_counts_kindred_and_battle_but_not_supertypes() {
+    use crate::support::game::{enter_battlefield, plant_in_graveyard};
+    use managym::state::card::{CardType, CardTypes};
+
+    let mut s = five_color_setup(&[
+        "Tarmogoyf",
+        "Traxos, Academy Guardian",
+        "Lightning Bolt",
+        "Divination",
+        "Rune of Flight",
+        "Chandra, Torch of Defiance",
+        "Gray Ogre",
+    ]);
+    let goyf = enter_battlefield(&mut s, "Tarmogoyf");
+    for name in [
+        "Traxos, Academy Guardian",
+        "Lightning Bolt",
+        "Divination",
+        "Rune of Flight",
+        "Chandra, Torch of Defiance",
+        "Forest",
+    ] {
+        plant_in_graveyard(&mut s, 1, name);
+    }
+    assert_eq!(s.game().characteristics(goyf).pt(), (7, 8));
+    // No built cards have these types. Use graveyard objects with only the
+    // added type in question, and a snow supertype that must not add to the count.
+    for (kind, power) in [(CardType::Kindred, 8), (CardType::Battle, 9)] {
+        let object = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let card = &mut s.game_mut().state[object];
+        card.types = if kind == CardType::Kindred {
+            CardTypes::new([CardType::Creature, kind])
+        } else {
+            CardTypes::new([kind])
+        };
+        card.supertypes.push("Snow".into());
+        assert_eq!(s.game().characteristics(goyf).pt(), (power, power + 1));
+    }
 }
 
 /// Lightning Bolt's 3 damage does not kill a 2/3 Tarmogoyf: the Bolt reaches

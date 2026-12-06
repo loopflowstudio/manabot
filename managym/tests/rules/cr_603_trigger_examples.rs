@@ -557,6 +557,46 @@ fn double_triggers_you_control(s: &mut Scenario, card: ObjectId, condition: Opti
 }
 
 #[test]
+fn cr_603_6c_death_and_graveyard_arrival_use_different_trigger_snapshots() {
+    use managym::state::ability::Actor;
+
+    let mut s = five_color_setup(&[
+        "Day of Judgment",
+        "Wedding Announcement",
+        "Sol Ring",
+        "Bear Cub",
+    ]);
+    let watcher = s.force_permanent_on_battlefield(0, "Wedding Announcement");
+    let doubler = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let [doubler, cub] = [doubler, cub].map(|id| card_of(&s, id));
+    gain_on(
+        &mut s,
+        watcher,
+        TriggerCondition::dies(TriggerSubject::any(CardPredicate::creature())),
+        1,
+    );
+    gain_on(
+        &mut s,
+        watcher,
+        TriggerCondition::PutIntoGraveyard {
+            whose: Actor::You,
+            predicate: CardPredicate::creature(),
+            except_from: None,
+        },
+        10,
+    );
+    double_triggers_you_control(&mut s, doubler, None);
+    destroy_permanent_types(&mut s, vec![CardType::Artifact, CardType::Creature]);
+    for card in [doubler, cub] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+    settle(&mut s);
+    // The doubler sees the death but is gone when the creature card arrives.
+    s.assert_life(0, 32);
+}
+
+#[test]
 fn cr_603_10a_doubler_dying_in_the_batch_still_doubles_dies_triggers() {
     let mut s = five_color_setup(&["Day of Judgment", "Sol Ring", "Gray Ogre", "Bear Cub"]);
     let watcher = s.force_permanent_on_battlefield(0, "Sol Ring");

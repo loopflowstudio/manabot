@@ -944,11 +944,6 @@ impl Game {
         let cast_from = self
             .cast_origin_zone(object, cast)
             .expect("cast source zone");
-        let prepared_source = cast
-            .origin
-            .is_none()
-            .then(|| self.preparation_source(object))
-            .flatten();
         // CR 400.7g, h: the spell is the object the card became on the stack.
         let object = self.move_object_with_entry(
             object,
@@ -959,9 +954,6 @@ impl Game {
                 ..Default::default()
             },
         );
-        if let Some(source) = prepared_source {
-            self.unprepare(source);
-        }
         let id = self.state.id_gen_mut().next_id();
         let source_definition_id = self.state[object].definition_id;
         self.push_to_stack(StackObject::Spell(SpellOnStack {
