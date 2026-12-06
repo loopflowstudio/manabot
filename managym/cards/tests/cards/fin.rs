@@ -14940,9 +14940,52 @@ fn vaynes_treachery_shrinks_by_two_unkicked_and_six_when_a_creature_is_sacrifice
             "kicker sacrifices"
         );
         if kicked {
-            assert!(s.game().state.permanents[victim].is_none(), "-6/-6 kills a 3/3");
+            assert!(
+                s.game().state.permanents[victim].is_none(),
+                "-6/-6 kills a 3/3"
+            );
         } else {
             assert_eq!(power_of(&s, victim), 1, "-2/-2 leaves a 1/1");
         }
+    }
+}
+
+#[test]
+fn chocobo_kick_deals_its_power_and_twice_that_when_a_tapped_land_is_returned() {
+    for kicked in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Chocobo Kick", "Hill Giant", "Gray Ogre"]);
+        let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let biter = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+        let kick = force_new_card_in_hand(&mut s, 0, "Chocobo Kick");
+        cast_card(&mut s, kick);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        choose(&mut s, |a| {
+            if kicked {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        assert!(s.choose_target(Target::Permanent(biter)));
+        assert!(s.choose_target(Target::Permanent(victim)));
+        if kicked {
+            // The only {G} source is the Forest being returned: its mana is tapped first.
+            let forest_card = card_of(&s, forest);
+            select_card(&mut s, forest_card);
+        }
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.game().state.permanents[forest].is_none(),
+            kicked,
+            "kicker returns the Forest"
+        );
+        assert_eq!(hand(&s, 0).len(), usize::from(kicked));
+        assert_eq!(
+            s.game().state.permanents[victim].is_none(),
+            kicked,
+            "2 damage leaves the 3/3; twice 2 kills it"
+        );
     }
 }

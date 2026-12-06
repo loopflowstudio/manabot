@@ -227,6 +227,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         fire_magic(),
         thunder_magic(),
         vaynes_treachery(),
+        chocobo_kick(),
         tifas_limit_break(),
         coliseum_behemoth(),
         commune_with_beavers(),
@@ -4892,6 +4893,49 @@ fn vaynes_treachery() -> CardDefinition {
                 },
                 another: false,
             }))],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn chocobo_kick() -> CardDefinition {
+    let text_box = "Kicker\u{2014}Return a land you control to its owner's hand. (You may return a land you control to its owner's hand in addition to any other costs as you cast this spell.)\nTarget creature you control deals damage equal to its power to target creature you don't control. If this spell was kicked, it deals twice that much damage instead.";
+    let attacker = TargetSpec::creature_you_control();
+    let victim = TargetSpec::permanent_opponent_controls(CardPredicate::creature());
+    let power = || ObjectSelector::ClauseTarget(0).property(ObjectProperty::Power, Aggregate::Sum);
+    let bite = |amount: EffectValue| Effect::DealDamage {
+        amount,
+        what: ObjectSelector::ClauseTarget(1),
+        by: Some(ObjectSelector::ClauseTarget(0)),
+    };
+    typed_card(
+        "fin.chocobo_kick",
+        "ff8c8be0-8223-499c-8704-cb68e0a42ce2",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "Chocobo Kick".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            targeting: vec![
+                TargetRequirement::one(attacker.clone()),
+                TargetRequirement::one(victim.clone()),
+            ],
+            spell_effects: vec![Effect::If {
+                condition: Condition::Kicked,
+                then: vec![bite(EffectValue::Arithmetic {
+                    op: ArithmeticOp::Mul,
+                    left: Box::new(EffectValue::Fixed(2)),
+                    right: Box::new(power()),
+                })],
+                otherwise: vec![bite(power())],
+            }],
+            additional_costs: vec![AdditionalCost::Kicker(PaymentCost::ReturnToHand(
+                SacrificeCost {
+                    count: 1,
+                    predicate: CardPredicate::card_type(CardType::Land),
+                    another: false,
+                },
+            ))],
             text_box: text_box.into(),
             ..Default::default()
         },

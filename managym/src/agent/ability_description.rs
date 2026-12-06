@@ -2433,6 +2433,7 @@ fn payment_description(cost: &PaymentCost) -> String {
                 ", "
             }),
         PaymentCost::Sacrifice(cost) => format!("{} sacrificed permanents", cost.count),
+        PaymentCost::ReturnToHand(cost) => format!("{} permanents returned to hand", cost.count),
         PaymentCost::RemoveCounters { kind, count, .. } => {
             format!(
                 "{count} removed {} counters",

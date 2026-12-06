@@ -1599,7 +1599,7 @@ pub(crate) fn contribution_phrase(visible: &VisibleObjects<'_>, paid: &Contribut
         How::Beheld => "beheld",
     };
     let toward = match paid.toward {
-        Toward::Printed => "",
+        Toward::Printed | Toward::Returned => "",
         Toward::Waterbend => " to waterbend",
         Toward::Crew => " to crew",
         Toward::Saddle => " to saddle",

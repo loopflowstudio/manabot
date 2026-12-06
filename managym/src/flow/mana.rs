@@ -4157,7 +4157,7 @@ impl Game {
             .contributions()
             .iter()
             .filter_map(|paid| match paid.how {
-                How::Sacrificed => Some((paid.object, false)),
+                How::Sacrificed | How::Returned => Some((paid.object, false)),
                 How::Tapped if matches!(paid.toward, Toward::Printed | Toward::Station) => {
                     Some((paid.object, true))
                 }

@@ -2044,6 +2044,9 @@ pub enum PaymentCost {
     /// Choose one complete way to pay the stated cost.
     AnyOf(Vec<PaymentCost>),
     Sacrifice(crate::card::SacrificeCost),
+    /// "Return [predicate] you control to its owner's hand" (CR 118.3):
+    /// chosen like a sacrifice, moved to hand instead.
+    ReturnToHand(crate::card::SacrificeCost),
     RemoveCounters {
         from: ObjectSelector,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -2187,6 +2190,7 @@ impl PaymentCost {
             | Self::ExileFromGraveyard { .. }
             | Self::AnyOf(_)
             | Self::Sacrifice(_)
+            | Self::ReturnToHand(_)
             | Self::RemoveCounters { .. }
             | Self::Exile { .. }
             | Self::Behold(_)

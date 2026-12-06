@@ -287,6 +287,9 @@ impl CostComponent {
                 vec![Self::AnyOf(parts.iter().map(Self::resolving).collect())]
             }
             PaymentCost::Sacrifice(cost) => vec![Self::Sacrifice(cost.clone(), Toward::Printed)],
+            PaymentCost::ReturnToHand(cost) => {
+                vec![Self::Sacrifice(cost.clone(), Toward::Returned)]
+            }
             PaymentCost::Exile { what } => vec![Self::Exile { what: what.clone() }],
             PaymentCost::RemoveCounters { from, kind, count } if *count > 0 => {
                 vec![Self::RemoveCounters {
@@ -660,7 +663,12 @@ impl<A> Payment<A> {
     pub fn sacrifices_remaining(&self) -> Option<usize> {
         match self.owed.first() {
             Some(CostComponent::Sacrifice(cost, toward))
-                if cost.count + self.receipt.contributed(How::Sacrificed, *toward).count() > 1 =>
+                if cost.count
+                    + self
+                        .receipt
+                        .contributed(toward.chosen_how(), *toward)
+                        .count()
+                    > 1 =>
             {
                 Some(cost.count)
             }
@@ -851,14 +859,14 @@ impl Game {
         receipt: &PaymentReceipt,
     ) -> Vec<ObjectId> {
         match component {
-            CostComponent::Sacrifice(cost, _) => self
+            CostComponent::Sacrifice(cost, toward) => self
                 .sacrifice_candidates(player, &cost.predicate, Asker::Frame(frame))
                 .into_iter()
                 .filter_map(|id| self.permanent_object(id))
                 .filter(|&object| {
                     !(cost.another && Some(object) == source)
                         && !receipt
-                            .paid_as(How::Sacrificed)
+                            .paid_as(toward.chosen_how())
                             .any(|other| other == object)
                 })
                 .collect(),
@@ -971,7 +979,7 @@ impl Game {
     ) -> bool {
         match component {
             CostComponent::Sacrifice(cost, toward) => {
-                receipt.contribute(object, How::Sacrificed, *toward);
+                receipt.contribute(object, toward.chosen_how(), *toward);
                 cost.count -= 1;
                 cost.count == 0
             }
@@ -1239,6 +1247,7 @@ impl Game {
         let chosen: Vec<PermanentId> = payment
             .receipt
             .paid_as(How::Sacrificed)
+            .chain(payment.receipt.paid_as(How::Returned))
             .filter_map(|object| self.state.permanent_of(object))
             .collect();
         let source = self.payment_source_object(&payment.operation);
@@ -2565,7 +2574,14 @@ impl Game {
             .paid_as(How::Sacrificed)
             .filter(|object| self.state.permanent_of(*object).is_some())
             .map(|target| ProposedEvent::Sacrifice { target });
-        self.event_batch(EventBinding::None, sacrifices.chain(source_costs))
+        let returns = receipt
+            .paid_as(How::Returned)
+            .filter(|object| self.state.permanent_of(*object).is_some())
+            .map(|object| self.zone_move_proposal(object, ZoneType::Hand, Default::default()));
+        self.event_batch(
+            EventBinding::None,
+            sacrifices.chain(returns).chain(source_costs),
+        )
     }
 
     /// Legal physical taps for crew, saddle or teamwork, in battlefield order.

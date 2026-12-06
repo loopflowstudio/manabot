@@ -44,6 +44,7 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
                 ", "
             }),
         PaymentCost::Sacrifice(cost) => format!("Sacrifice {} permanents", cost.count),
+        PaymentCost::ReturnToHand(cost) => format!("Return {} permanents to hand", cost.count),
         PaymentCost::RemoveCounters { count, kind, .. } => format!(
             "Remove {count} {} counters",
             kind.map(crate::agent::ability_description::counter_description)

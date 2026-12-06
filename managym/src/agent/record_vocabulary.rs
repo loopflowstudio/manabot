@@ -369,7 +369,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld);
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
-        Forage, Saddle, Station, GraveyardExile, Teamwork,
+        Forage, Saddle, Station, GraveyardExile, Teamwork, Returned,
     );
     witnesses!(out, Bending; Water, Earth, Fire, Air);
     witnesses!(out, EventCause; Effect, Cost, TurnAction);
@@ -568,6 +568,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         All(vec![PaymentCost::Life(1)]),
         AnyOf(vec![PaymentCost::Life(1)]),
         Sacrifice(sacrifice()),
+        ReturnToHand(sacrifice()),
         RemoveCounters { from: this.clone(), kind: Some(counter), count: 1 },
         Exile { what: this.clone() },
         Behold(creature()),
