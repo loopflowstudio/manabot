@@ -698,6 +698,122 @@ missing ledger rows: 0
 stale ledger rows: 0
 ```
 
+### Judge rules Q&A ledger
+
+The ledger maps qualifying card-interaction and judge-quiz questions from
+English Cranial Insertion columns (from `SINCE` through the 2025-07-14 hiatus)
+to managym witnesses. Every expected outcome is independently confirmed against
+the Comprehensive Rules effective 2026-11-06 and current Oracle text; published
+answers are never treated as authority when rules or errata have changed or a
+column erred.
+[Judge Q&A ledger](tests/fixtures/judge_qa.jsonl) ·
+[Comprehensive Rules effective 2026-11-06](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt) ·
+[Cranial Insertion](https://www.cranial-insertion.com/)
+
+Run the offline ledger guard in debug from the repository root, then check
+archive completeness against the local cache:
+
+```bash
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests -E 'test(judge_qa_ledger)' --test-threads 2
+uv run --no-project python scripts/judge_qa_census.py check
+```
+
+```text
+    PASS [   0.02s] managym::rules_tests rules::judge_qa_ledger::judge_qa_ledger_is_valid
+     Summary [   0.03s] 1 test run: 1 passed, 0 skipped
+```
+
+```text
+cache: <columns> columns (<questions> questions) since <SINCE>
+in-scope mined: <mined> (tested <T>, blocked <B>, out-of-scope <O>)
+overlays: superseded <S>, disagreement <D>, ignored divergences <I>
+missing ledger rows: 0
+stale ledger rows: 0
+```
+
+Each JSON line identifies one question by its canonical permalink `url`
+(`https://www.cranial-insertion.com/article/<id>#q<n>`), records publication
+`date` (`YYYY-MM-DD`, `>= 2021-01-01`), the verified current CR subrule `rule`
+the outcome turns on, a one-line paraphrase `summary`, and a coverage status.
+Rows sort by `(rule, url)` with unique `url`; `out-of-scope` rows that no CR
+rule governs (for example, table procedure or un-sets) omit `rule` and sort
+before numbered rules.
+
+```json
+{"url":"https://www.cranial-insertion.com/article/<id>#q<n>","date":"2024-11-11","status":"out-of-scope","reason":"table procedure","summary":"Tournament shortcutting rules govern declaring a repeated loop before passing priority."}
+{"url":"https://www.cranial-insertion.com/article/4302#q5","date":"2024-10-14","rule":"510.1c","status":"out-of-scope","reason":"rules change made question moot","superseded":"Foundations (2024-11) removed combat damage assignment order; attackers now assign combat damage freely among blockers.","summary":"Declaring a damage assignment order for a multi-blocked Bear Cub no longer occurs under current combat rules."}
+{"url":"https://www.cranial-insertion.com/article/4318#q1","date":"2024-11-18","rule":"510.1c","status":"tested","test":"rules::cr_510_combat_damage::cr_510_1c_elvish_regrower_damage_split","summary":"A 4/4 blocked by four 3/3s may assign 1 damage to each blocker rather than lethal to one."}
+{"url":"https://www.cranial-insertion.com/article/<id>#q<n>","date":"2024-07-22","rule":"702.19b","status":"needs","needs":["banding"],"summary":"Banding lets the defending player divide combat damage among blockers."}
+```
+
+- **`tested`** — names an unconditional `#[test]` as `rules::<mod>::<fn>` or
+  `cards::<set>::<fn>`. Reuse an existing witness whenever it proves the exact
+  interaction; add new multi-card or general-rules witnesses under
+  `tests/rules/cr_<section>_*.rs` and single-card witnesses under
+  `cards/tests/cards/<set>.rs`. Fix localized engine or card bugs inline; for a
+  larger divergence, file one bug Task per root cause and keep a reproducing
+  witness tagged `#[ignore = "<id>: <reason>"]` (accepting both legacy
+  `MTG-<n>` and 6-character lowercase hex Loopflow Task IDs).
+- **`needs`** — carries a nonempty list of lowercase kebab-case slugs naming
+  missing mechanics, subsystems or unauthored card definitions, reusing the
+  vocabulary of `cr_examples.jsonl` and `external_scenarios.jsonl`. The census
+  reports these rows as **blocked**.
+- **`out-of-scope`** — carries `reason` for questions outside modeled 2-player
+  competitive rules (`multiplayer`, `table procedure`, `unmodeled casual variant`,
+  or a rules change that made the question moot).
+- **Optional source-provenance fields** (independent of `status`; omit when
+  not applicable):
+  - **`cites`** — array of CR numbers printed verbatim in the column's answer
+    (format-checked only, as older citations may have renumbered).
+  - **`superseded`** — non-empty note naming the CR or Oracle change since
+    `date` that invalidates the published answer today. The row still records
+    current-CR coverage (`tested`, `needs`, or `out-of-scope`).
+  - **`disagreement`** — non-empty note when the published answer was wrong
+    under the CR or Oracle text of its own day; the row pins the CR-verified
+    outcome.
+
+The offline guard checks row order, URL uniqueness, date floor, rule format,
+paraphrases, provenance fields, status fields, and referenced tests with no
+network access. [Ledger guard](tests/rules/judge_qa_ledger.rs)
+
+`scripts/judge_qa_census.py` is stdlib-only and not part of CI. Scope is owned
+by three reviewable constants in the script: `SINCE` (publication date floor),
+`SETS` (`fdn`, `tla`, `fra`, `hob` — a question qualifies when every
+question-named nonbasic card is in the catalog and at least one is defined in
+`SETS`; cards cited only by analogy in the answer do not disqualify it), and
+`WHOLE_COLUMNS` (Foundations columns `4314` and `4318` plus qualifying
+quiz/judge-test columns, where every question whose question-named cards are
+in the catalog qualifies, including cardless rules questions). To widen scope
+later (for example, adding a newly closed set such as `vow` or moving `SINCE`
+earlier), update the constant, triage the queue from `mine`, and verify `check`
+returns `0`.
+
+```bash
+# Populate or resume the local cache (.cache/judge_qa/, single-threaded, --delay 1.5s on misses).
+uv run --no-project python scripts/judge_qa_census.py fetch
+
+# List in-scope candidates offline from the cache, then verify zero missing/stale rows.
+uv run --no-project python scripts/judge_qa_census.py mine
+uv run --no-project python scripts/judge_qa_census.py check
+
+# Run the census CLI's offline unit tests.
+uv run --no-sync python -m pytest tests/infra/test_judge_qa_census.py
+
+# Query missing mechanics across all three rules ledgers, or list superseded/disputed rows.
+jq -r 'select(.needs|index("undying")?) | (.rule // "none")' \
+  managym/tests/fixtures/{cr_examples,external_scenarios,judge_qa}.jsonl
+jq -r 'select(.superseded or .disagreement) | [.url, .status, (.superseded // .disagreement)] | @tsv' \
+  managym/tests/fixtures/judge_qa.jsonl
+
+# Locate filed bugs across rules and card tests (legacy MTG-<n> and 6-hex Task IDs).
+git grep -nE 'ignore = "(MTG-[0-9]+|[0-9a-f]{6}): ' -- managym/tests/rules managym/cards/tests/cards
+```
+
+`check` exits nonzero with a `fetch` hint when `.cache/judge_qa/` is absent or
+incomplete, and flags missing in-scope rows, vanished anchors, duplicate URLs,
+or `needs` slugs now present in the catalog.
+
 ### Ability coverage fuzzing
 
 `semantic_conformance coverage` sweeps catalog cards in bounded seeded play,

@@ -74,12 +74,15 @@ Local verification and CI require that test to pass in their nextest JUnit repor
   `managym/tests/rules/`.
 - Single-card tests referenced by the
   [Comprehensive Rules example ledger](../../../README.md#comprehensive-rules-example-ledger)
-  (`cards::<set>::<fn>` in `managym/tests/fixtures/cr_examples.jsonl`) or the
+  (`cards::<set>::<fn>` in `managym/tests/fixtures/cr_examples.jsonl`), the
   [external-engine rules scenarios ledger](../../../README.md#external-engine-rules-scenarios-ledger)
-  (`managym/tests/fixtures/external_scenarios.jsonl`) live in their card's set
-  file; update the ledger if you rename one so `cr_examples_ledger` and
-  `external_scenarios_ledger` stay green. An ignored referenced test must carry
-  `#[ignore = "MTG-<n>: …"]` and needs no ledger edit when un-ignored.
+  (`managym/tests/fixtures/external_scenarios.jsonl`), or the
+  [judge rules Q&A ledger](../../../README.md#judge-rules-qa-ledger)
+  (`managym/tests/fixtures/judge_qa.jsonl`) live in their card's set file;
+  update the ledger if you rename one so `cr_examples_ledger`,
+  `external_scenarios_ledger`, and `judge_qa_ledger` stay green. An ignored
+  referenced test must carry `#[ignore = "MTG-<n>: …"]` or
+  `#[ignore = "<6-hex-id>: …"]` and needs no ledger edit when un-ignored.
 - A set file is flat and in the card order of its set file's `cards()`. A
   setup used by one card's tests sits just before them; tests that exercise a
   mechanic across many cards follow at the end.
