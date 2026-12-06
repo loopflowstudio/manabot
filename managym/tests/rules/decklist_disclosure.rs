@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use managym::{
     agent::{
         action::ActionSpaceKind,
+        env::{BranchMode, RestoreOptions},
         observation::{EventData, EventEntityKind, EventType, Observation, PlayerData},
         observation_encoder::ObservationEncoderConfig,
         observation_rows::InputRows,
@@ -254,6 +255,62 @@ fn london_mulligan_preserves_moves_without_exposing_opponent_slots() {
             assert!(hidden(event), "{event:?}");
         }
     }
+}
+
+#[test]
+fn decision_events_keep_each_view_through_forks_and_sampling() {
+    let mut env = Env::new(42, true, false);
+    env.enable_decision_events();
+    env.reset(configs(DecklistDisclosure::Open)).unwrap();
+    env.step(1).unwrap();
+    env.step(1).unwrap();
+    env.step(0).unwrap();
+    let (stepped, ..) = env.step(0).unwrap();
+    let chooser = stepped.agent.player_index as usize;
+    let waiting = 1 - chooser;
+    let waiting_view = env.observation_for_player_with_events(waiting).unwrap();
+    let bottomed = card_moves(
+        &waiting_view,
+        waiting as i32,
+        ZoneType::Hand,
+        ZoneType::Library,
+    )
+    .next()
+    .unwrap();
+    assert_eq!(bottomed.source_kind, EventEntityKind::Card as i32);
+    let bottomed = card_moves(&stepped, waiting as i32, ZoneType::Hand, ZoneType::Library)
+        .next()
+        .unwrap();
+    assert_eq!(bottomed.source_kind, EventEntityKind::None as i32);
+
+    let assert_views = |position: &Env| {
+        assert_eq!(position.current_agent_index(), Some(chooser));
+        assert_eq!(
+            position.decision_observation().unwrap().recent_events,
+            stepped.recent_events
+        );
+        assert_eq!(
+            position
+                .observation_for_player_with_events(waiting)
+                .unwrap()
+                .recent_events,
+            waiting_view.recent_events
+        );
+    };
+    assert_views(&env);
+    let mut fork = env.fork().unwrap();
+    assert_views(&fork);
+    fork.determinize(chooser, 7).unwrap();
+    assert_views(&fork);
+    let shuffled = env
+        .snapshot()
+        .unwrap()
+        .restore(RestoreOptions {
+            mode: BranchMode::ShuffleLibraries { seed: 9 },
+            ..RestoreOptions::default()
+        })
+        .unwrap();
+    assert_views(&shuffled);
 }
 
 #[test]
