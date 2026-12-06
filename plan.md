@@ -630,3 +630,47 @@ Evidence: `.lf/scratch/engine-measure-grantor/evidence/` vs post-sync; merge-onl
 - Search instructions/reply: Cloud 17.57/39.68/123.58M → 15.45/32.36/93.12M (−12/−18/−25%); Mauler −12/−19/−26%; undiscounted/Yargle −6…−17%. Cloud excess over undiscounted at N=16: 20.75M → 6.73M (N=8 5.23 → 1.35M).
 - Costs: main-phase priority refresh ≈ +5% where Equip is unaffordable (3 reruns: Cloud N=16 pool 0 164k → 175k; Cloud N=8 pool 0 ~90k → ~95k; the single-run +56% was noise). Curated steps +0.05%, search +0.74% vs before. Branch vs main `418c75e8f6`: steps +1.8%, search +3.5% (whole FIN cohort; within budget drift).
 - Mini was contended (Etude eval); instruction deltas from 64-vs-512 differences show occasional outliers — rerun any single surprising cell.
+
+### Performance review — Decision pass 3 (`c558fcaf57`, `iterate`)
+
+**Verdict: `iterate` — the `c558fcaf57` Equip optimization holds cleanly and eliminates 97.3% of the Cloud discount search excess, but paired same-machine verification against `main` (`418c75e8f6`) uncovered a real +2.80% curated `bench_search` regression (+23.07B instructions, +3.4 MB peak RSS) caused by FIN 4 inflating `size_of::<Effect>()` from 904 to 1,072 bytes (+18.6%) via unboxed `Option<Condition>` in `Effect::CreateDelayedTrigger` (plus unboxed cold fields in `PendingEvent` / `ProposedEvent` / `ObjectLki`).**
+
+**What held (`c558fcaf57`, verified on `mini-heart.local`, Apple M1, locked workspace-default release, `RAYON_NUM_THREADS=1`):**
+- **Zero semantic regressions:**
+  - Audited `managym/src/flow/targeting.rs:318-417`, `managym/src/flow/cost_modification.rs:505-551`, and `managym/src/flow/action.rs:1060-1144`: the Pass 2 empty-`grantors` bug is fixed (`cloud_discount_with_a_false_condition_prices_every_host_untargeted` and `cloud_discount_does_not_fund_a_host_cloud_cannot_be` cover it), grantors are deduplicated, and moving `targets_available()` after the pure read-only timing/usage/counter/non-mana gates preserves exact offers.
+  - All curated digests match `main` (`418c75e8f6`): `bench_steps` 113,735 steps, digest `4384023519714133525`; `bench_search` 8,512 / 6,912 / 6,592 sims, seed digests `5846306511490100383` / `6849724801651806960` / `874563612510166907`, all BLAKE3 score digests.
+  - All Cloud / undiscounted / Yargle / Mauler `score_digest` and `actions`, all priority `offers_digest`, and full non-truncated `cloud.states.jsonl` (`652c2d2e...`, only `supply_indexes` work reduced `417 → 248` at N=16) and `cloud.allocations.jsonl` (`3f54e100...`, bytes reduced `−5%..−32%`) digests match 100%.
+- **Equip optimization delivered a massive real speedup:**
+  - Cloud search (`fin714_profile`, 40 repeats, retired instructions/reply) fell from `22.13 / 73.21 / 349.13M` (post-sync `6f2907d618`) → `17.57 / 39.68 / 123.58M` (`a78201a0cd`) → `15.45 / 32.36 / 93.12M` (`c558fcaf57`, **−30.2% / −55.8% / −73.3%** cumulative; **−12.1% / −18.4% / −24.6%** in `c558fcaf57` alone). Mauler matched (**−12.1% / −18.5% / −26.2%** in `c558fcaf57`); undiscounted Cloud and Yargle also sped up **−5.9%..−16.7%** from gating sorcery-speed Equip before target pricing.
+  - Cloud excess over undiscounted Cloud at N=16 dropped from **+248.96M (+248.5%) → +6.73M (+7.8%)** (`93.12M` vs `86.39M`).
+  - Replaced the empty 0-sample `engine-measure-p4/after/cloud.profile.sample` with a valid 640-repeat CPU profile (`engine-measure-p4/after/cloud.profile.v2.sample`, 1,497 samples): `priority_action_space` dropped **80.3% → 27.4%** (vs 22.6% undiscounted) and `activation_targets_available` dropped **77.6% → 15.1%** (vs 5.0% + 5.7% `activation_payable` = 10.7% undiscounted). No large Equip-specific bottleneck remains.
+  - Back-to-back calm `bench_steps` confirmed `c558fcaf57` is **−0.478% faster** than `a78201a0cd` (`38,150,398,329 → 37,968,093,509`).
+
+**What didn't hold (curated regression vs `main` `418c75e8f6`, verified cleanly):**
+- Pass 4 recorded `main` vs `after` at `+1.772%` steps / `+3.500%` search under heavy host contention without profiling `main`. Fresh same-machine verification against the built `main` (`418c75e8f6`) and `after` (`c558fcaf57`) binaries (`.lf/scratch/engine-measure-p4/verify/`) confirms a real curated regression above the 2% search threshold:
+  - `bench_steps` (back-to-back): `37,414,727,090 → 37,968,093,509` (**+1.479%**, +553M instructions).
+  - `bench_search` (paired): `823,432,549,949 → 846,497,897,651` (**+2.801%**, **+23.07B instructions**, even with fewer context switches 379k vs 645k and less sys time 1.76s vs 2.65s).
+  - Peak memory footprint on curated decks (zero FIN 4 cards): **28.5 MB → 31.8 MB (+3.4 MB, +12%)**.
+- **Proven root cause (exact `size_of` comparison + paired CPU profile diff `verify/main.search.sample` [6,957 samples] vs `after/curated.search.sample` [6,980 samples]):**
+  1. **`size_of::<Effect>()` grew 904 → 1,072 bytes (+168 B, +18.6%):** `Effect::CreateDelayedTrigger` (`managym/state/src/ability.rs:3397`) added an **unboxed** `intervening_if: Option<Condition>` (`size_of::<Condition>() == 464` bytes!) directly beside `x: Option<Box<EffectValue>>`. That bloated every `Effect` in every `Vec<Effect>`, `StackObject`, `EffectFrame`, and catalog card. In the paired `bench_search` CPU profile diff, `clone` rose **7.37% → 9.20% (+1.82%)** (`StackObject::clone` `0.22% → 0.76%`, `Vec::clone` `1.81% → 2.34%`, `Effect::clone` `0.66% → 1.05%`, `ObjectSelector::clone` `0.22% → 0.46%`) and `resolve_top_of_stack` rose **11.43% → 13.34% (+1.91%)**.
+  2. **Cold inline fields added by FIN 4 on hot event/LKI structs:**
+     - `PendingEvent.exile_link: Option<ExileLinkGain>` (`managym/src/flow/proposed_event.rs:832`) adds 24 bytes inline right below boxed `reflexive: Option<Box<ReflexiveTrigger>>`, and `ProposedEvent::CreateTokens.added: Vec<(TokenSource, i32)>` (`proposed_event.rs:432`) adds 24 bytes inline. In the paired profile diff, `advance_event_batch` rose **18.60% → 19.56% (+0.96%)** and `prepare_event_members` de-inlined (`0.00% → 2.68%`).
+     - `ObjectLki.attachments: Vec<ObjectId>` (`managym/state/src/game_object.rs:384`) grew `size_of::<ObjectLki>()` **184 → 208 bytes (+24 B, +13.0%)** on every battlefield departure, even though only Equipment hosts ever populate it.
+  3. **Minor per-cleanup / per-permanent overhead added by FIN 4:**
+     - `managym/src/flow/mana.rs:3994` (`payment_sources`, 6.6% of `bench_search`) calls `self.activations_prohibited(permanent)` for every battlefield permanent even when it has neither mana nor activated abilities; FIN 4 added `has_restriction(..., CantActivateAbilities)` inside `activations_prohibited` (`effects.rs:249`), re-borrowing the layer board and scanning `board.restrictions` when `payment_sources` already holds `board` on line 3984 (same in `action.rs:1061`).
+     - `managym/src/flow/damage.rs:285-299` (`clear_damage`) runs `for_each_functioning_static` on every cleanup step even when no permanent has marked damage.
+
+**Ruled out / already tracked elsewhere:**
+- Further optimization of `cloud-equip-discount` (remaining +6.73M / +7.8% over undiscounted at N=16 is inherent per-Hammer discounted price evaluation when Cloud is active; ordinary equip widening, layer evaluation, and trigger-order allocation are tracked in Engine Tasks `46145c`, `MTG-490`, `MTG-664`, and `eb2fc9`).
+- `has_restriction` / `board_has_restriction` global share in curated `bench_search` (`4.40% → 4.41%`) is pre-existing (dominated by `attack_obligation` and `perform_turn_based_actions`).
+
+**Next action for `engine-implement`:**
+1. Box `intervening_if: Option<Box<Condition>>` in `Effect::CreateDelayedTrigger` (`managym/state/src/ability.rs:3397`) so `size_of::<Effect>()` returns from `1,072` to `904` bytes (serde representation unchanged).
+2. Box the cold FIN 4 fields on hot structs without changing serde output:
+   - `PendingEvent.exile_link: Option<Box<ExileLinkGain>>` (`managym/src/flow/proposed_event.rs:832`) and box `CreateTokens`'s `added` (e.g. `Option<Box<Vec<(TokenSource, i32)>>>` or inside the existing `Box<TokenSource>` batch struct at `proposed_event.rs:426-434`).
+   - `ObjectLki.attachments: Option<Box<Vec<ObjectId>>>` (or `Box<[ObjectId]>` / boxed `Vec` preserving `skip_serializing_if` empty-skip in `managym/state/src/game_object.rs:384`) so `ObjectLki` shrinks back toward 184–192 bytes.
+   - Optional quick wins while touching these files: gate `activations_prohibited` in `managym/src/flow/mana.rs:3994` behind `!characteristics.mana_abilities.is_empty() || !characteristics.activated_abilities.is_empty()` (and/or reuse `&board` for restriction checks), and skip `for_each_functioning_static` in `managym/src/flow/damage.rs:285` when no permanent has `damage > 0`.
+3. Remeasure same-machine on `mini-heart.local` (locked workspace-default release, `RAYON_NUM_THREADS=1`) against `main` (`418c75e8f6`) and `c558fcaf57`:
+   - Confirm `size_of::<Effect>() == 904` (and reduced `PendingEvent` / `ObjectLki`), peak memory footprint back near `main`'s 28.5 MB, matching `bench_steps`/`bench_search` digests, and `bench_search` retired instructions vs `main` back well under +2% (ideally ≤ +1%).
+   - Confirm `fin714_profile` Cloud/undiscounted/Yargle/Mauler digests and instruction wins hold (including a valid non-empty `cloud.profile.sample`), plus matching `cloud.states.jsonl` / `cloud.allocations.jsonl` digests.
+   - Run debug Rust tests (`fin`, `cr_601`/`cr_602`, `conformance_tests`, `semantic_conformance_tests`, FIN `bench_states` checkpoints).
