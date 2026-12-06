@@ -282,6 +282,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--set", action="append", dest="sets")
     args = parser.parse_args()
+    if unmatched := sorted(key for key in OVERRIDES if key[0] not in BOOSTERS):
+        raise SystemExit(f"OVERRIDES entries match no set: {unmatched}")
     admitted = admitted_oracle_ids()
     OUT.mkdir(parents=True, exist_ok=True)
     for code in args.sets or sorted(BOOSTERS):
