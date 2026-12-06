@@ -15546,6 +15546,8 @@ fn hideaway_with_legends(count: usize, exile: &str) -> (Scenario, PermanentId, O
         "Gray Ogre",
         "Elixir",
         "Crossroads Village",
+        "Choco-Comet",
+        "Zell Dincht",
     ]);
     let top = pin_top(&mut s, &[exile, "Gray Ogre", "Elixir", "Forest"]);
     let entered = crate::support::inspect::library_card(&mut s, 0, "Clive's Hideaway");
@@ -15597,6 +15599,107 @@ fn clives_hideaway_plays_the_exiled_land_only_with_four_legendary_creatures() {
     );
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Battlefield));
+}
+
+fn hideaway_land_offered(s: &mut Scenario, hideaway: PermanentId, card: ObjectId) -> bool {
+    s.set_player_mana_pool(0, "RR");
+    activate(s, hideaway, 0);
+    spend_colorless(s);
+    resolve_top(s);
+    let exiled = now(s, card);
+    s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == exiled))
+}
+
+#[test]
+fn clives_hideaway_land_needs_your_turn_and_a_land_play_and_zell_adds_one() {
+    // The ability is instant speed, but a land can only be played on your own turn.
+    let (mut s, hideaway, card) = hideaway_with_legends(4, "Forest");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    assert!(!hideaway_land_offered(&mut s, hideaway, card));
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+
+    // The land play is already used this turn.
+    let (mut s, hideaway, card) = hideaway_with_legends(4, "Forest");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().state.turn.lands_played = 1;
+    assert!(!hideaway_land_offered(&mut s, hideaway, card));
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+
+    // Zell Dincht grants a second land play.
+    let (mut s, hideaway, card) = hideaway_with_legends(4, "Forest");
+    s.force_permanent_on_battlefield(0, "Zell Dincht");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().state.turn.lands_played = 1;
+    assert!(hideaway_land_offered(&mut s, hideaway, card));
+}
+
+#[test]
+fn clives_hideaway_hides_the_exiled_card_and_casts_a_spell_free_with_x_zero_or_declines() {
+    let (mut s, hideaway, card) = hideaway_with_legends(4, "Choco-Comet");
+    let opponent = format!("{:?}", Observation::for_player(s.game(), PlayerId(1)));
+    assert!(
+        !opponent.contains("Choco-Comet"),
+        "the face-down exiled card is hidden from the opponent"
+    );
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "RR");
+    activate(&mut s, hideaway, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let mut declined = s.clone();
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(
+        zone_of(&declined, now(&declined, card)),
+        Some(ZoneType::Exile)
+    );
+
+    let exiled = now(&s, card);
+    select_card(&mut s, exiled);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert_eq!(top_spell(&s).x, 0, "a free spell has X = 0");
+    settle(&mut s);
+    assert_eq!(tokens_named(&s, "Bird").len(), 1);
+}
+
+#[test]
+fn traveling_chocobo_doubles_hideaway_into_two_exiled_cards() {
+    let mut s = five_color_setup(&[
+        "Clive's Hideaway",
+        "Traveling Chocobo",
+        "Gray Ogre",
+        "Elixir",
+    ]);
+    s.force_permanent_on_battlefield(0, "Traveling Chocobo");
+    pin_top(
+        &mut s,
+        &[
+            "Gray Ogre",
+            "Elixir",
+            "Gray Ogre",
+            "Elixir",
+            "Gray Ogre",
+            "Elixir",
+        ],
+    );
+    let entered = crate::support::inspect::library_card(&mut s, 0, "Clive's Hideaway");
+    let before = library(&s, 0).len();
+    move_card(&mut s, entered, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..2 {
+        eprintln!("kind before: {:?}", s.action_space().kind);
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    }
+    // Hideaway left the library, then two cards were exiled face down.
+    assert_eq!(
+        library(&s, 0).len(),
+        before - 3,
+        "the hideaway trigger happens twice"
+    );
 }
 
 #[test]
