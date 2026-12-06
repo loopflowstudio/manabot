@@ -148,21 +148,12 @@ From live snapshot `2026-12-06T10:00:32.711+00:00` (dumped to `.lf/scratch/hob_f
 
 ## Review targets
 
-Built review at `ba4a2f1603` (2026-12-06). Census is clean and both sets are pinned, but FIN was pinned over `needs` rows whose stated gap is false. Each target is checkable with `uv run --no-project python scripts/rulings_census.py --set fin` plus the named witness.
+None open. Built review pass 2 at `3d079a7483` (2026-12-06) found both pass-1 targets met:
 
-1. **Reclassify seven FIN `needs` rows the catalog can stage today.** For each, add or extend a witness in `managym/cards/tests/cards/fin.rs`, verify the expected outcome against CR and Oracle text, and move the row to `tested` (fix a divergence in-branch or file it with an `#[ignore = "<id>: <reason>"]` witness). Keep `needs` only with a reason that survives a grep of `managym/cards/src/`.
-   - `fin.summon_bahamut 5692bceaf294` (X counts 0 for mana value): `m21.wildwood_scourge` is {X}{G} and already cast in this file; Mega Flare counts it as 1.
-   - `fin.kuja_genome_sorcerer 5bd93f4cb50f` (assignment split before doubling): give Kuja or a Kuja Wizard token trample with `tmp.overrun` against a blocker.
-   - `fin.kuja_genome_sorcerer c8065865a898` (doubled damage keeps its source): Kuja's own Wizard tokens are non-Kuja Wizard sources (`trance_kuja_doubles_wizard_damage_to_players` already doubles a token ping).
-   - `fin.kuja_genome_sorcerer e4b1da5da2cd` (damaged player orders prevention vs doubling): prevention exists in `fdn`, `usg` and `hob`; use one that prevents a fixed amount or all, in both orders if the engine offers the choice.
-   - `fin.dion_bahamuts_dominant a19dad3fe870` (flying without Knight): `Modification::SetCreatureTypes` is on built cards, or use a fixture modifier as other witnesses here do.
-   - `fin.emet_selch_unsundered 329836653f36` (discard under Hades still counts as a discard): `TriggerCondition::Discards` is on built `fra` and `vow` cards.
-   - `fin.clive_ifrits_dominant 7b8d69d51196` (your Aura on an opponent's permanent counts toward devotion): `roe.splinter_twin` is a red Aura.
-2. **Run Pass 4.** The branch changed `managym/state/src/effect.rs`, `record_vocabulary.rs` and Ardyn's definition: rebuild the extension, refresh receipts and Academy fixtures if they move, run `verify_plan.py run`, `card_tests.py`, fmt and clippy, then write the closure counts table and divergence list (Ardyn fixed; Gift spell-copy `3acdbe` ignored).
+1. **Seven FIN `needs` rows — met (`61968cff30`).** All seven are `tested` against witnesses that assert the ruling (re-run here: 12/12 pass with the Dion and Recruit neighbours). Dion's static now reads as the Oracle text does, `This` plus `other_you_control(Knight)`. The 22 remaining HOB/FIN `needs` rows name three real gaps: `amass-orcs` x14, `clives-hideaway` x7, `job-select` x1.
+2. **Pass 4 — met.** Receipts and Academy fixtures re-recorded (`f4721fc4e7`, `b550943209`); `oracle_rulings_ledger_is_valid` passes with `CLOSED_SETS = fin 615, fra 703, hob 553, vow 363`; live census (snapshot 2026-12-06T10:00:32.711+00:00) reports 2160 tested, 1 ignored, 26 needs, 47 out-of-scope, 0 missing, 0 stale. `origin/main` is one commit ahead and touches no FIN/HOB card or ledger fixture, so the FIN pin fallback does not apply.
 
-The seven `clives-hideaway` rows and `job-select` are true gaps and stay.
-
-**Review target 1 done (`61968cff30`).** All seven rows are `tested` (new witnesses in fin.rs). It exposed a real divergence, fixed in the same commit: Dion's flying static covered only Knights, so he lost his own flying after losing the type; it now has `This` plus `other_you_control(Knight)` scopes. Census: 2160 tested, 1 ignored, 26 needs, 47 out-of-scope, 0 missing/stale; ledger guard and all 292 fin tests pass. **Next: Pass 4 only** (extension rebuild; Dion's definition changed so refresh Academy fixtures and re-record receipts if they move; verify_plan.py run; card_tests.py; clippy; closure report). The prevention-order witness uses a permanent's controller (Daunting Defender), not a damaged player; no built card prevents damage to a player.
+Left to CI: clippy (local 0.1.98 fails only in untouched `state/src/ability.rs` and `card.rs`).
 
 ## Deferred findings
 
@@ -170,6 +161,7 @@ The seven `clives-hideaway` rows and `job-select` are true gaps and stay.
 - **CR 205.1a subtype survival is written twice** (built review, 2026-12-06): `CopyException::SetTypes` in `managym/state/src/effect.rs` and `Modification::SetTypes` in `managym/src/flow/layers.rs` share only the subtype predicates. A shared "which subtypes survive" function is ~20 lines.
 - **`needs` slugs are checked only against card keys**, so a false gap passes the census. Review is the only guard; consider with `81d2a5`.
 - **Delete `.lf/scratch` before landing** (70 pass files).
+- **Kuja prevention-order witness covers only the permanent half of CR 616.1** (`e4b1da5da2cd`): no built card prevents damage to a player, so the damaged-player half is unstaged. Note, not a gap in the row.
 - **The pinned count only catches deleted rows offline.** New WotC rulings on closed sets are found only by the live census, which CI does not run. Note, no change proposed.
 
 ### Pass 3a: FIN illegal-target slice — done
