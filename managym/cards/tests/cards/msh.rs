@@ -5493,3 +5493,33 @@ fn mjolnir_hand_ability_damages_each_creature() {
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
     assert!(s.game().state.permanents[giant].is_some());
 }
+
+/// Mjölnir doubles only the equipped creature's damage: an equipped 3-power
+/// Wolverine deals 6 while an unequipped 3-power Hill Giant deals 3.
+#[test]
+fn mjolnir_doubles_only_the_equipped_creatures_combat_damage() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{activate, attack_with_group, pass_until, spend_colorless},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Mjölnir, Hammer of Thor",
+        "Wolverine, Fierce Fighter",
+        "Hill Giant",
+    ]);
+    let hammer = s.force_permanent_on_battlefield(0, "Mjölnir, Hammer of Thor");
+    let wolverine = s.force_permanent_on_battlefield(0, "Wolverine, Fierce Fighter");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, wolverine);
+    clear_summoning_sickness(&mut s, giant);
+    s.set_player_mana_pool(0, "8");
+    activate(&mut s, hammer, 0);
+    assert!(s.choose_target(Target::Permanent(wolverine)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[wolverine, giant]);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(s.life(1), 20 - 6 - 3);
+}
