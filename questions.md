@@ -4,4 +4,4 @@
 - Review item 9 (route MillCards through ProposedEvent::Mill): not done. Only one card carries ModifyMill and The Water Crystal is legendary, so no CR 616.1 order is observable; `modified_mill_count` stays. Reversible.
 - Stolen Uniform 'no-cleanup-window' test dropped: the two existing tests already cover the revert-unattach and still-attached-to-opposing branches; the third had no distinct rule to pin. Reversible.
 - Rest in Peace ordering and Draconic Visitor added-token tests not written: no Rest in Peace card exists in the catalog, and the only token-adding replacement (Quina) adds a non-artifact Frog, so Visitor's ReplaceTokenCreation on `added` entries has no card to exercise it. Reversible.
-- Target 2 tapped-Frog test dropped: a creator's "tapped" applies to its own token, not Quina's added Frog (CR 614.6 does not tap it). Reversible.
+- Quina tapped-Frog test: Wizards' 2025-06-06 ruling makes it valid (added Frog enters tapped if the creation says tapped); the earlier CR 614.6 note was wrong. Still unwritten.
