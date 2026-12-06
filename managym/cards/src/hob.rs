@@ -2005,6 +2005,7 @@ fn roads_go_ever_ever_on() -> CardDefinition {
                 Ability::chapter(
                     4,
                     vec![Effect::CreateDelayedTrigger {
+                        intervening_if: None,
                         x: None,
                         event: DelayedEvent::Whenever(Box::new(TriggerCondition::attacks(
                             TriggerSubject::you_control(CardPredicate::creature()),
@@ -3686,6 +3687,7 @@ fn the_eagles_are_coming() -> CardDefinition {
                 // CR 603.7c: the count is fixed now; returned tokens count
                 // even after they cease to exist.
                 Effect::CreateDelayedTrigger {
+                    intervening_if: None,
                     event: DelayedEvent::Upkeep,
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::Never,

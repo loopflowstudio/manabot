@@ -2902,7 +2902,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
         },
         WhenYouDo { program, .. } => format!("When you do: {}", trigger_program_description_in(triggering, program)),
-        CreateDelayedTrigger { event, frequency, expiry, remember, x, program } => format!(
+        CreateDelayedTrigger { event, frequency, expiry, remember, x, program, intervening_if } => format!(
             "{}{}{}{}{} ({}), {}",
             remember.as_ref().map_or_else(String::new, |what| format!("Remember {}. ", selector_description(triggering, what))),
             x.as_ref().map_or_else(String::new, |x| format!("X is {}. ", value_description(triggering, x))),
@@ -2923,7 +2923,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 DelayedExpiry::Never => "",
             },
             match frequency { DelayedFrequency::Once => "once", DelayedFrequency::EachMatch => "each time" },
-            trigger_program_description_in(triggering, program)
+            match intervening_if {
+                Some(condition) => format!("if {}: {}", condition_text_in(triggering, condition), trigger_program_description_in(triggering, program)),
+                None => trigger_program_description_in(triggering, program),
+            }
         ),
         ForPlayer { player, effects } => format!(
             "{} does this: {}",

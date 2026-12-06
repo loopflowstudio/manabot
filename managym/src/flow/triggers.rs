@@ -2,6 +2,7 @@
 // Triggered ability processing: event handling, trigger matching, and target selection.
 
 use super::modes::ModeSelection;
+use crate::flow::decision::EffectFrame;
 use crate::state::ability::Modes;
 use std::{collections::BTreeSet, sync::Arc};
 
@@ -2017,6 +2018,21 @@ impl Game {
                     ) else {
                         continue;
                     };
+                    if trigger
+                        .effects
+                        .body()
+                        .intervening_if
+                        .as_ref()
+                        .is_some_and(|condition| {
+                            !self.check_condition(
+                                condition,
+                                trigger.controller,
+                                Some(&EffectFrame::for_delayed_check(trigger)),
+                            )
+                        })
+                    {
+                        continue;
+                    }
                     let program = &trigger.effects.body().program;
                     let reads_triggering = program.reads(ContextRead::TriggeringObject);
                     let reads_remembered = program.reads(ContextRead::Remembered);

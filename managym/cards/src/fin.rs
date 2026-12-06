@@ -1345,6 +1345,7 @@ fn kefka_court_mage() -> CardDefinition {
 /// "When you next cast a creature spell this turn, ..."
 fn on_next_creature_spell(effects: Vec<Effect>) -> Effect {
     Effect::CreateDelayedTrigger {
+        intervening_if: None,
         remember: None,
         x: None,
         event: DelayedEvent::YouCastSpell(Box::new(CardPredicate::creature())),
@@ -1749,6 +1750,7 @@ fn firion_wild_rose_warrior() -> CardDefinition {
                         tapped_and_attacking: false,
                     },
                     Effect::CreateDelayedTrigger {
+                        intervening_if: None,
                         x: None,
                         remember: Some(ObjectSelector::CreatedThisWay),
                         event: DelayedEvent::Upkeep,
@@ -2026,6 +2028,7 @@ fn the_fire_crystal() -> CardDefinition {
                         1,
                     ),
                     Effect::CreateDelayedTrigger {
+                        intervening_if: None,
                         x: None,
                         remember: Some(ObjectSelector::CreatedThisWay),
                         event: DelayedEvent::EndStep { your_turn: false },
@@ -5161,6 +5164,7 @@ fn summon_leviathan() -> CardDefinition {
     };
     let watch = || {
         vec![Effect::CreateDelayedTrigger {
+            intervening_if: None,
             x: None,
             remember: None,
             event: DelayedEvent::Whenever(Box::new(TriggerCondition::attacks(
@@ -5315,6 +5319,7 @@ fn summon_primal_odin() -> CardDefinition {
 fn summon_gf_cerberus() -> CardDefinition {
     let copies = |n: usize| {
         vec![Effect::CreateDelayedTrigger {
+            intervening_if: None,
             x: None,
             remember: None,
             event: DelayedEvent::YouCastSpell(Box::new(CardPredicate::instant_or_sorcery())),
@@ -5409,6 +5414,7 @@ fn terra_magical_adept() -> CardDefinition {
                 Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
             ),
             Effect::CreateDelayedTrigger {
+                intervening_if: None,
                 x: None,
                 remember: Some(ObjectSelector::CreatedThisWay),
                 event: DelayedEvent::EndStep { your_turn: true },
@@ -7572,6 +7578,11 @@ fn stolen_uniform() -> CardDefinition {
                             optional: false,
                         },
                         Effect::CreateDelayedTrigger {
+                            intervening_if: Some(Condition::AttachedTo {
+                                attachment: Box::new(ObjectSelector::Remembered),
+                                host: Whose::controlled_by(Actor::You),
+                                predicate: CardPredicate::creature(),
+                            }),
                             x: None,
                             remember: Some(uniform()),
                             event: DelayedEvent::Whenever(Box::new(
@@ -7583,16 +7594,7 @@ fn stolen_uniform() -> CardDefinition {
                             )),
                             frequency: DelayedFrequency::Once,
                             expiry: DelayedExpiry::ThisTurn,
-                            program: vec![Effect::If {
-                                condition: Condition::AttachedTo {
-                                    attachment: Box::new(ObjectSelector::Remembered),
-                                    host: Whose::controlled_by(Actor::You),
-                                    predicate: CardPredicate::creature(),
-                                },
-                                then: vec![Effect::unattach(ObjectSelector::Remembered)],
-                                otherwise: vec![],
-                            }]
-                            .into(),
+                            program: vec![Effect::unattach(ObjectSelector::Remembered)].into(),
                         },
                     ],
                 },
@@ -7668,6 +7670,7 @@ fn unexpected_request() -> CardDefinition {
                 optional: false,
             },
             Effect::if_you_do(vec![Effect::CreateDelayedTrigger {
+                intervening_if: None,
                 x: None,
                 remember: Some(ObjectSelector::Moved),
                 event: DelayedEvent::EndStep { your_turn: false },

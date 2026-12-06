@@ -1459,6 +1459,7 @@ fn effect_witnesses() -> Vec<Effect> {
             count: 3,
         },
         Effect::CreateDelayedTrigger {
+            intervening_if: None,
             x: None,
             remember: None,
             event: DelayedEvent::CreatureDies,
@@ -7243,6 +7244,7 @@ fn delayed_lifetime_reaches_tokens_and_relation_rows_independently() {
             DelayedExpiry::Never,
         ] {
             let tokens = tokens_of(&spell(vec![Effect::CreateDelayedTrigger {
+                intervening_if: None,
                 x: None,
                 event: DelayedEvent::Upkeep,
                 frequency,

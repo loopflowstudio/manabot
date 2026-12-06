@@ -3358,6 +3358,11 @@ pub enum Effect {
     /// `effects` trigger from this spell or ability's source. Their targets
     /// are chosen as the delayed ability is put on the stack.
     CreateDelayedTrigger {
+        /// Checked when the watcher would trigger and again on resolution
+        /// (CR 603.4); a false check at trigger time leaves a `Once`
+        /// watcher waiting.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        intervening_if: Option<Condition>,
         event: DelayedEvent,
         frequency: DelayedFrequency,
         expiry: DelayedExpiry,
@@ -5105,6 +5110,7 @@ impl Effect {
     /// Copy the next matching spell its controller casts this turn.
     pub fn copy_next_spell_this_turn(predicate: CardPredicate) -> Self {
         Self::CreateDelayedTrigger {
+            intervening_if: None,
             remember: None,
             x: None,
             event: DelayedEvent::YouCastSpell(Box::new(predicate)),
@@ -5516,6 +5522,7 @@ impl Effect {
     /// Bind the objects now for the first subsequent occurrence (CR 603.7).
     pub fn when_next(event: DelayedEvent, remember: ObjectSelector, effects: Vec<Effect>) -> Self {
         Self::CreateDelayedTrigger {
+            intervening_if: None,
             event,
             remember: Some(remember),
             x: None,

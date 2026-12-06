@@ -57,6 +57,16 @@ use crate::{
 };
 
 impl EffectFrame {
+    /// A program-less frame carrying only what a delayed trigger captured, so
+    /// its intervening-if reads `Remembered` when it would trigger (CR 603.4).
+    pub(crate) fn for_delayed_check(trigger: &DelayedTrigger) -> Self {
+        Self {
+            remembered: trigger.remembered.clone(),
+            source_identity: Some(trigger.source_identity),
+            ..Self::for_stack(trigger.controller, Vec::new(), Vec::new())
+        }
+    }
+
     /// Lower the placed program's clauses using the same order as its target
     /// requirements. Retargeting and copying keep those requirement indices.
     fn for_stack(
@@ -4083,6 +4093,7 @@ impl Game {
                 )
             }
             Effect::CreateDelayedTrigger {
+                intervening_if,
                 event,
                 frequency,
                 expiry,
@@ -4139,7 +4150,7 @@ impl Game {
                         }
                     }
                 }
-                let program = DelayedEffects::new(program);
+                let program = DelayedEffects::with_intervening_if(program, intervening_if.clone());
                 for event in events {
                     self.add_delayed_trigger(DelayedTrigger {
                         remembered: remembered.clone(),
