@@ -9628,6 +9628,24 @@ fn starting_town_enters_tapped_unless_it_is_your_first_three_turns() {
     assert!(permanent(&s, town).tapped);
 }
 
+/// "Your first, second or third turn" counts the controller's own turns, so
+/// the opponent's Starting Town follows the opponent's turn count.
+#[test]
+fn starting_town_counts_its_controllers_turns_on_the_opponents_turn() {
+    use crate::support::play::play_land_as;
+    let mut s = five_color_setup(&["Starting Town"]);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.game_mut().state.turn.turns_completed[1] = 3;
+    let town = play_land_as(&mut s, 1, "Starting Town");
+    assert!(permanent(&s, town).tapped);
+
+    let mut s = five_color_setup(&["Starting Town"]);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.game_mut().state.turn.turns_completed[1] = 1;
+    let town = play_land_as(&mut s, 1, "Starting Town");
+    assert!(!permanent(&s, town).tapped);
+}
+
 /// Starting Town's enters-tapped and The Wandering Minstrel's enters-untapped
 /// replace the same event, so its controller orders them (CR 616.1): the last
 /// one applied wins.

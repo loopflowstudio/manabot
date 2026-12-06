@@ -641,6 +641,28 @@ pub fn play_land(s: &mut Scenario, name: &str) -> PermanentId {
         .expect("land entered")
 }
 
+/// Play `player`'s library copy of a land with the ordinary land action;
+/// the player must hold priority in their own main phase.
+pub fn play_land_as(s: &mut Scenario, player: usize, name: &str) -> PermanentId {
+    let id = crate::game::force_new_card_in_hand(s, player, name);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let i = find_object_action(
+        s,
+        id,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == id),
+        |a| matches!(a, Action::PlayLand { .. }),
+    );
+    let actual = match s.action_space().actions[i] {
+        Action::PlayLand { object, .. } => object,
+        _ => id,
+    };
+    s.step_action(i);
+    s.game()
+        .state
+        .permanent_of(now(s, actual))
+        .expect("land entered")
+}
+
 /// Play player 0's two-color land `name`, which enters tapped, and check it
 /// pays a one-colored-pip spell of each color in `colors` and of no other.
 /// `entered` settles and checks whatever the land does as it enters.
