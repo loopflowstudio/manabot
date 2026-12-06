@@ -45,7 +45,7 @@ def test_archive_roundtrip_preserves_live_rows_and_layout(
     batch: managym.ObservationBatch,
 ) -> None:
     fields = batch.layout.csr_fields["player_turn_state"]
-    assert fields[-1][:2] == ("end_steps", "int32")
+    assert fields[-1][:2] == ("flipped_coin", "uint8")
     dtype = np.dtype([(name, kind) for name, kind, _ in fields])
     values = batch.tables()["player_turn_state"][2]
     rows = np.frombuffer(values, dtype).reshape(-1, 2)
@@ -105,7 +105,7 @@ def test_format_one_archive_without_new_limits() -> None:
 OCCURRENCES = {
     "agent_player": ("additional_end_steps",),
     "opponent_player": ("additional_end_steps",),
-    "player_turn_state": ("combat_phases", "end_steps"),
+    "player_turn_state": ("combat_phases", "end_steps", "flipped_coin"),
 }
 TURN_BEFORE_EQUIP = ("equip_abilities_activated", "max_attack_batch_power")
 TURN_BEFORE_COMBAT_DAMAGE = ("combat_damage_taken", *TURN_BEFORE_EQUIP)
