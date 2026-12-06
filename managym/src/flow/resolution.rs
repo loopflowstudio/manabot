@@ -4732,25 +4732,33 @@ impl Game {
                 .linked_ability_source(frame)
                 .map_or_else(Vec::new, |source| self.state.exiled_with(source).collect()),
             ObjectSelector::Attached => permanent(self.frame_attached(frame)),
-            ObjectSelector::AttachedTo(of) => self
-                .select(of, frame)
-                .into_iter()
-                .flat_map(|host| match self.state.permanent_of(host) {
-                    Some(host) => self
-                        .attachments(host)
-                        .filter_map(|id| self.permanent_object(id))
-                        .collect(),
-                    // A departed host answers with what was attached to it
-                    // as it left, keeping the attachments still on the board.
-                    None => self.object_lki(host).map_or_else(Vec::new, |lki| {
-                        lki.attachments
-                            .iter()
-                            .copied()
-                            .filter(|&attachment| self.state.permanent_of(attachment).is_some())
-                            .collect()
-                    }),
-                })
-                .collect(),
+            ObjectSelector::AttachedTo(of) => match (&**of, frame.source_ref()) {
+                // The departed source itself, not the card it became.
+                (ObjectSelector::This, Some(source))
+                    if self.state.permanent_of(source).is_none()
+                        && self.object_lki(source).is_some() =>
+                {
+                    vec![source]
+                }
+                _ => self.select(of, frame),
+            }
+            .into_iter()
+            .flat_map(|host| match self.state.permanent_of(host) {
+                Some(host) => self
+                    .attachments(host)
+                    .filter_map(|id| self.permanent_object(id))
+                    .collect(),
+                // A departed host answers with what was attached to it
+                // as it left, keeping the attachments still on the board.
+                None => self.object_lki(host).map_or_else(Vec::new, |lki| {
+                    lki.attachments
+                        .iter()
+                        .copied()
+                        .filter(|&attachment| self.state.permanent_of(attachment).is_some())
+                        .collect()
+                }),
+            })
+            .collect(),
             ObjectSelector::CanEquip { equipment, hosts } => {
                 let hosts = self.selected_permanents(hosts, frame);
                 self.selected_permanents(equipment, frame)

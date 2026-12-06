@@ -341,6 +341,9 @@ impl Game {
     /// "once each turn" limits and "dealt damage this turn" reset.
     pub(crate) fn end_turn_modifiers(&mut self) {
         self.end_turn_effects();
+        // "Until end of turn" control reverting is seen by this turn's delayed
+        // watchers before they expire (CR 514.2, 603.7).
+        self.process_game_events();
         self.expire_turn_cast_grants();
         self.end_skipped_combat_phases(self.active_player());
         if self

@@ -9501,3 +9501,171 @@ fn the_wandering_minstrel_ballad_creates_all_colors_elemental_with_five_towns() 
         &[],
     );
 }
+
+fn attached_to_object(s: &Scenario, attachment: PermanentId) -> Option<ObjectId> {
+    permanent(s, attachment)
+        .attached_to
+        .and_then(|target| target.object())
+}
+
+/// Stolen Uniform attaches the stolen Equipment to your creature, and its
+/// delayed watcher unattaches it when control reverts at cleanup (CR 514.3a).
+#[test]
+fn stolen_uniform_unattaches_the_equipment_when_control_reverts() {
+    let mut s = five_color_setup(&["Stolen Uniform", "Gray Ogre", "Buster Sword"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let sword = s.force_permanent_on_battlefield(1, "Buster Sword");
+    cast(&mut s, "Stolen Uniform");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(sword)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(permanent(&s, sword).controller, PlayerId(0));
+    assert_eq!(
+        attached_to_object(&s, sword),
+        Some(permanent(&s, ogre).object)
+    );
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(permanent(&s, sword).controller, PlayerId(1));
+    assert_eq!(attached_to_object(&s, sword), None, "unattached at cleanup");
+}
+
+/// If the Equipment moved to a creature you do not control before control
+/// reverts, the intervening condition fails and it stays attached.
+#[test]
+fn stolen_uniform_leaves_equipment_alone_once_it_is_on_an_opposing_creature() {
+    let mut s = five_color_setup(&["Stolen Uniform", "Gray Ogre", "Hill Giant", "Buster Sword"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let sword = s.force_permanent_on_battlefield(1, "Buster Sword");
+    cast(&mut s, "Stolen Uniform");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(sword)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let giant_object = permanent(&s, giant).object;
+    s.game_mut().state.permanents[sword]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
+        giant_object,
+    ));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(permanent(&s, sword).controller, PlayerId(1));
+    assert_eq!(attached_to_object(&s, sword), Some(giant_object));
+}
+
+/// Zidane steals a creature on entering; when it reverts, an opponent gaining
+/// control of a permanent from Zidane's controller makes a Treasure.
+#[test]
+fn zidane_makes_a_treasure_when_a_stolen_creature_returns() {
+    let mut s = five_color_setup(&["Zidane, Tantalus Thief", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    crate::support::play::enter_until_target(&mut s, "Zidane, Tantalus Thief");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, giant).controller, PlayerId(0));
+    assert!(keywords(&s, giant).has(Keyword::Lifelink));
+    assert!(keywords(&s, giant).has(Keyword::Haste));
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(permanent(&s, giant).controller, PlayerId(1));
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Accepting Magitek Scythe's attach grants first strike and a must-be-blocked
+/// requirement; the Equipment is attached to the chosen creature.
+#[test]
+fn magitek_scythe_attaches_on_entering_and_grants_first_strike() {
+    let mut s = five_color_setup(&["Magitek Scythe", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let scythe = crate::support::play::enter_until_target(&mut s, "Magitek Scythe");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    s.pass_priority();
+    let scythe = permanent_of(&s, now(&s, scythe)).unwrap();
+    let scythe_object = permanent(&s, scythe).object;
+    select_card(&mut s, scythe_object);
+    settle(&mut s);
+    assert_eq!(
+        attached_to_object(&s, scythe),
+        Some(permanent(&s, ogre).object)
+    );
+    assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 3));
+}
+
+/// Unexpected Request steals the creature, optionally attaches an Equipment,
+/// and unattaches exactly that Equipment at the next end step.
+#[test]
+fn unexpected_request_attaches_then_unattaches_at_end_step() {
+    let mut s = five_color_setup(&["Unexpected Request", "Hill Giant", "Buster Sword"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let sword = s.force_permanent_on_battlefield(0, "Buster Sword");
+    cast(&mut s, "Unexpected Request");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let sword_object = permanent(&s, sword).object;
+    select_card(&mut s, sword_object);
+    settle(&mut s);
+    assert_eq!(permanent(&s, giant).controller, PlayerId(0));
+    assert_eq!(
+        attached_to_object(&s, sword),
+        Some(permanent(&s, giant).object)
+    );
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(attached_to_object(&s, sword), None);
+}
+
+/// Declining the optional attach creates no end-step trigger.
+#[test]
+fn unexpected_request_declined_attach_does_nothing() {
+    let mut s = five_color_setup(&["Unexpected Request", "Hill Giant", "Buster Sword"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let sword = s.force_permanent_on_battlefield(0, "Buster Sword");
+    cast(&mut s, "Unexpected Request");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(attached_to_object(&s, sword), None);
+    assert!(s.game().state.delayed_triggers.is_empty());
+}
+
+/// Zack Fair's sacrifice moves his counter and an attached Equipment onto the
+/// target creature, which also gains indestructible.
+#[test]
+fn zack_fair_transfers_counters_and_equipment() {
+    let mut s = five_color_setup(&["Zack Fair", "Gray Ogre", "Buster Sword"]);
+    let zack = s.force_permanent_on_battlefield(0, "Zack Fair");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let sword = s.force_permanent_on_battlefield(0, "Buster Sword");
+    set_counters(&mut s, zack, CounterKind::PlusOnePlusOne, 1);
+    let zack_object = permanent(&s, zack).object;
+    s.game_mut().state.permanents[sword]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
+        zack_object,
+    ));
+    clear_summoning_sickness(&mut s, zack);
+    activate(&mut s, zack, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[zack].is_none());
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+    assert_eq!(
+        attached_to_object(&s, sword),
+        Some(permanent(&s, ogre).object)
+    );
+}

@@ -1,7 +1,7 @@
 //! Final Fantasy.
 use managym_state::ability::{
-    Aggregate, CastFrom, DamageKind, EntryCounters, CastManaValue, CastWindow, CompareOp, HistoryTurn, Modes, ObjectProperty, PlayerQuantity, TargetsTogether,
-    TriggerProgram, TurnCount,
+    Aggregate, CastFrom, CastManaValue, CastWindow, CompareOp, DamageKind, EntryCounters,
+    HistoryTurn, Modes, ObjectProperty, PlayerQuantity, TargetsTogether, TriggerProgram, TurnCount,
 };
 use managym_state::cost_modification::{CostModification, CostSubject, CostTarget};
 use managym_state::payment::How;
@@ -14,10 +14,10 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CardDefinition,
-        CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform, EntryChoiceKind, EntryUnless,
-        Keyword, Keywords, ManaAbility, MeldResultDefinition, PrintedCharacteristics,
-        EntryScope, Restriction, ReplacementEffect, SacrificeCost, StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction,
-        StaticScope, TransformAction,
+        CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform, EntryChoiceKind,
+        EntryScope, EntryUnless, Keyword, Keywords, ManaAbility, MeldResultDefinition,
+        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, StaticAbility,
+        StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope, TransformAction,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction, SpendPredicate},
@@ -6624,7 +6624,11 @@ fn equipment(
             name: name.into(),
             mana_cost: Some(ManaCost::parse(cost)),
             types: CardTypes::new([CardType::Artifact]),
-            supertypes: if legendary { vec!["Legendary".into()] } else { vec![] },
+            supertypes: if legendary {
+                vec!["Legendary".into()]
+            } else {
+                vec![]
+            },
             subtypes: vec!["Equipment".into()],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse(equip))],
             text_box: text_box.into(),
@@ -6635,7 +6639,11 @@ fn equipment(
 }
 
 fn attached_pump(power: i32, toughness: i32) -> StaticAbility {
-    StaticAbility::continuous(StaticScope::Attached, None, vec![Modification::pump(power, toughness)])
+    StaticAbility::continuous(
+        StaticScope::Attached,
+        None,
+        vec![Modification::pump(power, toughness)],
+    )
 }
 
 fn lion_heart() -> CardDefinition {
@@ -6698,17 +6706,31 @@ fn excalibur_ii() -> CardDefinition {
     let mut card = equipment("fin.excalibur_ii", "d42e5fed-67ac-46d7-a5d4-78f661f3e8b4", "Excalibur II", "{1}", true,
         "Whenever you gain life, put a charge counter on Excalibur II.\nEquipped creature gets +1/+1 for each charge counter on Excalibur II.\nEquip {3}", "{3}");
     card.printed.abilities = vec![Ability::Triggered {
-        condition: TriggerCondition::GainsLife { who: Actor::You, nth: None },
+        condition: TriggerCondition::GainsLife {
+            who: Actor::You,
+            nth: None,
+        },
         intervening_if: None,
-        program: vec![Effect::put_counters(ObjectSelector::This, CounterKind::Charge, 1)].into(),
+        program: vec![Effect::put_counters(
+            ObjectSelector::This,
+            CounterKind::Charge,
+            1,
+        )]
+        .into(),
     }];
     let charges = || {
-        ObjectSelector::This.property(ObjectProperty::Counters(CounterKind::Charge), Aggregate::Sum)
+        ObjectSelector::This.property(
+            ObjectProperty::Counters(CounterKind::Charge),
+            Aggregate::Sum,
+        )
     };
     card.printed.statics = vec![StaticAbility::continuous(
         StaticScope::Attached,
         None,
-        vec![Modification::ModifyPt { power: charges(), toughness: charges() }],
+        vec![Modification::ModifyPt {
+            power: charges(),
+            toughness: charges(),
+        }],
     )];
     card
 }

@@ -1058,6 +1058,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::Unprepare { .. } => "Effect::Unprepare",
         Effect::Tap { .. } => "Effect::Tap",
         Effect::Untap { .. } => "Effect::Untap",
+        Effect::Unattach { .. } => "Effect::Unattach",
         Effect::RemoveAllCounters { .. } => "Effect::RemoveAllCounters",
         Effect::GivePlayerCounters { .. } => "Effect::GivePlayerCounters",
         Effect::GainLife { .. } => "Effect::GainLife",
@@ -1119,7 +1120,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 109;
+const EFFECT_VARIANTS: usize = 110;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1172,6 +1173,7 @@ fn effect_witnesses() -> Vec<Effect> {
         ),
         Effect::tap(ObjectSelector::Attached),
         Effect::untap(ObjectSelector::This),
+        Effect::unattach(ObjectSelector::This),
         Effect::Prepare {
             what: ObjectSelector::This,
         },
@@ -1593,6 +1595,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Prepared { .. } => "TriggerCondition::Prepared",
         TriggerCondition::EntersTheBattlefield { .. } => "TriggerCondition::EntersTheBattlefield",
         TriggerCondition::Transforms { .. } => "TriggerCondition::Transforms",
+        TriggerCondition::ControlChanged { .. } => "TriggerCondition::ControlChanged",
         TriggerCondition::Dies { .. } => "TriggerCondition::Dies",
         TriggerCondition::Attacks { .. } => "TriggerCondition::Attacks",
         TriggerCondition::Crews { .. } => "TriggerCondition::Crews",
@@ -1652,6 +1655,11 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
                 ..Default::default()
             }),
             or_enters: true,
+        },
+        TriggerCondition::ControlChanged {
+            subject: TriggerSubject::Remembered,
+            from: Actor::You,
+            to: Actor::AnyPlayer,
         },
         TriggerCondition::Crews { subject: this() },
         TriggerCondition::Blocks {
@@ -1938,6 +1946,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::TriggeringMatches(_) => "Condition::TriggeringMatches",
         Condition::CardsThisWayMatch(_) => "Condition::CardsThisWayMatch",
         Condition::ObjectsShareColor { .. } => "Condition::ObjectsShareColor",
+        Condition::AttachedTo { .. } => "Condition::AttachedTo",
         Condition::TriggeringSpellMatches(_) => "Condition::TriggeringSpellMatches",
         Condition::TriggeringSpellManaFrom(_) => "Condition::TriggeringSpellManaFrom",
         Condition::Moved => "Condition::Moved",
@@ -2032,6 +2041,11 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::TriggeringSpellMatches(CardPredicate::subtype("Lesson")),
         Condition::TriggeringSpellManaFrom(CardPredicate::subtype("Treasure")),
+        Condition::AttachedTo {
+            attachment: Box::new(ObjectSelector::This),
+            host: Whose::controlled_by(Actor::You),
+            predicate: CardPredicate::creature(),
+        },
         Condition::Moved,
         Condition::WonFlip,
         Condition::TargetControlledByYou,
