@@ -1098,6 +1098,20 @@ pub fn blocks_against(
     walk_block_declaration(s)
 }
 
+/// Both printed names can be chosen. Only the main name has a card definition.
+pub fn assert_nameable_inset(card: &str, inset: &str) {
+    let names = managym::cards::content_pack::default_content_pack().name_candidates();
+    let definition = |name: &str| {
+        names
+            .iter()
+            .find(|row| row.name == name)
+            .unwrap_or_else(|| panic!("missing name candidate {name}"))
+            .definition
+    };
+    assert!(definition(card).is_some());
+    assert!(definition(inset).is_none());
+}
+
 /// Flashback uses an alternative cost, accepts ordinary cost modifiers and
 /// replaces any move off the stack, not just the move on resolution.
 pub fn flashback_cast_and_departure(name: &str, price: &str, mana_value: u8) {
@@ -1290,34 +1304,28 @@ pub fn landfall_entry_and_trigger_order(sources: [&str; 2], target_seat: usize) 
     assert!(s.game().state.stack_objects.is_empty());
     assert!(s.game().state.pending_triggers.is_empty());
 
-    let mut ordered_sources = vec![];
-    let mut check_both_orders = |s: &mut Scenario| {
+    let check_order = |s: &mut Scenario, order| {
         assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
-        ordered_sources.clear();
-        for i in 0..2 {
-            let mut branch = s.clone();
-            branch.step_action(i);
-            assert!(branch.choose_target(Target::Permanent(target)));
-            let stack = &branch.game().state.stack_objects;
-            let [StackObject::TriggeredAbility(bottom), StackObject::TriggeredAbility(top)] =
-                &stack[..]
-            else {
-                panic!("both landfall triggers must be stacked");
-            };
-            let bottom = bottom.source_object();
-            ordered_sources.push(top.source_object());
-            resolve_top(&mut branch);
-            let [StackObject::TriggeredAbility(remaining)] = &branch.game().state.stack_objects[..]
-            else {
-                panic!("only the landfall trigger put on first remains");
-            };
-            assert_eq!(remaining.source_object(), bottom);
-        }
-        assert!(objects
-            .iter()
-            .all(|object| ordered_sources.contains(object)));
-        s.step_action(0);
+        s.step_action(order);
         assert!(s.choose_target(Target::Permanent(target)));
+        let [StackObject::TriggeredAbility(bottom), StackObject::TriggeredAbility(top)] =
+            &s.game().state.stack_objects[..]
+        else {
+            panic!("both landfall triggers must be stacked");
+        };
+        let pair = [bottom.source_object(), top.source_object()];
+        resolve_top(s);
+        let [StackObject::TriggeredAbility(remaining)] = &s.game().state.stack_objects[..] else {
+            panic!("only the landfall trigger put on first remains");
+        };
+        assert_eq!(remaining.source_object(), pair[0]);
+        pair
+    };
+    let check_both_orders = |s: &mut Scenario| {
+        let alternate = check_order(&mut s.clone(), 1);
+        let chosen = check_order(s, 0);
+        assert!(chosen == objects || chosen == [objects[1], objects[0]]);
+        assert_eq!(alternate, [chosen[1], chosen[0]]);
         settle(s);
     };
     let wilds = play_land(&mut s, "Evolving Wilds");

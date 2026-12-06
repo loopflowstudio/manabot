@@ -18,8 +18,8 @@ use crate::support::{
     },
     play::{
         self, activate, activate_card, activate_named, attack_with, attack_with_group, bolt, cast,
-        cast_card, castable, choose, choose_mode, pass_until, resolve_top, select_card, settle,
-        spend_colorless, target_opponent,
+        cast_card, cast_profiles, castable, choose, choose_mode, pass_until, resolve_top,
+        select_card, settle, spend_colorless, target_opponent,
     },
 };
 use managym::state::ability::TriggerProgram;
@@ -8572,24 +8572,6 @@ fn trainee_counters_move_on_death_and_trigger_laid_to_rest() {
 // ---------------------------------------------------------------------------
 // Cleave (CR 702.148)
 // ---------------------------------------------------------------------------
-
-/// The profiles player 0 is offered for casting `object`.
-fn cast_profiles(s: &mut Scenario, object: ObjectId) -> Vec<SpellProfile> {
-    s.game_mut().scenario_refresh_priority().unwrap();
-    let object = now(s, object);
-    s.action_space()
-        .actions
-        .iter()
-        .filter_map(|action| match action {
-            Action::CastSpell {
-                object: offered,
-                profile,
-                ..
-            } if *offered == object => Some(*profile),
-            _ => None,
-        })
-        .collect()
-}
 
 /// Exile `name` from the top of player 0's library with Reckless Impulse,
 /// which lets player 0 play it through their next turn.

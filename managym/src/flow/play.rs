@@ -1971,11 +1971,11 @@ impl Game {
             .map(|origin| origin.object);
         if let Some(exiled) = exiled {
             if cast.from_prepared {
-                if let Some(source) = self.state.cast_permissions.grants.iter().find_map(|grant| {
-                    (grant.object == exiled && grant.is_keyword(PlayKeyword::Prepared))
-                        .then_some(grant.source)
-                        .flatten()
-                }) {
+                let source = self
+                    .issued_grants(exiled)
+                    .filter(|grant| grant.is_keyword(PlayKeyword::Prepared))
+                    .find_map(|grant| grant.source);
+                if let Some(source) = source {
                     self.unprepare(source);
                 }
             }

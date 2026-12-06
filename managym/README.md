@@ -700,95 +700,43 @@ stale ledger rows: 0
 
 ### Release-note mechanic rulings ledger
 
-The ledger accounts for every mechanic ruling and prose rules update in Wizards
-of the Coast's official release notes across covered sets. Every covered set
-keeps its own rows for returning mechanics so per-set counts match that set's
-release notes 1:1 and capture set-specific twists. `SETS` in
-`tests/rules/mechanic_rulings_ledger.rs` is the authoritative table of covered
-sets, source URLs, and ruling counts.
+Each covered set has one row per mechanic ruling or prose rules update in
+Wizards' release notes, including rulings for returning mechanics. When adding
+a set, record its code, release-note URL and ruling count in the guard's
+`SETS` table. Sort the JSON lines by `(set, mechanic, n)`, numbering rulings
+from 1 within each section. Give each ruling its governing CR subrule and a
+one-line paraphrase.
 [Mechanic rulings ledger](tests/fixtures/mechanic_rulings.jsonl) ·
-[Ledger guard and release-note sources](tests/rules/mechanic_rulings_ledger.rs)
+[Guard and release-note sources](tests/rules/mechanic_rulings_ledger.rs)
 
-Run the offline guard with `--no-capture` from the repository root to validate
-the ledger and print the per-`(set, mechanic)` sign-off rollup:
+Use the [CR example ledger's status fields](#comprehensive-rules-example-ledger).
+A `tested` row points to a test using a real card from the set, or to a
+rules test for an engine-wide change. Follow current Comprehensive Rules
+when they supersede a published ruling. Keep the original ordinal and explain
+the change in the summary. For `needs`, name the missing behavior or card.
+Commander rulings and informational notes can be `out-of-scope`.
+
+Name the ruling beside its test, for example
+`// Release notes: vow/cleave #1 (CR 702.148a)`. When several sets share a
+ruling, put the scenario in `tests/support/cards.rs` and call it with each
+set's card. Card-specific Oracle rulings can reference the same test.
+
+Run the guard from the repository root to print the count table for a closing
+PR. The `tested` column counts rows with active witnesses. The `ignored`
+column counts rows whose witness carries a bug ticket. The guard reads test
+attributes to produce these counts.
+[Card-batch handoff checks](../docs/development.md#card-batch-handoff-checks)
 
 ```bash
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  --test rules_tests -E 'test(mechanic_rulings)' --no-capture --test-threads 2
+  --test rules_tests -E 'test(mechanic_rulings)' --no-capture
 ```
 
-```text
-set  mechanic                  total  tested  ignored  needs out-of-scope
-vow  cleave                        4       4        0      0             0
-vow  daybound-nightbound          12      10        0      0             2
-...
-vow  soulbond                      8       0        0      8             0
-```
-
-In the rollup, `tested` counts active passing witnesses and `ignored` counts
-`tested` rows whose test carries `#[ignore = "MTG-<n>: …"]`, so the four status
-columns sum to `total`. Closing PRs paste this rollup (see
-[card-batch handoff checks](../docs/development.md#card-batch-handoff-checks));
-`jq` cannot report `ignored` counts because the attribute lives in Rust source.
-
-Each JSON line identifies one ruling by `(set, mechanic, n)` with `rule`
-(governing CR subrule), a one-line paraphrase `summary` (never vendored Wizards
-prose), and a flattened status (`tested`, `needs`, `out-of-scope`). Rows sort
-strictly by `(set, mechanic, n)` with consecutive 1-based `n` within each
-`(set, mechanic)`.
-
-```json
-{"set":"vow","mechanic":"cleave","n":1,"rule":"702.148a","status":"tested","test":"cards::vow::cleave_removes_each_bracketed_targeting_restriction","summary":"On the stack, cleaving a spell removes the rules text between square brackets."}
-{"set":"vow","mechanic":"daybound-nightbound","n":4,"rule":"732.2a","status":"out-of-scope","reason":"multiplayer","summary":"In Two-Headed Giant, day becomes night if nobody on the previous active team cast a spell."}
-{"set":"vow","mechanic":"soulbond","n":2,"rule":"702.95a","status":"needs","needs":["soulbond"],"summary":"Neither soulbond trigger chooses a target."}
-```
-
-- **`tested`** — names `test` as `cards::<set>::<fn>` (`cards/tests/cards/<set>.rs`)
-  exercising real cards of that set, or `rules::<mod>::<fn>`
-  (`tests/rules/<mod>.rs`) for engine-general rules updates. The guard checks
-  that the module and `#[test]` are unconditional. Expected outcomes come
-  from the release notes and Comprehensive Rules. If the rules have changed
-  since publication, keep the row, describe the change and test the current
-  ruling. Fix small general bugs inline. For a larger divergence, leave a
-  faithful reproducing test
-  marked `#[ignore = "MTG-<n>: <reason>"]` with a filed bug Task. Name tests
-  using the set file's convention (card-then-behavior, without ledger ordinals
-  or set prefixes) and add a line comment naming the witnessed rulings, such as
-  `// Release notes: vow/cleave #1 (CR 702.148a)`.
-- **`needs`** — carries a nonempty list of lowercase kebab-case slugs naming
-  missing mechanics/behaviors or an unbuilt card that will witness the ruling
-  (reusing slugs across the rules ledgers; never cohort placeholders).
-- **`out-of-scope`** — carries a nonempty `reason` for rulings outside modeled
-  two-player competitive rules (`commander`, `multiplayer`, `table procedure`,
-  `unmodeled casual variant`, `informational note`).
-
-When a returning mechanic shares the same ruling across sets (for example,
-Flashback, Landfall, or Food), write the scenario once as a card-parameterized
-helper in `managym/tests/support/cards.rs` (`managym-test-support`) and call it
-from a thin `#[test]` in each set file with a real card of that set. A ruling
-whose wording or outcome differs between sets gets its own test. Mechanic
-witnesses are also the shared tests that card-specific Oracle rulings can point
-at.
-
-The offline guard checks that the ledger's sets and per-set row counts match
-`SETS`, verifies `(set, mechanic, n)` order, consecutive ordinals, CR subrule
-numbers, one-line paraphrases, status fields, and referenced tests, and prints
-the per-`(set, mechanic)` rollup. To add a newly closing set, add its
-`(set, url, count)` entry to `SETS` in `tests/rules/mechanic_rulings_ledger.rs`
-and classify every mechanic ruling and prose rules update (excluding
-administrative sections such as Card Legality, Reminder Text, Templating
-Update, and Game Identifiers).
-
-For ad-hoc queries across one mechanic or across the rules ledgers:
+Inspect one section or find every ruling waiting on a mechanic.
 
 ```bash
-# Inspect one mechanic's rows in a set.
-jq -r 'select(.set=="vow" and .mechanic=="cleave") | [.n, .rule, .status, (.test // .reason // (.needs | join(",")))] | @tsv' \
-  managym/tests/fixtures/mechanic_rulings.jsonl
-
-# Find every row blocked on one mechanic across the rules ledgers.
-jq -r 'select(.needs | index("soulbond")?) | if .set then "\(.set)/\(.mechanic) #\(.n) (CR \(.rule))" else .rule end' \
-  managym/tests/fixtures/{cr_examples,external_scenarios,mechanic_rulings}.jsonl
+jq 'select(.set=="vow" and .mechanic=="cleave")' managym/tests/fixtures/mechanic_rulings.jsonl
+jq 'select(.needs | index("soulbond")?)' managym/tests/fixtures/{cr_examples,external_scenarios,mechanic_rulings}.jsonl
 ```
 
 ### Ability coverage fuzzing

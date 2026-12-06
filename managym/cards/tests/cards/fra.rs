@@ -11119,33 +11119,18 @@ fn diviner_is_only_a_creature_in_hand_on_the_stack_and_in_the_graveyard() {
     use crate::support::{
         game::{move_to_hand, plant_in_graveyard, response_priority_setup},
         inspect::{now, offered_targets},
-        play::{cast, cast_card, resolve_top},
+        play::{cast, cast_card, cast_profiles, resolve_top},
     };
-    use managym::{
-        agent::action::Action,
-        state::{
-            card::SpellProfile,
-            game_object::{PlayerId, Target},
-        },
+    use managym::state::{
+        card::SpellProfile,
+        game_object::{PlayerId, Target},
     };
 
     let mut s = response_priority_setup(&["Diviner of Victory", "Stingcaster Mage", "Think Twice"]);
     s.game_mut().skip_trivial = false;
     let diviner = move_to_hand(&mut s, "Diviner of Victory");
     s.set_player_mana_pool(0, "3UUUR");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    let profiles: Vec<_> = s
-        .action_space()
-        .actions
-        .iter()
-        .filter_map(|a| match a {
-            Action::CastSpell {
-                object, profile, ..
-            } if *object == diviner => Some(*profile),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(profiles, [SpellProfile::Front]);
+    assert_eq!(cast_profiles(&mut s, diviner), [SpellProfile::Front]);
     let mut hand_cast = s.clone();
     cast_card(&mut hand_cast, diviner);
     let spell = &hand_cast.game().state[now(&hand_cast, diviner)];
@@ -11362,18 +11347,7 @@ fn coursework_removes_the_prepare_copy_and_a_fizzled_cast_still_spends_it() {
 // Release notes: fra/prepare #12 (CR 723.5)
 #[test]
 fn unwind_history_is_a_name_without_a_separate_card() {
-    use managym::cards::content_pack::default_content_pack;
-    let names = default_content_pack().name_candidates();
-    let diviner = names
-        .iter()
-        .find(|row| row.name == "Diviner of Victory")
-        .unwrap();
-    let history = names
-        .iter()
-        .find(|row| row.name == "Unwind History")
-        .unwrap();
-    assert!(diviner.definition.is_some());
-    assert!(history.definition.is_none());
+    crate::support::cards::assert_nameable_inset("Diviner of Victory", "Unwind History");
 }
 
 // Release notes: fra/prepare #13 (CR 723.3c, 118.9)

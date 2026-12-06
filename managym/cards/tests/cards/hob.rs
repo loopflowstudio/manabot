@@ -9101,7 +9101,7 @@ fn bofurs_adventure_uses_its_own_face_and_only_resolution_permits_a_later_cast()
     use crate::support::{
         game::{move_to_hand, response_priority_setup},
         inspect::{now, permanent_of, top_spell, zone_of},
-        play::{cast_profile, castable, settle},
+        play::{cast_profile, cast_profiles, castable, settle},
     };
     use managym::state::{card::InsetSpell, mana::Color, zone::ZoneType};
     let bofur = "Bofur, Reliable Guardian";
@@ -9155,19 +9155,7 @@ fn bofurs_adventure_uses_its_own_face_and_only_resolution_permits_a_later_cast()
     assert!(!castable(&mut off_turn, exiled));
 
     s.set_player_mana_pool(0, "5WW");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    let profiles: Vec<_> = s
-        .action_space()
-        .actions
-        .iter()
-        .filter_map(|action| match action {
-            managym::agent::action::Action::CastSpell {
-                object, profile, ..
-            } if *object == exiled => Some(*profile),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(profiles, [SpellProfile::Front]);
+    assert_eq!(cast_profiles(&mut s, exiled), [SpellProfile::Front]);
     cast_profile(&mut s, card, SpellProfile::Front);
     assert!(matches!(
         &s.game().state[top_spell(&s).object].inset,
@@ -9183,17 +9171,14 @@ fn a_free_sorcery_permission_casts_burglars_plot_but_not_bilbo() {
     use crate::support::{
         game::{move_to_hand, response_priority_setup},
         inspect::{top_spell, zone_of},
-        play::cast_profile,
+        play::{cast_profile, cast_profiles},
     };
-    use managym::{
-        agent::action::Action,
-        state::{
-            ability::Actor,
-            card::StaticAbility,
-            permission::{PlayScope, StaticPlay},
-            predicate::CardPredicate,
-            zone::ZoneType,
-        },
+    use managym::state::{
+        ability::Actor,
+        card::StaticAbility,
+        permission::{PlayScope, StaticPlay},
+        predicate::CardPredicate,
+        zone::ZoneType,
     };
     let mut s = response_priority_setup(&["Bilbo, Luckwearer", "Omniscience", "Gray Ogre"]);
     s.game_mut().skip_trivial = false;
@@ -9216,19 +9201,7 @@ fn a_free_sorcery_permission_casts_burglars_plot_but_not_bilbo() {
     let ogres = [0, 1].map(|seat| s.force_permanent_on_battlefield(seat, "Gray Ogre"));
     let bilbo = move_to_hand(&mut s, "Bilbo, Luckwearer");
     s.set_player_mana_pool(0, "");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    let profiles: Vec<_> = s
-        .action_space()
-        .actions
-        .iter()
-        .filter_map(|action| match action {
-            Action::CastSpell {
-                object, profile, ..
-            } if *object == bilbo => Some(*profile),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(profiles, [SpellProfile::Adventure]);
+    assert_eq!(cast_profiles(&mut s, bilbo), [SpellProfile::Adventure]);
     cast_profile(&mut s, bilbo, SpellProfile::Adventure);
     for ogre in ogres {
         assert!(s.choose_target(Target::Permanent(ogre)));
@@ -9324,18 +9297,7 @@ fn bofur_copies_keep_the_adventure_only_until_they_change_zones() {
 // Release notes: hob/adventure #11 (CR 716.5)
 #[test]
 fn burglars_plot_is_a_name_without_a_separate_card() {
-    use managym::cards::content_pack::default_content_pack;
-    let names = default_content_pack().name_candidates();
-    let bilbo = names
-        .iter()
-        .find(|row| row.name == "Bilbo, Luckwearer")
-        .unwrap();
-    let plot = names
-        .iter()
-        .find(|row| row.name == "Burglar's Plot")
-        .unwrap();
-    assert!(bilbo.definition.is_some());
-    assert!(plot.definition.is_none());
+    crate::support::cards::assert_nameable_inset("Bilbo, Luckwearer", "Burglar's Plot");
 }
 
 // Release notes: hob/amass #4 (CR 701.47a, 603.6a)
