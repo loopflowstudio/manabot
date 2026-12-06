@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review: the Scryfall snapshot and its verifiers</title>
+<title>Concept review: the Scryfall snapshot and its verifiers (built)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,260 +848,185 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review: the Scryfall snapshot and its verifiers</h1>
+<h1>Concept review: the Scryfall snapshot and its verifiers (built)</h1>
 
 <p><strong>Area:</strong> how the card catalog is checked against Scryfall — the snapshot
-(<code>managym/tests/fixtures/scryfall_cards.json</code>), the script that records it, and the two
-verifiers that read it. <strong>Setup it serves:</strong> a card author (person or coverage Task)
-who adds ~50 definitions, rebuilds the extension, refreshes the snapshot, and needs CI to say
-which definition disagrees with which printing, offline.</p>
+(<code>managym/tests/fixtures/scryfall_cards.json</code>), the script that records it, the exception
+table, and the two verifiers that read them. <strong>Setup it serves:</strong> a card author (person
+or coverage Task) who adds ~50 definitions, rebuilds the extension, refreshes the snapshot, and needs
+CI to say offline which definition disagrees with which printing.</p>
 
-<p><strong>Stage:</strong> plan review. No code exists on the branch (HEAD is the base
-<code data-no-check>440e0f514c</code>). The plan's counts (2,145 printings, 103 tokens, 80 insets, 3
-exceptions) were not re-measured here: the extension is not built in this checkout.</p>
+<p><strong>Stage:</strong> built review of <code data-no-check>d43729b386</code>.
+<strong>Verdict: advance.</strong> The code implements the division the plan review asked for, and
+nothing found here blocks the outcome. Three below-bar findings go to <code>ship-review</code>.</p>
+
+<p><strong>Checked in this pass:</strong> the snapshot holds 2,145 entries, every key equals its
+entry's <code>id</code>, keys are sorted, and layouts are 1,836 normal, 103 token, 89 transform,
+49 prepare, 31 adventure, 25 saga, 6 meld, 6 modal_dfc. <code>tests/infra/test_check_scryfall.py</code>,
+<code>test_ci_selection.py</code> and <code>test_verify_plan.py</code> pass (294 tests, 125 s).
+<strong>Not rerun here:</strong> the Rust <code>conformance_tests</code> binary and the
+<code>--bulk</code> drift check; the implement pass reported both passing on this same commit, and
+CI runs the Rust one.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-  <thead><tr><th>Domain concept</th><th>Plan's code concept</th><th>Verdict</th></tr></thead>
+  <thead><tr><th>Domain concept</th><th>Code concept</th><th>Verdict</th></tr></thead>
   <tbody>
     <tr>
-      <td><strong>Printing</strong> — one Scryfall record with an id, set, layout and faces</td>
-      <td>Snapshot entry keyed by printing ID, a strict subset of Scryfall's own JSON, no synthetic fields</td>
-      <td>Matches. Because an entry <em>is</em> a Scryfall printing, <code>check.problems(entry, snapshot[id])</code> runs unchanged. This is the plan's best decision.</td>
+      <td><strong>Printing</strong></td>
+      <td>Snapshot entry keyed by printing ID; <code>snapshot_printing</code> projects a strict subset of Scryfall's JSON and never invents a field</td>
+      <td>Matches. <code>problems(entry, snapshot[id])</code> and <code>problems(entry, live_card)</code> are the same call.</td>
     </tr>
     <tr>
-      <td><strong>Face</strong> — front, back, inset, token face</td>
-      <td><code>card_faces[i]</code>; back-face rows are not separate entries</td>
-      <td>Matches. The name-keyed fixture had invented one entry per face; that goes.</td>
+      <td><strong>Face</strong></td>
+      <td><code>card_faces[i]</code>; Rust's <code>FixturePrinting::faces()</code> returns the top level when there are none</td>
+      <td>Matches. One entry per printing, no per-face entries.</td>
     </tr>
     <tr>
-      <td><strong>Catalog printing</strong> — a non-fixture card, meld result or printed token</td>
-      <td><code>check.build_entries</code> (exists) <em>and</em> a new <code>registered_printing_ids()</code> in the refresher</td>
-      <td>Split. Two predicates for one set, kept equal by a test.</td>
+      <td><strong>Catalog printing</strong></td>
+      <td><code>check.build_entries</code>, imported by the refresher</td>
+      <td>Matches. One predicate. Rust re-derives "has a <code>scryfall_id</code> and is not a fixture or emblem" from the registry, which it must to look a face up.</td>
     </tr>
     <tr>
-      <td><strong>Reading Scryfall</strong> — by ID, live or from the bulk archive</td>
-      <td><code>check.fetch</code> + <code>check.bulk_printings</code> (exist) <em>and</em> new <code>fetch_collection()</code> + <code>load_bulk()</code> in the refresher</td>
-      <td>Split. Two bulk readers and two live fetchers for the same records.</td>
+      <td><strong>Reading Scryfall</strong></td>
+      <td><code>check.printings(ids, bulk)</code>, imported by the refresher</td>
+      <td>Matches. Per-ID <code>fetch</code> is gone; the refresher has no HTTP code and no contact address.</td>
     </tr>
     <tr>
-      <td><strong>Agreement</strong> — the definition says what the printing says</td>
-      <td><code>check.problems</code> in Python <em>and</em> a full second implementation in <code>conformance_tests.rs</code></td>
-      <td><strong>Biggest mismatch.</strong> See below.</td>
+      <td><strong>Agreement: structure and shell</strong></td>
+      <td><code>check.problems</code></td>
+      <td>Matches. Rust's mana, color, type-line, P/T and loyalty renderers are deleted.</td>
     </tr>
     <tr>
-      <td><strong>Known disagreement</strong> — Scryfall and the engine differ on purpose</td>
-      <td><code>scryfall_exceptions.json</code>, pinned both sides, stale-checked, read by both languages</td>
-      <td>Right shape, one reader too many (follows from the row above).</td>
+      <td><strong>Agreement: rules text and keywords</strong></td>
+      <td><code>check_face</code> in <code>conformance_tests.rs</code>, now over backs, insets and tokens too</td>
+      <td>Matches, with two comparison normalizations that live only in Rust (finding 1).</td>
     </tr>
     <tr>
-      <td><strong>Drift</strong> — Scryfall changed since the snapshot</td>
-      <td><code>check_scryfall.py</code> live/bulk CLI</td>
-      <td>Works. Also derivable as "refresh produces a diff" — open question 2.</td>
+      <td><strong>Known disagreement</strong></td>
+      <td><code>scryfall_exceptions.json</code>, pinned both sides, read only by Python</td>
+      <td>Matches for front and token faces. Back and inset faces cannot carry one (finding 2).</td>
+    </tr>
+    <tr>
+      <td><strong>Snapshot covers the catalog</strong></td>
+      <td>One set equality in <code>test_native_catalog_face_join_and_snapshot_agreement</code></td>
+      <td>Matches. Rust fails on a missing entry and no longer reports stale ones.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatch: the plan writes the comparer twice</h2>
-
-<p>The Task exists because <code>problems()</code> already knows how to compare tokens, back faces
-and insets, and only lacked an offline source. Keying the snapshot by printing ID supplies that
-source. The plan then also teaches <code>conformance_tests.rs</code> everything
-<code>problems()</code> knows: printing id, set, layout, <code>modal_back</code>, inset selection and
-inset color derivation, CR 111.4 token naming, double-faced-token face selection, the exception
-table and its stale check.</p>
-
-<p>Today's overlap is already real. Python compares the shell of every card against the snapshot:</p>
-
-<div class="lf-codeblock" data-path="tests/infra/test_check_scryfall.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">tests/infra/test_check_scryfall.py:397-408</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="397"><td class="lf-ln lf-ln-single">397</td><td>    snapshot = json.loads(</td></tr>
-<tr class="lf-code-row" data-line="398"><td class="lf-ln lf-ln-single">398</td><td>        (ROOT / &quot;managym/tests/fixtures/scryfall_cards.json&quot;).read_text()</td></tr>
-<tr class="lf-code-row" data-line="399"><td class="lf-ln lf-ln-single">399</td><td>    )</td></tr>
-<tr class="lf-code-row" data-line="400"><td class="lf-ln lf-ln-single">400</td><td>    issues = []</td></tr>
-<tr class="lf-code-row" data-line="401"><td class="lf-ln lf-ln-single">401</td><td>    for row_ in rows:</td></tr>
-<tr class="lf-code-row" data-line="402"><td class="lf-ln lf-ln-single">402</td><td>        if row_[&quot;fixture&quot;] or row_[&quot;kind&quot;] not in {&quot;card&quot;, &quot;back_face&quot;, &quot;meld_result&quot;}:</td></tr>
-<tr class="lf-code-row" data-line="403"><td class="lf-ln lf-ln-single">403</td><td>            continue</td></tr>
-<tr class="lf-code-row" data-line="404"><td class="lf-ln lf-ln-single">404</td><td>        engine = check.engine_face(definitions[row_[&quot;card_def_id&quot;]])</td></tr>
-<tr class="lf-code-row" data-line="405"><td class="lf-ln lf-ln-single">405</td><td>        expected = snapshot[engine[&quot;name&quot;]]</td></tr>
-<tr class="lf-code-row" data-line="406"><td class="lf-ln lf-ln-single">406</td><td>        assert engine[&quot;type_line&quot;] == expected[&quot;type_line&quot;], engine[&quot;name&quot;]</td></tr>
-<tr class="lf-code-row" data-line="407"><td class="lf-ln lf-ln-single">407</td><td>        issues.extend(check.compare_faces(engine, expected, f&quot;{engine[&#39;name&#39;]}: &quot;))</td></tr>
-<tr class="lf-code-row" data-line="408"><td class="lf-ln lf-ln-single">408</td><td>    assert issues == []</td></tr>
-</tbody></table></div></div>
-
-<p>and Rust compares the same five shell fields with its own renderers:</p>
-
-<div class="lf-codeblock" data-path="managym/tests/conformance_tests.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/tests/conformance_tests.rs:233-293</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="233"><td class="lf-ln lf-ln-single">233</td><td>        // Mana cost. Compared as a canonicalized pip multiset — Scryfall</td></tr>
-<tr class="lf-code-row" data-line="234"><td class="lf-ln lf-ln-single">234</td><td>        // prints pips in color-wheel order ({G}{W}), the engine renders</td></tr>
-<tr class="lf-code-row" data-line="235"><td class="lf-ln lf-ln-single">235</td><td>        // WUBRG; ordering is cosmetic.</td></tr>
-<tr class="lf-code-row" data-line="236"><td class="lf-ln lf-ln-single">236</td><td>        let engine_cost = def</td></tr>
-<tr class="lf-code-row" data-line="237"><td class="lf-ln lf-ln-single">237</td><td>            .mana_cost</td></tr>
-<tr class="lf-code-row" data-line="238"><td class="lf-ln lf-ln-single">238</td><td>            .as_ref()</td></tr>
-<tr class="lf-code-row" data-line="239"><td class="lf-ln lf-ln-single">239</td><td>            .map(render_mana_cost)</td></tr>
-<tr class="lf-code-row" data-line="240"><td class="lf-ln lf-ln-single">240</td><td>            .unwrap_or_default();</td></tr>
-<tr class="lf-code-row" data-line="241"><td class="lf-ln lf-ln-single">241</td><td>        let scryfall_cost = fx.mana_cost.as_deref().unwrap_or_default();</td></tr>
-<tr class="lf-code-row" data-line="242"><td class="lf-ln lf-ln-single">242</td><td>        if canonical_cost(&amp;engine_cost) != canonical_cost(scryfall_cost) {</td></tr>
-<tr class="lf-code-row" data-line="243"><td class="lf-ln lf-ln-single">243</td><td>            failures.push(format!(</td></tr>
-<tr class="lf-code-row" data-line="244"><td class="lf-ln lf-ln-single">244</td><td>                &quot;{name}: mana cost {engine_cost:?} != Scryfall {scryfall_cost:?}&quot;</td></tr>
-<tr class="lf-code-row" data-line="245"><td class="lf-ln lf-ln-single">245</td><td>            ));</td></tr>
-<tr class="lf-code-row" data-line="246"><td class="lf-ln lf-ln-single">246</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="247"><td class="lf-ln lf-ln-single">247</td><td></td></tr>
-<tr class="lf-code-row" data-line="248"><td class="lf-ln lf-ln-single">248</td><td>        // Colors.</td></tr>
-<tr class="lf-code-row" data-line="249"><td class="lf-ln lf-ln-single">249</td><td>        let engine_colors: BTreeSet&lt;String&gt; = def</td></tr>
-<tr class="lf-code-row" data-line="250"><td class="lf-ln lf-ln-single">250</td><td>            .colors()</td></tr>
-<tr class="lf-code-row" data-line="251"><td class="lf-ln lf-ln-single">251</td><td>            .iter()</td></tr>
-<tr class="lf-code-row" data-line="252"><td class="lf-ln lf-ln-single">252</td><td>            .map(|c| c.symbol().to_string())</td></tr>
-<tr class="lf-code-row" data-line="253"><td class="lf-ln lf-ln-single">253</td><td>            .collect();</td></tr>
-<tr class="lf-code-row" data-line="254"><td class="lf-ln lf-ln-single">254</td><td>        let scryfall_colors: BTreeSet&lt;String&gt; = fx.colors.iter().cloned().collect();</td></tr>
-<tr class="lf-code-row" data-line="255"><td class="lf-ln lf-ln-single">255</td><td>        if engine_colors != scryfall_colors {</td></tr>
-<tr class="lf-code-row" data-line="256"><td class="lf-ln lf-ln-single">256</td><td>            failures.push(format!(</td></tr>
-<tr class="lf-code-row" data-line="257"><td class="lf-ln lf-ln-single">257</td><td>                &quot;{name}: colors {engine_colors:?} != Scryfall {scryfall_colors:?}&quot;</td></tr>
-<tr class="lf-code-row" data-line="258"><td class="lf-ln lf-ln-single">258</td><td>            ));</td></tr>
-<tr class="lf-code-row" data-line="259"><td class="lf-ln lf-ln-single">259</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="260"><td class="lf-ln lf-ln-single">260</td><td></td></tr>
-<tr class="lf-code-row" data-line="261"><td class="lf-ln lf-ln-single">261</td><td>        // Type line (types, supertypes, subtypes — subtypes verbatim).</td></tr>
-<tr class="lf-code-row" data-line="262"><td class="lf-ln lf-ln-single">262</td><td>        let engine_type_line = render_type_line(def);</td></tr>
-<tr class="lf-code-row" data-line="263"><td class="lf-ln lf-ln-single">263</td><td>        if engine_type_line != fx.type_line {</td></tr>
-<tr class="lf-code-row" data-line="264"><td class="lf-ln lf-ln-single">264</td><td>            failures.push(format!(</td></tr>
-<tr class="lf-code-row" data-line="265"><td class="lf-ln lf-ln-single">265</td><td>                &quot;{name}: type line {engine_type_line:?} != Scryfall {:?}&quot;,</td></tr>
-<tr class="lf-code-row" data-line="266"><td class="lf-ln lf-ln-single">266</td><td>                fx.type_line</td></tr>
-<tr class="lf-code-row" data-line="267"><td class="lf-ln lf-ln-single">267</td><td>            ));</td></tr>
-<tr class="lf-code-row" data-line="268"><td class="lf-ln lf-ln-single">268</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="269"><td class="lf-ln lf-ln-single">269</td><td></td></tr>
-<tr class="lf-code-row" data-line="270"><td class="lf-ln lf-ln-single">270</td><td>        // Printed power/toughness (&quot;*&quot; = CDA).</td></tr>
-<tr class="lf-code-row" data-line="271"><td class="lf-ln lf-ln-single">271</td><td>        let cda = def.pt_cda();</td></tr>
-<tr class="lf-code-row" data-line="272"><td class="lf-ln lf-ln-single">272</td><td>        let power = engine_pt(def.power, cda.and_then(|(power, _)| power));</td></tr>
-<tr class="lf-code-row" data-line="273"><td class="lf-ln lf-ln-single">273</td><td>        if power != fx.power {</td></tr>
-<tr class="lf-code-row" data-line="274"><td class="lf-ln lf-ln-single">274</td><td>            failures.push(format!(</td></tr>
-<tr class="lf-code-row" data-line="275"><td class="lf-ln lf-ln-single">275</td><td>                &quot;{name}: power {power:?} != Scryfall {:?}&quot;,</td></tr>
-<tr class="lf-code-row" data-line="276"><td class="lf-ln lf-ln-single">276</td><td>                fx.power</td></tr>
-<tr class="lf-code-row" data-line="277"><td class="lf-ln lf-ln-single">277</td><td>            ));</td></tr>
-<tr class="lf-code-row" data-line="278"><td class="lf-ln lf-ln-single">278</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="279"><td class="lf-ln lf-ln-single">279</td><td>        let toughness = engine_pt(def.toughness, cda.and_then(|(_, toughness)| toughness));</td></tr>
-<tr class="lf-code-row" data-line="280"><td class="lf-ln lf-ln-single">280</td><td>        if toughness != fx.toughness {</td></tr>
-<tr class="lf-code-row" data-line="281"><td class="lf-ln lf-ln-single">281</td><td>            failures.push(format!(</td></tr>
-<tr class="lf-code-row" data-line="282"><td class="lf-ln lf-ln-single">282</td><td>                &quot;{name}: toughness {toughness:?} != Scryfall {:?}&quot;,</td></tr>
-<tr class="lf-code-row" data-line="283"><td class="lf-ln lf-ln-single">283</td><td>                fx.toughness</td></tr>
-<tr class="lf-code-row" data-line="284"><td class="lf-ln lf-ln-single">284</td><td>            ));</td></tr>
-<tr class="lf-code-row" data-line="285"><td class="lf-ln lf-ln-single">285</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="286"><td class="lf-ln lf-ln-single">286</td><td></td></tr>
-<tr class="lf-code-row" data-line="287"><td class="lf-ln lf-ln-single">287</td><td>        let loyalty = def.loyalty.map(|n| n.to_string());</td></tr>
-<tr class="lf-code-row" data-line="288"><td class="lf-ln lf-ln-single">288</td><td>        if loyalty != fx.loyalty {</td></tr>
-<tr class="lf-code-row" data-line="289"><td class="lf-ln lf-ln-single">289</td><td>            failures.push(format!(</td></tr>
-<tr class="lf-code-row" data-line="290"><td class="lf-ln lf-ln-single">290</td><td>                &quot;{name}: loyalty {loyalty:?} != Scryfall {:?}&quot;,</td></tr>
-<tr class="lf-code-row" data-line="291"><td class="lf-ln lf-ln-single">291</td><td>                fx.loyalty</td></tr>
-<tr class="lf-code-row" data-line="292"><td class="lf-ln lf-ln-single">292</td><td>            ));</td></tr>
-<tr class="lf-code-row" data-line="293"><td class="lf-ln lf-ln-single">293</td><td>        }</td></tr>
-</tbody></table></div></div>
-
-<p>What only Rust checks is the part below those lines: keyword flags and the text box against
-Oracle text. What only Python checks is printing structure. The plan grows the overlap instead of
-finishing the division.</p>
+<h2>Biggest mismatch at plan stage, now closed</h2>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <h4>Plan as written</h4>
+    <h4>Base (name-keyed)</h4>
     <ul>
-      <li><code>problems()</code>: id, set, layout, face pairing, token naming, name, type line, mana, colors, P/T, loyalty, defense, exceptions</li>
-      <li><code>conformance_tests.rs</code>: <em>all of the above again</em>, plus keywords and Oracle text; second exception reader and stale check; second token-name table reader</li>
-      <li>Three places assert snapshot keys = catalog printings (Rust, <code>test_check_scryfall.py</code>, <code>test_current_content.py</code>)</li>
-      <li>A new layout (DSK Rooms are <code>split</code>, today in <code>UNSUPPORTED_LAYOUTS</code>) is taught to Python and to Rust</li>
+      <li>2,137 entries keyed by card name, one per face, 8 of them raw curl payloads</li>
+      <li>No tokens, 1 of 80 insets</li>
+      <li>Rust and Python each compared mana, colors, type line, P/T and loyalty</li>
+      <li>Three tests asserted snapshot keys = catalog</li>
+      <li>Refresher and checker each selected catalog rows and each read Scryfall</li>
     </ul>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <h4>One owner per fact</h4>
+    <h4>This branch</h4>
     <ul>
-      <li><code>problems()</code> owns <strong>printing structure and shell</strong> for every kind, over the snapshot in CI and over live Scryfall for drift. Only reader of the exception table.</li>
-      <li><code>conformance_tests.rs</code> owns <strong>rules text and keywords</strong> for every face — cards, backs, meld results, insets, tokens. It selects a face by name and compares nothing else.</li>
-      <li>Deleted from Rust: mana, colors, type line, P/T and loyalty comparisons with <code>render_mana_cost</code>, <code>canonical_cost</code>, <code>render_type_line</code>, <code>engine_pt</code> (~110 lines).</li>
-      <li>One key-set equality assertion, in <code>test_check_scryfall.py</code>.</li>
-      <li>A new layout is taught to <code>problems()</code> once; Rust needs only "which face has this name".</li>
+      <li>2,145 entries keyed by printing ID, 103 tokens, 80 insets</li>
+      <li><code>problems()</code> owns structure, shell and exceptions; Rust owns text and keywords</li>
+      <li>One key-set equality</li>
+      <li>Refresher is a projection and a write: 79 lines, imports <code>build_entries</code> and <code>printings</code></li>
     </ul>
   
   </div>
 </div>
 
 
-<p>All three planned exceptions are shell fields (<code>colors</code>, <code>power</code>,
-<code>toughness</code>), so under this division Rust needs no exception table at all. Card source
-changes select every CI job, so the Python comparer runs wherever the Rust one does.</p>
+<p>The whole CI agreement check is now this:</p>
 
-<h2>Second mismatch: two ways to read Scryfall</h2>
-
-<p>The checker already selects catalog printings and streams the bulk archive:</p>
-
-<div class="lf-codeblock" data-path="managym/cards/tests/cards/check_scryfall.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/check_scryfall.py:58-77</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="58"><td class="lf-ln lf-ln-single">58</td><td>def build_entries(</td></tr>
-<tr class="lf-code-row" data-line="59"><td class="lf-ln lf-ln-single">59</td><td>    rows: list[managym.PoolDefinition], definitions: list[dict]</td></tr>
-<tr class="lf-code-row" data-line="60"><td class="lf-ln lf-ln-single">60</td><td>) -&gt; list[CatalogEntry]:</td></tr>
-<tr class="lf-code-row" data-line="61"><td class="lf-ln lf-ln-single">61</td><td>    backs = {}</td></tr>
-<tr class="lf-code-row" data-line="62"><td class="lf-ln lf-ln-single">62</td><td>    for row in rows:</td></tr>
-<tr class="lf-code-row" data-line="63"><td class="lf-ln lf-ln-single">63</td><td>        if row[&quot;kind&quot;] == &quot;back_face&quot;:</td></tr>
-<tr class="lf-code-row" data-line="64"><td class="lf-ln lf-ln-single">64</td><td>            index = row[&quot;card_def_id&quot;]</td></tr>
-<tr class="lf-code-row" data-line="65"><td class="lf-ln lf-ln-single">65</td><td>            back = definitions[index]</td></tr>
-<tr class="lf-code-row" data-line="66"><td class="lf-ln lf-ln-single">66</td><td>            backs[index, back[&quot;name&quot;]] = back</td></tr>
-<tr class="lf-code-row" data-line="67"><td class="lf-ln lf-ln-single">67</td><td>    entries = []</td></tr>
-<tr class="lf-code-row" data-line="68"><td class="lf-ln lf-ln-single">68</td><td>    for row in rows:</td></tr>
-<tr class="lf-code-row" data-line="69"><td class="lf-ln lf-ln-single">69</td><td>        if row[&quot;fixture&quot;] or not row[&quot;scryfall_id&quot;]:</td></tr>
-<tr class="lf-code-row" data-line="70"><td class="lf-ln lf-ln-single">70</td><td>            continue</td></tr>
-<tr class="lf-code-row" data-line="71"><td class="lf-ln lf-ln-single">71</td><td>        if row[&quot;kind&quot;] not in (&quot;card&quot;, &quot;token&quot;, &quot;meld_result&quot;):</td></tr>
-<tr class="lf-code-row" data-line="72"><td class="lf-ln lf-ln-single">72</td><td>            continue</td></tr>
-<tr class="lf-code-row" data-line="73"><td class="lf-ln lf-ln-single">73</td><td>        index = row[&quot;card_def_id&quot;]</td></tr>
-<tr class="lf-code-row" data-line="74"><td class="lf-ln lf-ln-single">74</td><td>        definition = definitions[index]</td></tr>
-<tr class="lf-code-row" data-line="75"><td class="lf-ln lf-ln-single">75</td><td>        back = backs.get((index + 1, definition.get(&quot;back_face&quot;)))</td></tr>
-<tr class="lf-code-row" data-line="76"><td class="lf-ln lf-ln-single">76</td><td>        entries.append(CatalogEntry(row, definition, back))</td></tr>
-<tr class="lf-code-row" data-line="77"><td class="lf-ln lf-ln-single">77</td><td>    return sorted(entries, key=lambda entry: entry.label)</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/cards/tests/cards/check_scryfall.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/check_scryfall.py:234-252</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="234"><td class="lf-ln lf-ln-single">234</td><td>def fetch(scryfall_id: str) -&gt; dict:</td></tr>
-<tr class="lf-code-row" data-line="235"><td class="lf-ln lf-ln-single">235</td><td>    request = urllib.request.Request(</td></tr>
-<tr class="lf-code-row" data-line="236"><td class="lf-ln lf-ln-single">236</td><td>        f&quot;https://api.scryfall.com/cards/{scryfall_id}&quot;,</td></tr>
-<tr class="lf-code-row" data-line="237"><td class="lf-ln lf-ln-single">237</td><td>        headers={&quot;User-Agent&quot;: USER_AGENT, &quot;Accept&quot;: &quot;application/json&quot;},</td></tr>
-<tr class="lf-code-row" data-line="238"><td class="lf-ln lf-ln-single">238</td><td>    )</td></tr>
-<tr class="lf-code-row" data-line="239"><td class="lf-ln lf-ln-single">239</td><td>    with urllib.request.urlopen(request, timeout=30) as response:</td></tr>
-<tr class="lf-code-row" data-line="240"><td class="lf-ln lf-ln-single">240</td><td>        return json.load(response)</td></tr>
-<tr class="lf-code-row" data-line="241"><td class="lf-ln lf-ln-single">241</td><td></td></tr>
-<tr class="lf-code-row" data-line="242"><td class="lf-ln lf-ln-single">242</td><td></td></tr>
-<tr class="lf-code-row" data-line="243"><td class="lf-ln lf-ln-single">243</td><td>def bulk_printings(path: Path, ids: set[str]) -&gt; dict[str, dict]:</td></tr>
-<tr class="lf-code-row" data-line="244"><td class="lf-ln lf-ln-single">244</td><td>    &quot;&quot;&quot;Scan the archive once, keeping only selected printings in memory.&quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="245"><td class="lf-ln lf-ln-single">245</td><td>    selected = {}</td></tr>
-<tr class="lf-code-row" data-line="246"><td class="lf-ln lf-ln-single">246</td><td>    with gzip.open(path, &quot;rt&quot;, encoding=&quot;utf-8&quot;) as source:</td></tr>
-<tr class="lf-code-row" data-line="247"><td class="lf-ln lf-ln-single">247</td><td>        for card in map(json.loads, source):</td></tr>
-<tr class="lf-code-row" data-line="248"><td class="lf-ln lf-ln-single">248</td><td>            if card[&quot;id&quot;] in ids:</td></tr>
-<tr class="lf-code-row" data-line="249"><td class="lf-ln lf-ln-single">249</td><td>                selected[card[&quot;id&quot;]] = card</td></tr>
-<tr class="lf-code-row" data-line="250"><td class="lf-ln lf-ln-single">250</td><td>                if len(selected) == len(ids):</td></tr>
-<tr class="lf-code-row" data-line="251"><td class="lf-ln lf-ln-single">251</td><td>                    break</td></tr>
-<tr class="lf-code-row" data-line="252"><td class="lf-ln lf-ln-single">252</td><td>    return selected</td></tr>
+<div class="lf-codeblock" data-path="tests/infra/test_check_scryfall.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">tests/infra/test_check_scryfall.py:487-497</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="487"><td class="lf-ln lf-ln-single">487</td><td>    snapshot = json.loads(</td></tr>
+<tr class="lf-code-row" data-line="488"><td class="lf-ln lf-ln-single">488</td><td>        (ROOT / &quot;managym/tests/fixtures/scryfall_cards.json&quot;).read_text()</td></tr>
+<tr class="lf-code-row" data-line="489"><td class="lf-ln lf-ln-single">489</td><td>    )</td></tr>
+<tr class="lf-code-row" data-line="490"><td class="lf-ln lf-ln-single">490</td><td>    assert set(snapshot) == {entry.row[&quot;scryfall_id&quot;] for entry in entries}</td></tr>
+<tr class="lf-code-row" data-line="491"><td class="lf-ln lf-ln-single">491</td><td>    assert check.EXCEPTIONS.keys() &lt;= snapshot.keys(), &quot;stale Scryfall exception IDs&quot;</td></tr>
+<tr class="lf-code-row" data-line="492"><td class="lf-ln lf-ln-single">492</td><td>    issues = [</td></tr>
+<tr class="lf-code-row" data-line="493"><td class="lf-ln lf-ln-single">493</td><td>        f&quot;{entry.label}: {issue}&quot;</td></tr>
+<tr class="lf-code-row" data-line="494"><td class="lf-ln lf-ln-single">494</td><td>        for entry in entries</td></tr>
+<tr class="lf-code-row" data-line="495"><td class="lf-ln lf-ln-single">495</td><td>        for issue in check.problems(entry, snapshot[entry.row[&quot;scryfall_id&quot;]])</td></tr>
+<tr class="lf-code-row" data-line="496"><td class="lf-ln lf-ln-single">496</td><td>    ]</td></tr>
+<tr class="lf-code-row" data-line="497"><td class="lf-ln lf-ln-single">497</td><td>    assert issues == []</td></tr>
 </tbody></table></div></div>
 
-<p>The plan adds <code>registered_printing_ids()</code>, <code>load_bulk()</code> and
-<code>fetch_collection()</code> to the refresher beside them. Recommended: the refresher imports
-<code>build_entries</code> and one <code>printings(ids, bulk)</code> reader from the checker, and is
-left with the projection (<code>snapshot_printing</code>) and the write. The batched
-<code>/cards/collection</code> fetch replaces per-ID <code>fetch</code> for the live check too: a
-whole-catalog live check drops from ~2,145 paced GETs (several minutes) to 29 POSTs. The refresher's
-own <code>USER_AGENT</code>, which carries a personal email address in a tracked file, goes with
-<code>http_get</code>.</p>
+<p>and Rust picks a face by position or name and compares nothing about its shell:</p>
 
-<h2>Findings</h2>
+<div class="lf-codeblock" data-path="managym/tests/conformance_tests.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/tests/conformance_tests.rs:243-268</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="243"><td class="lf-ln lf-ln-single">243</td><td>        let faces = printing.faces();</td></tr>
+<tr class="lf-code-row" data-line="244"><td class="lf-ln lf-ln-single">244</td><td>        let face = if row.kind == DefinitionKind::Token {</td></tr>
+<tr class="lf-code-row" data-line="245"><td class="lf-ln lf-ln-single">245</td><td>            let mut matches = faces.iter().filter(|face| {</td></tr>
+<tr class="lf-code-row" data-line="246"><td class="lf-ln lf-ln-single">246</td><td>                face.name == name || name.strip_suffix(&quot; Token&quot;) == Some(face.name.as_str())</td></tr>
+<tr class="lf-code-row" data-line="247"><td class="lf-ln lf-ln-single">247</td><td>            });</td></tr>
+<tr class="lf-code-row" data-line="248"><td class="lf-ln lf-ln-single">248</td><td>            let face = matches.next();</td></tr>
+<tr class="lf-code-row" data-line="249"><td class="lf-ln lf-ln-single">249</td><td>            if matches.next().is_some() {</td></tr>
+<tr class="lf-code-row" data-line="250"><td class="lf-ln lf-ln-single">250</td><td>                failures.push(format!(</td></tr>
+<tr class="lf-code-row" data-line="251"><td class="lf-ln lf-ln-single">251</td><td>                    &quot;{name}: ambiguous token face in {}&quot;,</td></tr>
+<tr class="lf-code-row" data-line="252"><td class="lf-ln lf-ln-single">252</td><td>                    printing.face.name</td></tr>
+<tr class="lf-code-row" data-line="253"><td class="lf-ln lf-ln-single">253</td><td>                ));</td></tr>
+<tr class="lf-code-row" data-line="254"><td class="lf-ln lf-ln-single">254</td><td>                continue;</td></tr>
+<tr class="lf-code-row" data-line="255"><td class="lf-ln lf-ln-single">255</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="256"><td class="lf-ln lf-ln-single">256</td><td>            face</td></tr>
+<tr class="lf-code-row" data-line="257"><td class="lf-ln lf-ln-single">257</td><td>        } else {</td></tr>
+<tr class="lf-code-row" data-line="258"><td class="lf-ln lf-ln-single">258</td><td>            let index = usize::from(row.kind == DefinitionKind::BackFace);</td></tr>
+<tr class="lf-code-row" data-line="259"><td class="lf-ln lf-ln-single">259</td><td>            faces.get(index).filter(|face| face.name == name)</td></tr>
+<tr class="lf-code-row" data-line="260"><td class="lf-ln lf-ln-single">260</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="261"><td class="lf-ln lf-ln-single">261</td><td>        check_face(def, face, printing, &amp;mut failures);</td></tr>
+<tr class="lf-code-row" data-line="262"><td class="lf-ln lf-ln-single">262</td><td>        if let Some(inset) = &amp;def.inset {</td></tr>
+<tr class="lf-code-row" data-line="263"><td class="lf-ln lf-ln-single">263</td><td>            if !matches!(inset, InsetSpell::Cleave(_)) {</td></tr>
+<tr class="lf-code-row" data-line="264"><td class="lf-ln lf-ln-single">264</td><td>                let spell = inset.characteristics();</td></tr>
+<tr class="lf-code-row" data-line="265"><td class="lf-ln lf-ln-single">265</td><td>                let face = faces.get(1).filter(|face| face.name == spell.name);</td></tr>
+<tr class="lf-code-row" data-line="266"><td class="lf-ln lf-ln-single">266</td><td>                check_face(spell, face, printing, &amp;mut failures);</td></tr>
+<tr class="lf-code-row" data-line="267"><td class="lf-ln lf-ln-single">267</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="268"><td class="lf-ln lf-ln-single">268</td><td>        }</td></tr>
+</tbody></table></div></div>
+
+<h2>Walk from first contact</h2>
+
+<ol>
+  <li><strong>Author adds a card and forgets to refresh.</strong> Rust reports
+  <code>no Scryfall fixture entry … Rerun uv run python scripts/refresh_card_fixture.py</code>;
+  Python fails the key-set equality. Both name the fix.</li>
+  <li><strong>Refresh, live.</strong> 29 batched POSTs. A failed batch prints to stderr, every
+  definition in it is listed as missing, exit 1, and the old snapshot is left untouched (tested).</li>
+  <li><strong>Definition disagrees with its printing.</strong> The refresh still writes; CI names the
+  definition and field. Correct: the refresher records Scryfall, it does not judge the engine.</li>
+  <li><strong>Scryfall fixes a pinned error.</strong> After the next refresh the exception no longer
+  matches both pinned values and the Python check fails as stale.</li>
+  <li><strong>Card removed.</strong> Python fails the key-set equality; an exception for it fails as
+  stale.</li>
+</ol>
+
+<h2>Findings (all below the bar; deferred to ship-review)</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Split the verifiers by fact, not by language</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">1. Two Rust-only comparison normalizations are quiet rules</span>
+    <span class="lf-decision-rec">Recommended: Note</span>
   </div>
   <div class="lf-decision-body">
-  <p><em>This work.</em> Applied to <code>plan.md</code>. Reversible: restoring Rust shell checks is
-  a self-contained diff. Recorded in <code>questions.md</code> as assumption 3 because it removes
-  checks from a Rust test the Task brief only said to "update".</p>
+  <p><em>Separate outcome, small, or leave.</em> <code>face_keywords</code> attributes whole-printing
+  keyword tags to the face that prints them, and <code>same_text</code> accepts a token's own name
+  for <code>this token</code> in one trailing clause. Both were forced by real data (Odric,
+  Blood-Cursed; the M20 Pridemate token), both have a directed test, and neither edits the snapshot
+  or the engine. They are the right size today. If a second self-reference shape appears, the rule
+  belongs in <code>normalize_text</code> as a general CR 201.5 name substitution, not a second
+  special case.</p>
 </div>
-  <div data-choice="f1" data-label="1. Split the verifiers by fact, not by language">
+  <div data-choice="f1" data-label="1. Two Rust-only comparison normalizations are quiet rules">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1111,14 +1036,16 @@ own <code>USER_AGENT</code>, which carries a personal email address in a tracked
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. One catalog-printing selection and one Scryfall reader</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">2. An exception can only pin a front or token face</span>
+    <span class="lf-decision-rec">Recommended: Note</span>
   </div>
   <div class="lf-decision-body">
-  <p><em>This work.</em> Applied to <code>plan.md</code>. Changes the live check from per-ID GETs to
-  batched collection requests; flags and output stay the same.</p>
+  <p><em>Speculative.</em> <code>problems()</code> passes the printing's exceptions to the front
+  face and to token faces. A pin for a back or inset field would be reported as stale against the
+  front. No such disagreement exists in 2,145 printings. If one appears, key the table by face name
+  under the printing ID rather than adding a prefix convention.</p>
 </div>
-  <div data-choice="f2" data-label="2. One catalog-printing selection and one Scryfall reader">
+  <div data-choice="f2" data-label="2. An exception can only pin a front or token face">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1128,15 +1055,18 @@ own <code>USER_AGENT</code>, which carries a personal email address in a tracked
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Assert snapshot keys = catalog printings once</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">3. Stale snapshot entries are now a Python-only failure</span>
+    <span class="lf-decision-rec">Recommended: Note</span>
   </div>
   <div class="lf-decision-body">
-  <p><em>This work.</em> Applied. The <code>test_current_content.py</code> test and its import of the
-  refresher are deleted rather than rewritten; <code>test_check_scryfall.py</code> holds the one
-  equality. Rust still fails on a definition with no entry, because it has to look the face up.</p>
+  <p><em>This work, accepted as built.</em> Rust used to fail on a snapshot entry with no
+  registration. That check moved to the single key-set equality. The CI selector routes
+  <code>scryfall_cards.json</code> to <code>rust python_unit semantic_conformance</code>, so both
+  run whenever the file changes. A person running only <code>cargo nextest</code> locally will not
+  see a stale entry; <code>docs/development.md</code> lists the Python test in the card-batch
+  handoff checks.</p>
 </div>
-  <div data-choice="f3" data-label="3. Assert snapshot keys = catalog printings once">
+  <div data-choice="f3" data-label="3. Stale snapshot entries are now a Python-only failure">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1144,57 +1074,30 @@ own <code>USER_AGENT</code>, which carries a personal email address in a tracked
 </div>
 
 
-<div class="lf-decision" data-decision-id="f4">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">4. scryfall.rs header still says names and sets are confirmed online</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><em>This work.</em> <code>managym/cards/tests/cards/scryfall.rs</code> lines 1–4 were missing
-  from the plan's doc surfaces. Added.</p>
-</div>
-  <div data-choice="f4" data-label="4. scryfall.rs header still says names and sets are confirmed online">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<h2>Open questions</h2>
+<h2>Open questions carried from the plan review</h2>
 
 <div data-choice="q1" data-label="Q1 one comparer">
-  <p><strong>1. Go all the way to one comparer?</strong> The definitions JSON already carries
-  <code>text_box</code> and <code>keywords</code>, so <code>problems()</code> could own text and
-  keywords too and the Rust comparison (~330 lines) could go. Cost: porting the 18-keyword table and
-  text normalization, and losing the cargo-only feedback loop for Oracle text. <em>Separate outcome,
-  about a day.</em> Not applied.</p>
+  <p><strong>1. Go all the way to one comparer?</strong> Port text and keywords to
+  <code>problems()</code> and delete the Rust comparison. Finding 1 is a mild argument for it: the
+  normalizations would sit beside the exception table. <em>Separate outcome, about a day.</em></p>
   <button data-value="a">1a. Keep text and keywords in Rust</button>
   <button data-value="b">1b. File a Task for one Python comparer</button>
 </div>
 
 <div data-choice="q2" data-label="Q2 drift check">
-  <p><strong>2. Is the live check still a separate command?</strong> Once CI compares the engine to
-  the snapshot, drift is "refresh produces a diff". <code>refresh_card_fixture.py --check</code>
-  could replace the checker's CLI, <code>--set</code>/<code>--key</code> filters and three CLI
-  tests. The plan keeps the CLI, as the Task brief says. <em>Separate outcome, small.</em></p>
+  <p><strong>2. Fold drift into the refresher?</strong> Drift is now "refresh produces a diff", so
+  <code>refresh_card_fixture.py --check</code> could replace the checker's CLI and its filters.
+  <em>Separate outcome, small.</em></p>
   <button data-value="a">2a. Keep the check_scryfall CLI</button>
   <button data-value="b">2b. File a Task to fold drift into the refresher</button>
 </div>
 
-<h2>Notes (speculative, no action)</h2>
-<ul>
-  <li>Two of the three exceptions are the same fact: a creator-sized token prints <code>*/*</code>
-  and the engine stores <code>0/0</code>. Two rows are fine as data. A third should become a rule in
-  <code>printed_pt</code> instead.</li>
-  <li>The <code>thob</code> Bird Soldier missing <code>W</code> is a Scryfall data error. The stale
-  check will force the row out when it is fixed upstream.</li>
-  <li>The file keeps the name <code>scryfall_cards.json</code> while holding tokens. Scryfall calls
-  every such record a card, and frozen manifests cite the path as <code>source_uri</code>, so the
-  name stays. Those manifests carry no hash of the file; git history holds the 2026-10-21 contents.</li>
-</ul>
+<h2>Legacy clashes</h2>
+<p>None new. The frozen <code>experiments/protocols/elemental-183-*.json</code> manifests cite the
+old path and hash of the snapshot and refresher as evidence of a past commit; they are untouched,
+as the plan required.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"6600da"},"directory":"/Users/jack/src/manabot.6600da-key-scryfall-cards","base":"440e0f514c3e76d1a20f87e7f80ba6486a320ab2","head":"440e0f514c","path":".lf/scratch/concept-review.html","build_id":"e86dc8ff436d4e93","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"6600da"},"directory":"/Users/jack/src/manabot.6600da-key-scryfall-cards","base":"e0edc033dc865c94b3b5ea84b28a05e672e0cce1","head":"d43729b386","path":".lf/scratch/concept-review.html","build_id":"7f86b1b825701a01","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

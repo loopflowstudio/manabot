@@ -1,174 +1,166 @@
-<h1>Concept review: the Scryfall snapshot and its verifiers</h1>
+<h1>Concept review: the Scryfall snapshot and its verifiers (built)</h1>
 
 <p><strong>Area:</strong> how the card catalog is checked against Scryfall — the snapshot
-(<code>managym/tests/fixtures/scryfall_cards.json</code>), the script that records it, and the two
-verifiers that read it. <strong>Setup it serves:</strong> a card author (person or coverage Task)
-who adds ~50 definitions, rebuilds the extension, refreshes the snapshot, and needs CI to say
-which definition disagrees with which printing, offline.</p>
+(<code>managym/tests/fixtures/scryfall_cards.json</code>), the script that records it, the exception
+table, and the two verifiers that read them. <strong>Setup it serves:</strong> a card author (person
+or coverage Task) who adds ~50 definitions, rebuilds the extension, refreshes the snapshot, and needs
+CI to say offline which definition disagrees with which printing.</p>
 
-<p><strong>Stage:</strong> plan review. No code exists on the branch (HEAD is the base
-<code data-no-check>440e0f514c</code>). The plan's counts (2,145 printings, 103 tokens, 80 insets, 3
-exceptions) were not re-measured here: the extension is not built in this checkout.</p>
+<p><strong>Stage:</strong> built review of <code data-no-check>d43729b386</code>.
+<strong>Verdict: advance.</strong> The code implements the division the plan review asked for, and
+nothing found here blocks the outcome. Three below-bar findings go to <code>ship-review</code>.</p>
+
+<p><strong>Checked in this pass:</strong> the snapshot holds 2,145 entries, every key equals its
+entry's <code>id</code>, keys are sorted, and layouts are 1,836 normal, 103 token, 89 transform,
+49 prepare, 31 adventure, 25 saga, 6 meld, 6 modal_dfc. <code>tests/infra/test_check_scryfall.py</code>,
+<code>test_ci_selection.py</code> and <code>test_verify_plan.py</code> pass (294 tests, 125 s).
+<strong>Not rerun here:</strong> the Rust <code>conformance_tests</code> binary and the
+<code>--bulk</code> drift check; the implement pass reported both passing on this same commit, and
+CI runs the Rust one.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-  <thead><tr><th>Domain concept</th><th>Plan's code concept</th><th>Verdict</th></tr></thead>
+  <thead><tr><th>Domain concept</th><th>Code concept</th><th>Verdict</th></tr></thead>
   <tbody>
     <tr>
-      <td><strong>Printing</strong> — one Scryfall record with an id, set, layout and faces</td>
-      <td>Snapshot entry keyed by printing ID, a strict subset of Scryfall's own JSON, no synthetic fields</td>
-      <td>Matches. Because an entry <em>is</em> a Scryfall printing, <code>check.problems(entry, snapshot[id])</code> runs unchanged. This is the plan's best decision.</td>
+      <td><strong>Printing</strong></td>
+      <td>Snapshot entry keyed by printing ID; <code>snapshot_printing</code> projects a strict subset of Scryfall's JSON and never invents a field</td>
+      <td>Matches. <code>problems(entry, snapshot[id])</code> and <code>problems(entry, live_card)</code> are the same call.</td>
     </tr>
     <tr>
-      <td><strong>Face</strong> — front, back, inset, token face</td>
-      <td><code>card_faces[i]</code>; back-face rows are not separate entries</td>
-      <td>Matches. The name-keyed fixture had invented one entry per face; that goes.</td>
+      <td><strong>Face</strong></td>
+      <td><code>card_faces[i]</code>; Rust's <code>FixturePrinting::faces()</code> returns the top level when there are none</td>
+      <td>Matches. One entry per printing, no per-face entries.</td>
     </tr>
     <tr>
-      <td><strong>Catalog printing</strong> — a non-fixture card, meld result or printed token</td>
-      <td><code>check.build_entries</code> (exists) <em>and</em> a new <code>registered_printing_ids()</code> in the refresher</td>
-      <td>Split. Two predicates for one set, kept equal by a test.</td>
+      <td><strong>Catalog printing</strong></td>
+      <td><code>check.build_entries</code>, imported by the refresher</td>
+      <td>Matches. One predicate. Rust re-derives "has a <code>scryfall_id</code> and is not a fixture or emblem" from the registry, which it must to look a face up.</td>
     </tr>
     <tr>
-      <td><strong>Reading Scryfall</strong> — by ID, live or from the bulk archive</td>
-      <td><code>check.fetch</code> + <code>check.bulk_printings</code> (exist) <em>and</em> new <code>fetch_collection()</code> + <code>load_bulk()</code> in the refresher</td>
-      <td>Split. Two bulk readers and two live fetchers for the same records.</td>
+      <td><strong>Reading Scryfall</strong></td>
+      <td><code>check.printings(ids, bulk)</code>, imported by the refresher</td>
+      <td>Matches. Per-ID <code>fetch</code> is gone; the refresher has no HTTP code and no contact address.</td>
     </tr>
     <tr>
-      <td><strong>Agreement</strong> — the definition says what the printing says</td>
-      <td><code>check.problems</code> in Python <em>and</em> a full second implementation in <code>conformance_tests.rs</code></td>
-      <td><strong>Biggest mismatch.</strong> See below.</td>
+      <td><strong>Agreement: structure and shell</strong></td>
+      <td><code>check.problems</code></td>
+      <td>Matches. Rust's mana, color, type-line, P/T and loyalty renderers are deleted.</td>
     </tr>
     <tr>
-      <td><strong>Known disagreement</strong> — Scryfall and the engine differ on purpose</td>
-      <td><code>scryfall_exceptions.json</code>, pinned both sides, stale-checked, read by both languages</td>
-      <td>Right shape, one reader too many (follows from the row above).</td>
+      <td><strong>Agreement: rules text and keywords</strong></td>
+      <td><code>check_face</code> in <code>conformance_tests.rs</code>, now over backs, insets and tokens too</td>
+      <td>Matches, with two comparison normalizations that live only in Rust (finding 1).</td>
     </tr>
     <tr>
-      <td><strong>Drift</strong> — Scryfall changed since the snapshot</td>
-      <td><code>check_scryfall.py</code> live/bulk CLI</td>
-      <td>Works. Also derivable as "refresh produces a diff" — open question 2.</td>
+      <td><strong>Known disagreement</strong></td>
+      <td><code>scryfall_exceptions.json</code>, pinned both sides, read only by Python</td>
+      <td>Matches for front and token faces. Back and inset faces cannot carry one (finding 2).</td>
+    </tr>
+    <tr>
+      <td><strong>Snapshot covers the catalog</strong></td>
+      <td>One set equality in <code>test_native_catalog_face_join_and_snapshot_agreement</code></td>
+      <td>Matches. Rust fails on a missing entry and no longer reports stale ones.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatch: the plan writes the comparer twice</h2>
-
-<p>The Task exists because <code>problems()</code> already knows how to compare tokens, back faces
-and insets, and only lacked an offline source. Keying the snapshot by printing ID supplies that
-source. The plan then also teaches <code>conformance_tests.rs</code> everything
-<code>problems()</code> knows: printing id, set, layout, <code>modal_back</code>, inset selection and
-inset color derivation, CR 111.4 token naming, double-faced-token face selection, the exception
-table and its stale check.</p>
-
-<p>Today's overlap is already real. Python compares the shell of every card against the snapshot:</p>
-
-<lf-file path="tests/infra/test_check_scryfall.py" lines="397-408"></lf-file>
-
-<p>and Rust compares the same five shell fields with its own renderers:</p>
-
-<lf-file path="managym/tests/conformance_tests.rs" lines="233-293"></lf-file>
-
-<p>What only Rust checks is the part below those lines: keyword flags and the text box against
-Oracle text. What only Python checks is printing structure. The plan grows the overlap instead of
-finishing the division.</p>
+<h2>Biggest mismatch at plan stage, now closed</h2>
 
 <lf-component name="before-after">
   <div slot="before">
-    <h4>Plan as written</h4>
+    <h4>Base (name-keyed)</h4>
     <ul>
-      <li><code>problems()</code>: id, set, layout, face pairing, token naming, name, type line, mana, colors, P/T, loyalty, defense, exceptions</li>
-      <li><code>conformance_tests.rs</code>: <em>all of the above again</em>, plus keywords and Oracle text; second exception reader and stale check; second token-name table reader</li>
-      <li>Three places assert snapshot keys = catalog printings (Rust, <code>test_check_scryfall.py</code>, <code>test_current_content.py</code>)</li>
-      <li>A new layout (DSK Rooms are <code>split</code>, today in <code>UNSUPPORTED_LAYOUTS</code>) is taught to Python and to Rust</li>
+      <li>2,137 entries keyed by card name, one per face, 8 of them raw curl payloads</li>
+      <li>No tokens, 1 of 80 insets</li>
+      <li>Rust and Python each compared mana, colors, type line, P/T and loyalty</li>
+      <li>Three tests asserted snapshot keys = catalog</li>
+      <li>Refresher and checker each selected catalog rows and each read Scryfall</li>
     </ul>
   </div>
   <div slot="after">
-    <h4>One owner per fact</h4>
+    <h4>This branch</h4>
     <ul>
-      <li><code>problems()</code> owns <strong>printing structure and shell</strong> for every kind, over the snapshot in CI and over live Scryfall for drift. Only reader of the exception table.</li>
-      <li><code>conformance_tests.rs</code> owns <strong>rules text and keywords</strong> for every face — cards, backs, meld results, insets, tokens. It selects a face by name and compares nothing else.</li>
-      <li>Deleted from Rust: mana, colors, type line, P/T and loyalty comparisons with <code>render_mana_cost</code>, <code>canonical_cost</code>, <code>render_type_line</code>, <code>engine_pt</code> (~110 lines).</li>
-      <li>One key-set equality assertion, in <code>test_check_scryfall.py</code>.</li>
-      <li>A new layout is taught to <code>problems()</code> once; Rust needs only "which face has this name".</li>
+      <li>2,145 entries keyed by printing ID, 103 tokens, 80 insets</li>
+      <li><code>problems()</code> owns structure, shell and exceptions; Rust owns text and keywords</li>
+      <li>One key-set equality</li>
+      <li>Refresher is a projection and a write: 79 lines, imports <code>build_entries</code> and <code>printings</code></li>
     </ul>
   </div>
 </lf-component>
 
-<p>All three planned exceptions are shell fields (<code>colors</code>, <code>power</code>,
-<code>toughness</code>), so under this division Rust needs no exception table at all. Card source
-changes select every CI job, so the Python comparer runs wherever the Rust one does.</p>
+<p>The whole CI agreement check is now this:</p>
 
-<h2>Second mismatch: two ways to read Scryfall</h2>
+<lf-file path="tests/infra/test_check_scryfall.py" lines="487-497"></lf-file>
 
-<p>The checker already selects catalog printings and streams the bulk archive:</p>
+<p>and Rust picks a face by position or name and compares nothing about its shell:</p>
 
-<lf-file path="managym/cards/tests/cards/check_scryfall.py" lines="58-77"></lf-file>
-<lf-file path="managym/cards/tests/cards/check_scryfall.py" lines="234-252"></lf-file>
+<lf-file path="managym/tests/conformance_tests.rs" lines="243-268"></lf-file>
 
-<p>The plan adds <code>registered_printing_ids()</code>, <code>load_bulk()</code> and
-<code>fetch_collection()</code> to the refresher beside them. Recommended: the refresher imports
-<code>build_entries</code> and one <code>printings(ids, bulk)</code> reader from the checker, and is
-left with the projection (<code>snapshot_printing</code>) and the write. The batched
-<code>/cards/collection</code> fetch replaces per-ID <code>fetch</code> for the live check too: a
-whole-catalog live check drops from ~2,145 paced GETs (several minutes) to 29 POSTs. The refresher's
-own <code>USER_AGENT</code>, which carries a personal email address in a tracked file, goes with
-<code>http_get</code>.</p>
+<h2>Walk from first contact</h2>
 
-<h2>Findings</h2>
+<ol>
+  <li><strong>Author adds a card and forgets to refresh.</strong> Rust reports
+  <code>no Scryfall fixture entry … Rerun uv run python scripts/refresh_card_fixture.py</code>;
+  Python fails the key-set equality. Both name the fix.</li>
+  <li><strong>Refresh, live.</strong> 29 batched POSTs. A failed batch prints to stderr, every
+  definition in it is listed as missing, exit 1, and the old snapshot is left untouched (tested).</li>
+  <li><strong>Definition disagrees with its printing.</strong> The refresh still writes; CI names the
+  definition and field. Correct: the refresher records Scryfall, it does not judge the engine.</li>
+  <li><strong>Scryfall fixes a pinned error.</strong> After the next refresh the exception no longer
+  matches both pinned values and the Python check fails as stale.</li>
+  <li><strong>Card removed.</strong> Python fails the key-set equality; an exception for it fails as
+  stale.</li>
+</ol>
 
-<lf-component name="decision" id="f1" title="1. Split the verifiers by fact, not by language" recommendation="Fix here">
-  <p><em>This work.</em> Applied to <code>plan.md</code>. Reversible: restoring Rust shell checks is
-  a self-contained diff. Recorded in <code>questions.md</code> as assumption 3 because it removes
-  checks from a Rust test the Task brief only said to "update".</p>
+<h2>Findings (all below the bar; deferred to ship-review)</h2>
+
+<lf-component name="decision" id="f1" title="1. Two Rust-only comparison normalizations are quiet rules" recommendation="Note">
+  <p><em>Separate outcome, small, or leave.</em> <code>face_keywords</code> attributes whole-printing
+  keyword tags to the face that prints them, and <code>same_text</code> accepts a token's own name
+  for <code>this token</code> in one trailing clause. Both were forced by real data (Odric,
+  Blood-Cursed; the M20 Pridemate token), both have a directed test, and neither edits the snapshot
+  or the engine. They are the right size today. If a second self-reference shape appears, the rule
+  belongs in <code>normalize_text</code> as a general CR 201.5 name substitution, not a second
+  special case.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. One catalog-printing selection and one Scryfall reader" recommendation="Fix here">
-  <p><em>This work.</em> Applied to <code>plan.md</code>. Changes the live check from per-ID GETs to
-  batched collection requests; flags and output stay the same.</p>
+<lf-component name="decision" id="f2" title="2. An exception can only pin a front or token face" recommendation="Note">
+  <p><em>Speculative.</em> <code>problems()</code> passes the printing's exceptions to the front
+  face and to token faces. A pin for a back or inset field would be reported as stale against the
+  front. No such disagreement exists in 2,145 printings. If one appears, key the table by face name
+  under the printing ID rather than adding a prefix convention.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Assert snapshot keys = catalog printings once" recommendation="Fix here">
-  <p><em>This work.</em> Applied. The <code>test_current_content.py</code> test and its import of the
-  refresher are deleted rather than rewritten; <code>test_check_scryfall.py</code> holds the one
-  equality. Rust still fails on a definition with no entry, because it has to look the face up.</p>
+<lf-component name="decision" id="f3" title="3. Stale snapshot entries are now a Python-only failure" recommendation="Note">
+  <p><em>This work, accepted as built.</em> Rust used to fail on a snapshot entry with no
+  registration. That check moved to the single key-set equality. The CI selector routes
+  <code>scryfall_cards.json</code> to <code>rust python_unit semantic_conformance</code>, so both
+  run whenever the file changes. A person running only <code>cargo nextest</code> locally will not
+  see a stale entry; <code>docs/development.md</code> lists the Python test in the card-batch
+  handoff checks.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. scryfall.rs header still says names and sets are confirmed online" recommendation="Fix here">
-  <p><em>This work.</em> <code>managym/cards/tests/cards/scryfall.rs</code> lines 1–4 were missing
-  from the plan's doc surfaces. Added.</p>
-</lf-component>
-
-<h2>Open questions</h2>
+<h2>Open questions carried from the plan review</h2>
 
 <div data-choice="q1" data-label="Q1 one comparer">
-  <p><strong>1. Go all the way to one comparer?</strong> The definitions JSON already carries
-  <code>text_box</code> and <code>keywords</code>, so <code>problems()</code> could own text and
-  keywords too and the Rust comparison (~330 lines) could go. Cost: porting the 18-keyword table and
-  text normalization, and losing the cargo-only feedback loop for Oracle text. <em>Separate outcome,
-  about a day.</em> Not applied.</p>
+  <p><strong>1. Go all the way to one comparer?</strong> Port text and keywords to
+  <code>problems()</code> and delete the Rust comparison. Finding 1 is a mild argument for it: the
+  normalizations would sit beside the exception table. <em>Separate outcome, about a day.</em></p>
   <button data-value="a">1a. Keep text and keywords in Rust</button>
   <button data-value="b">1b. File a Task for one Python comparer</button>
 </div>
 
 <div data-choice="q2" data-label="Q2 drift check">
-  <p><strong>2. Is the live check still a separate command?</strong> Once CI compares the engine to
-  the snapshot, drift is "refresh produces a diff". <code>refresh_card_fixture.py --check</code>
-  could replace the checker's CLI, <code>--set</code>/<code>--key</code> filters and three CLI
-  tests. The plan keeps the CLI, as the Task brief says. <em>Separate outcome, small.</em></p>
+  <p><strong>2. Fold drift into the refresher?</strong> Drift is now "refresh produces a diff", so
+  <code>refresh_card_fixture.py --check</code> could replace the checker's CLI and its filters.
+  <em>Separate outcome, small.</em></p>
   <button data-value="a">2a. Keep the check_scryfall CLI</button>
   <button data-value="b">2b. File a Task to fold drift into the refresher</button>
 </div>
 
-<h2>Notes (speculative, no action)</h2>
-<ul>
-  <li>Two of the three exceptions are the same fact: a creator-sized token prints <code>*/*</code>
-  and the engine stores <code>0/0</code>. Two rows are fine as data. A third should become a rule in
-  <code>printed_pt</code> instead.</li>
-  <li>The <code>thob</code> Bird Soldier missing <code>W</code> is a Scryfall data error. The stale
-  check will force the row out when it is fixed upstream.</li>
-  <li>The file keeps the name <code>scryfall_cards.json</code> while holding tokens. Scryfall calls
-  every such record a card, and frozen manifests cite the path as <code>source_uri</code>, so the
-  name stays. Those manifests carry no hash of the file; git history holds the 2026-10-21 contents.</li>
-</ul>
+<h2>Legacy clashes</h2>
+<p>None new. The frozen <code>experiments/protocols/elemental-183-*.json</code> manifests cite the
+old path and hash of the snapshot and refresher as evidence of a past commit; they are untouched,
+as the plan required.</p>

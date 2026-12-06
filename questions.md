@@ -26,3 +26,7 @@
 
 5. Rust rejects ambiguous same-name token faces. The current 103 printed tokens each have one Scryfall face, but a future double-faced token can be joined by its printed name (allowing the engine's ` Token` suffix). If both Scryfall faces match that name, fail explicitly instead of picking one by text or duplicating Python's shell comparisons. Use a distinct face identity if that case enters the catalog.
 6. Keep the native snapshot and catalog unchanged for the Pridemate self-reference. Rust accepts a token's exact printed name in place of `this token` only in an otherwise identical trailing `on ….` clause. This is comparison normalization, separate from the three pinned shell discrepancies.
+
+## Compress assumption
+
+7. The refresher needs only printed catalog rows. Keep the shared row filter in the checker and load full engine definitions only for face comparisons. Verify the choice by comparing a complete offline refresh with the committed snapshot.

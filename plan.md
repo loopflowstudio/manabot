@@ -108,7 +108,25 @@ The first Rust run disproved the assumption that Scryfall's top-level keywords a
 - `managym/README.md` — updated the `scryfall_cards.json` paragraph under `## Build and test` for printing-ID snapshots, `refresh_card_fixture.py`, and the CI verifier split.
 - `docs/development.md` — added `refresh_card_fixture.py` and `tests/infra/test_check_scryfall.py` to `### Card-batch handoff checks` and added the new CI routing rows for `scryfall_cards.json`, `scryfall_exceptions.json`, and `scripts/refresh_card_fixture.py`.
 
+## Review targets
+
+None open. Built concept review of `d43729b386` (pass 1): the verifier split, single reader, single key-set equality and printing-ID snapshot all hold. Python snapshot agreement reran green (294 tests); Rust `conformance_tests` and the `--bulk` drift check were not rerun in review and rest on the implement pass plus CI.
+
+## Deferred findings
+
+For `ship-review`; none blocks the outcome.
+
+1. `face_keywords` and `same_text` are Rust-only comparison normalizations (Odric keyword tags; Pridemate token self-name). Right-sized today. A second self-reference shape should become a general name substitution in `normalize_text`, not another special case.
+2. `scryfall_exceptions.json` can pin only front and token faces; a back or inset pin would report stale against the front. No such case in 2,145 printings. If one appears, key by face name under the printing ID.
+3. Stale snapshot entries now fail only in `tests/infra/test_check_scryfall.py`, not in `cargo nextest`. CI routes the snapshot to both.
+
 ## Open questions (not blocking; see `.lf/scratch/concept-review.html`)
 
 1. One comparer: port text and keywords to `problems()` and delete the Rust comparison. Separate outcome, about a day; loses cargo-only Oracle-text feedback. Not in this Task.
 2. Fold drift into `refresh_card_fixture.py --check` and delete the `check_scryfall.py` CLI. Separate outcome, small. This Task keeps the CLI.
+
+## Compress
+
+`bc4f4bcd0d` shares the printed-row selector with the refresher, so refreshing no longer serializes the engine definitions or joins back faces. The face field projection is shared across top-level and nested faces. The card test README carries the detailed commands.
+ 
+A bulk refresh of all 2,145 printings produced a byte-identical snapshot. All 28 tests in `tests/infra/test_check_scryfall.py` and the scoped guide check passed. This code graph slice changed Python maintenance code and docs only.
