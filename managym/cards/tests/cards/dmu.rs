@@ -329,10 +329,10 @@ fn foundations_permanent_balmor_battlemage_captain() {
 fn balmor_resolves_above_its_spell_and_locks_in_its_creatures() {
     use crate::support::{
         game::{animate, force_new_card_in_hand, response_priority_setup},
-        inspect::{keywords, now, top_spell, zone_of},
+        inspect::{keywords, zone_of},
         play::{cast_card, resolve_top, settle},
     };
-    use managym::state::{card::Keyword, game_object::Target, zone::ZoneType};
+    use managym::state::{card::Keyword, zone::ZoneType};
     let mut s = response_priority_setup(&[
         "Balmor, Battlemage Captain",
         "Consider",
@@ -345,22 +345,13 @@ fn balmor_resolves_above_its_spell_and_locks_in_its_creatures() {
     s.set_player_mana_pool(0, "U");
     s.set_player_mana_pool(1, "UU");
     let spell = force_new_card_in_hand(&mut s, 0, "Consider");
-    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
     cast_card(&mut s, spell);
     assert_eq!(s.game().state.stack_objects.len(), 2);
     let mut uncountered = s.clone();
     resolve_top(&mut uncountered);
     assert!(keywords(&uncountered, balmor).has(Keyword::Trample));
     assert_eq!(zone_of(&uncountered, spell), Some(ZoneType::Stack));
-    s.pass_priority();
-    cast_card(&mut s, counter);
-    let target = Target::StackSpell(now(&s, spell));
-    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
-        assert!(s.choose_target(target));
-    }
-    assert_eq!(top_spell(&s).targets, [target]);
-    resolve_top(&mut s);
-    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    crate::counter_pending_spell(&mut s, spell, 1);
     settle(&mut s);
     assert_eq!(s.game().characteristics(balmor).pt(), (2, 3));
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");

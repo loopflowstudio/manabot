@@ -158,43 +158,10 @@ fn blight_priest_drains_once_for_an_amount_of_life_gained() {
 
 #[test]
 fn blight_priest_counts_lifelink_sources_not_damage_recipients() {
-    use crate::support::play::{attack_with_group, choose_mode};
-    for split in [false, true] {
-        let mut s =
-            five_color_setup(&["Marauding Blight-Priest", "Healer's Hawk", "Savannah Lions"]);
-        s.force_permanent_on_battlefield(0, "Marauding Blight-Priest");
-        let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
-        clear_summoning_sickness(&mut s, hawk);
-        let mut attackers = vec![hawk];
-        if split {
-            let lion = s.force_permanent_on_battlefield(1, "Savannah Lions");
-            until_end_of_turn(
-                &mut s,
-                lion,
-                Modification::AddKeywords(Keywords::of(&[Keyword::Reach])),
-            );
-            until_end_of_turn(
-                &mut s,
-                hawk,
-                Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
-            );
-            until_end_of_turn(&mut s, hawk, Modification::pump(1, 0));
-        } else {
-            let other = s.force_permanent_on_battlefield(0, "Healer's Hawk");
-            clear_summoning_sickness(&mut s, other);
-            attackers.push(other);
-        }
-        s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        attack_with_group(&mut s, &attackers);
-        if split {
-            pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
-            s.declare_block();
-            pass_until(&mut s, ActionSpaceKind::Modal);
-            choose_mode(&mut s, 1);
-        }
-        s.advance_to_active_step(0, StepKind::PostcombatMain);
+    for split_damage in [false, true] {
+        let s = crate::lifelink_combat(&["Marauding Blight-Priest"], split_damage);
         s.assert_life(0, 22);
-        s.assert_life(1, if split { 18 } else { 16 });
+        s.assert_life(1, if split_damage { 18 } else { 16 });
     }
 }
 

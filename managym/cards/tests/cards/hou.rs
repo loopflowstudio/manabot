@@ -48,18 +48,14 @@ fn foundations_permanent_firebrand_archer() {
 fn firebrand_archer_resolves_before_its_spell_or_after_it_is_countered() {
     use crate::support::{
         game::{force_new_card_in_hand, response_priority_setup},
-        inspect::{now, top_spell, zone_of},
+        inspect::zone_of,
         play::{cast_card, resolve_top, settle},
     };
-    use managym::{
-        agent::action::ActionSpaceKind,
-        state::{game_object::Target, zone::ZoneType},
-    };
+    use managym::state::zone::ZoneType;
 
     let mut s = response_priority_setup(&["Firebrand Archer", "Sol Ring", "Counterspell"]);
     s.force_permanent_on_battlefield(0, "Firebrand Archer");
     let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
-    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
     cast_card(&mut s, ring);
     assert_eq!(s.game().state.stack_objects.len(), 2);
     let mut uncountered = s.clone();
@@ -67,15 +63,7 @@ fn firebrand_archer_resolves_before_its_spell_or_after_it_is_countered() {
     uncountered.assert_life(1, 19);
     assert_eq!(zone_of(&uncountered, ring), Some(ZoneType::Stack));
 
-    s.pass_priority();
-    cast_card(&mut s, counter);
-    let target = Target::StackSpell(now(&s, ring));
-    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
-        assert!(s.choose_target(target));
-    }
-    assert_eq!(top_spell(&s).targets, [target]);
-    resolve_top(&mut s);
-    assert_eq!(zone_of(&s, ring), Some(ZoneType::Graveyard));
+    crate::counter_pending_spell(&mut s, ring, 1);
     s.assert_life(1, 20);
     settle(&mut s);
     s.assert_life(1, 19);

@@ -53,15 +53,14 @@ fn mindsparker_burns_opponents_casting_white_or_blue_instants_and_sorceries() {
 
 #[test]
 fn mindsparker_triggers_once_for_a_white_blue_spell_and_survives_its_countering() {
-    use crate::support::play::resolve_top;
+    use crate::support::play::{cast, choose_mode, resolve_top};
 
-    let mut s = five_color_setup(&["Mindsparker", "Consider", "Counterspell"]);
+    let mut s = five_color_setup(&["Mindsparker", "Fatehold Charm", "Counterspell"]);
     s.game_mut().mana_payment = [ManaPayment::Auto; 2];
     s.force_permanent_on_battlefield(1, "Mindsparker");
     s.set_player_mana_pool(1, "UU");
-    let spell = force_new_card_in_hand(&mut s, 0, "Consider");
-    s.game_mut().state[spell].mana_cost = Some(managym::state::mana::ManaCost::parse("{W/U}"));
-    cast_card(&mut s, spell);
+    let spell = cast(&mut s, "Fatehold Charm");
+    choose_mode(&mut s, 0);
     assert_eq!(s.game().state.stack_objects.len(), 2);
     let mut countered = s.clone();
     crate::counter_pending_spell(&mut countered, spell, 1);

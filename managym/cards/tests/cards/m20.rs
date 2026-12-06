@@ -928,73 +928,23 @@ fn devout_decree_does_not_scry_when_its_target_is_gone() {
 /// in one combat batch. One source hitting several recipients counts once.
 #[test]
 fn pridemate_paladin_and_angel_count_lifelink_by_damage_source() {
-    use crate::support::{
-        game::{clear_summoning_sickness, until_end_of_turn},
-        inspect::counters,
-        play::{attack_with_group, choose_mode, pass_until},
-    };
-    use managym::{
-        agent::action::ActionSpaceKind,
-        flow::turn::StepKind,
-        state::{
-            card::{Keyword, Keywords},
-            effect::Modification,
-        },
-    };
-    for split in [false, true] {
-        let mut s = five_color_setup(&[
-            "Ajani's Pridemate",
-            "Twinblade Paladin",
-            "Angel of Vitality",
-            "Healer's Hawk",
-            "Savannah Lions",
-        ]);
-        let mate = s.force_permanent_on_battlefield(0, "Ajani's Pridemate");
-        let paladin = s.force_permanent_on_battlefield(0, "Twinblade Paladin");
-        s.force_permanent_on_battlefield(0, "Angel of Vitality");
-        let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
-        clear_summoning_sickness(&mut s, hawk);
-        let mut attackers = vec![hawk];
-        if split {
-            let lion = s.force_permanent_on_battlefield(1, "Savannah Lions");
-            until_end_of_turn(
-                &mut s,
-                lion,
-                Modification::AddKeywords(Keywords::of(&[Keyword::Reach])),
-            );
-            until_end_of_turn(
-                &mut s,
-                hawk,
-                Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
-            );
-            until_end_of_turn(
-                &mut s,
-                hawk,
-                Modification::ModifyPt {
-                    power: 1,
-                    toughness: 0,
-                },
-            );
-        } else {
-            let other = s.force_permanent_on_battlefield(0, "Healer's Hawk");
-            clear_summoning_sickness(&mut s, other);
-            attackers.push(other);
+    use crate::support::inspect::{counters, permanent_named};
+
+    for split_damage in [false, true] {
+        let s = crate::lifelink_combat(
+            &[
+                "Ajani's Pridemate",
+                "Twinblade Paladin",
+                "Angel of Vitality",
+            ],
+            split_damage,
+        );
+        let gains = if split_damage { 1 } else { 2 };
+        s.assert_life(0, 22 + gains);
+        s.assert_life(1, if split_damage { 19 } else { 18 });
+        for name in ["Ajani's Pridemate", "Twinblade Paladin"] {
+            assert_eq!(counters(&s, permanent_named(&s, name)), gains);
         }
-        s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        attack_with_group(&mut s, &attackers);
-        if split {
-            pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
-            s.declare_block();
-            // Assign only lethal damage to the blocker so the Hawk hits two recipients.
-            pass_until(&mut s, ActionSpaceKind::Modal);
-            choose_mode(&mut s, 1);
-        }
-        s.advance_to_active_step(0, StepKind::PostcombatMain);
-        let events = if split { 1 } else { 2 };
-        s.assert_life(0, 22 + events);
-        s.assert_life(1, if split { 19 } else { 18 });
-        assert_eq!(counters(&s, mate), events);
-        assert_eq!(counters(&s, paladin), events);
     }
 }
 

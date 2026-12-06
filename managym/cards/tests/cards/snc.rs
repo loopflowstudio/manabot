@@ -350,17 +350,7 @@ fn fake_your_own_death_returns_the_owners_card_gives_the_treasure_and_ends_with_
 
 #[test]
 fn witness_protection_strips_an_animated_vehicles_artifact_subtype() {
-    use crate::support::game::until_end_of_turn;
-    use managym::state::effect::Modification;
-
-    let mut s = five_color_setup(&["Witness Protection", "Cultivator's Caravan"]);
-    let vehicle = s.force_permanent_on_battlefield(1, "Cultivator's Caravan");
-    until_end_of_turn(&mut s, vehicle, Modification::BecomeCreature);
-    assert!(s.game().characteristics(vehicle).has_subtype("Vehicle"));
-    cast(&mut s, "Witness Protection");
-    assert!(s.choose_target(Target::Permanent(vehicle)));
-    settle(&mut s);
-    assert_eq!(s.game().characteristics(vehicle).subtypes, ["Citizen"]);
+    crate::assert_vehicle_subtype_replaced("Witness Protection", "Citizen");
 }
 
 #[test]

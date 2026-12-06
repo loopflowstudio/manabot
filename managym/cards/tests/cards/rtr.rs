@@ -117,27 +117,22 @@ fn fencing_ace_deals_double_strike_damage() {
 fn guttersnipe_hits_before_the_triggering_spell_and_when_it_is_countered() {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand},
-        inspect::{now, zone_of},
+        inspect::zone_of,
         play::{cast_card, resolve_top, settle},
     };
-    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
+    use managym::state::{player::ManaPayment, zone::ZoneType};
 
     let mut s = five_color_setup(&["Guttersnipe", "Day of Judgment", "Counterspell"]);
     s.game_mut().mana_payment = [ManaPayment::Auto; 2];
     s.force_permanent_on_battlefield(0, "Guttersnipe");
     let day = force_new_card_in_hand(&mut s, 0, "Day of Judgment");
-    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
     cast_card(&mut s, day);
     let mut uncountered = s.clone();
     resolve_top(&mut uncountered);
     uncountered.assert_life(1, 18);
     assert_eq!(zone_of(&uncountered, day), Some(ZoneType::Stack));
 
-    s.pass_priority();
-    cast_card(&mut s, counter);
-    assert!(s.choose_target(Target::StackSpell(now(&s, day))));
-    resolve_top(&mut s);
-    assert_eq!(zone_of(&s, day), Some(ZoneType::Graveyard));
+    crate::counter_pending_spell(&mut s, day, 1);
     s.assert_life(1, 20);
     settle(&mut s);
     s.assert_life(1, 18);

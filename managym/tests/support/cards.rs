@@ -8,27 +8,15 @@ use managym_engine as managym;
 /// Genesis Wave puts several slow lands onto the battlefield together.
 pub fn slow_lands_ignore_simultaneous_entrants(lands: [&str; 2]) {
     use crate::{
-        game::{five_color_unfunded_setup, force_lands, move_to_hand, pin_top},
+        game::{five_color_unfunded_setup, force_lands},
         inspect::{permanent_of, tapped},
-        play::{cast_card, choose_mode, pass_until, select_card, settle},
     };
-    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
 
     for existing in [1, 2] {
         let mut s = five_color_unfunded_setup(&["Genesis Wave", lands[0], lands[1]]);
         force_lands(&mut s, 0, "Mountain", existing);
-        s.game_mut().mana_payment[0] = ManaPayment::Auto;
         s.set_player_mana_pool(0, "2GGG");
-        let top = pin_top(&mut s, &lands);
-        let wave = move_to_hand(&mut s, "Genesis Wave");
-        cast_card(&mut s, wave);
-        choose_mode(&mut s, 2);
-        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-        for &card in &top {
-            select_card(&mut s, card);
-        }
-        settle(&mut s);
-        for card in top {
+        for card in resolve_genesis_wave_into(&mut s, &lands, 2) {
             let id = permanent_of(&s, card).expect("selected land entered");
             assert_eq!(tapped(&s, id), existing == 1);
         }
@@ -615,6 +603,23 @@ pub fn assert_aura_power_toughness_layers(aura: &str) {
         apply(&mut s, "Serpentine Ambush");
         assert_eq!(s.game().characteristics(ogre).pt(), (6, 9));
     }
+}
+
+pub fn assert_vehicle_subtype_replaced(aura: &str, subtype: &str) {
+    use crate::{
+        game::{five_color_setup, until_end_of_turn},
+        play::{cast, settle},
+    };
+    use managym::state::{effect::Modification, game_object::Target};
+
+    let mut s = five_color_setup(&[aura, "Cultivator's Caravan"]);
+    let vehicle = s.force_permanent_on_battlefield(1, "Cultivator's Caravan");
+    until_end_of_turn(&mut s, vehicle, Modification::BecomeCreature);
+    assert!(s.game().characteristics(vehicle).has_subtype("Vehicle"));
+    cast(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(vehicle)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(vehicle).subtypes, [subtype]);
 }
 
 pub fn assert_optional_revealed_search(name: &str, eligible: &[&str], excluded: &[&str]) {
@@ -1643,32 +1648,77 @@ pub fn assert_one_lifelink_gain(s: &mut Scenario, attacker: PermanentId, damage:
     s.assert_life(1, life[1] - damage);
 }
 
+/// Deal two lifelink damage, either with two unblocked Hawks or with one
+/// trampling Soldier assigning one damage each to its blocker and the player.
+pub fn lifelink_combat(listeners: &[&str], split_damage: bool) -> Scenario {
+    use crate::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with_group, choose_mode, pass_until, play_and_settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+
+    let combat_cards = [
+        "Healer's Hawk",
+        "Bishop's Soldier",
+        "Savannah Lions",
+        "Crash Through",
+    ];
+    let mut s = five_color_setup(&[listeners, &combat_cards].concat());
+    for name in listeners {
+        s.force_permanent_on_battlefield(0, name);
+    }
+    let attackers = if split_damage {
+        s.force_permanent_on_battlefield(1, "Savannah Lions");
+        let soldier = s.force_permanent_on_battlefield(0, "Bishop's Soldier");
+        play_and_settle(&mut s, "Crash Through");
+        vec![soldier]
+    } else {
+        vec![
+            s.force_permanent_on_battlefield(0, "Healer's Hawk"),
+            s.force_permanent_on_battlefield(0, "Healer's Hawk"),
+        ]
+    };
+    for &id in &attackers {
+        clear_summoning_sickness(&mut s, id);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &attackers);
+    if split_damage {
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        s.declare_block();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+    }
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s
+}
+
 /// Resolve a Counterspell aimed at a known spell, leaving other stack objects pending.
-pub fn counter_pending_spell(
-    s: &mut Scenario,
-    spell: managym::state::game_object::ObjectId,
-    caster: usize,
-) {
+pub fn counter_pending_spell(s: &mut Scenario, spell: ObjectId, caster: usize) {
     use crate::{
         game::force_new_card_in_hand,
-        inspect::{now, zone_of},
+        inspect::{now, top_spell, zone_of},
         play::{cast_card, resolve_top},
     };
     use managym::state::{
         game_object::{PlayerId, Target},
         zone::ZoneType,
     };
+    let counter = force_new_card_in_hand(s, caster, "Counterspell");
     if s.action_space().player != Some(PlayerId(caster)) {
         s.pass_priority();
     }
-    let counter = force_new_card_in_hand(s, caster, "Counterspell");
     cast_card(s, counter);
-    assert!(s.choose_target(Target::StackSpell(now(s, spell))));
+    let target = Target::StackSpell(now(s, spell));
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(target));
+    }
+    assert_eq!(top_spell(s).targets, [target]);
     resolve_top(s);
     assert_eq!(zone_of(s, spell), Some(ZoneType::Graveyard));
 }
 
-pub fn resolve_genesis_wave_into(s: &mut Scenario, names: &[&str], x: usize) {
+pub fn resolve_genesis_wave_into(s: &mut Scenario, names: &[&str], x: usize) -> Vec<ObjectId> {
     use crate::{
         game::pin_top,
         play::{cast, choose_mode, pass_until, select_card, settle},
@@ -1680,10 +1730,11 @@ pub fn resolve_genesis_wave_into(s: &mut Scenario, names: &[&str], x: usize) {
     cast(s, "Genesis Wave");
     choose_mode(s, x);
     pass_until(s, ActionSpaceKind::LookAndSelect);
-    for card in top {
+    for &card in &top {
         select_card(s, card);
     }
     settle(s);
+    top
 }
 
 /// Damage becomes lethal after the lord stops boosting the damaged creature.

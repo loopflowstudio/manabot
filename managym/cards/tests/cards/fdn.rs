@@ -10521,11 +10521,7 @@ fn chandra_flameshaper_copies_values_and_replays_entry_with_its_exceptions() {
 
 #[test]
 fn crackling_cyclops_grows_even_when_its_spell_is_countered() {
-    use crate::support::{
-        game::{force_new_card_in_hand, response_priority_setup},
-        inspect::{now, top_spell, zone_of},
-        play::{cast_card, resolve_top},
-    };
+    use crate::support::{game::response_priority_setup, play::resolve_top};
     let mut s = response_priority_setup(&["Crackling Cyclops", "Lightning Bolt", "Counterspell"]);
     let cyclops = s.force_permanent_on_battlefield(0, "Crackling Cyclops");
     let bolt = cast(&mut s, "Lightning Bolt");
@@ -10538,16 +10534,7 @@ fn crackling_cyclops_grows_even_when_its_spell_is_countered() {
     assert_eq!(uncaught.game().characteristics(cyclops).power, 3);
     uncaught.assert_life(1, 20);
 
-    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
-    s.pass_priority();
-    cast_card(&mut s, counter);
-    let target = Target::StackSpell(now(&s, bolt));
-    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
-        assert!(s.choose_target(target));
-    }
-    assert_eq!(top_spell(&s).targets, [target]);
-    resolve_top(&mut s);
-    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    crate::counter_pending_spell(&mut s, bolt, 1);
     assert_eq!(s.game().state.stack_objects.len(), 1);
     settle(&mut s);
     assert_eq!(s.game().characteristics(cyclops).power, 3);
@@ -10592,32 +10579,6 @@ fn homunculus_horde_reads_live_copiable_values_or_last_known_values_after_leavin
     }
 }
 
-/// Exercise CR 603.6a with one batch. Widen Raise the Past's fixture selector
-/// so the same move can include newcomers of any mana value and lands.
-fn return_graveyard_together(s: &mut Scenario, names: &[&str]) {
-    use crate::support::{
-        game::{force_new_card_in_hand, plant_in_graveyard},
-        play::cast_card,
-    };
-    use managym::state::{
-        ability::{Actor, Effect},
-        player::ManaPayment,
-        predicate::CardPredicate,
-    };
-
-    for name in names {
-        plant_in_graveyard(s, 0, name);
-    }
-    s.game_mut().mana_payment[0] = ManaPayment::Auto;
-    let spell = force_new_card_in_hand(s, 0, "Raise the Past");
-    s.game_mut().state[spell].spell_effects = vec![Effect::put_onto_battlefield(
-        ObjectSelector::graveyard(Actor::You, CardPredicate::default()),
-        false,
-    )];
-    cast_card(s, spell);
-    settle(s);
-}
-
 #[test]
 fn creature_listeners_see_each_other_entrant_in_their_own_entry_batch() {
     use crate::support::inspect::counters;
@@ -10630,8 +10591,8 @@ fn creature_listeners_see_each_other_entrant_in_their_own_entry_batch() {
         "Hinterland Sanctifier",
         "Skyknight Squire",
     ] {
-        let mut s = five_color_setup(&["Raise the Past", name, "Felidar Cub"]);
-        return_graveyard_together(&mut s, &[name, "Felidar Cub", "Felidar Cub"]);
+        let mut s = five_color_setup(&["Genesis Wave", name, "Felidar Cub"]);
+        crate::resolve_genesis_wave_into(&mut s, &[name, "Felidar Cub", "Felidar Cub"], 3);
         let listener = permanent_named(&s, name);
         match name {
             "Arahbo, the First Fang" => {
@@ -10649,11 +10610,11 @@ fn mossborn_hydra_sees_both_lands_enter_and_doubling_is_counter_placement() {
     use crate::support::inspect::counters;
 
     for with_doubler in [false, true] {
-        let mut s = five_color_setup(&["Raise the Past", "Mossborn Hydra", "Doubling Season"]);
+        let mut s = five_color_setup(&["Genesis Wave", "Mossborn Hydra", "Doubling Season"]);
         if with_doubler {
             s.force_permanent_on_battlefield(0, "Doubling Season");
         }
-        return_graveyard_together(&mut s, &["Mossborn Hydra", "Forest", "Plains"]);
+        crate::resolve_genesis_wave_into(&mut s, &["Mossborn Hydra", "Forest", "Plains"], 3);
         // With Season: enter with two counters, add four, then add twelve.
         assert_eq!(
             counters(&s, permanent_named(&s, "Mossborn Hydra")),

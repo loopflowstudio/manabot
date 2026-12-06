@@ -442,10 +442,10 @@ fn gruul_guildgate_is_not_a_basic_land_type() {
 fn consuming_aberration_mills_even_when_its_spell_is_countered() {
     use crate::support::{
         game::{force_new_card_in_hand, pin_top, plant_in_graveyard, response_priority_setup},
-        inspect::{now, top_spell, zone_of},
+        inspect::zone_of,
         play::{cast_card, resolve_top, settle},
     };
-    use managym::state::{game_object::Target, zone::ZoneType};
+    use managym::state::zone::ZoneType;
 
     let mut s = response_priority_setup(&["Consuming Aberration", "Gray Ogre", "Counterspell"]);
     s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
@@ -464,16 +464,7 @@ fn consuming_aberration_mills_even_when_its_spell_is_countered() {
     assert_eq!(zone_of(&uncaught, revealed), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&uncaught, ogre), Some(ZoneType::Stack));
 
-    let counter = force_new_card_in_hand(&mut s, 0, "Counterspell");
-    s.pass_priority();
-    cast_card(&mut s, counter);
-    let target = Target::StackSpell(now(&s, ogre));
-    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
-        assert!(s.choose_target(target));
-    }
-    assert_eq!(top_spell(&s).targets, [target]);
-    resolve_top(&mut s);
-    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    crate::counter_pending_spell(&mut s, ogre, 0);
     assert_eq!(s.game().state.stack_objects.len(), 1);
     settle(&mut s);
     assert_eq!(zone_of(&s, revealed), Some(ZoneType::Graveyard));
