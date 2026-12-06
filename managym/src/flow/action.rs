@@ -1911,6 +1911,7 @@ fn choice_verb(effect: &Effect) -> &'static str {
         Effect::Unprepare { .. } => "Unprepare",
         Effect::Tap { .. } => "Tap",
         Effect::Untap { .. } => "Untap",
+        Effect::Unattach { .. } => "Unattach",
         Effect::Destroy { .. } => "Destroy",
         Effect::Move {
             to: ZoneType::Exile,

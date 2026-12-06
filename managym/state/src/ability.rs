@@ -902,6 +902,13 @@ pub enum Condition {
     ObjectsShareColor {
         of: Box<ObjectSelector>,
     },
+    /// Resolution only: every object `attachment` selects (and at least one)
+    /// is attached to a permanent matching `host` ("if it's attached to a
+    /// creature you control").
+    AttachedTo {
+        attachment: Box<ObjectSelector>,
+        host: CardPredicate,
+    },
     /// Resolution only: the spell whose casting triggered the ability
     /// matches [predicate] ("If that spell is a Lesson").
     TriggeringSpellMatches(CardPredicate),
@@ -1132,6 +1139,7 @@ impl Condition {
         match self {
             Self::Compare { left, right, .. } => left.reads(read) || right.reads(read),
             Self::ObjectsShareColor { of } => of.reads(read),
+            Self::AttachedTo { attachment, .. } => attachment.reads(read),
             Self::AllOf(items) | Self::AnyOf(items) => items.iter().any(|item| item.reads(read)),
             Self::TriggeringHadCounters
             | Self::TriggeringMatches(_)
@@ -1154,6 +1162,7 @@ impl Condition {
                 .fold(Needs::default(), Needs::union),
             Self::Not(condition) => condition.needs(),
             Self::ObjectsShareColor { of } => Needs::FRAME.union(of.needs()),
+            Self::AttachedTo { attachment, .. } => Needs::FRAME.union(attachment.needs()),
             Self::Kicked
             | Self::OwnsMeldPair { .. }
             | Self::SourceUnprepared
@@ -2822,6 +2831,11 @@ pub enum Effect {
         what: ObjectSelector,
     },
     Unprepare {
+        what: ObjectSelector,
+    },
+    /// Unattach each permanent `what` names from what it is attached to
+    /// (CR 701.3d); a permanent attached to nothing is unchanged.
+    Unattach {
         what: ObjectSelector,
     },
     /// Untap each permanent `what` names.
@@ -4495,6 +4509,7 @@ impl Effect {
             | Effect::Unprepare { what: selector }
             | Effect::Tap { what: selector }
             | Effect::Untap { what: selector }
+            | Effect::Unattach { what: selector }
             | Effect::Destroy { what: selector }
             | Effect::Airbend { what: selector }
             | Effect::GainControl { what: selector, .. }
@@ -4707,6 +4722,7 @@ impl Effect {
             | Effect::Prepare { .. }
             | Effect::Unprepare { .. }
             | Effect::Untap { .. }
+            | Effect::Unattach { .. }
             | Effect::RemoveCounters { .. }
             | Effect::RemoveAllCounters { .. }
             | Effect::Destroy { .. }
@@ -5430,6 +5446,10 @@ impl Effect {
             what,
             optional: false,
         }
+    }
+
+    pub fn unattach(what: ObjectSelector) -> Self {
+        Effect::Unattach { what }
     }
 
     pub fn untap(what: ObjectSelector) -> Self {

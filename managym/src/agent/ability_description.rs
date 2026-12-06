@@ -1126,6 +1126,11 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "the cards found this way include a {}",
             predicate_description(predicate, "card")
         ),
+        Condition::AttachedTo { attachment, host } => format!(
+            "{} is attached to {}",
+            selector_description(triggering, attachment),
+            with_indefinite_article(&predicate_description(host, "permanent"))
+        ),
         Condition::ObjectsShareColor { of } => format!(
             "at least two of {} share a color",
             selector_description(triggering, of)
@@ -2649,6 +2654,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Prepare { what } => format!("Prepare {}", selector_description(triggering, what)),
         Unprepare { what } => format!("Unprepare {}", selector_description(triggering, what)),
         Tap { what } => format!("Tap {}", selector_description(triggering, what)),
+        Unattach { what } => format!("Unattach {}", selector_description(triggering, what)),
         Untap { what } => format!("Untap {}", selector_description(triggering, what)),
         RemoveAllCounters { from, kind: None } => format!("Remove all counters from {}", selector_description(triggering, from)),
         RemoveAllCounters { from, kind: Some(kind) } => format!("Remove all {} counters from {}", counter_description(*kind), selector_description(triggering, from)),

@@ -451,6 +451,7 @@ impl Effects {
                 }
                 Effect::Prepare { what } => self.mark(what, Polarity::Beneficial),
                 Effect::Unprepare { what } => self.mark(what, Polarity::Harmful),
+                Effect::Unattach { what } => self.mark(what, Polarity::Harmful),
                 Effect::Untap { what } => {
                     self.mark(what, Polarity::Beneficial);
                     self.untap = true;

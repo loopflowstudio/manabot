@@ -2368,6 +2368,14 @@ impl Game {
                 }
                 None
             }
+            Effect::Unattach { what } => {
+                for id in self.selected_permanents(what, frame) {
+                    if let Some(permanent) = self.state.permanents[id].as_mut() {
+                        permanent.attached_to = None;
+                    }
+                }
+                None
+            }
             Effect::Untap { what } => {
                 for id in self.selected_permanents(what, frame) {
                     self.untap_permanent(id);
@@ -3818,13 +3826,17 @@ impl Game {
                     }
                     return None;
                 }
+                frame.moved.clear();
+                frame.moved_from = Default::default();
                 for permanent_id in self.selected_permanents(what, frame) {
                     if let FrameCompletion::Spell { attach_to, .. } = &mut frame.completion {
                         *attach_to = self
                             .permanent_object(permanent_id)
                             .map(AttachmentTarget::Permanent);
                     } else if let Some(source) = self.source_permanent_id(frame) {
-                        self.attach_permanent_to(source, permanent_id);
+                        if self.attach_permanent_to(source, permanent_id) {
+                            frame.moved.extend(self.permanent_object(source));
+                        }
                     }
                 }
                 None
