@@ -428,8 +428,8 @@ pub struct CastOrigin {
     pub prepared_source: Option<ObjectId>,
 }
 
-/// A prefix of the announced hybrid symbols. Only the total obligation of
-/// the chosen sides affects the spell's price (CR 107.4e, 601.2b).
+/// A prefix of the hybrid symbols fixed before pricing. Only the total
+/// obligation of the chosen sides affects the spell's price (CR 601.2f).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct HybridAnnouncement {
     pub count: u16,
