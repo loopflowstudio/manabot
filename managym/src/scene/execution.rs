@@ -185,6 +185,7 @@ impl Projection<'_> {
                 let (event, player) = match event {
                     GameEvent::Scried { player } => ("GameEvent::Scried", player),
                     GameEvent::Surveilled { player } => ("GameEvent::Surveilled", player),
+                    GameEvent::Connived { player } => ("GameEvent::Connived", player),
                     GameEvent::LibrarySearched { player } => ("GameEvent::LibrarySearched", player),
                     _ => return Err(SceneReadError::projection("unknown operation completion")),
                 };

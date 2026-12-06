@@ -17,101 +17,101 @@
     {
       "offer_id": 0,
       "label": "Keep hand",
-      "before_digest": "deb0479b83898dd824e17321a0781c4a8e12395c99f27b7aaa8ff1c4cea8dea0"
+      "before_digest": "22b6cdee129d2fba2ac4671d30f2af9342696a88b836a3b83a37f9e592f5a8f1"
     },
     {
       "offer_id": 0,
       "label": "Play Swamp",
-      "before_digest": "a1f0dcb6e190575ba59a9074cc5b776b20759a2bc5ccb9e1deb7ebbc5645ec0c"
+      "before_digest": "931917aa867d4e46ccfad58f67c25aec2ba6d1d7d613592b70b0130aca2fef9a"
     },
     {
       "offer_id": 0,
       "label": "Cast Callous Inspector",
-      "before_digest": "acff4377798c805ea04044a551f7622152962dfa91d8d8bca3054438223236fb"
+      "before_digest": "770000807e45d4ef020f4ab1dacf5129e0cae42adcf224b468e944958f04b096"
     },
     {
       "offer_id": 2,
       "label": "Play Swamp",
-      "before_digest": "3985511d571fe6c599360f86d5bf90d3c64ce0c838becdf1d8b4f117043778f4"
+      "before_digest": "e6601e749c61f4bd8f6acd49fb325871ac08588428d1297db29e2f1a16e93251"
     },
     {
       "offer_id": 1,
       "label": "Cast Callous Inspector",
-      "before_digest": "b883d7279966e10386756870a8cf004ab9d56c1ef75e98e6bb3894ebbb3e636c"
+      "before_digest": "db7546e7010bea26f3a8a7cdcb08a16336d678ee66ccff6650259791b5de6461"
     },
     {
       "offer_id": 2,
       "label": "Pass priority",
-      "before_digest": "f22cff662e4a9c518ae3fcdd1b4cac47fabbcb0b9239526fd1b859ec463e31c8"
+      "before_digest": "4f67ca777130b0a4984e63c2c0188f2949208b14a25216823e41e995f09aa7c5"
     },
     {
       "offer_id": 1,
       "label": "Do not attack with Callous Inspector",
-      "before_digest": "49ff97c2fb720aee8c333cfc0690f3990341e7d79b54fa13dbc9ae530e290da3"
+      "before_digest": "47fe5ab9a1d6c6772bc6b27f2d2cb2be126af7bd3667a419c5497a0e0a614e4e"
     },
     {
       "offer_id": 2,
       "label": "Pass priority",
-      "before_digest": "b3b510981b28f2c397ffa5ab19dea89e4dec5261d263271b78617a0b30bdbc4a"
+      "before_digest": "61d4f4c542d6fe04cac3b3589d0f408075af9c6c6b2157849c92a4b8318cb29a"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "174e10c6b1a03f9af0e7229a6f57f833a250fb9785b9b085849cb9f2f75525f2"
+      "before_digest": "3ba3706f97f210c1c3b4432b85ddba2100a2e6c5eb38f91d4ebe6d613031703a"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "84217506392d249b20f1b1ff0e3d50ee864aba98f5fe0e086b3ec429c70f04ae"
+      "before_digest": "639b6d88c7db70125f0168224839ef3d7085a0ff34cce268ffe45876a402f2ef"
     },
     {
       "offer_id": 2,
       "label": "Cast Callous Inspector",
-      "before_digest": "8124f2d81a29fbcdfd5d428fb8700884f6e541be106011c918c4de6fe4f2ca43"
+      "before_digest": "f85ff8f2978d4fcf46e978a6c810c2613a65da90aa5b257b38ef5eb7f6d0089f"
     },
     {
       "offer_id": 2,
       "label": "Pass priority",
-      "before_digest": "6480e90881495efecea85855bf79e59e6c86b23e630f11f9c707232dafe00078"
+      "before_digest": "be619698712bac7617eb61917fe451a0da525bab2248130ab6de54eccf5a8634"
     },
     {
       "offer_id": 1,
       "label": "Do not attack with Callous Inspector",
-      "before_digest": "56062907d459256f8fdbee928489c17a84aa474eb5d538151076aabd6371344c"
+      "before_digest": "2b0299faab73b41cb7016c217a9266fa41c9acd80a651328d9b491bacbe9bf58"
     },
     {
       "offer_id": 2,
       "label": "Pass priority",
-      "before_digest": "239269b21345e77488848df27e564b2ff88cbb40a6e105dd7ab7e460f24a17f3"
+      "before_digest": "3eb2a4c33732dcdb88147cdfac0dae0575fb5ca6243e48e460db26511677c88a"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "cbfea48571e0ea21b2f4cba47299e930b930c1f81bb452ff676811df3630bcb5"
+      "before_digest": "f2dccd9e099de3dbf35b7509addfdd42dc7d04aba91047e766845e78cbc7a287"
     },
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "8ea3e6136f02c293e5d69c686e46508b78ee9143ab712859d5827d3482f95eff"
+      "before_digest": "c8ba69796d05adb444eb5b22f1d66ee264a4847360283ac6f1de1d4b3c366112"
     },
     {
       "offer_id": 3,
       "label": "Play Swamp",
-      "before_digest": "4afdc1b64c1fd08931949286905fced318011ee6cc1ddca54098ae79db3f8c54"
+      "before_digest": "545c2c968c9ee1d659308779fb05e2733608dd9f316357702f66654d212a2c4b"
     },
     {
       "offer_id": 2,
       "label": "Cast Callous Inspector",
-      "before_digest": "484ead70fcf3002b7eaef05b21dc874354946dbfd5cb8301fdccfc0c3a995e64"
+      "before_digest": "60a62f755849699255e223fd128428f7c90c99e6ff50ee55b66113f4eae202f0"
     },
     {
       "offer_id": 0,
       "label": "Cast Deadly Dispute",
-      "before_digest": "5919e4e7b9bd7b48acd011d8a8f71b777ea77df22915d0ac8964a3ee9c5d43d2"
+      "before_digest": "98a8ef5bb52937dd8a648783870e93ab40cd582200a7eb18bb3e32ae84e9923d"
     }
   ],
-  "decision_digest": "ca3fa33a8f13fe601daa56625b08e8fecc86a2e738fd7b6abd51be6e96862a80",
+  "decision_digest": "a8bd2c679d15b39c836c79ee8462499933fe898133a48df7294b50ebae7e37dc",
   "decision_revision": 26,
   "decision_kind": "PRIORITY",
-  "manifest_digest": "2c0668bad7300e54c6bcaee19b0b95630d2220eced24c1c88b882aa1e3d7a7cb"
+  "manifest_digest": "8da1bd23a90b6965c36e84ab20668625eace4418b96c3f3e3a726b8947d42ee9"
 }
