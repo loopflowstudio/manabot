@@ -1,4 +1,8 @@
 //! Tests for cards filed in `src/m11.rs`.
+use crate::support::game::Scenario;
+use crate::support::inspect::card_of;
+use crate::support::play::stack_departures;
+use managym::state::game_object::PlayerId;
 
 use crate::support::{
     game::{five_color_setup, move_card, move_to_hand},
@@ -124,4 +128,126 @@ fn cr_115_7e_redirect_can_swap_arc_trails_distinct_targets() {
         Some(ZoneType::Graveyard)
     );
     assert_eq!(s.game().state.permanents[bear].as_ref().unwrap().damage, 1);
+}
+
+#[test]
+fn departure_each_hoarding_dragon_recovers_only_its_exiled_artifact() {
+    use crate::support::{
+        game::enter_battlefield,
+        inspect::{library_card, zone_of},
+        play::{command, pass_until},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let mut s = five_color_setup(&["Hoarding Dragon", "Hedron Archive", "Leyline Axe"]);
+    let dragons = ["Hedron Archive", "Leyline Axe"].map(|name| {
+        let artifact = library_card(&s, 0, name);
+        let dragon = enter_battlefield(&mut s, "Hoarding Dragon");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        command(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        command(
+            &mut s,
+            |a| matches!(a, Action::SelectCard {object,..} if *object == artifact),
+        );
+        settle(&mut s);
+        assert_eq!(zone_of(&s, artifact), Some(ZoneType::Exile));
+        (card_of(&s, dragon), artifact)
+    });
+    let root = s.snapshot();
+    for index in 0..2 {
+        s.restore(&root);
+        let (source, artifact) = dragons[index];
+        move_card(&mut s, source, ZoneType::Graveyard);
+        stack_departures(&mut s);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        command(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, artifact), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, dragons[1 - index].1), Some(ZoneType::Exile));
+    }
+
+    // A bounced and replayed Dragon is a new object: its death cannot reach
+    // the card the earlier appearance exiled.
+    s.restore(&root);
+    let (source, artifact) = dragons[0];
+    let in_hand = move_card(&mut s, source, ZoneType::Hand);
+    settle(&mut s);
+    move_card(&mut s, in_hand, ZoneType::Battlefield);
+    stack_departures(&mut s);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        command(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    }
+    settle(&mut s);
+    move_card(&mut s, source, ZoneType::Graveyard);
+    stack_departures(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, artifact), Some(ZoneType::Exile));
+}
+
+#[test]
+fn reassembling_skeleton_returns_only_its_activated_appearance_tapped() {
+    use crate::support::{game::move_from_library, play::activate_card};
+    let mut s = five_color_setup(&["Reassembling Skeleton"]);
+    s.set_player_mana_pool(0, "1B");
+    let skeleton = move_from_library(&mut s, 0, "Reassembling Skeleton", ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, skeleton, 0);
+    let mut blink = s.clone();
+    assert_eq!(blink.game().state.stack_objects.len(), 1);
+    let exiled = move_card(&mut blink, skeleton, ZoneType::Exile);
+    let mut exiled_only = blink.clone();
+    settle(&mut exiled_only);
+    assert_eq!(
+        exiled_only.game().state.zones.zone_of(exiled),
+        Some(ZoneType::Exile)
+    );
+    move_card(&mut blink, exiled, ZoneType::Graveyard);
+    settle(&mut blink);
+    assert!(permanent_of(&blink, skeleton).is_none());
+    settle(&mut s);
+    let permanent = permanent_of(&s, skeleton).unwrap();
+    assert!(
+        s.game().state.permanents[permanent]
+            .as_ref()
+            .unwrap()
+            .tapped
+    );
+}
+
+/// Academy names an ability's source in a public zone only while it is the
+/// exact appearance that activated it (CR 400.7): a graveyard card that left
+/// and returned is a new object, though it keeps its public card id.
+#[test]
+fn reassembling_skeleton_ability_names_its_graveyard_source_until_it_moves() {
+    use crate::support::{game::move_from_library, play::activate_card};
+    use managym::agent::observation::Observation;
+    use managym::experience::SubjectRef;
+    let mut s = five_color_setup(&["Reassembling Skeleton"]);
+    s.set_player_mana_pool(0, "1B");
+    let skeleton = move_from_library(&mut s, 0, "Reassembling Skeleton", ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, skeleton, 0);
+    let key = format!("stack_source:{}", s.game().state.stack_objects[0].id().0);
+    let graveyard_id = |s: &Scenario| -> u32 {
+        let observation = Observation::for_player(s.game(), PlayerId(0));
+        let [card] = observation
+            .agent_cards
+            .iter()
+            .filter(|card| card.zone == ZoneType::Graveyard)
+            .collect::<Vec<_>>()[..]
+        else {
+            panic!("one graveyard card");
+        };
+        card.id as u32
+    };
+    let Some(SubjectRef::Object { id }) = s.game().presentation_subjects().get(&key).cloned()
+    else {
+        panic!("the graveyard source is named");
+    };
+    assert_eq!(id.entity, graveyard_id(&s));
+
+    let exiled = move_card(&mut s, skeleton, ZoneType::Exile);
+    assert!(!s.game().presentation_subjects().contains_key(&key));
+    move_card(&mut s, exiled, ZoneType::Graveyard);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert!(!s.game().presentation_subjects().contains_key(&key));
 }

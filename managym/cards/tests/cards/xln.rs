@@ -487,3 +487,27 @@ fn settle_the_wreckage_exiles_attackers_and_offers_that_many_tapped_basics() {
         }
     }
 }
+
+#[test]
+fn storm_fleet_spy_draws_only_when_you_attacked_this_turn() {
+    use crate::support::{
+        game::{clear_summoning_sickness, enters_battlefield_with_triggers, five_color_setup},
+        play::resolve_everything,
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    for attacked in [false, true] {
+        let mut s = five_color_setup(&["Storm Fleet Spy", "Gray Ogre"]);
+        if attacked {
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            clear_summoning_sickness(&mut s, ogre);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            s.declare_attack();
+        }
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        enters_battlefield_with_triggers(&mut s, 0, "Storm Fleet Spy");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        resolve_everything(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + usize::from(attacked));
+    }
+}

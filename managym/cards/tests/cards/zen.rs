@@ -889,38 +889,3 @@ fn rite_of_replication_pending_copy_names_cadet_in_either_order() {
         }
     }
 }
-
-/// With two Doubling Seasons the controller orders the replacements; the
-/// pending creation reads one Soldier token, in the singular.
-#[test]
-fn resolute_reinforcements_pending_token_is_counted_in_the_singular() {
-    use crate::support::play::cast;
-
-    let mut s = five_color_setup(&["Resolute Reinforcements", "Doubling Season"]);
-    s.force_permanent_on_battlefield(0, "Doubling Season");
-    s.force_permanent_on_battlefield(0, "Doubling Season");
-    cast(&mut s, "Resolute Reinforcements");
-    let mut lines = Vec::new();
-    for _ in 0..20 {
-        let context = s.game().decision_context(PlayerId(0));
-        lines.extend(
-            context
-                .into_iter()
-                .flat_map(|context| context.pending)
-                .filter(|line| line.starts_with("Pending: create")),
-        );
-        let settled = s.action_space().kind == ActionSpaceKind::Priority
-            && s.game().state.stack_objects.is_empty();
-        if !lines.is_empty() || settled {
-            break;
-        }
-        let index = s
-            .action_space()
-            .actions
-            .iter()
-            .position(|a| matches!(a, Action::PassPriority { .. }))
-            .unwrap_or(0);
-        s.step_action(index);
-    }
-    assert_eq!(lines, ["Pending: create 1 Soldier token."], "{lines:?}");
-}

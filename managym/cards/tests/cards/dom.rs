@@ -563,3 +563,31 @@ fn yargle_glutton_of_urborg_is_a_legendary_nine_three_printed_in_fra() {
         .unwrap()
         .contains("dom.yargle_glutton_of_urborg"));
 }
+
+#[test]
+fn muldrothas_spent_permission_survives_vizier_leaving() {
+    use crate::support::{
+        game::{five_color_setup, move_card, plant_in_graveyard},
+        inspect::card_of,
+        play::{cast_card, castable, settle},
+    };
+
+    let mut s = five_color_setup(&[
+        "Vizier of the Menagerie",
+        "Muldrotha, the Gravetide",
+        "Gray Ogre",
+        "Bear Cub",
+    ]);
+    let vizier = s.force_permanent_on_battlefield(0, "Vizier of the Menagerie");
+    let vizier = card_of(&s, vizier);
+    s.force_permanent_on_battlefield(0, "Muldrotha, the Gravetide");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let bear = plant_in_graveyard(&mut s, 0, "Bear Cub");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, ogre);
+    settle(&mut s);
+    assert!(!castable(&mut s, bear));
+    move_card(&mut s, vizier, ZoneType::Graveyard);
+    assert!(!castable(&mut s, bear));
+}

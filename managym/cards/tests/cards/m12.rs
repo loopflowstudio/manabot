@@ -1,4 +1,8 @@
 //! Tests for cards filed in `src/m12.rs`, in card order.
+use crate::support::game::move_card;
+use crate::support::inspect::permanent_of;
+use crate::support::play::stack_departures;
+use managym::state::card::Keyword;
 
 #[test]
 fn rusted_sentinel_enters_tapped_without_a_copy_replacement() {
@@ -351,4 +355,49 @@ fn master_thief_control_ends_when_it_leaves_and_an_attached_artifact_stays() {
         assert_eq!(keywords(&s, bear).has(Keyword::Deathtouch), equipped);
         assert_eq!(keywords(&s, bear).has(Keyword::Lifelink), equipped);
     }
+}
+
+#[test]
+fn departure_angelic_destiny_and_enchanted_creature_die_together() {
+    use crate::support::{game::until_end_of_turn, inspect::zone_of, play::cast};
+    use managym::state::{effect::Modification, game_object::Target};
+    let mut s = five_color_setup(&["Angelic Destiny", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let aura = cast(&mut s, "Angelic Destiny");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let enchanted = s.game().characteristics(ogre);
+    assert_eq!(enchanted.pt(), (6, 6));
+    assert!(
+        enchanted.has_subtype("Angel")
+            && enchanted.keywords.has(Keyword::FirstStrike)
+            && enchanted.keywords.has(Keyword::Flying)
+    );
+    let attached = s.snapshot();
+    // The animated Aura has zero toughness in the same SBA batch that
+    // destroys the lethally damaged creature it enchants.
+    let id = permanent_of(&s, aura).unwrap();
+    until_end_of_turn(&mut s, id, Modification::BecomeCreature);
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().damage = 6;
+    s.pass_priority();
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let stacked = s.snapshot();
+    settle(&mut s);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Hand));
+
+    // A later graveyard appearance of the Aura is a new object (CR 400.7).
+    s.restore(&stacked);
+    let in_hand = move_card(&mut s, aura, ZoneType::Hand);
+    move_card(&mut s, in_hand, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+
+    // The Aura leaving alone does not trigger its enchanted-creature death.
+    s.restore(&attached);
+    move_card(&mut s, aura, ZoneType::Graveyard);
+    stack_departures(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(s.game().state.permanents[ogre].is_some());
 }

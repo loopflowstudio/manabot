@@ -37,3 +37,8 @@ fn dictate_of_kruphix_adds_a_draw_to_each_players_draw_step() {
     s.advance_to_active_step(0, StepKind::Main);
     assert_eq!(s.zone_size(0, ZoneType::Hand), 2);
 }
+
+#[test]
+fn banishing_light_exiles_its_target_until_it_leaves_and_binds_both_appearances() {
+    crate::support::cards::assert_linked_exile_departure("Banishing Light", 0);
+}

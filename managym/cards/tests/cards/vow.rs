@@ -14510,3 +14510,28 @@ fn bloody_betrayal_steals_untaps_and_hastes_the_creature_and_makes_blood() {
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), vec![ogre]);
     assert!(keywords(&s, ogre).has(Keyword::Haste));
 }
+
+#[test]
+fn undying_malice_returns_the_owners_card_tapped_with_a_counter_once() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, counters_of, permanent_of, tapped},
+        play::{cast, settle, stack_departures},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+    let mut s = five_color_setup(&["Undying Malice", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    cast(&mut s, "Undying Malice");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    stack_departures(&mut s);
+    settle(&mut s);
+    let returned = permanent_of(&s, card).unwrap();
+    assert!(tapped(&s, returned));
+    assert_eq!(counters_of(&s, returned, CounterKind::PlusOnePlusOne), 1);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    stack_departures(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+}
