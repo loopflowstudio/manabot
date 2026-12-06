@@ -19,6 +19,7 @@ import pytest
 import torch
 
 from experiments import search_ladder
+from experiments.eval_throughput import checkpoint_ref
 from manabot.env.match import Match as EngineMatch
 from manabot.eval import search_benchmark as search
 from manabot.eval.agents import resident_policies
@@ -32,6 +33,16 @@ from managym.replay import walk
 from managym.search import PhysicalSearchWorld, physical_search_worlds
 from tests.eval import search_benchmark_experiment
 
+FLAT = search.SearchArm(algorithm="flat_mirror", budget=32)
+TREE = search.SearchArm(algorithm="mirror_tree", budget=128)
+INFERENCE = {
+    "backend": "torch",
+    "device": "cpu",
+    "precision": "float32",
+    "layout": {"attention": "padded", "facts": "used_columns"},
+    "compiled": False,
+}
+
 
 @pytest.fixture
 def checkpoint(tmp_path: Path) -> Iterator[Path]:
@@ -43,6 +54,18 @@ def checkpoint(tmp_path: Path) -> Iterator[Path]:
         yield path
     finally:
         torch.set_num_threads(original)
+
+
+def _root_state(checkpoint: Path, label: str):
+    resident = resident_policies("cpu").forward(
+        checkpoint_ref(checkpoint, label), "float32"
+    )
+    space = require_search_space(resident.inputs.space)
+    env = managym.Env(seed=11)
+    obs, _ = env.reset(EngineMatch().to_rust())
+    frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
+    prior, value = search.predict_root(resident.active, space.layout, obs)
+    return resident, space, env, frame, prior, value
 
 
 def test_discovery_runs_registered_chooser_in_etude_worker(
@@ -102,8 +125,6 @@ def test_discovery_runs_registered_chooser_in_etude_worker(
     assert outcome.played == 1
 
     with statsdb(state.experiment, store) as db:
-        from etude.eval.records import TournamentRun
-
         (held,) = store.rglob("tournament.json")
         result = search.search_results(
             TournamentRun.model_validate_json(held.read_bytes()),
@@ -198,15 +219,10 @@ def test_hidden_state_cannot_reach_chooser_and_skips_draw_no_worlds(
     checkpoint: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from experiments.eval_throughput import checkpoint_ref
-
-    resident = resident_policies("cpu").forward(
-        checkpoint_ref(checkpoint, "search-fixture"), "float32"
+    resident, space, env, frame, prior, value = _root_state(
+        checkpoint, "search-fixture"
     )
-    layout = require_search_space(resident.inputs.space).layout
-    env = managym.Env(seed=11)
-    obs, _ = env.reset(EngineMatch().to_rust())
-    frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
+    layout = space.layout
     altered = env.clone_env()
     altered.determinize(seed=455, perspective=frame.actor)
     assert altered.state_digest() != env.state_digest()
@@ -214,7 +230,6 @@ def test_hidden_state_cannot_reach_chooser_and_skips_draw_no_worlds(
         frame.actor
     ) == env.semantic_viewer_state_hash(frame.actor)
     seed = 37
-    prior, value = search.predict_root(resident.active, layout, obs)
     projected, altered_value = search.predict_root(
         resident.active, layout, altered.observation_for_player(frame.actor)
     )
@@ -273,16 +288,8 @@ def test_filtering_and_ladder_keep_the_same_seeded_flat_choice(
     checkpoint: Path,
 ) -> None:
     from experiments import search_filtering
-    from experiments.eval_throughput import checkpoint_ref
 
-    resident = resident_policies("cpu").forward(
-        checkpoint_ref(checkpoint, "test"), "float32"
-    )
-    space = require_search_space(resident.inputs.space)
-    env = managym.Env(seed=11)
-    obs, _ = env.reset(EngineMatch().to_rust())
-    frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
-    prior, _ = search.predict_root(resident.active, space.layout, obs)
+    resident, space, env, frame, prior, _ = _root_state(checkpoint, "test")
     assert len(prior) == len(frame.offers)
     filtering = search_filtering.CONTROL.model_copy(update={"budget": 4, "depth": 2})
     ladder = search.SearchArm(
@@ -320,16 +327,10 @@ def test_filtering_and_ladder_keep_the_same_seeded_flat_choice(
     assert compare(floor, 37) == search.SearchChoice(0, "floor-skip", skipped=True)
 
 
-FLAT = search.SearchArm(algorithm="flat_mirror", budget=32)
-TREE = search.SearchArm(algorithm="mirror_tree", budget=128)
-
-
 def test_builtin_choosers_default_to_beta_002_and_frozen_carries_params(
     checkpoint: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from experiments.eval_throughput import checkpoint_ref
-
     arm = search.SearchArm(algorithm="flat_mirror", params={"beta": 1})
     assert arm.positive_float("beta", 0.02) == 1.0
     assert (
@@ -351,14 +352,7 @@ def test_builtin_choosers_default_to_beta_002_and_frozen_carries_params(
         algorithm="mirror_tree", budget=256, params={"beta": 1.0}
     )
 
-    resident = resident_policies("cpu").forward(
-        checkpoint_ref(checkpoint, "beta-test"), "float32"
-    )
-    space = require_search_space(resident.inputs.space)
-    env = managym.Env(seed=11)
-    obs, _ = env.reset(EngineMatch().to_rust())
-    frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
-    prior, _ = search.predict_root(resident.active, space.layout, obs)
+    resident, space, env, frame, prior, _ = _root_state(checkpoint, "beta-test")
     uniform = np.full_like(prior, 1 / len(prior))
     ctx = search.decision_context(
         env, frame, resident.active, space.layout, uniform, 37, perf_counter() + 10
@@ -640,8 +634,6 @@ def test_summarize_pairs_anchors_from_separate_shards(
 
 
 def test_search_deal_replays_both_anchor_seatings(checkpoint: Path) -> None:
-    from experiments.eval_throughput import checkpoint_ref
-
     deployment = search.SearchDeployment(
         "fixture", checkpoint_ref(checkpoint, "fixture"), "float32", "cpu"
     )
@@ -686,15 +678,6 @@ def test_ladder_cli_preserves_etude_bucket_uri(
     )
     with pytest.raises(FileNotFoundError, match="no delivery yet"):
         search_ladder.main()
-
-
-INFERENCE = {
-    "backend": "torch",
-    "device": "cpu",
-    "precision": "float32",
-    "layout": {"attention": "padded", "facts": "used_columns"},
-    "compiled": False,
-}
 
 
 def measured(
@@ -1322,8 +1305,6 @@ def test_probe_and_reserve_have_explicit_deal_indices() -> None:
 def test_search_retains_same_native_prefix_in_root_and_simulation(
     checkpoint: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from experiments.eval_throughput import checkpoint_ref
-
     resident = resident_policies("cpu").forward(
         checkpoint_ref(checkpoint, "fixture"), "float32"
     )
@@ -1420,7 +1401,6 @@ def test_search_deadline_names_binding_clock(
     leg_elapsed: float,
     limit: str,
 ) -> None:
-    from experiments.eval_throughput import checkpoint_ref
     from manabot.policy.game_input import game_input
 
     pin = checkpoint_ref(checkpoint, "test")

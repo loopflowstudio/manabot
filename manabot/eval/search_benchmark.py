@@ -449,6 +449,7 @@ def play_search_leg(
     decisions: list[Row] = []
     counts = [0, 0]
     started = perf_counter()
+    leg_deadline = started + spec.game_seconds
     if heuristic is not None:
         heuristic.reset()
     overflow = space.config.action_overflow
@@ -477,11 +478,11 @@ def play_search_leg(
                     ).generate_state(1, dtype=np.uint64)[0]
                 )
                 counts[actor] += 1
-                leg_deadline = started + spec.game_seconds
                 choice_deadline = clock + CHOICE_SECONDS
                 deadline = min(choice_deadline, leg_deadline)
                 seated = seats[participant]
                 arm_name = seated[1].algorithm if seated is not None else "heuristic"
+                chosen_at: float | None = None
                 try:
                     check_deadline(deadline)
                     if seated is None:
@@ -512,34 +513,22 @@ def play_search_leg(
                         )
                     offer = offers[choice.action]
                     chosen_at = check_deadline(deadline)
-                except SearchDeadline as exc:
-                    raise TimeoutError(
-                        exc.evidence(
-                            revision=frame.revision,
-                            arm=f"{participant} ({arm_name})",
-                            choice_started=clock,
-                            leg_started=started,
-                            leg_seconds=spec.game_seconds,
-                            limit="choice" if choice_deadline < leg_deadline else "leg",
-                        )
-                    ) from exc
-                decisions.append(
-                    {
-                        "seat": PARTICIPANTS.index(participant),
-                        "game": leg.index,
-                        "revision": revision,
-                        "seconds": chosen_at - clock,
-                        **asdict(choice),
-                        "root_truncated": root_cut,
-                    }
-                )
-                command = Command(
-                    f"search-{revision}", frame.revision, int(offer["id"])
-                )
-                _, obs, _, ended, truncated, _ = capture.command(
-                    env, command.to_json(), transition_only=False
-                )
-                try:
+                    decisions.append(
+                        {
+                            "seat": PARTICIPANTS.index(participant),
+                            "game": leg.index,
+                            "revision": revision,
+                            "seconds": chosen_at - clock,
+                            **asdict(choice),
+                            "root_truncated": root_cut,
+                        }
+                    )
+                    command = Command(
+                        f"search-{revision}", frame.revision, int(offer["id"])
+                    )
+                    _, obs, _, ended, truncated, _ = capture.command(
+                        env, command.to_json(), transition_only=False
+                    )
                     check_deadline(leg_deadline)
                 except SearchDeadline as exc:
                     raise TimeoutError(
@@ -549,7 +538,11 @@ def play_search_leg(
                             choice_started=clock,
                             leg_started=started,
                             leg_seconds=spec.game_seconds,
-                            limit="leg",
+                            limit=(
+                                "choice"
+                                if chosen_at is None and choice_deadline < leg_deadline
+                                else "leg"
+                            ),
                             chosen_at=chosen_at,
                         )
                     ) from exc
@@ -673,51 +666,60 @@ def search_eval_jobs(
         if deployment.device == "mlx"
         else ("artifacts", "evaluation")
     )
-    return [
-        EvalJob(
-            play=play,
-            workers=deployment.workers,
-            tournament=Benchmark(
-                name=search_tournament_name(
-                    deployment.name, panel, pass_id, arm, opponent
-                ),
-                environment=environment,
-                seatings=tuple(
-                    Seating(
-                        name=f"{pass_id}-deal-{index}",
-                        players=(player(arm), rival),
-                        config=SearchDeal(
-                            **held_out_deal(index, deployment.precision).model_dump(),
-                            pass_id=pass_id,
-                            search_execution=deployment.search_execution,
-                        ).model_dump(mode="json"),
-                        games=1,
-                    )
-                    for index in positions
-                ),
-            ),
-            inputs=(corpus_input(),),
-            # Etude groups equivalent worker environments into one machine job;
-            # naming the matchup gives each its own slot without changing match identity.
-            environment=(
-                *variables,
-                Variable(
-                    name="MANABOT_SEARCH_SHARD",
-                    value=search_tournament_name(
-                        deployment.name, panel, pass_id, arm, opponent
-                    ),
-                ),
-            ),
-            setup=machine_setup("".join(f" --extra {extra}" for extra in extras)),
-            extras=extras,
-            max_hours=max_hours,
-            max_usd=max_usd,
-            max_attempts=1,
+    deal_configs = [
+        (
+            index,
+            SearchDeal(
+                **held_out_deal(index, deployment.precision).model_dump(),
+                pass_id=pass_id,
+                search_execution=deployment.search_execution,
+            ).model_dump(mode="json"),
         )
-        for arm in arms
-        for opponent, rival in rivals
-        if not (using_anchors and arm == RAW and opponent == RAW)
+        for index in positions
     ]
+    setup = machine_setup("".join(f" --extra {extra}" for extra in extras))
+    corpus = (corpus_input(),)
+    jobs: list[EvalJob] = []
+    for arm in arms:
+        candidate = player(arm)
+        for opponent, rival in rivals:
+            if using_anchors and arm == RAW and opponent == RAW:
+                continue
+            name = search_tournament_name(
+                deployment.name, panel, pass_id, arm, opponent
+            )
+            jobs.append(
+                EvalJob(
+                    play=play,
+                    workers=deployment.workers,
+                    tournament=Benchmark(
+                        name=name,
+                        environment=environment,
+                        seatings=tuple(
+                            Seating(
+                                name=f"{pass_id}-deal-{index}",
+                                players=(candidate, rival),
+                                config=config,
+                                games=1,
+                            )
+                            for index, config in deal_configs
+                        ),
+                    ),
+                    inputs=corpus,
+                    # Etude groups equivalent worker environments into one machine job;
+                    # naming the matchup gives each its own slot without changing match identity.
+                    environment=(
+                        *variables,
+                        Variable(name="MANABOT_SEARCH_SHARD", value=name),
+                    ),
+                    setup=setup,
+                    extras=extras,
+                    max_hours=max_hours,
+                    max_usd=max_usd,
+                    max_attempts=1,
+                )
+            )
+    return jobs
 
 
 @dataclass(frozen=True)
@@ -885,12 +887,27 @@ class SearchDeliverySource:
     launch: str | None = None
 
 
+@dataclass(frozen=True)
+class _Delivery:
+    state: str | None = None
+    error: str | None = None
+    execution: str | None = None
+    wall_ms: int | None = None
+
+
+@dataclass(frozen=True)
+class _MeasuredDeal:
+    score: float
+    times: tuple[tuple[float, ...], tuple[float, ...]]
+    work: SearchWork
+
+
 def delivery_rows(
     db: "DuckDBPyConnection",
     aliases: Mapping[str, str],
     environment: Environment,
     keys: Sequence[str],
-):
+) -> tuple[dict[tuple[str, str], _Delivery], dict[tuple[str, str], _MeasuredDeal]]:
     filters = [list(aliases), environment.identity, list(keys)]
     deliveries = db.execute(
         """
@@ -901,11 +918,11 @@ def delivery_rows(
         filters,
     ).fetchall()
     by_match = {
-        (aliases[attempt], key): (state, error, execution, wall)
+        (aliases[attempt], key): _Delivery(state, error, execution, wall)
         for attempt, key, state, error, execution, wall in deliveries
     }
     tables = {row[0] for row in db.execute("show tables").fetchall()}
-    measured = {}
+    measured: dict[tuple[str, str], _MeasuredDeal] = {}
     if {"plays", "search_decisions"} <= tables:
         decision_columns = {
             row[1]
@@ -930,10 +947,9 @@ def delivery_rows(
                 for column in ("root_truncated", "truncated_decisions")
             )
             measured = {
-                (aliases[attempt], key): (
+                (aliases[attempt], key): _MeasuredDeal(
                     score,
-                    tuple(first),
-                    tuple(second),
+                    (tuple(first), tuple(second)),
                     SearchWork(*work),
                 )
                 for attempt, key, score, first, second, *work in db.execute(
@@ -993,7 +1009,8 @@ def search_results(
     grouped: dict[DuckDBPyConnection, dict[str, str]] = {}
     for source in sources:
         grouped.setdefault(source.db, {})[source.member or source.name] = source.name
-    by_match, measured = {}, {}
+    by_match: dict[tuple[str, str], _Delivery] = {}
+    measured: dict[tuple[str, str], _MeasuredDeal] = {}
     for db, aliases in grouped.items():
         delivered, complete = delivery_rows(db, aliases, environment, tuple(matches))
         by_match.update(delivered)
@@ -1004,10 +1021,8 @@ def search_results(
         unverified = None
         for source in sources:
             attempt = source.name
-            state, error, serialized, wall = by_match.get(
-                (attempt, key), (None, None, None, None)
-            )
-            execution = json.loads(serialized) if serialized else None
+            delivered = by_match.get((attempt, key), _Delivery())
+            execution = json.loads(delivered.execution) if delivered.execution else None
             row = measured.get((attempt, key))
             issue = (
                 timing_issue(
@@ -1020,39 +1035,39 @@ def search_results(
                 if row is not None
                 else None
             )
-            reason = error or {
+            reason = delivered.error or {
                 None: "no delivery",
                 "done": "incomplete replay or timing rows",
-            }.get(state, state)
+            }.get(delivered.state, delivered.state)
             original_unverified = attempt == run and issue in (
                 HISTORICAL_TIMING,
                 UNVERIFIED_ALLOCATION,
             )
             if row is None or (issue and not original_unverified):
-                if state is not None or attempt == run:
+                if delivered.state is not None or attempt == run:
                     failures.append(
                         f"{attempt}: {issue or reason}"
                         if attempt != run
                         else issue or reason
                     )
                 continue
-            delivery = DealResult(
+            deal_result = DealResult(
                 seed=deal.seed,
                 run=attempt,
-                score=row[0],
-                times=(row[1], row[2]),
+                score=row.score,
+                times=row.times,
                 pools=(deal.first, deal.second),
-                work=row[3],
+                work=row.work,
                 execution=execution,
-                delivered_ms=wall,
+                delivered_ms=delivered.wall_ms,
                 timing_issue=issue,
                 original_failure=failures[0] if attempt != run else None,
             )
             if original_unverified:
-                unverified = delivery
+                unverified = deal_result
                 failures.append(issue)
                 continue
-            results.append(delivery)
+            results.append(deal_result)
             break
         else:
             results.append(
@@ -1062,7 +1077,7 @@ def search_results(
                     run=run if (run, key) in by_match else None,
                     missing="; ".join(failures),
                     pools=(deal.first, deal.second),
-                    delivered_ms=by_match.get((run, key), (None, None, None, None))[3],
+                    delivered_ms=by_match.get((run, key), _Delivery()).wall_ms,
                 )
             )
     return SearchRun(

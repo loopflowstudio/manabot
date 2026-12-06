@@ -840,10 +840,11 @@ open-deck legs per arm on a bounded native fixture. It prints latency, skip,
 depth, and calibration diagnostics:
 
 ```text
-arm          legs  verified  mean_s  p95_s  skip%  mean_depth  mean_cmds  next_budget(0.5s)
-raw          4/4   4/4       0.004   0.007  0.0%   0.0         0.0        -
-flat_mirror  4/4   4/4       0.142   0.310  31.2%  8.4         198.5      112
-mirror_tree  4/4   4/4       0.488   0.574  0.0%   2.6         164.0      128 (in-band)
+arm           legs verified  mean_s  p95_s  skip%  depth  commands  next_budget(0.5s)
+raw              4        4  0.0012  0.0017   0.0%    0.0       0.0  —
+flat_mirror      4        4  0.0048  0.0094   0.0%    1.0       2.0  8 (measure-on-screen)
+mirror_tree      4        4  0.0051  0.0122   0.0%    1.0       2.0  8 (measure-on-screen)
+fixture          4        4  0.0015  0.0035   0.0%    0.0       0.0  4 (measure-on-screen)
 ```
 
 Etude reads the initial w64 screen by default. Set `MANABOT_SEARCH_STAGE`
@@ -902,7 +903,7 @@ files, give one per run or use `--stage initial` for the built-in stage.
 Without stage files, use the recorded pass ID or algorithm as the comparison.
 A null `next_budget` freezes the closest measured budget for confirmation.
 
-For launched Colab timings, run `summarize` and `calibrate` with a client
+For launched Etude timings, run `summarize` and `calibrate` with a client
 compatible with the selected Etude launcher. Use
 `uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' ...` with the 0.5.3 launcher.
 The reader joins each delivery's worker attempt to its held allocation. Without

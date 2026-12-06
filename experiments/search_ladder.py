@@ -21,7 +21,7 @@ from typing import Literal
 
 from etude.checkpoints import CheckpointRef
 from etude.errors import EtudeError, LauncherError
-from etude.eval.records import Code, Match, TournamentRun
+from etude.eval.records import Code, Environment, Match, TournamentRun
 from etude.eval.result import Result
 from etude.jobs import EvalJob, ExperimentState
 from etude.records import ArtifactRef
@@ -277,28 +277,25 @@ def held_members(listing: RunListing, experiment: str, run: str) -> list[HeldMem
         declaration = listing.declaration(folder)
         if declaration is None or declaration.experiment != experiment:
             continue
-        prefixes = (
-            [folder]
-            if declaration.members is None
-            else [folder + member + "/" for member in declaration.members]
+        if declaration.members is not None:
+            prefixes = [folder + member + "/" for member in declaration.members]
+            launch = declaration.id
+        else:
+            prefixes = [folder]
+            parent_prefix = folder.removesuffix(declaration.id + "/")
+            parent = (
+                listing.declaration(parent_prefix) if parent_prefix != folder else None
+            )
+            launch = (
+                parent.id
+                if parent and declaration.id in (parent.members or ())
+                else None
+            )
+        found.extend(
+            HeldMember(prefix, launch)
+            for prefix in prefixes
+            if prefix + "tournament.json" in listing.objects
         )
-        for prefix in prefixes:
-            key = prefix + "tournament.json"
-            if key in listing.objects:
-                parent_prefix = folder.removesuffix(declaration.id + "/")
-                parent = (
-                    listing.declaration(parent_prefix)
-                    if parent_prefix != folder
-                    else None
-                )
-                launch = (
-                    declaration.id
-                    if declaration.members is not None
-                    else parent.id
-                    if parent and declaration.id in (parent.members or ())
-                    else None
-                )
-                found.append(HeldMember(prefix, launch))
     if not found:
         raise ValueError(f"{experiment}/{run}: no held Etude tournament manifests")
     if len(found) != len({member.name for member in found}):
@@ -411,6 +408,10 @@ def held_comparisons(
     if stage is None:
         comparisons = [MeasuredComparison(record.name, record) for record in records]
         return comparisons, []
+    if not any(record.pass_id.startswith(stage.pass_id + "-") for record in records):
+        raise ValueError(
+            f"{experiment}: no tournaments held for stage {stage.pass_id} in {', '.join(runs)}"
+        )
 
     by_name = {record.name: record for record in records}
     comparisons = []
@@ -434,10 +435,6 @@ def held_comparisons(
     comparisons.extend(
         MeasuredComparison(record.name, record) for record in by_name.values()
     )
-    if not any(record.pass_id.startswith(stage.pass_id + "-") for record in records):
-        raise ValueError(
-            f"{experiment}: no tournaments held for stage {stage.pass_id} in {', '.join(runs)}"
-        )
     return comparisons, missing
 
 
@@ -452,17 +449,23 @@ def direct_delta(deals: Sequence[DealResult]) -> str:
     )
 
 
-def paired_delta(deals: Sequence[DealResult], control: Sequence[DealResult]) -> str:
+def paired_delta(
+    deals: Sequence[DealResult],
+    control: Sequence[DealResult],
+    *,
+    mark_preliminary: bool = False,
+) -> str:
     common = {deal.key for deal in deals} & {deal.key for deal in control}
     paired = {deal.key for deal in deals if deal.score is not None} & {
         deal.key for deal in control if deal.score is not None
     }
+    suffix = " preliminary" if mark_preliminary and len(paired) < len(CONFIRM) else ""
     counts = f"{len(paired)}/{len(common)}"
     if (delta := score_interval(deals, control)) is None:
-        return f"— ({counts})"
+        return f"— ({counts}){suffix}"
     return (
         f"{100 * delta.mean:+.1f} pp [{100 * delta.lower:+.1f}, "
-        f"{100 * delta.upper:+.1f}] ({counts})"
+        f"{100 * delta.upper:+.1f}] ({counts}){suffix}"
     )
 
 
@@ -582,6 +585,48 @@ def raw_identity_anchor(heuristic: MeasuredComparison) -> str:
     )
 
 
+def anchor_rows(comparisons: Sequence[MeasuredComparison]) -> list[str]:
+    raw_comparisons = [c for c in comparisons if c.run.opponent == RAW]
+    rows = []
+    for comparison in comparisons:
+        run = comparison.run
+        if not (isinstance(run.opponent, Code) and run.opponent.name == "heuristic"):
+            continue
+        raw_match = next(
+            (
+                other
+                for other in raw_comparisons
+                if other.run.checkpoint == run.checkpoint
+                and other.run.environment.identity == run.environment.identity
+                and other.run.pass_id == run.pass_id
+                and other.run.candidate == run.candidate
+            ),
+            None,
+        )
+        if raw_match is not None:
+            rows.append(anchor_scores(raw_match, comparison))
+        elif run.candidate == RAW:
+            rows.append(raw_identity_anchor(comparison))
+    return rows
+
+
+def paired_rows(comparisons: Sequence[MeasuredComparison]) -> list[str]:
+    rows = []
+    for i, high in enumerate(comparisons):
+        for low in comparisons[:i]:
+            if (
+                high.run.checkpoint != low.run.checkpoint
+                or high.run.environment.identity != low.run.environment.identity
+                or high.run.opponent != low.run.opponent
+                or not high.run.timing_fingerprint
+                or high.run.timing_fingerprint != low.run.timing_fingerprint
+            ):
+                continue
+            delta = paired_delta(high.run.deals, low.run.deals, mark_preliminary=True)
+            rows.append(f"| {high.label} − {low.label} | {delta} |")
+    return rows
+
+
 def render_results(
     title: str,
     comparisons: Sequence[MeasuredComparison],
@@ -593,11 +638,7 @@ def render_results(
         "| Comparison | Target (s) | Budget | Mean / Median / p95 (s) | Target met | Deals | Score (95% CI) | Candidate − opponent (95% CI, paired/scheduled) | Incumbent mean / p95 (s) | Time ratio |",
         "| --- | ---: | ---: | ---: | --- | ---: | --- | --- | --- | ---: |",
     ]
-    work = [
-        "",
-        "| Work per candidate decision | Depth | Leaf ply | Root branches | Commands | Skip rate | Truncated root / sim (count) | Verified legs / observed job h | Actual inference | Peak RSS / CUDA reserved (GiB) |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |",
-    ]
+    work = []
     missing = []
     retry_notes = []
     timing_notes = []
@@ -677,56 +718,18 @@ def render_results(
                 retry_notes.append(
                     f"- {comparison.label}, deal {deal.seed}: {detail} (replayed in `{deal.run}`)"
                 )
-    if len(work) > 3:
-        lines.extend(work)
+    if work:
         lines.extend(
             [
+                "",
+                "| Work per candidate decision | Depth | Leaf ply | Root branches | Commands | Skip rate | Truncated root / sim (count) | Verified legs / observed job h | Actual inference | Peak RSS / CUDA reserved (GiB) |",
+                "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |",
+                *work,
                 "",
                 "Observed job hours sum the first-start to last-delivery windows per supplying run. They exclude gaps between retries, provisioning, and teardown.",
             ]
         )
-    anchors = []
-    paired = []
-    for i, high in enumerate(comparisons):
-        if (
-            isinstance(high.run.opponent, Code)
-            and high.run.opponent.name == "heuristic"
-        ):
-            raw_match = next(
-                (
-                    other
-                    for other in comparisons
-                    if other.run.checkpoint == high.run.checkpoint
-                    and other.run.environment.identity == high.run.environment.identity
-                    and other.run.pass_id == high.run.pass_id
-                    and other.run.candidate == high.run.candidate
-                    and other.run.opponent == RAW
-                ),
-                None,
-            )
-            if raw_match is not None:
-                anchors.append(anchor_scores(raw_match, high))
-            elif high.run.candidate == RAW:
-                anchors.append(raw_identity_anchor(high))
-        for low in comparisons[:i]:
-            if (
-                high.run.checkpoint != low.run.checkpoint
-                or high.run.environment.identity != low.run.environment.identity
-            ):
-                continue
-            if (
-                high.run.opponent != low.run.opponent
-                or not high.run.timing_fingerprint
-                or high.run.timing_fingerprint != low.run.timing_fingerprint
-            ):
-                continue
-            matched = {
-                deal.key for deal in high.run.deals if deal.score is not None
-            } & {deal.key for deal in low.run.deals if deal.score is not None}
-            label = " preliminary" if len(matched) < len(CONFIRM) else ""
-            paired.append(
-                f"| {high.label} − {low.label} | {paired_delta(high.run.deals, low.run.deals)}{label} |"
-            )
+    anchors = anchor_rows(comparisons)
     if anchors:
         lines.extend(
             [
@@ -736,6 +739,7 @@ def render_results(
                 *anchors,
             ]
         )
+    paired = paired_rows(comparisons)
     if paired:
         lines.extend(
             [
@@ -785,8 +789,8 @@ def calibrate(
     if not isfinite(target) or target <= 0:
         raise ValueError("calibration target must be a positive number of seconds")
     history = []
-    raw_fallback = None
-    in_match_raw: list[float] = []
+    raw_fallback: float | None = None
+    in_match_raw: float | None = None
     original = None
     deployment = None
     listing = RunListing.read(storage_from_uri(source))
@@ -828,15 +832,15 @@ def calibrate(
                     "calibration requires one deployment and the same screen execution settings, including placement and native threads"
                 )
             deployment = runtime
-            timing = Timing.measure([time for deal in deals for time in deal.times[0]])
+            first_times = [time for deal in deals for time in deal.times[0]]
             if raw:
                 # Fallback for held stages that seated raw vs raw.
-                raw_fallback = raw_fallback or timing.mean
+                raw_fallback = raw_fallback or (sum(first_times) / len(first_times))
                 continue
             # The raw opponent's seat in this same match shares its machine load.
             in_match = [time for deal in deals for time in deal.times[1]]
             if in_match:
-                in_match_raw.append(Timing.measure(in_match).mean)
+                in_match_raw = sum(in_match) / len(in_match)
             arm = record.candidate
             settings = (arm.algorithm, arm.params)
             if original is None:
@@ -845,8 +849,8 @@ def calibrate(
                 raise ValueError(
                     "calibration history must vary only the candidate's integer budget"
                 )
-            history.append(BudgetTiming(arm.budget, timing))
-    raw_seconds = in_match_raw[-1] if in_match_raw else raw_fallback
+            history.append(BudgetTiming(arm.budget, Timing.measure(first_times)))
+    raw_seconds = in_match_raw if in_match_raw is not None else raw_fallback
     if raw_seconds is None or not history:
         raise ValueError(
             "calibration needs a candidate-vs-raw screen with raw-seat times"
@@ -928,9 +932,10 @@ def smoke(deals: int) -> str:
         with TemporaryDirectory(prefix="search-smoke-") as directory:
             checkpoint = smoke_checkpoint(Path(directory) / "smoke.safetensors")
             deployment = SearchDeployment("smoke", checkpoint, "float32", "cpu")
+            policies = resident_policies("cpu")
             jobs = search_eval_jobs(
                 deployment=deployment,
-                environment=search_environment(extra_sources=(Path(__file__),)),
+                environment=Environment(name="search-smoke", files="0" * 64),
                 play=play,
                 arms=arms,
                 panel="screen",
@@ -947,7 +952,7 @@ def smoke(deals: int) -> str:
                     result = play_search_match(
                         match,
                         choosers=choosers,
-                        policies=resident_policies("cpu"),
+                        policies=policies,
                         pairing=smoke_pairing,
                     )
                     verified += len(result.blobs)
