@@ -9725,6 +9725,70 @@ fn the_darkness_crystal_targets_one_of_several_exiled_creatures() {
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
 }
 
+/// An opposing token dying is not exiled or paid for: the replacement is for
+/// nontoken creatures only.
+#[test]
+fn the_darkness_crystal_ignores_opposing_tokens() {
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["The Darkness Crystal", "Day of Judgment"]);
+    s.force_permanent_on_battlefield(0, "The Darkness Crystal");
+    let frog = s
+        .game_mut()
+        .create_token("token.frog", PlayerId(1))
+        .expect("token");
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Frog Token").is_empty());
+    let _ = frog;
+    assert!(s.game().state.exile_links.is_empty());
+    s.assert_life(0, 20);
+}
+
+/// A blinked Darkness Crystal is a new object: the creature the old one
+/// exiled can no longer be returned (CR 400.7, 607.2a).
+#[test]
+fn the_darkness_crystal_blinked_unlinks_exiled_creatures() {
+    use managym::state::{
+        ability::{Effect, ObjectSelector, TargetSpec},
+        game_object::Target,
+        predicate::CardPredicate,
+    };
+    let mut s = five_color_setup(&[
+        "The Darkness Crystal",
+        "Gray Ogre",
+        "Day of Judgment",
+        "Unsummon",
+    ]);
+    let crystal = s.force_permanent_on_battlefield(0, "The Darkness Crystal");
+    clear_summoning_sickness(&mut s, crystal);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state.exile_links.len(), 1);
+    // The Crystal is a noncreature artifact: blink it with a permanent-targeting Unsummon.
+    let spell = crate::support::game::move_to_hand(&mut s, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![
+        Effect::exile(ObjectSelector::Target(TargetSpec::permanent(
+            CardPredicate::default(),
+        ))),
+        Effect::return_to_owner(ObjectSelector::Moved, false, None),
+    ];
+    s.set_player_mana_pool(0, "U");
+    crate::support::play::cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(crystal)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    let again = s.battlefield_permanents_named(0, "The Darkness Crystal")[0];
+    clear_summoning_sickness(&mut s, again);
+    s.set_player_mana_pool(0, "4BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!crate::support::inspect::can_activate(&s, again));
+}
+
 /// The Wind Crystal doubles the life The Darkness Crystal's replacement gains.
 #[test]
 fn the_wind_crystal_doubles_the_darkness_crystal_life_gain() {
