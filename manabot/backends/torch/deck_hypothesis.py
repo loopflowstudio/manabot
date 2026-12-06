@@ -716,23 +716,32 @@ class OpponentDeckHypothesizer(nn.Module):
             mask = self.member_mask[idx]
             legal = legal & mask
             dummy = columns == torch.where(mask, columns, self.num_cards).amin()
-        if readout is not None and self.archetype_head.bridge_scale is not None:
-            bonus = (
-                readout.log_slot_probs @ self.card_slot_table.T
-                if readout.log_slot_probs is not None
-                else F.log_softmax(readout.pip_logits, dim=-1) @ self.card_pip_frac.T
-            )
-            nonbasic = legal & ~self.is_basic.bool()
+        head = self.archetype_head
+        if readout is not None and head.bridge_scale is not None:
+            scale = F.softplus(head.bridge_scale)
+            bridge_mask = legal & ~self.is_basic.bool()
             if readout.log_slot_probs is None:
-                # Pip bonus is zero for cards with no pips; centering over them
-                # would lift colorless spells and nonbasic lands above on-color ones.
-                nonbasic = nonbasic & (self.card_pip_frac.sum(dim=-1) > 0)[None, :]
-            mean = bonus.masked_fill(~nonbasic, 0).sum(dim=-1, keepdim=True) / (
-                nonbasic.sum(dim=-1, keepdim=True).clamp_min(1)
+                bridge_mask = bridge_mask & (self.card_pip_frac.sum(dim=-1) > 0)
+                bonus = scale * (
+                    F.log_softmax(readout.pip_logits, dim=-1) @ self.card_pip_frac.T
+                )
+            elif head.slot_macro_scale is None:
+                bonus = scale * (readout.log_slot_probs @ self.card_slot_table.T)
+            else:
+                bonus = scale * (readout.log_slot_color @ self.card_color_channels.T)
+                bonus = bonus + F.softplus(head.slot_macro_scale) * (
+                    readout.log_slot_type_mv @ self.card_type_mv_table.T
+                )
+            # Redistribute odds within the bridge without changing its total mass.
+            # Use one finite dummy on empty rows so logsumexp has finite gradients.
+            partition_mask = bridge_mask | (
+                ~bridge_mask.any(dim=-1, keepdim=True) & dummy
             )
-            logits = logits + F.softplus(self.archetype_head.bridge_scale) * (
-                bonus - mean
-            ).masked_fill(~nonbasic, 0)
+            base_mass = logits.masked_fill(~partition_mask, -torch.inf)
+            shift = (base_mass + bonus).logsumexp(
+                -1, keepdim=True
+            ) - base_mass.logsumexp(-1, keepdim=True)
+            logits = logits + (bonus - shift).masked_fill(~bridge_mask, 0)
         safe_legal = legal | (~legal.any(dim=-1, keepdim=True) & dummy)
         return logits.masked_fill(~safe_legal, -torch.inf), readout
 
