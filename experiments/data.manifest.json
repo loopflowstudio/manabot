@@ -71406,6 +71406,26 @@
    "sha256": "23fc3b706358edcd45e6711a280e34dcc1b41535ade7c4bc633e9809349883e3",
    "bytes": 17004
   },
+  "experiments/data/search_beta_and_heuristic/failed_deal367_leg2_seed41267_payornot_priority.jsonl": {
+   "sha256": "1663bea667a56f4bd7878757eaa60fac2c6556ea559ee84bf49d1a6e73cebe64",
+   "bytes": 454753
+  },
+  "experiments/data/search_beta_and_heuristic/failed_w64_deal291_seed41191_cap512_1.jsonl": {
+   "sha256": "95da6433061f47a2f31e01bc9e4738c2b848b812801a923611c6e06adcf5ec68",
+   "bytes": 205591
+  },
+  "experiments/data/search_beta_and_heuristic/failed_w64_deal291_seed41191_cap512_2.jsonl": {
+   "sha256": "07bf0408918dfedd90765f120556ad04aca6cfc1009a22d730b66fd1869e08ff",
+   "bytes": 202736
+  },
+  "experiments/data/search_beta_and_heuristic/failed_w64_deal291_seed41191_cap512_3.jsonl": {
+   "sha256": "d26908656d7d76556fd550b672a5eb186492af104586d45905366ede517d1f13",
+   "bytes": 206491
+  },
+  "experiments/data/search_beta_and_heuristic/summary.json": {
+   "sha256": "08391543869067b79f7518c9076dfe070a5cefa01ee46c0f7bde44ac5a0fa0d7",
+   "bytes": 59490
+  },
   "experiments/data/search_filtering/calibration-1.json": {
    "sha256": "17f18e1f48c88cc265c7219995be8419992af7d9b978e06da456da86c0db11c2",
    "bytes": 18440
