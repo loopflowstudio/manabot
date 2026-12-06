@@ -1253,26 +1253,11 @@ impl Game {
     ) -> bool {
         let mut taps = tapped.to_vec();
         let mut owed = owed;
-        let mut kinds: Vec<(i64, Vec<PermanentId>)> = Vec::new();
-        let mut plain = Vec::new();
-        for (id, power) in self.untapped_creature_powers(player, None) {
-            if power <= 0 || tapped.contains(&id) {
-                continue;
-            }
-            let view = self.characteristics(id);
-            if view.activated_abilities.iter().any(|a| a.is_mana_ability()) {
-                let name = view.name.clone();
-                match kinds
-                    .iter_mut()
-                    .find(|(p, ids)| *p == power && self.characteristics(ids[0]).name == name)
-                {
-                    Some((_, ids)) => ids.push(id),
-                    None => kinds.push((power, vec![id])),
-                }
-            } else {
-                plain.push((id, power));
-            }
-        }
+        let creatures = self
+            .untapped_creature_powers(player, None)
+            .filter(|(id, power)| *power > 0 && !tapped.contains(id))
+            .collect();
+        let (kinds, mut plain) = self.split_teamwork_taps(player, creatures);
         plain.sort_by_key(|(_, power)| std::cmp::Reverse(*power));
         for (id, power) in plain {
             if owed <= 0 {

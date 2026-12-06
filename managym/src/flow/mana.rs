@@ -3667,6 +3667,43 @@ impl Game {
         PaymentScan { game: self }
     }
 
+    /// Splits creatures a teamwork payment may tap into those whose tap makes
+    /// mana (grouped by power and payment profile, so a ready and a
+    /// summoning-sick copy of one card stay apart) and those that tap free.
+    pub(super) fn split_teamwork_taps(
+        &self,
+        player: PlayerId,
+        creatures: Vec<(PermanentId, i64)>,
+    ) -> (Vec<(i64, Vec<PermanentId>)>, Vec<(PermanentId, i64)>) {
+        let sources = self.shared_payment_sources(player);
+        let mut kinds: Vec<(i64, Vec<PermanentId>)> = Vec::new();
+        let mut leaders: Vec<&ManaSource> = Vec::new();
+        let mut plain = Vec::new();
+        for (id, power) in creatures {
+            let source = sources.iter().find(|source| source.permanent == id);
+            let Some(source) = source.filter(|source| {
+                source.untapped
+                    && (source.fixed.is_some()
+                        || source.abilities.iter().any(|ability| ability.tap_source))
+            }) else {
+                plain.push((id, power));
+                continue;
+            };
+            match kinds
+                .iter_mut()
+                .zip(&leaders)
+                .find(|((p, _), leader)| *p == power && leader.same_payment_profile(source))
+            {
+                Some(((_, ids), _)) => ids.push(id),
+                None => {
+                    kinds.push((power, vec![id]));
+                    leaders.push(source);
+                }
+            }
+        }
+        (kinds, plain)
+    }
+
     /// `player`'s unreserved sources, reused inside a `PaymentScan`.
     fn shared_payment_sources(&self, player: PlayerId) -> Arc<Vec<ManaSource>> {
         if let Some(sources) = &self.payment_sources.borrow().sources[player.0] {

@@ -496,6 +496,23 @@ fn teamwork_is_offered_when_one_of_two_mana_creatures_pays_the_mana() {
     );
 }
 
+/// A summoning-sick Llanowar Elves cannot tap for {G}, so teamwork taps it
+/// for free and leaves the ready copy to pay the spell.
+#[test]
+fn teamwork_taps_the_summoning_sick_elves_and_keeps_the_ready_one() {
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear"]);
+    s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let ready = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    crate::support::game::clear_summoning_sickness(&mut s, ready);
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    hand_card(&mut s, "Go Nuts!", "");
+    assert!(
+        offers_teamwork(&s),
+        "Bear and the sick Elves tap for 3; the ready Elves pays {{G}}"
+    );
+}
+
 /// CR 118.9d: casting a teamwork spell without paying its mana cost still
 /// offers teamwork, which is paid by tapping creatures, not by mana.
 #[test]
