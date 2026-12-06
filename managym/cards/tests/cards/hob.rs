@@ -3111,20 +3111,39 @@ fn enter_until_decision(s: &mut crate::support::game::Scenario, name: &str) {
     }
 }
 
-/// CR 701.47a: without an Army, amass creates a 0/0 Goblin Army and puts
-/// the counters on it; with one, the counters go on the existing Army and
-/// no token is created.
 // Release notes: hob/amass #1 (CR 701.47a)
 #[test]
 fn amass_creates_an_army_only_when_you_control_none() {
+    use crate::support::{game::until_end_of_turn, inspect::card_of};
+    use managym::state::{effect::Modification, game_object::ObjectKind, mana::Color};
+
     let mut s = five_color_setup(&["Goblin-town Flunkies"]);
     enter_and_settle(&mut s, "Goblin-town Flunkies");
-    assert_eq!(army_counters(&s, 0), vec![1]);
+    let [army] = s.battlefield_permanents_named(0, ARMY)[..] else {
+        panic!("one new Goblin Army");
+    };
+    let token = card_of(&s, army);
+    let printed = &s.game().state[token];
+    assert_eq!(printed.kind(), ObjectKind::Token);
+    assert_eq!((printed.power, printed.toughness), (Some(0), Some(0)));
+    let view = s.game().characteristics(army);
+    assert!(view.types.is_creature() && view.has_subtype("Goblin") && view.has_subtype("Army"));
+    assert_eq!(view.colors, [Color::Black].into());
+    assert_eq!(view.pt(), (1, 1));
+    assert_eq!(army_counters(&s, 0), [1]);
+
+    until_end_of_turn(
+        &mut s,
+        army,
+        Modification::SetCreatureTypes(vec!["Army".into()]),
+    );
     enter_and_settle(&mut s, "Goblin-town Flunkies");
-    assert_eq!(army_counters(&s, 0), vec![2]);
-    let army = s.battlefield_permanents_named(0, ARMY)[0];
-    let army = s.game().characteristics(army);
-    assert_eq!((army.power, army.toughness), (2, 2));
+    assert_eq!(s.battlefield_permanents_named(0, ARMY), [army]);
+    assert_eq!(card_of(&s, army), token);
+    assert_eq!(army_counters(&s, 0), [2]);
+    let view = s.game().characteristics(army);
+    assert_eq!(view.pt(), (2, 2));
+    assert!(view.has_subtype("Goblin") && view.has_subtype("Army"));
 }
 
 /// Bard doubles the amassed Army token (CR 701.47a creates "a" token, and
@@ -3161,29 +3180,40 @@ fn amass_under_bard_chooses_the_army_goblin_plate_mail_attaches_to() {
 #[test]
 fn goblin_plate_mail_can_choose_either_distinct_army() {
     use crate::support::{
+        game::until_end_of_turn,
         inspect::{card_of, counters_of, permanent},
         play::select_card,
     };
+    use managym::state::effect::Modification;
     let mut s = five_color_setup(&[
         "Goblin-town Flunkies",
         "Taurean Mauler",
         "Goblin Plate Mail",
     ]);
     enter_and_settle(&mut s, "Goblin-town Flunkies");
-    let [goblins] = s.battlefield_permanents_named(0, ARMY)[..] else {
+    let [orc] = s.battlefield_permanents_named(0, ARMY)[..] else {
         panic!("one Goblin Army");
     };
+    // Set up a non-Goblin Army alongside an Army with changeling.
+    until_end_of_turn(
+        &mut s,
+        orc,
+        Modification::SetCreatureTypes(vec!["Orc".into(), "Army".into()]),
+    );
     let mauler = s.force_permanent_on_battlefield(0, "Taurean Mauler");
     enter_until_decision(&mut s, "Goblin Plate Mail");
     let count =
         |s: &crate::support::game::Scenario, id| counters_of(s, id, CounterKind::PlusOnePlusOne);
-    for army in [goblins, mauler] {
+    for army in [orc, mauler] {
         let mut branch = s.clone();
         let selected = card_of(&branch, army);
         select_card(&mut branch, selected);
         settle(&mut branch);
-        assert_eq!(count(&branch, goblins), 1 + i32::from(army == goblins));
+        assert_eq!(count(&branch, orc), 1 + i32::from(army == orc));
         assert_eq!(count(&branch, mauler), i32::from(army == mauler));
+        let view = branch.game().characteristics(orc);
+        assert!(view.has_subtype("Orc") && view.has_subtype("Army"));
+        assert_eq!(view.has_subtype("Goblin"), army == orc);
         let mail = permanent_named(&branch, "Goblin Plate Mail");
         assert_eq!(permanent(&branch, mail).attached_object(), Some(selected));
     }
@@ -3228,28 +3258,6 @@ fn amass_shows_the_chosen_army_while_a_counter_replacement_is_pending() {
         .effect_execution_description
         .as_deref()
         .is_some_and(|description| description.contains("amassed: "))));
-}
-
-/// CR 701.47a: an Army that isn't a Goblin becomes one in addition to its
-/// other types, after the counters, for as long as it stays on the battlefield.
-// Release notes: hob/amass #2 (CR 701.47a)
-#[test]
-fn amass_makes_a_non_goblin_army_a_goblin() {
-    use crate::support::game::until_end_of_turn;
-    use managym::state::effect::Modification;
-    let mut s = five_color_setup(&["Goblin-town Flunkies"]);
-    enter_and_settle(&mut s, "Goblin-town Flunkies");
-    let army = s.battlefield_permanents_named(0, ARMY)[0];
-    until_end_of_turn(
-        &mut s,
-        army,
-        Modification::SetCreatureTypes(vec!["Orc".into(), "Army".into()]),
-    );
-    assert!(!s.game().characteristics(army).has_subtype("Goblin"));
-    enter_and_settle(&mut s, "Goblin-town Flunkies");
-    let view = s.game().characteristics(army);
-    assert!(view.has_subtype("Goblin") && view.has_subtype("Orc"));
-    assert_eq!(army_counters(&s, 0), vec![2]);
 }
 
 /// Rage into the Valley under Bard draws two for its one draw, then its
@@ -8993,8 +9001,8 @@ fn attercop_and_thranduils_company_see_land_entry_not_type_change() {
 #[test]
 fn thorin_counts_distinct_permanents_and_finishes_the_story_before_the_legend_rule() {
     use crate::support::{
-        game::{force_new_card_in_hand, response_priority_setup, until_end_of_turn},
-        inspect::card_of,
+        game::{force_new_card_in_hand, response_priority_setup, set_counters, until_end_of_turn},
+        inspect::{card_of, top_spell, zone_of},
         play::{cast_card, move_and_settle, resolve_top},
     };
     use managym::state::{card::CardType, effect::Modification, zone::ZoneType};
@@ -9006,6 +9014,10 @@ fn thorin_counts_distinct_permanents_and_finishes_the_story_before_the_legend_ru
         "Dwarven Shortsword",
         "Dori, Bearer of Friends",
         "Forest",
+        "The Mountain-king's Return",
+        "Chandra, Dressed to Kill",
+        "Counterspell",
+        "Ori, Keeper of Songs",
     ]);
     let weapon = s.force_permanent_on_battlefield(0, sting);
     let first = s.force_permanent_on_battlefield(0, thorin);
@@ -9017,7 +9029,23 @@ fn thorin_counts_distinct_permanents_and_finishes_the_story_before_the_legend_ru
     let mut without_storied = s.clone();
     until_end_of_turn(&mut without_storied, first, Modification::LoseAllAbilities);
     without_storied.force_permanent_on_battlefield(0, "Dwarven Shortsword");
+    without_storied
+        .game_mut()
+        .scenario_refresh_priority()
+        .unwrap();
     assert!(!story(&without_storied));
+
+    let mut saga = s.clone();
+    until_end_of_turn(&mut saga, first, Modification::Nonlegendary);
+    saga.force_permanent_on_battlefield(0, "The Mountain-king's Return");
+    saga.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !story(&saga),
+        "a legendary artifact and a Saga count as two"
+    );
+    saga.force_permanent_on_battlefield(0, "Dwarven Shortsword");
+    saga.game_mut().scenario_refresh_priority().unwrap();
+    assert!(story(&saga), "the Saga counts alongside both artifacts");
 
     let mut artifact_land = s.clone();
     let forest = artifact_land.force_permanent_on_battlefield(0, "Forest");
@@ -9048,9 +9076,46 @@ fn thorin_counts_distinct_permanents_and_finishes_the_story_before_the_legend_ru
     );
     assert!(story(&token));
 
+    let mut emblem = s.clone();
+    move_and_settle(&mut emblem, card_of(&s, weapon), ZoneType::Graveyard);
+    let chandra = emblem.force_permanent_on_battlefield(0, "Chandra, Dressed to Kill");
+    set_counters(&mut emblem, chandra, CounterKind::Loyalty, 7);
+    activate(&mut emblem, chandra, 2);
+    settle(&mut emblem);
+    assert_eq!(emblem.zone_size(0, ZoneType::Command), 1);
+    assert!(emblem
+        .battlefield_permanents_named(0, "Chandra, Dressed to Kill")
+        .is_empty());
+    emblem.force_permanent_on_battlefield(0, "Dwarven Shortsword");
+    emblem.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!story(&emblem), "an emblem cannot complete the story");
+
+    let mut zero_toughness = s.clone();
+    let ori = force_new_card_in_hand(&mut zero_toughness, 0, "Ori, Keeper of Songs");
+    zero_toughness.game_mut().state[ori].define_base_pt(2, 0);
+    cast_card(&mut zero_toughness, ori);
+    resolve_top(&mut zero_toughness);
+    assert_eq!(zone_of(&zero_toughness, ori), Some(ZoneType::Graveyard));
+    assert!(
+        story(&zero_toughness),
+        "Ori counted before dying at zero toughness"
+    );
+
     let card = force_new_card_in_hand(&mut s, 0, thorin);
     cast_card(&mut s, card);
     assert!(!story(&s), "a third qualifying spell is not a permanent");
+
+    let mut countered = s.clone();
+    countered.game_mut().skip_trivial = false;
+    let spell = top_spell(&countered).object;
+    let counter = force_new_card_in_hand(&mut countered, 1, "Counterspell");
+    countered.pass_priority();
+    cast_card(&mut countered, counter);
+    assert!(countered.choose_target(Target::StackSpell(spell)));
+    settle(&mut countered);
+    assert_eq!(zone_of(&countered, card), Some(ZoneType::Graveyard));
+    assert!(!story(&countered), "the opponent can respond to the spell");
+
     resolve_top(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
     assert!(
@@ -9554,6 +9619,12 @@ fn fearsome_goblin_pair_enters_a_zero_power_army_before_adding_counters() {
     s.game_mut().move_object(object, ZoneType::Graveyard);
     s.game_mut().scenario_refresh_priority().unwrap();
     pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    let [army] = s.battlefield_permanents_named(0, ARMY)[..] else {
+        panic!("the death trigger created one Army");
+    };
+    let token = &s.game().state[card_of(&s, army)];
+    assert_eq!((token.power, token.toughness), (Some(0), Some(0)));
+    assert_eq!(s.game().characteristics(army).pt(), (4, 4));
     assert_eq!(army_counters(&s, 0), [4]);
     let before = s.zone_size(0, ZoneType::Hand);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
@@ -9581,10 +9652,13 @@ fn azog_does_not_amass_when_his_only_target_disappears() {
 // Release notes: hob/amass #6 (CR 701.47c)
 #[test]
 fn goblin_plate_mail_attaches_to_the_army_even_when_amass_puts_no_counters() {
-    use crate::support::inspect::{card_of, permanent};
+    use crate::support::{
+        inspect::{card_of, counters_of, permanent},
+        play::select_card,
+    };
     use managym::state::ability::{Ability, Effect, TriggerProgram};
     let mail = "Goblin Plate Mail";
-    let mut s = five_color_setup(&[mail, "Goblin-town Flunkies"]);
+    let mut s = five_color_setup(&[mail, "Goblin-town Flunkies", "Taurean Mauler"]);
     enter_and_settle(&mut s, "Goblin-town Flunkies");
     let first = s.battlefield_permanents_named(0, ARMY)[0];
     let printed = crate::support::inspect::library_card(&s, 0, mail);
@@ -9600,10 +9674,17 @@ fn goblin_plate_mail_attaches_to_the_army_even_when_amass_puts_no_counters() {
         panic!("printed amass")
     };
     *count = 0.into();
-    enter_and_settle(&mut s, mail);
+    let mauler = s.force_permanent_on_battlefield(0, "Taurean Mauler");
+    enter_until_decision(&mut s, mail);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let chosen = card_of(&s, mauler);
+    select_card(&mut s, chosen);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, ARMY), [first]);
     assert_eq!(army_counters(&s, 0), [1]);
+    assert_eq!(counters_of(&s, mauler, CounterKind::PlusOnePlusOne), 0);
     assert_eq!(
         permanent(&s, permanent_named(&s, mail)).attached_object(),
-        Some(card_of(&s, first))
+        Some(chosen)
     );
 }
