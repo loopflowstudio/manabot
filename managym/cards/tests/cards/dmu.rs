@@ -367,3 +367,27 @@ fn take_up_the_shield_fizzles_when_its_only_target_is_gone() {
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
     assert!(s.game().state.stack_objects.is_empty());
 }
+
+/// The granted lifelink works: the creature's combat damage gains its
+/// controller that much life (CR 702.15b).
+#[test]
+fn take_up_the_shield_lifelink_gains_life_from_combat_damage() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, cast, pay_rest, resolve_top},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::Target};
+    let mut s = five_color_setup(&["Take Up the Shield", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Take Up the Shield");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    clear_summoning_sickness(&mut s, ogre);
+    let lives = [s.life(0), s.life(1)];
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.life(1), lives[1] - 3);
+    assert_eq!(s.life(0), lives[0] + 3);
+}
