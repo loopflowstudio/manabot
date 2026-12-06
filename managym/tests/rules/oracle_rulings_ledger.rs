@@ -9,7 +9,7 @@ const NONE: &str = include_str!("../fixtures/oracle_rulings_none.txt");
 const ORACLE_IDS: &str = include_str!("../../cards/src/oracle_ids.tsv");
 
 // Deduplicated WotC ruling counts from the scoped live census, including reprints.
-const CLOSED_SETS: &[(&str, usize)] = &[("fra", 703), ("vow", 363)];
+const CLOSED_SETS: &[(&str, usize)] = &[("fra", 703), ("hob", 553), ("vow", 363)];
 
 #[derive(Deserialize)]
 struct Ruling {

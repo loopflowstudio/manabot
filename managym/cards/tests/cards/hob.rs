@@ -1479,11 +1479,12 @@ fn last_light_of_durins_day_searches_hand_and_library_and_shuffles_only_a_search
     };
     use managym::{agent::action::Action, flow::event::GameEvent, state::zone::ZoneType};
 
-    let mut s = five_color_setup(&["Last Light of Durin's Day", "Shivan Dragon"]);
+    let mut s = five_color_setup(&["Last Light of Durin's Day", "Shivan Dragon", "Gray Ogre"]);
     let light = s.force_permanent_on_battlefield(0, "Last Light of Durin's Day");
     set_counters(&mut s, light, CounterKind::Quest, 4);
     s.force_card_in_hand(0, "Shivan Dragon");
     let in_hand = hand(&s, 0)[0];
+    s.force_card_in_hand(0, "Gray Ogre");
     let mountain = library_card(&s, 0, "Mountain");
     move_and_settle(&mut s, mountain, ZoneType::Battlefield);
     assert_eq!(
@@ -6274,6 +6275,10 @@ fn woodland_weavemaster_adds_its_power_in_elf_only_mana() {
     let elite = move_to_hand(&mut s, "Dwynen's Elite");
     activate_named(&mut s, "Woodland Weavemaster", 0);
     choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 4, .. }));
+    assert!(
+        s.game().state.stack_objects.is_empty(),
+        "a mana ability doesn't use the stack"
+    );
     let pool = &s.game().state.players[0].mana_pool;
     assert_eq!(pool.total(), 2, "power 2 after the Elf's entry");
     assert!(
@@ -12094,4 +12099,139 @@ fn goblin_plate_mail_attaches_to_the_army_even_when_amass_puts_no_counters() {
         permanent(&s, permanent_named(&s, mail)).attached_object(),
         Some(chosen)
     );
+}
+
+/// Elvenking's Harper and Key to the Side-Door only stop future blocks:
+/// activated after blockers are declared, the creature stays blocked and
+/// deals no damage to the player.
+#[test]
+fn harper_and_key_activated_after_blocks_do_not_unblock() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, spend_colorless},
+    };
+    for source in ["Elvenking's Harper", "Key to the Side-Door"] {
+        let mut s = crate::support::game::combat_priority_setup(&[source, "Gray Ogre"]);
+        let ability = s.force_permanent_on_battlefield(0, source);
+        let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, attacker);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, attacker);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        s.declare_block();
+        pass_until(&mut s, ActionSpaceKind::Priority);
+        assert!(s.game().state.combat.as_ref().unwrap().is_blocked(attacker));
+
+        s.set_player_mana_pool(0, "20WWWWUUUU");
+        activate(&mut s, ability, 0);
+        assert!(s.choose_target(Target::Permanent(attacker)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.game().cant_be_blocked(attacker), "{source}");
+        assert!(
+            s.game().state.combat.as_ref().unwrap().is_blocked(attacker),
+            "{source}: still blocked"
+        );
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.assert_life(1, 20);
+    }
+}
+
+/// The target of Gollum's enter trigger is optional: with no card to
+/// exile, or declining to choose one, each opponent still loses 2 life.
+#[test]
+fn gollum_the_abandoned_drains_without_choosing_a_target() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{now, zone_of},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Gollum the Abandoned"]);
+    enter_and_settle(&mut s, "Gollum the Abandoned");
+    assert_eq!(s.life(1), 18, "no graveyard card to target");
+
+    let mut s = five_color_setup(&["Gollum the Abandoned", "Lightning Bolt"]);
+    let bolt = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+    crate::support::play::enter_until_target(&mut s, "Gollum the Abandoned");
+    crate::support::play::choose(&mut s, |a| {
+        matches!(a, managym::agent::action::Action::Decline { .. })
+    });
+    settle(&mut s);
+    assert_eq!(s.life(1), 18, "declined the target");
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+}
+
+/// Bard's Company needs a Human only while it is cast with flash; losing
+/// the Human with the spell on the stack doesn't counter it.
+#[test]
+fn bards_company_cast_with_flash_survives_losing_its_human() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card},
+        inspect::{card_of, now, zone_of},
+        play::{cast, cast_card, resolve_top, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[
+        "Bard's Company",
+        "Patient Instructor",
+        "Gray Ogre",
+        "Giant Growth",
+    ]);
+    let human = s.force_permanent_on_battlefield(0, "Patient Instructor");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let company = force_new_card_in_hand(&mut s, 0, "Bard's Company");
+    crate::support::game::pin_top(&mut s, &["Gray Ogre"]);
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    cast_card(&mut s, company);
+    spend_colorless(&mut s);
+    let human_card = card_of(&s, human);
+    move_card(&mut s, human_card, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    discard_named(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, now(&s, company)),
+        Some(ZoneType::Battlefield),
+        "no Human at resolution"
+    );
+}
+
+/// Thranduil's Company's extra land play is cumulative with other effects
+/// that grant one (here Beorn's Till and Tend).
+#[test]
+fn thranduils_company_land_play_stacks_with_another_extra_land_effect() {
+    use crate::support::{
+        game::move_from_library,
+        play::{cast_profile, choose},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+    let mut s = five_color_setup(&[
+        "Thranduil's Company",
+        "Llanowar Elves",
+        "Beorn, Reluctant Host",
+    ]);
+    let company = s.force_permanent_on_battlefield(0, "Thranduil's Company");
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let lands: Vec<_> = (0..4)
+        .map(|_| move_from_library(&mut s, 0, "Forest", ZoneType::Hand))
+        .collect();
+    let beorn = move_from_library(&mut s, 0, "Beorn, Reluctant Host", ZoneType::Hand);
+    cast_profile(&mut s, beorn, SpellProfile::Adventure);
+    settle(&mut s);
+    for land in &lands[..3] {
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if object == land),
+        );
+        assert!(s.choose_target(Target::Permanent(company)));
+        settle(&mut s);
+    }
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PlayLand { .. })));
 }
