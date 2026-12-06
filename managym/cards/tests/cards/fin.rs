@@ -2484,6 +2484,8 @@ mod core_and_mana {
             ("Malboro", "Swamp"),
             ("Hill Gigas", "Mountain"),
             ("Balamb T-Rexaur", "Forest"),
+            ("Ice Flan", "Island"),
+            ("Cloudbound Moogle", "Plains"),
         ] {
             let mut s = five_color_setup(&[name]);
             s.set_player_mana_pool(0, "2");
@@ -15837,4 +15839,61 @@ fn airship_crash_destroys_artifacts_enchantments_and_fliers_only() {
 #[test]
 fn dreams_of_laguna_pays_flashback_and_exiles_on_any_departure() {
     crate::support::cards::flashback_cast_and_departure("Dreams of Laguna", "3U", 2);
+}
+
+#[test]
+fn eject_cannot_be_countered_bounces_a_nonland_permanent_and_draws() {
+    use crate::support::inspect::offered_targets;
+    let mut s = five_color_setup(&["Eject", "Gray Ogre", "Forest", "Counterspell"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    let ogre_card = card_of(&s, ogre);
+    let eject = force_new_card_in_hand(&mut s, 0, "Eject");
+    s.set_player_mana_pool(0, "3U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, eject);
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Permanent(ogre)));
+    assert!(!targets.contains(&Target::Permanent(forest)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    let spell = now(&s, eject);
+    let before = hand(&s, 0).len();
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.set_player_mana_pool(1, "UU");
+    pass_to_player(&mut s, 1);
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Hand));
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+#[test]
+fn retrieve_the_esper_grows_its_token_only_from_the_graveyard() {
+    use crate::support::cards::assert_creature_tokens;
+    let mut s = five_color_setup(&["Retrieve the Esper"]);
+    cast(&mut s, "Retrieve the Esper");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_creature_tokens(&s, "Robot Warrior", 1, (3, 3), &[Color::Blue], &[]);
+}
+
+#[test]
+fn ahriman_sacrifices_another_creature_or_artifact_to_draw() {
+    let mut s = five_color_setup(&["Ahriman", "Gray Ogre"]);
+    let ahriman = s.force_permanent_on_battlefield(0, "Ahriman");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    s.set_player_mana_pool(0, "3");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let before = hand(&s, 0).len();
+    let ahriman_card = card_of(&s, ahriman);
+    crate::support::play::activate(&mut s, ahriman, 0);
+    crate::support::play::select_card(&mut s, ogre_card);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    assert_eq!(zone_of(&s, ahriman_card), Some(ZoneType::Battlefield));
 }

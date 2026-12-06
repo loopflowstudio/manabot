@@ -61,6 +61,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         alien_1_1_r_haste(),
         hero_3_2_w_vigilance(),
         robot_villain_2_2(),
+        robot_warrior_3_3_u(),
         the_tiger_god(),
         white_soldier(),
         spirit(),
@@ -1896,6 +1897,23 @@ fn robot_villain_2_2() -> TokenDefinition {
             2,
             2,
             [],
+        ),
+    )
+}
+
+fn robot_warrior_3_3_u() -> TokenDefinition {
+    token(
+        "token.robot_warrior_3_3_u",
+        "c2b4e93b-6b27-4dd3-a6dd-a75d6fab14dc",
+        creature(
+            face(
+                [CardType::Artifact, CardType::Creature],
+                &["Robot", "Warrior"],
+                "",
+            ),
+            3,
+            3,
+            [Color::Blue],
         ),
     )
 }

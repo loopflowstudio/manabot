@@ -255,6 +255,13 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         rydia_summoner_of_mist(),
         travel_the_overworld(),
         airship_crash(),
+        eject(),
+        ice_flan(),
+        cloudbound_moogle(),
+        valkyrie_aerial_unit(),
+        ahriman(),
+        qiqirn_merchant(),
+        retrieve_the_esper(),
         dreams_of_laguna(),
         sazh_katzroy(),
         town_greeter(),
@@ -9162,6 +9169,217 @@ fn dreams_of_laguna() -> CardDefinition {
                 extra: Vec::new(),
             }],
             text_box: "Surveil 1, then draw a card. (To surveil 1, look at the top card of your library. You may put it into your graveyard.)\nFlashback {3}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn eject() -> CardDefinition {
+    typed_card(
+        "fin.eject",
+        "aec83c9a-8ec4-4a5a-b27f-0e74a2b3d21e",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Eject".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}")),
+            statics: vec![StaticAbility::CantBeCountered],
+            spell_effects: vec![
+                Effect::return_to_hand(ObjectSelector::Target(TargetSpec::permanent(
+                    CardPredicate::default().and_not(CardPredicate::card_type(CardType::Land)),
+                ))),
+                Effect::draw_cards(EffectValue::Fixed(1)),
+            ],
+            text_box: "This spell can't be countered.\nReturn target nonland permanent to its owner's hand.\nDraw a card.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn ice_flan() -> CardDefinition {
+    let target = ObjectSelector::Target(TargetSpec::permanent_opponent_controls(CardPredicate {
+        card_types_any: vec![CardType::Artifact, CardType::Creature],
+        ..Default::default()
+    }));
+    CardDefinition {
+        key: "fin.ice_flan",
+        scryfall_id: "ad304c9c-943f-442f-bb82-ff378ad7d7ba",
+        printed: PrintedCharacteristics {
+            name: "Ice Flan".into(),
+            mana_cost: Some(ManaCost::parse("{4}{U}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: subtypes(&["Elemental", "Ooze"]),
+            power: Some(5),
+            toughness: Some(4),
+            abilities: vec![Ability::enters(vec![
+                Effect::tap(target.clone()),
+                Effect::put_counters(target, CounterKind::Stun, 1),
+            ])],
+            activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
+                ManaCost::parse("{2}"),
+                CardPredicate::subtype("Island"),
+            )],
+            text_box: "When this creature enters, tap target artifact or creature an opponent controls. Put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nIslandcycling {2} ({2}, Discard this card: Search your library for an Island card, reveal it, put it into your hand, then shuffle.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn cloudbound_moogle() -> CardDefinition {
+    CardDefinition {
+        key: "fin.cloudbound_moogle",
+        scryfall_id: "7387bca7-f496-45da-a0ac-6be049303a8f",
+        printed: PrintedCharacteristics {
+            name: "Cloudbound Moogle".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: subtypes(&["Moogle"]),
+            power: Some(2),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![Effect::put_counters(
+                ObjectSelector::Target(TargetSpec::creature()),
+                CounterKind::PlusOnePlusOne,
+                1,
+            )])],
+            activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
+                ManaCost::parse("{2}"),
+                CardPredicate::subtype("Plains"),
+            )],
+            text_box: "Flying\nWhen this creature enters, put a +1/+1 counter on target creature.\nPlainscycling {2} ({2}, Discard this card: Search your library for a Plains card, reveal it, put it into your hand, then shuffle.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn valkyrie_aerial_unit() -> CardDefinition {
+    CardDefinition {
+        key: "fin.valkyrie_aerial_unit",
+        scryfall_id: "b40a055f-ea66-44d4-b058-a328a3d10994",
+        printed: PrintedCharacteristics {
+            name: "Valkyrie, Aerial Unit".into(),
+            mana_cost: Some(ManaCost::parse("{5}{U}{U}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: subtypes(&["Construct"]),
+            power: Some(5),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
+                ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact))
+                    .count(),
+            )
+            .into()],
+            abilities: vec![Ability::enters(vec![Effect::Surveil { count: 2 }])],
+            text_box: "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\nFlying\nWhen this creature enters, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn ahriman() -> CardDefinition {
+    CardDefinition {
+        key: "fin.ahriman",
+        scryfall_id: "162a415c-5465-497e-8f4e-c6f09681641d",
+        printed: PrintedCharacteristics {
+            name: "Ahriman".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: subtypes(&["Eye", "Horror"]),
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Deathtouch]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{3}"),
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
+                    predicate: CardPredicate {
+                        card_types_any: vec![CardType::Artifact, CardType::Creature],
+                        ..Default::default()
+                    },
+                    another: true,
+                    count: 1,
+                })],
+                effects: vec![Effect::draw_cards(1.into())],
+                ..Default::default()
+            }],
+            text_box:
+                "Flying, deathtouch\n{3}, Sacrifice another creature or artifact: Draw a card."
+                    .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn qiqirn_merchant() -> CardDefinition {
+    CardDefinition {
+        key: "fin.qiqirn_merchant",
+        scryfall_id: "a75a6ecc-a6a5-462c-bd92-ae57dde9b965",
+        printed: PrintedCharacteristics {
+            name: "Qiqirn Merchant".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: subtypes(&["Beast", "Citizen"]),
+            power: Some(1),
+            toughness: Some(4),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{1}"),
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::draw_cards(1.into()), Effect::discard()],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{7}"),
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
+                    cost_modifications: vec![CostModification::reduce(
+                        CostSubject::This,
+                        ObjectSelector::each_you_control(CardPredicate::subtype("Town")).count(),
+                    )],
+                    effects: vec![Effect::draw_cards(3.into())],
+                    ..Default::default()
+                },
+            ],
+            text_box: "{1}, {T}: Draw a card, then discard a card.\n{7}, {T}, Sacrifice this creature: Draw three cards. This ability costs {1} less to activate for each Town you control.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn retrieve_the_esper() -> CardDefinition {
+    typed_card(
+        "fin.retrieve_the_esper",
+        "ebd733f0-8883-434a-b36c-ef76b091fe8e",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "Retrieve the Esper".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}")),
+            spell_effects: vec![
+                Effect::create_tokens("token.robot_warrior_3_3_u", 1),
+                Effect::If {
+                    condition: Condition::CastFrom {
+                        zone: Some(ZoneType::Graveyard),
+                        owner: None,
+                    },
+                    then: vec![Effect::put_counters(
+                        ObjectSelector::CreatedThisWay,
+                        CounterKind::PlusOnePlusOne,
+                        2,
+                    )],
+                    otherwise: vec![],
+                },
+            ],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{5}{U}"),
+                extra: Vec::new(),
+            }],
+            text_box: "Create a 3/3 blue Robot Warrior artifact creature token. Then if this spell was cast from a graveyard, put two +1/+1 counters on that token.\nFlashback {5}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
             ..Default::default()
         },
     )
