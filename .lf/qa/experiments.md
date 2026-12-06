@@ -2,7 +2,8 @@ Read when the change touches experiment launches or reports (`experiments/`).
 
 - Experiment reports and figures: from a clean checkout and empty
   `MANABOT_DATA_CACHE`, run `doppler run -p manabot -c prd -- uv run --extra
-  artifacts python -m manabot.data fetch <paths>`. Fetch skips existing files.
+  artifacts python -m manabot.data fetch <paths>`. In zsh, pass lists as
+  arrays (`"${P[@]}"`). Fetch skips existing files.
   Fetch only inputs the figure code reads (evidence directories can exceed
   1 GB). Recompute table cells from the fetched CSVs, redraw twice and compare
   digests, and inspect SVGs with `rsvg-convert -z 2 -b white`.
@@ -20,9 +21,11 @@ Read when the change touches experiment launches or reports (`experiments/`).
   under `doppler run -p etude -c prd -- doppler run -p manabot -c prd
   --preserve-env=RUNPOD_API_KEY --`. Check the selected runs and cost ceiling,
   then use `etude runs --experiment <name>` to confirm nothing launched.
-  If `launcher.sqlite` requires a newer client than the lock, quote with
-  `uv run --with 'etude-sdk[s3,eval]==0.5.3' --extra artifacts etude`. Set the
-  budget with `etude limit set` and pass `--source` for a server launch.
+  `etude report` exits 1 until the experiment has a run. If the locked SDK
+  reports `launcher.sqlite needs etude >= 0.5.3`, quote with
+  `uv run --with 'etude-sdk[s3,eval]==0.5.3' --extra artifacts etude`.
+  Set the budget with `etude limit set` (`launch` has no `--max-usd`) and
+  pass `--source` for a server launch.
   Check presets with `etude check` and confirm a mismatched `Config(updates=…)`
   raises `ValueError`.
   An experiment-file edit while runs are launched must keep their resume
@@ -35,13 +38,13 @@ Read when the change touches experiment launches or reports (`experiments/`).
   `mini-heart.local:etude-eval/<study>/track/` into `.runs/`, then
   `ETUDE_TRACK_DIR=<copy> doppler run -p manabot -c prd -- uv run --extra
   reports --extra artifacts etude report experiments/<file>.py --source
-  r2://manabot/jobs/<experiment> --out <dir>` (about a minute). A stale local
+  r2://manabot/jobs/<experiment> --out <dir>` (~1 min). A stale local
   track renders a page of "names tournament …, which nothing holds" warnings
   with empty panels; that is missing data, not a broken report.
 - TLA trophy trials (`experiments/tla_trial_template.py`, `manabot/eval/tla_control.py`):
   copy the template to `experiments/<qa>.py`, `git add -N` it, then
   `etude check` and `ETUDE_HOME=.runs/... doppler run -p manabot -c prd --
-  uv run --extra artifacts etude smoke <file> --keep` (about 3.5 minutes). Smoke
+  uv run --extra artifacts etude smoke <file> --keep` (~3.5 min). Smoke
   plays only the heuristic family: its u1 checkpoints sit on no control grid.
   Smoke training builds the engine from the working-tree snapshot, while smoke
   eval imports the checkout's `managym/_managym*.so`. If that extension
@@ -85,8 +88,8 @@ Read when the change touches experiment launches or reports (`experiments/`).
   parent from R2. One update with `{"device":"cpu","updates":1,
   "checkpoint_every":1,"streams":2,"workers":1,"threads":1,"rows":64,
   "use_pretrained":true}` took 25–28 s and peaked at 4.6–5.7 GB on CPU
-  (`fork-segment-070`, `fork-round-010`); reusing an `ETUDE_HOME` whose
-  `cache/` holds the parent skips the fetch. Read `learning_rate`, `tau` and
+  (`fork-segment-070`, `fork-round-010`); a reused `ETUDE_HOME` cache skips
+  the fetch. Read `learning_rate`, `tau` and
   `advantage_scale` from the track to check the parent-matched schedule.
 - Deck-schedule screens (`four_set_curriculum.py`, `tla_nested_curriculum.py`):
   run each job with `ETUDE_TRACK_DIR=.runs/<x>/track uv run --no-sync etude
