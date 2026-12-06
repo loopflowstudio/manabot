@@ -1,105 +1,68 @@
-# State re-injection from a shared TLA/FDN learner
+# Restarting self-play from contested boards
 
-Can targeted state restarts make the critic more accurate on contested boards
-and improve full-game play? We predict that at least one restart arm scores
-at least 55% against **each** fresh-only control, pooled over matched +100,
-+150, and +200 checkpoints. At +200 we predict a Value Lens GapMSE decrease
-of at least 19% of the same-seed control's GapMSE on `contested late (T6+)`
-for late restarts and on `contested midgame (T2-7)` for midgame restarts.
-For late restarts we also predict a decrease of at least 10% on
-`contested before late (T2-5)`, before any late restart starts. Each policy
-supplies its own continuation outcomes on the same roots. Scores at or
-below 50% against either control refute that arm's strength prediction.
-A GapMSE difference within two combined standard errors is unresolved,
-even if the point estimate meets the prediction. A resolved increase runs
-against the value prediction. The total paid-compute cap is **$6.50**
-($1.50 for the parent and $1.25 per fork). Lens and held-out evaluation use
-owned compute.
+Can a critic learn more from extra continuations of close board states
+than from starting every game at turn one? The local fixture showed that
+a captured position can restart and contribute rows to both losses.
+**No production runs have been scored**, so there is no evidence yet
+that restarts improve value estimates or full-game play.
 
-## Design
+## What the comparison would isolate
 
-Train one from-scratch `w384l8` parent to u400 on closed decklists. Each
-seat independently chooses TLA or FDN with equal probability, then a
-playable deck from that training split. Start each +200-update fork from
-the same stored learner milestone with raw weights, EMA and Adam intact.
-The fork update clocks restart, so pin LR and damping to the parent's u401
-rates. Score raw weights and use fork seed 78811 for the two restart arms
-and control A, 78812 for control B. The two controls estimate the variation
-between fresh-only runs. Neither restart arm is dropped because the
-parent's pooled late-game Brier is already low.
+The four forks share a from-scratch `w384l8` parent trained on a 50/50
+TLA/FDN seat mixture. They start from its update-400 learner milestone
+with raw weights, EMA and Adam intact, and hold the parent's update-401
+learning rate and damping for up to 200 more updates. Two fresh-only
+controls show how much ordinary fork variation to expect. Control A
+shares a seed with both restart arms, and control B uses a different one.
 
-Both restart arms reserve 80% of episode starts for fresh games and target
-up to 20% restarts once the bank has eligible roots. Sample uniformly from
-the bank and play one continuation per drawn root, with independently
-shuffled libraries and no artificial horizon. Capture only fresh decisions
-with at least three legal actions. Late restarts use full turn 6 onward
-and a life difference at most 10. Midgame restarts use full turns 2–7, a
-life difference at most 10, and at least 6 life on both sides. At most
-32 roots per update enter the capture path, at 5% probability per eligible
-decision. Record the realized starts, eligible rows, retained actor rows and
-critic rows rather than treating the 20% episode budget as a row share.
+| Arm | Where episodes start |
+| --- | --- |
+| Fresh-only controls | New games |
+| Midgame restarts | New games plus captured decisions on turns 2–7, with at least 6 life on both sides |
+| Late restarts | New games plus captured decisions from turn 6 onward |
 
-The arms change three things together. They change where games start, keep
-all positive-weight restart rows in critic loss, and use terminal outcome
-targets on those rows. Fresh games keep their existing actor and critic
-filter and value trace. This screen cannot isolate re-injection from the
-critic-filter question (MTG-566), or identify an optimal allocation.
+Both restart arms capture fresh decisions with at least three legal
+actions and a life difference of at most 10. They reserve 80% of episode
+starts for new games and target up to 20% restarts when eligible roots
+exist. Continuations reshuffle the libraries and play to a terminal
+outcome. The 20% describes episode starts, not the share of training
+rows. Count actual starts and retained rows before interpreting any effect.
 
-## Readout
+The restart rows also use terminal value targets and all positive-weight
+restart rows reach critic loss. That bundles the choice of starting state
+with a different value target and critic filter. A positive result would
+support testing the bundle, without telling us which part helped.
 
-1. **Parent Value Lens before the forks.** Capture 128 held-out self-play
-   roots with 16 pilot and 16 + 16 scoring continuations per root. Publish
-   GapMSE, its root-level standard error, and correlation by progress
-   decile and for contested midgame (full turns 2–7), contested before late
-   (full turns 2–5), and contested late (full turn 6 onward). Pilot win
-   probabilities of 15–85% define the contested slices. The noise floor
-   is conditional on the dealt hidden hand, which remains fixed during
-   library shuffles.
-2. **Primary held-out full games.** At each fork endpoint, play 64 TLA
-   and 64 FDN held-out deals, each with four crossed deck and starting-seat
-   legs, against the control checkpoints at the same update. Count complete
-   deals and report their denominator by set and opponent. For pooled
-   intervals, resample deals within set, keeping all legs and checkpoints
-   for a deal together. +100, +150, and +200 are checkpoints of one training
-   seed per arm, not three replications. Confirm a promising arm on another
-   training seed before promoting it. Read active training time alongside
-   matched-update scores. The secondary native-v4 comparison plays 32 deals
-   per set per checkpoint (256 games).
-3. **Critic readout.** Re-score all forks on the cached parent roots to
-   measure agreement with the parent's play. For arm-specific calibration
-   use `score --self-rollouts`, which keeps the same roots and pilot
-   membership but scores outcomes under each arm's policy. Subtract the
-   same-seed control's signed GapMSE from the arm's. Read the difference
-   against twice `sqrt(SE_arm² + SE_control²)`. This is a screening rule
-   using the two marginal root-level errors, not a paired confidence
-   interval or an estimate of variation across training seeds. If either
-   error is unavailable, the difference is unresolved. A nonpositive
-   control estimate cannot establish a relative reduction. A decrease
-   before turn 6 with improved late calibration supports the bootstrapping
-   hypothesis without isolating the mechanism.
+## What would make restarts useful?
 
-   Keep collection-time fresh Brier as a secondary online diagnostic.
-   Summarize available progress deciles as early 0–2, mid 3–6, and late
-   7–9. Mid-progress Brier overlaps full turns 6 and later, so it cannot
-   distinguish a gain before the restart region. The Etude report shows
-   the contributing decile series and snapshot accounting before the
-   module norms.
+Read the critic and full-game outcomes together. On common held-out
+roots, Value Lens compares value predictions to continuation outcomes
+and estimates the sampling noise floor. Score against each fork's own
+continuations to check calibration under its policy. For late restarts,
+a clearer estimate on contested turns 2–5 as well as turn 6 onward
+would suggest that the benefit reaches earlier decisions through
+bootstrapping. Fresh-game Brier is useful for monitoring, but its
+progress bins overlap the restart region and cannot establish that.
 
-The [Etude declaration](../state_reinjection.py) releases the four forks
-only after the finished parent exposes `out/policies/00000400-learner.safetensors`.
-For Step 0, take the parent's `00000400-raw.safetensors` and use the
-[Value Lens capture command](../../docs/evaluation.md#real-game-value-lens)
-with `--games 128 --roots 128`.
-Review the GPU launch quote against the paid cap and use the owned
-`mini-r2` pool for evaluation. No production runs have been scored yet.
+For full-game strength, compare raw fork policies against both controls
+on 64 crossed TLA and 64 crossed FDN deals per checkpoint. Read active
+time alongside equal-update scores. When pooling checkpoints, keep
+all legs and checkpoints of a deal together. Checkpoints from one
+training seed do not replicate the experiment.
+
+Keep fresh-only training as the default. Revisit if production forks
+improve contested-board calibration beyond root-level noise and hold
+up against both controls in full games. Confirm a promising result on
+another seed before making it a recipe default. The paid-compute cap
+for the planned experiment is $6.50, with scoring on owned compute.
 
 ## Local handoff smoke
 
-Etude's local trainer uses a config override for a smoke. The standalone
-entry point below runs the same recipe without a production parent or corpus.
-The fixture uses 16-card Gray Ogre mirrors, a width-16 model, six CPU
-streams, and a capture probability of 1 to exercise a restart in two updates.
-It does not test warm-Adam performance or the production capture rate.
+A two-update CPU fixture used 16-card Gray Ogre mirrors, a width-16
+model, six streams, and capture probability 1. It captured 32 roots
+per update. At update 2 it completed one restart, with 51 snapshot
+rows reaching critic loss and 13 retained for the actor. Fresh-game
+Brier was 0.2515 and 0.2507 at the two updates.
 
 ```sh
 mkdir -p .runs
@@ -115,10 +78,15 @@ uv run python scripts/run_value_lens.py capture --checkpoint "$ckpt" \
 uv run python scripts/run_value_lens.py score --cache "$smoke_dir/lens" --checkpoint "$ckpt"
 ```
 
-The smoke captured 32 roots at each update. At u2 it completed one restart,
-with 51 snapshot rows reaching critic loss and 13 retained for the actor.
-Fresh Brier was present at both updates (0.2515 and 0.2507). The raw u2
-checkpoint supplied 4/4 lens roots and all 24 continuations, and cache
-re-scoring reproduced the table. No roots met the contested pilot interval.
-Peak process RSS was 460 MiB for training and 382 MiB for lens capture.
-These are integration checks, not evidence of better calibration or play.
+The raw checkpoint supplied all four Value Lens roots and all 24
+continuations. Re-scoring the cache reproduced the table, but none
+of the roots met the contested pilot interval. Peak process RSS was
+460 MiB for training and 382 MiB for capture. That checks the handoff
+and metrics, not warm-Adam training, realistic capture rates or a
+calibration gain.
+
+## Evidence
+
+[Experiment declaration](../state_reinjection.py) ·
+[Value Lens capture and scoring](../../docs/evaluation.md#real-game-value-lens).
+The production forks depend on the parent's `00000400-learner.safetensors`.
