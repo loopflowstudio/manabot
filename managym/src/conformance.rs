@@ -40,9 +40,6 @@ mod invariants;
 use bounded::replay_failure_receipt;
 pub use bounded::{fuzz, Case, FailureReceipt, Start, DEFAULT_CASE_TIMEOUT_MS};
 pub use coverage::{coverage, CoverageScope, CoverageSummary};
-pub use differential::{
-    check_noop_write_silence, check_replacement_and_prohibition_invariants, ReplacementChecks,
-};
 
 pub const CONTRACT_ID: &str = "manabot.semantic-kernel-conformance.v1";
 pub const SCHEMA_VERSION: u32 = 2;

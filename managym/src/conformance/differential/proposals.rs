@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use rand::{seq::IteratorRandom, Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -23,6 +23,17 @@ use crate::{
 };
 
 use super::{super::checkpoint, equal};
+
+pub(in crate::conformance) fn check_sampled_proposals(
+    game: &Game,
+    seed: u64,
+    commands: usize,
+) -> Result<(), String> {
+    let context = |kind, error| format!("differential {kind} after {commands} commands: {error}");
+    check_noop_write_silence(game).map_err(|error| context("no-op", error))?;
+    check_replacements(game, seed).map_err(|error| context("replacement", error))?;
+    Ok(())
+}
 
 fn damage(
     source: Option<ObjectId>,
@@ -83,13 +94,13 @@ fn silent(game: &mut Game, name: &str, write: impl FnOnce(&mut Game)) -> Result<
 
 /// Check legal no-ops against the whole checkpoint. The returned names are
 /// the cases actually exercised on this clone, not cases skipped by setup.
-pub fn check_noop_write_silence(game: &Game) -> Result<BTreeSet<&'static str>, String> {
+fn check_noop_write_silence(game: &Game) -> Result<BTreeSet<&'static str>, String> {
     let mut game = game.clone();
     // Finish processing prior writes before measuring an isolated write.
     game.process_game_events();
     let mut checked = BTreeSet::new();
     macro_rules! check {
-        ($name:literal, $write:expr) => {{
+        ($name:expr, $write:expr) => {{
             silent(&mut game, $name, $write)?;
             checked.insert($name);
         }};
@@ -107,10 +118,9 @@ pub fn check_noop_write_silence(game: &Game) -> Result<BTreeSet<&'static str>, S
         ),
         ("zero tokens", tokens(player, 0)),
     ] {
-        silent(&mut game, name, |g| {
+        check!(name, |g| {
             g.apply_immediate_event(event);
-        })?;
-        checked.insert(name);
+        });
     }
     if let Some((object, zone)) = [ZoneType::Battlefield, ZoneType::Hand, ZoneType::Library]
         .into_iter()
@@ -173,12 +183,12 @@ pub fn check_noop_write_silence(game: &Game) -> Result<BTreeSet<&'static str>, S
 
 /// Nonzero counts distinguish a successful check from a missing setup.
 #[derive(Debug, Default)]
-pub struct ReplacementChecks {
-    pub proposals: BTreeMap<&'static str, usize>,
-    pub candidates: usize,
-    pub applied: usize,
-    pub choices: usize,
-    pub prohibitions: BTreeSet<&'static str>,
+struct ReplacementChecks {
+    proposals: BTreeSet<&'static str>,
+    candidates: usize,
+    applied: usize,
+    choices: usize,
+    prohibitions: BTreeSet<&'static str>,
 }
 
 fn unique_ids(ids: impl IntoIterator<Item = ReplacementId>, kind: &str) -> Result<(), String> {
@@ -211,7 +221,7 @@ fn audit_proposal(
     if batch.events.is_empty() {
         return Ok(());
     }
-    *checked.proposals.entry(name).or_default() += 1;
+    checked.proposals.insert(name);
     let mut fault = None;
     let mut rounds = 0;
     // Inspect the real replacement loop, including singleton effects that
@@ -295,10 +305,7 @@ fn prohibited(game: &mut Game, name: &str, event: ProposedEvent) -> Result<(), S
 
 /// Exercise live-board candidate discovery, filtering, and player choices
 /// on clones. The seed only drives probe selection, never the engine RNG.
-pub fn check_replacement_and_prohibition_invariants(
-    game: &Game,
-    seed: u64,
-) -> Result<ReplacementChecks, String> {
+fn check_replacements(game: &Game, seed: u64) -> Result<ReplacementChecks, String> {
     let mut rng = ChaCha8Rng::seed_from_u64(seed);
     let player = PlayerId(rng.gen_range(0..2));
     let sample = live_permanents(game).choose(&mut rng);
@@ -562,7 +569,7 @@ mod tests {
             .keywords
             .has(Keyword::Indestructible));
         prohibited(&mut game, "destroy indestructible", destroy).unwrap();
-        let checked = check_replacement_and_prohibition_invariants(&game, 0).unwrap();
+        let checked = check_replacements(&game, 0).unwrap();
         assert_eq!(
             checked.prohibitions,
             BTreeSet::from([
@@ -605,9 +612,9 @@ mod tests {
         assert!(batch.events[0].applied.is_empty());
 
         let before = checkpoint(&game).unwrap();
-        let checked = check_replacement_and_prohibition_invariants(&game, 1).unwrap();
+        let checked = check_replacements(&game, 1).unwrap();
         assert_eq!(
-            checked.proposals.keys().copied().collect::<BTreeSet<_>>(),
+            checked.proposals,
             BTreeSet::from([
                 "Damage to player",
                 "Damage to permanent",

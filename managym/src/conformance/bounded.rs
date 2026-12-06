@@ -13,9 +13,7 @@ use serde_json::Value;
 
 use super::{
     atomic_write_json, checkpoint,
-    differential::{
-        check_noop_write_silence, check_replacement_and_prohibition_invariants, LifeBaseline,
-    },
+    differential::{check_sampled_proposals, LifeBaseline},
     invariants, panic_message, player_configs, selected_action, semantic_action_index, Checkpoint,
     ConformancePair, FuzzSummary, Orientation, CONTRACT_ID, OPTIMIZED_ID, REFERENCE_ID,
 };
@@ -294,19 +292,6 @@ pub(super) enum Actions<'a> {
     Replay(&'a [Value]),
 }
 
-fn check_sampled_proposals(game: &Game, choice_seed: u64, commands: usize) -> Result<(), String> {
-    let seed = mix_seed(choice_seed, commands as u64);
-    let context = |kind, error| format!("differential {kind} after {commands} commands: {error}");
-    check_noop_write_silence(game).map_err(|error| context("no-op", error))?;
-    check_replacement_and_prohibition_invariants(game, seed)
-        .map_err(|error| context("replacement", error))?;
-    #[cfg(test)]
-    if tests::FAIL_PROBE_SEED.get() == Some(seed) {
-        return Err(context("replacement", "injected probe failure".into()));
-    }
-    Ok(())
-}
-
 pub(super) fn run_case(
     case: Case,
     mut actions: Actions<'_>,
@@ -334,6 +319,13 @@ pub(super) fn run_case(
             }
         }
     };
+    let finish_timing = |progress: &mut Progress| {
+        let elapsed = clock().saturating_sub(progress.started.take().unwrap());
+        if elapsed >= timeout {
+            stop(progress, elapsed);
+        }
+        elapsed
+    };
     thread::scope(|scope| {
         scope.spawn(|| {
             let mut progress = progress.lock().unwrap();
@@ -355,20 +347,28 @@ pub(super) fn run_case(
         let mut execution = None;
         let mut slowest_step = None;
         let mut probe_samples = 0;
+        let mut sample = |game: &Game, commands: usize| -> Result<(), String> {
+            let seed = mix_seed(case.choice_seed, commands as u64);
+            check_sampled_proposals(game, seed, commands)?;
+            #[cfg(test)]
+            if tests::FAIL_PROBE_SEED.get() == Some(seed) {
+                return Err(format!(
+                    "differential replacement after {commands} commands: injected probe failure"
+                ));
+            }
+            probe_samples += 1;
+            Ok(())
+        };
         let result = catch_unwind(AssertUnwindSafe(|| -> Result<(), String> {
             execution = Some(case.start.build(case.game_seed, case.reference.is_some())?);
             let execution = execution.as_mut().unwrap();
             let life_baseline = LifeBaseline::capture(execution.game());
             invariants::check(execution.game(), &life_baseline)?;
-            check_sampled_proposals(execution.game(), case.choice_seed, 0)?;
-            probe_samples += 1;
+            sample(execution.game(), 0)?;
             let initial = checkpoint(execution.game())?;
             {
                 let mut progress = progress.lock().unwrap();
-                let elapsed = clock().saturating_sub(progress.started.take().unwrap());
-                if elapsed >= timeout {
-                    stop(&mut progress, elapsed);
-                }
+                finish_timing(&mut progress);
                 progress.receipt.last_matching_checkpoint = Some(initial);
             }
             let mut rng = ChaCha8Rng::seed_from_u64(case.choice_seed);
@@ -414,14 +414,10 @@ pub(super) fn run_case(
                 invariants::check(execution.game(), &life_baseline)?;
                 commands += 1;
                 if commands % PROBE_INTERVAL == 0 {
-                    check_sampled_proposals(execution.game(), case.choice_seed, commands)?;
-                    probe_samples += 1;
+                    sample(execution.game(), commands)?;
                 }
                 let mut progress = progress.lock().unwrap();
-                let elapsed = clock().saturating_sub(progress.started.take().unwrap());
-                if elapsed >= timeout {
-                    stop(&mut progress, elapsed);
-                }
+                let elapsed = finish_timing(&mut progress);
                 progress.receipt.last_matching_checkpoint = Some(checkpoint);
                 if slowest_step.is_none_or(|(_, previous)| elapsed > previous) {
                     slowest_step = Some((step, elapsed));
@@ -435,13 +431,9 @@ pub(super) fn run_case(
                     progress.started = Some(clock());
                     changed.notify_one();
                 }
-                check_sampled_proposals(execution.game(), case.choice_seed, commands)?;
-                probe_samples += 1;
+                sample(execution.game(), commands)?;
                 let mut progress = progress.lock().unwrap();
-                let elapsed = clock().saturating_sub(progress.started.take().unwrap());
-                if elapsed >= timeout {
-                    stop(&mut progress, elapsed);
-                }
+                finish_timing(&mut progress);
             }
             Ok(())
         }));

@@ -1,9 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 mod proposals;
-pub use proposals::{
-    check_noop_write_silence, check_replacement_and_prohibition_invariants, ReplacementChecks,
-};
+pub(super) use proposals::check_sampled_proposals;
 
 use crate::{
     flow::{
@@ -80,17 +78,8 @@ fn equal<T: std::fmt::Debug + PartialEq + ?Sized>(
 }
 
 fn permanent_object(game: &Game, id: PermanentId) -> Result<ObjectId, String> {
-    game.state
-        .permanents
-        .get(id.0)
-        .and_then(Option::as_ref)
-        .map(|row| row.object)
-        .or_else(|| {
-            game.state
-                .object_lki
-                .for_permanent(id)
-                .map(|lki| lki.object)
-        })
+    game.permanent_object(id)
+        .or_else(|| game.departed_permanent_lki(id).map(|lki| lki.object))
         .ok_or_else(|| format!("missing battlefield appearance for {id:?}"))
 }
 
@@ -370,24 +359,22 @@ impl HistoryFold {
         let after_cleanup =
             self.step == Some(StepKind::Cleanup) && turn.turn_based_actions_complete;
         for (slot, permanent) in game.state.permanents.iter().enumerate() {
-            if let Some(permanent) = permanent {
-                let observed = permanent.damage_history;
-                let check = || {
-                    equal(
-                        "damage_history.dealt_combat",
-                        &self.dealt_combat.contains(&permanent.object),
-                        &observed.dealt_combat(),
-                    )?;
-                    if !after_cleanup {
-                        equal(
-                            "damage_history.taken_this_turn",
-                            &self.took_damage.contains(&PermanentId(slot)),
-                            &observed.taken_this_turn(),
-                        )?;
-                    }
-                    Ok::<_, String>(())
-                };
-                check().map_err(|error| format!("permanent {slot}: {error}"))?;
+            let Some(permanent) = permanent else { continue };
+            let at_slot = |error| format!("permanent {slot}: {error}");
+            let observed = permanent.damage_history;
+            equal(
+                "damage_history.dealt_combat",
+                &self.dealt_combat.contains(&permanent.object),
+                &observed.dealt_combat(),
+            )
+            .map_err(at_slot)?;
+            if !after_cleanup {
+                equal(
+                    "damage_history.taken_this_turn",
+                    &self.took_damage.contains(&PermanentId(slot)),
+                    &observed.taken_this_turn(),
+                )
+                .map_err(at_slot)?;
             }
         }
         Ok(())
