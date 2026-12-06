@@ -2967,6 +2967,60 @@ fn swordsman_attaches_equipment_and_equipped_attackers_connive() {
     assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
 }
 
+/// Leader, Super-Genius: a creature you control that would connive makes you
+/// draw a card first (CR 614.1a), and the connive inside the replacement is
+/// not replaced again (CR 614.5).
+#[test]
+fn leader_draws_before_a_creature_connives() {
+    use crate::support::{
+        game::{enter_battlefield, pin_top},
+        inspect::hand,
+        play::enter_and_settle,
+    };
+    use managym::state::zone::ZoneType;
+    for leaders in [0, 1] {
+        let mut s = five_color_unfunded_setup(&[
+            "Leader, Super-Genius",
+            "Red Room Recruit",
+            "Gray Ogre",
+            "Island",
+            "Island",
+            "Island",
+        ]);
+        pin_top(&mut s, &["Gray Ogre", "Island", "Island", "Island"]);
+        if leaders == 1 {
+            enter_battlefield(&mut s, "Leader, Super-Genius");
+        }
+        enter_and_settle(&mut s, "Red Room Recruit");
+        settle_accepting(&mut s, &[]);
+        // The connive discards one card; the Leader added one draw.
+        assert_eq!(hand(&s, 0).len(), leaders, "{leaders} Leaders");
+        s.assert_zone_size(0, ZoneType::Graveyard, 1);
+    }
+}
+
+/// A creature that left the battlefield before its connive resolved still
+/// connives for its last controller, and gets no counter (CR 701.50b).
+#[test]
+fn departed_conniver_still_draws_and_discards() {
+    use crate::support::{
+        game::{move_card, move_from_library, pin_top},
+        inspect::hand,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Red Room Recruit", "Gray Ogre"]);
+    pin_top(&mut s, &["Gray Ogre"]);
+    let recruit = move_from_library(&mut s, 0, "Red Room Recruit", ZoneType::Battlefield);
+    s.advance_until(
+        |s| s.game().state.stack_objects.len() == 1,
+        "expected the connive trigger".into(),
+    );
+    move_card(&mut s, recruit, ZoneType::Graveyard);
+    settle_accepting(&mut s, &[]);
+    assert!(hand(&s, 0).is_empty(), "drew a card and discarded it");
+    s.assert_zone_size(0, ZoneType::Graveyard, 2);
+}
+
 /// Resolve everything, ordering triggers first-offered, answering "may"
 /// questions yes and picking the first listed target that is offered.
 fn settle_accepting(s: &mut Table, targets: &[managym::state::game_object::Target]) {

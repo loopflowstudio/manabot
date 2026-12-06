@@ -448,6 +448,14 @@ pub(crate) enum ProposedEvent {
         player: PlayerId,
         draw_step: bool,
     },
+    /// A creature connives (CR 701.50a), proposed so a "would connive"
+    /// replacement can apply (CR 614.1a). It changes nothing itself: its
+    /// binding runs the draw, discard and counter when nothing replaced it.
+    /// `controller` is the creature's controller, or its last known one.
+    Connive {
+        conniver: ObjectId,
+        controller: PlayerId,
+    },
 }
 
 // V16 records the former bare row and optional exact identity. Project both
@@ -555,6 +563,16 @@ impl serde::Serialize for ProposedEvent {
                     serializer.serialize_struct_variant("ProposedEvent", 8, "Draw", 2)?;
                 variant.serialize_field("player", player)?;
                 variant.serialize_field("draw_step", draw_step)?;
+                variant.end()
+            }
+            Self::Connive {
+                conniver,
+                controller,
+            } => {
+                let mut variant =
+                    serializer.serialize_struct_variant("ProposedEvent", 9, "Connive", 2)?;
+                variant.serialize_field("conniver", &RecordedExact(&Some(*conniver)))?;
+                variant.serialize_field("controller", controller)?;
                 variant.end()
             }
         }
@@ -708,6 +726,7 @@ impl ReplacementCandidate {
                 format!("Discard into {to:?} instead")
             }
             ReplacementEffect::DrawInstead { .. } => "Replace the draw".into(),
+            ReplacementEffect::ConniveInstead { .. } => "Replace the connive".into(),
             ReplacementEffect::ExileIfWouldDie { .. } => "Exile instead of dying".into(),
             ReplacementEffect::AdventureExile => "Exile on Adventure".into(),
             ReplacementEffect::EntersPrepared => "Enter prepared".into(),
@@ -1040,6 +1059,9 @@ pub(crate) enum EventBinding {
         owed: VecDeque<PlayerId>,
         start: [u32; 2],
     },
+    /// One creature's connive: the event's replacement instructions run
+    /// instead, or else the connive instructions themselves.
+    Connive,
 }
 
 impl EventBinding {
@@ -2418,6 +2440,7 @@ impl Game {
             ProposedEvent::LifeChange { player, .. }
             | ProposedEvent::PlayerCounterChange { player, .. }
             | ProposedEvent::Draw { player, .. } => *player,
+            ProposedEvent::Connive { controller, .. } => *controller,
             ProposedEvent::Destroy { target }
             | ProposedEvent::Sacrifice { target }
             | ProposedEvent::CounterChange { target, .. } => {
@@ -2535,6 +2558,9 @@ impl Game {
                         || self.battlefield_entry_face(*object_id, entry).is_some())
             }
             ProposedEvent::Draw { player, .. } => self.state.players.get(player.0).is_some(),
+            ProposedEvent::Connive { controller, .. } => {
+                self.state.players.get(controller.0).is_some()
+            }
         }
     }
 
@@ -2820,6 +2846,23 @@ impl Game {
                 })
                 .collect()
             }
+            ProposedEvent::Connive {
+                conniver,
+                controller,
+            } => self
+                .matching_replacements(None, |source, source_controller, effect| {
+                    matches!(effect, ReplacementEffect::ConniveInstead {
+                        controlled_by,
+                        predicate,
+                        ..
+                    } if controlled_by.includes(source_controller, *controller)
+                        && self.recorded_object_matches_predicate(
+                            *conniver,
+                            predicate,
+                            Asker::Source(source),
+                        ))
+                })
+                .collect(),
             _ => Vec::new(),
         }
     }
@@ -3548,7 +3591,24 @@ impl Game {
                 let controller = self.source_controller(source).unwrap_or(PlayerId(0));
                 let mut frame = super::decision::EffectFrame::new(controller, effects.clone());
                 frame.bind_source(Some(source), Some(source));
-                frame.draw_applied = Some(Box::new(pending.applied.clone()));
+                frame.applied_replacements = Some(Box::new(pending.applied.clone()));
+                pending.prevented = true;
+                pending.instead = Some(Box::new(frame));
+            }
+            (
+                ProposedEvent::Connive { conniver, .. },
+                ReplacementEffect::ConniveInstead { effects, .. },
+            ) => {
+                let source = candidate.source();
+                let controller = self.source_controller(source).unwrap_or(PlayerId(0));
+                let mut frame = super::decision::EffectFrame::new(controller, effects.clone());
+                frame.bind_source(Some(source), Some(source));
+                frame.remembered = vec![crate::state::binding::ObjectBinding {
+                    object: *conniver,
+                    selection: None,
+                    known_to: [false; 2],
+                }];
+                frame.applied_replacements = Some(Box::new(pending.applied.clone()));
                 pending.prevented = true;
                 pending.instead = Some(Box::new(frame));
             }
@@ -3618,6 +3678,7 @@ impl Game {
                 result.moved[0] = self.commit_draw(player, draw_step);
                 result.moved[0].is_some()
             }
+            ProposedEvent::Connive { .. } => true,
         };
         result
     }

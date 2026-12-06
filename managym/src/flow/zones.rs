@@ -534,7 +534,8 @@ impl Game {
             .pop_front()
             .map(|player| ProposedEvent::Draw { player, draw_step });
         let mut batch = self.event_batch(EventBinding::Draw { owed, start }, next);
-        if let (Some(applied), Some(draw)) = (&frame.draw_applied, batch.events.first_mut()) {
+        if let (Some(applied), Some(draw)) = (&frame.applied_replacements, batch.events.first_mut())
+        {
             draw.applied.clone_from(applied);
         }
         batch

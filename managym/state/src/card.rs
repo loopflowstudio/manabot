@@ -861,6 +861,15 @@ pub enum ReplacementEffect {
         except_first_in_draw_step: bool,
         effects: Vec<Effect>,
     },
+    /// "If a creature [`controlled_by`] would connive, [effects] instead"
+    /// (CR 614.1a). The effects run as the source's controller with the
+    /// conniving creature remembered; connive inside them is the creature's
+    /// own connive, which this replacement cannot apply to again (CR 614.5).
+    ConniveInstead {
+        controlled_by: super::ability::Actor,
+        predicate: CardPredicate,
+        effects: Vec<Effect>,
+    },
     /// Combat damage that would be dealt to the protected permanent is
     /// prevented (CR 615.1a). Only a resolved `Modification::PreventCombatDamage`
     /// record offers it; no definition prints it.

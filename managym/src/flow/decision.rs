@@ -350,11 +350,11 @@ pub struct EffectFrame {
     /// instructions; a child scope starts its own count.
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub counters_removed: i32,
-    /// Inside a draw replacement's instructions: the replacements already
-    /// applied to the draw they replace, which never apply to the draws
-    /// those instructions make (CR 614.5).
+    /// Inside a draw or connive replacement's instructions: the replacements
+    /// already applied to the event they replace, which never apply to the
+    /// events those instructions make (CR 614.5).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) draw_applied: Option<Box<Vec<crate::flow::proposed_event::ReplacementId>>>,
+    pub(crate) applied_replacements: Option<Box<Vec<crate::flow::proposed_event::ReplacementId>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) chosen_value: Option<Box<EntryChoice>>,
     #[serde(skip_serializing_if = "is_no_acceptance")]
@@ -539,7 +539,7 @@ impl EffectFrame {
             life_lost: 0,
             cards_drawn: 0,
             counters_removed: 0,
-            draw_applied: None,
+            applied_replacements: None,
             chosen_value: None,
             accepting: [false; 2],
             this_way: Vec::new(),
@@ -599,7 +599,7 @@ impl EffectFrame {
             ability_key: self.ability_key,
             ability_face: self.ability_face,
             acquired: self.acquired,
-            draw_applied: self.draw_applied.clone(),
+            applied_replacements: self.applied_replacements.clone(),
             created: self.created.clone(),
             ..Self::new(self.controller, effects)
         }
@@ -2443,6 +2443,37 @@ impl Game {
                 if let Some(instead) = instead {
                     frame.enter_child(*instead);
                 }
+            }
+            EventBinding::Connive => {
+                use super::proposed_event::ProposedEvent;
+                let Some(pending) = batch.events.into_iter().next() else {
+                    return;
+                };
+                // A replacement's instructions run instead (CR 614.6);
+                // otherwise the creature's controller draws, discards, and
+                // adds the counter (CR 701.50a).
+                let child = match (pending.instead, pending.event) {
+                    (Some(instead), _) => *instead,
+                    (
+                        None,
+                        ProposedEvent::Connive {
+                            conniver,
+                            controller,
+                        },
+                    ) => {
+                        let mut child = frame
+                            .child_scope(Effect::connive_instructions(ObjectSelector::Remembered));
+                        child.controller = controller;
+                        child.remembered = vec![ObjectBinding {
+                            object: conniver,
+                            selection: None,
+                            known_to: [false; 2],
+                        }];
+                        child
+                    }
+                    _ => return,
+                };
+                frame.enter_child(child);
             }
             EventBinding::ExileLinked {
                 grantee,

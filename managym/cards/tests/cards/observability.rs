@@ -1106,6 +1106,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::Remember { .. } => "Effect::Remember",
         Effect::RecordSourceChoice { .. } => "Effect::RecordSourceChoice",
         Effect::MayLookAtWhileExiled { .. } => "Effect::MayLookAtWhileExiled",
+        Effect::Connive { .. } => "Effect::Connive",
     }
 }
 

@@ -3280,6 +3280,14 @@ pub enum Effect {
         who: PlayerSelector,
         count: EffectValue,
     },
+    /// The selected creature connives (CR 701.50a): its controller draws a
+    /// card, then discards a card, and the creature gets a +1/+1 counter if a
+    /// nonland card was discarded. The creature that connives is the event a
+    /// "would connive" replacement sees (CR 614.1a); one that has left the
+    /// battlefield still connives for its last controller (CR 701.50b).
+    Connive {
+        what: ObjectSelector,
+    },
     /// The selected players lose `amount` life (not damage, CR 119.3).
     LoseLife {
         player: PlayerSelector,
@@ -4654,6 +4662,7 @@ impl Effect {
             Effect::DealDamageToPlayer { by, .. } => by.as_ref().and_then(f),
             Effect::SelectCards { from: selector, .. }
             | Effect::PutCounters { on: selector, .. }
+            | Effect::Connive { what: selector }
             | Effect::CreateTokenCopy { of: selector, .. }
             | Effect::OpponentChoosesRevealed { from: selector, .. }
             | Effect::EachPlayerChooses { from: selector, .. }
@@ -4885,6 +4894,7 @@ impl Effect {
             | Effect::Sacrifice { .. }
             | Effect::Move { .. }
             | Effect::Tap { .. }
+            | Effect::Connive { .. }
             | Effect::Prepare { .. }
             | Effect::Unprepare { .. }
             | Effect::Untap { .. }
@@ -5293,6 +5303,12 @@ impl Effect {
     /// them and the counter follows the card actually discarded, even when a
     /// replacement sent it to exile instead.
     pub fn connive(what: ObjectSelector) -> Vec<Self> {
+        vec![Self::Connive { what }]
+    }
+
+    /// What a creature does when it connives and nothing replaces that:
+    /// draw, discard, and a counter for a nonland discard (CR 701.50a).
+    pub fn connive_instructions(what: ObjectSelector) -> Vec<Self> {
         vec![
             Self::draw_cards(1.into()),
             Self::discard(),

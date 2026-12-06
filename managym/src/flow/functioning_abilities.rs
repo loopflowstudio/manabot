@@ -250,7 +250,9 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             ..
         } => FunctionZones::AllZones,
         ReplacementEffect::DiscardedInstead { .. } => FunctionZones::InZone(ZoneType::Hand),
-        ReplacementEffect::DrawInstead { .. } => FunctionZones::Default,
+        ReplacementEffect::DrawInstead { .. } | ReplacementEffect::ConniveInstead { .. } => {
+            FunctionZones::Default
+        }
         ReplacementEffect::EntersPrepared
         | ReplacementEffect::AsEntersChoose { .. }
         | ReplacementEffect::EntersTapped

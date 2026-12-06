@@ -488,6 +488,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         None,
         ThisWay,
         Surveil,
+        Connive,
         Countered { by: None, exiled: Vec::new() },
         Destroyed,
         OwnSacrifices,
@@ -623,6 +624,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         DiscardedInstead { by: Actor::You, to: ZoneType::Exile },
         EntersPrepared,
         DrawInstead { who: Actor::You, except_first_in_draw_step: true, effects: vec![] },
+        ConniveInstead { controlled_by: Actor::You, predicate: creature(), effects: vec![] },
         PreventCombatDamage,
         ModifyLifeGain { who: Actor::You, additional: 1 },
         ModifyDamage {

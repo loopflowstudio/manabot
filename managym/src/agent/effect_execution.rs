@@ -1314,6 +1314,20 @@ impl<'a> Projection<'a> {
                     self.field("draw", &(player, draw_step));
                     self.summary(|| format!("Pending: player {} draws a card.", player.0));
                 }
+                ProposedEvent::Connive {
+                    conniver,
+                    controller,
+                } => {
+                    self.object("conniving creature", *conniver);
+                    self.field("connive", &controller);
+                    let visible = self.visible;
+                    self.summary(|| {
+                        format!(
+                            "Pending: {} connives.",
+                            Self::label(visible.reference(*conniver))
+                        )
+                    });
+                }
                 ProposedEvent::CounterChange {
                     provenance,
                     target,

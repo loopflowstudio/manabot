@@ -1314,7 +1314,7 @@ impl<'a> ReferenceCensus<'a> {
             life_lost: _,
             cards_drawn: _,
             counters_removed: _,
-            draw_applied,
+            applied_replacements,
             this_way,
             damaged,
             selected,
@@ -1347,7 +1347,10 @@ impl<'a> ReferenceCensus<'a> {
         if let Some(batch) = batch {
             self.walk_event_batch(batch);
         }
-        for ReplacementId { source, .. } in draw_applied.iter().flat_map(|applied| applied.iter()) {
+        for ReplacementId { source, .. } in applied_replacements
+            .iter()
+            .flat_map(|applied| applied.iter())
+        {
             self.mark_object(*source);
         }
         if let Some(TargetIteration {
@@ -1508,6 +1511,7 @@ impl<'a> ReferenceCensus<'a> {
                     self.walk_zone_entry(entry);
                 }
                 ProposedEvent::Draw { .. } => {}
+                ProposedEvent::Connive { conniver, .. } => self.mark_object(*conniver),
             }
             if let Some((object, _)) = sacrifice {
                 self.mark_object(*object);
@@ -1531,6 +1535,7 @@ impl<'a> ReferenceCensus<'a> {
             | EventBinding::Bending { .. }
             | EventBinding::Created { .. }
             | EventBinding::Amass
+            | EventBinding::Connive
             | EventBinding::Draw { .. } => {}
             EventBinding::Countered { by, exiled } => {
                 self.mark_opt_object(*by);

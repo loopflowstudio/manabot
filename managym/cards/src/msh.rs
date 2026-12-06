@@ -32,6 +32,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         tricksters_stratagem(),
         modok(),
         baron_strucker(),
+        leader_super_genius(),
         villainous_hideout(),
         swordsman_sharp_scoundrel(),
     ]
@@ -2008,6 +2009,40 @@ fn baron_strucker() -> CardDefinition {
                 }],
             )],
             text_box: "Villain spells you cast cost {1} less to cast.\nWhenever another Villain you control enters, you may have it connive. Do this only once each turn. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn leader_super_genius() -> CardDefinition {
+    CardDefinition {
+        key: "msh.leader_super_genius",
+        scryfall_id: "2c8aab8d-2dfe-49c8-9aa8-536b0587b467",
+        printed: PrintedCharacteristics {
+            name: "Leader, Super-Genius".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Gamma".into(), "Scientist".into(), "Villain".into()],
+            power: Some(1),
+            toughness: Some(3),
+            replacement_effects: vec![ReplacementEffect::ConniveInstead {
+                controlled_by: Actor::You,
+                predicate: CardPredicate::creature(),
+                effects: vec![
+                    Effect::draw_cards(1.into()),
+                    Effect::Connive {
+                        what: ObjectSelector::Remembered,
+                    },
+                ],
+            }],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(managym_state::ability::TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                program: Effect::connive(ObjectSelector::Target(TargetSpec::creature_you_control())).into(),
+            }],
+            text_box: "If a creature you control would connive, instead you draw a card, then that creature connives.\nAt the beginning of combat on your turn, target creature you control connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)".into(),
             ..Default::default()
         },
         ..Default::default()
