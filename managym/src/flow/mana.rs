@@ -3994,7 +3994,10 @@ impl Game {
                 let can_tap = !source.tapped
                     && (!source.summoning_sick
                         || !characteristics.restricted_by_summoning_sickness());
-                let prohibited = self.activations_prohibited(permanent);
+                // Only a source with abilities can have them prohibited.
+                let prohibited = (!characteristics.mana_abilities.is_empty()
+                    || !characteristics.activated_abilities.is_empty())
+                    && self.activations_prohibited(permanent);
                 let (fixed, fixed_choice) =
                     if can_tap && !prohibited && !characteristics.mana_abilities.is_empty() {
                         self.fixed_tap_payment(player, permanent, &characteristics, &triggers)

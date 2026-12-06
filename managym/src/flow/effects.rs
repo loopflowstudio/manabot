@@ -79,8 +79,26 @@ impl Game {
             Some(source)
         } else if duration == EffectDuration::UntilSourceCastFromExile {
             source_object
+        } else if matches!(modification, Modification::MultiplyTokens(_)) {
+            source_object.or(source)
         } else {
             None
+        };
+        let affected: Vec<Affected> = match duration {
+            // CR 611.2b: an effect bound to a counter never starts on an
+            // object that has none.
+            EffectDuration::WhileAffectedHasCounter(kind) => affected
+                .into_iter()
+                .filter(|affected| match *affected {
+                    Affected::Object(object) => self
+                        .lookup_current_permanent(object)
+                        .ok()
+                        .and_then(|id| self.state.permanents[id].as_ref())
+                        .is_some_and(|permanent| permanent.counter_count(kind) > 0),
+                    _ => false,
+                })
+                .collect(),
+            _ => affected.into_iter().collect(),
         };
         let changes_control = modification == Modification::Control;
         let source = source.and_then(|object| self.observed_source_definition(object));
@@ -236,6 +254,10 @@ impl Game {
     /// abilities and fixed mana taps included.
     pub fn activations_prohibited(&self, permanent_id: PermanentId) -> bool {
         self.permanent_has_modification(permanent_id, &Modification::CantActivateAbilities)
+            || self.has_restriction(
+                permanent_id,
+                crate::state::card::Restriction::CantActivateAbilities,
+            )
     }
 
     /// "If it would die this turn, exile it instead."
@@ -367,6 +389,20 @@ impl Game {
     }
 
     /// Player rules granted by records and by effective battlefield abilities.
+    /// Whether `player` is protected from a source `source_controller`
+    /// controls (CR 702.16j-k): from everything, or from their opponents.
+    pub(crate) fn player_protected_from(
+        &self,
+        player: PlayerId,
+        source_controller: Option<PlayerId>,
+    ) -> bool {
+        self.player_has(player, &Modification::ProtectionFromEverything)
+            || source_controller.is_some_and(|controller| {
+                controller != player
+                    && self.player_has(player, &Modification::ProtectionFromOpponents)
+            })
+    }
+
     pub fn player_has(&self, player: PlayerId, modification: &Modification) -> bool {
         self.player_effects(player)
             .any(|effect| &effect.modification == modification)
