@@ -9,10 +9,12 @@
 //!
 //! Card behavior tests live in `tests/cards/<set>.rs`.
 
+mod collation;
 mod printings;
 
 use std::sync::OnceLock;
 
+pub use collation::collations;
 pub use managym_cards_tokens::emblem_catalog;
 use managym_state::card::{CardDefinition, CardSets, TokenDefinition};
 pub use printings::{cards_in_booster, cards_printed_in};
@@ -31,6 +33,7 @@ pub fn managym_card_sets() -> CardSets {
         },
         cards_printed_in,
         cards_in_booster,
+        collations,
     }
 }
 
