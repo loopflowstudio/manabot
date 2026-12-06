@@ -25,5 +25,8 @@ fn token_producer_corsair_captain() {
 
 #[test]
 fn corsair_captain_leaving_makes_marked_damage_lethal() {
-    crate::lord_departure_makes_marked_damage_lethal("Corsair Captain", "Swab Goblin");
+    crate::support::cards::lord_departure_makes_marked_damage_lethal(
+        "Corsair Captain",
+        "Swab Goblin",
+    );
 }

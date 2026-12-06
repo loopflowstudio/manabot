@@ -22,7 +22,10 @@ fn token_producer_imperious_perfect() {
 
 #[test]
 fn imperious_perfect_leaving_makes_marked_damage_lethal() {
-    crate::lord_departure_makes_marked_damage_lethal("Imperious Perfect", "Dwynen's Elite");
+    crate::support::cards::lord_departure_makes_marked_damage_lethal(
+        "Imperious Perfect",
+        "Dwynen's Elite",
+    );
 }
 
 #[test]
