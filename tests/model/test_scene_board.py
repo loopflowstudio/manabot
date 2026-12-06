@@ -253,8 +253,10 @@ def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
         ]
         focus = focused_target(cast_offer)
         assert printing(names, cast, focus) == card
-        (_, permission) = literal_parts(cast_offer)
-        assert permission.word == word("field", "permission")
+        (permission,) = [
+            part for part in literal_parts(cast_offer)
+            if part.word == word("field", "permission")
+        ]
         (may_cast,) = [
             edge
             for edge in cast.edges

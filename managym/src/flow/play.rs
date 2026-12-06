@@ -57,14 +57,21 @@ use crate::{
 /// Include any non-mana part of a new `PlayCost` variant in this signature.
 #[derive(PartialEq, Eq)]
 struct RouteCast {
-    mana: Option<ManaCost>,
-    additional: Vec<crate::state::ability::PaymentCost>,
-    spending: Option<ManaSpending>,
-    leave_stack: LeaveStack,
-    waterbend: bool,
+    price: CastPrice,
     instant_timing: bool,
     alternative_cost: bool,
     flash_surcharge: bool,
+}
+
+/// The terms fixed by a priority offer before X, optional costs, or targets.
+/// Route comparison omits costs common to the printing.
+#[derive(PartialEq, Eq)]
+pub(crate) struct CastPrice {
+    pub mana: Option<ManaCost>,
+    pub additional: Vec<crate::state::ability::PaymentCost>,
+    pub spending: Option<ManaSpending>,
+    pub waterbend: bool,
+    pub leave_stack: LeaveStack,
 }
 
 /// Equal prefixes price alike even when different pip choices produced them.
@@ -247,6 +254,59 @@ impl Game {
             self.priority_cast_choices(player, object, profile, route, spell, permission.as_ref());
         self.casting_mana_cost_with_permission(object, cast, permission.as_ref())
             .map(|cost| cost.mana_value)
+    }
+
+    /// A price fixed by this offer that differs from the focused printing.
+    #[cfg(any(feature = "python", test))]
+    pub(crate) fn priority_cast_price(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        profile: SpellProfile,
+        route: Option<PlayRoute>,
+    ) -> Option<CastPrice> {
+        let spell = crate::cards::content_pack::spell_face(&self.state[object], profile)?;
+        let route = route.unwrap_or(PlayRoute::Hand);
+        let permission = self.resolve_play_permission(object, route);
+        let cast =
+            self.priority_cast_choices(player, object, profile, route, spell, permission.as_ref());
+        if cast.route.is_none() && !cast.flash_surcharge && profile != SpellProfile::Cleaved {
+            return None;
+        }
+        let mut price = self.priority_cast_terms(object, cast, spell, permission.as_ref());
+        if cast.flash_surcharge {
+            let surcharge = spell.flash_surcharge()?;
+            price.mana = price.mana.map(|cost| cost.plus(surcharge));
+        }
+        price
+            .additional
+            .splice(0..0, spell.payment_costs().cloned());
+        Some(price)
+    }
+
+    fn priority_cast_terms(
+        &self,
+        object: ObjectId,
+        cast: CastChoices,
+        spell: &PrintedCharacteristics,
+        permission: Option<&PlayPermission<'_>>,
+    ) -> CastPrice {
+        CastPrice {
+            mana: self.casting_mana_cost_with_permission(object, cast, permission),
+            additional: permission
+                .into_iter()
+                .flat_map(|p| {
+                    p.terms
+                        .additional_costs
+                        .iter()
+                        .cloned()
+                        .chain(p.life_cost(spell))
+                })
+                .collect(),
+            spending: permission.and_then(|p| p.terms.spending),
+            waterbend: permission.is_some_and(|p| p.terms.cost == PlayCost::WaterbendManaValue),
+            leave_stack: cast.leave_stack,
+        }
     }
 
     fn priority_cast_choices(
@@ -592,16 +652,7 @@ impl Game {
             {
                 let terms = &permission.terms;
                 let signature = RouteCast {
-                    mana: self.casting_mana_cost_with_permission(object, cast, Some(permission)),
-                    additional: terms
-                        .additional_costs
-                        .iter()
-                        .cloned()
-                        .chain(permission.life_cost(spell))
-                        .collect(),
-                    spending: terms.spending,
-                    leave_stack: terms.leave_stack,
-                    waterbend: terms.cost == PlayCost::WaterbendManaValue,
+                    price: self.priority_cast_terms(object, cast, spell, Some(permission)),
                     instant_timing: self.has_instant_timing_with_flash(
                         player,
                         object,
