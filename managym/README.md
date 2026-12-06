@@ -1089,12 +1089,13 @@ after the same move.
 
 For casts and activations, `Payment` holds the announced operation, its
 ordered list of costs still owed and one receipt. Mana abilities happen
-before cost payment (CR 601.2g–h). A sacrifice or discard chosen in advance
-stays available until it moves. Once mana abilities finish, the payer can
-delve a card that such a cost puts into their graveyard. Printed graveyard
-exiles are chosen after spending mana, so they can include a card sacrificed
-for mana. The receipt records each chosen object, its contribution, mana
-spent with its origin and rider, and life paid. The spell, its resolution
+before cost payment (CR 601.2g–h). They add mana to the pool without spending
+it, so later abilities can read those unspent units. A sacrifice or discard
+chosen in advance stays available until it moves. Once mana abilities finish,
+the payer can delve a card that such a cost puts into their graveyard. Printed
+graveyard exiles are chosen after spending mana, so they can include a card
+sacrificed for mana. The receipt records each chosen object, its contribution,
+mana spent with its origin and rider, and life paid. The spell, its resolution
 and the entering permanent's triggers share that receipt. An activated
 ability keeps its own as `paid`.
 
@@ -1252,8 +1253,9 @@ progress. Its `WhenYouDo` branch creates a distinct occurrence retaining X;
 including retargeting. Named searches retain native permission to inspect the searched
 zones only during the instruction; semantic capture uses that permission too.
 
-Mana offers, waterbend affordability and automatic production use executable
-witnesses from `flow/mana.rs`. A mana source is reserved while its printed
+Mana offers and waterbend affordability ask whether payment can finish.
+Automatic production uses an executable witness from `flow/mana.rs`.
+A mana source is reserved while its printed
 upfront cost is pending; `Decision::ManaUpfront` retains the parent decision
 and frame. Only after that obligation finishes do its tap/life/sacrifice costs
 commit and its output become a visible color decision. Mana abilities do not
@@ -1279,34 +1281,41 @@ paying its mana cost ends a static effect that granted it or shifts ability
 indices on the permanent, the announced ability still goes on the stack (card
 activations still verify the card remains in its activation zone).
 
-Most payment questions never reach the search. With four untapped Islands and
-an empty pool, "can this player pay `{2}{U}`?" is answered by adding: the pool
-plus every source's output either covers the cost or does not, and the first
-witness taps sources in source order until the pool pays, useful or not. That
-direct answer applies when the question is one mana cost and no available
-source has a mana ability beyond tapping itself for one fixed output: no color
-choice, upfront cost, life payment, counted tap, sacrifice or limited use.
-Restricted fixed outputs (CR 106.6) stay in the class, counted only toward the
-purposes they may pay. A waterbend cost stays in it too: every source worth
-mana is tapped for mana, artifacts and creatures worth none cover the generic
-that taps may pay, and each candidate tap of one waterbend decision is judged
-against one model instead of a new search. Automatic production never
-activates abilities, so its single cost is direct on any board.
+For Boolean affordability on independent boards, a payment scan builds an
+index of equivalent single-unit taps. One permanent has one unit of capacity,
+whether it can make several colors or can tap for convoke, improvise or
+waterbend instead. Pooled units and tap classes are matched to the owed pips,
+including hybrid colors and restrictions on what each unit can pay. When
+checking a particular tap, the index subtracts it from its class. For a
+counted tap cost, eligible members of the same class share one check, and
+each tap can pay the counted cost or produce mana. The scan shares the
+unreserved sources and their index. Other reservations can change the model.
 
-Legal actions computed for one decision build each player's sources once
-(`PaymentScan`). Those sources are a function of the game alone, which cannot
-change while the computation borrows it; the pending payment's reservations, a
-sacrifice under consideration and payable life are applied per question. Debug
-builds rebuild the sources on every reuse and assert they match.
+The matcher can prove a payment with the sources it understands. It can reject
+a payment only if its supply accounts for every way to fund it. For effects
+like Supportive Parents, the eligible untapped creatures divided by the
+number of taps per activation cap the extra single units of mana. If even
+that many units cannot fill the shortfall, the matcher rejects without
+trying tap combinations. A match that needs this bound still goes to exact
+search, since the same creature may also be needed elsewhere. A filter adds no
+new way to fund an unpinned payment if the same permanent can tap for any of
+its single-unit outputs for free under the same or weaker spending restrictions.
+A prospective activation reserves its own tap, if any. Its output can fund
+the caller, never its own fee. The two costs keep their own spending
+restrictions, and an already pending output follows the same rule. Fixed-only
+queries omit activated abilities and help taps. A nested automatic prefix can
+still use abilities after its first spend, so the fixed-only index answers
+only single-spend prefixes. Unsupported shapes still use exact search.
+A coupled payment uses native transitions to prove that a sacrifice reaches
+the graveyard or another cost changes the board.
+Once those transitions are done, its feasibility check can use the matcher
+for the remaining independent sources.
 
-The direct answer is exact or it is not used. Modal lands, filters, mana
-abilities with other costs, counted taps, nested activations and the automatic
-prefix of a nested activation go to the search described below, which stays
-the one definition of a legal payment: debug builds run it beside every direct
-answer and assert the same affordability and the same first witness. Automatic
-source preference starts from that shared witness. Adding a kind of mana
-source needs no change here unless it should join the direct class, which
-requires a test comparing both paths on that source.
+For a single mana spend, an executable match expands to concrete taps and
+modes, spending from the pool first. The fixed-only automatic payer keeps its
+source-order seed for choosing which lands to leave open. Saved callers and
+other ordered costs still use exact witnesses. Debug builds compare indexed
+affordability on small boards with the exact search.
 
 Before searching tap orders for Avatar Kuruk's Waterbend `{20}`, the planner
 counts spendable pooled mana and each untapped permanent's larger contribution.
@@ -1321,10 +1330,10 @@ Payment search tracks an object's untapped resource, presence and used limited
 abilities separately. Counted tap costs select distinct untapped matching
 permanents through ordinary SelectCard decisions; The Cabbage Merchant can
 activate twice by tapping four distinct Foods without tapping itself. Each
-selected tap commits before the next selection and is unavailable to nested
-costs or waterbending. Pending tap
-counts use the continuation mode field; source and ability retain their usual
-joins. Single-object costs keep their serialized definition shape.
+selected tap stays reserved and unavailable to nested costs or waterbending
+until the chosen costs commit. Pending tap counts use the continuation mode
+field; source and ability retain their usual joins. Single-object costs keep
+their serialized definition shape.
 Every registered mana ability must consume a finite resource. Search bounds
 count repeatable outputs optimistically; every accepted payment still requires
 an identity-preserving witness with explicit tap choices. Every saved counted-tap
@@ -1364,10 +1373,10 @@ changing this search.
 Each Game caches at most 64 searched queries in FIFO order, retaining negative
 answers and complete first witnesses. Exact keys include ordered source
 identities and capabilities, tap resources, pool classes, payable life, ordered
-caller obligations, source policy and the selected counted tap. Forks own
-independent FIFOs but share immutable entries, source lists, output alternatives
-and tap-candidate lists. Reservations detach source lists on writes. The cache
-stays outside hashes and observations; debug builds recompute every hit.
+caller obligations and source policy. Forks own independent FIFOs but share
+immutable entries, source lists, output alternatives and tap-candidate lists.
+Reservations detach source lists on writes. Debug builds recompute every hit.
+The cache stays outside hashes and observations.
 
 A cached board profile identifies payments where one step can change a later
 cost or mana output. For those payments, `PaymentModel` tries activations,
@@ -1404,13 +1413,11 @@ its death to exile keeps it separate. Executable payment plans keep their
 canonical order.
 
 When Paradise Druids pay for Grim Tutor, each Druid appears in source order.
-The engine tests one Druid's activation by reserving its tap and checking
-its possible outputs against the remaining mana sources. Grim Tutor costs
-three mana, so three additional identical Druids cover every payment those
-copies could make. The result applies to each Druid. The native game still
-chooses the executable payment order. If another mana ability needs a
-creature with hexproof, tapping the last untapped Druid can disable it.
-The engine then checks each activation on its own game fork.
+The engine reserves one Druid’s tap and matches its possible outputs and
+the remaining tap classes against the spell’s cost. Interchangeable Druids
+share the answer. If another mana ability needs a creature with hexproof,
+tapping the last untapped Druid can disable it. The engine then checks each
+activation on its own game fork.
 
 For example, at 4 life with Tarnished Citadel, The Great Henge and a damage
 replacement that adds life gained this turn, only Citadel first lets the payer
@@ -1928,7 +1935,7 @@ sacrifice another creature. A creature reserved for the sacrifice can tap
 for mana first, while a mana ability that sacrifices it consumes that option.
 The `fixed_mana_tap_can_open_a_bonus_choice` regression gives a Mountain
 `{U}{R}` production in a constructed position. Tapping it beside Heartbeat of
-Spring opens the blue/red bonus choice before committing the new mana. The
+Spring opens the blue/red bonus choice before production finishes. The
 automatic payer also completes through that choice. In an ordinary Academy
 game, Mountain makes `{R}`, and Heartbeat adds `{R}` without asking.
 A Delve exile that would weaken a needed mana source becomes available after
@@ -2007,12 +2014,11 @@ or phase, as any floating mana does. There is no undo.
 - **Manual payments.** During cast, activation and resolution payments,
   extra fixed-source taps follow the ordinary payment choices. A tap must
   leave reserved resources available and the committed cost payable. During a
-  cast or activation payment, mana from a source joins the pool while any
-  triggered mana bonuses resolve. Once production is complete, uncontested
-  units from that production pay toward the cost and the receipt names each
-  unit's source. Previously floated mana stays pooled for spending, and any
-  choice between colors or mana classes (such as riders or restrictions)
-  remains available. For example, with Heartbeat of Spring, {U}{R} from a land
+  cast or activation payment, mana stays in the pool through production.
+  The payment prompt shows what eligible floating mana can cover without
+  spending it. The receipt names the units and their sources only when the
+  cost is paid. Choices between colors or mana classes (such as riders or
+  restrictions) remain available. For example, with Heartbeat of Spring, {U}{R} from a land
   and a bonus {U} can pay {1}{U} by spending two blue and floating red. Surplus
   stays in the pool for the priority that follows. A cost whose mana is {0}
   from the start never opens its mana step.
@@ -2059,6 +2065,12 @@ preview is the first half of the payment itself (`Game::automatic_taps`, which
 `produce_mana` calls and then taps), so it cannot propose a plan execution
 does not use. The call is read-only: the state digest, RNG, revision, trace
 and pending decision are the same before and after it.
+
+When a single mana cost needs simple choice taps, the matcher assigns
+floating units first, then picks taps and colors to cover the rest. The
+engine still spends the resulting pool through the normal payment rules,
+including restrictions and spend effects. Ordered costs and bundled mana
+outputs can use the exact payment search instead.
 
 `viewer`, `revision` and `fingerprint` bind the question to one decision. A
 viewer who is not the chooser, a revision that has moved on or a fingerprint

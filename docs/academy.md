@@ -1112,6 +1112,11 @@ and always stop.
 
 **Mana payment** defaults to **Manual**. Choose **Automatic** to have the engine select sources, colors and spending after you accept a cost. You still choose whether to pay optional costs, which spells to cast, and which abilities to activate.
 
+When you tap a Mountain toward a spell that costs {1}{R}, the payment prompt
+reads “{1} left · {R} floating”. The red mana stays in your pool until you
+pay. Restricted mana that cannot pay this cost still appears in the pool
+without reducing the balance.
+
 Under **Mana floats**, **Off** is the default. Choose **Only when the mana could be used** to float when a legal action can spend mana or tapping the source
 can trigger an ability. Usable also offers an activation that pays life,
 sacrifices a permanent or has another effect. **All** offers every legal

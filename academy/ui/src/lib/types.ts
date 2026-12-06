@@ -366,6 +366,7 @@ export interface DecisionContextView {
   targets: DecisionTargetView[];
   reserved_sacrifice: DecisionObjectView | null;
   mana_cost: string | null;
+  mana_progress?: { remaining: string; floating: string } | null;
   chosen_mode: number | null;
   /** `source` is being announced, so it is on the stack by the rules (CR 601.2a, 602.2a). */
   announcing?: 'spell' | 'activated_ability';
