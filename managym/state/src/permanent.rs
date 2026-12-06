@@ -78,6 +78,8 @@ pub enum CounterKind {
     /// Each one on an Equipment gives the creature it equips +1/+0 (layer
     /// 7c), whatever abilities the Equipment has.
     Hone,
+    /// CR 122.1b keyword counter.
+    Indestructible,
 }
 
 impl CounterKind {
@@ -120,6 +122,7 @@ impl CounterKind {
             CounterKind::Invitation => "invitation",
             CounterKind::Time => "time",
             CounterKind::Hone => "hone",
+            CounterKind::Indestructible => "indestructible",
         }
     }
 
@@ -136,11 +139,12 @@ impl CounterKind {
         match self {
             Self::DoubleStrike => Some(Keyword::DoubleStrike),
             Self::Trample => Some(Keyword::Trample),
+            Self::Indestructible => Some(Keyword::Indestructible),
             _ => None,
         }
     }
 
-    pub const ALL: [CounterKind; 36] = [
+    pub const ALL: [CounterKind; 37] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -177,6 +181,7 @@ impl CounterKind {
         CounterKind::Invitation,
         CounterKind::Time,
         CounterKind::Hone,
+        CounterKind::Indestructible,
     ];
 }
 
@@ -278,6 +283,14 @@ pub enum EntryChoice {
     Number(u32),
     /// "Choose odd or even" (CR 107.1b: zero is even).
     Parity(Parity),
+    /// "Choose a creature ...": the exact appearances a later linked ability
+    /// means by "the chosen creature" (CR 607.2). More than one only when the
+    /// choosing ability happened more than once (CR 607.3). Observations
+    /// carry these as permanent relations, never as this answer.
+    #[serde(skip_deserializing)]
+    Objects(
+        #[serde(serialize_with = "crate::game_object::exact")] Vec<crate::game_object::ObjectId>,
+    ),
 }
 
 /// Whether a number is odd or even (CR 107.1b).

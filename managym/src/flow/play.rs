@@ -324,7 +324,6 @@ impl Game {
             route: (route != PlayRoute::Hand).then_some(route),
             leave_stack: permission.map_or(LeaveStack::Normal, |p| p.terms.leave_stack),
             limited_route: permission.is_some_and(|p| p.limit != PlayLimit::Unlimited),
-            from_prepared: permission.is_some_and(|p| p.keyword == Some(PlayKeyword::Prepared)),
             ..Default::default()
         };
         // A surcharge is mandatory only when this is the permission that
@@ -592,11 +591,19 @@ impl Game {
                     i32::from(face.mana_cost.as_ref().map_or(0, |cost| cost.mana_value))
                         <= self.controller_value(limit, controller)
                 })
-            && permission
-                .terms
-                .condition
-                .as_ref()
-                .is_none_or(|condition| self.check_static_condition(condition, controller))
+            && permission.terms.condition.as_ref().is_none_or(|condition| {
+                // A grant linked to its source asks about that exact object.
+                let linked = match route {
+                    PlayRoute::Grant(key) => self
+                        .grant_by_key(object, key)
+                        .and_then(|grant| grant.source),
+                    _ => None,
+                };
+                match linked {
+                    Some(source) => self.check_source_condition(condition, controller, source),
+                    None => self.check_static_condition(condition, controller),
+                }
+            })
     }
 
     /// Name the first unlimited permission admitting each distinct cast of a face.
@@ -1030,6 +1037,7 @@ impl Game {
                 object,
                 zone: self.casting_zone(object),
             }),
+            from_prepared: self.preparation_source(object).is_some(),
             ..cast
         };
         let spell = self.push_spell_to_stack(object, player, Vec::new(), Vec::new(), cast);
@@ -1971,10 +1979,11 @@ impl Game {
             .map(|origin| origin.object);
         if let Some(exiled) = exiled {
             if cast.from_prepared {
-                if let Some(source) = cast.route.and_then(|route| match route {
-                    PlayRoute::Grant(key) => self.issued_grant(exiled, key)?.source,
-                    _ => None,
-                }) {
+                let source = self
+                    .issued_grants(exiled)
+                    .filter(|grant| grant.is_keyword(PlayKeyword::Prepared))
+                    .find_map(|grant| grant.source);
+                if let Some(source) = source {
                     self.unprepare(source);
                 }
             }
@@ -2547,6 +2556,7 @@ impl Game {
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
             copiable_ability: None,
+            cant_be_copied: ability.cant_be_copied,
             effects: ability.effects,
             program,
             source_transforms,
@@ -2600,6 +2610,7 @@ impl Game {
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
             copiable_ability: None,
+            cant_be_copied: ability.cant_be_copied,
             effects: ability.effects,
             program: false,
             source_transforms: 0,

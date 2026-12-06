@@ -753,6 +753,7 @@ impl ReplacementCandidate {
             ReplacementEffect::AsEntersChoose { kind, .. } => {
                 format!("Choose {kind:?} as this enters")
             }
+            ReplacementEffect::AsTransforms(_) => "As this transforms".into(),
             ReplacementEffect::EntersAsCopy { .. } => "Enter as a copy".into(),
         }
     }
@@ -3006,6 +3007,33 @@ impl Game {
                 ));
             }
         }
+        // "Prevent all damage that would be dealt to creatures you control"
+        // is a record on that player, matched as the damage is dealt.
+        out.extend(
+            self.state
+                .effects
+                .on_player(affected_controller)
+                .filter(|effect| match &effect.modification {
+                    Modification::PreventDamageTo(permanents) => self.permanent_matches_predicate(
+                        id,
+                        permanents,
+                        Asker::if_present(effect.source_object),
+                    ),
+                    _ => false,
+                })
+                .map(|effect| {
+                    ReplacementCandidate::effect_replacement(
+                        object,
+                        effect,
+                        ReplacementEffect::ModifyDamage {
+                            source: DamageSource::any(Actor::AnyPlayer),
+                            recipient: DamageRecipient::any(Actor::AnyPlayer),
+                            combat: None,
+                            transform: DamageTransform::PreventAll,
+                        },
+                    )
+                }),
+        );
         // A resolved shield on the damaged permanent ("prevent all
         // combat damage that would be dealt to it this turn") is an
         // effect record, not one of its abilities, so losing all
@@ -3126,6 +3154,24 @@ impl Game {
                 }
             }
         }
+        // Counters a resolved effect added to this permanent spell.
+        entries.extend(self.state.effects.on(object).filter_map(
+            |record| match record.modification {
+                Modification::EntersWithCounters { kind, count } => {
+                    Some(ReplacementCandidate::effect_replacement(
+                        object,
+                        record,
+                        ReplacementEffect::EntersWithCounters {
+                            on: EntryScope::This,
+                            kind,
+                            count: EffectValue::Fixed(count),
+                            condition: None,
+                        },
+                    ))
+                }
+                _ => None,
+            },
+        ));
         // Keep own replacements before battlefield/command-zone grants.
         entries.extend(self.matching_replacements(
             Some(entering_controller),
@@ -3563,6 +3609,11 @@ impl Game {
             self.state
                 .turn_history_mut(by)
                 .plus_one_counters_put_on_creatures += count.unsigned_abs();
+        }
+        if kind == CounterKind::Lore {
+            if let Some(saga) = self.permanent_object(permanent) {
+                self.state.turn.record_lore_counter(saga, by);
+            }
         }
         self.emit(GameEvent::CountersPut {
             permanent,

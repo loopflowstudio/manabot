@@ -6595,6 +6595,7 @@ fn the_notary_hobbits() -> CardDefinition {
                     count: 2.into(),
                     of: ObjectSelector::This,
                     exceptions: vec![CopyException::Nonlegendary],
+                    tapped: false,
                     tapped_and_attacking: false,
                 }]
                 .into(),

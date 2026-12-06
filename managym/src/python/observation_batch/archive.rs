@@ -128,6 +128,7 @@ fn earlier_archive_layout(
     // damage source facts.
     let mut before_occurrences = layout.clone();
     let relations = before_occurrences.arrays.get_mut("relations").unwrap();
+    relations.row_kinds.remove(&13);
     relations.row_kinds.remove(&12);
     let kind = &mut relations.columns[relation::KIND].value;
     kind.kind = ValueKind::Category { size: 11 };

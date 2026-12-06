@@ -2575,6 +2575,7 @@ mod tests {
                     effects: Vec::new(),
                     copiable_ability: None,
                     program: false,
+                    cant_be_copied: false,
                     source_transforms: 0,
                     inherited_from: None,
                     id: PublicId(0),

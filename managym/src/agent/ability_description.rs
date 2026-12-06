@@ -256,6 +256,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::Expend(amount) => format!("Whenever you expend {amount}"),
         TriggerCondition::YouCastThis => "When you cast this spell".into(),
         TriggerCondition::YouCycleThis => "When you cycle this card".into(),
+        TriggerCondition::ChosenPlayerLoses => "When the chosen player loses the game".into(),
         TriggerCondition::NoCounters { kind } => {
             format!("When this has no {} counters on it", counter_description(*kind))
         }
@@ -658,6 +659,7 @@ fn subject_phrase(
             predicate_description(predicate, objects)
         ),
         TriggerSubject::Attached => attached.into(),
+        TriggerSubject::ChosenBySource => "the chosen creature".into(),
         TriggerSubject::Matching {
             whose,
             predicate,
@@ -798,7 +800,7 @@ fn this_turn_at_least_text(
             who,
             count,
             turn: HistoryTurn::ThisTurn,
-            aggregate: Aggregate::Sum,
+            aggregate,
         },
         EffectValue::Fixed(k),
     ) = (left, right)
@@ -813,11 +815,15 @@ fn this_turn_at_least_text(
     if n < 1 {
         return None;
     }
-    let subject = match who {
-        PlayerSelector::You => "you",
-        PlayerSelector::EachOpponent => "an opponent",
-        PlayerSelector::EachPlayer => "players",
-        PlayerSelector::TriggeringPlayer => "that player",
+    let subject = match (who, aggregate) {
+        (PlayerSelector::You, Aggregate::Sum) => "you",
+        (PlayerSelector::EachOpponent, Aggregate::Sum) => "an opponent",
+        (PlayerSelector::EachPlayer, Aggregate::Sum) => "players",
+        (PlayerSelector::TriggeringPlayer, Aggregate::Sum) => "that player",
+        // The greatest single player's count reaching it.
+        (PlayerSelector::EachPlayer, Aggregate::Max) if *count == TurnCount::CombatDamageTaken => {
+            "a player"
+        }
         _ => return None,
     };
     // "a creature" at one, "2 or more creatures" above.
@@ -839,6 +845,17 @@ fn this_turn_at_least_text(
                 "was"
             };
             format!("{subject} {were} dealt {}", amount("damage", "damage"))
+        }
+        TurnCount::CombatDamageTaken => {
+            let were = if matches!(subject, "you" | "players") {
+                "were"
+            } else {
+                "was"
+            };
+            format!(
+                "{subject} {were} dealt {}",
+                amount("combat damage", "combat damage")
+            )
         }
         TurnCount::LoyaltyActivations => format!(
             "{subject} activated {}",
@@ -891,6 +908,9 @@ pub(crate) fn condition_text(noun: &'static str, condition: &Condition) -> Strin
 fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
     match condition {
         Condition::YourTurn => "it is your turn".into(),
+        Condition::PutLoreCounterOnSourceThisTurn => {
+            "you put a lore counter on this permanent this turn".into()
+        }
         Condition::HasEnduringStory => "you have an enduring story".into(),
         Condition::DayNight(DayNight::Day) => "it's day".into(),
         Condition::DayNight(DayNight::Night) => "it's night".into(),
@@ -1396,6 +1416,7 @@ pub(crate) fn counter_description(kind: CounterKind) -> &'static str {
         CounterKind::PlusOnePlusOne => "+1/+1",
         CounterKind::MinusOneMinusOne => "-1/-1",
         CounterKind::DoubleStrike => "double strike",
+        CounterKind::Indestructible => "indestructible",
         _ => kind.name(),
     }
 }
@@ -1452,7 +1473,7 @@ fn bounded_return_description(
         together: None,
         max_x: false,
         up_to_if_kicked: None,
-        total_mana_value_x: false,
+        total_mana_value_at_most: None,
         opponent_chooses: false,
         division: None,
         relation: None,
@@ -1875,6 +1896,18 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         EffectValue::GraveyardsAtLeast { cards } => {
             format!("the number of graveyards with {cards} or more cards in them")
         }
+        EffectValue::Devotion { who, colors } => {
+            let whose = match who {
+                PlayerSelector::You => "your".to_string(),
+                _ => format!("{}'s", player_description(triggering, who)),
+            };
+            let colors = colors
+                .iter()
+                .map(|color| color_word(*color))
+                .collect::<Vec<_>>()
+                .join(" and ");
+            format!("{whose} devotion to {colors}")
+        }
         EffectValue::Fixed(value) => value.to_string(),
         EffectValue::Arithmetic { op, left, right } => {
             let operand = |value: &EffectValue| {
@@ -2137,6 +2170,7 @@ fn turn_history_description(
         TurnCount::LifeGained => by_player("life gained"),
         TurnCount::LifeLost => by_player("life lost"),
         TurnCount::DamageTaken => format!("damage dealt {when} to {prefix}{player}"),
+        TurnCount::CombatDamageTaken => format!("combat damage dealt {when} to {prefix}{player}"),
         TurnCount::LoyaltyActivations => by_player("loyalty abilities activated"),
         TurnCount::EquipActivations => by_player("equip abilities activated"),
         TurnCount::CardsDiscarded => by_player("the number of cards discarded"),
@@ -2557,7 +2591,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
     use Effect::*;
     Some(match effect {
         SelectTargetRequirement { .. } => return None,
-        CreateTokenCopy { of, count, exceptions, tapped_and_attacking } => copy_description(triggering, of, count, exceptions, *tapped_and_attacking),
+        CreateTokenCopy { of, count, exceptions, tapped, tapped_and_attacking } => copy_description(triggering, of, count, exceptions, *tapped, *tapped_and_attacking),
         BecomeCopy { what, of, exceptions, retain_ability, duration } => {
             let model = selector_description(triggering, of);
             let mut text = match what {
@@ -2682,6 +2716,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         EachPlayerMay { effects } => format!("Each player may: {}", effects_description_in(triggering, effects)),
         DiscardHand { who } => format!("Discard the entire hand of {}", player_description(triggering, who)),
         Discard { what: ObjectSelector::You, count: 1 } => "Discard a card".into(),
+        Discard { what: ObjectSelector::Selected, .. } => "Discard the chosen cards".into(),
         Discard { what, count } => format!("{} discards {count} card{}", selector_subject(triggering, what), if *count == 1 { "" } else { "s" }),
         Destroy { what } => format!("Destroy {}",selector_description(triggering, what)),
         Airbend { what: what @ ObjectSelector::Each { .. } } => format!("Airbend {}. Their owners may cast them from exile for {{2}}", selector_description(triggering, what)),
@@ -2722,6 +2757,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
         }
         Remember { what } => format!("Choose {}", selector_description(triggering, what)),
+        RecordSourceChoice { what } => format!(
+            "Record {} as the chosen creature",
+            selector_description(triggering, what)
+        ),
         MayLookAtWhileExiled { what, condition } => format!(
             "You may look at {} for as long as it remains exiled{}",
             selector_description(triggering, what),
@@ -2952,10 +2991,13 @@ fn copy_description(
     of: &ObjectSelector,
     count: &EffectValue,
     exceptions: &[CopyException<EffectValue>],
+    tapped: bool,
     tapped_and_attacking: bool,
 ) -> String {
     let entry = if tapped_and_attacking {
         "tapped and attacking "
+    } else if tapped {
+        "tapped "
     } else {
         ""
     };
@@ -3207,6 +3249,21 @@ fn continuous_description_in(
             "Prevent all combat damage that would be dealt to {}{until}",
             subject.to_lowercase()
         ),
+        Modification::EntersWithCounters { kind, count } => format!(
+            "{subject} enters with additional {} counters: {}",
+            kind.name(),
+            base(&Some(count.clone()))
+        ),
+        Modification::PreventDamageTo(permanents) => {
+            let whose = match affected {
+                ObjectSelector::You => "you control",
+                _ => "they control",
+            };
+            format!(
+                "Prevent all damage that would be dealt to {} {whose}{until}",
+                predicate_description(permanents, "permanents")
+            )
+        }
         Modification::PreventDamageDealtBy => format!(
             "Prevent all damage that would be dealt by {}{until}",
             subject.to_lowercase()

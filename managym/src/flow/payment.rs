@@ -844,6 +844,9 @@ impl Game {
                 .filter(|&object| self.removable_kinds(object, *kind).next().is_some())
                 .collect(),
             CostComponent::Exile { what } => self.select(what, frame),
+            CostComponent::ExileFromGraveyard { predicate, .. } => self
+                .graveyard_exile_matches(player, source, None, predicate)
+                .collect(),
             CostComponent::Behold(predicate) => self.behold_candidates(player, source, predicate),
             CostComponent::Discard => self.discard_candidates(player, source).collect(),
             CostComponent::DiscardMatching(predicate) | CostComponent::Reveal(predicate) => self
@@ -973,6 +976,12 @@ impl Game {
                 receipt.contribute(object, How::Exiled, Toward::Printed);
                 true
             }
+            CostComponent::ExileFromGraveyard { remaining, .. } => {
+                let exiled = self.move_object(object, ZoneType::Exile);
+                receipt.contribute(exiled, How::Exiled, Toward::GraveyardExile);
+                *remaining -= 1;
+                *remaining == 0
+            }
             CostComponent::Reveal(_) => {
                 self.reveal_hand_cards(player, &[object]);
                 true
@@ -1030,6 +1039,11 @@ impl Game {
                     .sum::<u64>()
                     >= u64::from(*remaining)
             }
+            CostComponent::ExileFromGraveyard { remaining, .. } => {
+                self.cost_objects(player, source, frame, component, receipt)
+                    .len()
+                    >= usize::from(*remaining)
+            }
             CostComponent::Discard
             | CostComponent::DiscardMatching(_)
             | CostComponent::Reveal(_)
@@ -1042,13 +1056,32 @@ impl Game {
 
     /// Whether `payment.player` can pay every remaining component after the
     /// front one (e.g. a composite ward's life component after its mana).
-    pub(crate) fn can_pay_remaining_tail(&self, payment: &PaymentProgress) -> bool {
+    pub(crate) fn can_pay_remaining_tail(
+        &self,
+        payment: &PaymentProgress,
+        resolving: &EffectFrame,
+    ) -> bool {
+        let source = payment.entry.or_else(|| resolving.source_ref());
         let mut discards = 0usize;
         for component in payment.owed.get(1..).unwrap_or(&[]) {
             match component {
                 CostComponent::Discard | CostComponent::DiscardMatching(_) => discards += 1,
                 CostComponent::Mana { cost, .. } => {
                     if !self.can_pay_mana_cost(payment.player, cost) {
+                        return false;
+                    }
+                }
+                CostComponent::ExileFromGraveyard {
+                    predicate,
+                    remaining,
+                } => {
+                    let count = usize::from(*remaining);
+                    if self
+                        .graveyard_exile_matches(payment.player, source, None, predicate)
+                        .take(count)
+                        .count()
+                        < count
+                    {
                         return false;
                     }
                 }
@@ -1086,7 +1119,7 @@ impl Game {
             return Vec::new();
         };
         let (source, frame) = self.resolution_payment_frame(payment, resolving);
-        if !self.can_pay_remaining_tail(payment)
+        if !self.can_pay_remaining_tail(payment, resolving)
             || !self.can_pay_component(payment.player, source, &frame, component, &payment.receipt)
         {
             return Vec::new();
@@ -1103,7 +1136,7 @@ impl Game {
         branch: &[CostComponent],
     ) -> bool {
         let (source, frame) = self.resolution_payment_frame(payment, resolving);
-        self.can_pay_remaining_tail(payment)
+        self.can_pay_remaining_tail(payment, resolving)
             && branch.iter().all(|part| {
                 self.can_pay_component(payment.player, source, &frame, part, &payment.receipt)
             })
@@ -1249,14 +1282,16 @@ impl Game {
     fn graveyard_exile_matches<'a>(
         &'a self,
         player: PlayerId,
-        cost: &'a GraveyardExile,
+        source: Option<ObjectId>,
+        excluded: Option<ObjectId>,
+        predicate: &'a CardPredicate,
     ) -> impl Iterator<Item = ObjectId> + 'a {
-        let asker = Asker::if_present(cost.source);
+        let asker = Asker::if_present(source);
         self.state
             .zone_cards(ZoneType::Graveyard, player)
             .map(|card| self.state.object_of(card))
-            .filter(move |object| Some(*object) != cost.excluded)
-            .filter(move |object| self.object_matches_predicate(*object, &cost.predicate, asker))
+            .filter(move |object| Some(*object) != excluded)
+            .filter(move |object| self.object_matches_predicate(*object, predicate, asker))
     }
 
     fn graveyard_exile_cost<A: Borrow<ActivatedAbilityDefinition>>(
@@ -1317,7 +1352,7 @@ impl Game {
     /// Whether `player`'s graveyard holds the cards `cost` exiles.
     pub(crate) fn graveyard_holds(&self, player: PlayerId, cost: &GraveyardExile) -> bool {
         let count = usize::from(cost.count);
-        self.graveyard_exile_matches(player, cost)
+        self.graveyard_exile_matches(player, cost.source, cost.excluded, &cost.predicate)
             .take(count)
             .count()
             == count
@@ -1340,7 +1375,7 @@ impl Game {
         let cost = self.graveyard_exile_cost(&payment.operation, predicate, *remaining);
         let reserved = reserved_graveyard_exiles(&payment.receipt).collect::<Vec<_>>();
         let matches = self
-            .graveyard_exile_matches(player, &cost)
+            .graveyard_exile_matches(player, cost.source, cost.excluded, &cost.predicate)
             .filter(|card| !reserved.contains(card))
             .collect();
         self.graveyard_choices(matches, *remaining)
