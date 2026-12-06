@@ -13509,6 +13509,41 @@ fn ether_exiles_itself_for_mana_and_copies_the_next_instant() {
     assert_eq!(s.game().state.players[1].life, life - 6, "bolt and its copy");
 }
 
+/// Exiling Ether as a cost is not a death or sacrifice (CR 701.17a), so
+/// Al Bhed Salvagers stays quiet.
+#[test]
+fn ether_exile_cost_does_not_trigger_dies_or_sacrifice_triggers() {
+    let mut s = five_color_setup(&["Ether", "Al Bhed Salvagers"]);
+    s.force_permanent_on_battlefield(0, "Al Bhed Salvagers");
+    let ether = s.force_permanent_on_battlefield(0, "Ether");
+    s.game_mut().mana_floats[0] = ManaFloats::Usable;
+    let (life, opp) = (s.life(0), s.life(1));
+    activate(&mut s, ether, 0);
+    resolve_everything(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (life, opp), "no dies trigger");
+}
+
+/// With an untapped Island available, paying {U} taps the Island rather than
+/// spending Ether (it is only used when it is the sole source).
+#[test]
+fn ether_is_not_spent_while_an_island_can_pay() {
+    let mut s = five_color_unfunded_setup(&["Ether", "Opt"]);
+    let ether = s.force_permanent_on_battlefield(0, "Ether");
+    let ether_card = card_of(&s, ether);
+    let island = s.force_permanent_on_battlefield(0, "Island");
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    let opt = force_new_card_in_hand(&mut s, 0, "Opt");
+    cast_card(&mut s, opt);
+    while !matches!(
+        s.action_space().kind,
+        ActionSpaceKind::Priority | ActionSpaceKind::GameOver
+    ) {
+        s.step_action(0);
+    }
+    assert!(crate::support::inspect::tapped(&s, island), "Island paid");
+    assert_eq!(zone_of(&s, ether_card), Some(ZoneType::Battlefield), "Ether kept");
+}
+
 /// Activating Ether's mana ability while paying a spell's mana cost creates the
 /// delayed trigger before the spell becomes cast (CR 601.2g-i), so that spell
 /// itself is copied.
