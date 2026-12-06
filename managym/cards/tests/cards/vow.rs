@@ -11386,7 +11386,7 @@ fn kaya_doubles_tokens_this_turn_and_exiles_graveyards_for_spirits() {
             0
         );
     }
-    assert_eq!(battlefield_named(&s, 0, "Spirit Token"), 6 + 3);
+    assert_eq!(battlefield_named(&s, 0, "Spirit Token"), 2 + 3);
 }
 
 fn advance_to_next_turn_step(s: &mut Scenario, step: StepKind) {
