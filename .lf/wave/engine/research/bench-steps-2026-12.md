@@ -47,3 +47,20 @@ In separate profiling runs at these revisions, the fraction of step samples cont
 Both builds reproduced the step digest, all 120 search decision widths, 22,016 simulations, zero caps and each seed's ordered scores. On `kuruk-waterbend` and `convoke-diverse` at sizes 4, 8 and 16, all 39 measured cells had identical counters and digest inputs. The aggregate digest was `fcc080b0cf5ad150bec9b3df1b771ef472d4d86591824e9216cd8e44aa1c6ff9`. The checkpoint observations, continuations and decision captures produced identical bytes (SHA-256 `eb599a38945c57e08b1592d8dc01a045a6a3a07c7cc326b19fb3dd86c9e055ae`).
 
 The diverse convoke cast-choice observation still built 0, 16 and 19 supply indexes as size increased. Each size ran zero exact plans in that observation. In a separate multicolor cast fixture, the retained alternatives were absent after cast execution, before the staged actions were published. Debug publication's fresh check recomputed them. A fixture with an additional waterbend cost exercises publication without staging and verifies exact labels for all five alternatives, both viewers' observations after restore, a reserved source and the next decision after tapping.
+
+### Staged casts
+
+A follow-up probe preserved the tap table across two operations after a cast. Clearing the pass loop changed only priority bookkeeping, and reconciling unchanged library tops had requested mutable state without changing the visibility mask. With both writes narrowed, a multicolor convoke/improvise cast retained its four tap alternatives before publication. A restored game offered the same labels, observations to both viewers, and next decision.
+
+On the diverse convoke boards at sizes 4, 8 and 16, the probe reduced supply-index builds during cast-choice observation from 0/16/19 to 0/0/0. The size-8 and size-16 cast and choice steps also saved 16 and 19 builds respectively. All 39 cells kept the same outputs and payment-witness digests. The recipe bytes matched.
+
+The control included the pass-1 change on the synced revision `db6f53b5b5`. Each release workload ran on the M1 mini in control/probe/probe/control order. Every run reproduced the step or search identities above.
+
+| Workload | Control, billions of instructions | Probe, billions of instructions | Change in mean | Control spread |
+| --- | ---: | ---: | ---: | ---: |
+| 512 Env games | 36.354, 36.534 | 36.509, 36.525 | +0.20% | 0.50% |
+| Three Search-64 seeds | 815.335, 806.354 | 810.617, 805.882 | −0.32% | 1.11% |
+
+Both differences fell within repeat variation, and the elapsed-time ranges overlapped on both workloads. The staging optimization was discarded. Commit `5427f38dd7` keeps the verification fix. The debug check still recomputes every staged action and leaves a missing tap table empty, so debug and release exercise the same reconstruction path.
+
+A release run of the retained revision reproduced the 113,735 steps, all three search score digests, every control work counter in the 39 constructed cells, and the recipe bytes. It used 36.523 billion instructions for steps and 812.874 billion for search, both within the synced control ranges.
