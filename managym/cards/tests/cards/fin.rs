@@ -5898,6 +5898,7 @@ fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
                     min: 1,
                     up_to: Some(1.into()),
                     unchosen: false,
+                    when_kicked: None,
                     modes: [1, 2]
                         .map(|count| {
                             vec![Effect::TargetClause {
