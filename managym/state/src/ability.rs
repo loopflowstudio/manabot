@@ -3206,8 +3206,9 @@ pub enum Effect {
         optional: bool,
     },
     /// "You may [effects]. Do this only once each turn." Offered only while
-    /// the exact source has not taken this ability's option this turn; only
-    /// accepting spends it (the ability itself triggers every time).
+    /// the exact source has not taken this ability's option this turn. Taking
+    /// it stops further triggers and makes this option unavailable to any
+    /// copies of the ability already on the stack.
     MayOnceEachTurn {
         effects: Vec<Effect>,
     },
@@ -4558,6 +4559,12 @@ impl Effect {
     pub fn reads_resolution_count(&self) -> bool {
         matches!(self, Self::OnNthResolutionThisTurn { .. })
             || self.any_child_effect(Self::reads_resolution_count)
+    }
+
+    /// Whether taking an option in this resolution also limits future triggers.
+    pub fn has_once_each_turn_option(&self) -> bool {
+        matches!(self, Self::MayOnceEachTurn { .. })
+            || self.any_child_effect(Self::has_once_each_turn_option)
     }
 
     /// Whether this program can make a permanent a creature.

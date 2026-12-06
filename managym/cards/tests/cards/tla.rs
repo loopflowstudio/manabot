@@ -14047,7 +14047,7 @@ fn the_unagi_draws_two_when_an_opponent_draws_their_second_card() {
 }
 
 /// Its own earthbend puts two counters: gain 2 the first time. A later
-/// placement the same turn triggers but offers nothing; declining keeps the
+/// placement the same turn can't trigger it again; declining keeps the
 /// option for the next placement.
 #[test]
 fn earth_kingdom_general_gains_that_much_life_once_each_turn() {
@@ -14158,6 +14158,10 @@ fn planetarium_casts_the_top_card_free_after_a_scry_once_each_turn() {
         .unwrap()
         .tapped = false;
     planetarium_scry(&mut s, planetarium);
+    assert!(
+        s.game().state.stack_objects.is_empty(),
+        "a later scry doesn't put Planetarium's ability on the stack"
+    );
     settle(&mut s);
     assert_eq!(library_top(&s, 0), top[1], "used this turn");
 
@@ -17388,27 +17392,32 @@ fn koh_the_face_stealer_spends_earth_kingdom_generals_allowance_per_grant() {
     let koh = koh_inherits(&mut s, "Earth Kingdom General");
     s.force_permanent_on_battlefield(0, "Guru Pathik");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let count_event = |s: &mut Scenario| {
+    let count_event = |s: &mut Scenario, expected_trigger: bool| {
         s.set_player_mana_pool(0, "G");
         cast(s, "Seismic Sense");
         assert!(s.choose_target(Target::Permanent(ogre)));
-        resolve_top(s); // Pathik puts a counter and General's trigger is stacked.
-        assert!(matches!(s.game().state.stack_objects.last(),
-            Some(StackObject::TriggeredAbility(t)) if t.ability_index == 1 && t.inherited_from.is_some()
-        ));
+        resolve_top(s); // Pathik puts a counter.
+        assert_eq!(
+            matches!(s.game().state.stack_objects.last(),
+                Some(StackObject::TriggeredAbility(t)) if t.ability_index == 1 && t.inherited_from.is_some()
+            ),
+            expected_trigger,
+        );
     };
 
     let life = s.life(0);
-    count_event(&mut s);
+    count_event(&mut s, true);
     pass_until(&mut s, ActionSpaceKind::PayOrNot);
     assert!(s.take_action_by_type(ActionType::PayCost));
     settle(&mut s);
     s.assert_life(0, life + 1);
     assert_eq!(observed(&s, koh).once_each_turn_used, 1);
 
-    count_event(&mut s);
-    resolve_top(&mut s); // General has triggered, but the first grant is spent.
-    assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    count_event(&mut s, false);
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::Spell(_)]
+    ));
     settle(&mut s);
     s.assert_life(0, life + 1);
 
@@ -17416,7 +17425,7 @@ fn koh_the_face_stealer_spends_earth_kingdom_generals_allowance_per_grant() {
     pass_until(&mut s, ActionSpaceKind::Modal);
     choose_mode(&mut s, 0);
     settle(&mut s);
-    count_event(&mut s);
+    count_event(&mut s, true);
     pass_until(&mut s, ActionSpaceKind::PayOrNot);
     assert!(s.take_action_by_type(ActionType::PayCost));
     settle(&mut s);

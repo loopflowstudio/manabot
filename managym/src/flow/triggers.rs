@@ -26,7 +26,7 @@ use crate::{
             AttackedKind, ContextRead, DamageRecipientFilter, DelayedFrequency, Effect,
             EffectiveTrigger, GrantKey, InlineTrigger, KeywordAction, LinkedAbilitySource, Per,
             SpellTargetFilter, SpellTargetQuantifier, TargetSpec, TriggerCondition, TriggerEvent,
-            TriggerRule, TriggerSubject, TurnStep,
+            TriggerProgram, TriggerRule, TriggerSubject, TurnStep,
         },
         binding::ObjectBinding,
         card::{CardDefId, PrintedCharacteristics},
@@ -1070,6 +1070,14 @@ impl Game {
         }
     }
 
+    fn trigger_limit_spent(&self, key: AbilityKey, once: bool, program: &TriggerProgram) -> bool {
+        self.state
+            .turn
+            .ability_triggers_this_turn
+            .contains_key(&key)
+            && (once || program.all_effects().any(Effect::has_once_each_turn_option))
+    }
+
     /// Match printed and granted triggers against the selected source snapshot.
     fn firing_triggers<'a>(
         &self,
@@ -1091,7 +1099,9 @@ impl Game {
             };
             let granted = source.granted_abilities();
             for (origin, ability) in trigger_abilities(printed, granted) {
-                let Ability::Triggered { condition, .. } = ability;
+                let Ability::Triggered {
+                    condition, program, ..
+                } = ability;
                 if source.discarded && !trigger_functions_in_hand(condition) {
                     continue;
                 }
@@ -1101,13 +1111,7 @@ impl Game {
                     continue;
                 };
                 let key = origin.key(source);
-                if once
-                    && self
-                        .state
-                        .turn
-                        .ability_triggers_this_turn
-                        .contains_key(&key)
-                {
+                if self.trigger_limit_spent(key, once, program) {
                     continue;
                 }
                 let rule = ability.trigger_rule();
@@ -2197,7 +2201,7 @@ impl Game {
                 let Ability::Triggered {
                     condition,
                     intervening_if,
-                    ..
+                    program,
                 } = ability;
                 if *condition.leaf() != TriggerCondition::YouCastThis
                     || !self.trigger_condition_functions(object, condition)
@@ -2206,12 +2210,7 @@ impl Game {
                 }
                 let (_, once) = self.match_trigger_wrappers(condition, event, object, caster)?;
                 let key = AbilityKey::printed(object, self.state[object].definition_id, index);
-                if (once
-                    && self
-                        .state
-                        .turn
-                        .ability_triggers_this_turn
-                        .contains_key(&key))
+                if self.trigger_limit_spent(key, once, program)
                     || intervening_if.as_ref().is_some_and(|condition| {
                         !self.check_intervening_if(condition, caster, object, None)
                     })
@@ -2288,7 +2287,7 @@ impl Game {
                     let Ability::Triggered {
                         condition: full @ TriggerCondition::InGraveyard { condition },
                         intervening_if,
-                        ..
+                        program,
                     } = ability
                     else {
                         continue;
@@ -2310,13 +2309,7 @@ impl Game {
                         event,
                         GameEvent::CardMoved { object_id, .. } if *object_id == object
                     );
-                    if once
-                        && self
-                            .state
-                            .turn
-                            .ability_triggers_this_turn
-                            .contains_key(&key)
-                    {
+                    if self.trigger_limit_spent(key, once, program) {
                         continue;
                     }
                     let mut matched = false;
