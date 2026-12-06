@@ -4106,6 +4106,7 @@ fn retained_batch_linked_entry_suspends_actual_mana_cost_completion() {
     game.state[source_object].abilities = vec![crate::state::ability::Ability::Triggered {
         condition: crate::state::ability::TriggerCondition::BecomesTapped {
             subject: crate::state::ability::TriggerSubject::This,
+            toward: None,
         },
         program: vec![Effect::gain_life(9)].into(),
         intervening_if: None,

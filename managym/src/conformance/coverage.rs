@@ -493,6 +493,7 @@ fn combat_trigger(condition: &TriggerCondition) -> bool {
             | TriggerCondition::BecomesBlocked { .. }
             | TriggerCondition::BecomesTapped {
                 subject: TriggerSubject::This,
+                ..
             }
             | TriggerCondition::SourceDealsDamage
             | TriggerCondition::SourceDealsCombatDamage
@@ -618,7 +619,7 @@ fn transforming_chapter(front: &PrintedCharacteristics) -> Option<u8> {
             else {
                 return None;
             };
-            let transforms = effects.contains(&Effect::TransformSource)
+            let transforms = effects.contains(&Effect::transform_this())
                 || effects.windows(2).any(|pair| {
                     matches!(
                         pair,
@@ -916,7 +917,7 @@ impl PriorCasts {
             .trigger_rule()
             .program
             .all_effects()
-            .any(|effect| *effect == Effect::TransformSource)
+            .any(|effect| *effect == Effect::transform_this())
         {
             return None;
         }
@@ -1272,7 +1273,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                     .trigger_rule()
                     .program
                     .all_effects()
-                    .any(|effect| *effect == Effect::TransformSource)
+                    .any(|effect| *effect == Effect::transform_this())
                     .then_some((AbilityKind::Triggered, index))
             });
         let activation =
@@ -1282,7 +1283,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 .filter_map(|(index, ability)| {
                     ability
                         .effects
-                        .contains(&Effect::TransformSource)
+                        .contains(&Effect::transform_this())
                         .then_some((AbilityKind::Activated, index))
                 });
         for (kind, index) in trigger.chain(activation) {

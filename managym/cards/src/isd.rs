@@ -379,7 +379,7 @@ fn delver_of_secrets() -> CardDefinition {
                                 CompareOp::Eq,
                                 1,
                             ),
-                            then: vec![Effect::TransformSource],
+                            then: vec![Effect::transform_this()],
                             otherwise: vec![],
                         },
                     ],

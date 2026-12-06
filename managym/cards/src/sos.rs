@@ -1027,6 +1027,7 @@ fn biblioplex_tomekeeper() -> CardDefinition {
                     min: 0,
                     up_to: Some(1.into()),
                     unchosen: false,
+                    when_kicked: None,
                     modes: vec![
                         vec![Effect::Prepare {
                             what: ObjectSelector::Target(TargetSpec::creature()),
