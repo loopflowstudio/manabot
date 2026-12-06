@@ -23,31 +23,27 @@ Read when the change touches experiment launches or reports (`experiments/`).
   unscored), and call `run_fold` with a tracker stub that JSON-dumps every table
   with `allow_nan=False`. Uncut dev rows alone take over ten minutes a fit on
   CPU. Peak is 2.3 GiB.
-- Staged experiment launches (`etude launch ... --quote`): run each documented
-  command verbatim under `doppler run -p etude -c prd -- doppler run -p manabot
-  -c prd --preserve-env=RUNPOD_API_KEY --`; the locked client reads the launcher
-  DB (2026-11-17). A quote prints the selected runs and the committed ceiling,
-  then refuses or prices; confirm with `etude runs --experiment <name>` that
-  nothing launched. `etude report` exits 1 until the experiment has a run.
-  With the locked etude-sdk 0.5.1 a quote against `~/.etude` refuses at once
-  with `launcher.sqlite needs etude >= 0.5.3`; quote with `uv run --with
-  'etude-sdk[s3,eval]==0.5.3' --extra artifacts etude` instead. Run documented
-  commands verbatim first: `launch` has no `--max-usd` (use `etude limit set`)
-  and a server launch needs `--source`. Check presets with `etude check` and the `ValueError` a
-  mismatched `Config(updates=…)` raises instead.
-  An experiment-file edit while runs are launched must keep their resume
-  identity: for each `etude.launch.client.default().standing(<experiment>)`
-  record, call `read_training_jobs(Path(file), given)` with its
-  `launch.params` as `--kebab-name value` arguments and compare the request's
-  `job.config` with `record.launch.spec.config` byte for byte (a JSON string).
-  `params` alone differ by launch arguments and prove nothing.
-- Live experiment report from the mini's evaluation: rsync
+- Staged launches: run each documented `etude launch ... --quote` verbatim
+  under `doppler run -p etude -c prd -- doppler run -p manabot -c prd
+  --preserve-env=RUNPOD_API_KEY --`. Check selected runs and ceiling, then
+  confirm no launch with `etude runs --experiment <name>`. `etude report`
+  exits 1 before the first run. If `~/.etude` reports `launcher.sqlite needs
+  etude >= 0.5.3`, use `uv run --with 'etude-sdk[s3,eval]==0.5.3'
+  --extra artifacts etude`. Set the ceiling with `etude limit set`, supply
+  `--source`, validate presets with `etude check`, and confirm mismatched
+  `Config(updates=…)` raises `ValueError`.
+  For edits to live experiments, preserve resume identity. For each
+  `etude.launch.client.default().standing(<experiment>)` record, pass the
+  `launch.params` as `--kebab-name value` arguments to
+  `read_training_jobs(Path(file), given)`. Compare the resulting `job.config`
+  with `record.launch.spec.config` byte for byte. Comparing params alone
+  misses the lowered config.
+- Live reports: rsync
   `mini-heart.local:etude-eval/<study>/track/` into `.runs/`, then
   `ETUDE_TRACK_DIR=<copy> doppler run -p manabot -c prd -- uv run --extra
   reports --extra artifacts etude report experiments/<file>.py --source
-  r2://manabot/jobs/<experiment> --out <dir>` (about a minute). A stale local
-  track renders a page of "names tournament …, which nothing holds" warnings
-  with empty panels; that is missing data, not a broken report.
+  r2://manabot/jobs/<experiment> --out <dir>` (about a minute). Empty panels
+  with "names tournament …, which nothing holds" indicate a stale track.
 - TLA trophy trials (`experiments/tla_trial_template.py`, `manabot/eval/tla_control.py`):
   copy the template to `experiments/<qa>.py`, `git add -N` it, then
   `etude check` and `ETUDE_HOME=.runs/... doppler run -p manabot -c prd --
@@ -102,14 +98,13 @@ Read when the change touches experiment launches or reports (`experiments/`).
   run each job with `ETUDE_TRACK_DIR=.runs/<x>/track uv run --no-sync etude
   train <file> --job <arm> --seed <seed> --config
   '{"device":"cpu","updates":1,"checkpoint_every":1,"streams":2,"workers":1,"threads":1,"rows":64}'`,
-  one at a time (4–6 GB peak, up to 4 minutes on a loaded laptop). Then `uv run
+  one at a time (4–6 GB peak, up to 4 minutes). Then `uv run
   --extra artifacts --extra evaluation etude smoke <file> --step eval --step
   report --source <track> --keep`: one E1 run takes 10–20 minutes (640
-  matches), all six E2 runs about 30. The smoke's one-game deals leave the
-  second seed's endpoint jobs `not smoked (no checkpoints)`; check real match
-  counts by lowering `eval_jobs` over `_curriculum_state` from
-  `tests/eval/test_experiment_files.py`. Open the kept report HTML and read
-  each chart's subtitle: it must say `plays.score`. A one-update smoke only
-  reaches stage 0; reach blends and resume with a small recipe built from
-  `tla_trophy.settings` and a narrow model, comparing `--until updates=2` then
-  `--resume --until updates=4` with an uninterrupted run, tensor for tensor.
+  matches), all six E2 runs about 30. One-game deals leave the second seed's
+  jobs `not smoked (no checkpoints)`. Check match counts by lowering
+  `eval_jobs` over `_curriculum_state` in `tests/eval/test_experiment_files.py`.
+  Report subtitles must say `plays.score`. To reach blends beyond stage 0,
+  use a small `tla_trophy.settings` recipe and narrow model. Compare
+  `--until updates=2` then `--resume --until updates=4` with an uninterrupted
+  run, tensor for tensor.
