@@ -21,7 +21,7 @@ use crate::{
         },
         observation::{EventData, Observation as AgentObservation},
     },
-    flow::game::Game,
+    flow::{event::GameEvent, game::Game},
     state::{
         game_object::{ObjectLookupError, PlayerId},
         zone::ZoneType,
@@ -455,14 +455,14 @@ impl Game {
         &mut self,
         command: &Command,
     ) -> Result<SemanticTransition, SemanticError> {
-        self.execute_semantic_command_with_observation(command)
-            .map(|(transition, _, _)| transition)
+        self.execute_semantic_command_with_events(command)
+            .map(|(transition, _)| transition)
     }
 
-    pub(crate) fn execute_semantic_command_with_observation(
+    pub(crate) fn execute_semantic_command_with_events(
         &mut self,
         command: &Command,
-    ) -> Result<(SemanticTransition, AgentObservation, bool), SemanticError> {
+    ) -> Result<(SemanticTransition, Vec<GameEvent>), SemanticError> {
         if self.is_game_over() {
             return Err(SemanticError::GameOver);
         }
@@ -521,7 +521,6 @@ impl Game {
             .map(|event| event_identity(&event))
             .collect();
 
-        let agent_observation = AgentObservation::new(self, &events);
         let observation = self.semantic_observation(actor)?;
         let next_decision = if done {
             None
@@ -543,7 +542,7 @@ impl Game {
             },
             observation,
         };
-        Ok((transition, agent_observation, done))
+        Ok((transition, events))
     }
 
     /// Read-only cursor over committed rules events. Rejected Commands must

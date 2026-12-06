@@ -2163,7 +2163,8 @@ A session implements `observe(view)`, `choose(view)` and `close()`. The shared
 runner calls `observe(view)` once after every committed state transition (after
 setup, after each committed Command by either seat, and on terminal `game_over`),
 with `view.choices` populated only when this seat is acting and
-`view.observation.recent_events` carrying the last step's public events.
+`view.observation.recent_events` projected for that policy's seat, including
+while it waits. See [recent events and hidden-zone moves](engine.md#recent-events-and-hidden-zone-moves).
 `choose(view)` proposes an action for the already-observed pending decision and
 may be retried without another `observe()` call if a proposal fails or times out;
 recurrent policies should update state in `observe()` only (native decision
