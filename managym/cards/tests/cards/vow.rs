@@ -5033,6 +5033,7 @@ fn circle_of_confinement_does_not_exile_when_destroyed_in_response() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     assert_eq!(s.game().state.stack_objects.len(), 1);
     let circle_id = permanent_of(&s, circle).unwrap();
+    s.pass_priority(); // the trigger was placed while player 1 held priority
     cast(&mut s, "Disenchant");
     assert!(s.choose_target(Target::Permanent(circle_id)));
     spend_colorless(&mut s);
@@ -10721,6 +10722,7 @@ fn hullbreaker_horror_returns_only_a_spell_you_dont_control() {
     // Player 1's only remaining choice was to pass, so player 0 responds.
     let ours = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     s.set_player_mana_pool(0, "R");
+    s.pass_priority(); // the caster holds priority until they pass (CR 117.3c)
     play::cast_card(&mut s, ours);
     target_opponent(&mut s);
     choose_mode(&mut s, 0);

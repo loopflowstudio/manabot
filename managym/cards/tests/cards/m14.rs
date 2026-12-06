@@ -194,6 +194,9 @@ fn banisher_priest_leaving_early_exiles_nothing_and_the_returned_card_misses_its
         }
         let hand = s.zone_size(1, ZoneType::Hand);
         let priest = permanent_of(&s, priest_card).unwrap();
+        if early {
+            s.pass_priority(); // the trigger was placed while player 1 held priority
+        }
         bolt(&mut s, priest);
         settle(&mut s);
         assert!(permanent_of(&s, priest_card).is_none());

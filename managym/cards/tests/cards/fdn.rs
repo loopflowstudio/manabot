@@ -1416,6 +1416,7 @@ fn second_draw_listeners_share_the_ordinal_and_resolve_independently() {
                 .find(|entry| entry.source_object() == clone)
                 .unwrap()
                 .id();
+            s.pass_priority(); // the caster holds priority until they pass (CR 117.3c)
             counter_ability(&mut s, target);
         }
         settle(&mut s);
@@ -8895,6 +8896,7 @@ fn fiendish_panda_and_driver_choose_exact_graveyard_targets() {
             move_card(&mut s, dead_clone, ZoneType::Hand);
             replacements.push(move_card(&mut s, dead_clone, ZoneType::Graveyard));
         }
+        s.pass_priority(); // the caster holds priority until they pass (CR 117.3c)
         cast(&mut s, "Redirect Lightning");
         // Pay 5 life rather than {2}, announced before targets (CR 601.2b).
         choose_mode(&mut s, 0);

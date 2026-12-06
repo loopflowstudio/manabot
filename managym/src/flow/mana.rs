@@ -5082,7 +5082,7 @@ impl Game {
                 self.advance_payment(player, payment.clone())
             }
             None => {
-                self.state.priority_mut().on_non_pass_action(player);
+                self.state.priority_mut().on_non_pass_action();
                 Ok(())
             }
             _ => Ok(()),

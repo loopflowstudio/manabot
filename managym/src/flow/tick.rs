@@ -314,7 +314,7 @@ impl Game {
     }
 
     /// Give the active player priority with no passes yet in the round, as
-    /// at a step's start and after any non-pass action (CR 117.3).
+    /// at a step's start and after resolution (CR 117.3a–b).
     pub(crate) fn restart_priority_round(&mut self) {
         let active = self.active_player();
         self.state.priority_mut().start_round(active);
