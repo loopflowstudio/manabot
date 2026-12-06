@@ -3626,6 +3626,15 @@ fn selected_cards_bind_exact_objects_and_keep_the_callers_mill_result() {
             "selection has not moved anything"
         );
         let root = game.state.deterministic_hash();
+        let remaining = game.suspended_decision_action_space().unwrap();
+        let repeated = Action::SelectCard {
+            player,
+            object: milled[0],
+        };
+        let error = game.execute_decision_action(&repeated).unwrap_err();
+        assert_eq!(error.0, "not an available selection candidate");
+        assert_eq!(game.state.deterministic_hash(), root);
+        assert_eq!(game.suspended_decision_action_space().unwrap(), remaining);
         for second in [None, Some(milled[1])] {
             let mut fork = game.clone();
             checked_command(

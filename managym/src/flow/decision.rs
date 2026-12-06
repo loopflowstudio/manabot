@@ -2849,7 +2849,7 @@ impl Game {
                 may,
                 ..
             } => {
-                let object_ids = self.available_selections(decision);
+                let object_ids: Vec<_> = self.available_selections(decision).collect();
                 ActionSpace {
                     player: Some(*player),
                     kind: ActionSpaceKind::LookAndSelect,
@@ -3231,11 +3231,18 @@ impl Game {
             return self.advance_mana_spend(Some(*mode));
         }
         let mut suspended = self.state.suspended_decision_mut().take().unwrap();
-        let available_selections = matches!(
-            (&suspended.decision, action),
-            (Decision::SelectCards { .. }, Action::SelectCard { .. })
-        )
-        .then(|| self.available_selections(&suspended.decision));
+        if let (Decision::SelectCards { selected, max, .. }, Action::SelectCard { object, .. }) =
+            (&suspended.decision, action)
+        {
+            if selected.len() >= *max
+                || !self
+                    .available_selections(&suspended.decision)
+                    .any(|id| id == *object)
+            {
+                *self.state.suspended_decision_mut() = Some(suspended);
+                return Err(AgentError("not an available selection candidate".into()));
+            }
+        }
         match (&mut suspended.decision, action) {
             (Decision::EnterAttacking { defenders, .. }, Action::ChooseTarget { target, .. })
                 if let Some(defender) = defenders
@@ -4250,16 +4257,16 @@ impl Game {
                     object: object_id, ..
                 },
             ) => {
-                let available = available_selections.expect("selection action");
-                if !available.contains(object_id) || selected.len() >= *max {
-                    *self.state.suspended_decision_mut() = Some(suspended);
-                    return Err(AgentError("not an available selection candidate".into()));
-                }
                 selected.push(*object_id);
                 let (at_max, enough) = (selected.len() == *max, selected.len() >= *min);
                 // Read again after the pick: a name or total-power limit can
                 // rule out what remains.
-                if at_max || self.available_selections(&suspended.decision).is_empty() {
+                if at_max
+                    || self
+                        .available_selections(&suspended.decision)
+                        .next()
+                        .is_none()
+                {
                     debug_assert!(enough);
                     self.finish_card_selection(suspended);
                 } else {
@@ -4496,7 +4503,10 @@ impl Game {
             || (origin == SelectionOrigin::OutsideGame && self.state.zones.is_latest(object))
     }
 
-    fn available_selections(&self, decision: &Decision) -> Vec<ObjectId> {
+    fn available_selections<'a>(
+        &'a self,
+        decision: &'a Decision,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
         let Decision::SelectCards {
             origin,
             candidates,
@@ -4524,17 +4534,13 @@ impl Game {
             .filter(|_| *distinct_names)
             .map(|&object| self.state.entry_object(object).name.as_str())
             .collect();
-        candidates
-            .iter()
-            .copied()
-            .filter(|&object| {
-                self.selection_present(*origin, object)
-                    && !chosen.contains(&object)
-                    && (!*distinct_names
-                        || !names.contains(self.state.entry_object(object).name.as_str()))
-                    && power_left.is_none_or(|left| self.selection_power(object) <= left)
-            })
-            .collect()
+        candidates.iter().copied().filter(move |&object| {
+            self.selection_present(*origin, object)
+                && !chosen.contains(&object)
+                && (!*distinct_names
+                    || !names.contains(self.state.entry_object(object).name.as_str()))
+                && power_left.is_none_or(|left| self.selection_power(object) <= left)
+        })
     }
 
     /// The top `count` objects of `player`'s library, including transient visitors.
