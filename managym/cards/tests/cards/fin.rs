@@ -15838,6 +15838,17 @@ fn sorceresss_schemes_returns_an_instant_from_the_graveyard_and_rejects_non_flas
 }
 
 #[test]
+fn sorceresss_schemes_rejects_an_opponents_graveyard_card() {
+    // "Return target instant or sorcery card from your graveyard" (CR 115.1).
+    let mut s = five_color_setup(&["Sorceress's Schemes", "Lightning Bolt"]);
+    let theirs = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+    let mine = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    cast(&mut s, "Sorceress's Schemes");
+    assert!(!s.choose_target(Target::GraveyardCard(theirs)));
+    assert!(s.choose_target(Target::GraveyardCard(mine)));
+}
+
+#[test]
 fn rydia_summoner_of_mist_reanimates_a_saga_of_exactly_mana_value_x() {
     let mut s = five_color_setup(&[
         "Rydia, Summoner of Mist",
