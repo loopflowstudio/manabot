@@ -2594,15 +2594,24 @@ impl Game {
                 } else if outside {
                     pool.clone()
                 } else {
+                    let graveyard_types = *from == ObjectSelector::Zone(ZoneType::Graveyard)
+                        && predicate.only_card_types();
                     pool.iter()
                         .copied()
                         .filter(|&object| {
-                            (!cards_only || self.state.card_of(object).is_some())
-                                && self.object_matches_predicate(
+                            if cards_only && self.state.card_of(object).is_none() {
+                                return false;
+                            }
+                            if graveyard_types {
+                                let types = &self.state[object].types.types;
+                                predicate.matches_card_types(|ty| types.contains(&ty))
+                            } else {
+                                self.object_matches_predicate(
                                     object,
                                     &predicate,
                                     Asker::Frame(frame),
                                 )
+                            }
                         })
                         .collect()
                 };

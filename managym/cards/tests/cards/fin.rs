@@ -6405,24 +6405,30 @@ fn sin_copies_graveyard_permanents_tapped_and_repeats_only_for_lands() {
         "Gray Ogre",
         "Lightning Bolt",
     ]);
-    for name in ["Forest", "Forest", "Gray Ogre", "Lightning Bolt"] {
-        plant_in_graveyard(&mut s, 0, name);
+    let [first_land, other_land, ogre, bolt] = ["Forest", "Forest", "Gray Ogre", "Lightning Bolt"]
+        .map(|name| plant_in_graveyard(&mut s, 0, name));
+    // This seed draws one Forest, then the Ogre, leaving another eligible land.
+    s.game_mut().reseed(2);
+    for mut fork in [s.clone(), s] {
+        enter_and_settle(&mut fork, "Sin, Spira's Punishment");
+        let cards_in = |zone| {
+            fork.game()
+                .state
+                .zones
+                .zone_objects(zone, PlayerId(0))
+                .to_vec()
+        };
+        assert_eq!(
+            cards_in(ZoneType::Exile),
+            [now(&fork, first_land), now(&fork, ogre)]
+        );
+        assert_eq!(cards_in(ZoneType::Graveyard), [other_land, bolt]);
+        let tokens = battlefield_tokens(&fork, 0);
+        assert_eq!(tokens.len(), 2);
+        assert_eq!(name_of(&fork, tokens[0]), "Forest");
+        assert_eq!(name_of(&fork, tokens[1]), "Gray Ogre");
+        assert!(tokens.iter().all(|id| permanent(&fork, *id).tapped));
     }
-    let mut fork = s.clone();
-    enter_and_settle(&mut s, "Sin, Spira's Punishment");
-    enter_and_settle(&mut fork, "Sin, Spira's Punishment");
-    let tokens = battlefield_tokens(&s, 0);
-    assert!((1..=3).contains(&tokens.len()));
-    assert!(tokens.iter().all(|id| permanent(&s, *id).tapped));
-    let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
-    assert_eq!(ogres.len(), 1, "a nonland card always ends the process");
-    assert_eq!(s.zone_size(0, ZoneType::Exile), tokens.len());
-    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 4 - tokens.len());
-    assert_eq!(
-        battlefield_tokens(&fork, 0).len(),
-        tokens.len(),
-        "forks of one state agree"
-    );
 }
 
 #[test]
@@ -7141,11 +7147,7 @@ fn gf_cerberus_copies_your_next_instant_once_in_double_and_twice_in_triple() {
             20 - 3 * (1 + (copies > 0) as i32),
             "chapter {chapter}"
         );
-        assert_eq!(
-            s.life(0),
-            20 - 3 * (copies - 1).max(0),
-            "chapter {chapter}"
-        );
+        assert_eq!(s.life(0), 20 - 3 * (copies - 1).max(0), "chapter {chapter}");
     }
 }
 
