@@ -16012,3 +16012,36 @@ fn qiqirn_merchant_loots_for_one_mana() {
     // draw one, discard one: hand size unchanged
     assert_eq!(hand(&s, 0).len(), before);
 }
+
+#[test]
+fn seymour_flux_pays_one_life_at_upkeep_to_draw_and_grow() {
+    let mut s = five_color_setup(&["Seymour Flux", "Gray Ogre"]);
+    let seymour = s.force_permanent_on_battlefield(0, "Seymour Flux");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    let life = s.life(0);
+    let hand_before = hand(&s, 0).len();
+    resolve_top(&mut s);
+    let accept = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| !matches!(a, managym::agent::action::Action::Decline { .. }))
+        .expect("an accepting action");
+    s.step_action(accept);
+    settle(&mut s);
+    assert_eq!(s.life(0), life - 1);
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+    assert_eq!(counters_of(&s, seymour, CounterKind::PlusOnePlusOne), 1);
+}
+
+#[test]
+fn zell_dincht_returns_a_land_at_your_end_step() {
+    let mut s = five_color_setup(&["Zell Dincht", "Mountain"]);
+    s.force_permanent_on_battlefield(0, "Zell Dincht");
+    let land = s.force_permanent_on_battlefield(0, "Mountain");
+    let land_card = card_of(&s, land);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, land_card), Some(ZoneType::Hand));
+}
