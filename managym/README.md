@@ -1009,22 +1009,23 @@ mana only some costs can use, narrowest restriction first, or mana whose rider
 applies to this cost; then ordinary mana; last, mana whose rider this cost
 would waste. Manual payment offers every class in its usual order.
 
-A cast or activation is paid as one `Payment` (`flow/payment.rs`): the announced
-`Operation`, the `CostComponent`s still owed in the order they are paid, and
-the `PaymentReceipt` of what has been paid. `Game::cost_components` fixes the
-total cost once announcement ends; `PendingChoice::Pay` offers the component
-at the front of `owed`, and each choice shrinks or removes it and appends to
-the receipt. The receipt has one entry per unit of mana spent, with its origin
-and applied rider, and one `Contribution` per object tapped, sacrificed,
-discarded or exiled for the cost, naming what was done (`How`) and the part of
-the cost it paid (`Toward`), and the life paid. A chosen sacrifice is recorded
-at once and leaves as the whole cost completes. The components after `Mana`
-have no choice (`Life`, and `Source(How)`: the source's own tap, sacrifice, exile
-or discard): they are paid from `owed` as the payment completes and
-recorded on the same receipt, so a pending payment never reads the definition
-again. A spell's receipt is shared by the stack object,
-its resolution and the entering permanent's own triggers; an activated
+A spell moves to the stack when announced (CR 601.2a). Its stack entry
+shows X, kicker, modes and targets as the caster chooses them. Permissions,
+alternative costs and exile links use the recorded origin. When the move can
+change a cost reduction, the affordability check prices the spell on a fork
+after the same move.
+
+For casts and activations, `Payment` holds the announced operation, its
+ordered list of costs still owed and one receipt. Mana abilities happen
+before cost payment (CR 601.2g–h). A sacrifice or discard chosen in advance
+stays available until it moves. Once mana abilities finish, the payer can
+delve a card that such a cost puts into their graveyard. Printed graveyard
+exiles are chosen after spending mana, so they can include a card sacrificed
+for mana. The receipt records each chosen object, its contribution, mana
+spent with its origin and rider, and life paid. The spell, its resolution
+and the entering permanent's triggers share that receipt. An activated
 ability keeps its own as `paid`.
+
 Waterbend, convoke, improvise and delve pay part of a mana cost with something
 other than mana, so they are the `Help` of the `Mana` component and no step of
 their own: while it is owed the payer may tap a creature or artifact, or exile
@@ -1042,9 +1043,9 @@ the payment, the same in every decision (`TapPayment::mode`): 0-4 one
 and the choice focuses the permanent just tapped. The pure solver splits a
 cost's generic mana into what those taps may pay (`help_obligations`).
 Coupled payments keep the whole remaining cost and recalculate legal taps
-and Delve exiles after each step. An Improvise tap can enable a source to make
-the color a spell needs, and a creature can Convoke before being sacrificed
-for mana and exiled for Delve. `AdditionalCost::{Convoke, Improvise, Delve}` give
+and Delve exiles after each step. A direct tap or delve closes the
+mana-ability window. A creature can still tap toward a cost before being
+sacrificed for another part of it. `AdditionalCost::{Convoke, Improvise, Delve}` give
 a spell the keyword and `StaticAbility::SpellsHave` gives it to other spells.
 The same witness reserves a creature tapped for a colored pip, including
 while a nested mana ability is being paid. For example, Airship Engine Room
@@ -1311,6 +1312,25 @@ use the pure solver and its shared `PaymentCache`. Delve uses the graveyard
 count directly when no payment rule reads the moved cards or their zones.
 Granting Delve sets the spell's payment permissions during announcement.
 
+For Feed the Cycle under Teval, a sacrificed Food can pay one generic mana
+with delve if its card reaches the caster's graveyard. On a board with fixed
+mana sources and an unconditional delve grant, the engine checks the remaining
+cost once for the graveyard cards and offers each legal exile in order. When a
+mana source depends on which card leaves, the engine checks each exile on its
+own fork.
+
+Kessig Wolfrider can activate with two cards in the graveyard, two Swamps
+and a ready Clone copying a Sculpture Treasure. The Clone supplies the red
+mana and becomes the third graveyard card. When checking whether a mana
+source or color is legal on a board with this shortfall, the search tries
+an output that covers a missing pip first. Each offered choice still needs
+a complete payment. When several Clones can make that payment, the engine
+checks one activation for copies that the rules and the remaining costs
+treat as interchangeable. Each physical source keeps its place in the
+offers or their aliases. Reserving one Clone for another cost or redirecting
+its death to exile keeps it separate. Executable payment plans keep their
+canonical order.
+
 When Paradise Druids pay for Grim Tutor, each Druid appears in source order.
 The engine tests one Druid's activation by reserving its tap and checking
 its possible outputs against the remaining mana sources. Grim Tutor costs
@@ -1519,6 +1539,10 @@ choice, with source-specific labels and focus.
 
 Entry replacement filters apply continuous effects to the proposed permanent
 while battlefield counts still describe the position before the batch.
+At night, copy choices precede the daybound face check (CR 616.1c–d).
+The engine reads daybound on the prospective entrant after each replacement,
+including counters and continuous effects that grant or remove the ability.
+A card entering transformed has undergone zero transforms.
 With seven Phoenix Fleet Airships already in play, the eighth enters untapped
 under an opponent's Authority of the Consuls. It is a creature on arrival,
 so Authority gains its controller one life. A copy put onto the battlefield

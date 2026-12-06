@@ -64,7 +64,8 @@ def test_disturb_mana_value_at_target_payment_and_stack() -> None:
     stacked = observe(env, card_frames=True)
 
     names = definition_names(env)
-    for scene, depth in ((targeting, 0), (payment, 0), (stacked, 1)):
+    # The spell is on top of the stack from its announcement (CR 601.2a).
+    for scene, depth in ((targeting, 1), (payment, 1), (stacked, 1)):
         node = about(scene)
         assert printing(names, scene, node) == "Drogskol Armaments"
         frame = columns(scene, node)

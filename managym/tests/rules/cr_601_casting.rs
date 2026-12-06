@@ -190,6 +190,78 @@ fn cr_601_2h_altar_s_reap_keeps_thunderscape_familiar_discount() {
     s.assert_zone_size(0, ZoneType::Hand, 2);
 }
 
+/// CR 601.2a–c: the card becomes the spell on the stack as it is announced,
+/// and each choice is part of that spell from the moment it is made, so
+/// both viewers read the announced X while targets are still being chosen.
+#[test]
+fn cr_601_2a_announced_spell_is_on_the_stack_with_its_choices() {
+    use crate::support::inspect::{top_spell, zone_of};
+    use crate::support::play::{cast, choose};
+    use managym::{
+        agent::{action::Action, observation::Observation},
+        flow::game::PendingChoice,
+        state::stack_object::StackObject,
+    };
+
+    let mut s = five_color_setup(&["Goblin Negotiation", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spell = cast(&mut s, "Goblin Negotiation");
+    assert!(matches!(
+        s.game().pending_choice,
+        Some(PendingChoice::AnnounceX { .. })
+    ));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
+    let entries = s
+        .game()
+        .state
+        .stack_objects
+        .iter()
+        .filter(|item| matches!(item, StackObject::Spell(entry) if entry.object == spell))
+        .count();
+    assert_eq!(entries, 1);
+    assert_eq!(top_spell(&s).cast_from, ZoneType::Hand);
+
+    choose(&mut s, |action| {
+        matches!(action, Action::ChooseMode { mode: 3, .. })
+    });
+    assert!(matches!(
+        s.game().pending_choice,
+        Some(PendingChoice::ChooseTargets { .. })
+    ));
+    assert_eq!(top_spell(&s).x, 3);
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let observation = Observation::for_player(s.game(), viewer);
+        assert_eq!(observation.stack_objects.len(), 1);
+        assert_eq!(observation.stack_objects[0].x, 3, "viewer {viewer:?}");
+    }
+}
+
+/// CR 111.8: a token that has left the battlefield can't move to another
+/// zone; it stays where it is until it ceases to exist.
+#[test]
+fn cr_111_8_token_off_the_battlefield_cannot_change_zones() {
+    let mut s = five_color_unfunded_setup(&["Gray Ogre"]);
+    let permanent = s
+        .game_mut()
+        .create_token("token.spirit", PlayerId(0))
+        .unwrap();
+    let token = s.game().state.permanents[permanent]
+        .as_ref()
+        .unwrap()
+        .object;
+    let token = s.game_mut().move_object(token, ZoneType::Graveyard);
+    assert_eq!(
+        s.game().state.zones.zone_of(token),
+        Some(ZoneType::Graveyard)
+    );
+    assert_eq!(s.game_mut().move_object(token, ZoneType::Exile), token);
+    assert_eq!(
+        s.game().state.zones.zone_of(token),
+        Some(ZoneType::Graveyard)
+    );
+}
+
 #[test]
 fn cr_601_2f_thalia_increases_before_geist_reduces() {
     use crate::support::{
