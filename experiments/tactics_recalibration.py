@@ -714,28 +714,42 @@ def run_single_non_land_pair(
             s for s in range(OPENING_SEED_LIMIT) if s != entry.admission.seed
         ]
         root: Play | None = None
+        chosen_seed: int | None = None
         for seed in candidate_seeds:
             try:
                 root = build_position_with_bottom(
                     widened, seed, setup, villain_bottom=((card, 1),)
                 )
+                chosen_seed = seed
                 break
             except OpeningMainSkipped:
                 continue
-        if root is None:
+        if root is None or chosen_seed is None:
             return NonLandProbeRow(
                 pos.key, pos.category, kind, card, "error", 0, error="no eligible seed"
             )
 
         if kind == "root_hand":
             # Villain drew a basic during prelude; swap 1 hand basic for `card`.
-            obs = root.env.edit_game_state(
-                [
-                    edit.move_card(VILLAIN, basic, to="library_bottom", zone="hand"),
-                    edit.move_card(VILLAIN, card, to="hand", zone="library"),
-                ]
-            )
-            root = replace(root, obs=obs)
+            swap_edits = [
+                edit.move_card(VILLAIN, basic, to="library_bottom", zone="hand"),
+                edit.move_card(VILLAIN, card, to="hand", zone="library"),
+            ]
+            try:
+                obs = root.env.edit_game_state(swap_edits)
+                root = replace(root, obs=obs)
+            except Exception as exc:
+                if "suspended choices" not in str(exc) or not widened.prelude:
+                    raise
+                pre_pos = widened.model_copy(update={"prelude": widened.prelude[:-1]})
+                pre_root = build_position_with_bottom(
+                    pre_pos, chosen_seed, setup, villain_bottom=((card, 1),)
+                )
+                obs = pre_root.env.edit_game_state(swap_edits)
+                replayed = play_line(
+                    replace(pre_root, obs=obs), widened, widened.prelude[-1:]
+                )
+                root = replace(replayed, line=())
         else:
             # Villain hand is empty at root; place `card` on top of villain's library
             # by moving all remaining basics from library -> hand -> library_bottom.
