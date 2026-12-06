@@ -1478,10 +1478,7 @@ impl Game {
             CostComponent::Tap(cost, toward) => (
                 ActionSpaceKind::LookAndSelect,
                 select(permanents(
-                    self.tap_component_candidates(player, &payment.operation, cost, *toward)
-                        .into_iter()
-                        .filter(|id| self.activation_payment_possible(player, payment, Some(*id)))
-                        .collect(),
+                    self.tap_payment_choices(player, payment, cost, *toward),
                 )),
                 Vec::new(),
             ),

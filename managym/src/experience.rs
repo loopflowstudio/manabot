@@ -874,6 +874,14 @@ pub struct StackEntryView {
     pub flashback: bool,
 }
 
+/// Current mana not covered by the pool, alongside all floating mana.
+#[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ManaProgressView {
+    pub remaining: String,
+    pub floating: String,
+}
+
 /// Read-only explanation of the current native continuation. This adds no
 /// choices, forecasts, or local transaction state to the experience contract.
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
@@ -893,6 +901,9 @@ pub struct DecisionContextView {
     pub reserved_sacrifice: RequiredNullable<DecisionObjectView>,
     #[serde(deserialize_with = "deserialize_required_nullable")]
     pub mana_cost: RequiredNullable<String>,
+    /// The balance after eligible floating mana, without spending it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mana_progress: Option<ManaProgressView>,
     #[serde(deserialize_with = "deserialize_required_nullable")]
     pub chosen_mode: RequiredNullable<u32>,
     /// `source` is a spell (`spell`) or an activated ability
@@ -1040,6 +1051,7 @@ impl LegacyHeroObservation {
                     || !context.copy_order.is_empty()
                     || context.retarget.is_some()
                     || context.mana_cost.0.is_some()
+                    || context.mana_progress.is_some()
                     || context.chosen_mode.0.is_some())
         })
     }

@@ -785,6 +785,7 @@ columns! { relation {
     49: SPELL_PROFILE => ("spell_profile", ValueLayout::new(ValueKind::Category {size:5}, "Printed spell an announcement frame casts (spell_profile_code): 1 Adventure, 2 Omen, 3 back face, 4 cleaved", "0 front face or no spell; 1..4")),
     50: UNTIL_NEXT_TURN => ("until_next_turn", ValueLayout::FLAG),
     51: DIVISION => ("division", ValueLayout::COUNT),
+    52: MANA_REMAINING => ("mana_remaining", ValueLayout { encoding: "Mana still needed after matching eligible floating mana to the cost", ..ValueLayout::COUNT }),
 } }
 
 #[derive(Clone, Debug)]
@@ -1227,7 +1228,7 @@ mod tests {
                     },
                     if policy_history { 12 } else { 7 },
                 ),
-                ("relations", super::super::continuation::RELATION_DIM, 52),
+                ("relations", super::super::continuation::RELATION_DIM, 53),
                 ("facts", FACT_DIM, 12),
                 ("effects", effect::WIDTH, 18),
                 ("effect_details", detail::WIDTH, 3),

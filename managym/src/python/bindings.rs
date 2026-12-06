@@ -5214,6 +5214,7 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<crate::agent::continuation::ClauseTarget>()?;
     m.add_class::<crate::agent::continuation::ManaOutput>()?;
     m.add_class::<crate::agent::continuation::ContinuationFrame>()?;
+    m.add_class::<crate::agent::continuation::UnfundedMana>()?;
     m.add_class::<PyPlayer>()?;
     m.add_class::<PyTurn>()?;
     m.add_class::<PyCard>()?;

@@ -123,10 +123,15 @@ fn earlier_archive_layout(
     layout: &ObservationLayout,
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
-    // Every earlier writer predates the additional end step player column,
-    // the combat phase and end step turn columns, crew relations and combat
-    // damage source facts.
-    let mut before_occurrences = layout.clone();
+    let mut before_balance = layout.clone();
+    truncate_columns(&mut before_balance, "relations", relation::MANA_REMAINING)?;
+    if writer_schema == schema(&before_balance) {
+        return Ok(before_balance);
+    }
+    // Older writers also predate the additional end step player column, the
+    // combat phase and end step turn columns, crew relations and combat damage
+    // source facts.
+    let mut before_occurrences = before_balance;
     let relations = before_occurrences.arrays.get_mut("relations").unwrap();
     relations.row_kinds.remove(&13);
     relations.row_kinds.remove(&12);

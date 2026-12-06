@@ -400,6 +400,17 @@ impl<'game> Projection<'game> {
         self.select_cards(actions, vec![TextTerm::Tap.word()], None)
     }
 
+    fn mana_balance(&mut self, payer: PlayerId, cost: &ManaCost) -> Result<(), SceneReadError> {
+        // Keep the full owed cost in the ask. Show the active balance next to
+        // the payer's pool without changing the ask or the offer operands.
+        let mut balance = vec![AnswerLabel::Remaining.word()];
+        balance.extend(pips(&self.game.unfunded_mana(payer, cost))?);
+        self.nodes[self.targets[&Target::Player(payer)]]
+            .programs
+            .push(balance);
+        Ok(())
+    }
+
     fn announced_mana_payment(
         &mut self,
         player: PlayerId,
@@ -408,6 +419,7 @@ impl<'game> Projection<'game> {
     ) -> Result<(), SceneReadError> {
         let (cost, _) = payment.mana();
         self.ask_text = pips(cost)?;
+        self.mana_balance(player, cost)?;
         self.payment_subject(player, payment)?;
         if let CostComponent::TapPays { tapped, options } = &payment.owed[0] {
             self.ask_term = Some(AskTerm::TapPays);
@@ -523,6 +535,9 @@ impl<'game> Projection<'game> {
         }
         self.ask_term = Some(AskTerm::MayPay);
         self.ask_text = resolution_costs(payment)?;
+        if let Some(CostComponent::Mana { cost, .. }) = payment.current() {
+            self.mana_balance(payment.player, cost)?;
+        }
         let paid = effect_program(&payment.if_paid)?;
         let declined = effect_program(&payment.if_declined)?;
         if let Some(target) = payment.counters_on_decline {
@@ -614,12 +629,17 @@ impl<'game> Projection<'game> {
                 .collect(),
             ..Default::default()
         };
-        Ok(self.announce_activation(
+        let node = self.announce_activation(
             player,
             ActivationSource::Permanent(permanent),
             activation_program(&terms, None)?,
             0,
-        ))
+        );
+        self.cost_objects(node, &activation.chosen);
+        for object in activation.sacrificed() {
+            self.object_edge(node, object, answer(AnswerLabel::Sacrificed));
+        }
+        Ok(node)
     }
 
     fn mana_upfront(
@@ -639,7 +659,7 @@ impl<'game> Projection<'game> {
         else {
             unreachable!("expected a mana activation fee");
         };
-        let node = self.upfront_subject(*player, *permanent, activation)?;
+        self.upfront_subject(*player, *permanent, activation)?;
         self.interrupted_payment(*player, suspended, resume.as_deref())?;
         if *tap_remaining > 0 {
             let tap = activation.tap_cost.as_ref().expect("counted tap cost");
@@ -647,9 +667,6 @@ impl<'game> Projection<'game> {
         }
         if *sacrifice_remaining > 0 {
             let cost = activation.sacrifice.as_ref().expect("chosen sacrifice");
-            for object in activation.sacrificed() {
-                self.object_edge(node, object, answer(AnswerLabel::Sacrificed));
-            }
             self.ask_term = Some(AskTerm::Sacrifice);
             self.ask_text = program(&(&cost.predicate, cost.another, Toward::Printed))?;
             self.remaining = Some(*sacrifice_remaining as i32);
@@ -664,6 +681,7 @@ impl<'game> Projection<'game> {
 
         self.ask_term = Some(AskTerm::Mana);
         self.ask_text = pips(&activation.mana_cost)?;
+        self.mana_balance(*player, &activation.mana_cost)?;
         self.offers(actions, |view, action| match action {
             Action::PayCost { .. } => {
                 Ok((literal(Some(TextTerm::PayCost.word()), Vec::new()), None))
@@ -1468,6 +1486,7 @@ impl<'game> Projection<'game> {
                 } => {
                     self.ask_term = Some(AskTerm::Mana);
                     self.ask_text = pips(cost)?;
+                    self.mana_balance(*player, cost)?;
                     match completion.as_ref() {
                         SpendCompletion::Announced(payment) => {
                             self.payment_subject(*player, payment)?;

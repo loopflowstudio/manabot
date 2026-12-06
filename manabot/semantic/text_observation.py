@@ -1704,6 +1704,11 @@ class _Renderer:
             )
         if context.mana_cost is not None:
             lines.append(f"Outstanding mana cost: {context.mana_cost}.")
+        if context.mana_progress is not None:
+            progress = context.mana_progress
+            lines.append(
+                f"Mana to produce: {progress.remaining} left · {progress.floating} floating."
+            )
         lines += ["", "Bound public card definitions:"]
         lines.extend(self._definitions_lines())
         lines += [
