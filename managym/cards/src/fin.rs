@@ -5378,7 +5378,6 @@ fn balamb_garden_seed_academy() -> CardDefinition {
             subtypes: subtypes(&["Vehicle"]),
             power: Some(5),
             toughness: Some(4),
-            color_override: Some(Colors::from_iter([Color::Green, Color::Blue])),
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![attack_trigger(vec![Effect::draw_cards(1.into())])],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -5462,7 +5461,6 @@ fn sidequest_catch_a_fish() -> CardDefinition {
                     ..Default::default()
                 },
             ],
-            color_override: Some(Colors::from_iter([Color::White])),
             text_box: back_text.into(),
             ..Default::default()
         })),
