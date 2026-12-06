@@ -1973,7 +1973,7 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
         x: 0,
     };
     game.move_object(bolt, ZoneType::Graveyard);
-    game.fire_delayed_trigger(&delayed, None, None, false);
+    game.fire_delayed_trigger(&delayed, None, None);
     let pending = game.state.pending_triggers.last().unwrap();
     assert_eq!(pending.source_identity, source);
     game.place_triggered_ability_on_stack(pending.clone());

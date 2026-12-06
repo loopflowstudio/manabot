@@ -1724,16 +1724,13 @@ status (CR 608.2h), and a creature that becomes legendary later does not. The
 damaged player's `combat_damage_sources` shows each source's definition (none
 face down) and legendary status then; v11 writes one `combat_damage_source`
 fact per entry on that player's row.
-Both Arcanis and Avatar Destiny use `ObjectSelector::This`. The engine derives
-at trigger firing whether an occurrence follows a departed battlefield source
-into its immediate graveyard or exile arrival (CR 400.7e, f; see
-[Source identity](../docs/engine.md#source-identity)): Arcanis's activated
-ability stays bound to the live battlefield permanent (so it finds nothing
-if Arcanis has left or is phased out at resolution), Avatar Destiny's Aura
-`Dies` trigger follows the Aura into its graveyard arrival, and Cemetery
-Desecrator's compound `AnyOf([ETB, Dies])` trigger follows only on its `Dies`
-occurrence. Cost and same-resolution moves use `Paid`, `Moved`, or
-`Remembered`, not `This` (CR 400.7j).
+
+Arcanis's activated ability and Avatar Destiny's death trigger both use
+`ObjectSelector::This`. Arcanis must still be on the battlefield and phased
+in when the ability resolves. Avatar Destiny's trigger can return the Aura
+from the graveyard when its enchanted creature dies.
+[Source identity](../docs/engine.md#source-identity)
+
 An effect on the enchanted or equipped permanent uses `ObjectSelector::Attached`.
 It reads the attachment at resolution. If the source left in response, its last
 known attachment identifies the exact permanent it last enchanted or equipped.

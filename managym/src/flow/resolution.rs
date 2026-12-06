@@ -5082,8 +5082,9 @@ impl Game {
     /// CR 400.7, 713. A departed permanent can become two cards. Each
     /// arrival remains identifiable only until its own next zone change.
     fn departure_arrivals(&self, departed: ObjectId) -> impl Iterator<Item = ObjectId> + '_ {
-        std::iter::once(departed)
-            .chain(self.object_lki(departed).and_then(|lki| lki.meld_partner))
+        self.object_lki(departed)
+            .into_iter()
+            .flat_map(|lki| std::iter::once(lki.object).chain(lki.meld_partner))
             .filter_map(|previous| self.state.zones.successor(previous))
             .filter(|arrival| {
                 matches!(
@@ -5105,9 +5106,7 @@ impl Game {
         match frame.source_ref() {
             Some(source) => match self.live_source_object(source) {
                 Some(object) => vec![object],
-                None if frame.follows_departure && self.object_lki(source).is_some() => {
-                    self.departure_arrivals(source).collect()
-                }
+                None if frame.follows_departure => self.departure_arrivals(source).collect(),
                 None => Vec::new(),
             },
             None => frame
@@ -5479,10 +5478,8 @@ impl Game {
                 card == source.object()
                     || follows_departure
                         && source.reference().is_some_and(|object| {
-                            self.object_lki(object).is_some()
-                                && self
-                                    .departure_arrivals(object)
-                                    .any(|arrival| arrival == card)
+                            self.departure_arrivals(object)
+                                .any(|arrival| arrival == card)
                         })
             }
             _ => false,

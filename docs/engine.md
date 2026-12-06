@@ -1709,62 +1709,29 @@ have no controller and cannot match that restriction.
 
 ### Source identity
 
-Effects name their own source with `ObjectSelector::This`—whether an activated
-ability returns a live permanent, a leaves-the-battlefield trigger finds its
-departed card in the graveyard, or an Aura returns itself after its enchanted
-creature dies.
+Use `ObjectSelector::This` for the source of a spell or ability. Arcanis the
+Omnipotent's activated ability returns Arcanis only if that permanent is still
+on the battlefield and phased in at resolution (CR 400.7, 702.26b).
 
-```rust
-// Arcanis the Omnipotent (ons.rs): ordinary activated ability
-ActivatedAbilityDefinition {
-    mana_cost: ManaCost::parse("{2}{U}{U}"),
-    effects: vec![Effect::return_to_hand(ObjectSelector::This)],
-    ..Default::default()
-}
+A trigger can follow its source to its immediate graveyard or exile arrival.
+The matched event determines this when the trigger fires.
 
-// Avatar Destiny (tla.rs): Aura attached-creature death trigger
-Ability::Triggered {
-    condition: TriggerCondition::dies(TriggerSubject::Attached),
-    intervening_if: None,
-    program: vec![
-        // mill equal to enchanted creature's power, then:
-        Effect::move_to(ObjectSelector::This, ZoneType::Hand),
-    ]
-    .into(),
-}
-```
-
-When Arcanis's ability resolves, `ObjectSelector::This` selects only that exact
-battlefield permanent; if Arcanis leaves the battlefield or phases out in
-response (CR 400.7, 702.26b), the ability does nothing. When Avatar Destiny's
-trigger resolves, the Aura has already moved to its owner's graveyard—either
-simultaneously with the enchanted creature or via state-based actions
-(CR 704.5m)—and `ObjectSelector::This` follows that arrival and returns it to
-hand (CR 400.7f).
-
-Whether `ObjectSelector::This` follows a departed battlefield source into its
-immediate graveyard or exile arrival is derived once when the trigger fires:
-
-| Ability or trigger | Follows departure |
+| Matched event | When the trigger follows its source |
 | --- | --- |
-| `Dies`, `LeavesTheBattlefield`, or `Sacrificed` leaf whose matched subject is the source (or a `Per::Batch` death batch containing the source) | Yes (CR 400.7e) |
-| `Dies`, `LeavesTheBattlefield`, or `Sacrificed` leaf on `TriggerSubject::Attached` when the source was an Aura as the event happened | Yes (CR 400.7f) |
-| Delayed `Leaves` trigger watching its own source (such as earthbend) | Yes (CR 400.7e) |
-| Delayed `Whenever` trigger | Uses the same rule as its matched leaf above |
-| Activated abilities, spells, state triggers, entry/attack/step/damage triggers, reflexive `WhenYouDo` triggers, non-Aura `Attached` triggers, and other delayed triggers | No (CR 400.7) |
+| `Dies`, `LeavesTheBattlefield`, or `Sacrificed` | The source is among the objects that matched this occurrence (CR 400.7e). |
+| The same events on `TriggerSubject::Attached` | The source was an Aura. Avatar Destiny can return to hand if it went to the graveyard with its enchanted creature or in the subsequent state-based actions (CR 400.7f, 704.5m). |
+| Delayed `Leaves` | The watched object is the source, as with earthbend. |
+| Delayed `Whenever` | Its matched condition qualifies under the same rules. |
 
-A compound trigger follows only on occurrences whose matched leaf qualifies:
-Cemetery Desecrator (`AnyOf([EntersTheBattlefield(This), Dies(This)])` with
-`Except::This`) can exile itself from the graveyard if killed in response to
-its entry trigger, excludes its own graveyard arrival on its death trigger, and
-never passes departure-following to its reflexive `WhenYouDo` trigger
-(CR 603.12). A second zone change always ends the link (CR 400.7).
+Each occurrence binds its source independently. Cemetery Desecrator's death
+trigger excludes its own graveyard arrival with `Except::This`. Its entry
+trigger can exile that same card if Desecrator dies in response. A reflexive
+`WhenYouDo` trigger gets its own binding (CR 603.12). A second zone change
+ends the link to the first arrival.
 
-`ObjectSelector::This` never finds an object moved by the ability's own cost or
-by an earlier instruction of the same resolution (CR 400.7j). Use `Paid` for
-an exile cost and `Moved` or `Remembered` for an earlier instruction. Reading a
-property of `ObjectSelector::This` (such as its power or lore counters) still
-uses last known information after departure (CR 608.2h).
+Use `Paid` for an exile cost and `Moved` or `Remembered` for an earlier
+instruction (CR 400.7j). Reading a property of `This`, such as power, can
+still use last known information after departure (CR 608.2h).
 
 ### Targets
 

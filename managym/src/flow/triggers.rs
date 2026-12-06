@@ -1147,7 +1147,7 @@ impl Game {
             let face = self
                 .source_face(source.object, source.definition)
                 .expect("source face");
-            let lki = source.lki.as_ref();
+            let lki = source.lki.as_deref();
             let printed = if lki.is_some_and(|lki| lki.abilities_lost) {
                 &[]
             } else {
@@ -1230,7 +1230,7 @@ impl Game {
                                 follows_departure: self.trigger_follows_departure(
                                     leaf,
                                     source.object,
-                                    lki.map(AsRef::as_ref),
+                                    lki,
                                     event,
                                     &member,
                                 ),
@@ -2211,7 +2211,8 @@ impl Game {
             follows_departure,
         } in fired
         {
-            let pending = self.fire_delayed_trigger(&trigger, context, player, follows_departure);
+            let pending = self.fire_delayed_trigger(&trigger, context, player);
+            pending.follows_departure = follows_departure;
             pending.remembered.extend(remembered);
             pending.triggering_amount = amount;
         }
@@ -2223,7 +2224,6 @@ impl Game {
         trigger: &DelayedTrigger,
         context: Option<Target>,
         player: Option<PlayerId>,
-        follows_departure: bool,
     ) -> &mut PendingTrigger {
         let pending = self.enqueue_inline_trigger(
             trigger.source_identity,
@@ -2237,7 +2237,6 @@ impl Game {
         pending.player = player;
         pending.remembered = trigger.remembered.clone();
         pending.x = trigger.x;
-        pending.follows_departure = follows_departure;
         pending
     }
 
