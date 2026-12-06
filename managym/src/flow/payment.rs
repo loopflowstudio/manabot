@@ -476,7 +476,10 @@ pub enum TapPip {
 
 impl TapPayment {
     pub(crate) fn fixed(toward: Toward, color: Color) -> Self {
-        Self { toward, pip: TapPip::Fixed { color } }
+        Self {
+            toward,
+            pip: TapPip::Fixed { color },
+        }
     }
 
     pub(crate) fn remaining(self, cost: &ManaCost) -> ManaCost {

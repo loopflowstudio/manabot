@@ -1038,7 +1038,11 @@ impl ManaCost {
     /// This cost with one copy of the specified hybrid symbol paid.
     pub fn less_hybrid_pip(&self, pair: [Color; 2]) -> ManaCost {
         let mut out = self.clone();
-        let index = out.hybrid.iter().position(|&pip| pip == pair).expect("hybrid pip is owed");
+        let index = out
+            .hybrid
+            .iter()
+            .position(|&pip| pip == pair)
+            .expect("hybrid pip is owed");
         out.hybrid.remove(index);
         out.update_mana_value();
         out

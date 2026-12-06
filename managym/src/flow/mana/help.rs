@@ -390,8 +390,13 @@ impl Game {
             }
             for &pair in &cost.hybrid {
                 let hybrid = TapPip::Hybrid { hybrid: pair };
-                let payment = TapPayment { toward: Toward::Convoke, pip: hybrid };
-                if pair.iter().any(|color| view.colors.iter().any(|c| c == color))
+                let payment = TapPayment {
+                    toward: Toward::Convoke,
+                    pip: hybrid,
+                };
+                if pair
+                    .iter()
+                    .any(|color| view.colors.iter().any(|c| c == color))
                     && !payments.contains(&payment)
                 {
                     payments.push(payment);
