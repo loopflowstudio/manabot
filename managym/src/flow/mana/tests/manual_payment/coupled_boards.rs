@@ -117,6 +117,62 @@ fn cast_offer(game: &Game, spell: ObjectId) -> Option<usize> {
 }
 
 #[test]
+fn announced_counted_taps_cannot_spend_the_same_tap_as_mana() {
+    let mut game = payment_game(363, [("Forest", 37), ("Mountain", 1), ("Gray Ogre", 2)]);
+    game.keep_opening_hands();
+    let source = put(&mut game, "Forest");
+    let red = put(&mut game, "Mountain");
+    let first = put(&mut game, "Gray Ogre");
+    let source_object = game.permanent_object(source).unwrap();
+    game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::tap(
+            CardPredicate {
+                any_of: ["Mountain", "Gray Ogre"]
+                    .into_iter()
+                    .map(|name| CardPredicate {
+                        named: Some(name.into()),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            },
+            2,
+        )],
+        mana_cost: ManaCost::parse("R"),
+        effects: vec![Effect::gain_life(1)],
+        ..Default::default()
+    }];
+    game.mana_floats[PAYER.0] = ManaFloats::All;
+    only_card_in_main(&mut game, PAYER, "Forest");
+    game.scenario_refresh_priority().unwrap();
+    assert!(!offer(&game, &activate(source, 0)));
+
+    let second = put(&mut game, "Gray Ogre");
+    game.state
+        .change_counters(second, CounterKind::PlusOnePlusOne, 1);
+    game.scenario_refresh_priority().unwrap();
+    step_action(&mut game, activate(source, 0)).unwrap();
+    let select = |permanent| Action::SelectCard {
+        player: PAYER,
+        object: game.permanent_object(permanent).unwrap(),
+    };
+    let [red_as_cost, first_choice, second_choice] = [red, first, second].map(select);
+    assert!(!offer(&game, &red_as_cost));
+    assert!(offer(&game, &first_choice));
+    assert!(offer(&game, &second_choice));
+    step_action(&mut game, first_choice).unwrap();
+    assert!(!offer(&game, &red_as_cost));
+    step_action(&mut game, second_choice).unwrap();
+    assert!(!game.live_permanent(first).tapped);
+    assert!(!game.live_permanent(second).tapped);
+    step_action(&mut game, tap(red)).unwrap();
+    finish_payment(&mut game);
+    assert!(game.live_permanent(first).tapped);
+    assert!(game.live_permanent(second).tapped);
+    assert!(game.live_permanent(red).tapped);
+}
+
+#[test]
 fn coupled_payer_replacement_requires_the_completing_order() {
     let output = Effect::If {
         condition: Condition::at_least(
@@ -606,6 +662,78 @@ fn independent_druid_tap_reserves_its_other_mana_ability() {
 }
 
 #[test]
+fn wolfrider_feasibility_finds_red_before_searching_another_sacrifice() {
+    use crate::flow::mana::PaymentQuery;
+
+    let mut game = payment_game(
+        545,
+        [("Kessig Wolfrider", 1), ("Gray Ogre", 4), ("Swamp", 35)],
+    );
+    game.keep_opening_hands();
+    let rider = put(&mut game, "Kessig Wolfrider");
+    for _ in 0..4 {
+        let source = put(&mut game, "Gray Ogre");
+        let object = game.live_permanent(source).object;
+        game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::source(How::Sacrificed)],
+            effects: vec![Effect::any_color_mana()],
+            ..Default::default()
+        }];
+    }
+    for _ in 0..2 {
+        put(&mut game, "Swamp");
+        put_in_graveyard(&mut game, "Swamp");
+    }
+    super::announce_activation(&mut game, PAYER, rider);
+
+    let model = game.payment_model(PAYER, None);
+    let obligations = game.payment_obligations_for(PAYER, &model);
+    let before = game.payment_cache.borrow().coupled.source_models;
+    assert!(model.payable(PaymentQuery::new(&game.pooled_mana(PAYER), &obligations)));
+    assert_eq!(
+        game.payment_cache.borrow().coupled.source_models - before,
+        2,
+        "only the initial board and the board after the first sacrifice need source models"
+    );
+}
+
+#[test]
+fn wolfrider_alternate_mana_output_still_spends_the_activation_fee() {
+    let mut game = payment_game(
+        545,
+        [
+            ("Kessig Wolfrider", 1),
+            ("Gray Ogre", 1),
+            ("Mountain", 1),
+            ("Swamp", 37),
+        ],
+    );
+    game.keep_opening_hands();
+    let rider = put(&mut game, "Kessig Wolfrider");
+    let source = put(&mut game, "Gray Ogre");
+    let object = game.live_permanent(source).object;
+    game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("U"),
+        costs: vec![PaymentCost::source(How::Sacrificed)],
+        effects: vec![Effect::any_color_mana()],
+        ..Default::default()
+    }];
+    put(&mut game, "Mountain");
+    put_in_graveyard(&mut game, "Swamp");
+    put_in_graveyard(&mut game, "Swamp");
+    game.state.mana_pool_mut(PAYER).add(&Mana::parse("U"), None);
+    game.scenario_refresh_priority().unwrap();
+    assert!(
+        !offer(&game, &activate(rider, 0)),
+        "the blue mana funds the sacrifice and cannot also fund Wolfrider"
+    );
+
+    game.state.mana_pool_mut(PAYER).add(&Mana::parse("B"), None);
+    game.scenario_refresh_priority().unwrap();
+    assert!(offer(&game, &activate(rider, 0)));
+}
+
+#[test]
 fn wolfrider_witness_keeps_the_first_output_until_the_last_sacrifice_needs_red() {
     use crate::flow::mana::{PaymentStep, SourcePolicy};
 
@@ -754,7 +882,7 @@ fn coupled_activation_offers_distinguish_a_hexproof_mana_source() {
 }
 
 #[test]
-fn coupled_counted_tap_checks_the_post_tap_board() {
+fn coupled_counted_tap_leaves_the_pre_payment_board_for_mana() {
     let mut game = payment_game(
         362,
         [
@@ -767,7 +895,8 @@ fn coupled_counted_tap_checks_the_post_tap_board() {
     game.keep_opening_hands();
     let forest = put(&mut game, "Forest");
     let source = put(&mut game, "Gray Ogre");
-    put(&mut game, "Mountain");
+    let mountain = put(&mut game, "Mountain");
+    game.mana_floats[PAYER.0] = ManaFloats::All;
     let forest_object = game.permanent_object(forest).unwrap();
     let source_object = game.permanent_object(source).unwrap();
     let named = |name: &str| CardPredicate {
@@ -793,7 +922,7 @@ fn coupled_counted_tap_checks_the_post_tap_board() {
     }];
     only_card_in_main(&mut game, PAYER, "Forest");
     game.scenario_refresh_priority().unwrap();
-    assert!(!offer(&game, &activate(source, 0)));
+    assert!(offer(&game, &activate(source, 0)));
 
     let island = put(&mut game, "Island");
     let island_object = game.permanent_object(island).unwrap();
@@ -806,23 +935,107 @@ fn coupled_counted_tap_checks_the_post_tap_board() {
             object: island_object
         }
     ));
-    assert!(!offer(
-        &game,
-        &Action::SelectCard {
-            player: PAYER,
-            object: forest_object
-        }
-    ));
+    let begin = game.state.events.len();
     step_action(
         &mut game,
         Action::SelectCard {
             player: PAYER,
-            object: island_object,
+            object: forest_object,
         },
     )
     .unwrap();
+    assert!(!game.live_permanent(forest).tapped);
+    assert!(!offer(&game, &tap(forest)));
+    assert!(offer(&game, &tap(mountain)));
+    assert!(game
+        .pending_receipt()
+        .unwrap()
+        .paid_as(How::Tapped)
+        .any(|o| o == forest_object));
+
+    step_action(&mut game, tap(mountain)).unwrap();
     finish_payment(&mut game);
+    assert!(game.live_permanent(forest).tapped);
+    assert!(!game.live_permanent(island).tapped);
     assert_eq!(game.state.stack_objects.len(), 1);
+    let taps: Vec<_> = game
+        .state
+        .events
+        .iter()
+        .skip(begin)
+        .filter_map(|event| match event {
+            crate::flow::event::GameEvent::PermanentTapped {
+                permanent,
+                for_mana,
+            } => Some((*permanent, *for_mana)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(taps, [(mountain, true), (forest, false)]);
+}
+
+#[test]
+fn announced_mana_stays_in_pool_until_the_last_ability_produces() {
+    for choose_output in [false, true] {
+        let mut game = payment_game(
+            371,
+            [("Forest", 37), ("Kyoshi Village", 1), ("Gray Ogre", 2)],
+        );
+        game.keep_opening_hands();
+        only_card_in_main(&mut game, PAYER, "Gray Ogre");
+        let land = put(
+            &mut game,
+            if choose_output {
+                "Kyoshi Village"
+            } else {
+                "Forest"
+            },
+        );
+        let reader = put(&mut game, "Gray Ogre");
+        let reader_object = game.permanent_object(reader).unwrap();
+        game.state[reader_object]
+            .statics
+            .push(StaticAbility::continuous(
+                StaticScope::This,
+                Some(Condition::UnspentManaAtLeast { count: 1 }),
+                vec![Modification::GrantActivated(Box::new(
+                    ActivatedAbilityDefinition {
+                        costs: vec![PaymentCost::source(How::Tapped)],
+                        effects: vec![Effect::add_mana(Mana::parse("RR"))],
+                        ..Default::default()
+                    },
+                ))],
+            ));
+        game.scenario_refresh_priority().unwrap();
+        let cast = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .find(|action| {
+                action.action_type() == crate::agent::action::ActionType::PriorityCastSpell
+            })
+            .unwrap()
+            .clone();
+        step_action(&mut game, cast).unwrap();
+        assert!(!offer(&game, &activate(reader, 0)));
+        if choose_output {
+            step_action(&mut game, activate(land, 1)).unwrap();
+            choose_mana(&mut game, "G");
+        } else {
+            step_action(&mut game, tap(land)).unwrap();
+        }
+        assert_eq!(game.pooled_mana(PAYER), Mana::parse("G"));
+        let cost = game.pending_payment(PAYER).unwrap().mana().0;
+        assert_eq!(cost.cost, ManaCost::parse("2R").cost);
+        assert_eq!(game.pending_receipt().unwrap().total(), 0);
+        assert!(offer(&game, &activate(reader, 0)));
+        step_action(&mut game, activate(reader, 0)).unwrap();
+        choose_mana(&mut game, "RR");
+        finish_payment(&mut game);
+        assert_eq!(game.pooled_mana(PAYER).total(), 0);
+        assert_eq!(game.state.stack_objects.len(), 1);
+    }
 }
 
 #[test]
@@ -1352,6 +1565,112 @@ fn coupled_waterbend_can_enable_an_initially_absent_mana_grant() {
     ));
     assert!(game.characteristics(ogre).activated_abilities.is_empty());
     assert!(can_waterbend(&game, 3, ""));
+}
+
+#[test]
+fn counted_mana_tap_commits_after_funding_and_before_output() {
+    use crate::flow::event::GameEvent;
+
+    let mut game = payment_game(
+        370,
+        [
+            ("Forest", 37),
+            ("Island", 1),
+            ("Mountain", 1),
+            ("Gray Ogre", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    game.mana_floats[PAYER.0] = ManaFloats::All;
+    let payer = put(&mut game, "Island");
+    let funder = put(&mut game, "Mountain");
+    let filter = put(&mut game, "Gray Ogre");
+    let payer_object = game.permanent_object(payer).unwrap();
+    let island = CardPredicate {
+        named: Some("Island".into()),
+        ..Default::default()
+    };
+    let island_tapped = Condition::at_least(
+        ObjectSelector::each_you_control(CardPredicate {
+            tapped: true,
+            ..island.clone()
+        })
+        .count(),
+        1,
+    );
+    let funder_object = game.permanent_object(funder).unwrap();
+    game.state[funder_object].mana_abilities.clear();
+    game.state[funder_object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::If {
+            condition: island_tapped.clone(),
+            then: vec![Effect::add_mana(Mana::parse("C"))],
+            otherwise: vec![Effect::add_mana(Mana::parse("G"))],
+        }],
+        ..Default::default()
+    }];
+    game.state[payer_object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Sacrificed)],
+        effects: vec![Effect::add_mana(Mana::parse("G"))],
+        ..Default::default()
+    }];
+    let filter_object = game.permanent_object(filter).unwrap();
+    game.state[filter_object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::tap(island, 1)],
+        mana_cost: ManaCost::parse("G"),
+        effects: vec![Effect::If {
+            condition: island_tapped,
+            then: vec![Effect::add_mana(Mana::parse("R"))],
+            otherwise: vec![Effect::add_mana(Mana::parse("C"))],
+        }],
+        ..Default::default()
+    }];
+    game.scenario_refresh_priority().unwrap();
+    let start_events = game.state.events.len();
+    step_action(&mut game, activate(filter, 0)).unwrap();
+    step_action(
+        &mut game,
+        Action::SelectCard {
+            player: PAYER,
+            object: payer_object,
+        },
+    )
+    .unwrap();
+
+    assert!(!game.live_permanent(payer).tapped);
+    assert!(!offer(&game, &tap(payer)));
+    assert!(!offer(&game, &activate(payer, 0)));
+    assert!(game.continuation_frames(PAYER).iter().any(|frame| {
+        frame
+            .effect_execution_references
+            .contains(&game.visible_reference(payer_object, PAYER))
+    }));
+    let mut fork = game.clone();
+    step_action(&mut fork, activate(funder, 0)).unwrap();
+    assert!(!fork.live_permanent(payer).tapped);
+    choose_mana(&mut fork, "G");
+    if offer(&fork, &Action::PayCost { player: PAYER }) {
+        step_action(&mut fork, Action::PayCost { player: PAYER }).unwrap();
+    }
+    choose_mana(&mut fork, "R");
+    finish_payment(&mut fork);
+    assert!(fork.live_permanent(payer).tapped);
+    assert!(!game.live_permanent(payer).tapped);
+    assert_eq!(fork.pooled_mana(PAYER), Mana::parse("R"));
+    let taps: Vec<_> = fork
+        .state
+        .events
+        .iter()
+        .skip(start_events)
+        .filter_map(|event| match event {
+            GameEvent::PermanentTapped {
+                permanent,
+                for_mana,
+            } => Some((*permanent, *for_mana)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(taps, [(funder, true), (payer, false)]);
 }
 
 /// A convoke, improvise or waterbend tap pays the cost (CR 601.2h), after

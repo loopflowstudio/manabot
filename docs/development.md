@@ -805,21 +805,15 @@ After syncing a sibling Task, compare the candidate commit in
 integrated head to the PR and wait for its Engine Budget comparison before
 acting on a regression or moving the reference.
 
-**Current reference: smart automatic payments with manual source choices.**
-Commit `657deddd8f` is adopted from
-[PR #524 CI run 44140856590](https://github.com/loopflowstudio/manabot/actions/runs/44140856590)
-(2026-11-17 UTC, Intel Xeon Platinum 8573C). Smarter automatic source selection changes
-all three search digests and the step digest, with 124,687 decisions instead
-of 127,974 across 512 games. The rebuilt previous reference reproduces every
-committed digest. Every same-runner timing limit passes; the **10% tolerance**
-is unchanged. Changed gameplay means these figures compare different workloads,
-rather than isolating the cost of source selection.
-
-| Metric | Previous reference `d35d1a421d` | Adopted candidate |
-|---|---:|---:|
-| Worst search reply | 4.652 s | 4.757 s (+2.3%) |
-| Total search | 153.379 s | 164.071 s (+7.0%) |
-| Step throughput | 16,316.8/s | 16,214.1/s |
+**Current reference for deferred mana spending.** Commit `8337d4279d`
+keeps produced mana in the pool until the cost is paid and retains priority
+for the player who acted. The paired run against the priority-only reference
+changes all three Search-64 digests and records 115,326 steps instead of
+115,786 across 512 games. Worst reply is 2.038 → 2.040 s, total search time
+80.722 → 85.107 s, and throughput 27,715 → 26,434 steps/s. All three pass
+at the same 10% tolerance. The changed trajectories mean these timings do
+not isolate the cost of the matcher.
+[PR #824 CI run 47643278904](https://github.com/loopflowstudio/manabot/actions/runs/47643278904)
 
 **Previous reference: MTG-382 manual source choices.** Commit `d35d1a421d` is
 adopted from [PR #554 CI run 44134904565](https://github.com/loopflowstudio/manabot/actions/runs/44134904565)

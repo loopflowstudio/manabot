@@ -222,6 +222,13 @@ class RetargetView(ProtocolModel):
     )
 
 
+class ManaProgressView(ProtocolModel):
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    remaining: str
+    floating: str
+
+
 class DecisionContextView(ProtocolModel):
     pending: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
     recent_facts: list[str]
@@ -232,6 +239,9 @@ class DecisionContextView(ProtocolModel):
     targets: list[DecisionTargetView]
     reserved_sacrifice: DecisionObjectView | None
     mana_cost: str | None
+    mana_progress: ManaProgressView | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     chosen_mode: UInt32 | None
     # The spell or activated ability `source` names is being announced, so it
     # is on the stack by the rules (CR 601.2a, 602.2a) while its costs are paid.
@@ -888,6 +898,7 @@ class LegacyHeroObservation(ProtocolModel):
                 or self.decision_context.targets
                 or self.decision_context.reserved_sacrifice is not None
                 or self.decision_context.mana_cost is not None
+                or self.decision_context.mana_progress is not None
                 or self.decision_context.chosen_mode is not None
                 or self.decision_context.announcing is not None
                 or self.decision_context.paid
