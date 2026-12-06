@@ -8493,6 +8493,123 @@ fn wizard_tokens_ping_on_noncreature_casts_and_circle_of_power_boosts_them() {
 }
 
 #[test]
+fn fin_noncreature_cast_triggers_resolve_before_and_without_the_spell() {
+    use managym::state::player::ManaPayment;
+
+    for (source, damage, counters) in [
+        ("Mysidian Elder", 1, 0),
+        ("Vivi Ornitier", 1, 1),
+        ("The Emperor of Palamecia", 0, 1),
+    ] {
+        let mut s = five_color_setup(&[source, "Circle of Power", "Counterspell"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let permanent = if source == "Mysidian Elder" {
+            enter_and_settle(&mut s, source);
+            tokens_named(&s, "Wizard")[0]
+        } else {
+            s.force_permanent_on_battlefield(0, source)
+        };
+        let circle = cast(&mut s, "Circle of Power");
+        let spell = now(&s, circle);
+        assert_eq!(s.game().state.stack_objects.len(), 2, "{source}");
+        assert!(matches!(
+            s.game().state.stack_objects.first(),
+            Some(StackObject::Spell(item)) if item.object == spell
+        ));
+        let life = (s.life(0), s.life(1));
+        let cards = hand(&s, 0).len();
+
+        let mut resolves = s.clone();
+        resolve_top(&mut resolves);
+        assert_eq!(zone_of(&resolves, spell), Some(ZoneType::Stack));
+        assert_eq!(hand(&resolves, 0).len(), cards);
+        assert_eq!(resolves.life(1), life.1 - damage, "{source}");
+        assert_eq!(
+            counters_of(&resolves, permanent, CounterKind::PlusOnePlusOne),
+            counters,
+            "{source}"
+        );
+        resolve_top(&mut resolves);
+        assert_eq!(hand(&resolves, 0).len(), cards + 2);
+        assert_eq!(resolves.life(0), life.0 - 2);
+
+        let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+        pass_to_player(&mut s, 1);
+        cast_card(&mut s, counter);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, now(&s, circle)), Some(ZoneType::Graveyard));
+        assert_eq!(s.game().state.stack_objects.len(), 1, "{source}");
+        assert_eq!(s.life(1), life.1, "{source}");
+        assert_eq!(counters_of(&s, permanent, CounterKind::PlusOnePlusOne), 0);
+        resolve_top(&mut s);
+        assert_eq!(s.life(0), life.0);
+        assert_eq!(s.life(1), life.1 - damage, "{source}");
+        assert_eq!(
+            counters_of(&s, permanent, CounterKind::PlusOnePlusOne),
+            counters
+        );
+        assert_eq!(hand(&s, 0).len(), cards);
+    }
+}
+
+#[test]
+fn ardyn_and_sin_copies_use_entry_replacements_and_triggers() {
+    use crate::support::play::choose_entry_value;
+    use managym::state::permanent::EntryChoice;
+
+    const ARDYN: &str = "Ardyn, the Usurper";
+    const SIN: &str = "Sin, Spira's Punishment";
+    const ZEGANA: &str = "Prime Speaker Zegana";
+    const ELVES: &str = "Quirion Elves";
+
+    for (source, other_power, base_power) in [(ARDYN, 4, 5), (SIN, 7, 1)] {
+        for donor in [ZEGANA, ELVES] {
+            let mut s = five_color_setup(&[source, donor]);
+            let card = plant_in_graveyard(&mut s, 0, donor);
+            if source == ARDYN {
+                s.force_permanent_on_battlefield(0, source);
+                s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+                assert!(s.choose_target(Target::GraveyardCard(card)));
+            } else {
+                cast(&mut s, source);
+                spend_colorless(&mut s);
+                resolve_top(&mut s);
+            }
+            let cards = hand(&s, 0).len();
+            resolve_top(&mut s);
+            assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+
+            if donor == ELVES {
+                assert!(battlefield_tokens(&s, 0).is_empty(), "choose during entry");
+                choose_entry_value(&mut s, "Red");
+                let token = battlefield_tokens(&s, 0)[0];
+                assert_eq!(
+                    permanent(&s, token).chosen.as_deref(),
+                    Some(&EntryChoice::Color(Color::Red))
+                );
+            } else {
+                let token = battlefield_tokens(&s, 0)[0];
+                assert_eq!(
+                    counters_of(&s, token, CounterKind::PlusOnePlusOne),
+                    other_power
+                );
+                assert_eq!(
+                    hand(&s, 0).len(),
+                    cards,
+                    "the draw trigger has not resolved"
+                );
+                resolve_top(&mut s);
+                assert_eq!(
+                    hand(&s, 0).len(),
+                    cards + (other_power + base_power) as usize
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn ardyn_exiles_a_graveyard_creature_into_a_five_five_demon_copy_with_ardyns_keywords() {
     let mut s = five_color_setup(&["Ardyn, the Usurper", "Hill Gigas"]);
     s.force_permanent_on_battlefield(0, "Ardyn, the Usurper");

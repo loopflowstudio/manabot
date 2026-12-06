@@ -8794,6 +8794,113 @@ fn elrond_flicker_returns_cards_as_new_objects_and_leaves_tokens_gone() {
 }
 
 #[test]
+fn hob_flicker_leaves_combat_counters_abilities_and_attachments_behind() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_to_hand, set_counters},
+        inspect::{card_of, counters, keywords, now, permanent, permanent_of, zone_of},
+        play::{attack_with, cast, cast_profile, enter_until_target, equip_hammer},
+    };
+    use managym::state::{game_object::AttachmentTarget, player::ManaPayment, zone::ZoneType};
+
+    const ELROND: &str = "Elrond, Moon-Reader";
+    const MARINERS: &str = "Lake-town Mariners";
+    const ROLL: &str = "Roll-Roll-Roll-Roll";
+
+    for source in [ELROND, MARINERS, ROLL] {
+        let mut s = five_color_setup(&[
+            source,
+            "Gray Ogre",
+            "Eagle's Rescue",
+            "Colossus Hammer",
+            "Overrun",
+        ]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let original = card_of(&s, ogre);
+        let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+        equip_hammer(&mut s, hammer, ogre);
+        s.set_player_mana_pool(0, "20WWWUUUGGG");
+        let aura = cast(&mut s, "Eagle's Rescue");
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        settle(&mut s);
+        let attached = Some(AttachmentTarget::Permanent(original));
+        assert_eq!(permanent(&s, hammer).attached_to, attached);
+        assert_eq!(
+            permanent(&s, permanent_of(&s, aura).unwrap()).attached_to,
+            attached
+        );
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+        cast(&mut s, "Overrun");
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Trample));
+        assert_eq!(counters(&s, ogre), 1);
+
+        if source != ROLL {
+            clear_summoning_sickness(&mut s, ogre);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, ogre);
+            assert!(s
+                .game()
+                .state
+                .combat
+                .as_ref()
+                .unwrap()
+                .attackers()
+                .any(|id| id == ogre));
+            s.set_player_mana_pool(0, "5UU");
+        }
+        match source {
+            ELROND => {
+                let elrond = s.force_permanent_on_battlefield(0, source);
+                activate(&mut s, elrond, 0);
+                assert!(s.choose_target(Target::Permanent(ogre)));
+            }
+            MARINERS => {
+                let land = s.force_permanent_on_battlefield(0, "Island");
+                let card = move_to_hand(&mut s, source);
+                cast_profile(&mut s, card, SpellProfile::Adventure);
+                assert!(s.choose_target(Target::Permanent(ogre)));
+                assert!(s.choose_target(Target::Permanent(land)));
+            }
+            ROLL => {
+                enter_until_target(&mut s, source);
+                assert!(s.choose_target(Target::Permanent(ogre)));
+            }
+            _ => unreachable!(),
+        }
+        settle(&mut s);
+        if source != MARINERS {
+            assert_eq!(zone_of(&s, now(&s, original)), Some(ZoneType::Exile));
+            s.advance_to_active_step(0, StepKind::End);
+            settle(&mut s);
+        }
+
+        let returned = now(&s, original);
+        let id = permanent_of(&s, returned).unwrap();
+        assert_ne!(returned, original, "{source}");
+        assert_eq!(counters(&s, id), 0, "{source}");
+        assert!(!keywords(&s, id).has(Keyword::Trample), "{source}");
+        assert_eq!(zone_of(&s, now(&s, aura)), Some(ZoneType::Graveyard));
+        assert!(permanent(&s, hammer).attached_to.is_none(), "{source}");
+        assert!(!permanent(&s, id).attacking, "{source}");
+        if source == MARINERS {
+            assert!(!s
+                .game()
+                .state
+                .combat
+                .as_ref()
+                .unwrap()
+                .attackers()
+                .any(|attacker| attacker == id));
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        assert_eq!(s.life(1), 20, "the returned Ogre did not attack");
+    }
+}
+
+#[test]
 fn flameshape_permission_tracks_wizard_control_and_exact_exiled_objects() {
     use crate::support::{
         game::{move_card, move_to_hand, pin_library_top, response_priority_setup},
