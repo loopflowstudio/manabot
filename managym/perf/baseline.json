@@ -1,37 +1,37 @@
 {
   "tolerance": 0.1,
   "reference": {
-    "commit": "a829c334d116fc19afaf574333f2024eb2cd35ce",
+    "commit": "8409fd0a2dd7a533df8ac256060733851e957931",
     "date": "2026-12-06",
-    "run": "https://github.com/loopflowstudio/manabot/actions/runs/47606942225",
-    "runner": "GitHub-hosted ubuntu-24.04, AMD EPYC 7763 64-Core Processor (4 vCPU), release",
-    "reason": "pay costs in CR 601.2a/g/h order: the spell moves to the stack when announced, which changes search and step trajectories (search total 131.3 -> 143.0 s, +8.9%; worst reply 3.11 -> 3.56 s, +14.5%; steps 15,839 -> 15,188/s). On matched work against merge base beced745d4 the per-decision cost is +1.5% retired instructions on 10 identical search decisions and +1.0% on 501 identical games; the rest is trajectory change (+3.7% simulations)"
+    "run": "https://github.com/loopflowstudio/manabot/actions/runs/47634316863",
+    "runner": "GitHub-hosted ubuntu-24.04, Intel(R) Xeon(R) 6975P-C (4 vCPU), release",
+    "reason": "CR 601.2g/h keeps produced mana in the pool until spending. Step seed 7 opens a second Fancy Footwork spend choice for the remaining {W} or {G}, changing the random continuation. Each Search-64 seed changes one opening mulligan rollout winner after a later land-tap or pay choice, moving its score by 1/64. The paired run keeps the 10% tolerance and passes all timing limits (worst search -0.2%, total search +2.0%, step throughput -5.9%)."
   },
   "bench_search": {
-    "worst_s": 3.5608416625,
-    "total_s": 142.993,
+    "worst_s": 1.9815021879999999,
+    "total_s": 80.749,
     "seeds": {
       "1": {
-        "worst_s": 3.5608416625,
-        "total_s": 63.201702077499995,
-        "digest": 3723209139142183562
+        "worst_s": 1.9815021879999999,
+        "total_s": 37.98556581,
+        "digest": 8265609263046096989
       },
       "2": {
-        "worst_s": 1.943564247,
-        "total_s": 36.85659870399999,
-        "digest": 9101894497523163061
+        "worst_s": 1.671674541,
+        "total_s": 19.425338299,
+        "digest": 3622538080682918873
       },
       "3": {
-        "worst_s": 2.2960336745000003,
-        "total_s": 42.9345793845,
-        "digest": 5706382521542547007
+        "worst_s": 1.37800193,
+        "total_s": 23.338153998500005,
+        "digest": 13163870520151571275
       }
     }
   },
   "bench_steps": {
-    "steps_per_s": 15187.835447828735,
-    "steps": 116086,
+    "steps_per_s": 26962.672205779814,
+    "steps": 115398,
     "games": 512,
-    "digest": 17242418957217220417
+    "digest": 12937972573997152745
   }
 }

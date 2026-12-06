@@ -1184,15 +1184,30 @@ fn surplus_of_mana_made_while_paying_floats() {
     assert_eq!(owed(&game), "{2}{R}");
     tap(&mut game, "Sol Ring");
     assert_eq!(game.state.players[0].mana_pool, Mana::parse("RG2"));
+    assert!(committed(&game).is_empty());
     pay_cost(&mut game);
-    finish_spending(&mut game);
-    assert!(game.pending_choice.is_none());
-    assert_eq!(untapped(&game), ["Mountain"]);
-    assert_eq!(
-        spell_receipt(&game, "Gray Ogre").amounts(),
-        [0, 0, 0, 1, 1, 1]
-    );
-    assert_eq!(game.state.players[0].mana_pool, Mana::parse("C"));
+    // Choosing colorless first still leaves a real choice for the second
+    // generic pip. The earlier Forest mana was not earmarked for the cost.
+    let spend_color = |game: &mut Game, symbol: &str| {
+        let label = format!("Spend {{{symbol}}} (expires at step end)");
+        let index = payment_labels(game)
+            .iter()
+            .position(|offer| *offer == label)
+            .unwrap_or_else(|| panic!("missing {label}"));
+        game.step(index).unwrap();
+    };
+    spend_color(&mut game, "C");
+    for (spend, float, amounts) in [
+        ("G", "C", [0, 0, 0, 1, 1, 1]),
+        ("C", "G", [0, 0, 0, 1, 0, 2]),
+    ] {
+        let mut fork = game.clone();
+        spend_color(&mut fork, spend);
+        assert!(fork.pending_choice.is_none());
+        assert_eq!(untapped(&fork), ["Mountain"]);
+        assert_eq!(spell_receipt(&fork, "Gray Ogre").amounts(), amounts);
+        assert_eq!(fork.state.players[0].mana_pool, Mana::parse(float));
+    }
 }
 
 /// A payer can produce more usable units than the cost requires.
