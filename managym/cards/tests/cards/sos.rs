@@ -4010,3 +4010,59 @@ fn inkling_mascot_gains_flying_when_its_controller_casts_a_creature_targeting_sp
     settle(&mut s);
     assert!(keywords(&s, mascot).has(Keyword::Flying));
 }
+
+#[test]
+fn forum_necroscribe_repartee_returns_a_creature_card_from_the_graveyard() {
+    use crate::support::{
+        game::{move_to_hand, plant_in_graveyard},
+        inspect::zone_of,
+    };
+
+    let mut s = response_priority_setup(&["Forum Necroscribe", "Runeclaw Bear", "Lightning Bolt", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Forum Necroscribe");
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert_ne!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn snooping_page_cannot_be_blocked_after_repartee() {
+    use crate::support::game::move_to_hand;
+
+    let mut s = response_priority_setup(&["Snooping Page", "Runeclaw Bear", "Lightning Bolt"]);
+    let page = s.force_permanent_on_battlefield(0, "Snooping Page");
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    assert!(!s.game().cant_be_blocked(page));
+
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    settle(&mut s);
+    assert!(s.game().cant_be_blocked(page));
+}
+
+#[test]
+fn conciliators_duelist_repartee_exiles_a_creature_until_the_next_end_step() {
+    use crate::support::game::move_to_hand;
+
+    let mut s = response_priority_setup(&["Conciliator's Duelist", "Runeclaw Bear", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Conciliator's Duelist");
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let bear_card = card_of(&s, bear);
+
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    assert!(s.choose_target(Target::Permanent(bear)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bear_card), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Runeclaw Bear").len(), 1);
+}
