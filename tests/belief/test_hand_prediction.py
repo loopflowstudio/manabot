@@ -232,13 +232,7 @@ def test_train_and_load_predictor_through_native_rows(
         encoding = model.encode(prepared)
         programs = model.encoder.semantic_cards.definitions(prepared.programs)
         names = model.encoder.name_candidates
-        public = (
-            names.public_definitions(
-                programs, bucketed=prepared.bucket_needs is not None
-            )
-            if names is not None
-            else programs
-        )
+        public = names.public_definitions(programs) if names is not None else programs
         expected = model.encoder.stream_norms["definition"](public[columns])
         torch.testing.assert_close(encoding.definitions[columns], expected)
 
