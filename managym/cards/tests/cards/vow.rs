@@ -810,15 +810,55 @@ fn visionary_exiles(s: &mut Scenario, visionary: PermanentId, top: &str) -> Obje
     exiled
 }
 
-fn play_exiled_land(s: &mut Scenario, land: ObjectId) {
+fn exiled_land_offer(s: &mut Scenario, land: ObjectId) -> Option<usize> {
     s.game_mut().scenario_refresh_priority().unwrap();
-    let index = s
-        .action_space()
+    let land = now(s, land);
+    s.action_space()
         .actions
         .iter()
         .position(|action| matches!(action, Action::PlayLand { object, .. } if *object == land))
-        .expect("the exiled land is playable");
+}
+
+fn play_exiled_land(s: &mut Scenario, land: ObjectId) {
+    let index = exiled_land_offer(s, land).expect("the exiled land is playable");
     s.step_action(index);
+}
+
+/// Check each restriction in CR 305.2 separately, while the grant is live.
+fn assert_exiled_land_uses_normal_timing(s: &mut Scenario, land: ObjectId) {
+    assert!(exiled_land_offer(s, land).is_some());
+
+    s.set_player_mana_pool(0, "R");
+    cast(s, "Lightning Bolt");
+    target_opponent(s);
+    assert_eq!(stack_len(s), 1);
+    assert!(
+        exiled_land_offer(s, land).is_none(),
+        "the stack isn't empty"
+    );
+    settle(s);
+    assert!(exiled_land_offer(s, land).is_some());
+
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(exiled_land_offer(s, land).is_none(), "not a main phase");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(exiled_land_offer(s, land).is_some());
+
+    play::play_land(s, "Island");
+    assert!(
+        exiled_land_offer(s, land).is_none(),
+        "already played a land"
+    );
+    assert_eq!(zone_of(s, land), Some(ZoneType::Exile));
+}
+
+#[test]
+fn voltaic_visionary_exiled_land_uses_normal_timing() {
+    let mut s = five_color_setup(&["Voltaic Visionary", "Lightning Bolt"]);
+    let visionary = s.force_permanent_on_battlefield(0, "Voltaic Visionary");
+    clear_summoning_sickness(&mut s, visionary);
+    let land = visionary_exiles(&mut s, visionary, "Mountain");
+    assert_exiled_land_uses_normal_timing(&mut s, land);
 }
 
 /// Playing a land Voltaic Visionary exiled transforms it into Volt-Charged
@@ -901,6 +941,34 @@ fn voltaic_visionary_after_a_flicker_is_not_linked_to_its_exiled_card() {
     settle(&mut s);
     assert_eq!(name(&s, returned), "Voltaic Visionary");
     assert!(s.game().state.stack_objects.is_empty());
+}
+
+#[test]
+fn voltaic_visionary_remains_blocking_after_it_transforms() {
+    let mut s = five_color_setup(&["Voltaic Visionary", "Gray Ogre"]);
+    let visionary = s.force_permanent_on_battlefield(1, "Voltaic Visionary");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    choose(&mut s, |action| {
+        matches!(action, Action::DeclareBlocker { blocker, attacker: Some(attacker), .. }
+            if *blocker == visionary && *attacker == ogre)
+    });
+    assert_eq!(s.current_step(), StepKind::DeclareBlockers);
+    s.game_mut()
+        .transform_permanent(visionary, TransformCause::Instruction);
+    assert_eq!(name(&s, visionary), "Volt-Charged Berserker");
+    assert_eq!(cant_block_sources(&s, visionary), [None]);
+
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 20);
+    assert_eq!(
+        zone_of(&s, card_of(&s, visionary)),
+        Some(ZoneType::Battlefield)
+    );
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
 }
 
 /// Koh, the Face Stealer acquires Voltaic Visionary's two linked abilities
@@ -6533,48 +6601,36 @@ fn hospitality_on_opponent(s: &mut Scenario) -> PermanentId {
 
 /// Curse of Hospitality: only creatures attacking the enchanted player
 /// itself have trample, not one attacking their planeswalker (CR 506.2).
-/// The one that deals it combat damage makes that player exile their top
-/// card, which the attacking player may cast this turn spending mana as
-/// though it were any color (CR 609.4b); the planeswalker's attacker
-/// triggers nothing.
+/// Each creature that hits the player exiles a separate top card, which
+/// its controller can play this turn using any color of mana (CR 609.4b).
 #[test]
 fn curse_of_hospitality_tramples_at_its_player_and_lends_their_top_card() {
     let mut s = five_color_unfunded_setup(&[
         "Curse of Hospitality",
         "Gray Ogre",
+        "Runeclaw Bear",
         "Ajani, Caller of the Pride",
         "Cephalid Inkmage",
     ]);
     s.set_player_mana_pool(0, "2R");
     hospitality_on_opponent(&mut s);
     let at_player = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let also_at_player = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
     let at_walker = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let walker = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
     game::set_counters(&mut s, walker, CounterKind::Loyalty, 4);
     let walker_object = card_of(&s, walker);
-    let top = s
-        .game()
-        .state
-        .zones
-        .zone_objects(ZoneType::Library, PlayerId(1))
-        .iter()
-        .copied()
-        .find(|&id| s.game().state[id].name == "Cephalid Inkmage")
-        .unwrap();
-    s.game_mut().state.players[1].known_library.forget_order();
-    s.game_mut()
-        .state
-        .zones
-        .reposition(ZoneType::Library, PlayerId(1), top, usize::MAX);
+    let top = game::pin_library_top(&mut s, 1, &["Cephalid Inkmage", "Island", "Plains"]);
     let library = s.game().state.zones.size(ZoneType::Library, PlayerId(1));
 
-    for attacker in [at_player, at_walker] {
+    for attacker in [at_player, also_at_player, at_walker] {
         clear_summoning_sickness(&mut s, attacker);
         assert!(!keywords(&s, attacker).has(Keyword::Trample));
     }
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     let wanted = [
         (at_player, AttackTarget::Player(PlayerId(1))),
+        (also_at_player, AttackTarget::Player(PlayerId(1))),
         (at_walker, AttackTarget::Permanent(walker_object)),
     ];
     while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
@@ -6591,11 +6647,13 @@ fn curse_of_hospitality_tramples_at_its_player_and_lends_their_top_card() {
     assert!(!keywords(&s, at_player).has(Keyword::Trample));
     assert_eq!(
         s.game().state.zones.size(ZoneType::Library, PlayerId(1)),
-        library - 1,
-        "one trigger, from the creature that hit the player"
+        library - 2,
+        "one trigger per creature that hit the player, none for the planeswalker"
     );
-    let exiled = now(&s, top);
+    let exiled = now(&s, top[0]);
     assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Library));
     // {2}{U} paid with three red; two red is short.
     s.set_player_mana_pool(0, "RR");
     assert!(!castable(&mut s, exiled));
@@ -9124,6 +9182,42 @@ fn impulse_exile(s: &mut Scenario, name: &str) -> ObjectId {
     now(s, card)
 }
 
+#[test]
+fn reckless_impulse_exile_respects_costs_and_normal_timing() {
+    let mut s = five_color_unfunded_setup(&["Reckless Impulse", "Divination", "Lightning Bolt"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let cards = pin_top(&mut s, &["Mountain", "Divination"]);
+    let (land, divination) = (cards[0], cards[1]);
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Reckless Impulse");
+    settle(&mut s);
+    for card in [land, divination] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    assert_exiled_land_uses_normal_timing(&mut s, land);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    s.set_player_mana_pool(0, "2U");
+    assert!(
+        !castable(&mut s, divination),
+        "a sorcery on the opponent's turn"
+    );
+    assert!(exiled_land_offer(&mut s, land).is_none());
+
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "U");
+    assert!(!castable(&mut s, divination), "still costs {{2}}{{U}}");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, divination);
+    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).spent.mana().len(), 3);
+    settle(&mut s);
+    play_exiled_land(&mut s, land);
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Battlefield));
+}
+
 /// Uncleaved, Lantern Flare's X is the number of creatures its caster
 /// controls, so no X is announced.
 #[test]
@@ -9660,6 +9754,42 @@ fn cemetery_desecrator_dies_exiling_another_card_and_removes_x_counters() {
     );
 }
 
+fn hauken_exiles_from_hand(
+    s: &mut Scenario,
+    jacob: PermanentId,
+    name: &str,
+    transform: bool,
+) -> ObjectId {
+    let card = force_new_card_in_hand(s, 0, name);
+    let drawn = pin_top(s, &["Mountain"])[0];
+    s.game_mut().state.permanents[jacob]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    activate(s, jacob, 0);
+    resolve_top(s);
+    assert_eq!(
+        zone_of(s, drawn),
+        Some(ZoneType::Hand),
+        "draw before choosing a card to exile"
+    );
+    select_card(s, card);
+    assert_eq!(
+        zone_of(s, card),
+        Some(ZoneType::Exile),
+        "exile before choosing to pay"
+    );
+    choose(s, |action| {
+        matches!(action, Action::Decline { .. }) != transform
+    });
+    settle(s);
+    let card = now(s, card);
+    assert_eq!(zone_of(s, card), Some(ZoneType::Exile));
+    assert_eq!(shown_face_down(s, 0, card), Some(true));
+    assert_eq!(shown_face_down(s, 1, card), None);
+    card
+}
+
 /// Jacob exiles a card from hand face down: its controller sees it, the
 /// opponent doesn't. Transformed, Hauken's Insight still owns that exile
 /// (CR 607.2a) and adds its upkeep's. Once during each of its controller's
@@ -9677,42 +9807,12 @@ fn jacob_hauken_face_down_exile_stays_private_and_playable_after_transform() {
     s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
     let jacob = s.force_permanent_on_battlefield(0, "Jacob Hauken, Inspector");
     clear_summoning_sickness(&mut s, jacob);
-    let inspect_exile = |s: &mut Scenario, name: &str, transform: bool| {
-        let card = force_new_card_in_hand(s, 0, name);
-        let drawn = pin_top(s, &["Mountain"])[0];
-        s.game_mut().state.permanents[jacob]
-            .as_mut()
-            .unwrap()
-            .tapped = false;
-        activate(s, jacob, 0);
-        resolve_top(s);
-        assert_eq!(
-            zone_of(s, drawn),
-            Some(ZoneType::Hand),
-            "draw before choosing a card to exile"
-        );
-        select_card(s, card);
-        assert_eq!(
-            zone_of(s, card),
-            Some(ZoneType::Exile),
-            "exile before choosing to pay"
-        );
-        choose(s, |action| {
-            matches!(action, Action::Decline { .. }) != transform
-        });
-        settle(s);
-        let card = now(s, card);
-        assert_eq!(zone_of(s, card), Some(ZoneType::Exile));
-        assert_eq!(shown_face_down(s, 0, card), Some(true));
-        assert_eq!(shown_face_down(s, 1, card), None);
-        card
-    };
-    let retribution = inspect_exile(&mut s, "Fierce Retribution", false);
+    let retribution = hauken_exiles_from_hand(&mut s, jacob, "Fierce Retribution", false);
     assert_eq!(
         s.game().characteristics(jacob).name,
         "Jacob Hauken, Inspector"
     );
-    let bolt = inspect_exile(&mut s, "Lightning Bolt", true);
+    let bolt = hauken_exiles_from_hand(&mut s, jacob, "Lightning Bolt", true);
     assert_eq!(s.game().characteristics(jacob).name, "Hauken's Insight");
     assert_eq!(shown_face_down(&s, 0, retribution), Some(true));
 
@@ -9743,6 +9843,42 @@ fn jacob_hauken_face_down_exile_stays_private_and_playable_after_transform() {
     settle(&mut s);
     s.assert_life(1, 17);
     assert!(!castable(&mut s, ogre), "once during each of your turns");
+}
+
+#[test]
+fn haukens_insight_exiled_land_uses_normal_timing() {
+    let mut s = five_color_setup(&["Jacob Hauken, Inspector", "Lightning Bolt"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let jacob = s.force_permanent_on_battlefield(0, "Jacob Hauken, Inspector");
+    clear_summoning_sickness(&mut s, jacob);
+    let land = hauken_exiles_from_hand(&mut s, jacob, "Forest", true);
+    assert_exiled_land_uses_normal_timing(&mut s, land);
+}
+
+#[test]
+fn haukens_insight_cannot_play_cards_exiled_before_it_left() {
+    let mut s = five_color_setup(&["Jacob Hauken, Inspector", "Gray Ogre", "Divination"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let jacob = s.force_permanent_on_battlefield(0, "Jacob Hauken, Inspector");
+    clear_summoning_sickness(&mut s, jacob);
+    let ogre = hauken_exiles_from_hand(&mut s, jacob, "Gray Ogre", true);
+    assert!(castable(&mut s, ogre));
+    let source = card_of(&s, jacob);
+    let graveyard = move_card(&mut s, source, ZoneType::Graveyard);
+    assert!(!castable(&mut s, ogre));
+
+    let returned = move_card(&mut s, graveyard, ZoneType::Battlefield);
+    assert_ne!(returned, source);
+    let jacob = permanent_of(&s, returned).unwrap();
+    clear_summoning_sickness(&mut s, jacob);
+    let divination = hauken_exiles_from_hand(&mut s, jacob, "Divination", true);
+    assert_eq!(name(&s, jacob), "Hauken's Insight");
+    assert!(castable(&mut s, divination));
+    assert!(
+        !castable(&mut s, ogre),
+        "the earlier object still owns the link"
+    );
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
 }
 
 fn battlefield_named(s: &Scenario, player: usize, name: &str) -> usize {
@@ -10166,12 +10302,16 @@ fn grolnok_casts_owned_croak_exile_on_opponents_turn_without_any_mana() {
     }
 
     s.advance_to_active_step(0, StepKind::PostcombatMain);
-    s.game_mut().scenario_refresh_priority().unwrap();
-    let land = now(&s, forest);
-    choose(
-        &mut s,
-        |a| matches!(a, Action::PlayLand { object, .. } if *object == land),
-    );
+    assert!(exiled_land_offer(&mut s, forest).is_some());
+    let source = card_of(&s, grolnok);
+    move_card(&mut s, source, ZoneType::Graveyard);
+    assert!(exiled_land_offer(&mut s, forest).is_none());
+    s.set_player_mana_pool(0, "1WW");
+    assert!(!castable(&mut s, snare), "no Grolnok, no permission");
+    s.game_mut()
+        .scenario_force_battlefield(PlayerId(0), "Grolnok, the Omnivore", true)
+        .unwrap();
+    play_exiled_land(&mut s, forest);
     assert_eq!(zone_of(&s, forest), Some(ZoneType::Battlefield));
 
     s.advance_to_active_step(1, StepKind::Main);
@@ -10180,15 +10320,29 @@ fn grolnok_casts_owned_croak_exile_on_opponents_turn_without_any_mana() {
     s.set_player_mana_pool(0, "RRR");
     let exiled = now(&s, snare);
     assert!(!castable(&mut s, exiled), "its own colors, not any mana");
-    let source = card_of(&s, grolnok);
-    move_card(&mut s, source, ZoneType::Graveyard);
-    s.set_player_mana_pool(0, "1WW");
-    assert!(!castable(&mut s, exiled), "no Grolnok, no permission");
-    s.game_mut()
-        .scenario_force_battlefield(PlayerId(0), "Grolnok, the Omnivore", true)
-        .unwrap();
     s.set_player_mana_pool(0, "1WW");
     assert!(castable(&mut s, exiled), "flash on the opponent's turn");
+}
+
+#[test]
+fn grolnok_exiles_permanents_milled_without_a_frog_attacking() {
+    let mut s = five_color_setup(&[
+        "Grolnok, the Omnivore",
+        "Undead Butler",
+        "Lightning Bolt",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Grolnok, the Omnivore");
+    let cards = pin_top(&mut s, &["Forest", "Lightning Bolt", "Gray Ogre"]);
+    play::enter_and_settle(&mut s, "Undead Butler");
+    for card in [cards[0], cards[2]] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        assert_eq!(
+            s.game().state.object_counters[&now(&s, card)].get(CounterKind::Croak),
+            1
+        );
+    }
+    assert_eq!(zone_of(&s, cards[1]), Some(ZoneType::Graveyard));
 }
 
 /// Dollhouse of Horrors copies the card its cost exiled (CR 400.7j): a 0/0
@@ -10285,6 +10439,74 @@ fn brides_gown_and_grooms_finery_complete_each_other_on_your_creatures() {
     assert_eq!(s.game().characteristics(groom).pt(), (2, 2));
 }
 
+#[test]
+fn chandra_untargeted_first_ability_can_be_responded_to() {
+    let mut s = five_color_unfunded_setup(&["Chandra, Dressed to Kill", "Lightning Bolt"]);
+    let chandra = s.force_permanent_on_battlefield(0, "Chandra, Dressed to Kill");
+    set_counters(&mut s, chandra, CounterKind::Loyalty, 3);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    activate(&mut s, chandra, 0);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(stack_len(&s), 1);
+    assert_eq!(inspect::top_activation(&s).targets.len(), 0);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(chandra)));
+    resolve_top(&mut s);
+    assert_eq!(counters_of(&s, chandra, CounterKind::Loyalty), 1);
+    assert_eq!(stack_len(&s), 1);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn chandra_middle_checks_the_exiled_card_and_keeps_normal_casting_rules() {
+    for ability in [1, 2] {
+        let mut s = five_color_unfunded_setup(&[
+            "Chandra, Dressed to Kill",
+            "Consider",
+            "Runescale Stormbrood",
+        ]);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        let chandra = s.force_permanent_on_battlefield(0, "Chandra, Dressed to Kill");
+        set_counters(&mut s, chandra, CounterKind::Loyalty, 8);
+        let dragon = pin_top(&mut s, &["Runescale Stormbrood"])[0];
+        activate(&mut s, chandra, ability);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, dragon), Some(ZoneType::Exile));
+
+        s.set_player_mana_pool(0, "2R");
+        assert!(!castable(&mut s, dragon), "both abilities require payment");
+        s.set_player_mana_pool(0, "3R");
+        assert_eq!(cast_profiles(&mut s, dragon), [SpellProfile::Front]);
+
+        s.set_player_mana_pool(0, "3RUU");
+        let consider = cast(&mut s, "Consider");
+        let expected: &[_] = if ability == 1 {
+            &[SpellProfile::Omen]
+        } else {
+            &[]
+        };
+        assert_eq!(cast_profiles(&mut s, dragon), expected);
+        if ability == 1 {
+            cast_card(&mut s, dragon);
+            assert!(s.choose_target(Target::StackSpell(consider)));
+            assert_eq!(top_spell(&s).profile, SpellProfile::Omen);
+            assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+            assert_eq!(top_spell(&s).spent.mana().len(), 2);
+            let hand_size = hand(&s, 0).len();
+            settle(&mut s);
+            assert_eq!(hand(&s, 0).len(), hand_size, "Consider was countered");
+        }
+    }
+}
+
 /// Chandra's −7 exiles five cards she lets her controller cast only as red
 /// spells this turn, and the emblem deals the mana spent on each red spell
 /// to any target. Only the red spell shows a permission to viewers.
@@ -10375,6 +10597,39 @@ fn chandra_ultimate_casts_red_spells_and_emblem_deals_mana_spent() {
     }
     settle(&mut s);
     s.assert_life(1, 20 - 3 - 1);
+}
+
+#[test]
+fn chandra_emblem_counts_the_casting_tax_but_not_ward_payment() {
+    let mut s = five_color_unfunded_setup(&[
+        "Chandra, Dressed to Kill",
+        "Thalia, Guardian of Thraben",
+        "Lightning Bolt",
+        "Dirgur Island Dragon",
+    ]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let chandra = s.force_permanent_on_battlefield(0, "Chandra, Dressed to Kill");
+    set_counters(&mut s, chandra, CounterKind::Loyalty, 7);
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let dragon = s.force_permanent_on_battlefield(1, "Dirgur Island Dragon");
+    let bolt = pin_top(&mut s, &["Lightning Bolt"])[0];
+    activate(&mut s, chandra, 2);
+    settle(&mut s);
+
+    s.set_player_mana_pool(0, "3R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(dragon)));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    target_opponent(&mut s);
+    assert_eq!(top_spell(&s).spent.mana().len(), 2, "one extra from Thalia");
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert_eq!(permanent(&s, dragon).damage, 3, "the Bolt resolved");
+    s.assert_life(1, 18);
 }
 
 /// Foreboding Statue's omen counter is part of its mana ability, so paying
