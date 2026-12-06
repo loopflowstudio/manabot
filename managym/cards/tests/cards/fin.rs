@@ -222,7 +222,6 @@ fn esper_origins_reveals_a_sorcery_and_stays_exiled_on_an_ordinary_return() {
     assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
 }
 
-// Release notes: fin/transforming-dfc #1 (CR 712.6d), #4 (CR 204.2)
 #[test]
 fn cecil_transforms_in_place_under_a_pending_bolt_and_protects_other_attackers() {
     let mut s = five_color_setup(&[
@@ -928,11 +927,8 @@ fn mana_value_seen(s: &Scenario, permanent: PermanentId) -> u8 {
         .mana_value()
 }
 
-// Release notes: fin/transforming-dfc #3 (CR 202.3b), #8 (CR 712.11a)
 #[test]
 fn clone_of_either_cecil_face_is_single_faced() {
-    use managym::state::game_object::Target;
-    use managym::state::{ability::Effect, card::ActivatedAbilityDefinition};
     let mut s = five_color_setup(&["Cecil, Dark Knight", "Clone"]);
     // The opponent's Cecil keeps the legend rule out of the way.
     let cecil = s.force_permanent_on_battlefield(1, "Cecil, Dark Knight");
@@ -968,31 +964,13 @@ fn clone_of_either_cecil_face_is_single_faced() {
         .transform_permanent(back, TransformCause::Instruction);
     assert_eq!(shown(&s, back).name, "Cecil, Redeemed Paladin");
     assert_eq!(permanent(&s, back).transforms, 0);
-    let clone = card_of(&s, back);
-    // Give the single-faced copy a Crystal Fragments-style flicker.
-    s.game_mut().state[clone]
-        .activated_abilities
-        .push(ActivatedAbilityDefinition {
-            effects: Effect::exile_and_return_transformed(None, None),
-            ..Default::default()
-        });
-    s.game_mut().scenario_refresh_priority().unwrap();
-    activate(&mut s, back, 0);
-    settle(&mut s);
-    assert_eq!(zone_of(&s, clone), Some(ZoneType::Exile));
-    assert_eq!(s.game().state[now(&s, clone)].name, "Clone");
 }
 
-/// Under closed decklists, a token copied from either face exposes its two
-/// definitions even after the original returns to its owner's hidden hand.
 // Release notes: fin/transforming-dfc #9 (CR 707.8a)
 #[test]
-fn a_transformed_cecil_token_copy_captures_its_copied_definition() {
+fn double_faced_token_copies_keep_both_faces() {
     use crate::support::game::deck;
-    use managym::{
-        cards::content_pack::default_content_pack,
-        state::{game_object::Target, player::DecklistDisclosure},
-    };
+    use managym::{cards::content_pack::default_content_pack, state::player::DecklistDisclosure};
     let mut s = Scenario::new(
         deck(&[
             ("Island", 32),
@@ -1037,6 +1015,7 @@ fn a_transformed_cecil_token_copy_captures_its_copied_definition() {
             s.game_mut()
                 .transform_permanent(token, TransformCause::Instruction);
         }
+        // Both token faces remain public even with the original hidden.
         s.pass_priority();
         let viewer = s.action_space().player.unwrap();
         assert_eq!(viewer, PlayerId(1));
@@ -1046,6 +1025,24 @@ fn a_transformed_cecil_token_copy_captures_its_copied_definition() {
             assert!(capture.definitions.contains_key(&id.0), "{name}");
         }
     }
+
+    let mut s = five_color_setup(&["Ardyn, the Usurper", "Garland, Knight of Cornelia"]);
+    s.force_permanent_on_battlefield(0, "Ardyn, the Usurper");
+    let card = plant_in_graveyard(&mut s, 0, "Garland, Knight of Cornelia");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(s.choose_target(Target::GraveyardCard(card)));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    let copies = battlefield_tokens(&s, 0);
+    assert_eq!(copies.len(), 1);
+    let token = copies[0];
+    assert_eq!(name_of(&s, token), "Garland, Knight of Cornelia");
+    assert_eq!(s.game().characteristics(token).pt(), (5, 5));
+    transform(&mut s, token);
+    assert_eq!(name_of(&s, token), "Chaos, the Endless");
+    assert_eq!(s.game().characteristics(token).pt(), (5, 5));
+    transform(&mut s, token);
+    assert_eq!(name_of(&s, token), "Garland, Knight of Cornelia");
 }
 
 #[test]
@@ -6006,6 +6003,27 @@ fn crystal_fragments_returns_as_alexander_and_prevents_damage_to_your_creatures(
     );
 }
 
+// Release notes: fin/transforming-dfc #8 (CR 712.14a)
+#[test]
+fn single_faced_copy_of_crystal_fragments_stays_exiled() {
+    let mut s = five_color_setup(&["Copy Artifact", "Crystal Fragments"]);
+    let fragments = s.force_permanent_on_battlefield(0, "Crystal Fragments");
+    let copy = cast(&mut s, "Copy Artifact");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(fragments)));
+    settle(&mut s);
+    let permanent = permanent_of(&s, copy).expect("Copy Artifact entered");
+    assert_eq!(name_of(&s, permanent), "Crystal Fragments");
+
+    activate(&mut s, permanent, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, copy), Some(ZoneType::Exile));
+    assert_eq!(s.game().state[now(&s, copy)].name, "Copy Artifact");
+    assert_eq!(name_of(&s, fragments), "Crystal Fragments");
+}
+
 /// "Creatures you control" asks Alexander's controller, not the damage source's:
 /// an opponent's Bolt at the opponent's own creature is not prevented.
 #[test]
@@ -8332,20 +8350,6 @@ fn ardyn_keeps_noncreature_types_of_an_exiled_artifact_creature() {
     assert_eq!(face.creature_types.listed(), vec!["Demon"]);
 }
 
-#[test]
-fn ardyn_copies_the_front_face_of_an_exiled_transforming_creature() {
-    let mut s = five_color_setup(&["Ardyn, the Usurper", "Garland, Knight of Cornelia"]);
-    s.force_permanent_on_battlefield(0, "Ardyn, the Usurper");
-    let card = plant_in_graveyard(&mut s, 0, "Garland, Knight of Cornelia");
-    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-    assert!(s.choose_target(Target::GraveyardCard(card)));
-    resolve_everything(&mut s);
-    let copies = battlefield_tokens(&s, 0);
-    assert_eq!(copies.len(), 1);
-    assert_eq!(name_of(&s, copies[0]), "Garland, Knight of Cornelia");
-    assert_eq!(s.game().characteristics(copies[0]).pt(), (5, 5));
-}
-
 // Release notes: fin/flashback #1, #4 (CR 702.34a), #3 (CR 601.2f)
 #[test]
 fn resentful_revelation_pays_flashback_and_exiles_on_any_departure() {
@@ -8404,45 +8408,150 @@ fn town_subtype_has_no_intrinsic_mana_ability() {
         )));
 }
 
-// Release notes: fin/transforming-dfc #2 (CR 712.6a), #5 and #7 (CR 712.11a)
+// Release notes: fin/transforming-dfc #1–4 (CR 712.8, 202.3b, 204.2)
 #[test]
-fn cecil_casts_front_face_and_returns_front_face_without_an_instruction() {
-    use crate::support::play::move_and_settle;
+fn fin_double_faced_cards_use_the_shown_face_and_front_mana_value() {
+    use managym::state::card::PrintedCharacteristics;
 
-    let mut s = five_color_setup(&["Cecil, Dark Knight"]);
-    let card = move_to_hand(&mut s, "Cecil, Dark Knight");
-    let assert_front = |s: &Scenario| {
-        let obj = &s.game().state[now(s, card)];
-        assert_eq!(obj.name, "Cecil, Dark Knight");
-        assert!(obj.keywords.has(Keyword::Deathtouch));
-        assert!(!obj.keywords.has(Keyword::Lifelink));
-        assert!(obj.types.is_creature());
+    for definition in managym_cards::catalog()
+        .iter()
+        .filter(|card| card.key.starts_with("fin."))
+    {
+        let front = &definition.printed;
+        let meld_component = matches!(front.name.as_str(), FANG | VANILLE);
+        let back = definition.back_face.as_deref();
+        if meld_component {
+            // The Oracle ruling is also attached to the meld components,
+            // but Ragnarok is a combined face, not either card's back face.
+            assert!(back.is_none(), "{}", front.name);
+        } else if back.is_none() || front.modal_back {
+            continue;
+        }
+
+        let value = front
+            .mana_cost
+            .as_ref()
+            .map_or(0, |cost| cost.mana_value_at(0));
+        let mut s = five_color_setup(&[&front.name]);
+        let card = move_to_hand(&mut s, &front.name);
+        let check = |s: &Scenario, zone, face: &PrintedCharacteristics| {
+            let object = now(s, card);
+            assert_eq!(zone_of(s, card), Some(zone), "{}", front.name);
+            let shown = &s.game().state[object];
+            assert_eq!(shown.name, face.name, "{zone:?}");
+            assert!(
+                &**shown == face,
+                "{} must use only its shown face in {zone:?}",
+                shown.name
+            );
+            assert_eq!(
+                shown.mana_value_with_x(0),
+                value,
+                "{} in {zone:?}",
+                shown.name
+            );
+            if let Some(id) = permanent_of(s, card) {
+                let view = s.game().characteristics(id);
+                let colors = face.color_override.clone().unwrap_or_else(|| {
+                    face.mana_cost
+                        .as_ref()
+                        .map_or_else(Colors::default, |cost| cost.colors())
+                });
+                assert_eq!(view.name, face.name);
+                assert_eq!(view.types, face.types, "{}", face.name);
+                assert_eq!(view.subtypes, face.subtypes, "{}", face.name);
+                assert_eq!(view.colors, colors, "{}", face.name);
+            }
+        };
+        check(&s, ZoneType::Hand, front);
+        if front.types.is_land() {
+            command(
+                &mut s,
+                |a| matches!(a, Action::PlayLand { object, .. } if *object == card),
+            );
+        } else {
+            cast_card(&mut s, card);
+            spend_colorless(&mut s);
+            assert_eq!(top_spell(&s).object, now(&s, card));
+            check(&s, ZoneType::Stack, front);
+            settle(&mut s);
+        }
+
+        if front.types.is_permanent() {
+            check(&s, ZoneType::Battlefield, front);
+            let Some(back) = back else {
+                continue;
+            };
+            let id = permanent_of(&s, card).unwrap();
+            transform(&mut s, id);
+            check(&s, ZoneType::Battlefield, back);
+        } else {
+            let back = back.expect("Esper Origins has a permanent back face");
+            check(&s, ZoneType::Graveyard, front);
+            cast_card(&mut s, card);
+            spend_colorless(&mut s);
+            check(&s, ZoneType::Stack, front);
+            surveil(&mut s, "Plains");
+            settle(&mut s);
+            check(&s, ZoneType::Battlefield, back);
+            let id = permanent_of(&s, card).unwrap();
+            set_counters(&mut s, id, CounterKind::Finality, 0);
+        }
+
+        for zone in [
+            ZoneType::Hand,
+            ZoneType::Graveyard,
+            ZoneType::Exile,
+            ZoneType::Library,
+        ] {
+            let mut departed = s.clone();
+            move_card(&mut departed, card, zone);
+            let destination = match (definition.key, zone) {
+                // Hades' replacement applies to its own departure.
+                ("fin.emet_selch_unsundered", ZoneType::Graveyard) => ZoneType::Exile,
+                _ => zone,
+            };
+            check(&departed, destination, front);
+        }
+    }
+}
+
+// Release notes: fin/transforming-dfc #5 and #7 (CR 712.14)
+#[test]
+fn double_faced_cards_enter_front_up_unless_instructed_otherwise() {
+    let assert_face = |s: &Scenario, card, name, back_up| {
+        let id = permanent_of(s, card).expect("entered the battlefield");
+        assert_eq!(name_of(s, id), name);
+        assert_eq!(shown(s, id).is_transformed(), back_up);
     };
-    assert_front(&s);
-    cast_card(&mut s, card);
-    spend_colorless(&mut s);
-    assert_eq!(top_spell(&s).object, now(&s, card));
-    assert_front(&s);
-    settle(&mut s);
-    assert_front(&s);
-    let cecil = permanent_of(&s, card).unwrap();
-    s.game_mut()
-        .transform_permanent(cecil, TransformCause::Instruction);
-    let exiled = move_and_settle(&mut s, card, ZoneType::Exile);
-    assert_front(&s);
-    move_and_settle(&mut s, exiled, ZoneType::Battlefield);
-    assert_front(&s);
-    assert!(permanent_of(&s, exiled).is_some());
 
-    let mut s = five_color_setup(&["Esper Origins"]);
-    let grave = plant_in_graveyard(&mut s, 0, "Esper Origins");
-    cast_card(&mut s, grave);
-    spend_colorless(&mut s);
-    surveil(&mut s, "Plains");
+    let mut s = five_color_setup(&["Crystal Fragments"]);
+    let card = cast(&mut s, "Crystal Fragments");
     settle(&mut s);
-    let saga = permanent_of(&s, grave).unwrap();
-    assert_eq!(shown(&s, saga).name, "Summon: Esper Maduin");
-    assert!(shown(&s, saga).is_transformed());
+    assert_face(&s, card, "Crystal Fragments", false);
+    let fragments = permanent_of(&s, card).unwrap();
+    s.set_player_mana_pool(0, "5WW");
+    activate(&mut s, fragments, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_face(&s, card, "Summon: Alexander", true);
+    settle(&mut s);
+    let exiled = move_and_settle(&mut s, card, ZoneType::Exile);
+    move_and_settle(&mut s, exiled, ZoneType::Battlefield);
+    assert_face(&s, card, "Crystal Fragments", false);
+
+    let mut s = five_color_setup(&["Drogskol Infantry", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = plant_in_graveyard(&mut s, 0, "Drogskol Infantry");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    assert_eq!(
+        s.game().state[top_spell(&s).object].name,
+        "Drogskol Armaments"
+    );
+    settle(&mut s);
+    assert_face(&s, card, "Drogskol Armaments", true);
 }
 
 // Release notes: fin/meld #3 (CR 400.7, 713.6), #5–7 (CR 713.5b–c, 204.2),
