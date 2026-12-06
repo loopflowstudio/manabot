@@ -1445,6 +1445,8 @@ pub struct Game {
     /// hashing like other projections. Ordinary observation reads share it.
     pub(crate) decision_memory_enabled: bool,
     pub(crate) decision_memory_include_own: bool,
+    /// Only the private, winner-only Monte Carlo playout may omit viewer history.
+    pub(crate) record_viewer_history: bool,
     /// Viewer who supplied the opponent deck for this hypothesized branch.
     pub(crate) hypothesized_for: crate::known_decklist::HypothesisSeat,
     /// Monotone opponent deck evidence indexed by `viewer.0` (copy-on-write).
@@ -1506,6 +1508,7 @@ impl Clone for Game {
             // Search branches retain past facts but never record hypothetical choices.
             decision_memory_enabled: false,
             decision_memory_include_own: self.decision_memory_include_own,
+            record_viewer_history: self.record_viewer_history,
             hypothesized_for: self.hypothesized_for,
             seen: self.seen.clone(),
             skip_trivial: self.skip_trivial,

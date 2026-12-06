@@ -895,7 +895,9 @@ impl Game {
     }
 
     pub(crate) fn emit(&mut self, mut event: GameEvent) {
-        crate::agent::policy_history::record(self, &event);
+        if self.record_viewer_history {
+            crate::agent::policy_history::record(self, &event);
+        }
         // A pending gain keeps its ordinal even if more gains commit before
         // trigger matching. Life loss counts the applied amount (CR 119.3).
         if let GameEvent::LifeChanged {
@@ -932,7 +934,9 @@ impl Game {
         }
         self.presentation_event(&event);
         self.state.pending_events_mut().push(event.clone());
-        self.state.observation_events_mut().push(event.clone());
+        if self.record_viewer_history {
+            self.state.observation_events_mut().push(event.clone());
+        }
         self.state.events_mut().push(event);
     }
 
@@ -948,6 +952,9 @@ impl Game {
     /// Presentation projection consumes these facts; policy encoders filter
     /// their event types.
     pub(crate) fn emit_observation_event(&mut self, event: GameEvent) {
+        if !self.record_viewer_history {
+            return;
+        }
         self.presentation_event(&event);
         self.state.observation_events_mut().push(event);
     }

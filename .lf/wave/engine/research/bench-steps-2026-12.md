@@ -64,3 +64,22 @@ The control included the pass-1 change on the synced revision `db6f53b5b5`. Each
 Both differences fell within repeat variation, and the elapsed-time ranges overlapped on both workloads. The staging optimization was discarded. Commit `5427f38dd7` keeps the verification fix. The debug check still recomputes every staged action and leaves a missing tap table empty, so debug and release exercise the same reconstruction path.
 
 A release run of the retained revision reproduced the 113,735 steps, all three search score digests, every control work counter in the 39 constructed cells, and the recipe bytes. It used 36.523 billion instructions for steps and 812.874 billion for search, both within the synced control ranges.
+
+## Viewer history during Monte Carlo search
+
+Search-64 builds its possible worlds with full viewer knowledge. Once it picks an action, each random playout returns only the outcome and whether it hit the step cap. In the post-payment search profile, 270 of 12,807 samples included the opponent-deck evidence scan and 112 included policy history. These costs occur even though the simulation never requests an observation.
+
+The candidate skips updates to the deck-evidence ledger, policy history and observation-event buffer on that private fork, starting with the scored action. It still delivers pending events to triggers, records committed events and updates hand and library knowledge. A caller that advances a live game with `random_playout` can still request its observations afterward.
+
+The paired binaries used the synced source at `c2c40417a9` on the same M1 mini. Each workload ran in control/candidate/candidate/control order. Only the constructed-state binary enabled the benchmark feature.
+
+| Workload | Control, billions of instructions | Candidate, billions | Change in mean |
+| --- | ---: | ---: | ---: |
+| 512 Env games | 36.335, 36.365 | 36.308, 36.354 | −0.05% |
+| Three Search-64 seeds | 806.895, 810.446 | 785.402, 786.064 | −2.84% |
+
+Both search runs retired fewer instructions than either control, whose spread was 0.44%. Search elapsed times overlapped on the shared host (86.76–98.38 s control, 96.95–99.69 s candidate). The step instruction ranges also overlapped. The measured gain is in search CPU work.
+
+Every run reproduced the historical 113,735-step digest or all 120 search decision widths, ordered scores, 22,016 simulations and zero caps. The debug comparison checks each starting action against an ordinary observed playout at its terminal step and one step earlier. Both seats retained identical observation JSON, including policy history, and deck knowledge after search.
+
+All 39 Kuruk and convoke cells matched on counters and outputs. At the synced revision both builds produced state digest `f72fc3277af754b06a110b17be27c6a978ad78772acd3e13b800f66bc4f43ce9` and recipe SHA-256 `147986b88a66ef7d0430d438ded6afa4b4455270666fbe25955496a136b4dd23`. Both hashes had already changed in the synced control.

@@ -239,6 +239,7 @@ impl GameSnapshot {
                 .each_ref()
                 .map(DecisionLog::fork_lineage),
             decision_memory_enabled: self.memory_enabled,
+            record_viewer_history: true,
             decision_memory_include_own: self.include_own,
             policy_history: self.history.clone(),
             published_decision: self.published_decision.clone(),
