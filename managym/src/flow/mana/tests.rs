@@ -2118,7 +2118,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
     }
     assert_eq!(
         suffixes,
-        ["Foreboding Statue", "Tarnished Citadel", "The Great Henge"]
+        ["Ether", "Foreboding Statue", "Tarnished Citadel", "The Great Henge"]
     );
 }
 

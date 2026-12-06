@@ -6422,15 +6422,19 @@ fn judgment_bolt() -> CardDefinition {
         PrintedCharacteristics {
             name: "Judgment Bolt".into(),
             mana_cost: Some(ManaCost::parse("{3}{R}")),
-            spell_effects: vec![
-                Effect::deal_damage(5, ObjectSelector::Target(TargetSpec::creature())),
-                Effect::DealDamageToPlayer {
-                    player: PlayerSelector::TargetController,
-                    amount: ObjectSelector::each_you_control(CardPredicate::subtype("Equipment"))
-                        .count(),
-                    by: None,
-                },
-            ],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
+            // One damage event to the creature and its controller (CR 120.2).
+            spell_effects: vec![Effect::Simultaneously {
+                effects: vec![
+                    Effect::deal_damage(5, ObjectSelector::ClauseTarget(0)),
+                    Effect::DealDamageToPlayer {
+                        player: PlayerSelector::TargetController,
+                        amount: ObjectSelector::each_you_control(CardPredicate::subtype("Equipment"))
+                            .count(),
+                        by: None,
+                    },
+                ],
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

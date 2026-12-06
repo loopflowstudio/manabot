@@ -472,7 +472,7 @@ impl PurposeProjection {
             if x.tap_source != y.tap_source
                 || x.chosen != y.chosen
                 || x.limited != y.limited
-                || x.source_departure.is_some() != y.source_departure.is_some()
+                || x.source_departure != y.source_departure
                 || x.counter_cost != y.counter_cost
                 || x.life_cost != y.life_cost
                 || x.life_delta != y.life_delta
@@ -3010,7 +3010,7 @@ impl PaymentModel<'_> {
                     // mode can enter after the fee, even for a non-tapping
                     // filter. Any further non-tapping activations are omitted
                     // supply and prevent an unconditional NO.
-                    !ability.source_departure.is_some()
+                    ability.source_departure.is_none()
                         && ability.counter_cost.is_none()
                         && !ability.facts.sacrifices
                         && !ability.facts.counters
@@ -6256,7 +6256,7 @@ impl Game {
                 .map(|(kind, count)| (kind, i32::from(count))),
         ];
         let has_counter_cost = counter_costs.iter().any(Option::is_some);
-        if !has_counter_cost && !activation.source_departure.is_some() && sacrifices.is_empty() {
+        if !has_counter_cost && activation.source_departure.is_none() && sacrifices.is_empty() {
             self.complete_mana_output(output);
             return;
         }
