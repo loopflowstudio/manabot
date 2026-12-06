@@ -355,7 +355,7 @@ fn tomik_orzhov_lawmage() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             text_box: "Flying\nPlaneswalkers you control have \"No more than one creature can attack this planeswalker each combat.\"\n{T}: Target creature with a +1/+1 counter on it gains flying until end of turn.".into(),
             statics: vec![StaticAbility::Continuous(StaticContinuous {
-                scope: StaticScope::YouControl(CardPredicate {
+                scope: StaticScope::you_control(CardPredicate {
                     card_type: Some(CardType::Planeswalker),
                     ..Default::default()
                 }),
@@ -810,7 +810,7 @@ fn vigorbloom_vanguard() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             statics: vec![StaticAbility::Continuous(StaticContinuous {
-                scope: StaticScope::YouControl(CardPredicate {
+                scope: StaticScope::you_control(CardPredicate {
                     with_counter: Some(CounterKind::PlusOnePlusOne),
                     ..CardPredicate::creature()
                 }),
@@ -1720,7 +1720,7 @@ fn planeswalker() -> CardPredicate {
 /// holder's one loyalty activation each turn (CR 606.3).
 fn planeswalkers_you_control_have(ability: ActivatedAbilityDefinition) -> StaticAbility {
     StaticAbility::continuous(
-        StaticScope::YouControl(planeswalker()),
+        StaticScope::you_control(planeswalker()),
         None,
         vec![Modification::GrantActivated(Box::new(ability))],
     )
@@ -2101,7 +2101,7 @@ fn sanctum_lurker() -> CardDefinition {
             statics: vec![
                 StaticAbility::StateBasedActionDoesntApply {
                     action: StateBasedAction::ZeroLoyalty,
-                    scope: StaticScope::YouControl(planeswalker()),
+                    scope: StaticScope::you_control(planeswalker()),
                 },
                 planeswalkers_you_control_have(ActivatedAbilityDefinition::loyalty(
                     2,
@@ -3737,7 +3737,7 @@ fn gideons_memorial() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             supertypes: vec!["Legendary".into()],
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(CardPredicate { token: true, ..CardPredicate::creature() }),
+                StaticScope::you_control(CardPredicate { token: true, ..CardPredicate::creature() }),
                 None,
                 vec![
                     Modification::ModifyPt { power: EffectValue::Fixed(1), toughness: EffectValue::Fixed(0) },
@@ -3751,7 +3751,7 @@ fn gideons_memorial() -> CardDefinition {
                         let mut amounts = [0; 6];
                         amounts[color as usize] = 1;
                         vec![Effect::add_mana(Mana::restricted_to(
-                            ManaRestriction::only_predicates([SpendPredicate::CastSpell(CardPredicate::card_type(CardType::Planeswalker))].into()),
+                            ManaRestriction::only_predicates([SpendPredicate::spell(CardPredicate::card_type(CardType::Planeswalker))].into()),
                             amounts,
                         ))]
                     }).collect(),
@@ -4164,7 +4164,7 @@ fn chandra_chill_of_compliance() -> CardDefinition {
                     }),
                 ]),
                 ActivatedAbilityDefinition::loyalty(1, vec![Effect::add_mana(Mana::restricted_to(
-                    ManaRestriction::only_predicates([SpendPredicate::CastSpell(CardPredicate::noncreature())].into()),
+                    ManaRestriction::only_predicates([SpendPredicate::spell(CardPredicate::noncreature())].into()),
                     blue,
                 ))]),
                 ActivatedAbilityDefinition {
@@ -4674,12 +4674,12 @@ fn ghalta_the_immovable() -> CardDefinition {
                 )
                 .into(),
                 StaticAbility::CombatRule {
-                    scope: StaticScope::YouControl(CardPredicate::creature()),
+                    scope: StaticScope::you_control(CardPredicate::creature()),
                     rule: CombatRule::AttacksDespiteDefender,
                     condition: None,
                 },
                 StaticAbility::CombatRule {
-                    scope: StaticScope::YouControl(CardPredicate::creature()),
+                    scope: StaticScope::you_control(CardPredicate::creature()),
                     rule: CombatRule::AssignDamageWithToughnessWhenGreater,
                     condition: None,
                 },
@@ -5018,7 +5018,7 @@ fn ajanis_anguish() -> CardDefinition {
                 ObjectSelector::Target(TargetSpec::any_target()),
             )])],
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-                scope: StaticScope::YouControl(CardPredicate::creature()),
+                scope: StaticScope::you_control(CardPredicate::creature()),
                 keywords: Keywords::of(&[Keyword::Trample]),
                 condition: None,
             })],
@@ -5310,7 +5310,7 @@ fn ghalta_the_unstoppable() -> CardDefinition {
                 )
                 .into(),
                 StaticAbility::KeywordGrant(StaticKeywordGrant {
-                    scope: StaticScope::OtherYouControl(CardPredicate::creature()),
+                    scope: StaticScope::other_you_control(CardPredicate::creature()),
                     keywords: Keywords::of(&[Keyword::Trample]),
                     condition: None,
                 }),
@@ -6488,7 +6488,7 @@ fn gallia_the_merrymaker() -> CardDefinition {
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Haste]),
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-                scope: StaticScope::OtherYouControl(CardPredicate {
+                scope: StaticScope::other_you_control(CardPredicate {
                     with_counter: Some(CounterKind::PlusOnePlusOne),
                     ..CardPredicate::creature()
                 }),
@@ -8927,7 +8927,7 @@ fn samut_hazorets_champion() -> CardDefinition {
         scryfall_id: "ba920f23-f05c-410e-8516-c93abedf1d4d",
         printed: PrintedCharacteristics {
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-                scope: StaticScope::YouControl(CardPredicate::creature()),
+                scope: StaticScope::you_control(CardPredicate::creature()),
                 condition: None,
                 keywords: Keywords::of(&[Keyword::Haste]),
             })],
@@ -8984,7 +8984,7 @@ fn marwyn_the_preserver() -> CardDefinition {
         scryfall_id: "90f33f99-7bc5-42e1-815e-bfb4c2b74107",
         printed: PrintedCharacteristics {
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-                scope: StaticScope::YouControl(CardPredicate::card_type(CardType::Land)),
+                scope: StaticScope::you_control(CardPredicate::card_type(CardType::Land)),
                 condition: None,
                 keywords: Keywords::of(&[Keyword::Hexproof]),
             })],
@@ -9058,7 +9058,7 @@ fn saheeli_jewel_of_avishkar() -> CardDefinition {
         scryfall_id: "28d84ef6-e190-46d4-882d-1cea5e111e2a",
         printed: PrintedCharacteristics {
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-                scope: StaticScope::YouControl(CardPredicate {
+                scope: StaticScope::you_control(CardPredicate {
                     subtype: Some("Thopter".into()),
                     ..Default::default()
                 }),
@@ -9090,7 +9090,7 @@ fn vraska_soul_of_stone() -> CardDefinition {
         scryfall_id: "f3869752-eade-4e7a-8dd1-68cafb9e10be",
         printed: PrintedCharacteristics {
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-                scope: StaticScope::YouControl(CardPredicate {
+                scope: StaticScope::you_control(CardPredicate {
                     card_type: Some(CardType::Artifact),
                     card_types_any: vec![CardType::Creature],
                     ..Default::default()

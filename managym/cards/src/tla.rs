@@ -380,7 +380,7 @@ fn aang_at_the_crossroads() -> CardDefinition {
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Flying]),
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-                scope: StaticScope::YouControl(CardPredicate {
+                scope: StaticScope::you_control(CardPredicate {
                     card_type: Some(CardType::Land),
                     card_types_any: vec![CardType::Creature],
                     ..Default::default()
@@ -773,7 +773,7 @@ fn air_nomad_legacy() -> CardDefinition {
                 program: vec![Effect::create_tokens("token.clue", 1)].into(),
             }],
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(CardPredicate {
+                StaticScope::you_control(CardPredicate {
                     keyword: Some(Keyword::Flying),
                     card_type: Some(CardType::Creature),
                     ..Default::default()
@@ -1560,7 +1560,7 @@ fn badgermole() -> CardDefinition {
                 .into(),
             }],
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-                scope: StaticScope::YouControl(CardPredicate {
+                scope: StaticScope::you_control(CardPredicate {
                     with_counter: Some(CounterKind::PlusOnePlusOne),
                     card_type: Some(CardType::Creature),
                     ..Default::default()
@@ -2837,7 +2837,7 @@ fn diligent_zookeeper() -> CardDefinition {
             power: Some(4),
             toughness: Some(4),
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(
+                StaticScope::you_control(
                     CardPredicate::creature().and_not(CardPredicate::subtype("Human")),
                 ),
                 None,
@@ -4215,7 +4215,7 @@ fn flopsie_bumi_s_buddy() -> CardDefinition {
                 .into(),
             }],
             statics: vec![StaticAbility::Restriction(StaticRestriction {
-                scope: StaticScope::YouControl(CardPredicate {
+                scope: StaticScope::you_control(CardPredicate {
                     min_power: Some(4),
                     card_type: Some(CardType::Creature),
                     ..Default::default()
@@ -5783,7 +5783,7 @@ fn katara_the_fearless() -> CardDefinition {
             power: Some(3),
             toughness: Some(3),
             statics: vec![StaticAbility::TriggersAdditionalTime(
-                managym_state::card::AdditionalTriggers::of(StaticScope::YouControl(
+                managym_state::card::AdditionalTriggers::of(StaticScope::you_control(
                     CardPredicate::subtype("Ally"),
                 )),
             )],
@@ -6195,7 +6195,7 @@ fn lo_and_li_twin_tutors() -> CardDefinition {
                     keywords: Keywords::of(&[Keyword::Lifelink]),
                 }),
                 StaticAbility::KeywordGrant(StaticKeywordGrant {
-                    scope: StaticScope::YouControl(CardPredicate {
+                    scope: StaticScope::you_control(CardPredicate {
                         card_type: Some(CardType::Creature),
                         subtype: Some("Noble".into()),
                         ..Default::default()
@@ -8348,7 +8348,7 @@ fn shared_roots() -> CardDefinition {
 
 fn sokka_tenacious_tactician() -> CardDefinition {
     let text_box = "Menace, prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nOther Allies you control have menace and prowess.\nWhenever you cast a noncreature spell, create a 1/1 white Ally creature token.";
-    let other_allies = || StaticScope::OtherYouControl(CardPredicate::subtype("Ally"));
+    let other_allies = || StaticScope::other_you_control(CardPredicate::subtype("Ally"));
 
     CardDefinition {
         key: "tla.sokka_tenacious_tactician",
@@ -8778,7 +8778,7 @@ fn suki_courageous_rescuer() -> CardDefinition {
             power: Some(2),
             toughness: Some(4),
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate::creature()),
+                StaticScope::other_you_control(CardPredicate::creature()),
                 None,
                 vec![Modification::pump(1, 0)],
             )],
@@ -9381,7 +9381,7 @@ fn the_legend_of_kyoshi() -> CardDefinition {
             power: Some(5),
             toughness: Some(4),
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-                scope: StaticScope::YouControl(CardPredicate {
+                scope: StaticScope::you_control(CardPredicate {
                     card_type: Some(CardType::Land),
                     ..Default::default()
                 }),
@@ -9819,7 +9819,7 @@ fn the_walls_of_ba_sing_se() -> CardDefinition {
             toughness: Some(30),
             keywords: Keywords::of(&[Keyword::Defender]),
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-                scope: StaticScope::OtherYouControl(CardPredicate::default()),
+                scope: StaticScope::other_you_control(CardPredicate::default()),
                 condition: None,
                 keywords: Keywords::of(&[Keyword::Indestructible]),
             })],
@@ -10063,7 +10063,7 @@ fn toph_the_first_metalbender() -> CardDefinition {
                 .into(),
             }],
             statics: vec![StaticAbility::TypeGrant(StaticTypeGrant {
-                scope: StaticScope::YouControl(
+                scope: StaticScope::you_control(
                     CardPredicate::card_type(CardType::Artifact).and_not(CardPredicate::token()),
                 ),
                 types: vec![CardType::Land],
@@ -11064,7 +11064,7 @@ fn white_lotus_reinforcements() -> CardDefinition {
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Vigilance]),
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate {
+                StaticScope::other_you_control(CardPredicate {
                     subtype: Some("Ally".into()),
                     ..Default::default()
                 }),

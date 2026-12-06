@@ -15240,7 +15240,7 @@ fn ability_loss_over_all_creatures_removes_an_entering_counter_replacement() {
             s.game_mut().state[ogre]
                 .statics
                 .push(StaticAbility::Continuous(StaticContinuous {
-                    scope: StaticScope::All(CardPredicate {
+                    scope: StaticScope::all(CardPredicate {
                         card_type: Some(CardType::Creature),
                         ..Default::default()
                     }),

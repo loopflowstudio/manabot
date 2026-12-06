@@ -79,7 +79,7 @@ fn anthem(
         printed: PrintedCharacteristics {
             text_box: text.into(),
             statics: vec![StaticAbility::Continuous(StaticContinuous {
-                scope: StaticScope::YouControl(CardPredicate::creature()),
+                scope: StaticScope::you_control(CardPredicate::creature()),
                 condition: None,
                 characteristic_defining: false,
                 modifications,

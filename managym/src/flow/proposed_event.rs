@@ -2239,7 +2239,7 @@ impl Game {
                     (!models.is_empty()).then_some((candidate, Some(models)))
                 }
                 ReplacementEffect::EntersAsCopy {
-                    on: EntryCopyScope::OtherYouControl(_),
+                    on: EntryCopyScope::Matching { .. },
                     ..
                 } => Some((candidate, None)),
                 _ => None,
@@ -3126,34 +3126,28 @@ impl Game {
                 }
             }
         }
-        // Keep own replacements before battlefield/command-zone grants.
-        entries.extend(self.matching_replacements(
-            Some(entering_controller),
-            |source, _, effect| {
-                source != object
-                    && match effect {
-                        ReplacementEffect::EntersAsCopy {
-                            on: EntryCopyScope::OtherYouControl(predicate),
-                            ..
-                        } => entering.matches(predicate, source),
-                        ReplacementEffect::EntersWithCounters {
-                            on: EntryScope::OtherYouControl(predicate),
-                            condition,
-                            ..
-                        } => {
-                            entering.matches(predicate, source)
-                                && self.entry_condition(
-                                    condition.as_ref(),
-                                    object,
-                                    entry,
-                                    entering_controller,
-                                    source,
-                                )
-                        }
-                        _ => false,
-                    }
-            },
-        ));
+        // These grants function only on the battlefield, separate from the
+        // entering object's own replacements (CR 614.12).
+        entries.extend(
+            self.matching_replacements(None, |source, controller, effect| {
+                let (whose, predicate, condition) = match effect {
+                    ReplacementEffect::EntersAsCopy {
+                        on: EntryCopyScope::Matching { whose, predicate },
+                        ..
+                    } => (whose, predicate, None),
+                    ReplacementEffect::EntersWithCounters {
+                        on: EntryScope::Matching { whose, predicate },
+                        condition,
+                        ..
+                    } => (whose, predicate, condition.as_ref()),
+                    _ => return false,
+                };
+                whose.matches(controller, entering_controller, || {
+                    Some(self.state.entry_object(object).owner)
+                }) && entering.matches(predicate, source)
+                    && self.entry_condition(condition, object, entry, controller, source)
+            }),
+        );
         self.for_each_functioning_static(None, |source, ability| {
             let StaticAbility::EntersTapped { under, predicate } = ability else {
                 return;
@@ -3273,7 +3267,7 @@ impl Game {
         }
         pending.applied.push(identity);
         if let ReplacementEffect::EntersAsCopy {
-            on: EntryCopyScope::OtherYouControl(_),
+            on: EntryCopyScope::Matching { .. },
             exceptions,
             additional_counters,
         } = &candidate.effect
@@ -3440,8 +3434,11 @@ impl Game {
                 ReplacementEffect::EntersWithCounters { kind, count, .. },
             ) => {
                 let source = candidate.source();
-                let frame =
-                    entry.replacement_frame(self.entry_controller(*object_id, entry), source);
+                let controller = (source != *object_id)
+                    .then(|| self.source_controller(source))
+                    .flatten()
+                    .unwrap_or_else(|| self.entry_controller(*object_id, entry));
+                let frame = entry.replacement_frame(controller, source);
                 // Only the entering object's own replacement reads its prospective choice.
                 let asker = match &entry.chosen {
                     Some(chosen) if source == *object_id => Asker::Entering(source, chosen),
@@ -3944,6 +3941,73 @@ mod tests {
         let results = game.complete_immediate_batch(batch);
         assert_eq!(game.state.players[0].life, i32::MAX);
         assert_eq!(results[0].life_delta, 1);
+    }
+
+    #[test]
+    fn entry_matching_scope_uses_prospective_control_ownership_and_source_perspective() {
+        use super::{CardPredicate, EntryCopyScope, EntryScope, ReplacementEffect};
+        use crate::state::ability::{Actor, Condition, ObjectSelector, Whose};
+
+        let (game, source) = game_with_ogre();
+        let you = PlayerId(0);
+        let opponent = PlayerId(1);
+        let source = game.permanent_object(source).unwrap();
+        let whose = Whose {
+            controlled_by: Actor::Opponent,
+            owned_by: Actor::You,
+        };
+        let controlled_creatures =
+            ObjectSelector::each_you_control(CardPredicate::creature()).count();
+        for replacement in [
+            ReplacementEffect::EntersWithCounters {
+                on: EntryScope::matching(whose, CardPredicate::default()),
+                kind: CounterKind::PlusOnePlusOne,
+                count: controlled_creatures.clone(),
+                condition: Some(Condition::at_least(controlled_creatures, 1)),
+            },
+            ReplacementEffect::EntersAsCopy {
+                on: EntryCopyScope::matching(whose, CardPredicate::default()),
+                exceptions: vec![],
+                additional_counters: None,
+            },
+        ] {
+            let copies = matches!(replacement, ReplacementEffect::EntersAsCopy { .. });
+            for (owner, controller, applies) in [
+                (you, opponent, true),
+                (opponent, opponent, false),
+                (you, you, false),
+            ] {
+                let mut game = game.clone();
+                game.state[source].replacement_effects = vec![replacement.clone()];
+                let entrant = game
+                    .library_from_top(owner)
+                    .find(|&object| game.state[object].name == "Mountain")
+                    .unwrap();
+                let entry = game.zone_move_proposal(
+                    entrant,
+                    ZoneType::Battlefield,
+                    ZoneEntry {
+                        controller: Some(controller),
+                        ..Default::default()
+                    },
+                );
+                let batch = game.event_batch(EventBinding::None, [entry]);
+                let result = &game.complete_immediate_batch(batch)[0];
+                let id = game
+                    .lookup_current_permanent(result.arrivals().next().unwrap())
+                    .unwrap();
+                let permanent = game.state.permanents[id].as_ref().unwrap();
+                assert_eq!(permanent.controller, controller);
+                assert_eq!(
+                    game.characteristics(id).name == "Gray Ogre",
+                    applies && copies
+                );
+                assert_eq!(
+                    permanent.counter_count(CounterKind::PlusOnePlusOne),
+                    i32::from(applies && !copies)
+                );
+            }
+        }
     }
 
     #[test]

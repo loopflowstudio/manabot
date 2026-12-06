@@ -445,7 +445,7 @@ fn an_enters_tapped_land_under_a_loss_of_all_abilities_enters_untapped() {
     s.game_mut().state[card]
         .statics
         .push(StaticAbility::continuous(
-            StaticScope::All(CardPredicate::card_type(CardType::Land)),
+            StaticScope::all(CardPredicate::card_type(CardType::Land)),
             None,
             vec![Modification::LoseAllAbilities],
         ));
@@ -550,7 +550,7 @@ fn cr_614_12_clone_cannot_copy_a_land_animated_by_a_simultaneous_entrant() {
     let forest = s.force_permanent_on_battlefield(0, "Forest");
     let source = plant_in_graveyard(&mut s, 0, "Omniscience");
     s.game_mut().state[source].statics = vec![StaticAbility::continuous(
-        StaticScope::All(CardPredicate::subtype("Forest")),
+        StaticScope::all(CardPredicate::subtype("Forest")),
         None,
         vec![
             Modification::BecomeCreature,

@@ -2210,7 +2210,7 @@ fn arahbo_the_first_fang() -> CardDefinition {
             toughness: Some(2),
             supertypes: vec!["Legendary".into()],
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(cat),
+                StaticScope::other_you_control(cat),
                 None,
                 vec![Modification::pump(1, 1)],
             )],
@@ -2279,7 +2279,7 @@ fn anthem_of_champions() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{G}{W}")),
             types: CardTypes::new([CardType::Enchantment]),
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(CardPredicate::creature()),
+                StaticScope::you_control(CardPredicate::creature()),
                 None,
                 vec![Modification::pump(1, 1)],
             )],
@@ -2692,7 +2692,7 @@ fn inspiring_paladin() -> CardDefinition {
                     ]))],
                 ),
                 StaticAbility::continuous(
-                    StaticScope::YouControl(CardPredicate {
+                    StaticScope::you_control(CardPredicate {
                         with_counter: Some(CounterKind::PlusOnePlusOne),
                         ..CardPredicate::creature()
                     }),
@@ -3834,7 +3834,7 @@ fn dropkick_bomber() -> CardDefinition {
             power: Some(2),
             toughness: Some(3),
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate::subtype("Goblin")),
+                StaticScope::other_you_control(CardPredicate::subtype("Goblin")),
                 None,
                 vec![Modification::pump(1, 1)],
             )],
@@ -5106,7 +5106,7 @@ fn banner_of_kinship() -> CardDefinition {
                 },
             ],
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(chosen),
+                StaticScope::you_control(chosen),
                 None,
                 vec![Modification::ModifyPt {
                     power: bonus.clone(),

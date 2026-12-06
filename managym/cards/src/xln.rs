@@ -165,7 +165,7 @@ fn sorcerous_spyglass() -> CardDefinition {
                 look_at_opponent_hand: true,
             }],
             statics: vec![StaticAbility::Restriction(StaticRestriction {
-                scope: StaticScope::All(CardPredicate {
+                scope: StaticScope::all(CardPredicate {
                     source_relation: Some(SourceRelation::ChosenName),
                     ..Default::default()
                 }),

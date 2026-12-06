@@ -176,42 +176,53 @@ pub enum CreatureManaPurpose {
 /// Subtypes are printed names from any vocabulary; none is privileged.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 pub enum SpendPredicate {
-    /// Casting a spell with this subtype.
-    CastSubtype(String),
-    /// Activating an ability of a source with this subtype.
-    ActivateSubtype(String),
-    CastCreatureSubtype(String),
-    CastSpell(CardPredicate),
-    ActivateCreatureSubtype(String),
-    /// Activating an ability of a source with this card type ("an ability
-    /// of an artifact source").
-    ActivateCardType(CardType),
-    /// Activating an equip ability (CR 702.6a), whatever its source.
-    ActivateEquip,
+    /// Casting a matching spell.
+    Spell(CardPredicate),
+    /// Activating an ability of a matching source, optionally only equip (CR 702.6a).
+    Activated {
+        #[serde(skip_serializing_if = "CardPredicate::is_default")]
+        source: CardPredicate,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        equip: bool,
+    },
 }
 
 impl SpendPredicate {
+    pub fn spell(predicate: CardPredicate) -> Self {
+        Self::Spell(predicate)
+    }
+
+    pub fn activated(source: CardPredicate) -> Self {
+        assert!(
+            source.only_types_and_subtypes(),
+            "activation spending predicates can only read card types and subtypes"
+        );
+        Self::Activated {
+            source,
+            equip: false,
+        }
+    }
+
+    pub fn equip() -> Self {
+        Self::Activated {
+            source: CardPredicate::default(),
+            equip: true,
+        }
+    }
+
     pub fn matches(&self, context: &SpendingContext) -> bool {
         match (self, context) {
-            (Self::CastCreatureSubtype(name), SpendingContext::Cast { spell, .. }) => {
-                spell.0.types.is_creature() && spell.0.has_subtype(name)
-            }
-            (Self::ActivateCreatureSubtype(name), SpendingContext::Activate { source, .. }) => {
-                source.types.is_creature() && source.has_subtype(name)
-            }
-            (Self::ActivateCardType(kind), SpendingContext::Activate { source, .. }) => {
-                source.types.types.contains(kind)
-            }
-            (Self::ActivateEquip, SpendingContext::Activate { equip, .. }) => *equip,
-            (Self::CastSpell(predicate), SpendingContext::Cast { spell, .. }) => {
+            (Self::Spell(predicate), SpendingContext::Cast { spell, .. }) => {
                 predicate.matches_printed_spell(&spell.0, ObjectKind::Card, None)
             }
-            (Self::CastSubtype(name), SpendingContext::Cast { spell, .. }) => {
-                spell.0.has_subtype(name)
-            }
-            (Self::ActivateSubtype(name), SpendingContext::Activate { source, .. }) => {
-                source.has_subtype(name)
-            }
+            (
+                Self::Activated { source, equip },
+                SpendingContext::Activate {
+                    source: object,
+                    equip: is_equip,
+                    ..
+                },
+            ) => (!equip || *is_equip) && object.matches_predicate(source),
             _ => false,
         }
     }
@@ -319,11 +330,11 @@ impl ManaRestriction {
     ) -> Self {
         let predicates = spell_subtypes
             .into_iter()
-            .map(|name| SpendPredicate::CastSubtype(name.into()))
+            .map(|name| SpendPredicate::spell(CardPredicate::subtype(name)))
             .chain(
                 ability_source_subtypes
                     .into_iter()
-                    .map(|name| SpendPredicate::ActivateSubtype(name.into())),
+                    .map(|name| SpendPredicate::activated(CardPredicate::subtype(name))),
             )
             .collect::<BTreeSet<_>>();
         assert!(!predicates.is_empty(), "a restriction names a purpose");
@@ -356,7 +367,7 @@ impl ManaRestriction {
     /// The subtypes a spell may have to be cast with this mana, sorted.
     pub fn spell_subtypes(&self) -> impl Iterator<Item = &str> {
         self.predicates().filter_map(|predicate| match predicate {
-            SpendPredicate::CastSubtype(name) => Some(name.as_str()),
+            SpendPredicate::Spell(predicate) => predicate.sole_subtype(),
             _ => None,
         })
     }
@@ -365,7 +376,10 @@ impl ManaRestriction {
     /// abilities, sorted.
     pub fn source_subtypes(&self) -> impl Iterator<Item = &str> {
         self.predicates().filter_map(|predicate| match predicate {
-            SpendPredicate::ActivateSubtype(name) => Some(name.as_str()),
+            SpendPredicate::Activated {
+                source,
+                equip: false,
+            } => source.sole_subtype(),
             _ => None,
         })
     }
@@ -396,27 +410,38 @@ impl ManaRestriction {
         if !sources.is_empty() {
             parts.push(format!("abilities of {} sources", sources.join(" or ")));
         }
-        for p in self.predicates() {
-            match p {
-                SpendPredicate::CastSpell(predicate) => {
-                    let label = predicate.card_type.map_or("spell".to_string(), |kind| {
-                        format!("{} spells", format!("{kind:?}").to_lowercase())
-                    });
-                    parts.push(label);
-                }
-                SpendPredicate::CastCreatureSubtype(s) => {
-                    parts.push(format!("{s} creature spells"))
-                }
-                SpendPredicate::ActivateCreatureSubtype(s) => {
-                    parts.push(format!("abilities of {s} creature sources"))
-                }
-                SpendPredicate::ActivateCardType(kind) => parts.push(format!(
-                    "abilities of {} sources",
-                    format!("{kind:?}").to_lowercase()
-                )),
-                SpendPredicate::ActivateEquip => parts.push("equip abilities".into()),
-                _ => {}
+        let subject = |predicate: &CardPredicate| match (predicate.card_type, &predicate.subtype) {
+            (Some(kind), Some(subtype)) => {
+                let kind = format!("{kind:?}").to_lowercase();
+                format!("{subtype} {kind}")
             }
+            (Some(kind), None) => format!("{kind:?}").to_lowercase(),
+            _ => "matching".into(),
+        };
+        for purpose in self.predicates() {
+            let part = match purpose {
+                SpendPredicate::Spell(predicate) if predicate.sole_subtype().is_none() => {
+                    format!("{} spells", subject(predicate))
+                }
+                SpendPredicate::Activated {
+                    source,
+                    equip: true,
+                } if source.is_default() => "equip abilities".into(),
+                SpendPredicate::Activated {
+                    source,
+                    equip: true,
+                } => {
+                    format!("equip abilities of {} sources", subject(source))
+                }
+                SpendPredicate::Activated {
+                    source,
+                    equip: false,
+                } if source.sole_subtype().is_none() => {
+                    format!("abilities of {} sources", subject(source))
+                }
+                _ => continue,
+            };
+            parts.push(part);
         }
         if parts.is_empty() {
             return "no eligible purpose".into();
@@ -637,6 +662,13 @@ impl SpendingObject {
             .binary_search_by(|subtype| subtype.as_str().cmp(name))
             .is_ok()
             || (self.all_creature_types && crate::subtype::is_creature_type(name))
+    }
+
+    fn matches_predicate(&self, predicate: &CardPredicate) -> bool {
+        predicate.matches(None, |p| {
+            p.matches_card_types(|kind| self.types.types.contains(&kind))
+                && p.matches_subtypes(|subtype| self.has_subtype(subtype))
+        })
     }
 
     /// Whether this snapshot names exactly these subtypes (in any order, with
@@ -1913,8 +1945,61 @@ impl From<Mana> for ManaPool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Mana, ManaCost, ManaRestriction, SpendingContext};
+    use super::{Mana, ManaCost, ManaRestriction, SpendPredicate, SpendingContext, SpendingObject};
     use crate::card::CardType;
+    use crate::predicate::CardPredicate;
+
+    #[test]
+    fn spending_predicates_match_composed_cast_and_activation_subjects() {
+        let predicate = CardPredicate {
+            any_of: vec![
+                CardPredicate::card_type(CardType::Artifact),
+                CardPredicate::subtype("Ally"),
+            ],
+            ..CardPredicate::excluding(CardPredicate::subtype("Equipment"))
+        };
+        let spell = SpendPredicate::spell(predicate.clone());
+        let activation = SpendPredicate::activated(predicate);
+        let ally = SpendingContext::cast(["Ally"], [CardType::Creature]);
+        let equipment = SpendingContext::cast(["Equipment"], [CardType::Artifact]);
+        let changeling = SpendingContext::Activate {
+            zone: crate::zone::ZoneType::Battlefield,
+            source: SpendingObject::new(
+                [],
+                true,
+                &crate::card::CardTypes::new([CardType::Creature]),
+            ),
+            equip: false,
+        };
+        assert!(spell.matches(&ally));
+        assert!(!spell.matches(&equipment));
+        assert!(!spell.matches(&changeling));
+        assert!(!activation.matches(&ally));
+        assert!(activation.matches(&changeling));
+        assert!(!activation.matches(&SpendingContext::ability(["Ally", "Equipment"])));
+        assert!(!activation.matches(&SpendingContext::Resolving));
+        let equip = SpendPredicate::equip();
+        assert!(!equip.matches(&changeling));
+        assert!(equip.matches(&SpendingContext::Activate {
+            zone: crate::zone::ZoneType::Battlefield,
+            source: SpendingObject::new(
+                ["Equipment"],
+                false,
+                &crate::card::CardTypes::new([CardType::Artifact])
+            ),
+            equip: true,
+        }));
+    }
+
+    #[test]
+    #[should_panic(
+        expected = "activation spending predicates can only read card types and subtypes"
+    )]
+    fn spending_activation_rejects_predicates_that_read_beyond_the_snapshot() {
+        SpendPredicate::activated(
+            CardPredicate::creature().and_not(CardPredicate::keyword(crate::card::Keyword::Flying)),
+        );
+    }
 
     /// CR 609.4b: "as though it were mana of any color" lets any mana pay a
     /// colored or hybrid symbol, while {C} still takes colorless mana; "any

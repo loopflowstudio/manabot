@@ -172,8 +172,8 @@ fn cargo_ship() -> CardDefinition {
     let text_box = "Flying, vigilance\n{T}: Add {C}. Spend this mana only to cast an artifact spell or activate an ability of an artifact source.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)";
     let restriction = ManaRestriction::only_predicates(
         [
-            SpendPredicate::CastSpell(CardPredicate::card_type(CardType::Artifact)),
-            SpendPredicate::ActivateCardType(CardType::Artifact),
+            SpendPredicate::spell(CardPredicate::card_type(CardType::Artifact)),
+            SpendPredicate::activated(CardPredicate::card_type(CardType::Artifact)),
         ]
         .into(),
     );
@@ -217,8 +217,8 @@ fn freya_crescent() -> CardDefinition {
     let text_box = "Jump — During your turn, Freya Crescent has flying.\n{T}: Add {R}. Spend this mana only to cast an Equipment spell or activate an equip ability.";
     let restriction = ManaRestriction::only_predicates(
         [
-            SpendPredicate::CastSubtype("Equipment".into()),
-            SpendPredicate::ActivateEquip,
+            SpendPredicate::spell(CardPredicate::subtype("Equipment")),
+            SpendPredicate::equip(),
         ]
         .into(),
     );
@@ -268,7 +268,7 @@ fn balthier_and_fran() -> CardDefinition {
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Reach]),
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(CardPredicate::subtype("Vehicle")),
+                StaticScope::you_control(CardPredicate::subtype("Vehicle")),
                 None,
                 vec![
                     Modification::ModifyPt {
@@ -765,7 +765,7 @@ fn the_fire_crystal() -> CardDefinition {
                 )
                 .into(),
                 StaticAbility::KeywordGrant(StaticKeywordGrant {
-                    scope: StaticScope::YouControl(CardPredicate::creature()),
+                    scope: StaticScope::you_control(CardPredicate::creature()),
                     condition: None,
                     keywords: Keywords::of(&[Keyword::Haste]),
                 }),
@@ -1284,7 +1284,7 @@ fn a_realm_reborn() -> CardDefinition {
             name: "A Realm Reborn".into(),
             mana_cost: Some(ManaCost::parse("{4}{G}{G}")),
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate::permanent()),
+                StaticScope::other_you_control(CardPredicate::permanent()),
                 None,
                 vec![Modification::GrantActivated(Box::new(tap_any_color))],
             )],

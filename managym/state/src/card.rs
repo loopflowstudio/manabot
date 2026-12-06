@@ -5,7 +5,7 @@ use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
 use super::{
     ability::{
         effect_target_requirements, Ability, Actor, Condition, Effect, EffectValue, ObjectSelector,
-        PaymentCost, TargetRequirement, TargetSpec,
+        PaymentCost, TargetRequirement, TargetSpec, Whose,
     },
     game_object::ObjectId,
     mana::{Color, Colors, Mana, ManaCost},
@@ -397,22 +397,17 @@ impl<'de> serde::Deserialize<'de> for Keywords {
 /// Which battlefield permanents a static ability applies to.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum StaticScope {
-    /// Every matching permanent, regardless of controller.
-    All(CardPredicate),
-    /// Every matching permanent except the source, regardless of controller.
-    Other(CardPredicate),
+    /// Matching permanents in the current layer context.
+    Matching {
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
+        predicate: Box<CardPredicate>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        another: bool,
+    },
     /// The source permanent itself ("This creature gets +1/+1 as long as
     /// ..." — First-Time Flyer).
     This,
-    /// "Other [predicate] you control" (anthem — White Lotus
-    /// Reinforcements). Predicates read the current layer context.
-    OtherYouControl(CardPredicate),
-    /// "[predicate] you control", including the source (Air Nomad Legacy's
-    /// "creatures you control with flying", Badgermole's "with +1/+1
-    /// counters on them").
-    YouControl(CardPredicate),
-    /// Matching permanents controlled by an opponent of the source's controller (CR 109.5).
-    OpponentsControl(CardPredicate),
     /// "Equipped creature" / "enchanted creature": the exact creature the
     /// source Equipment or Aura is attached to.
     Attached,
@@ -428,6 +423,36 @@ pub enum StaticScope {
     /// attacking creature whose declared attack target is the player the
     /// source Aura enchants, not a planeswalker or battle (CR 506.2).
     AttackingEnchantedPlayer,
+}
+
+impl StaticScope {
+    pub fn matching(whose: Whose, predicate: CardPredicate, another: bool) -> Self {
+        Self::Matching {
+            whose,
+            predicate: Box::new(predicate),
+            another,
+        }
+    }
+
+    pub fn all(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::ANY, predicate, false)
+    }
+
+    pub fn other(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::ANY, predicate, true)
+    }
+
+    pub fn you_control(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::controlled_by(Actor::You), predicate, false)
+    }
+
+    pub fn other_you_control(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::controlled_by(Actor::You), predicate, true)
+    }
+
+    pub fn opponents_control(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::controlled_by(Actor::Opponent), predicate, false)
+    }
 }
 
 /// A static type-adding effect (CR 613.1d layer 4): "[scope] are [types] in
@@ -609,7 +634,25 @@ pub enum Redirect {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum EntryScope {
     This,
-    OtherYouControl(Box<CardPredicate>),
+    /// A battlefield source modifies another permanent's entry.
+    Matching {
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
+        predicate: Box<CardPredicate>,
+    },
+}
+
+impl EntryScope {
+    pub fn matching(whose: Whose, predicate: CardPredicate) -> Self {
+        Self::Matching {
+            whose,
+            predicate: Box::new(predicate),
+        }
+    }
+
+    pub fn other_you_control(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::controlled_by(Actor::You), predicate)
+    }
 }
 
 /// Which permanent enters as whose copy (CR 614.12, 707.5).
@@ -620,8 +663,25 @@ pub enum EntryCopyScope {
         scope: crate::ability::Scope,
         predicate: CardPredicate,
     },
-    /// Other matching permanents you control enter as copies of this one.
-    OtherYouControl(Box<CardPredicate>),
+    /// Matching permanents enter as copies of this battlefield source.
+    Matching {
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
+        predicate: Box<CardPredicate>,
+    },
+}
+
+impl EntryCopyScope {
+    pub fn matching(whose: Whose, predicate: CardPredicate) -> Self {
+        Self::Matching {
+            whose,
+            predicate: Box::new(predicate),
+        }
+    }
+
+    pub fn other_you_control(predicate: CardPredicate) -> Self {
+        Self::matching(Whose::controlled_by(Actor::You), predicate)
+    }
 }
 
 /// A damage source filter, relative to the replacement's source permanent.
@@ -870,13 +930,17 @@ pub fn materialize_one_color_mana(
     let chosen_type = (!creature_purposes.is_empty()).then(|| {
         let mut purposes = BTreeSet::new();
         if let Some(EntryChoice::CreatureType(t)) = chosen {
+            let creature_of_type = || CardPredicate {
+                card_type: Some(CardType::Creature),
+                ..CardPredicate::subtype(t)
+            };
             for p in creature_purposes {
                 purposes.insert(match p {
                     crate::mana::CreatureManaPurpose::Cast => {
-                        SpendPredicate::CastCreatureSubtype(t.clone())
+                        SpendPredicate::spell(creature_of_type())
                     }
                     crate::mana::CreatureManaPurpose::Activate => {
-                        SpendPredicate::ActivateCreatureSubtype(t.clone())
+                        SpendPredicate::activated(creature_of_type())
                     }
                 });
             }
@@ -1742,7 +1806,11 @@ impl serde::Serialize for AdditionalTriggers {
         use serde::ser::SerializeStruct;
         let Some(condition) = &self.condition else {
             return match &self.scope {
-                StaticScope::YouControl(predicate) => predicate.serialize(serializer),
+                StaticScope::Matching {
+                    whose,
+                    predicate,
+                    another: false,
+                } if *whose == Whose::controlled_by(Actor::You) => predicate.serialize(serializer),
                 scope => scope.serialize(serializer),
             };
         };

@@ -42,7 +42,7 @@ fn elvish_archdruid() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             statics: vec![StaticAbility::continuous(
-                StaticScope::OtherYouControl(CardPredicate {
+                StaticScope::other_you_control(CardPredicate {
                     card_type: Some(CardType::Creature),
                     ..elf.clone()
                 }),
@@ -153,7 +153,7 @@ fn honor_of_the_pure() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{W}")),
             types: CardTypes::new([CardType::Enchantment]),
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(CardPredicate {
+                StaticScope::you_control(CardPredicate {
                     colors_any: vec![Color::White],
                     ..CardPredicate::creature()
                 }),
