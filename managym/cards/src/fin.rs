@@ -6580,7 +6580,7 @@ fn rufus_shinra() -> CardDefinition {
 }
 
 fn quina_qu_gourmet() -> CardDefinition {
-    let text_box = "If one or more tokens would be created under your control, those tokens plus a 1/1 green Frog creature token are created instead.\n{2}, Sacrifice a Frog: Put a +1/+1 counter on Quina, Qu Gourmet.";
+    let text_box = "If one or more tokens would be created under your control, those tokens plus a 1/1 green Frog creature token are created instead.\n{2}, Sacrifice a Frog: Put a +1/+1 counter on Quina.";
     typed_card(
         "fin.quina_qu_gourmet",
         "4f352b5e-9731-4a8e-b872-db5d3bf32211",

@@ -28483,5 +28483,713 @@
     "colors": [
       "B"
     ]
+  },
+  "Absolute Virtue": {
+    "name": "Absolute Virtue",
+    "mana_cost": "{6}{W}{U}",
+    "type_line": "Legendary Creature — Avatar Warrior",
+    "power": "8",
+    "toughness": "8",
+    "keywords": [
+      "Flying"
+    ],
+    "oracle_text": "This spell can't be countered.\nFlying\nYou have protection from each of your opponents. (You can't be dealt damage, enchanted, or targeted by anything controlled by your opponents.)",
+    "colors": [
+      "U",
+      "W"
+    ]
+  },
+  "Adventurer's Airship": {
+    "name": "Adventurer's Airship",
+    "mana_cost": "{3}",
+    "type_line": "Artifact — Vehicle",
+    "power": "3",
+    "toughness": "2",
+    "keywords": [
+      "Flying",
+      "Crew"
+    ],
+    "oracle_text": "Flying\nWhenever this Vehicle attacks, draw a card, then discard a card.\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)",
+    "colors": []
+  },
+  "Aettir and Priwen": {
+    "name": "Aettir and Priwen",
+    "mana_cost": "{6}",
+    "type_line": "Legendary Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Equip"
+    ],
+    "oracle_text": "Equipped creature has base power and toughness X/X, where X is your life total.\nEquip {5}",
+    "colors": []
+  },
+  "Ancient Adamantoise": {
+    "name": "Ancient Adamantoise",
+    "mana_cost": "{5}{G}{G}{G}",
+    "type_line": "Creature — Turtle",
+    "power": "8",
+    "toughness": "20",
+    "keywords": [
+      "Vigilance",
+      "Treasure",
+      "Ward"
+    ],
+    "oracle_text": "Vigilance, ward {3}\nDamage isn't removed from this creature during cleanup steps.\nAll damage that would be dealt to you and other permanents you control is dealt to this creature instead.\nWhen this creature dies, exile it and create ten tapped Treasure tokens.",
+    "colors": [
+      "G"
+    ]
+  },
+  "Astrologian's Planisphere": {
+    "name": "Astrologian's Planisphere",
+    "mana_cost": "{1}{U}",
+    "type_line": "Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Job select",
+      "Diana",
+      "Equip"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature is a Wizard in addition to its other types and has \"Whenever you cast a noncreature spell and whenever you draw your third card each turn, put a +1/+1 counter on this creature.\"\nDiana — Equip {2}",
+    "colors": [
+      "U"
+    ]
+  },
+  "Bard's Bow": {
+    "name": "Bard's Bow",
+    "mana_cost": "{2}{G}",
+    "type_line": "Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Job select",
+      "Equip"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +2/+2, has reach, and is a Bard in addition to its other types.\nPerseus's Bow — Equip {6} ({6}: Attach to target creature you control. Equip only as a sorcery.)",
+    "colors": [
+      "G"
+    ]
+  },
+  "Beatrix, Loyal General": {
+    "name": "Beatrix, Loyal General",
+    "mana_cost": "{4}{W}{W}",
+    "type_line": "Legendary Creature — Human Soldier",
+    "power": "4",
+    "toughness": "4",
+    "keywords": [
+      "Vigilance"
+    ],
+    "oracle_text": "Vigilance (Attacking doesn't cause this creature to tap.)\nAt the beginning of combat on your turn, you may attach any number of Equipment you control to target creature you control.",
+    "colors": [
+      "W"
+    ]
+  },
+  "Black Mage's Rod": {
+    "name": "Black Mage's Rod",
+    "mana_cost": "{1}{B}",
+    "type_line": "Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Job select",
+      "Equip"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+0, has \"Whenever you cast a noncreature spell, this creature deals 1 damage to each opponent,\" and is a Wizard in addition to its other types.\nEquip {3}",
+    "colors": [
+      "B"
+    ]
+  },
+  "Buster Sword": {
+    "name": "Buster Sword",
+    "mana_cost": "{3}",
+    "type_line": "Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Equip"
+    ],
+    "oracle_text": "Equipped creature gets +3/+2.\nWhenever equipped creature deals combat damage to a player, draw a card, then you may cast a spell from your hand with mana value less than or equal to that damage without paying its mana cost.\nEquip {2}",
+    "colors": []
+  },
+  "Cloud, Planet's Champion": {
+    "name": "Cloud, Planet's Champion",
+    "mana_cost": "{3}{R}{W}",
+    "type_line": "Legendary Creature — Human Soldier Mercenary",
+    "power": "4",
+    "toughness": "4",
+    "keywords": [],
+    "oracle_text": "During your turn, as long as Cloud is equipped, it has double strike and indestructible. (This creature deals both first-strike and regular combat damage. Damage and effects that say \"destroy\" don't destroy this creature.)\nEquip abilities you activate that target Cloud cost {2} less to activate.",
+    "colors": [
+      "R",
+      "W"
+    ]
+  },
+  "Coral Sword": {
+    "name": "Coral Sword",
+    "mana_cost": "{R}",
+    "type_line": "Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Equip",
+      "Flash"
+    ],
+    "oracle_text": "Flash\nWhen this Equipment enters, attach it to target creature you control. That creature gains first strike until end of turn.\nEquipped creature gets +1/+0.\nEquip {1}",
+    "colors": [
+      "R"
+    ]
+  },
+  "Dark Knight's Greatsword": {
+    "name": "Dark Knight's Greatsword",
+    "mana_cost": "{2}{B}",
+    "type_line": "Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Chaosbringer",
+      "Job select",
+      "Equip"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +3/+0 and is a Knight in addition to its other types.\nChaosbringer — Equip—Pay 3 life. Activate only once each turn.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Diamond Weapon": {
+    "name": "Diamond Weapon",
+    "mana_cost": "{7}{G}{G}",
+    "type_line": "Legendary Artifact Creature — Elemental",
+    "power": "8",
+    "toughness": "8",
+    "keywords": [
+      "Reach",
+      "Immune"
+    ],
+    "oracle_text": "This spell costs {1} less to cast for each permanent card in your graveyard.\nReach\nImmune — Prevent all combat damage that would be dealt to Diamond Weapon.",
+    "colors": [
+      "G"
+    ]
+  },
+  "Dragoon's Lance": {
+    "name": "Dragoon's Lance",
+    "mana_cost": "{1}{W}",
+    "type_line": "Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Gae Bolg",
+      "Job select",
+      "Equip"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+0 and is a Knight in addition to its other types.\nDuring your turn, equipped creature has flying.\nGae Bolg — Equip {4}",
+    "colors": [
+      "W"
+    ]
+  },
+  "Edgar, King of Figaro": {
+    "name": "Edgar, King of Figaro",
+    "mana_cost": "{4}{U}{U}",
+    "type_line": "Legendary Creature — Human Artificer Noble",
+    "power": "4",
+    "toughness": "5",
+    "keywords": [
+      "Two-Headed Coin"
+    ],
+    "oracle_text": "When Edgar enters, draw a card for each artifact you control.\nTwo-Headed Coin — The first time you flip one or more coins each turn, those coins come up heads and you win those flips.",
+    "colors": [
+      "U"
+    ]
+  },
+  "Evil Reawakened": {
+    "name": "Evil Reawakened",
+    "mana_cost": "{4}{B}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Return target creature card from your graveyard to the battlefield with two additional +1/+1 counters on it.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Excalibur II": {
+    "name": "Excalibur II",
+    "mana_cost": "{1}",
+    "type_line": "Legendary Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Equip"
+    ],
+    "oracle_text": "Whenever you gain life, put a charge counter on Excalibur II.\nEquipped creature gets +1/+1 for each charge counter on Excalibur II.\nEquip {3}",
+    "colors": []
+  },
+  "Item Shopkeep": {
+    "name": "Item Shopkeep",
+    "mana_cost": "{1}{R}",
+    "type_line": "Creature — Human Citizen",
+    "power": "2",
+    "toughness": "2",
+    "keywords": [],
+    "oracle_text": "Whenever you attack, target attacking equipped creature gains menace until end of turn. (It can't be blocked except by two or more creatures.)",
+    "colors": [
+      "R"
+    ]
+  },
+  "Lightning, Army of One": {
+    "name": "Lightning, Army of One",
+    "mana_cost": "{1}{R}{W}",
+    "type_line": "Legendary Creature — Human Soldier",
+    "power": "3",
+    "toughness": "2",
+    "keywords": [
+      "Lifelink",
+      "Stagger",
+      "First strike",
+      "Trample",
+      "Double"
+    ],
+    "oracle_text": "First strike, trample, lifelink\nStagger — Whenever Lightning deals combat damage to a player, until your next turn, if a source would deal damage to that player or a permanent that player controls, it deals double that damage instead.",
+    "colors": [
+      "R",
+      "W"
+    ]
+  },
+  "Lion Heart": {
+    "name": "Lion Heart",
+    "mana_cost": "{4}",
+    "type_line": "Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Equip"
+    ],
+    "oracle_text": "When this Equipment enters, it deals 2 damage to any target.\nEquipped creature gets +2/+1.\nEquip {2}",
+    "colors": []
+  },
+  "Machinist's Arsenal": {
+    "name": "Machinist's Arsenal",
+    "mana_cost": "{4}{W}",
+    "type_line": "Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Machina",
+      "Job select",
+      "Equip"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +2/+2 for each artifact you control and is an Artificer in addition to its other types.\nMachina — Equip {4} ({4}: Attach to target creature you control. Equip only as a sorcery.)",
+    "colors": [
+      "W"
+    ]
+  },
+  "Magitek Armor": {
+    "name": "Magitek Armor",
+    "mana_cost": "{3}{W}",
+    "type_line": "Artifact — Vehicle",
+    "power": "4",
+    "toughness": "4",
+    "keywords": [
+      "Crew"
+    ],
+    "oracle_text": "When this Vehicle enters, create a 1/1 colorless Hero creature token.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)",
+    "colors": [
+      "W"
+    ]
+  },
+  "Magitek Scythe": {
+    "name": "Magitek Scythe",
+    "mana_cost": "{4}",
+    "type_line": "Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Equip",
+      "A Test of Your Reflexes!"
+    ],
+    "oracle_text": "A Test of Your Reflexes! — When this Equipment enters, you may attach it to target creature you control. If you do, that creature gains first strike until end of turn and must be blocked this turn if able.\nEquipped creature gets +2/+1.\nEquip {2}",
+    "colors": []
+  },
+  "Monk's Fist": {
+    "name": "Monk's Fist",
+    "mana_cost": "{2}",
+    "type_line": "Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Job select",
+      "Equip"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+0 and is a Monk in addition to its other types.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+    "colors": []
+  },
+  "Ninja's Blades": {
+    "name": "Ninja's Blades",
+    "mana_cost": "{2}{B}",
+    "type_line": "Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Job select",
+      "Equip",
+      "Mutsunokami"
+    ],
+    "oracle_text": "Job select\nEquipped creature gets +1/+1, is a Ninja in addition to its other types, and has \"Whenever this creature deals combat damage to a player, draw a card, then discard a card. That player loses life equal to the discarded card's mana value.\"\nMutsunokami — Equip {2}",
+    "colors": [
+      "B"
+    ]
+  },
+  "Paladin's Arms": {
+    "name": "Paladin's Arms",
+    "mana_cost": "{2}{W}",
+    "type_line": "Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Job select",
+      "Equip"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +2/+1, has ward {1}, and is a Knight in addition to its other types.\nLightbringer and Hero's Shield — Equip {4} ({4}: Attach to target creature you control. Equip only as a sorcery.)",
+    "colors": [
+      "W"
+    ]
+  },
+  "Phantom Train": {
+    "name": "Phantom Train",
+    "mana_cost": "{3}{B}",
+    "type_line": "Artifact — Vehicle",
+    "power": "4",
+    "toughness": "4",
+    "keywords": [
+      "Trample"
+    ],
+    "oracle_text": "Trample\nSacrifice another artifact or creature: Put a +1/+1 counter on this Vehicle. It becomes a Spirit artifact creature in addition to its other types until end of turn.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Quina, Qu Gourmet": {
+    "name": "Quina, Qu Gourmet",
+    "mana_cost": "{2}{G}",
+    "type_line": "Legendary Creature — Qu",
+    "power": "2",
+    "toughness": "3",
+    "keywords": [],
+    "oracle_text": "If one or more tokens would be created under your control, those tokens plus a 1/1 green Frog creature token are created instead.\n{2}, Sacrifice a Frog: Put a +1/+1 counter on Quina.",
+    "colors": [
+      "G"
+    ]
+  },
+  "Red Mage's Rapier": {
+    "name": "Red Mage's Rapier",
+    "mana_cost": "{1}{R}",
+    "type_line": "Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Job select",
+      "Equip"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature has \"Whenever you cast a noncreature spell, this creature gets +2/+0 until end of turn\" and is a Wizard in addition to its other types.\nEquip {3}",
+    "colors": [
+      "R"
+    ]
+  },
+  "Sage's Nouliths": {
+    "name": "Sage's Nouliths",
+    "mana_cost": "{1}{U}",
+    "type_line": "Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Hagneia",
+      "Job select",
+      "Equip"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+0, has \"Whenever this creature attacks, untap target attacking creature,\" and is a Cleric in addition to its other types.\nHagneia — Equip {3}",
+    "colors": [
+      "U"
+    ]
+  },
+  "Samurai's Katana": {
+    "name": "Samurai's Katana",
+    "mana_cost": "{2}{R}",
+    "type_line": "Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Murasame",
+      "Job select",
+      "Equip"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +2/+2, has trample and haste, and is a Samurai in addition to its other types.\nMurasame — Equip {5}",
+    "colors": [
+      "R"
+    ]
+  },
+  "Sleep Magic": {
+    "name": "Sleep Magic",
+    "mana_cost": "{U}",
+    "type_line": "Enchantment — Aura",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Enchant"
+    ],
+    "oracle_text": "Enchant creature\nWhen this Aura enters, tap enchanted creature.\nEnchanted creature doesn't untap during its controller's untap step.\nWhen enchanted creature is dealt damage, sacrifice this Aura.",
+    "colors": [
+      "U"
+    ]
+  },
+  "Starting Town": {
+    "name": "Starting Town",
+    "mana_cost": "",
+    "type_line": "Land — Town",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "This land enters tapped unless it's your first, second, or third turn of the game.\n{T}: Add {C}.\n{T}, Pay 1 life: Add one mana of any color.",
+    "colors": []
+  },
+  "Stolen Uniform": {
+    "name": "Stolen Uniform",
+    "mana_cost": "{U}",
+    "type_line": "Instant",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Choose target creature you control and target Equipment. Gain control of that Equipment until end of turn. Attach it to the chosen creature. When you lose control of that Equipment this turn, if it's attached to a creature you control, unattach it.",
+    "colors": [
+      "U"
+    ]
+  },
+  "Stuck in Summoner's Sanctum": {
+    "name": "Stuck in Summoner's Sanctum",
+    "mana_cost": "{2}{U}",
+    "type_line": "Enchantment — Aura",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Enchant",
+      "Flash"
+    ],
+    "oracle_text": "Flash\nEnchant artifact or creature\nWhen this Aura enters, tap enchanted permanent.\nEnchanted permanent doesn't untap during its controller's untap step and its activated abilities can't be activated.",
+    "colors": [
+      "U"
+    ]
+  },
+  "Summoner's Grimoire": {
+    "name": "Summoner's Grimoire",
+    "mana_cost": "{3}{G}",
+    "type_line": "Artifact — Book Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Job select",
+      "Equip",
+      "Abraxas"
+    ],
+    "oracle_text": "Job select\nEquipped creature is a Shaman in addition to its other types and has \"Whenever this creature attacks, you may put a creature card from your hand onto the battlefield. If that card is an enchantment card, it enters tapped and attacking.\"\nAbraxas — Equip {3}",
+    "colors": [
+      "G"
+    ]
+  },
+  "The Darkness Crystal": {
+    "name": "The Darkness Crystal",
+    "mana_cost": "{2}{B}{B}",
+    "type_line": "Legendary Artifact",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Black spells you cast cost {1} less to cast.\nIf a nontoken creature an opponent controls would die, instead exile it and you gain 2 life.\n{4}{B}{B}, {T}: Put target creature card exiled with The Darkness Crystal onto the battlefield tapped under your control with two additional +1/+1 counters on it.",
+    "colors": [
+      "B"
+    ]
+  },
+  "The Earth Crystal": {
+    "name": "The Earth Crystal",
+    "mana_cost": "{2}{G}{G}",
+    "type_line": "Legendary Artifact",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Green spells you cast cost {1} less to cast.\nIf one or more +1/+1 counters would be put on a creature you control, twice that many +1/+1 counters are put on that creature instead.\n{4}{G}{G}, {T}: Distribute two +1/+1 counters among one or two target creatures you control.",
+    "colors": [
+      "G"
+    ]
+  },
+  "The Masamune": {
+    "name": "The Masamune",
+    "mana_cost": "{3}",
+    "type_line": "Legendary Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Equip"
+    ],
+    "oracle_text": "As long as equipped creature is attacking, it has first strike and must be blocked if able.\nEquipped creature has \"If a creature dying causes a triggered ability of this creature or an emblem you own to trigger, that ability triggers an additional time.\"\nEquip {2}",
+    "colors": []
+  },
+  "The Wandering Minstrel": {
+    "name": "The Wandering Minstrel",
+    "mana_cost": "{G}{U}",
+    "type_line": "Legendary Creature — Human Bard",
+    "power": "1",
+    "toughness": "3",
+    "keywords": [],
+    "oracle_text": "Lands you control enter untapped.\nThe Minstrel's Ballad — At the beginning of combat on your turn, if you control five or more Towns, create a 2/2 Elemental creature token that's all colors.\n{3}{W}{U}{B}{R}{G}: Other creatures you control get +X/+X until end of turn, where X is the number of Towns you control.",
+    "colors": [
+      "G",
+      "U"
+    ]
+  },
+  "The Water Crystal": {
+    "name": "The Water Crystal",
+    "mana_cost": "{2}{U}{U}",
+    "type_line": "Legendary Artifact",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Mill"
+    ],
+    "oracle_text": "Blue spells you cast cost {1} less to cast.\nIf an opponent would mill one or more cards, they mill that many cards plus four instead.\n{4}{U}{U}, {T}: Each opponent mills cards equal to the number of cards in your hand.",
+    "colors": [
+      "U"
+    ]
+  },
+  "The Wind Crystal": {
+    "name": "The Wind Crystal",
+    "mana_cost": "{2}{W}{W}",
+    "type_line": "Legendary Artifact",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "White spells you cast cost {1} less to cast.\nIf you would gain life, you gain twice that much life instead.\n{4}{W}{W}, {T}: Creatures you control gain flying and lifelink until end of turn.",
+    "colors": [
+      "W"
+    ]
+  },
+  "Thief's Knife": {
+    "name": "Thief's Knife",
+    "mana_cost": "{2}{U}",
+    "type_line": "Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Job select",
+      "Equip"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+1, has \"Whenever this creature deals combat damage to a player, draw a card,\" and is a Rogue in addition to its other types.\nEquip {4}",
+    "colors": [
+      "U"
+    ]
+  },
+  "Tonberry": {
+    "name": "Tonberry",
+    "mana_cost": "{B}",
+    "type_line": "Creature — Salamander Horror",
+    "power": "2",
+    "toughness": "1",
+    "keywords": [
+      "Chef's Knife"
+    ],
+    "oracle_text": "This creature enters tapped with a stun counter on it. (If it would become untapped, remove a stun counter from it instead.)\nChef's Knife — During your turn, this creature has first strike and deathtouch.",
+    "colors": [
+      "B"
+    ]
+  },
+  "Ultima Weapon": {
+    "name": "Ultima Weapon",
+    "mana_cost": "{7}",
+    "type_line": "Legendary Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Equip"
+    ],
+    "oracle_text": "Whenever equipped creature attacks, destroy target creature an opponent controls.\nEquipped creature gets +7/+7.\nEquip {7}",
+    "colors": []
+  },
+  "Ultima, Origin of Oblivion": {
+    "name": "Ultima, Origin of Oblivion",
+    "mana_cost": "{5}",
+    "type_line": "Legendary Creature — God",
+    "power": "4",
+    "toughness": "4",
+    "keywords": [
+      "Flying"
+    ],
+    "oracle_text": "Flying\nWhenever Ultima attacks, put a blight counter on target land. For as long as that land has a blight counter on it, it loses all land types and abilities and has \"{T}: Add {C}.\"\nWhenever you tap a land for {C}, add an additional {C}.",
+    "colors": []
+  },
+  "Unexpected Request": {
+    "name": "Unexpected Request",
+    "mana_cost": "{2}{R}",
+    "type_line": "Sorcery",
+    "power": null,
+    "toughness": null,
+    "keywords": [],
+    "oracle_text": "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. You may attach an Equipment you control to that creature. If you do, unattach it at the beginning of the next end step.",
+    "colors": [
+      "R"
+    ]
+  },
+  "Warrior's Sword": {
+    "name": "Warrior's Sword",
+    "mana_cost": "{3}{R}",
+    "type_line": "Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Job select",
+      "Equip"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +3/+2 and is a Warrior in addition to its other types.\nEquip {5} ({5}: Attach to target creature you control. Equip only as a sorcery.)",
+    "colors": [
+      "R"
+    ]
+  },
+  "White Mage's Staff": {
+    "name": "White Mage's Staff",
+    "mana_cost": "{1}{W}",
+    "type_line": "Artifact — Equipment",
+    "power": null,
+    "toughness": null,
+    "keywords": [
+      "Job select",
+      "Equip"
+    ],
+    "oracle_text": "Job select (When this Equipment enters, create a 1/1 colorless Hero creature token, then attach this to it.)\nEquipped creature gets +1/+1, has \"Whenever this creature attacks, you gain 1 life,\" and is a Cleric in addition to its other types.\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)",
+    "colors": [
+      "W"
+    ]
+  },
+  "Zack Fair": {
+    "name": "Zack Fair",
+    "mana_cost": "{W}",
+    "type_line": "Legendary Creature — Human Soldier",
+    "power": "0",
+    "toughness": "1",
+    "keywords": [],
+    "oracle_text": "Zack Fair enters with a +1/+1 counter on it.\n{1}, Sacrifice Zack Fair: Target creature you control gains indestructible until end of turn. Put Zack Fair's counters on that creature and attach an Equipment that was attached to Zack Fair to that creature.",
+    "colors": [
+      "W"
+    ]
+  },
+  "Zidane, Tantalus Thief": {
+    "name": "Zidane, Tantalus Thief",
+    "mana_cost": "{3}{R}{W}",
+    "type_line": "Legendary Creature — Human Mutant Scout",
+    "power": "3",
+    "toughness": "3",
+    "keywords": [
+      "Treasure"
+    ],
+    "oracle_text": "When Zidane enters, gain control of target creature an opponent controls until end of turn. Untap it. It gains lifelink and haste until end of turn.\nWhenever an opponent gains control of a permanent from you, you create a Treasure token.",
+    "colors": [
+      "R",
+      "W"
+    ]
   }
 }
