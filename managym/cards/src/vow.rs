@@ -8055,7 +8055,11 @@ fn foreboding_statue() -> CardDefinition {
                         .property(ObjectProperty::Counters(CounterKind::Omen), Aggregate::Sum),
                     3,
                 )),
-                program: vec![Effect::untap(ObjectSelector::This), Effect::transform_this()].into(),
+                program: vec![
+                    Effect::untap(ObjectSelector::This),
+                    Effect::transform_this(),
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

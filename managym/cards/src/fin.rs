@@ -1321,10 +1321,13 @@ fn firion_wild_rose_warrior() -> CardDefinition {
                         count: EffectValue::Fixed(1),
                         of: ObjectSelector::Triggering,
                         exceptions: vec![CopyException::GrantStatic(Box::new(
-                            CostModification::reduce(CostSubject::ThisActivated {
-                                ability: Some(ActivatedKind::Equip),
-                            }, 2)
-                                .into(),
+                            CostModification::reduce(
+                                CostSubject::ThisActivated {
+                                    ability: Some(ActivatedKind::Equip),
+                                },
+                                2,
+                            )
+                            .into(),
                         ))],
                         tapped: false,
                         tapped_and_attacking: false,

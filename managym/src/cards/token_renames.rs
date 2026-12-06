@@ -1506,6 +1506,26 @@ mod tests {
     }
 
     #[test]
+    fn retired_transform_source_and_live_equip_keep_checkpoint_dispositions() {
+        assert!(
+            !PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value("Effect::TransformSource")))
+        );
+        assert!(PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value("Effect::Transform"))));
+        assert!(token_renames().any(|entry| {
+            entry
+                == (
+                    Variant,
+                    "Effect::TransformSource",
+                    Some("Effect::Transform"),
+                )
+        }));
+        // CostSubject::Activated/ThisActivated retired `equip`, but
+        // ActivatedAbilityDefinition::equip and SpendPredicate::Activated::equip
+        // still serialize `(Field, "equip")`, so v11 checkpoints bind it live.
+        assert!(PROGRAM_VOCABULARY.contains(&(Field as u16, name_value("equip"))));
+    }
+
+    #[test]
     fn own_mana_cost_is_a_new_play_permission_token() {
         let name = "PlayCost::OwnManaCost";
         assert!(PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value(name))));

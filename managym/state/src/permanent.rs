@@ -185,7 +185,9 @@ impl CounterKind {
 
     /// The counter that grants `keyword` (CR 122.1b), if one exists.
     pub fn keyword_counter(keyword: Keyword) -> Option<CounterKind> {
-        Self::ALL.into_iter().find(|kind| kind.keyword() == Some(keyword))
+        Self::ALL
+            .into_iter()
+            .find(|kind| kind.keyword() == Some(keyword))
     }
 
     pub const ALL: [CounterKind; 47] = [

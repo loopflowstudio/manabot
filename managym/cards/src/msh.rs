@@ -5,18 +5,18 @@ use managym_state::{
         Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerSelector,
         TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, WhenKicked,
     },
-    effect::{EffectDuration, Modification},
-    payment::{How, Toward},
-    permanent::CounterKind,
-    zone::ZoneType,
     card::{
-        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
-        EntryChoiceKind, EntryScope, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility,
-        StaticKeywordGrant, StaticScope,
+        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
+        CardType, CardTypes, EntryChoiceKind, EntryScope, Keyword, Keywords,
+        PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticKeywordGrant, StaticScope,
     },
     cost_modification::{CostModification, CostSubject},
+    effect::{EffectDuration, Modification},
     mana::{Mana, ManaCost},
+    payment::{How, Toward},
+    permanent::CounterKind,
     predicate::{CardPredicate, SourceRelation},
+    zone::ZoneType,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -37,7 +37,12 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 
 /// A land of the MSH-01 cycle: enters tapped, gains 1 life on entering and
 /// taps for either of two colors.
-fn gain_land(key: &'static str, scryfall_id: &'static str, name: &str, colors: [&str; 2]) -> CardDefinition {
+fn gain_land(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    colors: [&str; 2],
+) -> CardDefinition {
     let text_box = format!(
         "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{{T}}: Add {{{}}} or {{{}}}.",
         colors[0], colors[1]
@@ -50,7 +55,9 @@ fn gain_land(key: &'static str, scryfall_id: &'static str, name: &str, colors: [
             types: CardTypes::new([CardType::Land]),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This },
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                },
                 program: vec![Effect::gain_life(1)].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -68,28 +75,85 @@ fn gain_land(key: &'static str, scryfall_id: &'static str, name: &str, colors: [
 
 fn gain_lands() -> Vec<CardDefinition> {
     vec![
-        gain_land("msh.a_i_m_labs", "ca24cd9f-fd9f-4ea0-8b9c-ecf98db219a6", "A.I.M. Labs", ["U", "B"]),
-        gain_land("msh.asgardian_citadel", "d5f88c3d-b17b-46aa-a573-449350f95d46", "Asgardian Citadel", ["R", "W"]),
-        gain_land("msh.avengers_hangar", "c5d03ebb-1ce9-4a6b-b13e-a72f0b075ae8", "Avengers Hangar", ["W", "U"]),
-        gain_land("msh.birnin_zana_plaza", "41463827-46de-40c4-ac2b-1fdf6aa36f65", "Birnin Zana Plaza", ["G", "W"]),
-        gain_land("msh.fisk_tower", "7690e624-93c1-46f4-8f33-e28d881787d3", "Fisk Tower", ["W", "B"]),
-        gain_land("msh.hells_kitchen", "6137c34e-cc4c-4342-a8e4-cfa9c767c67b", "Hell's Kitchen", ["B", "R"]),
-        gain_land("msh.los_diablos_missile_base", "2123fcb5-8181-47ab-9a2d-7ede5b5118e8", "Los Diablos Missile Base", ["R", "G"]),
-        gain_land("msh.pym_technologies", "1de583ce-e805-45f1-907f-198bc82fd3b5", "Pym Technologies", ["G", "U"]),
-        gain_land("msh.stark_industries", "fe3609d8-71a2-49d9-a3fa-25e0906a1a0e", "Stark Industries", ["U", "R"]),
-        gain_land("msh.subterranean_cavern", "038bf500-e23a-4d38-9312-db1909e20353", "Subterranean Cavern", ["B", "G"]),
+        gain_land(
+            "msh.a_i_m_labs",
+            "ca24cd9f-fd9f-4ea0-8b9c-ecf98db219a6",
+            "A.I.M. Labs",
+            ["U", "B"],
+        ),
+        gain_land(
+            "msh.asgardian_citadel",
+            "d5f88c3d-b17b-46aa-a573-449350f95d46",
+            "Asgardian Citadel",
+            ["R", "W"],
+        ),
+        gain_land(
+            "msh.avengers_hangar",
+            "c5d03ebb-1ce9-4a6b-b13e-a72f0b075ae8",
+            "Avengers Hangar",
+            ["W", "U"],
+        ),
+        gain_land(
+            "msh.birnin_zana_plaza",
+            "41463827-46de-40c4-ac2b-1fdf6aa36f65",
+            "Birnin Zana Plaza",
+            ["G", "W"],
+        ),
+        gain_land(
+            "msh.fisk_tower",
+            "7690e624-93c1-46f4-8f33-e28d881787d3",
+            "Fisk Tower",
+            ["W", "B"],
+        ),
+        gain_land(
+            "msh.hells_kitchen",
+            "6137c34e-cc4c-4342-a8e4-cfa9c767c67b",
+            "Hell's Kitchen",
+            ["B", "R"],
+        ),
+        gain_land(
+            "msh.los_diablos_missile_base",
+            "2123fcb5-8181-47ab-9a2d-7ede5b5118e8",
+            "Los Diablos Missile Base",
+            ["R", "G"],
+        ),
+        gain_land(
+            "msh.pym_technologies",
+            "1de583ce-e805-45f1-907f-198bc82fd3b5",
+            "Pym Technologies",
+            ["G", "U"],
+        ),
+        gain_land(
+            "msh.stark_industries",
+            "fe3609d8-71a2-49d9-a3fa-25e0906a1a0e",
+            "Stark Industries",
+            ["U", "R"],
+        ),
+        gain_land(
+            "msh.subterranean_cavern",
+            "038bf500-e23a-4d38-9312-db1909e20353",
+            "Subterranean Cavern",
+            ["B", "G"],
+        ),
     ]
 }
 
 fn power_up_cards() -> Vec<CardDefinition> {
-    let mut cards = vec![wonder_man_hollywood_hero(), hulk_gamma_goliath(), kang_the_conqueror()];
+    let mut cards = vec![
+        wonder_man_hollywood_hero(),
+        hulk_gamma_goliath(),
+        kang_the_conqueror(),
+    ];
     cards.extend(simple_power_ups());
     cards.extend(power_ups_with_other_abilities());
     cards
 }
 
 fn power_up() -> ActivationRestrictions {
-    ActivationRestrictions { power_up: true, ..Default::default() }
+    ActivationRestrictions {
+        power_up: true,
+        ..Default::default()
+    }
 }
 
 struct PowerUpCard {
@@ -116,7 +180,11 @@ impl PowerUpCard {
                 name: self.name.into(),
                 mana_cost: Some(ManaCost::parse(self.cost)),
                 types: CardTypes::new(self.types.iter().copied()),
-                supertypes: if self.legendary { vec!["Legendary".into()] } else { vec![] },
+                supertypes: if self.legendary {
+                    vec!["Legendary".into()]
+                } else {
+                    vec![]
+                },
                 subtypes: self.subtypes.iter().map(|s| s.to_string()).collect(),
                 power: Some(self.pt.0),
                 toughness: Some(self.pt.1),
@@ -242,14 +310,16 @@ fn simple_power_ups() -> Vec<CardDefinition> {
     .collect()
 }
 
-
 fn hero() -> CardPredicate {
     CardPredicate::subtype("Hero")
 }
 
 /// "[effects] up to one target [spec]": a clause that resolves with no target.
 fn up_to_one(spec: TargetSpec, effects: Vec<Effect>) -> Effect {
-    Effect::TargetClause { requirement: TargetRequirement::up_to(1, spec), effects }
+    Effect::TargetClause {
+        requirement: TargetRequirement::up_to(1, spec),
+        effects,
+    }
 }
 
 fn power_ups_with_other_abilities() -> Vec<CardDefinition> {
@@ -264,10 +334,17 @@ fn power_ups_with_other_abilities() -> Vec<CardDefinition> {
     let power = || ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum);
     let mut loki = ability(
         PowerUpCard {
-            key: "msh.loki_laufeyson", id: "53b795a7-11f8-423a-b021-f811007fc82f",
-            name: "Loki Laufeyson", cost: "{1}{R}", types: CREATURE, legendary: true,
-            subtypes: &["God", "Sorcerer", "Villain"], pt: (2, 1), keywords: &[],
-            power_up_cost: "{4}{R}", effects: vec![counters(2)],
+            key: "msh.loki_laufeyson",
+            id: "53b795a7-11f8-423a-b021-f811007fc82f",
+            name: "Loki Laufeyson",
+            cost: "{1}{R}",
+            types: CREATURE,
+            legendary: true,
+            subtypes: &["God", "Sorcerer", "Villain"],
+            pt: (2, 1),
+            keywords: &[],
+            power_up_cost: "{4}{R}",
+            effects: vec![counters(2)],
             text: "",
         },
         vec![],
@@ -767,7 +844,12 @@ fn sorcery_transform(cost: &str) -> managym_state::card::ActivatedAbilityDefinit
 }
 
 fn hero_mdfcs() -> Vec<CardDefinition> {
-    vec![jennifer_walters(), king_tchalla(), bruce_banner(), tony_stark()]
+    vec![
+        jennifer_walters(),
+        king_tchalla(),
+        bruce_banner(),
+        tony_stark(),
+    ]
 }
 
 /// "During your turn, your opponents can't cast spells."
@@ -980,7 +1062,10 @@ fn tony_stark() -> CardDefinition {
         )],
     };
     let drop_artifact = Ability::Triggered {
-        condition: TriggerCondition::beginning_of(managym_state::ability::TurnStep::Combat, Actor::You),
+        condition: TriggerCondition::beginning_of(
+            managym_state::ability::TurnStep::Combat,
+            Actor::You,
+        ),
         intervening_if: None,
         program: vec![Effect::SelectCards {
             may: true,
@@ -994,8 +1079,7 @@ fn tony_stark() -> CardDefinition {
             effects: vec![
                 Effect::put_onto_battlefield(ObjectSelector::Selected, false),
                 Effect::Attach {
-                    attachment: ObjectSelector::Moved
-                        .matching(CardPredicate::subtype("Equipment")),
+                    attachment: ObjectSelector::Moved.matching(CardPredicate::subtype("Equipment")),
                     what: ObjectSelector::This,
                     optional: false,
                 },
@@ -1244,7 +1328,10 @@ fn earths_mightiest_heroes() -> CardDefinition {
                 Effect::put_onto_battlefield(ObjectSelector::Selected, false),
                 Effect::move_to(ObjectSelector::Unselected, ZoneType::Graveyard),
             ],
-            vec![Effect::move_to(ObjectSelector::Unselected, ZoneType::Graveyard)],
+            vec![Effect::move_to(
+                ObjectSelector::Unselected,
+                ZoneType::Graveyard,
+            )],
         )
     };
     teamwork_spell(
@@ -1279,12 +1366,11 @@ fn mine_acts_on_theirs(act: impl FnOnce(ObjectSelector, ObjectSelector) -> Effec
         on_target(
             theirs.clone(),
             vec![Effect::If {
-                condition: Condition::compare(
-                    ObjectSelector::Remembered.count(),
-                    CompareOp::Ge,
-                    1,
-                ),
-                then: vec![act(ObjectSelector::Remembered, ObjectSelector::Target(theirs))],
+                condition: Condition::compare(ObjectSelector::Remembered.count(), CompareOp::Ge, 1),
+                then: vec![act(
+                    ObjectSelector::Remembered,
+                    ObjectSelector::Target(theirs),
+                )],
                 otherwise: Vec::new(),
             }],
         ),
@@ -1465,7 +1551,10 @@ fn too_evil_to_stay_dead() -> CardDefinition {
     let revive = |spec: TargetSpec| {
         vec![on_target(
             spec.clone(),
-            vec![Effect::put_onto_battlefield(ObjectSelector::Target(spec), false)],
+            vec![Effect::put_onto_battlefield(
+                ObjectSelector::Target(spec),
+                false,
+            )],
         )]
     };
     teamwork_spell(
@@ -1488,7 +1577,7 @@ fn we_say_thee_nay() -> CardDefinition {
         cost: PaymentCost::Mana(ManaCost::parse(tax)),
         exile_if: None,
     };
-    let mut card = teamwork_spell(
+    teamwork_spell(
         "msh.we_say_thee_nay",
         "13b70321-75bd-4d44-b9f6-5f062a5dda0f",
         "We Say Thee Nay!",
@@ -1501,9 +1590,7 @@ fn we_say_thee_nay() -> CardDefinition {
             printed.targeting = vec![TargetRequirement::one(TargetSpec::spell())];
             printed.spell_effects = vec![if_teamwork(vec![counter("{4}")], vec![counter("{2}")])];
         },
-    );
-    card.printed.types = CardTypes::new([CardType::Instant]);
-    card
+    )
 }
 
 fn widows_bite() -> CardDefinition {
@@ -1536,7 +1623,12 @@ fn widows_bite() -> CardDefinition {
 
 /// Counter-keyed MSH cards and durations.
 fn counter_cards() -> Vec<CardDefinition> {
-    vec![evils_thrall(), alien_invasion(), captain_america(), super_adaptoid()]
+    vec![
+        evils_thrall(),
+        alien_invasion(),
+        captain_america(),
+        super_adaptoid(),
+    ]
 }
 
 fn evils_thrall() -> CardDefinition {
@@ -1579,7 +1671,12 @@ fn evils_thrall() -> CardDefinition {
 }
 
 fn alien_invasion() -> CardDefinition {
-    let invasion = || ObjectSelector::This.property(ObjectProperty::Counters(CounterKind::Invasion), Aggregate::Sum);
+    let invasion = || {
+        ObjectSelector::This.property(
+            ObjectProperty::Counters(CounterKind::Invasion),
+            Aggregate::Sum,
+        )
+    };
     CardDefinition {
         key: "msh.alien_invasion",
         scryfall_id: "f46a7158-5807-4750-a1f3-853aabb56b99",
@@ -1605,10 +1702,15 @@ fn alien_invasion() -> CardDefinition {
 }
 
 fn captain_america() -> CardDefinition {
-    let shielded = || Condition::at_least(
-        ObjectSelector::This.property(ObjectProperty::Counters(CounterKind::Shield), Aggregate::Sum),
-        1,
-    );
+    let shielded = || {
+        Condition::at_least(
+            ObjectSelector::This.property(
+                ObjectProperty::Counters(CounterKind::Shield),
+                Aggregate::Sum,
+            ),
+            1,
+        )
+    };
     CardDefinition {
         key: "msh.captain_america_super_soldier",
         scryfall_id: "33631d6c-c584-42ff-afe5-2647b5fb321f",
@@ -1646,11 +1748,16 @@ fn captain_america() -> CardDefinition {
 }
 
 fn super_adaptoid() -> CardDefinition {
-    let legends = CardPredicate { supertype: Some("legendary".into()), ..CardPredicate::creature() };
+    let legends = CardPredicate {
+        supertype: Some("legendary".into()),
+        ..CardPredicate::creature()
+    };
     let copy = |keyword: Keyword| Effect::If {
         condition: Condition::AllOf(vec![
             Condition::TargetMatches(CardPredicate::keyword(keyword)),
-            Condition::Not(Box::new(Condition::SourceMatches(CardPredicate::keyword(keyword)))),
+            Condition::Not(Box::new(Condition::SourceMatches(CardPredicate::keyword(
+                keyword,
+            )))),
         ]),
         then: vec![Effect::put_counters(
             ObjectSelector::This,
