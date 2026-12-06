@@ -11,10 +11,10 @@ use managym_state::{
     zone::ZoneType,
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
-        EntryChoiceKind, Keywords, PrintedCharacteristics, StaticAbility,
+        EntryChoiceKind, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility,
     },
     cost_modification::{CostModification, CostSubject},
-    mana::ManaCost,
+    mana::{Mana, ManaCost},
     predicate::{CardPredicate, SourceRelation},
 };
 
@@ -28,7 +28,54 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     .into_iter()
     .chain(teamwork_cards())
     .chain(power_up_cards())
+    .chain(gain_lands())
     .collect()
+}
+
+/// A land of the MSH-01 cycle: enters tapped, gains 1 life on entering and
+/// taps for either of two colors.
+fn gain_land(key: &'static str, scryfall_id: &'static str, name: &str, colors: [&str; 2]) -> CardDefinition {
+    let text_box = format!(
+        "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{{T}}: Add {{{}}} or {{{}}}.",
+        colors[0], colors[1]
+    );
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            types: CardTypes::new([CardType::Land]),
+            abilities: vec![Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This },
+                program: vec![Effect::gain_life(1)].into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
+                ..Default::default()
+            }],
+            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn gain_lands() -> Vec<CardDefinition> {
+    vec![
+        gain_land("msh.a_i_m_labs", "ca24cd9f-fd9f-4ea0-8b9c-ecf98db219a6", "A.I.M. Labs", ["U", "B"]),
+        gain_land("msh.asgardian_citadel", "d5f88c3d-b17b-46aa-a573-449350f95d46", "Asgardian Citadel", ["R", "W"]),
+        gain_land("msh.avengers_hangar", "c5d03ebb-1ce9-4a6b-b13e-a72f0b075ae8", "Avengers Hangar", ["W", "U"]),
+        gain_land("msh.birnin_zana_plaza", "41463827-46de-40c4-ac2b-1fdf6aa36f65", "Birnin Zana Plaza", ["G", "W"]),
+        gain_land("msh.fisk_tower", "7690e624-93c1-46f4-8f33-e28d881787d3", "Fisk Tower", ["W", "B"]),
+        gain_land("msh.hells_kitchen", "6137c34e-cc4c-4342-a8e4-cfa9c767c67b", "Hell's Kitchen", ["B", "R"]),
+        gain_land("msh.los_diablos_missile_base", "2123fcb5-8181-47ab-9a2d-7ede5b5118e8", "Los Diablos Missile Base", ["R", "G"]),
+        gain_land("msh.pym_technologies", "1de583ce-e805-45f1-907f-198bc82fd3b5", "Pym Technologies", ["G", "U"]),
+        gain_land("msh.stark_industries", "fe3609d8-71a2-49d9-a3fa-25e0906a1a0e", "Stark Industries", ["U", "R"]),
+        gain_land("msh.subterranean_cavern", "038bf500-e23a-4d38-9312-db1909e20353", "Subterranean Cavern", ["B", "G"]),
+    ]
 }
 
 fn power_up_cards() -> Vec<CardDefinition> {

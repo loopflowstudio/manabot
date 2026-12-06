@@ -1154,3 +1154,27 @@ fn loki_laufeyson_copy_uses_last_known_power_after_he_dies() {
     let frame = s.game().semantic_decision_frame().unwrap();
     assert!(frame.offers.iter().any(|offer| offer.label == "DeclineChoice"), "{:?}", frame.offers);
 }
+
+/// The ten MSH gain lands enter tapped, gain 1 life and pay either of their colors.
+#[test]
+fn msh_gain_lands_enter_tapped_gain_one_life_and_supply_either_color() {
+    use crate::support::play::tapped_dual_land_pays_either_color;
+    let lands = [
+        ("A.I.M. Labs", "UB"),
+        ("Asgardian Citadel", "RW"),
+        ("Avengers Hangar", "WU"),
+        ("Birnin Zana Plaza", "GW"),
+        ("Fisk Tower", "WB"),
+        ("Hell's Kitchen", "BR"),
+        ("Los Diablos Missile Base", "RG"),
+        ("Pym Technologies", "GU"),
+        ("Stark Industries", "UR"),
+        ("Subterranean Cavern", "BG"),
+    ];
+    for (name, colors) in lands {
+        tapped_dual_land_pays_either_color(name, colors, |s, _| {
+            settle(s);
+            s.assert_life(0, 21);
+        });
+    }
+}
