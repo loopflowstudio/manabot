@@ -278,3 +278,41 @@ Directed tests for the 11 remaining MSH-01 cards (msh.rs, 107 msh tests pass). C
 
 ## Pass 11 — final slice done
 36 cards snapshotted in scryfall_cards.json (Galactus keywords [] — Trample belongs to the token); 36 review.jsonl rows removed; printings refreshed from bulk; 36 zero-ruling keys; Academy fixtures + record-conformance refreshed. Passed: conformance_tests, catalog scryfall::, oracle_rulings, mechanic_rulings (msh needs 0), state_edit, text_observation, input_scales, census msh. Deferred: check_scryfall.py, Squirrel Girl `tugl` printing id, Take Up the Shield lifelink/indestructible/fizzle tests. Note: branch adds 36 cards (not 56) per fixture diff.
+
+---
+
+## Review targets
+
+Concrete, checkable targets from `card-review` Pass 1 (must all hold before advancing):
+
+1. **Register `ProposedEvent::Connive` execution tokens & prove 2-Leader `OrderReplacement` + observation projection:**
+   - Add `"connive"` and `"conniving creature"` to `EXECUTION_TEXT` in `managym/src/agent/effect_execution.rs` (currently unregistered at lines 1321–1322 — panics in debug and fails fresh-catalog admission when `ProposedEvent::Connive` parks on `OrderReplacement`).
+   - Add `Effect::Connive { what: ObjectSelector::This }` to `effect_witnesses()` (bumping `EFFECT_VARIANTS` to `111`) and `Condition::SourceHarnessed` to `condition_witnesses()` in `managym/cards/tests/cards/observability.rs`.
+   - Add a 2-Leader test (using `Sakashima of a Thousand Faces` from `cmr.rs` or `CopyException::Nonlegendary`) that pauses at `Decision::OrderReplacement` for `ProposedEvent::Connive`, builds a viewer observation and Scene (verifying `EXECUTION_TEXT` + `EventWord::Connive`), and asserts both Leaders apply once in chosen order (CR 616.1f, 614.5). Also cover: Leader with a replaced/prevented leading draw still resolves the deferred connive; Leader ignores an opponent's conniving creature; Leader applies to a departed creature you controlled via LKI; and Leader's own beginning-of-combat trigger resolves.
+2. **Fix CI-failing orphan `token.redwing` and complete the 20 dropped Slice 3 cards:**
+   - `observability::every_token_is_referenced_by_its_creator_and_observed_with_its_characteristics` currently FAILS (`token.redwing: 0 creating references`) because Pass 8 dropped the 20 Slice 3 cards (`Arc Reactor` + 19 MSH-01 cards: `Agent 13, Sharon Carter`, `Agent Phil Coulson`, `Agent of Atlas`, `Agents of HYDRA`, `Agents of S.H.I.E.L.D.`, `Avengers: Under Siege`, `Black Widow, Double Agent`, `Captain America's Shield`, `Dark Deed`, `Falcon's Wing Harness`, `Falcon, Winged Wonder`, `Futurist Forge`, `Ghost, Spectral Saboteur`, `Guerrilla Gorilla`, `HYDRA Infiltration`, `Hero in Training`, `Hire a Crew`, `Hour of Defeat`, `Kree Commandos`).
+   - Author and test all 20 remaining Slice 3 cards so MSH reaches 117 / 276 admitted (+56 cards), MSH-01 reaches 0 missing, Improvise closes in MSH, and `observability` passes cleanly.
+3. **Restore `GameEvent::Connived` / `KeywordAction::Connive` and replace false witnesses on `msh/connive` #1–#3:**
+   - Emit `GameEvent::Connived { object, player }` via `FrameCompletion::Event` on connive completion (mapped to `KeywordAction::Connive` in `flow/triggers.rs`), firing even when 0 cards are discarded (CR 701.50f) and when the conniver departed (CR 701.50b).
+   - Update `mechanic_rulings.jsonl` `msh/connive` #1–#3 to point at real witnesses:
+     - `#1` (CR 701.50a): with a non-trivial 2+ card hand, assert no `Priority` decision occurs between draw, discard, and counter placement.
+     - `#2` (CR 701.50a): empty hand + prevented/replaced draw -> 0 cards discarded -> 0 `+1/+1` counters (not a land discard!), yet `GameEvent::Connived` still fires.
+     - `#3` (CR 701.50b): departed conniver draws/discards via LKI, gets no counter, and fires a `KeywordAction::Connive` trigger.
+4. **Cover 5 untested admitted MSH cards and missing Phase / Forge / XMage edge cases:**
+   - Add directed tests for all 5 `admitted_untested` cards reported by `coverage.py report --set msh`: `A.I.M. Scientists` (including basic landcycling `{2}`), `S.H.I.E.L.D. Deployment Drone`, `Stark Industries Executive`, `Vibranium Energy Daggers`, `Yellowjacket, Heartless Marauder`.
+   - Add missing cross-engine scenarios:
+     - Connive: blinked conniver (new `ObjectId`) gets no `+1/+1` counter (Phase/Forge); nonland discard replaced to exile (`DiscardedInstead`) still adds `+1/+1` counter (CR 701.9c, XMage); `Trickster's Stratagem` owner 2nd-from-top vs bottom placement + declined optional target (Phase) + opponent creature leaving before resolution (CR 608.2b); `Baron Strucker` 2-Villain turn (decline #1 -> offered on #2; accept #1 -> suppressed on #2); `Villainous Hideout` Villain-only mana restriction (allows Villain spell & Villain activated ability, rejects non-Villain) + sorcery timing + non-Villain target rejection; `Swordsman` 0-Equipment ETB + Equipment detached before attack trigger resolves.
+     - Harnessed / `∞`: re-activating `{5}{W}, {T}` on an already-harnessed `The Mind Stone` is legal and idempotent with no duplicate `Modification::Harnessed` effect record (Phase, CR 701.64a); Layer-6 `LoseAllAbilities` suppresses the `∞` trigger (CR 613.6); off-battlefield (hand/graveyard/exile) lacks the `∞` ability (`infinity-symbol` #2); end-step trigger allows 0 targets (`up to one`) and returns a stolen permanent under its owner's control.
+     - MSH-01 & DMU: `Pym Particles` actual illegal-sole-target fizzle (no draw) + vigilance/unblockable; `Crowd of True Believers` target becoming legal after a second attacker leaves combat (CR 506.5); `Super Intelligence` enchanted creature destroyed in response still draws for opponent (CR 608.2h); `Take Up the Shield` (`dmu.rs`) indestructible survives destroy, lifelink heals on combat damage, and illegal sole target fizzles.
+5. **Close conceptual rough edges in the touched mechanisms:**
+   - Change `Effect::connive(what)` in `managym/state/src/ability.rs` from `-> Vec<Self>` to `-> Self`, wire `Effect::Connive { what }` into `heuristic/knowledge.rs` (`Polarity::Beneficial`) and `flow/action.rs` (`choice_verb` -> `"Connive"`), and handle multi-object connive in APNAP order in `EventBinding::Connive` (CR 701.50c, matching `EventBinding::Draw`'s `owed` queue).
+   - Fix `ability_description.rs:508` to format `"{attached}'s controller's"` instead of hardcoding `"enchanted creature's controller's"`.
+   - Delete redundant `card.printed.keywords = Keywords::of(&[Keyword::Flash]);` in `flash_attach_equipment` (`managym/cards/src/msh.rs`).
+6. **Re-run and record all card-batch handoff checks on the final commit:**
+   - Update `scryfall_cards.json` (append-only), remove the 20 remaining `review.jsonl` rows, rebuild & atomically install the native extension, run `refresh_printings.py`, `refresh_academy_fixtures.py`, `./scripts/record-conformance`, `oracle_rulings_none.txt`, `check_scryfall.py`, `rulings_census.py --set msh`, `judge_qa_census.py check` (fetching cache if absent), `scripts/card_tests.py`, `scripts/public_api.py check`, `coverage.py report --set msh` (confirming 117 admitted, 0 `admitted_untested` in `msh`), full affected Cargo test roots (`msh::`, `dmu::`, `catalog`, `observability`, `mechanic_rulings`, `oracle_rulings`, `conformance_tests`, `semantic_conformance_tests`, `record_vocabulary`, `effect_execution`, `state_edit`), and Python model/text suites. Record exact commit SHA and counts in this plan.
+
+## Deferred findings
+
+- **`Effect::Connive` `count: EffectValue` (Connive N, CR 701.50d):** No card in MSH 2 connives N; extend `Effect::Connive` with `count` when the first connive-N card (e.g. Raffine) lands.
+- **`TriggerCondition::BeginningOf` `whose: Actor` + `attached_controller: bool` split:** Kept serde-compatible for now (`attached_controller` skips when false), though `whose` is dead data whenever `attached_controller` is true; consider unifying into a single step-owner enum if more attachment-controller step triggers appear.
+- **`judge_qa_census.py` full cache fetch:** Local `.cache/judge_qa/` was absent during review pass 1 (`judge_qa.jsonl` currently has 0 cleared `needs` slugs for this cohort); verify against fetched Cranial Insertion cache before `ship-review`.
