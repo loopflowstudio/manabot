@@ -794,7 +794,20 @@ mod tests {
     #[test]
     fn draws_in_first_strike_damage_do_not_carry_into_regular_damage() {
         let (mut game, baseline) = board();
-        game.skip_trivial = false;
+        // Give the active player a mana source and enable priority floats so
+        // both combat-damage steps keep a live priority window under skipping.
+        game.edit_game_state(&[GameStateEdit::MoveToBattlefield {
+            player: 0,
+            name: "Forest".into(),
+            zone: None,
+            controller: None,
+            ready: true,
+            tapped: false,
+            attached_to: None,
+        }])
+        .unwrap();
+        game.mana_floats = [crate::state::player::ManaFloats::All; 2];
+        game.scenario_refresh_priority().unwrap();
         for _ in 0..32 {
             if game.visible_step() == StepKind::FirstStrikeCombatDamage {
                 break;
