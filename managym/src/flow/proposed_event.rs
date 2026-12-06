@@ -4863,4 +4863,46 @@ mod tests {
             assert_eq!(branch.state.zones.zone_of(arrival), Some(ZoneType::Exile));
         }
     }
+
+    #[test]
+    fn token_replacement_matches_added_tokens_and_keeps_a_non_matching_primary() {
+        use super::TokenSource;
+        use crate::state::{
+            card::{CardType, ReplacementEffect},
+            predicate::CardPredicate,
+        };
+
+        let (mut game, _) = game_with_ogre();
+        let source = game
+            .scenario_force_battlefield(PlayerId(0), "Mountain", true)
+            .unwrap();
+        let source_object = game.permanent_object(source).unwrap();
+        game.state[source_object].replacement_effects =
+            vec![ReplacementEffect::ReplaceTokenCreation {
+                token: "token.frog".into(),
+                predicate: CardPredicate::card_type(CardType::Artifact),
+            }];
+        let registered = |key: &str| TokenSource::Registered {
+            key: key.into(),
+            base_pt: None,
+        };
+        let batch = game.event_batch(
+            EventBinding::None,
+            [ProposedEvent::CreateTokens {
+                definition: Box::new(registered("token.hero")),
+                controller: PlayerId(0),
+                count: 1,
+                added: vec![(registered("token.treasure"), 1)],
+                entry: ZoneEntry::default(),
+            }],
+        );
+        let results = game.complete_immediate_batch(batch);
+        let mut names: Vec<_> = results
+            .iter()
+            .flat_map(|result| result.arrivals())
+            .map(|object| game.state[object].name.clone())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["Frog Token", "Hero Token"]);
+    }
 }
