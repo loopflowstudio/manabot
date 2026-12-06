@@ -7122,6 +7122,36 @@ fn fated_firepower_enters_with_x_fire_counters_and_adds_them_to_damage() {
 }
 
 #[test]
+fn fated_firepower_extra_damage_comes_from_the_original_source() {
+    let mut s = five_color_unfunded_setup(&["Fated Firepower", "Wind Drake", "Firebending Lesson"]);
+    let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+    s.set_player_mana_pool(0, "RRR2");
+    cast(&mut s, "Fated Firepower");
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Firebending Lesson");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(drake)));
+    s.drain_events();
+    settle(&mut s);
+    let sources: Vec<_> = s
+        .drain_events()
+        .iter()
+        .filter_map(|event| match event {
+            GameEvent::DamageDealt { source, amount, .. } => Some((*source, *amount)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sources.iter().map(|(_, a)| *a).sum::<u32>(), 4);
+    assert!(
+        sources.windows(2).all(|w| w[0].0 == w[1].0),
+        "one source: {sources:?}"
+    );
+}
+
+#[test]
 fn day_of_black_sun_strips_and_destroys_creatures_with_mana_value_x_or_less() {
     let mut s = five_color_unfunded_setup(&[
         "Day of Black Sun",
