@@ -30,13 +30,14 @@ use crate::{
     },
     state::{
         ability::{
-            Ability, Actor, AttackSize, CompareOp, Condition, DayNight, Effect, EffectValue,
-            HistoryTurn, ObjectProperty, ObjectSelector, PaymentCost, PlayerQuantity,
+            Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, DayNight, Effect,
+            EffectValue, HistoryTurn, ObjectProperty, ObjectSelector, PaymentCost, PlayerQuantity,
             PlayerSelector, TriggerCondition, TriggerSubject, TurnCount,
         },
         card::{
             AbilityRating, ActivationZone, CardDefId, CardType, EntryChoiceKind, InsetSpell,
-            Keyword, LoyaltyCost, ReplacementEffect, SpellProfile, StaticAbility,
+            Keyword, LoyaltyCost, PrintedCharacteristics, ReplacementEffect, SpellProfile,
+            StaticAbility, StaticScope,
         },
         effect::Modification,
         game_object::{ObjectId, PlayerId, Target},
@@ -142,8 +143,12 @@ const BASIC_LANDS: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest
 const LIFEGAIN_SPELL: &str = "Aang's Journey";
 const DISCARD_SPELL: &str = "Abandon Attachments";
 const FRIENDLY_TARGET_SPELL: &str = "Giant Growth";
+const BURN_SPELL: &str = "Lightning Bolt";
 const SUPPORT_SPELLS: [&str; 3] = ["Three Tree Mascot", LIFEGAIN_SPELL, DISCARD_SPELL];
-const OPPONENT_INTERACTION: [&str; 3] = [FRIENDLY_TARGET_SPELL, "Unsummon", "Lightning Bolt"];
+const OPPONENT_INTERACTION: [&str; 3] = [FRIENDLY_TARGET_SPELL, "Unsummon", BURN_SPELL];
+const GATE_LAND: &str = "Azorius Guildgate";
+const PLANESWALKER: &str = "Vivien Reid";
+const STAGED_LOYALTY: i32 = 12;
 const SACRIFICE_OUTLET: &str = "Vampiric Rites";
 const SUPPORT_TOKENS: [&str; 4] = ["token.food", "token.clue", "token.blood", "token.treasure"];
 const SACRIFICE_CREATURE: &str = "token.bear_2_2_g";
@@ -224,11 +229,30 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
         _ => unreachable!("coverage start origin"),
     }
     hand.extend(support(&SUPPORT_SPELLS));
+    let mut post_counters = Vec::new();
+    let mut planeswalkers = [None, None];
     if let Some((_, wanted)) = followup {
         for need in wanted.values().flat_map(|needs| *needs) {
             let name = match need {
                 Need::Cast(prop) => prop.name(),
                 Need::CastChosenColor(who) if !who.is_opponent() => FRIENDLY_TARGET_SPELL,
+                Need::LandEntry(predicate) if **predicate == CardPredicate::subtype("Gate") => {
+                    GATE_LAND
+                }
+                Need::Planeswalker { who, use_walker } => {
+                    let seat = usize::from(who.is_opponent());
+                    let count = match use_walker {
+                        WalkerUse::Activate(counters_removed)
+                        | WalkerUse::Grant(counters_removed) => {
+                            STAGED_LOYALTY.max(*counters_removed)
+                        }
+                        WalkerUse::Target => STAGED_LOYALTY,
+                        WalkerUse::Die => 3,
+                    };
+                    planeswalkers[seat] =
+                        Some(planeswalkers[seat].map_or(count, |n: i32| n.max(count)));
+                    continue;
+                }
                 Need::NonChangelingTarget => {
                     if !battlefield.contains(&"Savannah Lions") {
                         battlefield.extend(support(&["Savannah Lions"]));
@@ -249,7 +273,19 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
         "Divination",
         "Unsummon",
     ]));
-    let mut post_counters = Vec::new();
+    for (player, count) in planeswalkers.into_iter().enumerate() {
+        if let Some(count) = count.filter(|_| target != PLANESWALKER) {
+            post_counters.push(PermanentCounters {
+                player,
+                name: PLANESWALKER.into(),
+                counter: CounterKind::Loyalty,
+                count,
+            });
+        }
+    }
+    if planeswalkers[0].is_some() {
+        battlefield.extend(support(&[PLANESWALKER]));
+    }
     let mut tapped_blockers = false;
     if let Some((ZoneType::Battlefield, wanted)) = followup {
         let mut fodder = false;
@@ -257,6 +293,7 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
         let mut life = 20;
         let mut counters = BTreeMap::new();
         let mut first_lore = None;
+        let mut loyalty_to_spend = 0;
         let mut fold = |need: &Need| match *need {
             Need::CounterAtLeast(kind, count) => {
                 counters
@@ -267,6 +304,7 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
             Need::InitialCounter(kind, count) => {
                 counters.entry(kind).or_insert(count);
             }
+            Need::SpendLoyalty(count) => loyalty_to_spend += count,
             Need::BeforeChapter(chapter) => {
                 let count = i32::from(chapter) - 1;
                 first_lore = Some(first_lore.map_or(count, |n: i32| n.min(count)));
@@ -297,6 +335,15 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
         }
         if let Some(lore) = first_lore {
             counters.insert(CounterKind::Lore, lore);
+        }
+        if loyalty_to_spend > 0 {
+            // The shared game should afford every wanted activation, in any
+            // order, without losing the walker at zero loyalty.
+            let loyalty = STAGED_LOYALTY.max(loyalty_to_spend + 1);
+            counters
+                .entry(CounterKind::Loyalty)
+                .and_modify(|count| *count = (*count).max(loyalty))
+                .or_insert(loyalty);
         }
         post_counters.extend(
             counters
@@ -340,6 +387,22 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
     } else {
         1
     });
+    let mut opponent_board = [
+        opponent_lands.as_slice(),
+        &[
+            GATE_LAND,
+            "Gray Ogre",
+            "Savannah Lions",
+            "Wind Drake",
+            "Wall of Stone",
+            "Waterbending Scroll",
+            "Honor of the Pure",
+        ],
+    ]
+    .concat();
+    if planeswalkers[1].is_some() {
+        opponent_board.push(PLANESWALKER);
+    }
     let opponent = seat(
         &mut edits,
         1,
@@ -351,21 +414,7 @@ fn start_for(id: CardDefId, followup: Option<(ZoneType, &Exercise<'_>)>) -> Star
             ]
             .concat(),
         ),
-        &support(
-            &[
-                opponent_lands.as_slice(),
-                &[
-                    "Azorius Guildgate",
-                    "Gray Ogre",
-                    "Savannah Lions",
-                    "Wind Drake",
-                    "Wall of Stone",
-                    "Waterbending Scroll",
-                    "Honor of the Pure",
-                ],
-            ]
-            .concat(),
-        ),
+        &support(&opponent_board),
         &support(&["Savannah Lions", "Divination", "Unsummon"]),
     );
     if tapped_blockers {
@@ -516,6 +565,7 @@ enum CastProp {
     DiscardSource,
     LifeBeforeEntry,
     TargetSource,
+    DamagePlaneswalker,
 }
 
 impl CastProp {
@@ -524,8 +574,17 @@ impl CastProp {
             Self::DiscardSource => DISCARD_SPELL,
             Self::LifeBeforeEntry => LIFEGAIN_SPELL,
             Self::TargetSource => FRIENDLY_TARGET_SPELL,
+            Self::DamagePlaneswalker => BURN_SPELL,
         }
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WalkerUse {
+    Activate(i32),
+    Grant(i32),
+    Target,
+    Die,
 }
 
 #[derive(PartialEq, Eq)]
@@ -548,6 +607,10 @@ enum Need {
     CreatureDeaths(u32),
     TappedBlockers,
     LandEntry(Box<CardPredicate>),
+    Planeswalker { who: Actor, use_walker: WalkerUse },
+    Exploit,
+    AdvanceTurn,
+    SpendLoyalty(i32),
     CounterAtLeast(CounterKind, i32),
     InitialCounter(CounterKind, i32),
     BeforeChapter(u8),
@@ -584,7 +647,7 @@ fn static_grants_mana(ability: &StaticAbility) -> bool {
     }
 }
 
-fn threshold_need(condition: &Condition) -> Option<Need> {
+fn threshold_need(condition: &Condition, printed: &PrintedCharacteristics) -> Option<Need> {
     let Condition::Compare { left, op, right } = condition else {
         return None;
     };
@@ -603,6 +666,15 @@ fn threshold_need(condition: &Condition) -> Option<Need> {
             turn: HistoryTurn::ThisTurn,
             ..
         } if minimum > 0 && *op != CompareOp::Eq => Some(Need::CreatureDeaths(minimum as u32)),
+        EffectValue::TurnHistory {
+            who: PlayerSelector::You,
+            count: TurnCount::LoyaltyActivations,
+            turn: HistoryTurn::ThisTurn,
+            ..
+        } if minimum == 1 => Some(Need::Planeswalker {
+            who: Actor::You,
+            use_walker: WalkerUse::Activate(0),
+        }),
         EffectValue::Player {
             who: PlayerSelector::You,
             quantity: PlayerQuantity::LifeTotal,
@@ -620,6 +692,20 @@ fn threshold_need(condition: &Condition) -> Option<Need> {
             property: ObjectProperty::Counters(kind),
             ..
         } if **of == ObjectSelector::This => Some(Need::CounterAtLeast(*kind, minimum)),
+        EffectValue::Property {
+            of,
+            property: ObjectProperty::Counters(CounterKind::Loyalty),
+            aggregate: Aggregate::Sum,
+        } if printed.types.is_planeswalker()
+            && of.as_each_you_control().is_some_and(|predicate| {
+                printed
+                    .subtypes
+                    .iter()
+                    .any(|subtype| *predicate == CardPredicate::subtype(subtype))
+            }) =>
+        {
+            Some(Need::CounterAtLeast(CounterKind::Loyalty, minimum))
+        }
         _ => None,
     }
 }
@@ -629,6 +715,14 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
     let CoverageKey(face, kind, index) = key;
     let printed = pack.definition(face).unwrap();
     let mut needs = Vec::new();
+    let planeswalker = CardPredicate::card_type(CardType::Planeswalker);
+    if face == front && printed.types.is_planeswalker() {
+        needs.push(Need::CounterAtLeast(
+            CounterKind::Loyalty,
+            STAGED_LOYALTY.max(printed.loyalty.unwrap_or_default()),
+        ));
+        needs.push(Need::AdvanceTurn);
+    }
     let spell = match kind {
         AbilityKind::Spell => Some(printed.printed.as_ref()),
         AbilityKind::Adventure | AbilityKind::Omen | AbilityKind::Prepared => {
@@ -698,21 +792,41 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
         }
     }
     if face == front && kind == AbilityKind::Static {
-        if let StaticAbility::SetsLandType(set) = &printed.statics[index] {
-            visit_condition(&set.condition, &mut |condition| {
-                needs.extend(threshold_need(condition));
-            });
+        match &printed.statics[index] {
+            StaticAbility::SetsLandType(set) => {
+                visit_condition(&set.condition, &mut |condition| {
+                    needs.extend(threshold_need(condition, printed));
+                });
+            }
+            StaticAbility::Continuous(effect)
+                if matches!(&effect.scope, StaticScope::YouControl(p) | StaticScope::OtherYouControl(p)
+                    if *p == planeswalker) =>
+            {
+                for change in &effect.modifications {
+                    if let Modification::GrantActivated(ability) = change {
+                        if let Some(cost) = ability.loyalty_cost() {
+                            needs.push(Need::Planeswalker {
+                                who: Actor::You,
+                                use_walker: WalkerUse::Grant(-cost.counter_change(1)),
+                            });
+                        }
+                    }
+                }
+            }
+            _ => {}
         }
     }
     if face == front && kind == AbilityKind::Activated {
         let ability = &printed.activated_abilities[index];
-        if let Some(LoyaltyCost::Fixed(cost)) = ability.loyalty_cost() {
-            if cost < 0 {
-                needs.push(Need::CounterAtLeast(
-                    CounterKind::Loyalty,
-                    12.max(-i32::from(cost)),
-                ));
-            }
+        if let Some(cost) = ability.loyalty_cost() {
+            let spent = -cost.counter_change(i32::from(ability.x_min.max(1)));
+            needs.push(Need::SpendLoyalty(spent.max(0)));
+            needs.push(Need::AdvanceTurn);
+        }
+        if let Some(condition) = &ability.restrictions.condition {
+            visit_condition(condition, &mut |condition| {
+                needs.extend(threshold_need(condition, printed));
+            });
         }
         for cost in &ability.costs {
             if let PaymentCost::RemoveCounters {
@@ -733,6 +847,22 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
             intervening_if,
             ..
         } = ability;
+        for target in ability.trigger_rule().target_requirements(None).iter() {
+            let spec = &target.spec;
+            if target.min > 0
+                && spec.targets_zone(ZoneType::Battlefield)
+                && spec.predicate == planeswalker
+            {
+                needs.push(Need::Planeswalker {
+                    who: if spec.whose.controlled_by.is_you() || spec.whose.owned_by.is_you() {
+                        Actor::You
+                    } else {
+                        Actor::Opponent
+                    },
+                    use_walker: WalkerUse::Target,
+                });
+            }
+        }
         visit_trigger(condition, &mut |event| {
             let mut require = |required, need| {
                 if required {
@@ -742,6 +872,10 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
             let discards = discard_this(event);
             let defends = defending_event(event);
             let opposing_target = targeted_by(event, Actor::Opponent);
+            let walker_dies = matches!(event, TriggerCondition::Dies {
+                subject: TriggerSubject::Matching { whose, predicate, .. },
+                ..
+            } if whose.controlled_by.is_you() && **predicate == planeswalker);
             let self_entry = matches!(
                 event,
                 TriggerCondition::EntersTheBattlefield {
@@ -756,6 +890,10 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                     || match event {
                         TriggerCondition::Casts { who, .. } => who.is_opponent(),
                         TriggerCondition::BecomesTargeted { by, .. } => !by.is_you(),
+                        TriggerCondition::Exploits {
+                            subject: TriggerSubject::This,
+                            ..
+                        } => true,
                         TriggerCondition::SpellTargetsOnlyThis { .. }
                         | TriggerCondition::YouCastThis
                         | TriggerCondition::YouCycleThis => true,
@@ -791,12 +929,13 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 Need::OpposingCast,
             );
             require(
-                matches!(
-                    event,
-                    TriggerCondition::Dies { .. }
-                        | TriggerCondition::LeavesTheBattlefield { .. }
-                        | TriggerCondition::IsDealtDamage { .. }
-                ),
+                !walker_dies
+                    && matches!(
+                        event,
+                        TriggerCondition::Dies { .. }
+                            | TriggerCondition::LeavesTheBattlefield { .. }
+                            | TriggerCondition::IsDealtDamage { .. }
+                    ),
                 Need::ExposeSource,
             );
             require(
@@ -813,7 +952,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 ),
                 Need::SacrificeSource,
             );
-            require(fodder_event(event), Need::Fodder);
+            require(!walker_dies && fodder_event(event), Need::Fodder);
             require(
                 matches!(
                     event,
@@ -822,6 +961,27 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 Need::TappedBlockers,
             );
             match event {
+                TriggerCondition::ActivatesLoyaltyAbility {
+                    who,
+                    min_counters_removed,
+                } => needs.push(Need::Planeswalker {
+                    who: *who,
+                    use_walker: WalkerUse::Activate(*min_counters_removed as i32),
+                }),
+                TriggerCondition::Dies { .. } if walker_dies => {
+                    needs.push(Need::Planeswalker {
+                        who: Actor::You,
+                        use_walker: WalkerUse::Die,
+                    });
+                    needs.push(Need::Cast(CastProp::DamagePlaneswalker));
+                }
+                TriggerCondition::Exploits {
+                    subject: TriggerSubject::This,
+                    ..
+                } => {
+                    needs.push(Need::Exploit);
+                }
+                TriggerCondition::BeginningOf { .. } => needs.push(Need::AdvanceTurn),
                 TriggerCondition::Casts { who, predicate, .. }
                     if face == front
                         && predicate.source_relation == Some(SourceRelation::ChosenColor)
@@ -840,6 +1000,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 }
                 TriggerCondition::Chapter { chapter } if face == front => {
                     needs.push(Need::BeforeChapter(*chapter));
+                    needs.push(Need::AdvanceTurn);
                 }
                 TriggerCondition::NthCounter { kind, nth } if face == front => {
                     needs.push(Need::InitialCounter(*kind, i32::from(*nth) - 1));
@@ -891,7 +1052,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                             needs.push(Need::MeldPartner(name));
                         }
                     }
-                    _ => needs.extend(threshold_need(condition)),
+                    _ => needs.extend(threshold_need(condition, printed)),
                 }
             });
         }
@@ -1097,6 +1258,24 @@ fn choose(
             .filter(|&object| is_card(object))
             .map(|object| (permanent, object))
     });
+    let land_entry_source = if priority
+        && player
+        && followup.is_some()
+        && active_needs().any(|need| matches!(need, Need::LandEntry(_)))
+    {
+        if followup == Some(ZoneType::Graveyard) {
+            game.state
+                .zones
+                .zone_objects(ZoneType::Graveyard, PlayerId(0))
+                .iter()
+                .copied()
+                .find(|&object| is_card(object))
+        } else {
+            on_board.map(|(_, object)| object)
+        }
+    } else {
+        None
+    };
     let host = on_board.and_then(|(permanent, _)| {
         game.state.permanents[permanent]
             .as_ref()?
@@ -1175,6 +1354,50 @@ fn choose(
         key.1 == AbilityKind::Static && wants(key) && wanted[&key].contains(&Need::FloatMana)
     };
     let wants_opposing_mana = !player && followup.is_some() && active().any(granted_mana);
+    let loyalty_to_remove = if priority && followup.is_some() {
+        space.player.and_then(|actor| {
+            active_needs()
+                .filter_map(|need| match *need {
+                    Need::Planeswalker {
+                        who,
+                        use_walker: WalkerUse::Activate(min),
+                    } if who.includes(PlayerId(0), actor) => Some(min),
+                    _ => None,
+                })
+                .max()
+        })
+    } else {
+        None
+    };
+    let damage_planeswalker =
+        player && followup.is_some() && needs(Need::Cast(CastProp::DamagePlaneswalker));
+    let spending_loyalty = player
+        && followup == Some(ZoneType::Battlefield)
+        && matches!(&game.pending_choice, Some(PendingChoice::ActivationX { ability, permanent, .. })
+            if ability.loyalty_cost() == Some(LoyaltyCost::MinusX)
+                    && game.permanent_object(*permanent).is_some_and(is_card));
+    let exploiting = player
+        && followup.is_some()
+        && needs(Need::Exploit)
+        && game
+            .state
+            .suspended_decision
+            .as_ref()
+            .is_some_and(|suspended| {
+                matches!(&suspended.decision, Decision::ChooseObject { effect, .. }
+                if matches!(effect.as_ref(), Effect::Sacrifice { exploit: true, .. }))
+            });
+    let advance_turn = followup == Some(ZoneType::Battlefield)
+        && active_needs().any(|need| {
+            matches!(
+                need,
+                Need::AdvanceTurn
+                    | Need::Planeswalker {
+                        use_walker: WalkerUse::Activate(_),
+                        ..
+                    }
+            )
+        });
     let protect_source =
         followup.is_some() && !player && !wants_opposing_target && !needs(Need::ExposeSource);
     let paying_sacrifice = matches!(&game.pending_choice, Some(PendingChoice::Pay { payment, .. })
@@ -1186,6 +1409,7 @@ fn choose(
     let preferred_spell = [
         (CastProp::DiscardSource, wants_discard),
         (CastProp::LifeBeforeEntry, needs_life_before_entry),
+        (CastProp::DamagePlaneswalker, damage_planeswalker),
         (
             CastProp::TargetSource,
             wants_friendly_target && on_board.is_some(),
@@ -1238,6 +1462,11 @@ fn choose(
             return 8;
         }
         match *action {
+            Action::ChooseMode { mode, .. } if spending_loyalty => {
+                // Choose the smallest positive X to exercise the effect
+                // without spending loyalty reserved for another ability.
+                if mode == 0 { i32::MIN } else { -(mode as i32) }
+            }
             Action::ChooseMode { mode, .. }
                 if choose_entry_color && Color::COLORS.get(mode) == Some(&Color::Green) => 5,
             Action::CastSpell { object, .. }
@@ -1270,7 +1499,7 @@ fn choose(
             Action::CastSpell { object, .. }
                 if player && SUPPORT_SPELLS.contains(&game.state[object].name.as_str()) =>
             {
-                if !wants_mana && (on_board.is_some() || followup == Some(ZoneType::Graveyard)) {
+                if !wants_mana && !advance_turn && (on_board.is_some() || followup == Some(ZoneType::Graveyard)) {
                     3
                 } else {
                     -1
@@ -1294,6 +1523,15 @@ fn choose(
             Action::CastSpell { .. }
                 if wants_opposing_cast && on_board.is_none() => -1,
             Action::CastSpell { .. } if !player => 3,
+            Action::ActivateAbility { permanent, ability_index, .. }
+                if let Some(min) = loyalty_to_remove =>
+            {
+                match game.characteristics(permanent).activated_abilities[ability_index].loyalty_cost() {
+                    Some(LoyaltyCost::Fixed(cost)) if min == 0 && cost >= 0 => 5,
+                    Some(LoyaltyCost::Fixed(cost)) if -i32::from(cost) >= min => 4,
+                    _ => 0,
+                }
+            }
             Action::ActivateAbility { permanent, .. } if wants_fodder || wants_creature_deaths => {
                 let Some(object) = game.permanent_object(permanent) else {
                     return 0;
@@ -1320,8 +1558,7 @@ fn choose(
             }
             Action::PlayLand { object, .. }
                 if player
-                    && followup.is_some()
-                    && on_board.is_some_and(|(_, source)| {
+                    && land_entry_source.is_some_and(|source| {
                         active_needs().any(|need| {
                             matches!(need, Need::LandEntry(predicate)
                                 if game.object_matches_predicate(object, predicate, Asker::Source(source)))
@@ -1343,7 +1580,9 @@ fn choose(
                     .as_ref()
                     .unwrap()
                     .controller;
-                if controller == player && sacrifices_target(game, object) {
+                if damage_planeswalker && game.state[object].name == PLANESWALKER {
+                    5
+                } else if controller == player && sacrifices_target(game, object) {
                     -2
                 } else if player == PlayerId(0)
                     && wants_friendly_target && combat_source == Some(permanent)
@@ -1368,6 +1607,8 @@ fn choose(
                     && pack.definition(game.state[object].definition_id)
                         .is_some_and(|row| row.key == SACRIFICE_CREATURE) => 6,
             Action::SelectCard { object, .. } if sacrifice_source && is_card(object) => 5,
+            Action::SelectCard { object, .. } if exploiting && !is_card(object) => 3,
+            Action::Decline { .. } if exploiting => -1,
             Action::PayCost { .. } => 2,
             Action::DeclareAttacker {
                 attack: Some(_), ..
@@ -1869,11 +2110,20 @@ fn coverage_with(
             } else {
                 &wanted
             };
+            // The same walker can activate only once per turn. Two
+            // round trips through priority can take more than half the cap.
+            let needs_three_turns = origin == Some(ZoneType::Battlefield)
+                && targets
+                    .values()
+                    .flat_map(|needs| *needs)
+                    .filter(|need| matches!(need, Need::SpendLoyalty(_)))
+                    .nth(2)
+                    .is_some();
             let case = Case::new(
                 start_for(id, origin.map(|zone| (zone, targets))),
                 seed,
                 card_seed_key(key) ^ salt,
-                if origin.is_some() {
+                if origin.is_some() && !needs_three_turns {
                     max_commands / 2
                 } else {
                     max_commands
@@ -2010,6 +2260,64 @@ mod tests {
                 outcome.counts.get(&key),
             );
         }
+    }
+
+    #[test]
+    fn coverage_followups_reach_loyalty_programs_and_landfall() {
+        let cards = [
+            ("fdn.chandra_flameshaper", AbilityKind::Activated, 1),
+            ("fra.ajani_resolute", AbilityKind::Activated, 1),
+            ("fra.ajani_resolute", AbilityKind::Activated, 2),
+            ("fra.chandra_chill_of_compliance", AbilityKind::Activated, 2),
+            ("fra.chandra_chill_of_compliance", AbilityKind::Activated, 3),
+            ("fra.jace_reality_sculptor", AbilityKind::Activated, 2),
+            ("fra.the_theorist_jace_beleren", AbilityKind::Activated, 0),
+            ("fra.kiora_of_salt_and_sand", AbilityKind::Triggered, 0),
+            ("fra.kiora_of_salt_and_sand", AbilityKind::Static, 0),
+            ("fra.gideon_the_oathless", AbilityKind::Triggered, 1),
+            ("fra.avatar_of_burgeoning_echoes", AbilityKind::Static, 0),
+            ("mh2.carth_the_lion", AbilityKind::Triggered, 1),
+            ("vow.graf_reaver", AbilityKind::Triggered, 1),
+            ("rna.gate_colossus", AbilityKind::Triggered, 0),
+            ("hob.silvan_reveler", AbilityKind::Triggered, 1),
+        ];
+        let root = std::env::temp_dir().join(format!("coverage-followups-{}", std::process::id()));
+        let report = root.join("coverage.json");
+        let keys = cards
+            .iter()
+            .map(|&(definition, _, _)| definition)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>()
+            .join(",");
+        coverage(
+            CoverageScope::Cards(&keys),
+            24301,
+            128,
+            DEFAULT_CASE_TIMEOUT_MS,
+            &report,
+            &root,
+        )
+        .unwrap();
+        let report: serde_json::Value = super::super::load_json(&report).unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+        assert_eq!(report["failures"], serde_json::json!([]));
+        let missing: Vec<_> = cards
+            .into_iter()
+            .filter(|&(definition, kind, index)| {
+                let kind = serde_json::to_value(kind).unwrap();
+                !report["cards"].as_array().unwrap().iter().any(|row| {
+                    row["definition"] == definition
+                        && row["abilities"].as_array().unwrap().iter().any(|ability| {
+                            ability["kind"] == kind
+                                && ability["printed_index"] == index
+                                && ability["status"] == "resolved"
+                        })
+                })
+            })
+            .map(|(definition, _, index)| (definition, index))
+            .collect();
+        assert!(missing.is_empty(), "{missing:?}");
     }
 
     #[test]
