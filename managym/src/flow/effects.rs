@@ -415,8 +415,6 @@ impl Game {
             && self.permanent_has_modification(permanent_id, &Modification::PhasedOut)
     }
 
-    /// The objects a phase-out of `affected` covers: each permanent and,
-    /// phasing out indirectly, everything attached to one (CR 702.26g).
     /// Phases `affected` out until its controller's next untap step
     /// (CR 702.26a), taking attached permanents along (CR 702.26g).
     pub fn phase_out(
@@ -436,6 +434,8 @@ impl Game {
         );
     }
 
+    /// The objects a phase-out of `affected` covers: each permanent and,
+    /// phasing out indirectly, everything attached to one (CR 702.26g).
     pub(crate) fn phase_out_set(&self, affected: Vec<Affected>) -> Vec<Affected> {
         let mut set = affected;
         let mut index = 0;
