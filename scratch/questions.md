@@ -103,3 +103,5 @@
 - Pass 20 uses the 8/16/32-Clone series for cold priority. At size 64 the stock recipe gives the opponent priority. The departure-record probe keeps every ancestor alive through the final sacrifice, as the native search does along its first witness.
 
 - Slice 30 uses the same two land controls and failed payment as Slice 29. Repeat both curated controls in reverse order to check small instruction differences.
+
+- Compression preserves the serialized pending announcement and its stack projection. The shared conversion keeps saved choices and replay receipts readable.

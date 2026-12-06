@@ -7,6 +7,19 @@ version bump.
 
 ---
 
+## Publication handoff
+
+Live play and affordability probes use the same CR 601.2a stack move. Mana
+abilities precede cost payment. At night, copy replacements precede the face
+check on the prospective entrant. The registered-card witnesses are listed
+under [interaction checks](#cross-card-synergies--interaction-checks).
+
+The curated controls are within drift. MTG-783 owns the remaining cold
+Wolfrider scaling. At 32 and 63 ready Clones the retained implementation took
+7,935,404 and 23,643,600 instructions respectively. The measurements and
+rejected trials below are retained for that work. MTG-675 proceeds to
+publication and operator ship-review.
+
 ## 1. Cohort & Cross-Task Audit
 
 MTG-675 adds no new card definitions; every card named by its reproductions is
@@ -1533,76 +1546,7 @@ Separate running-main-thread CPU profiles reproduced those outputs. The layer bo
 
 Going from 32 to 63 Clones cost 2.98× the instructions and 2.94× the allocated bytes. Size 64 gave the opponent only pass and requested zero plans. At 63, a separate CPU profile reproduced witness `1148290579084592695`. Of 72 samples in the coupled search, 22 included payment model construction and 15 included `ManaProducer::begin`. The earlier output-cache, failure-key and departure-record trials already priced work in these paths. This review passed 51 directed engine debug tests and 13 VOW debug tests, including the sacrificed Clone’s exile receipt and copy-choice restore at night. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI.
 
-**Blocked on cold priority scaling.** The last two implementation passes tested different copies, raised curated instruction counts, and restored the same engine. The larger boards confirm the unresolved cost. No distinct, profile-backed implementation is ready for another sync loop. Reconsider this decision when a payment-search change can address the repeated work along the canonical witness in `managym/src/flow/mana/coupled.rs`. The reproducer is `managym/examples/bench_states.rs` with `wolfrider-shortfall --sizes 16,32,48,63 --layers actions --allocations`.
-
-## Build Slices (Mechanism-Ordered, Riskiest First)
-
-### Slice 1 — done (`f0d85ef17`); see Build progress.
-
-### Slice 2 — done (`d0e88b59d`); see Build progress. F6 (`selected` picks, `reserved_graveyard_picks`, delete `reserved_graveyard_exiles`) moves into Slice 3.
-
-### Slice 3a — done (`b4955add0`); see Build progress.
-
-### Slice 3b — done (`66ffe3054`): graveyard-exile picks after the mana; see Build progress. F6 superseded (questions.md).
-
-### Slice 3c — done (`824cf3d9e`): help taps and delve close 601.2g; see Build progress. The 601.2a-fork absorption was declined (questions.md).
-
-### Slice 4 — done (`93e27c3c9`): entering face at CR 616.1d in `member_question`; see Build progress.
-
-### Slice 5 — done (`c5aa85042`, `b603d80de`): conformance evidence, Academy demo digests and pinned pilot re-recorded for the CR 601.2a cast order; see Handoff Checks Record.
-
-
-### Slice 6 — done (`c6ec227f9` merge, `e37d813ec` witness, `0fa4e063a` R3/R4, evidence `145c3b2d2`): synced `origin/main` (`88a57c219`); night entry reads `ProspectiveEntry`; spent `Mana` leaves `owed`. See Build progress and Handoff Checks Record.
-
-### Slice 7 — done (`87920c930`): F1 one router (`advance_payment`; spend completion records waterbending and drops `Mana`), F2 `Game::sacrifice_feeds_graveyard`, `NO_MANA` doc. Pure refactor, no digest change. Checks: vow 135, tla 505, tdm 22, a_c 89, d_g 147; `flow::` 360; `rules_tests` 296; semantic conformance 20 unchanged; `cargo check -p managym --features python`; verify_plan `--base f4ed63744` passed (321 s). All five Review targets met. No planned pass remains.
-
-### Slice 8 — done (`1a08e6a4c`). Wolfrider source and color checks try missing pips first. See the measured results above.
-
-### Slice 9 — done (`35516101d`). Reserve the final sacrifice directly and share the exact delve proof on fixed-source boards. See the Feed measurements above.
-
-### Slice 10 — done (`06360eab9`). Borrow the priced cost when delve arrivals pay no generic mana. See the matched search and full-game measurements above. This completes the three profiled slices.
-
-### Slice 11 — done (`4ad81c379`). Reuse a failed delve branch on fixed-source boards. Sharing Boolean Food answers broke the witness contract; the alternative and its measurements are recorded above.
-
-### Slice 12 — done (`c23e62239`). Prove the colored remainder of each delve payment on its reserved fixed sources. See five-size Food and curated results above.
-
-### Slice 13 — done (`1dee2f0c6`). Defer reserved sources until a coupled payment needs them. Performance review owns the remaining Wolfrider scaling and matched search attribution.
-
-### Slice 14 — rejected shortcut, regression test retained (`c608496d6`). Review the indirect hand-size dependency before another cast-performance pass.
-
-### Slice 15 — done (`3f5dde1cf`). Share feasibility across interchangeable graveyard-shortfall mana sources. See the alias, witness and fork comparisons above.
-
-### Slice 16 — done (`3c5aa7d1f`). Reuse the cached board for ordinary front-face casts while preserving Maro's indirect hand dependency. See the matched cast and release measurements above.
-
-### Slice 17 — done (`765593fdf`). Reuse counter and earthbend boards across hand changes. Performance review owns the remaining matched cast overhead.
-
-### Slice 18 — done (`55bb8e349`). Fixed subtype bonuses reuse the board across a cast. Pass 9 traced 2,889 net extra rebuilds to casts on boards with type-counting power abilities.
-
-### Slice 19 — done (`d77514370`). Card-type counts reuse the board across hand casts. Performance review owns the remaining matched search overhead and cold Wolfrider scaling.
-
-### Slice 20 — done (`8847141d6`). Complete zero-fee mana activations on the owned search game. See the three-size comparison above.
-
-### Slice 21 — done (`699797e8c`). Reuse the first output fork for graveyard shortfalls and rebuild the native choice once on failure.
-
-### Slice 22 — rejected. Two proof-local output caches removed all 496 repeated constructions at 32 Clones. Both regressed the release controls.
-
-### Slice 23 — rejected. Skipping forced zero-fee memo keys preserved ordered witnesses and saved 7.29% on 32 ready Clones, but added 1.37% to curated search. See the paired measurements above.
-
-### Slice 24 — rejected. Borrowing the board flag and skipping empty spell statics added 0.18–0.23% to curated games and 0.06% to full search.
-
-### Slice 25 — done (`8c859dc95`). Reusing resolved power/toughness bonuses removed the remaining 842 cast-interval index builds above synced main.
-
-### Slice 26 — done (`e58f62542`). One functioning-source scan serves all sacrifice candidates, saving 27–29% of selection instructions at 64 Foods.
-
-### Slice 27 — done (`1880f6dac`). Borrowing fixed mana sources saved 2.78% on cold priority at 32 Clones and preserved every measured payment witness.
-
-### Slice 28 — done (`b72c26322`). Reusing the layer board’s ability classification saved 4.61% on cold priority at 32 Clones with two Swamps.
-
-### Slice 29 — rejected (`531aefec1`, reverted in `fc4d1efac`). Root-relative failure keys reduced cold priority instructions 2.10% at 32 Clones and increased both curated controls in both run orders.
-
-### Slice 30 — rejected (`f0fa50a61`, reverted in `f99b9fc18`). Sharing departure records saved 4.43% on cold stock priority at 32 Clones and increased the curated game control in both run orders.
-
----
+**MTG-783 owns cold priority scaling.** The reproducer is `managym/examples/bench_states.rs` with `wolfrider-shortfall --sizes 16,32,48,63 --layers actions --allocations`.
 
 ## Cross-Card Synergies & Interaction Checks
 

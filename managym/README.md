@@ -628,22 +628,23 @@ mana only some costs can use, narrowest restriction first, or mana whose rider
 applies to this cost; then ordinary mana; last, mana whose rider this cost
 would waste. Manual payment offers every class in its usual order.
 
-A cast or activation is paid as one `Payment` (`flow/payment.rs`): the announced
-`Operation`, the `CostComponent`s still owed in the order they are paid, and
-the `PaymentReceipt` of what has been paid. `Game::cost_components` fixes the
-total cost once announcement ends; `PendingChoice::Pay` offers the component
-at the front of `owed`, and each choice shrinks or removes it and appends to
-the receipt. The receipt has one entry per unit of mana spent, with its origin
-and applied rider, and one `Contribution` per object tapped, sacrificed,
-discarded or exiled for the cost, naming what was done (`How`) and the part of
-the cost it paid (`Toward`), and the life paid. A chosen sacrifice is recorded
-at once and leaves as the whole cost completes. The components after `Mana`
-have no choice (`Life`, and `Source(How)`: the source's own tap, sacrifice, exile
-or discard): they are paid from `owed` as the payment completes and
-recorded on the same receipt, so a pending payment never reads the definition
-again. A spell's receipt is shared by the stack object,
-its resolution and the entering permanent's own triggers; an activated
+A spell moves to the stack when announced (CR 601.2a). Its stack entry
+shows X, kicker, modes and targets as the caster chooses them. Permissions,
+alternative costs and exile links use the recorded origin. When the move can
+change a cost reduction, the affordability check prices the spell on a fork
+after the same move.
+
+For casts and activations, `Payment` holds the announced operation, its
+ordered list of costs still owed and one receipt. Mana abilities happen
+before cost payment (CR 601.2g–h). A sacrifice or discard chosen in advance
+stays available until it moves. Once mana abilities finish, the payer can
+delve a card that such a cost puts into their graveyard. Printed graveyard
+exiles are chosen after spending mana, so they can include a card sacrificed
+for mana. The receipt records each chosen object, its contribution, mana
+spent with its origin and rider, and life paid. The spell, its resolution
+and the entering permanent's triggers share that receipt. An activated
 ability keeps its own as `paid`.
+
 Waterbend, convoke, improvise and delve pay part of a mana cost with something
 other than mana, so they are the `Help` of the `Mana` component and no step of
 their own: while it is owed the payer may tap a creature or artifact, or exile
@@ -661,9 +662,9 @@ the payment, the same in every decision (`TapPayment::mode`): 0-4 one
 and the choice focuses the permanent just tapped. The pure solver splits a
 cost's generic mana into what those taps may pay (`help_obligations`).
 Coupled payments keep the whole remaining cost and recalculate legal taps
-and Delve exiles after each step. An Improvise tap can enable a source to make
-the color a spell needs, and a creature can Convoke before being sacrificed
-for mana and exiled for Delve. `AdditionalCost::{Convoke, Improvise, Delve}` give
+and Delve exiles after each step. A direct tap or delve closes the
+mana-ability window. A creature can still tap toward a cost before being
+sacrificed for another part of it. `AdditionalCost::{Convoke, Improvise, Delve}` give
 a spell the keyword and `StaticAbility::SpellsHave` gives it to other spells.
 The same witness reserves a creature tapped for a colored pip, including
 while a nested mana ability is being paid. For example, Airship Engine Room
@@ -741,20 +742,13 @@ field as layered or printed by definition).
 The cached raw layer board tracks discovered reads of mana pools and tapped
 state, including nested predicates and granted statics. Independent pool/tap
 writes retain the board and fixed activations; dynamic activation outputs and
-costs refresh separately. Moving a front-face spell from hand to stack preserves
-the board and trigger index when the only layer effects are counters, resolved
-earthbend animation, resolved power/toughness bonuses, fixed subtype bonuses,
-or base power set by counting controlled permanents or graveyard cards by
-card type.
-First-Time Flyer still updates when a Lesson enters the graveyard. White Lotus
-Reinforcements keeps its bonus on its controller's other Allies across a cast.
-Dragonfly Swarm counts noncreature, nonland cards in its controller's graveyard.
-Suki counts its controller's creatures. Changes to either count update power.
-A hand-size threshold or a check on a graveyard Maro's power refreshes the
-board when the hand changes. On an unchanged
-position, Voldaren Estates controlled by the same player share one Vampire count. A discount that reads its source
-checks that source separately. Trigger kinds follow raw layer dependencies. Immutable
-scans use `layer_views` (or `characteristics_many` when activation finalization
+costs refresh separately. A front-face cast from hand can reuse the board
+and trigger index for counters, resolved bonuses, earthbend and counts of unaffected
+zones. Hand-size dependencies still invalidate the board, including indirect
+reads such as a graveyard Maro's power. On an unchanged board, Voldaren
+Estates controlled by the same player share one Vampire count. A discount
+that reads its source checks that source separately. Trigger kinds follow raw
+layer dependencies. Immutable scans use `layer_views` (or `characteristics_many` when activation finalization
 is needed), preserving caller order and validating the shared board once in
 debug. Singular reads retain their cache checks. Opt-in `benchmark`
 instrumentation attributes board, clone and dependency work without adding
@@ -1143,6 +1137,10 @@ choice, with source-specific labels and focus.
 
 Entry replacement filters apply continuous effects to the proposed permanent
 while battlefield counts still describe the position before the batch.
+At night, copy choices precede the daybound face check (CR 616.1c–d).
+The engine reads daybound on the prospective entrant after each replacement,
+including counters and continuous effects that grant or remove the ability.
+A card entering transformed has undergone zero transforms.
 With seven Phoenix Fleet Airships already in play, the eighth enters untapped
 under an opponent's Authority of the Consuls. It is a creature on arrival,
 so Authority gains its controller one life. A copy put onto the battlefield

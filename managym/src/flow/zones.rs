@@ -813,10 +813,8 @@ impl Game {
         cast: CastChoices,
     ) -> ObjectId {
         self.spend_play_route(controller, cast.route);
-        let cast_from = cast
-            .origin
-            .map(|origin| origin.zone)
-            .or_else(|| self.state.zones.zone_of(object))
+        let cast_from = self
+            .cast_origin_zone(object, cast)
             .expect("cast source zone");
         // CR 400.7g, h: the spell is the object the card became on the stack.
         let object = self.move_object_with_entry(
