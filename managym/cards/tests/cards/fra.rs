@@ -631,9 +631,7 @@ fn empower_choices_survive_doubling_and_spend_loyalty() {
     enter_battlefield(&mut s, "Doubling Season");
     enter_battlefield(&mut s, "Doubling Season");
     cast_owned(&mut s, "Protege's Awakening");
-    if s.game().state.stack_objects.is_empty() {
-        pay_rest(&mut s);
-    }
+    pay_rest(&mut s);
     resolve_top(&mut s);
     while s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
         s.step_action(0);
@@ -706,9 +704,7 @@ fn empower_resolves_after_lethal_damage_but_requires_legal_targets() {
     let gone = put_onto_battlefield(&mut s, 1, "Gray Ogre");
     cast_owned(&mut s, "Academic Ascent");
     assert!(s.choose_target(Target::Permanent(gone)));
-    if s.game().state.stack_objects.is_empty() {
-        pay_rest(&mut s);
-    }
+    pay_rest(&mut s);
     let card = card_of(&s, gone);
     s.game_mut().move_object(card, ZoneType::Hand);
     settle(&mut s);
@@ -1157,9 +1153,7 @@ fn chandra_emblem_is_the_source_of_its_targeted_damage() {
         .unwrap();
     let life = s.life(1);
     cast_owned(&mut s, "Gray Ogre");
-    if s.game().state.stack_objects.is_empty() {
-        crate::support::play::pay_rest(&mut s);
-    }
+    crate::support::play::pay_rest(&mut s);
     settle_targeting_opponent(&mut s);
     assert_eq!(s.life(1), life - 5);
     assert!(s.game().state.events.iter().any(|event| matches!(event, GameEvent::DamageDealt {source: Some(source), amount: 5, ..} if *source == emblem)));
@@ -3521,7 +3515,7 @@ fn face_yourself_projects_the_sacrifice_condition_through_resolution() {
         cards::{content_pack::default_content_pack, tokens::rules_tokens},
         flow::turn::StepKind,
         state::{
-            ability::{Condition, Effect, ObjectSelector},
+            ability::{Condition, Effect, ObjectSelector, TriggerRuleBody},
             card::CardType,
             game_object::PlayerId,
             permanent::CounterKind,
@@ -3549,17 +3543,22 @@ fn face_yourself_projects_the_sacrifice_condition_through_resolution() {
             .change_counters(CounterKind::Finality, 1);
     }
 
-    let program = vec![Effect::If {
-        condition: Condition::not(Condition::at_least(
-            ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Planeswalker))
-                .count(),
-            1,
-        )),
-        then: vec![Effect::sacrifice_this()],
-        otherwise: Vec::new(),
-    }];
-    let expected = rules_tokens(&program, default_content_pack()).unwrap();
-    let assert_program = |s: &crate::support::game::Scenario, kind, count| {
+    let effects = vec![Effect::sacrifice_this()];
+    let pack = default_content_pack();
+    let resolving = rules_tokens(&effects, pack).unwrap();
+    let announced = rules_tokens(
+        &TriggerRuleBody {
+            intervening_if: Some(Condition::not(Condition::at_least(
+                ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Planeswalker))
+                    .count(),
+                1,
+            ))),
+            program: effects.into(),
+        },
+        pack,
+    )
+    .unwrap();
+    let assert_program = |s: &crate::support::game::Scenario, kind, count, expected: &[_]| {
         let obs = Observation::for_player(s.game(), PlayerId(0));
         let frames: Vec<_> = obs.continuation.iter().filter(|f| f.kind == kind).collect();
         assert_eq!(frames.len(), count, "continuation kind {kind}");
@@ -3570,15 +3569,15 @@ fn face_yourself_projects_the_sacrifice_condition_through_resolution() {
 
     s.advance_to_active_step(0, StepKind::End);
     assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
-    assert_program(&s, 7, 2); // Waiting triggers.
+    assert_program(&s, 7, 2, &announced); // Waiting triggers.
 
     s.step_action(0);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
-    assert_program(&s, 3, 2); // Stacked triggers.
+    assert_program(&s, 3, 2, &announced); // Stacked triggers.
 
     resolve_top(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
-    assert_program(&s, 5, 1); // Suspended resolution.
+    assert_program(&s, 5, 1, &resolving); // Suspended resolution.
     settle(&mut s);
     assert!(s
         .battlefield_permanents_named(0, "Darksteel Colossus")
@@ -7260,7 +7259,7 @@ fn titanbones_discard_trigger_is_one_discard_event_by_subject() {
             card: TriggerSubject::any(CardPredicate::creature()),
         },
         intervening_if: None,
-        effects: vec![Effect::gain_life(life)],
+        program: vec![Effect::gain_life(life)].into(),
     };
     let mut s = five_color_setup(&[
         "Titanbones, Towering Heart",
@@ -7280,7 +7279,7 @@ fn titanbones_discard_trigger_is_one_discard_event_by_subject() {
                 except_from: None,
             },
             intervening_if: None,
-            effects: vec![Effect::gain_life(100)],
+            program: vec![Effect::gain_life(100)].into(),
         });
     let plains = force_new_card_in_hand(&mut s, 0, "Plains");
 
@@ -7330,10 +7329,11 @@ fn discard_batch_trigger_binds_only_matching_cards() {
             card: TriggerSubject::any(CardPredicate::creature()),
         },
         intervening_if: None,
-        effects: vec![
+        program: vec![
             Effect::gain_life(EffectValue::TriggeringAmount),
             Effect::return_to_hand(ObjectSelector::Remembered),
-        ],
+        ]
+        .into(),
     }];
     let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
     let lands: Vec<_> = (0..8)
@@ -7432,9 +7432,7 @@ fn surveillance_phantasm_can_attack_after_surveilling_without_moving_a_card() {
     }
 
     activate(&mut s, phantasm, 0);
-    if s.game().state.stack_objects.is_empty() {
-        pay_rest(&mut s);
-    }
+    pay_rest(&mut s);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     settle(&mut s);
@@ -8105,9 +8103,7 @@ fn ingris_stingerquill_uses_each_attackers_lifelink_and_gives_the_new_cadet_hast
     assert!(keywords(&s, ingris).has(Keyword::Flying));
 
     activate(&mut s, ingris, 0);
-    if s.game().state.stack_objects.is_empty() {
-        pay_rest(&mut s);
-    }
+    pay_rest(&mut s);
     settle(&mut s);
     let [cadet] = s.battlefield_permanents_named(0, "Cadet")[..] else {
         panic!("one Cadet");

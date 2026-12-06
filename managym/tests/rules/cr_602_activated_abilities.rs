@@ -508,10 +508,11 @@ fn cr_115_1a_a_cycling_trigger_targets_independently_of_its_sorcery() {
     definition.abilities.push(Ability::Triggered {
         condition: TriggerCondition::YouCycleThis,
         intervening_if: None,
-        effects: vec![Effect::until_end_of_turn(
+        program: vec![Effect::until_end_of_turn(
             ObjectSelector::Target(TargetSpec::creature()),
             Modification::pump(-1, -1),
-        )],
+        )]
+        .into(),
     });
     let bear = s.force_permanent_on_battlefield(1, "Bear Cub");
     let mut cast = s.clone();

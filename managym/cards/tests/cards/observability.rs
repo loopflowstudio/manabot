@@ -509,7 +509,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::GrantTriggered(Box::new(Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
             intervening_if: None,
-            effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+            program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
         }))),
         permanent(Modification::GrantStatic(Box::new(
             StaticAbility::controller_has(Modification::MaxHandSize(MaxHandSize::Unlimited)),
@@ -587,6 +587,8 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::TargetAndSameName(_) => "ObjectSelector::TargetAndSameName",
         ObjectSelector::Triggering => "ObjectSelector::Triggering",
         ObjectSelector::Attached => "ObjectSelector::Attached",
+        ObjectSelector::AttachedTo(_) => "ObjectSelector::AttachedTo",
+        ObjectSelector::CanEquip { .. } => "ObjectSelector::CanEquip",
         ObjectSelector::CreatedThisWay => "ObjectSelector::CreatedThisWay",
         ObjectSelector::Amassed => "ObjectSelector::Amassed",
         ObjectSelector::LibraryTop(_) => "ObjectSelector::LibraryTop",
@@ -612,7 +614,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
     }
 }
 
-fn selector_witnesses() -> [ObjectSelector; 32] {
+fn selector_witnesses() -> [ObjectSelector; 34] {
     [
         ObjectSelector::Affected,
         ObjectSelector::ExactSource,
@@ -624,6 +626,13 @@ fn selector_witnesses() -> [ObjectSelector; 32] {
         ObjectSelector::TargetAndSameName(TargetSpec::creature()),
         ObjectSelector::Triggering,
         ObjectSelector::Attached,
+        ObjectSelector::AttachedTo(Box::new(ObjectSelector::Target(TargetSpec::creature()))),
+        ObjectSelector::CanEquip {
+            equipment: Box::new(ObjectSelector::Remembered),
+            hosts: Box::new(ObjectSelector::each_you_control(CardPredicate::subtype(
+                "Samurai",
+            ))),
+        },
         ObjectSelector::CreatedThisWay,
         ObjectSelector::Amassed,
         ObjectSelector::Remembered,
@@ -729,7 +738,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 14] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 56] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 55] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -741,7 +750,6 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 56] {
         history,
         graveyard_arrivals: _,
         ability_triggers_this_turn: _,
-        used_trigger_grants: _,
         attacks_this_turn: _,
         crewed_this_turn: _,
         damage_pairs: _,
@@ -804,7 +812,6 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 56] {
     } = history[0];
     [
         ("player_controls", Seen::Via("v5 relations kind 13: controller, affected player, duration, active/pending, creation order")),
-        ("used_trigger_grants", Seen::Via("permanent once_each_turn_used")),
         ("attacks_this_turn", Seen::Via("exact attacking permanent")),
         ("active_player", Seen::Player(player::IS_ACTIVE, player::LIBRARY_COUNT)),
         (
@@ -1042,6 +1049,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::ManifestDread => "Effect::ManifestDread",
         Effect::SeparatePiles { .. } => "Effect::SeparatePiles",
         Effect::Proliferate => "Effect::Proliferate",
+        Effect::FlipCoin => "Effect::FlipCoin",
         Effect::Surveil { .. } => "Effect::Surveil",
         Effect::RevealLibraryTop => "Effect::RevealLibraryTop",
         Effect::PutTopCardsInHand { .. } => "Effect::PutTopCardsInHand",
@@ -1068,7 +1076,6 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::RevealHandDiscardChosen { .. } => "Effect::RevealHandDiscardChosen",
         Effect::MayOnceEachTurn { .. } => "Effect::MayOnceEachTurn",
         Effect::WhenYouDo { .. } => "Effect::WhenYouDo",
-        Effect::TriggerModes(_) => "Effect::TriggerModes",
         Effect::Attach { .. } => "Effect::Attach",
         Effect::DistributeCountersToTappedOpponentCreatures { .. } => {
             "Effect::DistributeCountersToTappedOpponentCreatures"
@@ -1306,11 +1313,13 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Surveil { count: 1 },
         Effect::Proliferate,
+        Effect::FlipCoin,
         Effect::RevealLibraryTop,
         Effect::PutTopCardsInHand { count: 1 },
         Effect::Learn,
         Effect::choose_one(vec![draw(), vec![Effect::discard()]]),
         Effect::CounterUnlessPays {
+            x: None,
             cost: PaymentCost::Mana(ManaCost::parse("{2}")),
             exile_if: Some(CardPredicate::default()),
         },
@@ -1405,14 +1414,8 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::MayOnceEachTurn { effects: draw() },
         Effect::WhenYouDo {
             x: None,
-            effects: draw(),
+            program: draw().into(),
         },
-        Effect::TriggerModes(Modes {
-            min: 0,
-            up_to: None,
-            unchosen: false,
-            modes: vec![draw(), vec![Effect::Scry { count: 1 }]],
-        }),
         Effect::Fight {
             first: ObjectSelector::This,
             second: ObjectSelector::Target(target()),
@@ -1435,7 +1438,7 @@ fn effect_witnesses() -> Vec<Effect> {
             event: DelayedEvent::CreatureDies,
             frequency: DelayedFrequency::EachMatch,
             expiry: DelayedExpiry::ThisTurn,
-            effects: vec![Effect::gain_life(1)],
+            program: vec![Effect::gain_life(1)].into(),
         },
         Effect::ForPlayer {
             player: PlayerSelector::TargetController,
@@ -1446,6 +1449,7 @@ fn effect_witnesses() -> Vec<Effect> {
             from: ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
             own: true,
             starting_with_you: true,
+            per_chooser: false,
             min: 0.into(),
             max: Some(1.into()),
             max_total_power: Some(4),
@@ -1911,6 +1915,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::TriggeringSpellMatches(_) => "Condition::TriggeringSpellMatches",
         Condition::TriggeringSpellManaFrom(_) => "Condition::TriggeringSpellManaFrom",
         Condition::Moved => "Condition::Moved",
+        Condition::WonFlip => "Condition::WonFlip",
         Condition::TargetControlledByYou => "Condition::TargetControlledByYou",
     }
 }
@@ -2001,6 +2006,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::TriggeringSpellMatches(CardPredicate::subtype("Lesson")),
         Condition::TriggeringSpellManaFrom(CardPredicate::subtype("Treasure")),
         Condition::Moved,
+        Condition::WonFlip,
         Condition::TargetControlledByYou,
     ]
 }
@@ -2588,7 +2594,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
                     any_of: vec![KeywordAction::Scry],
                 },
                 intervening_if: None,
-                effects: vec![Effect::discard()],
+                program: vec![Effect::discard()].into(),
             }),
         }),
     ]
@@ -2750,7 +2756,7 @@ fn every_trigger_condition_and_ability_reaches_the_learning_tokens() {
         let ability = Ability::Triggered {
             intervening_if: None,
             condition: condition.clone(),
-            effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+            program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
         };
         let definition = ObjectDefinition::face(PrintedCharacteristics {
             name: "Gray Ogre".into(),
@@ -2921,7 +2927,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
             .map(|condition| Ability::Triggered {
                 intervening_if: None,
                 condition,
-                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             })
             .collect(),
         ..Default::default()
@@ -2949,7 +2955,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
                         CardPredicate::creature(),
                         another,
                     )),
-                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                    program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
                 }],
                 ..Default::default()
             }));
@@ -2988,13 +2994,50 @@ fn every_condition_reaches_the_learning_tokens() {
 }
 
 #[test]
+fn trigger_program_projects_legacy_effect_lists_and_named_modal_rules() {
+    use managym::cards::{content_pack::default_content_pack, tokens::rules_tokens};
+    use managym::state::ability::{TriggerProgram, TriggerRuleBody};
+    let pack = default_content_pack();
+    let effects = vec![Effect::discard()];
+    let plain = TriggerRuleBody::new(effects.clone());
+    assert_eq!(
+        rules_tokens(&plain, pack).unwrap(),
+        rules_tokens(&effects, pack).unwrap()
+    );
+    assert_eq!(
+        serde_json::to_value(&plain).unwrap(),
+        serde_json::to_value(&effects).unwrap()
+    );
+
+    let modal = TriggerRuleBody {
+        intervening_if: Some(Condition::AttackedThisTurn),
+        program: TriggerProgram::Modes(Modes {
+            modes: vec![effects, vec![Effect::Scry { count: 1 }]],
+            ..Default::default()
+        }),
+    };
+    let tokens = rules_tokens(&modal, pack).unwrap();
+    for (kind, name) in [
+        (TokenKind::Structure, "TriggerRuleBody"),
+        (TokenKind::Field, "intervening_if"),
+        (TokenKind::Variant, "Condition::AttackedThisTurn"),
+        (TokenKind::Field, "effects"),
+        (TokenKind::Variant, "TriggerProgram::Modes"),
+        (TokenKind::Structure, "/TriggerProgram::Modes"),
+    ] {
+        assert!(tokens.contains(&(kind as u16, name_value(name))), "{name}");
+    }
+    assert!(!tokens.contains(&(TokenKind::Variant as u16, name_value("Effect::If"))));
+}
+
+#[test]
 fn an_intervening_if_reaches_the_learning_tokens() {
     let definition = ObjectDefinition::face(PrintedCharacteristics {
         name: "Gray Ogre".into(),
         abilities: vec![Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             intervening_if: Some(Condition::AttackedThisTurn),
-            effects: vec![Effect::discard()],
+            program: vec![Effect::discard()].into(),
         }],
         ..Default::default()
     });
@@ -3340,7 +3383,9 @@ fn each_permanent_status_moves_its_named_column() {
         "summoning_sick" => permanent.summoning_sick = !permanent.summoning_sick,
         "damage" => permanent.damage = 1,
         "entered_this_turn" => permanent.entry_turn = base_game.state.turn.turn_number,
-        "dealt_damage_this_turn" => permanent.damage_history.record_taken(),
+        "dealt_damage_this_turn" => {
+            permanent.damage_history.record_taken();
+        }
         "dealt_combat_damage" => {
             permanent.damage_history.record_dealt_combat();
         }
@@ -4197,6 +4242,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         face_down => [FactOccurrence(FactKind::EffectProgram)],
         play_lands => [FactOccurrence(FactKind::EffectProgram)],
         pay_life => [FactOccurrence(FactKind::EffectProgram)],
+        until_your_next_end_step => [FactOccurrence(FactKind::EffectProgram)],
         condition => [FactOccurrence(FactKind::EffectProgram)],
         foretold => [column(Card, card::PERMISSION_FORETOLD)],
         through_next_turn => [column(Card, card::PERMISSION_THROUGH_NEXT_TURN)],
@@ -6564,12 +6610,8 @@ fn spend_riders_reach_the_pool_program_and_the_cast_receipt() {
 fn tap_for_mana_spent(s: &mut Scenario, spell: &str) {
     cast(s, spell);
     for _ in 0..16 {
-        if s.game()
-            .state
-            .stack_objects
-            .iter()
-            .any(|object| matches!(object, managym::state::stack_object::StackObject::Spell(_)))
-        {
+        // On the stack since its announcement (CR 601.2a); cast at 601.2i.
+        if !s.game().state.turn.casts.this_turn[0].is_empty() {
             return;
         }
         if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
@@ -7083,7 +7125,7 @@ fn delayed_lifetime_reaches_tokens_and_relation_rows_independently() {
                 frequency,
                 expiry,
                 remember: None,
-                effects: vec![Effect::gain_life(1)],
+                program: vec![Effect::gain_life(1)].into(),
             }]));
             assert!(tokens.contains(&(
                 TokenKind::Variant,
@@ -7414,7 +7456,7 @@ fn self_entry_adds_to_the_learning_tokens_for_another_nontoken_cat() {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield { subject },
                 intervening_if: None,
-                effects: vec![Effect::create_tokens("token.cat_1_1_w", 1)],
+                program: vec![Effect::create_tokens("token.cat_1_1_w", 1)].into(),
             }],
             ..Default::default()
         }))
@@ -7651,10 +7693,10 @@ fn a_possible_world_keeps_a_pending_combat_damage_assignment() {
 }
 
 #[test]
-fn foundations_piles_and_target_shares_are_in_the_card_programs() {
+fn foundations_piles_and_target_divisions_are_in_the_card_programs() {
     for (name, kind) in [
         ("Curator of Destinies", "Effect::SeparatePiles"),
-        ("Biogenic Upgrade", "EffectValue::TargetShare"),
+        ("Biogenic Upgrade", "EffectValue::TargetDivision"),
     ] {
         assert!(tokens_of(&card_definition(name)).contains(&(TokenKind::Variant, name_value(kind))));
     }

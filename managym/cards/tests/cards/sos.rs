@@ -734,8 +734,8 @@ fn prepared_designation_remakes_the_current_inset_when_phasing_in() {
     assert_ne!(copy, original);
     s.set_player_mana_pool(0, "CW");
     cast_card(&mut s, copy);
-    // Target selection precedes payment. The announced copy is still in exile.
-    assert_eq!(only_exiled(&s, "Twofold Intent"), copy);
+    // The announced copy is on the stack while its target is chosen (CR 601.2a).
+    s.assert_zone_size(0, ZoneType::Exile, 0);
     assert!(s.choose_target(Target::Permanent(glasswright)));
     assert!(crate::support::inspect::top_spell(&s).from_prepared);
     settle(&mut s);
@@ -882,7 +882,7 @@ fn copying_a_prepare_spell_preserves_its_rules_identity() {
                 },
             ),
             intervening_if: None,
-            effects: vec![Effect::CopyTriggeringObject],
+            program: vec![Effect::CopyTriggeringObject].into(),
         },
     );
     enter_battlefield(&mut s, "Goblin Glasswright");

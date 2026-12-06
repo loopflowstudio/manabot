@@ -124,7 +124,6 @@ impl Game {
             targets: Vec::new(),
             target_req_indices: Vec::new(),
             target_divisions: Vec::new(),
-            target_shares: Vec::new(),
         });
         self.cost_components(player, &operation)
     }
@@ -310,6 +309,7 @@ impl Game {
                     position.to_mut().pending_choice = Some(PendingChoice::Pay {
                         player,
                         payment: Box::new(Payment {
+                            stage: Default::default(),
                             owed,
                             operation,
                             receipt: Default::default(),
@@ -394,6 +394,7 @@ impl Game {
                 position.to_mut().pending_choice = Some(PendingChoice::Pay {
                     player,
                     payment: Box::new(Payment {
+                        stage: Default::default(),
                         owed,
                         operation,
                         receipt: Default::default(),

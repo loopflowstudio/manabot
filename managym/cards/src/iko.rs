@@ -98,7 +98,7 @@ fn bastion_of_remembrance() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::create_tokens("token.human_soldier", 1)],
+                    program: vec![Effect::create_tokens("token.human_soldier", 1)].into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -106,9 +106,10 @@ fn bastion_of_remembrance() -> CardDefinition {
                         card_type: Some(CardType::Creature),
                         ..Default::default()
                     })),
-                    effects: vec![Effect::DrainLife {
+                    program: vec![Effect::DrainLife {
                         amount: EffectValue::Fixed(1),
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),

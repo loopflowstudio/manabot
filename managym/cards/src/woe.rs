@@ -164,10 +164,11 @@ fn ruby_daring_tracker() -> CardDefinition {
                     )),
                 },
                 intervening_if: None,
-                effects: vec![Effect::until_end_of_turn(
+                program: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::pump(2, 2),
-                )],
+                )]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],

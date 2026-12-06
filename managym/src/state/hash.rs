@@ -15,6 +15,7 @@ use crate::{
     cards::content_pack::{default_content_pack, ContentPack},
     flow::{combat::CombatState, game::GameState, turn::TurnState},
     state::{
+        ability::{AbilityKey, AbilitySet},
         card::CardDefId,
         game_object::{
             ObjectId, ObjectLki, ObjectVec, PermanentId, PermanentVec, PlayerId, PublicId,
@@ -27,7 +28,7 @@ use crate::{
 /// Increment this when changing the encoding of existing state values or the
 /// digest algorithm. Adding or removing state can keep the version when the
 /// encoding is byte-identical for states that do not use that state.
-pub const MATCH_STATE_HASH_VERSION: u32 = 42;
+pub const MATCH_STATE_HASH_VERSION: u32 = 43;
 
 /// A versioned BLAKE3 digest of canonical mutable match state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -111,10 +112,12 @@ struct CanonicalTurn<'a> {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     ability_triggers_this_turn: Vec<(ObjectId, (CardDefId, usize), u32)>,
-    #[serde(skip_serializing_if = "crate::flow::turn::UsedTriggerGrants::is_empty")]
-    used_trigger_grants: &'a crate::flow::turn::UsedTriggerGrants,
     #[serde(serialize_with = "crate::state::game_object::exact")]
     ability_resolutions_this_turn: Vec<(ObjectId, (CardDefId, usize), u32)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    acquired_ability_triggers: Vec<(AbilityKey, u32)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    acquired_ability_resolutions: Vec<(AbilityKey, u32)>,
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     extra_turns: &'a [crate::flow::turn::ExtraTurn],
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -140,6 +143,23 @@ struct CanonicalTurn<'a> {
 
 impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
     fn from(turn: &'a TurnState) -> Self {
+        let counts = |map: &std::collections::BTreeMap<AbilityKey, u32>| {
+            let mut printed = Vec::new();
+            let mut acquired = Vec::new();
+            for (&key, &count) in map {
+                match key.set {
+                    AbilitySet::Printed(face) => {
+                        printed.push((key.source, (face, key.index), count))
+                    }
+                    AbilitySet::Acquired(_) => acquired.push((key, count)),
+                }
+            }
+            (printed, acquired)
+        };
+        let (ability_triggers_this_turn, acquired_ability_triggers) =
+            counts(&turn.ability_triggers_this_turn);
+        let (ability_resolutions_this_turn, acquired_ability_resolutions) =
+            counts(&turn.ability_resolutions_this_turn);
         Self {
             player_controls: turn.player_controls.clone(),
             active_player: turn.active_player,
@@ -153,17 +173,10 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
 
             history: turn.history,
             graveyard_arrivals: turn.graveyard_arrivals.clone(),
-            used_trigger_grants: &turn.used_trigger_grants,
-            ability_triggers_this_turn: turn
-                .ability_triggers_this_turn
-                .iter()
-                .map(|(&(source, face, index), &count)| (source, (face, index), count))
-                .collect(),
-            ability_resolutions_this_turn: turn
-                .ability_resolutions_this_turn
-                .iter()
-                .map(|(&(object, face, ability), &count)| (object, (face, ability), count))
-                .collect(),
+            ability_triggers_this_turn,
+            ability_resolutions_this_turn,
+            acquired_ability_triggers,
+            acquired_ability_resolutions,
             extra_turns: &turn.extra_turns,
             beginning: turn.beginning.as_deref(),
             resume_with: turn.resume_with,
@@ -525,15 +538,17 @@ impl GameState {
             if let Some(history) = turn.get_mut("history") {
                 saturate(history);
             }
-            // Entries are `[object, [definition, ability], count]`: only the
-            // count saturates, so distinct sources never compare alike.
-            for key in [
-                "ability_triggers_this_turn",
-                "ability_resolutions_this_turn",
+            // Printed entries store the source and slot separately; acquired
+            // entries store a key. Only the trailing count saturates.
+            for (key, count_index) in [
+                ("ability_triggers_this_turn", 2),
+                ("ability_resolutions_this_turn", 2),
+                ("acquired_ability_triggers", 1),
+                ("acquired_ability_resolutions", 1),
             ] {
                 if let Some(Value::Array(entries)) = turn.get_mut(key) {
                     for entry in entries {
-                        if let Some(count) = entry.get_mut(2) {
+                        if let Some(count) = entry.get_mut(count_index) {
                             saturate(count);
                         }
                     }

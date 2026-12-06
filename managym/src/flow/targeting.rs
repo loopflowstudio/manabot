@@ -17,7 +17,7 @@ use crate::{
         trigger::PendingTrigger,
     },
     state::{
-        ability::{EffectValue, TargetRelation, TargetRequirement},
+        ability::{TargetRelation, TargetRequirement},
         card::ActivatedAbilityDefinition,
         game_object::{AbilitySource, ObjectId, PlayerId, PublicId, Target},
     },
@@ -283,7 +283,7 @@ impl Game {
             None => self.targeting_source(player, identity.object()),
         };
         let raw = |requirement| {
-            self.targets_for_characteristics(requirement, identity, targeting)
+            self.targets_for_characteristics(requirement, identity, targeting, context.x)
                 .filter(|target| {
                     spell.is_none_or(|(object, _)| *target != Target::StackSpell(object))
                 })
@@ -434,13 +434,14 @@ impl Game {
     ) -> (usize, Option<i32>) {
         let max = clause.max_for(context.x, context.kicked);
         let division = clause.division.as_ref().map(|amount| {
-            self.announcement_division_total(
-                amount,
+            let frame = EffectFrame::at_announcement(
                 context.controller,
-                context.identity.map(|source| source.object()),
+                context
+                    .identity
+                    .map(|source| AbilitySource::exact(source.object())),
                 context.x,
-            )
-            .max(0)
+            );
+            self.effect_value(amount, &frame).max(0)
         });
         (
             division.map_or(max, |total| max.min(total as usize)),
@@ -836,22 +837,6 @@ impl Game {
                 Ok(())
             }
         }
-    }
-
-    /// Evaluate a clause's division total at announcement time (CR 601.2d, 602.2b).
-    fn announcement_division_total(
-        &self,
-        value: &EffectValue,
-        player: PlayerId,
-        source: Option<ObjectId>,
-        x: i32,
-    ) -> i32 {
-        let mut frame = EffectFrame::new(player, Vec::new());
-        frame.x = x;
-        if let Some(source) = source {
-            frame.bind_source(Some(source), Some(source));
-        }
-        self.effect_value(value, &frame)
     }
 
     /// Distinctness, the announced X budget and "that share a creature

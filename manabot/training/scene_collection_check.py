@@ -1,5 +1,6 @@
 """Reduced native Scene rows and a collection/learner gate for training shapes."""
 
+from collections.abc import Callable
 from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import patch
@@ -107,10 +108,10 @@ def describe_regrouping(
     if compare("grad-enabled full vs regrouped"):
         table = full.programs
         with torch.no_grad(), learner.forward_precision():
-            vectors = model.encode_printings(table.card_definitions, table.card_batch)
+            vectors = model.encode_printings(table.card_definitions)
         by_definition = dict(zip(table.card_definitions, vectors, strict=True))
 
-        def fixed_printings(definitions: tuple[int, ...], *_: object) -> torch.Tensor:
+        def fixed_printings(definitions: tuple[int, ...]) -> torch.Tensor:
             return torch.stack(
                 [by_definition[definition] for definition in definitions]
             )
@@ -127,6 +128,7 @@ def assert_scene_parity(
     tmp_path: Path,
     *,
     regroup: tuple[int, ...] = (),
+    check_printings: Callable[[ScenePolicy, tuple[int, ...], int], None] | None = None,
 ) -> None:
     backend = TorchBackend()
     encoder = model.config.encoder
@@ -159,25 +161,25 @@ def assert_scene_parity(
         with (
             session.scope(model) as collection,
             patch.object(
-                model, "encode_printings", wraps=model.encode_printings
+                model, "encode_printing", wraps=model.encode_printing
             ) as encode,
         ):
             collection.sample(warm, Profiler())
+            (warm_printing,) = [call.args[0] for call in encode.call_args_list]
+            encode.reset_mock()
             sampled = collection.sample(rows, Profiler())
             collected["partial"] = sampled
+            missing = [call.args[0] for call in encode.call_args_list]
+            assert missing and warm_printing not in missing
+            encode.reset_mock()
             collected["warm"] = collection.sample(rows, Profiler())
-            # The fresh scope encodes the warm printing once, then only misses.
-            warm_definitions, missing = [call.args[0] for call in encode.call_args_list]
-            assert len(warm_definitions) == 1
-            assert missing
-            assert set(warm_definitions).isdisjoint(missing)
+            encode.assert_not_called()
         admitted = on_device(model.prepare_admitted(rows), device)
+        assert isinstance(admitted, PreparedScene)
         if encoder == "transformer":
-            printed = admitted.programs.card_batch
-            assert printed is not None
-            for table in (admitted.programs, printed.programs):
-                assert isinstance(table.schedule, JaggedPrograms)
-                assert len(set(table.schedule.lengths)) > 1
+            schedule = admitted.programs.schedule
+            assert isinstance(schedule, JaggedPrograms)
+            assert len(set(schedule.lengths)) > 1
         with learner.forward_precision():
             logits, values = model.forward_distribution(admitted)
         logs = policy_logs(logits.float(), admitted.legal, check_numerics=True)
@@ -217,12 +219,15 @@ def assert_scene_parity(
                         sampled_values, learner_values, atol=atol, rtol=0
                     )
                 except AssertionError:
-                    if regrouped is not None and isinstance(admitted, PreparedScene):
+                    if regrouped is not None:
                         assert isinstance(regrouped, PreparedScene)
                         describe_regrouping(
                             model, learner, admitted, regrouped, regroup
                         )
                     raise
+        if check_printings is not None:
+            with learner.forward_precision():
+                check_printings(model, admitted.programs.card_definitions, step)
         if step == 0:
             actions = torch.from_numpy(sampled.actions).to(device)
             loss = (

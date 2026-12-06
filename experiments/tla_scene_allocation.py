@@ -41,7 +41,7 @@ from manabot.eval.tla_trophy_deals import (
     trophy_heuristic,
 )
 from manabot.experiment.setup import machine_setup
-from manabot.infra.config import ModelConfig, validate_training_model
+from manabot.infra.config import validate_training_head_width
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_pools import (
@@ -117,38 +117,9 @@ def probe_parity(config: ParityProbeConfig) -> None:
             raise AssertionError(f"parity failed: {', '.join(failures)}")
 
 
-def scene_model(scene: SceneConfig) -> ModelConfig:
-    return validate_training_model(
-        tla_trophy.stabilized_w384l8().model_copy(
-            update={
-                "hidden_dim": scene.width,
-                "num_attention_heads": scene.heads,
-                "attention_layers": scene.depth,
-                "attention_feedforward_dim": (scene.mlp_mult or scene.heads)
-                * scene.width,
-            }
-        )
-    )
-
-
 def settings(config: Config) -> SelfPlay:
-    base = tla_trophy.settings(config)
-    if config.arm == CONTROL:
-        return base
-    scene = SCENES[config.arm]
-    assert base.game_errors is not None
-    return SelfPlay.model_validate(
-        dict(base)
-        | {
-            "model": scene_model(scene),
-            "scene": scene,
-            "collection_rows": config.rows,
-            "checkpoint_learner": False,
-            "game_errors": base.game_errors.model_copy(
-                update={"unreadable_threshold": 0.01}
-            ),
-        }
-    )
+    scene = None if config.arm == CONTROL else SCENES[config.arm]
+    return tla_trophy.settings(config, scene=scene)
 
 
 def train(config: Config) -> None:
@@ -183,8 +154,8 @@ def training_jobs(
         ]
     jobs: list[TrainingJob[Config] | TrainingJob[ParityProbeConfig]] = []
     for arm in ARMS:
-        if arm in SCENES:
-            scene_model(SCENES[arm])
+        if (scene := SCENES.get(arm)) is not None:
+            validate_training_head_width(scene.width, scene.heads)
         config = Config(arm=arm, rows=512 if arm == CONTROL else 256)
         smoke = tla_trophy.smoke_config(Config, arm=arm, rows=16, combat_probe_every=0)
         gate = (

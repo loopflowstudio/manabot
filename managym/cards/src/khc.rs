@@ -37,10 +37,11 @@ fn lathril_blade_of_the_elves() -> CardDefinition {
                     per: Per::Object,
                 },
                 intervening_if: None,
-                effects: vec![Effect::create_tokens(
+                program: vec![Effect::create_tokens(
                     "token.elf_warrior_1_1_g",
                     EffectValue::TriggeringAmount,
-                )],
+                )]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![

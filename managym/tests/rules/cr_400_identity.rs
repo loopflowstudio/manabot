@@ -368,7 +368,7 @@ fn card_ids_narrow_kind_and_keep_numeric_wire_identity() {
 }
 
 /// Ordered zones keep their physical order and RNG consumption. Card-only
-/// readers exclude visitors, while observations and moves still see them.
+/// readers exclude visitors, while observations still see them.
 #[test]
 fn card_zone_readers_preserve_transient_token_occupants() {
     use managym::agent::observation::Observation;
@@ -410,25 +410,21 @@ fn card_zone_readers_preserve_transient_token_occupants() {
                 .any(|row| row.id == s.game().state[token].id.0 as i32));
         }
         if zone == ZoneType::Library {
+            // CR 111.8: a token that left the battlefield can't change
+            // zones, so drawing it leaves it on top until it ceases to exist.
             let mut drawn = s.game().clone();
-            let history = drawn.state.turn.history[player.0].cards_drawn;
+            let hand = drawn.state.zones.size(ZoneType::Hand, player);
             drawn.draw_cards(player, 1);
-            let drawn_token = drawn.state.zones.top(ZoneType::Hand, player).unwrap();
-            assert_eq!(drawn.state.zones.zone_of(token), None);
-            assert_eq!(drawn.state[drawn_token].id, s.game().state[token].id);
-            assert_eq!(drawn.state.turn.history[player.0].cards_drawn, history + 1);
+            assert_eq!(drawn.state.zones.zone_of(token), Some(ZoneType::Library));
+            assert_eq!(drawn.state.zones.size(ZoneType::Hand, player), hand);
             assert_eq!(
-                drawn.state.zones.size(ZoneType::Library, player),
-                before.len() - 1
+                drawn
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Library, player)
+                    .to_vec(),
+                before
             );
-            assert_eq!(
-                drawn.state.zones.top(ZoneType::Library, player),
-                before.get(before.len() - 2).copied()
-            );
-            assert!(drawn
-                .state
-                .zone_cards(ZoneType::Hand, player)
-                .all(|card| drawn.state.object_of(card) != drawn_token));
         }
         let mut expected = before;
         let mut expected_rng = ChaCha8Rng::seed_from_u64(400_710);
@@ -727,7 +723,7 @@ fn cr_400_7_permanent_spell_and_copy_mint_distinct_appearances() {
         .push(Ability::Triggered {
             condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
             intervening_if: None,
-            effects: vec![Effect::CopyTriggeringObject],
+            program: vec![Effect::CopyTriggeringObject].into(),
         });
     let roster_size = s.game().state.cards.len();
     cast(&mut s, "Gray Ogre");

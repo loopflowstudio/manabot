@@ -153,6 +153,14 @@ const STATES: &[(&str, &str)] = &[
     ("float-origins", "diverse-mana with mana_floats = all; the floated checkpoint has every mana ability used at priority, so the pool holds one origin per unit and a clone copies each unit's class"),
     ("crew-saddle", "Cultivator's Caravan, Alacrian Jaguar and Lumen-Class Frigate with N creatures cycling eight names; crew, saddle and station tap choices, one offer per creature"),
     ("bargain-forage", "Archon's Glory + Feed the Cycle; N artifacts and tokens cycling five kinds and N graveyard cards; bargain's sacrifice and forage's exile are single picks among N, never subsets"),
+    ("wolfrider-payment", "Kessig Wolfrider, N Clones of Sculpture Treasure, two lands and N graveyard cards"),
+    ("wolfrider-shortfall", "Same activation with two graveyard cards; a Clone sacrificed for mana must supply the third"),
+    ("feed-delve", "Feed the Cycle under Teval with one Swamp, N Copy Artifacts copying Food and N graveyard cards"),
+    ("thrill-payment", "Thrill of Possibility among seven hand cards and N Mountains"),
+    ("reap-payment", "Altar's Reap with N creatures and N Swamps"),
+    ("villager-night", "Resolve Fearful Villager at night on a board of N permanents (at least four)"),
+    ("villager-night-static", "Same entry under a static removing all creature abilities"),
+    ("bargain-delve-crowded", "Archon's Glory under Teval and an opposing Thalia; one Plains, N artifacts and tokens, and N graveyard cards available for delve"),
     ("militant-mill", "Dread Summons mills eight cards from each library with N Dryad Militants on the battlefield"),
     ("graveyard-routes", "Muldrotha and Zul Ashur over N graveyard cards cycling artifact, creature, Zombie and land kinds; the granted checkpoint overlaps Zul's exact-object grant with Muldrotha's type routes on one Zombie"),
     ("play-permissions", "Omniscience and Omnipresence overlap on hand casts, Vizier admits a creature from the top, and Iroh and Muldrotha admit N mixed graveyard cards including printed flashback"),
@@ -897,6 +905,79 @@ fn recipe(name: &str, size: usize) -> Recipe {
                 .extend(["Archon's Glory".into(), "Feed the Cycle".into()]);
             seat.fill_graveyard(size);
         }
+        "wolfrider-payment" | "wolfrider-shortfall" | "feed-delve" => {
+            let seat = &mut seats[0];
+            let food = name == "feed-delve";
+            if food {
+                seat.add("Teval, Arbiter of Virtue", 1);
+                seat.add("Swamp", 1);
+                seat.add("Copy Artifact", size);
+                seat.hand.push("Feed the Cycle".into());
+            } else {
+                seat.add("Kessig Wolfrider", 1);
+                seat.add("Swamp", 2);
+                seat.add("Clone", size);
+            }
+            let count = if name == "wolfrider-shortfall" {
+                2
+            } else {
+                size
+            };
+            seat.graveyard.extend(
+                GRAVEYARD
+                    .iter()
+                    .chain(CASCADE)
+                    .chain(&["Plains", "Mountain", "Swamp"])
+                    .cycle()
+                    .take(count)
+                    .map(|&name| name.to_owned()),
+            );
+            seats[1].cycle(
+                &[if food {
+                    "token.food"
+                } else {
+                    "token.sculpture_treasure"
+                }],
+                1,
+            );
+        }
+        "thrill-payment" => {
+            seats[0].add("Mountain", size);
+            seats[0].hand.extend(
+                [
+                    "Thrill of Possibility",
+                    "Plains",
+                    "Island",
+                    "Swamp",
+                    "Forest",
+                    "Mountain",
+                    "Plains",
+                ]
+                .map(str::to_owned),
+            );
+        }
+        "reap-payment" => {
+            seats[0].add("Swamp", size);
+            seats[0].cycle(&["Gray Ogre", "Hill Giant", "Giant Spider"], size);
+            seats[0].hand.push("Altar's Reap".into());
+        }
+        "villager-night" | "villager-night-static" => {
+            seats[0].add("Mountain", 3);
+            seats[0].add("Gray Ogre", size.saturating_sub(4));
+            seats[0].hand.push("Fearful Villager".into());
+        }
+        "bargain-delve-crowded" => {
+            seats[1].add("Thalia, the Survivor", 1);
+            let seat = &mut seats[0];
+            seat.add("Teval, Arbiter of Virtue", 1);
+            seat.add("Plains", 1);
+            seat.cycle(
+                &["token.treasure", "Prophetic Prism", "Kyoshi Battle Fan"],
+                size,
+            );
+            seat.hand.push("Archon's Glory".into());
+            seat.fill_graveyard(size);
+        }
         "graveyard-routes" => {
             let seat = &mut seats[0];
             for card in ["Muldrotha, the Gravetide", "Zul Ashur, Lich Lord"] {
@@ -1188,6 +1269,8 @@ fn recipe(name: &str, size: usize) -> Recipe {
             | "mixed-life-gain"
             | "angel-life-gain"
             | "giada-entry"
+            | "villager-night"
+            | "villager-night-static"
             | "hare-apparent"
             | "banner-choice"
             | "fumigate-panda"
@@ -1465,7 +1548,7 @@ fn build(recipe: &Recipe) -> Env {
     }
     if recipe.state == "olivia-grants" {
         use managym::state::{
-            ability::{Ability, Effect},
+            ability::{Ability, Effect, TriggerProgram},
             effect::Modification,
         };
         let game = env.fixture_game_mut();
@@ -1482,7 +1565,13 @@ fn build(recipe: &Recipe) -> Env {
         let pairs = named("Bloodsworn Squire")
             .into_iter()
             .zip(named("Gift of Fangs"));
-        let Ability::Triggered { effects, .. } = &game.state[source].abilities[0];
+        let Ability::Triggered {
+            program: TriggerProgram::Effects(effects),
+            ..
+        } = &game.state[source].abilities[0]
+        else {
+            unreachable!("Olivia has a non-modal trigger")
+        };
         let Effect::TargetClause { effects, .. } = &effects[0] else {
             unreachable!()
         };
@@ -1652,6 +1741,54 @@ fn build(recipe: &Recipe) -> Env {
                 permanent.chosen = Some(std::sync::Arc::new(choice));
             }
         }
+    }
+    if matches!(
+        recipe.state.as_str(),
+        "wolfrider-payment" | "wolfrider-shortfall" | "feed-delve"
+    ) {
+        use managym::state::card::ReplacementEffect;
+        let state = &mut *env.fixture_game_mut().state;
+        let [source] = *state.zones.battlefield_objects(PlayerId(1)) else {
+            unreachable!()
+        };
+        let template = state[source].clone();
+        let battlefield = state.zones.battlefield_objects(PlayerId(0)).to_vec();
+        for (index, card) in battlefield.into_iter().enumerate() {
+            if let [ReplacementEffect::EntersAsCopy { exceptions, .. }] =
+                &state[card].replacement_effects[..]
+            {
+                let exceptions = exceptions.clone();
+                state[card].become_copy_of(&template, &exceptions);
+                // Tapped and untapped Foods give forage two distinct sacrifice choices.
+                if recipe.state == "feed-delve" && index % 2 == 1 {
+                    let id = state.permanent_of(card).unwrap();
+                    state.permanents[id].as_mut().unwrap().tapped = true;
+                }
+            }
+        }
+    }
+    if matches!(
+        recipe.state.as_str(),
+        "villager-night" | "villager-night-static"
+    ) {
+        use managym::state::{
+            ability::DayNight,
+            card::{StaticAbility, StaticScope},
+            effect::Modification,
+            predicate::CardPredicate,
+        };
+        let game = env.fixture_game_mut();
+        if recipe.state == "villager-night-static" {
+            let [mountain] = *game.state.zones.battlefield_objects(PlayerId(1)) else {
+                unreachable!()
+            };
+            game.state[mountain].statics.push(StaticAbility::continuous(
+                StaticScope::All(CardPredicate::creature()),
+                None,
+                vec![Modification::LoseAllAbilities],
+            ));
+        }
+        game.scenario_set_day_night(DayNight::Night);
     }
     if recipe.state.starts_with("kuruk-waterbend") {
         benchmark_payments::prepare_kuruk(env.fixture_game_mut());
@@ -1990,6 +2127,67 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     }
     let mut result = vec![("priority".into(), root.fork().unwrap())];
     match recipe.state.as_str() {
+        "wolfrider-payment"
+        | "wolfrider-shortfall"
+        | "feed-delve"
+        | "thrill-payment"
+        | "reap-payment" => {
+            let wolfrider = recipe.state.starts_with("wolfrider");
+            let mut pay = root.fork().unwrap();
+            let index = if wolfrider {
+                let offered = actions(&mut pay);
+                let game = pay.fixture_game_mut();
+                offered.iter().position(|a| {
+                    matches!(a, Action::ActivateAbility { permanent, .. }
+                    if game.characteristics(*permanent).name == "Kessig Wolfrider")
+                })
+            } else {
+                first_action(&mut pay, "cast")
+            };
+            let Some(index) = index else { return result };
+            pay.step(index as i64).unwrap();
+            // A small board can skip every forced payment choice.
+            if !matches!(
+                pay.fixture_game_mut().pending_choice,
+                Some(managym::flow::game::PendingChoice::Pay { .. })
+            ) {
+                return result;
+            }
+            result.push(("payment".into(), pay.fork().unwrap()));
+            if wolfrider {
+                // Pay with the two lands and a Sculpture before choosing the first exile.
+                for _ in 0..6 {
+                    if pay.action_space_kind() == Some(ActionSpaceKind::LookAndSelect) {
+                        break;
+                    }
+                    let offered = actions(&mut pay);
+                    let index = offered
+                        .iter()
+                        .position(|a| {
+                            matches!(
+                                a,
+                                Action::TapForMana { .. }
+                                    | Action::PayCost { .. }
+                                    | Action::ChooseMode { mode: 3, .. }
+                            )
+                        })
+                        .unwrap_or(0);
+                    pay.step(index as i64).unwrap();
+                }
+                assert_eq!(
+                    pay.action_space_kind(),
+                    Some(ActionSpaceKind::LookAndSelect)
+                );
+                result.push(("exile".into(), pay));
+            } else if recipe.state == "feed-delve"
+                && pay.action_space_kind() == Some(ActionSpaceKind::LookAndSelect)
+            {
+                let delve = follow(&pay, &[("choice", 0)]);
+                assert_eq!(delve.action_space_kind(), Some(ActionSpaceKind::PayOrNot));
+                result.push(("delve".into(), delve));
+            }
+            return result;
+        }
         "disturb-offers" => {
             let targets = follow(root, &[("cast", 0)]);
             assert_eq!(
@@ -2168,7 +2366,7 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             result.push(("resolution".into(), resolution));
             return result;
         }
-        "karn-batch-entry" => {
+        "karn-batch-entry" | "villager-night" | "villager-night-static" => {
             let cast = follow(root, &[("cast", 0)]);
             let resolution = before_resolution(cast, false);
             result.push(("resolution".into(), resolution));
@@ -2586,6 +2784,10 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             ("bargain", &[("cast", 0), ("choice", 0), ("choice", 0)]),
             ("forage", &[("cast", 1), ("choice", 0)]),
         ],
+        "bargain-delve-crowded" => &[
+            ("target", &[("cast", 0), ("choice", 0)]),
+            ("bargain", &[("cast", 0), ("choice", 0), ("choice", 0)]),
+        ],
         _ => &[],
     };
     for (label, path) in cost_choices {
@@ -2858,7 +3060,7 @@ fn run(
             continue;
         }
         if (layer == "step:damage" && checkpoint != "damage")
-            || (layer == "step:resolve" && checkpoint != "resolution")
+            || (layer == "step:resolve" && !matches!(checkpoint, "resolution" | "before-expiry"))
             || (layer == "step:land" && !recipe.state.starts_with("kuruk-waterbend"))
         {
             continue;
@@ -2944,6 +3146,7 @@ fn run(
                                 controller: PlayerId(actor),
                                 face_down: false,
                                 discarded: false,
+                                public_source: false,
                                 visible: true,
                             },
                         );

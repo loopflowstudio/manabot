@@ -34,6 +34,7 @@ def test_scene_layouts_share_printed_programs() -> None:
 
 
 @torch.no_grad()
+@BACKEND.runtime.scoped(1, "float32", "cpu")
 @pytest.mark.parametrize("card_frames", [False, True])
 def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
     tmp_path: Path, card_frames: bool

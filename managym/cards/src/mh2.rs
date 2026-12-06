@@ -32,10 +32,11 @@ fn tireless_provisioner() -> CardDefinition {
                         ..Default::default()
                     }),
                 },
-                effects: vec![Effect::choose_one(vec![
+                program: vec![Effect::choose_one(vec![
                     vec![Effect::create_tokens("token.food", 1)],
                     vec![Effect::create_tokens("token.treasure", 1)],
-                ])],
+                ])]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -97,14 +98,15 @@ fn carth_the_lion() -> CardDefinition {
             .map(|condition| Ability::Triggered {
                 condition,
                 intervening_if: None,
-                effects: vec![Effect::look_at_top(
+                program: vec![Effect::look_at_top(
                     7,
                     planeswalker.clone(),
                     0,
                     1,
                     Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
                     LibraryEnd::BottomRandom,
-                )],
+                )]
+                .into(),
             })
             .collect(),
             text_box: text_box.into(),

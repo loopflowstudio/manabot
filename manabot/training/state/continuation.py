@@ -295,8 +295,7 @@ def restore_continuation(
     saved_inputs = continuation_inputs(header, counts.inputs_sha256)
     if setup is None:
         setup = admitted_setup(settings, learner.agent, saved_inputs)
-    if saved_inputs is not None:
-        resume_setup(saved_inputs, setup, learner.agent.observation_space)
+    resume_setup(saved_inputs, setup, learner.agent.observation_space)
     host_bytes = read_host(folder)
     sampling_path = folder / SAMPLING_FILE
     if not sampling_path.is_file():

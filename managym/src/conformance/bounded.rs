@@ -20,12 +20,16 @@ use crate::{
     agent::action::{Action, ActionSpace},
     cards::content_pack::default_content_pack,
     flow::{
-        ability_coverage::{AbilityCounts, AbilityKey},
+        ability_coverage::{AbilityCounts, CoverageKey},
         game::Game,
         search::mix_seed,
         state_edit::GameStateEdit,
     },
-    state::{game_object::PlayerId, permanent::CounterKind, player::PlayerConfig},
+    state::{
+        game_object::PlayerId,
+        permanent::CounterKind,
+        player::{GameSetup, ManaFloats, PlayerConfig},
+    },
 };
 
 const FAILURE_SCHEMA_VERSION: u32 = 3;
@@ -37,6 +41,8 @@ pub struct Start {
     pub edits: Vec<GameStateEdit>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub post_counters: Vec<PermanentCounters>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mana_floats: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,6 +59,7 @@ impl Start {
             decks: player_configs(orientation)?,
             edits: Vec::new(),
             post_counters: Vec::new(),
+            mana_floats: false,
         })
     }
 
@@ -60,7 +67,11 @@ impl Start {
         if reference {
             return ConformancePair::from_configs(self.decks.clone(), seed).map(Execution::Paired);
         }
-        let mut game = Game::new(self.decks.clone(), seed, true);
+        let mut setup = GameSetup::from(self.decks.clone());
+        if self.mana_floats {
+            setup.mana_floats = [ManaFloats::All; 2];
+        }
+        let mut game = Game::new(setup, seed, true);
         if !self.edits.is_empty() || !self.post_counters.is_empty() {
             while game.state.opening().is_some() {
                 let space = game
@@ -236,7 +247,7 @@ struct Progress {
 
 pub(super) struct CaseOutcome {
     pub commands: usize,
-    pub counts: std::collections::BTreeMap<AbilityKey, AbilityCounts>,
+    pub counts: std::collections::BTreeMap<CoverageKey, AbilityCounts>,
     pub failure: Option<FailureReceipt>,
     slowest_step: Option<(usize, Duration)>,
 }
@@ -503,7 +514,9 @@ pub(super) fn replay_failure_with(
         || case.case_timeout_ms == 0
         || receipt.action_tape.len() > case.max_commands
         || (case.reference.is_some()
-            && (!case.start.edits.is_empty() || !case.start.post_counters.is_empty()))
+            && (!case.start.edits.is_empty()
+                || !case.start.post_counters.is_empty()
+                || case.start.mana_floats))
     {
         return Err("invalid failure receipt bounds or start".into());
     }
@@ -560,8 +573,40 @@ mod tests {
                 .collect(),
             edits: Vec::new(),
             post_counters: Vec::new(),
+            mana_floats: false,
         };
         Case::new(start, 24301, 0, 1, timeout_ms, false)
+    }
+
+    #[test]
+    fn native_receipt_round_trips_mana_floats_but_paired_replay_rejects_them() {
+        let mut case = probe(DEFAULT_CASE_TIMEOUT_MS);
+        let old = serde_json::to_value(&case.start).unwrap();
+        assert!(old.get("mana_floats").is_none());
+        let old: Start = serde_json::from_value(old).unwrap();
+        assert!(!old.mana_floats);
+        assert_eq!(
+            old.build(case.game_seed, false).unwrap().game().mana_floats,
+            [ManaFloats::Off; 2],
+        );
+
+        case.start.mana_floats = true;
+        let receipt = serde_json::to_value(FailureReceipt::new(case)).unwrap();
+        assert_eq!(receipt["schema_version"], 3);
+        assert_eq!(receipt["start"]["mana_floats"], true);
+        let mut restored: FailureReceipt = serde_json::from_value(receipt).unwrap();
+        let execution = restored
+            .case
+            .start
+            .build(restored.case.game_seed, false)
+            .unwrap();
+        assert_eq!(execution.game().mana_floats, [ManaFloats::All; 2]);
+
+        restored.case.reference = Some(REFERENCE_ID.into());
+        assert_eq!(
+            replay_failure_receipt(Path::new("paired.json"), &restored).unwrap_err(),
+            "invalid failure receipt bounds or start",
+        );
     }
 
     #[test]

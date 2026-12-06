@@ -33,7 +33,7 @@ fn emperor_crocodile() -> CardDefinition {
                     0,
                 )),
                 intervening_if: None,
-                effects: vec![Effect::sacrifice_this()],
+                program: vec![Effect::sacrifice_this()].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

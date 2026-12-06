@@ -1061,15 +1061,18 @@ pub(crate) fn capture(
             _ => format!("{:?}", action.action_type()),
         });
         if choice.references.is_empty() {
-            choice.references = crate::agent::observation::Observation::action_focus(game, action)
-                .iter()
-                .filter_map(|id| {
-                    game.state
-                        .latest_objects()
-                        .find(|(_, data)| data.id == *id)
-                        .map(|(object, _)| reference(game, object, viewer, false))
-                })
-                .collect();
+            choice.references = crate::agent::observation::Observation::action_focus(
+                &game.visible_objects(chooser),
+                action,
+            )
+            .iter()
+            .filter_map(|id| {
+                game.state
+                    .latest_objects()
+                    .find(|(_, data)| data.id == *id)
+                    .map(|(object, _)| reference(game, object, viewer, false))
+            })
+            .collect();
         }
     }
     let mut response = Vec::new();
@@ -1664,66 +1667,62 @@ mod tests {
 
     #[test]
     fn activated_ability_snapshot_strips_runtime_purpose_and_grantor() {
-        use crate::state::{
-            card::AbilityGrant,
-            effect::{EffectDuration, Modification},
-            mana::SpendingContext,
-        };
+        use crate::state::{game_object::AttachmentTarget, mana::SpendingContext};
         let players: Vec<PlayerConfig> = (0..2)
             .map(|seat| {
                 PlayerConfig::new(
                     format!("seat{seat}"),
-                    [("Kyoshi Village".into(), 20), ("Mountain".into(), 20)].into(),
+                    [
+                        ("Shivan Dragon".into(), 20),
+                        ("Trusty Boomerang".into(), 20),
+                    ]
+                    .into(),
                 )
             })
             .collect();
         let mut game = Game::new(players, 111, true);
         game.keep_opening_hands();
         game.decision_memory_enabled = true;
-        let land = game
+        let creature = game
             .state
             .latest_objects()
-            .find(|(_, data)| data.owner == PlayerId(0) && data.name == "Kyoshi Village")
+            .find(|(_, data)| data.owner == PlayerId(0) && data.name == "Shivan Dragon")
             .unwrap()
             .0;
         let grantor = game
             .state
             .latest_objects()
-            .find(|(_, data)| data.owner == PlayerId(0) && data.name == "Mountain")
+            .find(|(_, data)| data.owner == PlayerId(0) && data.name == "Trusty Boomerang")
             .unwrap()
             .0;
-        let land = game.move_object(land, ZoneType::Battlefield);
+        let creature = game.move_object(creature, ZoneType::Battlefield);
         let grantor = game.move_object(grantor, ZoneType::Battlefield);
-        let land_perm = game.state.permanent_of(land).unwrap();
+        let creature_perm = game.state.permanent_of(creature).unwrap();
         assert!(game
-            .characteristics(land_perm)
+            .characteristics(creature_perm)
             .activated_abilities
             .iter()
             .all(|ability| matches!(ability.mana_cost.purpose, SpendingContext::Activate { .. })));
 
-        let unmodified = snapshot(&game, land, PlayerId(0), true);
+        let unmodified = snapshot(&game, creature, PlayerId(0), true);
         assert!(
             crate::agent::record_vocabulary::missing_program_tokens(&unmodified.program).is_empty()
         );
         assert!(!unmodified.description.contains("SpendingObject"));
 
-        let affected_land = game.affected_permanent(land_perm).unwrap();
-        let mut granted = game.characteristics(land_perm).activated_abilities[0].clone();
-        granted.granted_by = Some(AbilityGrant { grantor, index: 0 });
-        game.apply_continuous(
-            None,
-            PlayerId(0),
-            [affected_land],
-            Modification::GrantActivated(Box::new(granted)),
-            EffectDuration::Indefinite,
-        );
-        let view = game.characteristics(land_perm);
+        let grantor_perm = game.state.permanent_of(grantor).unwrap();
+        game.state.permanents[grantor_perm]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(creature));
+        let view = game.characteristics(creature_perm);
         assert!(view
             .activated_abilities
             .iter()
-            .any(|ability| ability.granted_by.is_some()));
+            .filter_map(|ability| ability.acquired.and_then(|grant| grant.attachment))
+            .any(|attachment| attachment.grantor == grantor));
 
-        let reference = snapshot(&game, land, PlayerId(0), true);
+        let reference = snapshot(&game, creature, PlayerId(0), true);
         assert!(
             crate::agent::record_vocabulary::missing_program_tokens(&reference.program).is_empty()
         );

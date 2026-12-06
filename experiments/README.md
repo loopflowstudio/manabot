@@ -32,7 +32,7 @@ history](../manabot/recipes/tla_trophy.md) records which settings each version a
 ```sh
 uv run etude report experiments/ --source r2://manabot/jobs --open   # every experiment, with an index
 uv run etude launch experiments/elemental.py --revision COMMIT --updates 3200 \
-    --hours 11.9 --usd-per-run 9 --rent l4                            # launch what has not been run
+    --hours 11.9 --usd-per-run 9 --rent l40s                          # prefer packed L40S or RTX PRO 6000 (G4) over L4
 uv run etude train experiments/belief.py --job policy                 # train one declared job here
 uv run etude eval experiments/elemental.py --source r2://manabot/jobs # play what is new, here
 ```
@@ -54,12 +54,15 @@ has not been run, so typing the command again launches what is new.
 | [seat_comparison](seat_comparison.py) | comparing method arms | `seat-comparison-one` and `seat-comparison-both`, four seeds each | — | score by update, one-seat dotted |
 | [tla_trial_template](tla_trial_template.py) | TLA trophy trials against frozen controls ([standing recipe](../docs/experiments.md#the-standing-tla-recipe), [recipe promotion history](../manabot/recipes/tla_trophy.md)) | standing recipe with an `epochs=2` override on the `MEDIUM` preset | `COMPARISON = "tla-v2"` selects the retained controls and anchor | heuristic, equal-update, equal-time, and anchor curves |
 | [tla_trophies](tla_trophies.py) | monitoring combat decisions on the full TLA trophy population | packed w64 seeds on 7,859 training pools | fixed four-leg deals from 873 held-out pools against the capped heuristic | strength, play behaviour and combat probes |
+| [four_set_curriculum](four_set_curriculum.py) | continuous expansion across FDN, VOW, FRA and TLA | joint, uniform expansion and 75%-newest expansion, two seeds each | all four held-out formats against native-v4, with same-seed cross-arm and same-arm cross-seed endpoint matches | per-format held-out curves and training metrics |
+| [tla_nested_curriculum](tla_nested_curriculum.py) | restricting early deck diversity on TLA | flat human builds, nested card pools and a guild ramp, two seeds each | unchanged held-out human builds at u100, u200, u300, u400 and u600, plus endpoint head-to-heads | held-out curves, training metrics and projection audit |
 | [tla_frontier](tla_frontier.py) | comparing model sizes on a deck corpus | one wall-bounded job per size, named for the regime record whose settings it restates | each size against its earlier self, the heuristic and the other size | progress curves and head to head |
 | [tla_scene_encoder_2x2](tla_scene_encoder_2x2.py) | Scene program encoder and card frames | matched GRU and Transformer runs, frames off and on, two seeds | TLA and FDN paired deals | training curves in Etude, [complete-deal strength tables](reports/tla_scene_encoder_2x2.md#endpoint-readout) |
 | [tla_scene_allocation](tla_scene_allocation.py) | Transformer Scene capacity allocation vs standing v11 | six Scene shapes and v11 on the TLA trophy population | TLA equal-time, equal-update and trajectory panels, then FDN on pinned finalists | training health and performance in Etude, [study design and evidence](reports/tla_scene_allocation.md) |
 | [batched_baseline](batched_baseline.py) | one GPU recipe ([size and batching study](reports/longer-learning-017.md)) | `batched_baseline` | — | self-play performance and learning curves |
 | [belief](belief.py) | a job that starts from another run | `policy`, then `sampler` from its final checkpoint once state shows it finished ([guide](../docs/training.md#a-recipe-that-starts-from-another-run)) | — | self-play curves and sampler metrics |
 | [deck_belief](deck_belief.py) | closed-decklist deck-completion arms on TLA trophy pools | `uniform`, `trajectory`, `mix` (scratch encoder) and `uniform-frozen` (frozen w64 encoder), three seeds each on local CPU | [report](reports/deck_belief.md) | — |
+| [cross_set_deck_belief](cross_set_deck_belief.py) | zero-shot cross-set format × archetype deck belief across FDN, VOW, FRA, and TLA | `e0-tla` (primary fold and controls) and `e0-rotate` (three fixed leave-one-set-out folds), four seeds per fit comparison, bundled for 1-slot `colab-g4-s8` | [report](reports/cross_set_deck_belief.md) | held-out IWAE, paired score tables, and archetype readout diagnostics |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
 a language model against a frozen checkpoint over the Elemental decks; they are
@@ -69,6 +72,26 @@ not runnable yet (Etude EXP-70), and each file's docstring says what is missing.
 hold the frozen evaluation schedules `elemental` plays, and
 [`tla_corpus`](tla_corpus.py) and [`tla_pools`](tla_pools.py) build the TLA
 deck corpus; they declare no jobs.
+
+The four-set screen deals both players decks from the same format. Its two
+expansion arms add a format every 100 updates, with a ten-update blend, and
+both return to the joint 25% mix after update 400. The separate
+`--updates 400` recipe scales the four edges to 66, 133, 200 and 266 so it
+still includes consolidation. Train on packed `colab-g4-s8` with one
+worker and one thread per run and evaluate on `mini-r2`. Size `--hours`
+to the remaining allocated lease.
+
+The TLA screen expands at u101 and u201, then spends 400 updates on the full
+population. The guild ramp ends with every original deck equally likely per
+seat, including mirrors. The card-pool arm keeps main-deck sizes, but replaces
+excluded cards in the 90- and 180-card stages. Its `out/deck-pool-audit.json`
+records replaced and unavailable main-deck copies, duplicates, sideboard loss,
+curve and printed land-source changes, and color and guild shares. Printed
+sources count potential access, including conditional fixing, not mana
+actually available during play. Pool size, card power, copies and deck
+coherence all change. The separate 90 → 900 → full deck-count control would
+use nested real human builds with zero replacements. It is not one of these
+six runs.
 
 ### Closed-decklist belief experiment
 
@@ -100,6 +123,18 @@ uv run python -m experiments.deck_belief demo --seed 7    # closed root readout 
   `hypothesize_decklist` world feasibility into `live_scores.json`.
 - `demo --seed 7` replays one authored TLA decision, comparing Uniform,
   `EM (64)`, and `Hypothesizer (live)` against the open-decklist ceiling.
+
+### Cross-set deck belief experiment
+
+Run the offline comparison on synthetic CPU decks with
+
+```sh
+uv run --extra artifacts python -m experiments.cross_set_deck_belief --smoke
+```
+
+It prints development and held-out scores, paired deltas and partial-deck
+archetype diagnostics. The frozen folds, fit settings, rental caps and Etude
+command are in the [E0 report](reports/cross_set_deck_belief.md).
 
 ### Conditional opponent hand belief experiment
 

@@ -35,7 +35,7 @@ fn dragon_mage() -> CardDefinition {
                     per: Per::Object,
                 },
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     Effect::ForPlayer {
                         player: PlayerSelector::EachPlayer,
                         effects: vec![Effect::move_to(
@@ -47,7 +47,8 @@ fn dragon_mage() -> CardDefinition {
                         who: PlayerSelector::EachPlayer,
                         count: 7.into(),
                     },
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

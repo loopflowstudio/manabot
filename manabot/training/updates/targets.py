@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
+from functools import partial
 
 import numpy as np
 import torch
@@ -217,7 +218,9 @@ def compute_batch_targets(
             selection_lambda = learning.selection_lambda
     boundaries = trajectory_boundaries(batch)
     with torch.no_grad():
-        rl.require_finite("nonfinite_collection_values", values=host_tensor(batch.values))
+        rl.require_finite(
+            "nonfinite_collection_values", values=host_tensor(batch.values)
+        )
         rl.require_finite("nonfinite_rewards", rewards=host_tensor(batch.rewards))
         categorical = (
             isinstance(learning, DampedPolicyLearning)
@@ -234,10 +237,15 @@ def compute_batch_targets(
         if raw.shape[-1] != width:
             raise ValueError("bootstrap critic width differs from the learning rule")
 
-        def gae(lam: float, counter: np.ndarray | None) -> tuple[np.ndarray, np.ndarray]:
+        def gae(
+            lam: float, counter: np.ndarray | None
+        ) -> tuple[np.ndarray, np.ndarray]:
             return transition_gae(
                 batch.rewards, batch.values, boundaries, next_value, gamma, lam, counter
             )
+
+        def scalar_returns(lam: float) -> np.ndarray:
+            return gae(lam, counter=value_counter)[1]
 
         if categorical:
             outcomes = batch.outcome_probabilities
@@ -255,17 +263,32 @@ def compute_batch_targets(
             bootstrap, next_value = readback(
                 probabilities, rl.expected_outcome(probabilities)
             )
-            host_targets = categorical_lambda_returns(
+            value_returns = partial(
+                categorical_lambda_returns,
                 outcomes,
                 batch.rewards,
                 boundaries,
                 bootstrap,
-                learning.value_lambda,
                 counter=value_counter,
             )
         else:
             next_value = to_numpy(raw.squeeze(-1))
-            _, host_targets = gae(learning.value_lambda, counter=value_counter)
+            value_returns = scalar_returns
+
+        host_targets = value_returns(learning.value_lambda)
+        if (
+            isinstance(learning, DampedPolicyLearning)
+            and learning.snapshot_value_lambda is not None
+            and learning.snapshot_value_lambda != learning.value_lambda
+            and batch.episode_source is not None
+        ):
+            snapshot = batch.episode_source == 1
+            if snapshot.any():
+                np.copyto(
+                    host_targets,
+                    value_returns(learning.snapshot_value_lambda),
+                    where=snapshot[..., None] if categorical else snapshot,
+                )
         host_advantages, _ = gae(learning.policy_lambda, counter=policy_counter)
         selection_advantages = None
         if selection_lambda is not None:
@@ -289,9 +312,7 @@ def compute_batch_targets(
         ranking = advantages
         if selection_advantages is not None:
             ranking = from_numpy(selection_advantages, device)
-            rl.require_finite(
-                "nonfinite_selection_advantages", advantages=ranking
-            )
+            rl.require_finite("nonfinite_selection_advantages", advantages=ranking)
         rl.require_finite("nonfinite_value_targets", targets=value_targets)
         expected = rl.expected_outcome(value_targets) if categorical else value_targets
         residuals = expected - from_numpy(batch.values, device)

@@ -27,10 +27,11 @@ fn meteorite() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::deal_damage(
+                program: vec![Effect::deal_damage(
                     2,
                     ObjectSelector::Target(TargetSpec::any_target()),
-                )],
+                )]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],

@@ -40,13 +40,14 @@ fn lita_mechanical_engineer() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                effects: vec![Effect::untap(ObjectSelector::each_other_you_control(
+                program: vec![Effect::untap(ObjectSelector::each_other_you_control(
                     CardPredicate {
                         card_type: Some(CardType::Creature),
                         card_types_any: vec![CardType::Artifact],
                         ..Default::default()
                     },
-                ))],
+                ))]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{W}"),

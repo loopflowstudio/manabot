@@ -807,6 +807,74 @@ fn continuous(
 }
 
 #[test]
+fn cr_613_two_recipients_of_one_static_grant_have_independent_turn_limits() {
+    use crate::support::{
+        inspect::{counters, observed},
+        play::enter_and_settle,
+    };
+    use managym::state::{
+        ability::{Ability, AbilitySet, Effect, TriggerCondition, TriggerSubject},
+        card::{CardType, StaticScope},
+        permanent::CounterKind,
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_setup(&["Gray Ogre", "Hill Giant"]);
+    let recipients =
+        ["Gray Ogre", "Hill Giant"].map(|name| s.force_permanent_on_battlefield(0, name));
+    let trigger = Ability::Triggered {
+        condition: TriggerCondition::OnceEachTurn {
+            condition: Box::new(TriggerCondition::EntersTheBattlefield {
+                subject: TriggerSubject::any(CardPredicate::card_type(CardType::Land)),
+            }),
+        },
+        intervening_if: None,
+        program: vec![Effect::put_counters(
+            ObjectSelector::This,
+            CounterKind::PlusOnePlusOne,
+            1,
+        )]
+        .into(),
+    };
+    layer_fixture(
+        &mut s,
+        "Mountain",
+        witness(
+            "Grant a land entry trigger",
+            &[CardType::Enchantment],
+            "{1}",
+            vec![continuous(
+                StaticScope::All(CardPredicate::creature()),
+                vec![Modification::GrantTriggered(Box::new(trigger))],
+            )],
+        ),
+    );
+    enter_and_settle(&mut s, "Forest");
+    let used = &s.game().state.turn.ability_triggers_this_turn;
+    assert_eq!(used.len(), 2);
+    let mut keys = used.keys();
+    let (first, second) = (keys.next().unwrap(), keys.next().unwrap());
+    assert_ne!(first.source, second.source);
+    assert_eq!(first.set, second.set);
+    assert!(matches!(first.set, AbilitySet::Acquired(_)));
+    assert_eq!(
+        recipients.map(|id| observed(&s, id).once_each_turn_used),
+        [1, 1]
+    );
+    assert_eq!(recipients.map(|id| counters(&s, id)), [1, 1]);
+
+    enter_and_settle(&mut s, "Forest");
+    assert_eq!(recipients.map(|id| counters(&s, id)), [1, 1]);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(
+        recipients.map(|id| observed(&s, id).once_each_turn_used),
+        [0, 0]
+    );
+    enter_and_settle(&mut s, "Forest");
+    assert_eq!(recipients.map(|id| counters(&s, id)), [2, 2]);
+}
+
+#[test]
 fn composed_count_condition_waits_for_another_effect_in_the_type_layer() {
     use managym::state::{
         ability::Condition,
@@ -1329,9 +1397,10 @@ fn cr_613_sun_urborg_magus_and_saga_keep_earlier_layers_and_external_grants() {
     saga.abilities = vec![Ability::Triggered {
         condition: TriggerCondition::Chapter { chapter: 3 },
         intervening_if: None,
-        effects: vec![Effect::draw_cards(
+        program: vec![Effect::draw_cards(
             managym::state::ability::EffectValue::Fixed(1),
-        )],
+        )]
+        .into(),
     }];
     let u = layer_fixture(&mut s, "Mountain", saga);
     indefinitely(&mut s, m, Modification::LoseAllAbilities);
@@ -1423,12 +1492,12 @@ fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
                 subject: TriggerSubject::This,
             },
             intervening_if: None,
-            effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+            program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
         },
         Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
             intervening_if: None,
-            effects: vec![Effect::sacrifice_this()],
+            program: vec![Effect::sacrifice_this()].into(),
         },
     ];
     let d = layer_fixture(&mut s, "Gray Ogre", dress);
@@ -1633,18 +1702,20 @@ fn cr_613_moon_after_saga_chapters_preserves_their_resolved_abilities() {
                 chapter: (i + 1) as u8,
             },
             intervening_if: None,
-            effects: vec![Effect::indefinitely(
+            program: vec![Effect::indefinitely(
                 ObjectSelector::This,
                 Modification::GrantActivated(Box::new(grant)),
-            )],
+            )]
+            .into(),
         })
         .collect();
     saga.abilities.push(Ability::Triggered {
         condition: TriggerCondition::Chapter { chapter: 3 },
         intervening_if: None,
-        effects: vec![Effect::draw_cards(
+        program: vec![Effect::draw_cards(
             managym::state::ability::EffectValue::Fixed(1),
-        )],
+        )]
+        .into(),
     });
     let old = layer_fixture(&mut s, "Mountain", saga);
     let object = card_of(&s, old);
@@ -2136,7 +2207,7 @@ fn cr_611_3c_entry_triggers_see_the_static_boost_immediately() {
                     }),
                 },
                 intervening_if: None,
-                effects: vec![Effect::gain_life(life)],
+                program: vec![Effect::gain_life(life)].into(),
             },
         );
     }
@@ -2645,4 +2716,40 @@ fn cr_305_7_blood_moon_replaces_a_nonbasic_lands_abilities_until_it_leaves() {
     let restored = s.game().characteristics(cove);
     assert!(!restored.has_subtype("Mountain"));
     assert_eq!(restored.activated_abilities, own_mana);
+}
+
+#[test]
+fn second_confiscate_wins_until_it_leaves() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card},
+        inspect::permanent,
+        play::{cast, cast_card, settle, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["Confiscate", "Quakestrider Ceratops"]);
+    let ceratops = s.force_permanent_on_battlefield(1, "Quakestrider Ceratops");
+    let later = force_new_card_in_hand(&mut s, 1, "Confiscate");
+    cast(&mut s, "Confiscate");
+    assert!(s.choose_target(Target::Permanent(ceratops)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(permanent(&s, ceratops).controller, PlayerId(0));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "4UU");
+    cast_card(&mut s, later);
+    assert!(s.choose_target(Target::Permanent(ceratops)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(permanent(&s, ceratops).controller, PlayerId(1));
+
+    move_card(&mut s, later, ZoneType::Graveyard);
+    assert_eq!(permanent(&s, ceratops).controller, PlayerId(0));
 }

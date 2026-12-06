@@ -605,7 +605,7 @@ fn cr_707_8a_token_created_as_clone_cannot_acquire_a_second_face_at_entry() {
     target_opponent(&mut s);
     spend_colorless(&mut s);
     resolve_top(&mut s);
-    let focus = s.action_space().focus.clone();
+    assert!(s.action_space().focus.is_empty());
     assert!(s.choose_target(Target::Permanent(aang)));
     settle(&mut s);
     let copies = s.battlefield_permanents_named(0, "Aang, Swift Savior");
@@ -613,7 +613,6 @@ fn cr_707_8a_token_created_as_clone_cannot_acquire_a_second_face_at_entry() {
     let copy = *copies.iter().find(|id| **id != aang).unwrap();
     let token = card_of(&s, copy);
     assert!(!s.game().state[token].is_card());
-    assert_eq!(focus, [s.game().state[token].id]);
     let pack = default_content_pack();
     assert!(pack
         .transforming_faces(&s.game().state[card_of(&s, aang)])

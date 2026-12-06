@@ -94,7 +94,7 @@ impl Game {
             !view
                 .activated_abilities
                 .iter()
-                .any(|ability| ability.acquired == Some(key))
+                .any(|ability| ability.acquired.is_some_and(|grant| grant.key == key))
                 && !view
                     .triggered_abilities
                     .iter()

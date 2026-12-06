@@ -93,13 +93,14 @@ def test_paid_grid_resolves_standing_learning_and_safe_update_five() -> None:
             assert resolved.game_errors.unreadable_threshold == 0
         else:
             assert not resolved.checkpoint_learner
+            assert resolved.model is None
             assert scene.encoder == "transformer" and not scene.card_frames
             assert (
                 scene.width,
                 scene.heads,
                 scene.depth,
                 scene.program_depth,
-                resolved.model.attention_feedforward_dim,
+                scene.feedforward_dim,
             ) == dims[index]
             assert (
                 resolved.collection_rows,

@@ -1,5 +1,6 @@
 //! Current TLA cards.
 //! Each card is one function returning its engine `CardDefinition`.
+use managym_state::ability::TriggerProgram;
 use managym_state::cost_modification::{CostModification, CostSubject, CostTarget};
 use std::sync::Arc;
 
@@ -337,7 +338,7 @@ fn aang_at_the_crossroads() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::look_at_top(
+                    program: vec![Effect::look_at_top(
                         5,
                         CardPredicate {
                             card_type: Some(CardType::Creature),
@@ -348,21 +349,23 @@ fn aang_at_the_crossroads() -> CardDefinition {
                         1,
                         Effect::put_onto_battlefield(ObjectSelector::Selected, false),
                         LibraryEnd::BottomRandom,
-                    )],
+                    )]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::LeavesTheBattlefield {
                         subject: TriggerSubject::another_you_control(CardPredicate::creature()),
                     },
-                    effects: vec![Effect::CreateDelayedTrigger {
+                    program: vec![Effect::CreateDelayedTrigger {
                         x: None,
                         remember: None,
                         event: DelayedEvent::Upkeep,
                         frequency: DelayedFrequency::Once,
                         expiry: DelayedExpiry::Never,
-                        effects: vec![Effect::TransformSource],
-                    }],
+                        program: vec![Effect::TransformSource].into(),
+                    }]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -388,10 +391,11 @@ fn aang_at_the_crossroads() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
-                effects: vec![Effect::Earthbend {
+                program: vec![Effect::Earthbend {
                     count: EffectValue::Fixed(2),
                     what: ObjectSelector::Target(TargetSpec::land_you_control()),
-                }],
+                }]
+                .into(),
             }],
             text_box: back_text.into(),
             ..Default::default()
@@ -415,7 +419,7 @@ fn aang_s_iceberg() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
                         min: 0,
                         another: true,
@@ -425,7 +429,8 @@ fn aang_s_iceberg() -> CardDefinition {
                         ObjectSelector::Target(TargetSpec::permanent(CardPredicate::nonland())),
                         LinkedExile::UntilSourceLeaves,
                     )],
-                }],
+                }]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}"),
@@ -509,7 +514,7 @@ fn aang_swift_savior() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
                         min: 0,
                         another: true,
@@ -518,7 +523,8 @@ fn aang_swift_savior() -> CardDefinition {
                     effects: vec![Effect::Airbend {
                         what: ObjectSelector::Target(TargetSpec::creature_or_spell()),
                     }],
-                }],
+                }]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 waterbend: true,
@@ -540,7 +546,7 @@ fn aang_swift_savior() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::each_you_control(CardPredicate {
                         card_type: Some(CardType::Creature),
                         tapped: true,
@@ -548,7 +554,8 @@ fn aang_swift_savior() -> CardDefinition {
                     }),
                     CounterKind::PlusOnePlusOne,
                     1,
-                )],
+                )]
+                .into(),
             }],
             text_box: back_text.into(),
             ..Default::default()
@@ -577,7 +584,7 @@ fn aang_the_last_airbender() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::TargetClause {
+                    program: vec![Effect::TargetClause {
                         requirement: TargetRequirement {
                             min: 0,
                             another: true,
@@ -590,7 +597,8 @@ fn aang_the_last_airbender() -> CardDefinition {
                                 CardPredicate::nonland(),
                             )),
                         }],
-                    }],
+                    }]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -601,10 +609,11 @@ fn aang_the_last_airbender() -> CardDefinition {
                             ..Default::default()
                         },
                     ),
-                    effects: vec![Effect::until_end_of_turn(
+                    program: vec![Effect::until_end_of_turn(
                         ObjectSelector::This,
                         Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])),
-                    )],
+                    )]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -761,7 +770,7 @@ fn air_nomad_legacy() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::create_tokens("token.clue", 1)],
+                program: vec![Effect::create_tokens("token.clue", 1)].into(),
             }],
             statics: vec![StaticAbility::continuous(
                 StaticScope::YouControl(CardPredicate {
@@ -795,23 +804,25 @@ fn airbender_ascension() -> CardDefinition {
                         subject: TriggerSubject::This,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::TargetClause {
+                    program: vec![Effect::TargetClause {
                         requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
                         effects: vec![Effect::Airbend {
                             what: ObjectSelector::Target(TargetSpec::creature()),
                         }],
-                    }],
+                    }]
+                    .into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::you_control(CardPredicate::creature()),
                     },
                     intervening_if: None,
-                    effects: vec![Effect::put_counters(
+                    program: vec![Effect::put_counters(
                         ObjectSelector::This,
                         CounterKind::Quest,
                         1,
-                    )],
+                    )]
+                    .into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
@@ -820,7 +831,7 @@ fn airbender_ascension() -> CardDefinition {
                             .property(ObjectProperty::Counters(CounterKind::Quest), Aggregate::Sum),
                         4,
                     )),
-                    effects: vec![Effect::TargetClause {
+                    program: vec![Effect::TargetClause {
                         requirement: TargetRequirement::up_to(
                             1,
                             TargetSpec::creature_you_control(),
@@ -845,7 +856,8 @@ fn airbender_ascension() -> CardDefinition {
                                 attach_to: None,
                             },
                         ],
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -976,7 +988,7 @@ fn allies_at_last() -> CardDefinition {
 fn appa_loyal_sky_bison() -> CardDefinition {
     let text_box = "Flying\nWhenever Appa enters or attacks, choose one —\n• Target creature you control gains flying until end of turn.\n• Airbend another target nonland permanent you control. (Exile it. While it's exiled, its owner may cast it for {2} rather than its mana cost.)";
     let modes = || {
-        Effect::TriggerModes(Modes {
+        TriggerProgram::Modes(Modes {
             min: 0,
             up_to: None,
             unchosen: false,
@@ -1017,12 +1029,12 @@ fn appa_loyal_sky_bison() -> CardDefinition {
                         subject: TriggerSubject::This,
                     },
                     intervening_if: None,
-                    effects: vec![modes()],
+                    program: modes(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                     intervening_if: None,
-                    effects: vec![modes()],
+                    program: modes(),
                 },
             ],
             text_box: text_box.into(),
@@ -1054,7 +1066,7 @@ fn appa_steadfast_guardian() -> CardDefinition {
                         subject: TriggerSubject::This,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::TargetClause {
+                    program: vec![Effect::TargetClause {
                         requirement: TargetRequirement {
                             min: 0,
                             max: TargetRequirement::ANY_NUMBER,
@@ -1066,7 +1078,8 @@ fn appa_steadfast_guardian() -> CardDefinition {
                                 what: ObjectSelector::Target(nonland_you_control),
                             }],
                         }],
-                    }],
+                    }]
+                    .into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::FromZone {
@@ -1077,7 +1090,7 @@ fn appa_steadfast_guardian() -> CardDefinition {
                         )),
                     },
                     intervening_if: None,
-                    effects: vec![Effect::create_tokens("token.ally", 1)],
+                    program: vec![Effect::create_tokens("token.ally", 1)].into(),
                 },
             ],
             text_box: text_box.into(),
@@ -1107,11 +1120,12 @@ fn avatar_aang() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                    effects: vec![Effect::AddMana {
+                    program: vec![Effect::AddMana {
                         mana: Mana::parse("RR"),
                         amount: EffectValue::Fixed(1),
                         until_end_of_combat: true,
-                    }],
+                    }]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -1119,14 +1133,15 @@ fn avatar_aang() -> CardDefinition {
                         who: Actor::You,
                         any_of: KeywordAction::BENDING.to_vec(),
                     },
-                    effects: vec![
+                    program: vec![
                         Effect::draw_cards(EffectValue::Fixed(1)),
                         Effect::If {
                             condition: Condition::BentAllFourThisTurn,
                             then: vec![Effect::TransformSource],
                             otherwise: vec![],
                         },
-                    ],
+                    ]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -1148,7 +1163,7 @@ fn avatar_aang() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::AnyPlayer),
-                effects: vec![Effect::choose_one(vec![
+                program: vec![Effect::choose_one(vec![
                     vec![
                         Effect::TransformSource,
                         Effect::gain_life(4),
@@ -1161,7 +1176,8 @@ fn avatar_aang() -> CardDefinition {
                         },
                     ],
                     vec![],
-                ])],
+                ])]
+                .into(),
             }],
             text_box: back_text.into(),
             ..Default::default()
@@ -1200,7 +1216,7 @@ fn avatar_destiny() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::dies(TriggerSubject::Attached),
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     Effect::MillCards {
                         count: ObjectSelector::Triggering
                             .property(ObjectProperty::Power, Aggregate::Sum),
@@ -1230,7 +1246,8 @@ fn avatar_destiny() -> CardDefinition {
                         }],
                         vec![],
                     ),
-                ],
+                ]
+                .into(),
             }],
             spell_effects: vec![Effect::enchant(TargetSpec::creature_you_control())],
             targeting: vec![TargetRequirement::one(TargetSpec::creature_you_control())],
@@ -1263,11 +1280,12 @@ fn avatar_enthusiasts() -> CardDefinition {
                         ..Default::default()
                     }),
                 },
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
                     1,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -1377,18 +1395,19 @@ fn azula_cunning_usurper() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                    effects: vec![Effect::AddMana {
+                    program: vec![Effect::AddMana {
                         mana: Mana::parse("RR"),
                         amount: EffectValue::Fixed(1),
                         until_end_of_combat: true,
-                    }],
+                    }]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![
+                    program: vec![
                         Effect::ExileLinked {
                             chooser: LinkedChooser::TargetPlayer,
                             zone: ZoneType::Battlefield,
@@ -1420,7 +1439,8 @@ fn azula_cunning_usurper() -> CardDefinition {
                             }),
                             target: TargetSpec::opponent(),
                         },
-                    ],
+                    ]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -1448,22 +1468,24 @@ fn azula_on_the_hunt() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                    effects: vec![Effect::AddMana {
+                    program: vec![Effect::AddMana {
                         mana: Mana::parse("RR"),
                         amount: EffectValue::Fixed(1),
                         until_end_of_combat: true,
-                    }],
+                    }]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                    effects: vec![
+                    program: vec![
                         Effect::LoseLife {
                             player: PlayerSelector::You,
                             amount: EffectValue::Fixed(1),
                         },
                         Effect::create_tokens("token.clue", 1),
-                    ],
+                    ]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -1531,10 +1553,11 @@ fn badgermole() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::Earthbend {
+                program: vec![Effect::Earthbend {
                     count: EffectValue::Fixed(2),
                     what: ObjectSelector::Target(TargetSpec::land_you_control()),
-                }],
+                }]
+                .into(),
             }],
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
                 scope: StaticScope::YouControl(CardPredicate {
@@ -1570,10 +1593,11 @@ fn badgermole_cub() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::Earthbend {
+                program: vec![Effect::Earthbend {
                     count: EffectValue::Fixed(1),
                     what: ObjectSelector::Target(TargetSpec::land_you_control()),
-                }],
+                }]
+                .into(),
             }],
             triggered_mana_abilities: vec![TriggeredManaAbility {
                 who: Actor::You,
@@ -1643,7 +1667,7 @@ fn beetle_headed_merchants() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     Effect::may_sacrifice(
                         CardPredicate {
                             card_types_any: vec![CardType::Creature, CardType::Artifact],
@@ -1655,7 +1679,8 @@ fn beetle_headed_merchants() -> CardDefinition {
                         Effect::draw_cards(EffectValue::Fixed(1)),
                         Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
                     ]),
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -1682,11 +1707,12 @@ fn beifong_s_bounty_hunters() -> CardDefinition {
                     CardPredicate::creature().and_not(CardPredicate::card_type(CardType::Land)),
                 )),
                 intervening_if: None,
-                effects: vec![Effect::Earthbend {
+                program: vec![Effect::Earthbend {
                     count: ObjectSelector::Triggering
                         .property(ObjectProperty::Power, Aggregate::Sum),
                     what: ObjectSelector::Target(TargetSpec::land_you_control()),
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -1737,7 +1763,7 @@ fn benevolent_river_spirit() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::Scry { count: 2 }],
+                program: vec![Effect::Scry { count: 2 }].into(),
             }],
             statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse(
                 "{2}",
@@ -1770,7 +1796,7 @@ fn bitter_work() -> CardDefinition {
                     }),
                     Per::Batch,
                 ),
-                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 restrictions: ActivationRestrictions {
@@ -1808,11 +1834,12 @@ fn boar_q_pine() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
                     1,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -1871,19 +1898,21 @@ fn boiling_rock_rioter() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                    effects: vec![Effect::AddMana {
+                    program: vec![Effect::AddMana {
                         mana: Mana::parse("R"),
                         amount: EffectValue::Fixed(1),
                         until_end_of_combat: true,
-                    }],
+                    }]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                    effects: vec![Effect::MayCast(CastWindow {
+                    program: vec![Effect::MayCast(CastWindow {
                         predicate: CardPredicate::subtype("Ally"),
                         ..CastWindow::new(CastFrom::ExiledWithSource)
-                    })],
+                    })]
+                    .into(),
                 },
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -1985,7 +2014,7 @@ fn bumi_king_of_three_trials() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::TriggerModes(Modes {
+                program: TriggerProgram::Modes(Modes {
                     min: 0,
                     up_to: Some(lessons_in_your_graveyard()),
                     unchosen: false,
@@ -2010,7 +2039,7 @@ fn bumi_king_of_three_trials() -> CardDefinition {
                             }],
                         }],
                     ],
-                })],
+                }),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -2044,10 +2073,11 @@ fn bumi_unleashed() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::Earthbend {
+                    program: vec![Effect::Earthbend {
                         count: EffectValue::Fixed(4),
                         what: ObjectSelector::Target(TargetSpec::land_you_control()),
-                    }],
+                    }]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -2056,14 +2086,15 @@ fn bumi_unleashed() -> CardDefinition {
                         to: Some(Actor::AnyPlayer),
                         per: Per::Object,
                     },
-                    effects: vec![
+                    program: vec![
                         Effect::Untap {
                             what: ObjectSelector::each_you_control(lands()),
                         },
                         Effect::AdditionalCombatPhase {
                             attackers: Some(lands()),
                         },
-                    ],
+                    ]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -2093,7 +2124,7 @@ fn buzzard_wasp_colony() -> CardDefinition {
                         subject: TriggerSubject::This,
                     },
                     intervening_if: None,
-                    effects: vec![
+                    program: vec![
                         Effect::may_sacrifice(
                             CardPredicate {
                                 card_types_any: vec![CardType::Artifact, CardType::Creature],
@@ -2102,17 +2133,19 @@ fn buzzard_wasp_colony() -> CardDefinition {
                             false,
                         ),
                         Effect::if_you_do(vec![Effect::draw_cards(EffectValue::Fixed(1))]),
-                    ],
+                    ]
+                    .into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::dies(TriggerSubject::another_you_control(
                         CardPredicate::creature(),
                     )),
                     intervening_if: Some(Condition::TriggeringHadCounters),
-                    effects: vec![Effect::PutCountersFrom {
+                    program: vec![Effect::PutCountersFrom {
                         from: ObjectSelector::Triggering,
                         on: ObjectSelector::This,
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -2139,14 +2172,15 @@ fn callous_inspector() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::dies(TriggerSubject::This),
-                effects: vec![
+                program: vec![
                     Effect::DealDamageToPlayer {
                         by: None,
                         player: PlayerSelector::You,
                         amount: EffectValue::Fixed(1),
                     },
                     Effect::create_tokens("token.clue", 1),
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -2174,7 +2208,7 @@ fn canyon_crawler() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::create_tokens("token.food", 1)],
+                program: vec![Effect::create_tokens("token.food", 1)].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
                 ManaCost::parse("{2}"),
@@ -2206,10 +2240,11 @@ fn cat_gator() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::deal_damage(
+                program: vec![Effect::deal_damage(
                     ObjectSelector::each_you_control(CardPredicate::subtype("Swamp")).count(),
                     ObjectSelector::Target(TargetSpec::any_target()),
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -2235,12 +2270,13 @@ fn cat_owl() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::untap(ObjectSelector::Target(
+                program: vec![Effect::untap(ObjectSelector::Target(
                     TargetSpec::permanent(CardPredicate {
                         card_types_any: vec![CardType::Artifact, CardType::Creature],
                         ..Default::default()
                     }),
-                ))],
+                ))]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -2267,7 +2303,7 @@ fn combustion_man() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(permanent()),
                     effects: vec![Effect::ForPlayer {
                         player: PlayerSelector::TargetController,
@@ -2282,7 +2318,8 @@ fn combustion_man() -> CardDefinition {
                             if_declined: vec![Effect::destroy(ObjectSelector::Target(permanent()))],
                         }],
                     }],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -2338,7 +2375,7 @@ fn compassionate_healer() -> CardDefinition {
                 condition: TriggerCondition::BecomesTapped {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::gain_life(1), Effect::Scry { count: 1 }],
+                program: vec![Effect::gain_life(1), Effect::Scry { count: 1 }].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -2401,10 +2438,11 @@ fn crescent_island_temple() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::create_tokens(
+                    program: vec![Effect::create_tokens(
                         "token.monk",
                         ObjectSelector::each_you_control(CardPredicate::subtype("Shrine")).count(),
-                    )],
+                    )]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -2414,7 +2452,7 @@ fn crescent_island_temple() -> CardDefinition {
                             ..Default::default()
                         }),
                     },
-                    effects: vec![Effect::create_tokens("token.monk", 1)],
+                    program: vec![Effect::create_tokens("token.monk", 1)].into(),
                 },
             ],
             text_box: text_box.into(),
@@ -2446,7 +2484,7 @@ fn cruel_administrator() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::create_tokens("token.soldier", 1)],
+                program: vec![Effect::create_tokens("token.soldier", 1)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -2496,7 +2534,7 @@ fn curious_farm_animals() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::dies(TriggerSubject::This),
-                effects: vec![Effect::gain_life(3)],
+                program: vec![Effect::gain_life(3)].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}"),
@@ -2573,7 +2611,7 @@ fn dai_li_agents() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![
+                    program: vec![
                         Effect::TargetClause {
                             requirement: TargetRequirement::one(TargetSpec::land_you_control()),
                             effects: vec![Effect::Earthbend {
@@ -2588,18 +2626,20 @@ fn dai_li_agents() -> CardDefinition {
                                 what: ObjectSelector::Target(TargetSpec::land_you_control()),
                             }],
                         },
-                    ],
+                    ]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                    effects: vec![Effect::DrainLife {
+                    program: vec![Effect::DrainLife {
                         amount: ObjectSelector::each_you_control(CardPredicate {
                             with_counter: Some(CounterKind::PlusOnePlusOne),
                             ..CardPredicate::creature()
                         })
                         .count(),
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -2759,6 +2799,7 @@ fn destined_confrontation() -> CardDefinition {
                 from: ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
                 own: true,
                 starting_with_you: false,
+                per_chooser: false,
                 min: 0.into(),
                 max: None,
                 max_total_power: Some(4),
@@ -2828,7 +2869,7 @@ fn dragonfly_swarm() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::dies(TriggerSubject::This),
                 intervening_if: Some(Condition::at_least(lessons_in_your_graveyard(), 1)),
-                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             }],
             statics: vec![
                 StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{1}"))),
@@ -2875,10 +2916,11 @@ fn earth_kingdom_general() -> CardDefinition {
                         subject: TriggerSubject::This,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::Earthbend {
+                    program: vec![Effect::Earthbend {
                         count: EffectValue::Fixed(2),
                         what: ObjectSelector::Target(TargetSpec::land_you_control()),
-                    }],
+                    }]
+                    .into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::PutsCountersOn {
@@ -2887,11 +2929,12 @@ fn earth_kingdom_general() -> CardDefinition {
                         subject: TriggerSubject::any(CardPredicate::creature()),
                     },
                     intervening_if: None,
-                    effects: vec![Effect::MayOnceEachTurn {
+                    program: vec![Effect::MayOnceEachTurn {
                         effects: vec![Effect::GainLife {
                             amount: EffectValue::X,
                         }],
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -2919,7 +2962,7 @@ fn earth_kingdom_jailer() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::exile_until_source_leaves(
+                program: vec![Effect::exile_until_source_leaves(
                     TargetSpec::permanent_opponent_controls(CardPredicate {
                         card_types_any: vec![
                             CardType::Artifact,
@@ -2930,7 +2973,8 @@ fn earth_kingdom_jailer() -> CardDefinition {
                         ..Default::default()
                     }),
                     0,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -2991,7 +3035,7 @@ fn earth_kingdom_soldier() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
                         min: 0,
                         max: 2,
@@ -3004,7 +3048,8 @@ fn earth_kingdom_soldier() -> CardDefinition {
                             1,
                         )],
                     }],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -3036,18 +3081,19 @@ fn earth_kings_lieutenant() -> CardDefinition {
                             ..Default::default()
                         }),
                     },
-                    effects: vec![Effect::put_counters(
+                    program: vec![Effect::put_counters(
                         ObjectSelector::This,
                         CounterKind::PlusOnePlusOne,
                         1,
-                    )],
+                    )]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::put_counters(
+                    program: vec![Effect::put_counters(
                         ObjectSelector::each_other_you_control(CardPredicate {
                             card_type: Some(CardType::Creature),
                             subtype: Some("Ally".into()),
@@ -3055,7 +3101,8 @@ fn earth_kings_lieutenant() -> CardDefinition {
                         }),
                         CounterKind::PlusOnePlusOne,
                         1,
-                    )],
+                    )]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -3082,7 +3129,7 @@ fn earth_rumble() -> CardDefinition {
                 },
                 Effect::WhenYouDo {
                     x: None,
-                    effects: vec![
+                    program: vec![
                         Effect::TargetClause {
                             requirement: TargetRequirement::up_to(
                                 1,
@@ -3096,7 +3143,8 @@ fn earth_rumble() -> CardDefinition {
                             ),
                             effects: vec![Effect::fight_last_target()],
                         },
-                    ],
+                    ]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -3169,10 +3217,11 @@ fn earth_village_ruffians() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::dies(TriggerSubject::This),
-                effects: vec![Effect::Earthbend {
+                program: vec![Effect::Earthbend {
                     count: EffectValue::Fixed(2),
                     what: ObjectSelector::Target(TargetSpec::land_you_control()),
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -3197,7 +3246,7 @@ fn earthbender_ascension() -> CardDefinition {
                         subject: TriggerSubject::This,
                     },
                     intervening_if: None,
-                    effects: vec![
+                    program: vec![
                         Effect::Earthbend {
                             count: EffectValue::Fixed(2),
                             what: ObjectSelector::Target(TargetSpec::land_you_control()),
@@ -3207,7 +3256,8 @@ fn earthbender_ascension() -> CardDefinition {
                             EffectValue::Fixed(1),
                             vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                         ),
-                    ],
+                    ]
+                    .into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::EntersTheBattlefield {
@@ -3218,7 +3268,7 @@ fn earthbender_ascension() -> CardDefinition {
                     },
                     intervening_if: None,
                     // The reflexive trigger's "if" is asked as it would trigger.
-                    effects: vec![
+                    program: vec![
                         Effect::put_counters(ObjectSelector::This, CounterKind::Quest, 1),
                         Effect::If {
                             condition: Condition::at_least(
@@ -3230,7 +3280,7 @@ fn earthbender_ascension() -> CardDefinition {
                             ),
                             then: vec![Effect::WhenYouDo {
                                 x: None,
-                                effects: vec![
+                                program: vec![
                                     Effect::put_counters(
                                         ObjectSelector::Target(TargetSpec::creature_you_control()),
                                         CounterKind::PlusOnePlusOne,
@@ -3242,11 +3292,13 @@ fn earthbender_ascension() -> CardDefinition {
                                             Keyword::Trample,
                                         ])),
                                     ),
-                                ],
+                                ]
+                                .into(),
                             }],
                             otherwise: vec![],
                         },
-                    ],
+                    ]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -3500,10 +3552,11 @@ fn fatal_fissure() -> CardDefinition {
                 event: DelayedEvent::Dies,
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::ThisTurn,
-                effects: vec![Effect::Earthbend {
+                program: vec![Effect::Earthbend {
                     count: EffectValue::Fixed(4),
                     what: ObjectSelector::Target(TargetSpec::land_you_control()),
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -3566,11 +3619,12 @@ fn fire_lord_azula() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                    effects: vec![Effect::AddMana {
+                    program: vec![Effect::AddMana {
                         mana: Mana::parse("RR"),
                         amount: EffectValue::Fixed(1),
                         until_end_of_combat: true,
-                    }],
+                    }]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -3580,7 +3634,7 @@ fn fire_lord_azula() -> CardDefinition {
                             CardPredicate::default(),
                         )),
                     },
-                    effects: vec![Effect::CopyTriggeringObject],
+                    program: vec![Effect::CopyTriggeringObject].into(),
                 },
             ],
             text_box: text_box.into(),
@@ -3615,12 +3669,13 @@ fn fire_lord_zuko() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                     intervening_if: None,
-                    effects: vec![Effect::AddMana {
+                    program: vec![Effect::AddMana {
                         mana: Mana::parse("R"),
                         amount: ObjectSelector::This
                             .property(ObjectProperty::Power, Aggregate::Sum),
                         until_end_of_combat: true,
-                    }],
+                    }]
+                    .into(),
                 },
                 // One printed ability with two trigger events (CR 603.2): no
                 // single event is both a cast and an entry from exile, so two
@@ -3634,7 +3689,7 @@ fn fire_lord_zuko() -> CardDefinition {
                         )),
                     },
                     intervening_if: None,
-                    effects: counter_each_creature(),
+                    program: counter_each_creature().into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::FromZone {
@@ -3644,7 +3699,7 @@ fn fire_lord_zuko() -> CardDefinition {
                         }),
                     },
                     intervening_if: None,
-                    effects: counter_each_creature(),
+                    program: counter_each_creature().into(),
                 },
             ],
             text_box: text_box.into(),
@@ -3698,11 +3753,12 @@ fn fire_nation_cadets() -> CardDefinition {
                         Per::Object,
                     )),
                 },
-                effects: vec![Effect::AddMana {
+                program: vec![Effect::AddMana {
                     mana: Mana::parse("RR"),
                     amount: EffectValue::Fixed(1),
                     until_end_of_combat: true,
-                }],
+                }]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}"),
@@ -3741,7 +3797,7 @@ fn fire_nation_engineer() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
                 intervening_if: Some(Condition::AttackedThisTurn),
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::another(TargetSpec::permanent_you_control(
                         creature_or_vehicle.clone(),
                     )),
@@ -3752,7 +3808,8 @@ fn fire_nation_engineer() -> CardDefinition {
                         CounterKind::PlusOnePlusOne,
                         1,
                     )],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -3781,7 +3838,7 @@ fn fire_nation_raider() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: Some(Condition::AttackedThisTurn),
-                effects: vec![Effect::create_tokens("token.clue", 1)],
+                program: vec![Effect::create_tokens("token.clue", 1)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -3846,7 +3903,7 @@ fn fire_nation_warship() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::dies(TriggerSubject::This),
-                effects: vec![Effect::create_tokens("token.clue", 1)],
+                program: vec![Effect::create_tokens("token.clue", 1)].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::crew(2)],
@@ -3883,7 +3940,7 @@ fn fire_navy_trebuchet() -> CardDefinition {
                     Per::Batch,
                 ),
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     Effect::CreateToken {
                         token: "token.ballistic_boulder".into(),
                         count: EffectValue::Fixed(1),
@@ -3897,14 +3954,16 @@ fn fire_navy_trebuchet() -> CardDefinition {
                         event: DelayedEvent::EndStep { your_turn: false },
                         frequency: DelayedFrequency::Once,
                         expiry: DelayedExpiry::Never,
-                        effects: vec![Effect::Sacrifice {
+                        program: vec![Effect::Sacrifice {
                             who: PlayerSelector::You,
                             what: ObjectSelector::Remembered,
                             optional: false,
                             exploit: false,
-                        }],
+                        }]
+                        .into(),
                     },
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -3929,11 +3988,12 @@ fn fire_sages() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::AddMana {
+                program: vec![Effect::AddMana {
                     mana: Mana::parse("R"),
                     amount: EffectValue::Fixed(1),
                     until_end_of_combat: true,
-                }],
+                }]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}{R}{R}"),
@@ -3967,12 +4027,12 @@ fn firebender_ascension() -> CardDefinition {
                         subject: TriggerSubject::This,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::create_tokens("token.soldier", 1)],
+                    program: vec![Effect::create_tokens("token.soldier", 1)].into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::YourAttackingCreatureTriggers,
                     intervening_if: None,
-                    effects: vec![
+                    program: vec![
                         Effect::put_counters(ObjectSelector::This, CounterKind::Quest, 1),
                         Effect::If {
                             condition: Condition::at_least(
@@ -3989,7 +4049,8 @@ fn firebender_ascension() -> CardDefinition {
                             }],
                             otherwise: vec![],
                         },
-                    ],
+                    ]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -4048,12 +4109,13 @@ fn firebending_student() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                    effects: vec![Effect::AddMana {
+                    program: vec![Effect::AddMana {
                         mana: Mana::parse("R"),
                         amount: ObjectSelector::This
                             .property(ObjectProperty::Power, Aggregate::Sum),
                         until_end_of_combat: true,
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -4142,14 +4204,15 @@ fn flopsie_bumi_s_buddy() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::each_you_control(CardPredicate {
                         card_type: Some(CardType::Creature),
                         ..Default::default()
                     }),
                     CounterKind::PlusOnePlusOne,
                     1,
-                )],
+                )]
+                .into(),
             }],
             statics: vec![StaticAbility::Restriction(StaticRestriction {
                 scope: StaticScope::YouControl(CardPredicate {
@@ -4249,7 +4312,7 @@ fn foggy_swamp_spirit_keeper() -> CardDefinition {
                     who: Actor::You,
                     nth: Some(2),
                 },
-                effects: vec![Effect::create_tokens("token.spirit", 1)],
+                program: vec![Effect::create_tokens("token.spirit", 1)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -4327,12 +4390,13 @@ fn foggy_swamp_visions() -> CardDefinition {
                         event: DelayedEvent::EndStep { your_turn: true },
                         frequency: DelayedFrequency::Once,
                         expiry: DelayedExpiry::Never,
-                        effects: vec![Effect::Sacrifice {
+                        program: vec![Effect::Sacrifice {
                             who: PlayerSelector::You,
                             what: ObjectSelector::Remembered,
                             optional: false,
                             exploit: false,
-                        }],
+                        }]
+                        .into(),
                     },
                 ],
             }],
@@ -4361,7 +4425,7 @@ fn forecasting_fortune_teller() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::create_tokens("token.clue", 1)],
+                program: vec![Effect::create_tokens("token.clue", 1)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -4475,7 +4539,7 @@ fn glider_kids() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::Scry { count: 1 }],
+                program: vec![Effect::Scry { count: 1 }].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -4500,7 +4564,7 @@ fn glider_staff() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
                         min: 0,
                         ..TargetRequirement::one(TargetSpec::creature())
@@ -4508,7 +4572,8 @@ fn glider_staff() -> CardDefinition {
                     effects: vec![Effect::Airbend {
                         what: ObjectSelector::Target(TargetSpec::creature()),
                     }],
-                }],
+                }]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
             statics: vec![
@@ -4555,7 +4620,7 @@ fn gran_gran() -> CardDefinition {
                 condition: TriggerCondition::BecomesTapped {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::draw_cards(EffectValue::Fixed(1)), Effect::discard()],
+                program: vec![Effect::draw_cards(EffectValue::Fixed(1)), Effect::discard()].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -4618,26 +4683,28 @@ fn guru_pathik() -> CardDefinition {
                         subject: TriggerSubject::This,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::look_at_top(
+                    program: vec![Effect::look_at_top(
                         5,
                         lesson_saga_or_shrine.clone(),
                         0,
                         1,
                         Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
                         LibraryEnd::BottomRandom,
-                    )],
+                    )]
+                    .into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::casts(Actor::You, lesson_saga_or_shrine),
                     intervening_if: None,
-                    effects: vec![Effect::TargetClause {
+                    program: vec![Effect::TargetClause {
                         requirement: TargetRequirement::another(TargetSpec::creature_you_control()),
                         effects: vec![Effect::put_counters(
                             ObjectSelector::Target(TargetSpec::creature_you_control()),
                             CounterKind::PlusOnePlusOne,
                             1,
                         )],
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -4721,7 +4788,7 @@ fn hama_the_bloodbender() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![
+                program: vec![
                     Effect::MillCards {
                         count: EffectValue::Fixed(3),
                         target: Some(TargetSpec::opponent()),
@@ -4746,7 +4813,8 @@ fn hama_the_bloodbender() -> CardDefinition {
                         }),
                         target: TargetSpec::opponent(),
                     },
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -4777,10 +4845,11 @@ fn haru_hidden_talent() -> CardDefinition {
                         ..Default::default()
                     }),
                 },
-                effects: vec![Effect::Earthbend {
+                program: vec![Effect::Earthbend {
                     count: EffectValue::Fixed(1),
                     what: ObjectSelector::Target(TargetSpec::land_you_control()),
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -4866,22 +4935,23 @@ fn hei_bai_spirit_of_balance() -> CardDefinition {
                         subject: TriggerSubject::This,
                     },
                     intervening_if: None,
-                    effects: feed(),
+                    program: feed().into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                     intervening_if: None,
-                    effects: feed(),
+                    program: feed().into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::LeavesTheBattlefield {
                         subject: TriggerSubject::This,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::PutCountersFrom {
+                    program: vec![Effect::PutCountersFrom {
                         from: ObjectSelector::This,
                         on: ObjectSelector::Target(TargetSpec::creature_you_control()),
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -4941,14 +5011,15 @@ fn hog_monkey() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
-                effects: vec![Effect::until_end_of_turn(
+                program: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::permanent_you_control(CardPredicate {
                         with_counter: Some(CounterKind::PlusOnePlusOne),
                         card_type: Some(CardType::Creature),
                         ..Default::default()
                     })),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Menace])),
-                )],
+                )]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 restrictions: ActivationRestrictions {
@@ -4999,13 +5070,14 @@ fn honest_work() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![
+                program: vec![
                     Effect::tap(ObjectSelector::Attached),
                     Effect::RemoveAllCounters {
                         from: ObjectSelector::Attached,
                         kind: None,
                     },
-                ],
+                ]
+                .into(),
             }],
             spell_effects: vec![Effect::enchant(TargetSpec::creature_opponent_controls())],
             targeting: vec![TargetRequirement::one(
@@ -5096,7 +5168,7 @@ fn invasion_reinforcements() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::create_tokens("token.ally", 1)],
+                program: vec![Effect::create_tokens("token.ally", 1)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -5123,7 +5195,7 @@ fn invasion_submersible() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
                         min: 0,
                         another: true,
@@ -5132,7 +5204,8 @@ fn invasion_submersible() -> CardDefinition {
                     effects: vec![Effect::return_to_hand(ObjectSelector::Target(
                         TargetSpec::permanent(CardPredicate::nonland()),
                     ))],
-                }],
+                }]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 restrictions: ActivationRestrictions {
@@ -5170,10 +5243,11 @@ fn invasion_tactics() -> CardDefinition {
                         subject: TriggerSubject::This,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::until_end_of_turn(
+                    program: vec![Effect::until_end_of_turn(
                         ObjectSelector::each_you_control(CardPredicate::creature()),
                         Modification::pump(2, 2),
-                    )],
+                    )]
+                    .into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::DealsCombatDamage {
@@ -5185,7 +5259,7 @@ fn invasion_tactics() -> CardDefinition {
                         per: Per::Batch,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                    program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
                 },
             ],
             text_box: text_box.into(),
@@ -5239,11 +5313,12 @@ fn iroh_grand_lotus() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::AddMana {
+                program: vec![Effect::AddMana {
                     mana: Mana::parse("RR"),
                     amount: EffectValue::Fixed(1),
                     until_end_of_combat: true,
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -5304,13 +5379,13 @@ fn iroh_tea_master() -> CardDefinition {
                         subject: TriggerSubject::This,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::create_tokens("token.food", 1)],
+                    program: vec![Effect::create_tokens("token.food", 1)].into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                     intervening_if: None,
                     // In a two-player game the target opponent is the opponent.
-                    effects: vec![
+                    program: vec![
                         Effect::TargetClause {
                             requirement: TargetRequirement::one(TargetSpec::opponent()),
                             effects: vec![],
@@ -5327,7 +5402,7 @@ fn iroh_tea_master() -> CardDefinition {
                                     },
                                     Effect::WhenYouDo {
                                         x: None,
-                                        effects: vec![
+                                        program: vec![
                                             Effect::create_tokens("token.ally", 1),
                                             Effect::put_counters(
                                                 ObjectSelector::CreatedThisWay,
@@ -5341,13 +5416,15 @@ fn iroh_tea_master() -> CardDefinition {
                                                 )
                                                 .count(),
                                             ),
-                                        ],
+                                        ]
+                                        .into(),
                                     },
                                 ],
                                 if_declined: vec![],
                             }],
                         },
-                    ],
+                    ]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -5369,6 +5446,7 @@ fn itll_quench_ya() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![Effect::CounterUnlessPays {
+                x: None,
                 cost: PaymentCost::Mana(ManaCost::parse("{2}")),
                 exile_if: None,
             }],
@@ -5432,11 +5510,12 @@ fn jeong_jeong_the_deserter() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::AddMana {
+                program: vec![Effect::AddMana {
                     mana: Mana::parse("R"),
                     amount: EffectValue::Fixed(1),
                     until_end_of_combat: true,
-                }],
+                }]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 restrictions: ActivationRestrictions {
@@ -5475,11 +5554,12 @@ fn jeong_jeongs_deserters() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::Target(TargetSpec::creature()),
                     CounterKind::PlusOnePlusOne,
                     1,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -5508,15 +5588,16 @@ fn jet_freedom_fighter() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::deal_damage(
+                    program: vec![Effect::deal_damage(
                         ObjectSelector::each_you_control(CardPredicate::creature()).count(),
                         ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
-                    )],
+                    )]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::dies(TriggerSubject::This),
-                    effects: vec![Effect::TargetClause {
+                    program: vec![Effect::TargetClause {
                         requirement: TargetRequirement {
                             min: 0,
                             max: 2,
@@ -5529,7 +5610,8 @@ fn jet_freedom_fighter() -> CardDefinition {
                                 1,
                             )],
                         }],
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -5666,11 +5748,12 @@ fn katara_bending_prodigy() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
                 intervening_if: Some(Condition::SourceTapped),
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
                     1,
-                )],
+                )]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{6}"),
@@ -5731,7 +5814,7 @@ fn katara_water_tribe_s_hope() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::create_tokens("token.ally", 1)],
+                program: vec![Effect::create_tokens("token.ally", 1)].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 restrictions: ActivationRestrictions {
@@ -5781,16 +5864,17 @@ fn knowledge_seeker() -> CardDefinition {
                         who: Actor::You,
                         nth: Some(2),
                     },
-                    effects: vec![Effect::put_counters(
+                    program: vec![Effect::put_counters(
                         ObjectSelector::This,
                         CounterKind::PlusOnePlusOne,
                         1,
-                    )],
+                    )]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::dies(TriggerSubject::This),
-                    effects: vec![Effect::create_tokens("token.clue", 1)],
+                    program: vec![Effect::create_tokens("token.clue", 1)].into(),
                 },
             ],
             text_box: text_box.into(),
@@ -5820,7 +5904,7 @@ fn koh_the_face_stealer() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::TargetClause {
+                    program: vec![Effect::TargetClause {
                         requirement: TargetRequirement {
                             min: 0,
                             another: true,
@@ -5830,14 +5914,15 @@ fn koh_the_face_stealer() -> CardDefinition {
                             ObjectSelector::Target(TargetSpec::creature()),
                             LinkedExile::WithSource,
                         )],
-                    }],
+                    }]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::dies(TriggerSubject::another(
                         CardPredicate::creature().and_not(CardPredicate::token()),
                     )),
-                    effects: vec![Effect::MayExileTriggeringWithSource],
+                    program: vec![Effect::MayExileTriggeringWithSource].into(),
                 },
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -5870,7 +5955,7 @@ fn kyoshi_battle_fan() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![
+                program: vec![
                     Effect::create_tokens("token.ally", 1),
                     Effect::select_cards(
                         ObjectSelector::CreatedThisWay,
@@ -5880,7 +5965,8 @@ fn kyoshi_battle_fan() -> CardDefinition {
                         vec![Effect::attach(ObjectSelector::Selected)],
                         vec![],
                     ),
-                ],
+                ]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
             statics: vec![StaticAbility::continuous(
@@ -5913,11 +5999,12 @@ fn kyoshi_island_plaza() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::search_library(
+                    program: vec![Effect::search_library(
                         CardPredicate::basic_land(),
                         ObjectSelector::each_you_control(CardPredicate::subtype("Shrine")).count(),
                         vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
-                    )],
+                    )]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -5927,11 +6014,12 @@ fn kyoshi_island_plaza() -> CardDefinition {
                             ..Default::default()
                         }),
                     },
-                    effects: vec![Effect::search_library(
+                    program: vec![Effect::search_library(
                         CardPredicate::basic_land(),
                         EffectValue::Fixed(1),
                         vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
-                    )],
+                    )]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -5992,7 +6080,7 @@ fn kyoshi_warriors() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::create_tokens("token.ally", 1)],
+                program: vec![Effect::create_tokens("token.ally", 1)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -6087,14 +6175,15 @@ fn lo_and_li_twin_tutors() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::search_library(
+                program: vec![Effect::search_library(
                     CardPredicate {
                         subtypes_any: vec!["Lesson".into(), "Noble".into()],
                         ..Default::default()
                     },
                     1.into(),
                     vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                )],
+                )]
+                .into(),
             }],
             statics: vec![
                 StaticAbility::KeywordGrant(StaticKeywordGrant {
@@ -6146,11 +6235,12 @@ fn long_feng_grand_secretariat() -> CardDefinition {
                     },
                 )),
                 intervening_if: None,
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::Target(TargetSpec::creature_you_control()),
                     CounterKind::PlusOnePlusOne,
                     1,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -6247,10 +6337,11 @@ fn mai_scornful_striker() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::casts(Actor::AnyPlayer, CardPredicate::noncreature()),
-                effects: vec![Effect::LoseLife {
+                program: vec![Effect::LoseLife {
                     player: PlayerSelector::TriggeringPlayer,
                     amount: EffectValue::Fixed(2),
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -6280,11 +6371,12 @@ fn master_pakku() -> CardDefinition {
                     condition: TriggerCondition::BecomesTapped {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::MillCards {
+                    program: vec![Effect::MillCards {
                         count: lessons_in_your_graveyard(),
                         target: Some(TargetSpec::player()),
                         player: None,
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -6312,7 +6404,7 @@ fn master_piandao() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::look_at_top(
+                program: vec![Effect::look_at_top(
                     4,
                     CardPredicate {
                         subtypes_any: vec!["Ally".into(), "Equipment".into(), "Lesson".into()],
@@ -6322,7 +6414,8 @@ fn master_piandao() -> CardDefinition {
                     1,
                     Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
                     LibraryEnd::BottomRandom,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -6409,7 +6502,7 @@ fn messenger_hawk() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::create_tokens("token.clue", 1)],
+                program: vec![Effect::create_tokens("token.clue", 1)].into(),
             }],
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
@@ -6443,9 +6536,10 @@ fn meteor_sword() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::destroy(ObjectSelector::Target(
+                program: vec![Effect::destroy(ObjectSelector::Target(
                     TargetSpec::permanent(CardPredicate::default()),
-                ))],
+                ))]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{3}"))],
             statics: vec![StaticAbility::continuous(
@@ -6531,10 +6625,11 @@ fn momo_friendly_flier() -> CardDefinition {
                         ..Default::default()
                     }),
                 },
-                effects: vec![Effect::until_end_of_turn(
+                program: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::pump(1, 1),
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -6563,7 +6658,7 @@ fn momo_playful_pet() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::TriggerModes(Modes {
+                program: TriggerProgram::Modes(Modes {
                     min: 0,
                     up_to: None,
                     unchosen: false,
@@ -6576,7 +6671,7 @@ fn momo_playful_pet() -> CardDefinition {
                         )],
                         vec![Effect::Scry { count: 2 }],
                     ],
-                })],
+                }),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -6604,10 +6699,11 @@ fn mongoose_lizard() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::deal_damage(
+                program: vec![Effect::deal_damage(
                     1,
                     ObjectSelector::Target(TargetSpec::any_target()),
-                )],
+                )]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
                 ManaCost::parse("{2}"),
@@ -6711,10 +6807,11 @@ fn northern_air_temple() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::DrainLife {
+                    program: vec![Effect::DrainLife {
                         amount: ObjectSelector::each_you_control(CardPredicate::subtype("Shrine"))
                             .count(),
-                    }],
+                    }]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -6724,9 +6821,10 @@ fn northern_air_temple() -> CardDefinition {
                             ..Default::default()
                         }),
                     },
-                    effects: vec![Effect::DrainLife {
+                    program: vec![Effect::DrainLife {
                         amount: EffectValue::Fixed(1),
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -6768,12 +6866,12 @@ fn obsessive_pursuit() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: clue(),
+                    program: clue().into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
-                    effects: clue(),
+                    program: clue().into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -6781,7 +6879,7 @@ fn obsessive_pursuit() -> CardDefinition {
                         TriggerSubject::you_control(CardPredicate::creature()),
                         Per::Batch,
                     ),
-                    effects: vec![Effect::TargetClause {
+                    program: vec![Effect::TargetClause {
                         requirement: TargetRequirement::one(attacking_creature()),
                         effects: vec![
                             Effect::put_counters(
@@ -6805,7 +6903,8 @@ fn obsessive_pursuit() -> CardDefinition {
                                 otherwise: vec![],
                             },
                         ],
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -6932,7 +7031,7 @@ fn ostrich_horse() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![
+                program: vec![
                     Effect::MillCards {
                         count: EffectValue::Fixed(3),
                         target: None,
@@ -6953,7 +7052,8 @@ fn ostrich_horse() -> CardDefinition {
                             1,
                         )],
                     ),
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -6981,10 +7081,11 @@ fn otter_penguin() -> CardDefinition {
                     who: Actor::You,
                     nth: Some(2),
                 },
-                effects: vec![
+                program: vec![
                     Effect::until_end_of_turn(ObjectSelector::This, Modification::pump(1, 2)),
                     Effect::until_end_of_turn(ObjectSelector::This, Modification::CantBeBlocked),
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -7037,11 +7138,12 @@ fn ozai_the_phoenix_king() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::AddMana {
+                program: vec![Effect::AddMana {
                     mana: Mana::parse("RRRR"),
                     amount: EffectValue::Fixed(1),
                     until_end_of_combat: true,
-                }],
+                }]
+                .into(),
             }],
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
                 scope: StaticScope::This,
@@ -7115,7 +7217,7 @@ fn phoenix_fleet_airship() -> CardDefinition {
                     TurnCount::PermanentsSacrificed,
                     1,
                 )),
-                effects: vec![Effect::create_token_copies(ObjectSelector::This, 1)],
+                program: vec![Effect::create_token_copies(ObjectSelector::This, 1)].into(),
             }],
             statics: vec![StaticAbility::TypeGrant(StaticTypeGrant {
                 scope: StaticScope::This,
@@ -7189,11 +7291,12 @@ fn pirate_peddlers() -> CardDefinition {
                 condition: TriggerCondition::Sacrificed {
                     subject: TriggerSubject::another_you_control(CardPredicate::default()),
                 },
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
                     1,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -7225,11 +7328,12 @@ fn planetarium_of_wan_shi_tong() -> CardDefinition {
                     any_of: vec![KeywordAction::Scry, KeywordAction::Surveil],
                 },
                 intervening_if: None,
-                effects: vec![Effect::MayOnceEachTurn {
+                program: vec![Effect::MayOnceEachTurn {
                     effects: vec![Effect::MayCast(
                         CastWindow::new(CastFrom::LibraryTop).free(),
                     )],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -7257,11 +7361,12 @@ fn platypus_bear() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::MillCards {
+                program: vec![Effect::MillCards {
                     count: EffectValue::Fixed(2),
                     target: None,
                     player: None,
-                }],
+                }]
+                .into(),
             }],
             statics: vec![StaticAbility::CombatRule {
                 scope: StaticScope::This,
@@ -7291,7 +7396,7 @@ fn pretending_poxbearers() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::dies(TriggerSubject::This),
-                effects: vec![Effect::create_tokens("token.ally", 1)],
+                program: vec![Effect::create_tokens("token.ally", 1)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -7404,13 +7509,14 @@ fn rabaroo_troop() -> CardDefinition {
                         ..Default::default()
                     }),
                 },
-                effects: vec![
+                program: vec![
                     Effect::until_end_of_turn(
                         ObjectSelector::This,
                         Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
                     ),
                     Effect::gain_life(1),
-                ],
+                ]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
                 ManaCost::parse("{2}"),
@@ -7442,11 +7548,12 @@ fn ran_and_shaw() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                    effects: vec![Effect::AddMana {
+                    program: vec![Effect::AddMana {
                         mana: Mana::parse("RR"),
                         amount: EffectValue::Fixed(1),
                         until_end_of_combat: true,
-                    }],
+                    }]
+                    .into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::WasCast {
@@ -7465,12 +7572,13 @@ fn ran_and_shaw() -> CardDefinition {
                         .count(),
                         3,
                     )),
-                    effects: vec![Effect::CreateTokenCopy {
+                    program: vec![Effect::CreateTokenCopy {
                         count: 1.into(),
                         of: ObjectSelector::This,
                         exceptions: vec![CopyException::Nonlegendary],
                         tapped_and_attacking: false,
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -7563,12 +7671,12 @@ fn raven_eagle() -> CardDefinition {
                         subject: TriggerSubject::This,
                     },
                     intervening_if: None,
-                    effects: exile(),
+                    program: exile().into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                     intervening_if: None,
-                    effects: exile(),
+                    program: exile().into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::Draws {
@@ -7576,9 +7684,10 @@ fn raven_eagle() -> CardDefinition {
                         nth: Some(2),
                     },
                     intervening_if: None,
-                    effects: vec![Effect::DrainLife {
+                    program: vec![Effect::DrainLife {
                         amount: EffectValue::Fixed(1),
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -7786,11 +7895,12 @@ fn rough_rhino_cavalry() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::AddMana {
+                program: vec![Effect::AddMana {
                     mana: Mana::parse("RR"),
                     amount: EffectValue::Fixed(1),
                     until_end_of_combat: true,
-                }],
+                }]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 restrictions: ActivationRestrictions {
@@ -7832,7 +7942,7 @@ fn rowdy_snowballers() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![
+                program: vec![
                     Effect::tap(ObjectSelector::Target(
                         TargetSpec::creature_opponent_controls(),
                     )),
@@ -7841,7 +7951,8 @@ fn rowdy_snowballers() -> CardDefinition {
                         CounterKind::Stun,
                         1,
                     ),
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -7874,7 +7985,7 @@ fn ruinous_waterbending() -> CardDefinition {
                         event: DelayedEvent::CreatureDies,
                         frequency: DelayedFrequency::EachMatch,
                         expiry: DelayedExpiry::ThisTurn,
-                        effects: vec![Effect::gain_life(1)],
+                        program: vec![Effect::gain_life(1)].into(),
                     }],
                     otherwise: vec![],
                 },
@@ -7902,7 +8013,7 @@ fn rumble_arena() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::Scry { count: 1 }],
+                program: vec![Effect::Scry { count: 1 }].into(),
             }],
             mana_abilities: vec![ManaAbility {
                 mana: Mana::parse("1"),
@@ -7965,22 +8076,23 @@ fn sandbender_scavengers() -> CardDefinition {
                         subject: TriggerSubject::another_you_control(CardPredicate::default()),
                     },
                     intervening_if: None,
-                    effects: vec![Effect::put_counters(
+                    program: vec![Effect::put_counters(
                         ObjectSelector::This,
                         CounterKind::PlusOnePlusOne,
                         1,
-                    )],
+                    )]
+                    .into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::dies(TriggerSubject::This),
                     intervening_if: None,
-                    effects: vec![Effect::OptionalPayment {
+                    program: vec![Effect::OptionalPayment {
                         cost: PaymentCost::Mana(ManaCost::default()),
                         if_paid: vec![
                             Effect::move_to(ObjectSelector::This, ZoneType::Exile),
                             Effect::if_you_do(vec![Effect::WhenYouDo {
                                 x: None,
-                                effects: vec![Effect::TargetClause {
+                                program: vec![Effect::TargetClause {
                                     requirement: TargetRequirement {
                                         max_mana_value: Some(Box::new(
                                             ObjectSelector::This
@@ -7992,11 +8104,13 @@ fn sandbender_scavengers() -> CardDefinition {
                                         ObjectSelector::Target(spec),
                                         false,
                                     )],
-                                }],
+                                }]
+                                .into(),
                             }]),
                         ],
                         if_declined: vec![],
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -8253,7 +8367,7 @@ fn sokka_tenacious_tactician() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
-                    effects: vec![Effect::create_tokens("token.ally", 1)],
+                    program: vec![Effect::create_tokens("token.ally", 1)].into(),
                 },
             ],
             statics: vec![
@@ -8319,7 +8433,7 @@ fn sokka_bold_boomeranger() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::discard_draw(2, 1)],
+                    program: vec![Effect::discard_draw(2, 1)].into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -8339,11 +8453,12 @@ fn sokka_bold_boomeranger() -> CardDefinition {
                             ..Default::default()
                         },
                     ),
-                    effects: vec![Effect::put_counters(
+                    program: vec![Effect::put_counters(
                         ObjectSelector::This,
                         CounterKind::PlusOnePlusOne,
                         1,
-                    )],
+                    )]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -8378,7 +8493,7 @@ fn sokka_lateral_strategist() -> CardDefinition {
                     attacked_kind: Default::default(),
                     nth: None,
                 },
-                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -8481,13 +8596,14 @@ fn south_pole_voyager() -> CardDefinition {
                         ..Default::default()
                     }),
                 },
-                effects: vec![
+                program: vec![
                     Effect::gain_life(1),
                     Effect::OnNthResolutionThisTurn {
                         n: 2,
                         effect: Box::new(Effect::draw_cards(EffectValue::Fixed(1))),
                     },
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -8514,11 +8630,12 @@ fn southern_air_temple() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::put_counters(
+                    program: vec![Effect::put_counters(
                         ObjectSelector::each_you_control(CardPredicate::creature()),
                         CounterKind::PlusOnePlusOne,
                         ObjectSelector::each_you_control(CardPredicate::subtype("Shrine")).count(),
-                    )],
+                    )]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -8528,11 +8645,12 @@ fn southern_air_temple() -> CardDefinition {
                             ..Default::default()
                         }),
                     },
-                    effects: vec![Effect::put_counters(
+                    program: vec![Effect::put_counters(
                         ObjectSelector::each_you_control(CardPredicate::creature()),
                         CounterKind::PlusOnePlusOne,
                         1,
-                    )],
+                    )]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -8674,7 +8792,7 @@ fn suki_courageous_rescuer() -> CardDefinition {
                     }),
                 },
                 intervening_if: None,
-                effects: vec![Effect::create_tokens("token.ally", 1)],
+                program: vec![Effect::create_tokens("token.ally", 1)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -8699,13 +8817,14 @@ fn suki_kyoshi_warrior() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::CreateToken {
+                program: vec![Effect::CreateToken {
                     token: "token.ally".into(),
                     count: EffectValue::Fixed(1),
                     tapped_and_attacking: true,
                     tapped: false,
                     base_pt: None,
-                }],
+                }]
+                .into(),
             }],
             statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
                 power: Some(ObjectSelector::each_you_control(CardPredicate::creature()).count()),
@@ -8767,11 +8886,12 @@ fn sun_warriors() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::AddMana {
+                program: vec![Effect::AddMana {
                     mana: Mana::parse("R"),
                     amount: ObjectSelector::each_you_control(CardPredicate::creature()).count(),
                     until_end_of_combat: true,
-                }],
+                }]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{5}"),
@@ -8845,14 +8965,15 @@ fn team_avatar() -> CardDefinition {
                     attacked_kind: Default::default(),
                     nth: None,
                 },
-                effects: vec![Effect::until_end_of_turn(
+                program: vec![Effect::until_end_of_turn(
                     ObjectSelector::Triggering,
                     Modification::ModifyPt {
                         power: ObjectSelector::each_you_control(CardPredicate::creature()).count(),
                         toughness: ObjectSelector::each_you_control(CardPredicate::creature())
                             .count(),
                     },
-                )],
+                )]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
@@ -8896,22 +9017,24 @@ fn teo_spirited_glider() -> CardDefinition {
                     Per::Batch,
                 ),
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     Effect::draw_cards(EffectValue::Fixed(1)),
                     Effect::discard(),
                     Effect::If {
                         condition: Condition::CardsThisWayMatch(CardPredicate::nonland()),
                         then: vec![Effect::WhenYouDo {
                             x: None,
-                            effects: vec![Effect::put_counters(
+                            program: vec![Effect::put_counters(
                                 ObjectSelector::Target(TargetSpec::creature_you_control()),
                                 CounterKind::PlusOnePlusOne,
                                 1,
-                            )],
+                            )]
+                            .into(),
                         }],
                         otherwise: vec![],
                     },
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -8937,7 +9060,7 @@ fn the_boulder_ready_to_rumble() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::Earthbend {
+                program: vec![Effect::Earthbend {
                     count: ObjectSelector::each_you_control(CardPredicate {
                         min_power: Some(4),
                         card_type: Some(CardType::Creature),
@@ -8945,7 +9068,8 @@ fn the_boulder_ready_to_rumble() -> CardDefinition {
                     })
                     .count(),
                     what: ObjectSelector::Target(TargetSpec::land_you_control()),
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -9013,7 +9137,7 @@ fn the_earth_king() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::create_tokens("token.bear", 1)],
+                    program: vec![Effect::create_tokens("token.bear", 1)].into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -9025,7 +9149,7 @@ fn the_earth_king() -> CardDefinition {
                         }),
                         Per::Batch,
                     ),
-                    effects: vec![Effect::search_library(
+                    program: vec![Effect::search_library(
                         CardPredicate::basic_land(),
                         ObjectSelector::each_you_control(CardPredicate {
                             attacking: true,
@@ -9037,7 +9161,8 @@ fn the_earth_king() -> CardDefinition {
                         })
                         .count(),
                         vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
-                    )],
+                    )]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -9067,23 +9192,25 @@ fn the_fire_nation_drill() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::OptionalPayment {
+                program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::default()),
                     if_paid: vec![
                         Effect::tap(ObjectSelector::This),
                         Effect::WhenYouDo {
                             x: None,
-                            effects: vec![Effect::destroy(ObjectSelector::Target(
+                            program: vec![Effect::destroy(ObjectSelector::Target(
                                 TargetSpec::permanent(CardPredicate {
                                     card_type: Some(CardType::Creature),
                                     max_power: Some(4),
                                     ..Default::default()
                                 }),
-                            ))],
+                            ))]
+                            .into(),
                         },
                     ],
                     if_declined: vec![],
-                }],
+                }]
+                .into(),
             }],
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
@@ -9185,7 +9312,7 @@ fn the_legend_of_kuruk() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
-                effects: vec![Effect::create_tokens("token.spirit", 1)],
+                program: vec![Effect::create_tokens("token.spirit", 1)].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 restrictions: ActivationRestrictions {
@@ -9312,11 +9439,12 @@ fn the_legend_of_roku() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::AddMana {
+                program: vec![Effect::AddMana {
                     mana: Mana::parse("RRRR"),
                     amount: EffectValue::Fixed(1),
                     until_end_of_combat: true,
-                }],
+                }]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{8}"),
@@ -9356,6 +9484,7 @@ fn the_legend_of_yangchen() -> CardDefinition {
                         ),
                         own: false,
                         starting_with_you: true,
+                        per_chooser: false,
                         min: 0.into(),
                         max: Some(1.into()),
                         max_total_power: None,
@@ -9401,7 +9530,7 @@ fn the_legend_of_yangchen() -> CardDefinition {
                     nth: Some(2),
                     targets: SpellTargetFilter::Any,
                 },
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
                         min: 0,
                         another: true,
@@ -9410,7 +9539,8 @@ fn the_legend_of_yangchen() -> CardDefinition {
                     effects: vec![Effect::Airbend {
                         what: ObjectSelector::Target(nonland_permanent()),
                     }],
-                }],
+                }]
+                .into(),
             }],
             text_box: back_text.into(),
             ..Default::default()
@@ -9438,7 +9568,7 @@ fn the_lion_turtle() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::gain_life(3)],
+                program: vec![Effect::gain_life(3)].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
@@ -9486,7 +9616,7 @@ fn the_mechanist_aerial_artisan() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
-                effects: vec![Effect::create_tokens("token.clue", 1)],
+                program: vec![Effect::create_tokens("token.clue", 1)].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
@@ -9558,11 +9688,12 @@ fn the_rise_of_sozin() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                    effects: vec![Effect::AddMana {
+                    program: vec![Effect::AddMana {
                         mana: Mana::parse("RRR"),
                         amount: EffectValue::Fixed(1),
                         until_end_of_combat: true,
-                    }],
+                    }]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -9571,10 +9702,10 @@ fn the_rise_of_sozin() -> CardDefinition {
                         to: Some(Actor::AnyPlayer),
                         per: Per::Object,
                     },
-                    effects: vec![Effect::OptionalManaPaymentX {
+                    program: vec![Effect::OptionalManaPaymentX {
                         if_paid: vec![Effect::WhenYouDo {
                             x: None,
-                            effects: vec![Effect::TargetClause {
+                            program: vec![Effect::TargetClause {
                                 requirement: TargetRequirement {
                                     min: 0,
                                     max: TargetRequirement::ANY_NUMBER,
@@ -9587,9 +9718,11 @@ fn the_rise_of_sozin() -> CardDefinition {
                                         ZoneType::Battlefield,
                                     )],
                                 }],
-                            }],
+                            }]
+                            .into(),
                         }],
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             text_box: back_text.into(),
@@ -9616,9 +9749,10 @@ fn the_spirit_oasis() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::draw_cards(
+                    program: vec![Effect::draw_cards(
                         ObjectSelector::each_you_control(CardPredicate::subtype("Shrine")).count(),
-                    )],
+                    )]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -9628,7 +9762,7 @@ fn the_spirit_oasis() -> CardDefinition {
                             ..Default::default()
                         }),
                     },
-                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                    program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
                 },
             ],
             text_box: text_box.into(),
@@ -9660,7 +9794,7 @@ fn the_unagi_of_kyoshi_island() -> CardDefinition {
                     nth: Some(2),
                 },
                 intervening_if: None,
-                effects: vec![Effect::draw_cards(EffectValue::Fixed(2))],
+                program: vec![Effect::draw_cards(EffectValue::Fixed(2))].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -9744,12 +9878,12 @@ fn tiger_seal() -> CardDefinition {
                         who: Actor::You,
                         nth: Some(2),
                     },
-                    effects: vec![Effect::untap(ObjectSelector::This)],
+                    program: vec![Effect::untap(ObjectSelector::This)].into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
-                    effects: vec![Effect::tap(ObjectSelector::This)],
+                    program: vec![Effect::tap(ObjectSelector::This)].into(),
                 },
             ],
             text_box: text_box.into(),
@@ -9775,7 +9909,7 @@ fn tolls_of_war() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::create_tokens("token.clue", 1)],
+                    program: vec![Effect::create_tokens("token.clue", 1)].into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -9787,7 +9921,7 @@ fn tolls_of_war() -> CardDefinition {
                             }),
                         }),
                     },
-                    effects: vec![Effect::create_tokens("token.ally", 1)],
+                    program: vec![Effect::create_tokens("token.ally", 1)].into(),
                 },
             ],
             text_box: text_box.into(),
@@ -9819,7 +9953,7 @@ fn toph_hardheaded_teacher() -> CardDefinition {
                         subject: TriggerSubject::This,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::TargetClause {
+                    program: vec![Effect::TargetClause {
                         requirement: TargetRequirement::one(instant_or_sorcery()),
                         effects: vec![Effect::may_discard(
                             1,
@@ -9827,12 +9961,13 @@ fn toph_hardheaded_teacher() -> CardDefinition {
                                 instant_or_sorcery(),
                             ))],
                         )],
-                    }],
+                    }]
+                    .into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
                     intervening_if: None,
-                    effects: vec![
+                    program: vec![
                         Effect::Earthbend {
                             count: EffectValue::Fixed(1),
                             what: ObjectSelector::Target(TargetSpec::land_you_control()),
@@ -9848,7 +9983,8 @@ fn toph_hardheaded_teacher() -> CardDefinition {
                             )],
                             otherwise: vec![],
                         },
-                    ],
+                    ]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -9877,10 +10013,11 @@ fn toph_the_blind_bandit() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::Earthbend {
+                program: vec![Effect::Earthbend {
                     count: EffectValue::Fixed(2),
                     what: ObjectSelector::Target(TargetSpec::land_you_control()),
-                }],
+                }]
+                .into(),
             }],
             statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
                 power: Some(
@@ -9919,10 +10056,11 @@ fn toph_the_first_metalbender() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                effects: vec![Effect::Earthbend {
+                program: vec![Effect::Earthbend {
                     count: EffectValue::Fixed(2),
                     what: ObjectSelector::Target(TargetSpec::land_you_control()),
-                }],
+                }]
+                .into(),
             }],
             statics: vec![StaticAbility::TypeGrant(StaticTypeGrant {
                 scope: StaticScope::YouControl(
@@ -9958,7 +10096,7 @@ fn treetop_freedom_fighters() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::create_tokens("token.ally", 1)],
+                program: vec![Effect::create_tokens("token.ally", 1)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -10064,21 +10202,23 @@ fn tundra_tank() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                    effects: vec![Effect::AddMana {
+                    program: vec![Effect::AddMana {
                         mana: Mana::parse("R"),
                         amount: EffectValue::Fixed(1),
                         until_end_of_combat: true,
-                    }],
+                    }]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::until_end_of_turn(
+                    program: vec![Effect::until_end_of_turn(
                         ObjectSelector::Target(TargetSpec::creature_you_control()),
                         Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
-                    )],
+                    )]
+                    .into(),
                 },
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -10150,13 +10290,14 @@ fn twin_blades() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![
+                program: vec![
                     Effect::attach(ObjectSelector::Target(TargetSpec::creature_you_control())),
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(TargetSpec::creature_you_control()),
                         Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
                     ),
-                ],
+                ]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
             statics: vec![StaticAbility::continuous(
@@ -10190,17 +10331,19 @@ fn ty_lee_artful_acrobat() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                     intervening_if: None,
-                    effects: vec![Effect::OptionalPayment {
+                    program: vec![Effect::OptionalPayment {
                         cost: PaymentCost::Mana(ManaCost::parse("{1}")),
                         if_paid: vec![Effect::WhenYouDo {
                             x: None,
-                            effects: vec![Effect::until_end_of_turn(
+                            program: vec![Effect::until_end_of_turn(
                                 ObjectSelector::Target(TargetSpec::creature()),
                                 Modification::CantBlock,
-                            )],
+                            )]
+                            .into(),
                         }],
                         if_declined: vec![],
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -10232,7 +10375,7 @@ fn ty_lee_chi_blocker() -> CardDefinition {
                         subject: TriggerSubject::This,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::TargetClause {
+                    program: vec![Effect::TargetClause {
                         requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
                         effects: vec![
                             Effect::tap(ObjectSelector::Target(TargetSpec::creature())),
@@ -10242,7 +10385,8 @@ fn ty_lee_chi_blocker() -> CardDefinition {
                                 duration: EffectDuration::WhileYouControlSource,
                             },
                         ],
-                    }],
+                    }]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -10277,11 +10421,12 @@ fn uncle_iroh() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::AddMana {
+                program: vec![Effect::AddMana {
                     mana: Mana::parse("R"),
                     amount: EffectValue::Fixed(1),
                     until_end_of_combat: true,
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -10337,7 +10482,7 @@ fn unlucky_cabbage_merchant() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::create_tokens("token.food", 1)],
+                    program: vec![Effect::create_tokens("token.food", 1)].into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -10347,7 +10492,7 @@ fn unlucky_cabbage_merchant() -> CardDefinition {
                             ..Default::default()
                         }),
                     },
-                    effects: vec![Effect::choose_one(vec![
+                    program: vec![Effect::choose_one(vec![
                         vec![Effect::select_cards(
                             ObjectSelector::Zone(ZoneType::Library),
                             CardPredicate::basic_land(),
@@ -10370,7 +10515,8 @@ fn unlucky_cabbage_merchant() -> CardDefinition {
                             ],
                         )],
                         vec![],
-                    ])],
+                    ])]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -10396,7 +10542,7 @@ fn vengeful_villagers() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     Effect::tap(ObjectSelector::Target(
                         TargetSpec::creature_opponent_controls(),
                     )),
@@ -10412,7 +10558,8 @@ fn vengeful_villagers() -> CardDefinition {
                         CounterKind::Stun,
                         1,
                     )]),
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -10438,11 +10585,12 @@ fn vindictive_warden() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::AddMana {
+                program: vec![Effect::AddMana {
                     mana: Mana::parse("R"),
                     amount: EffectValue::Fixed(1),
                     until_end_of_combat: true,
-                }],
+                }]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}"),
@@ -10477,7 +10625,7 @@ fn walltop_sentries() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::dies(TriggerSubject::This),
                 intervening_if: Some(Condition::at_least(lessons_in_your_graveyard(), 1)),
-                effects: vec![Effect::gain_life(2)],
+                program: vec![Effect::gain_life(2)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -10507,14 +10655,15 @@ fn wan_shi_tong_librarian() -> CardDefinition {
                         subject: TriggerSubject::This,
                     },
                     intervening_if: None,
-                    effects: vec![
+                    program: vec![
                         Effect::put_counters(
                             ObjectSelector::This,
                             CounterKind::PlusOnePlusOne,
                             EffectValue::X,
                         ),
                         Effect::draw_cards(EffectValue::X.div_down(2)),
-                    ],
+                    ]
+                    .into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::Performs {
@@ -10522,10 +10671,11 @@ fn wan_shi_tong_librarian() -> CardDefinition {
                         any_of: vec![KeywordAction::Search],
                     },
                     intervening_if: None,
-                    effects: vec![
+                    program: vec![
                         Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
                         Effect::draw_cards(EffectValue::Fixed(1)),
-                    ],
+                    ]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -10552,13 +10702,14 @@ fn wandering_musicians() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::until_end_of_turn(
+                program: vec![Effect::until_end_of_turn(
                     ObjectSelector::each_you_control(CardPredicate {
                         card_type: Some(CardType::Creature),
                         ..Default::default()
                     }),
                     Modification::pump(1, 0),
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -10639,7 +10790,7 @@ fn wartime_protestors() -> CardDefinition {
                         ..Default::default()
                     }),
                 },
-                effects: vec![
+                program: vec![
                     Effect::put_counters(
                         ObjectSelector::Triggering,
                         CounterKind::PlusOnePlusOne,
@@ -10649,7 +10800,8 @@ fn wartime_protestors() -> CardDefinition {
                         ObjectSelector::Triggering,
                         Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
                     ),
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -10743,7 +10895,7 @@ fn waterbender_ascension() -> CardDefinition {
                     per: Per::Object,
                 },
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     Effect::put_counters(ObjectSelector::This, CounterKind::Quest, 1),
                     Effect::If {
                         condition: Condition::at_least(
@@ -10756,7 +10908,8 @@ fn waterbender_ascension() -> CardDefinition {
                         then: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                         otherwise: vec![],
                     },
-                ],
+                ]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{4}"),
@@ -10978,7 +11131,7 @@ fn wolfbat() -> CardDefinition {
                     }),
                 },
                 intervening_if: None,
-                effects: vec![Effect::OptionalPayment {
+                program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::parse("{B}")),
                     if_paid: vec![Effect::Move {
                         unrevealed: false,
@@ -10996,7 +11149,8 @@ fn wolfbat() -> CardDefinition {
                         attach_to: None,
                     }],
                     if_declined: vec![],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -11099,7 +11253,7 @@ fn yuyan_archers() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::discard_draw(1, 1)],
+                program: vec![Effect::discard_draw(1, 1)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -11126,21 +11280,23 @@ fn zhao_ruthless_admiral() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                    effects: vec![Effect::AddMana {
+                    program: vec![Effect::AddMana {
                         mana: Mana::parse("RR"),
                         amount: EffectValue::Fixed(1),
                         until_end_of_combat: true,
-                    }],
+                    }]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::Sacrificed {
                         subject: TriggerSubject::another_you_control(CardPredicate::default()),
                     },
-                    effects: vec![Effect::until_end_of_turn(
+                    program: vec![Effect::until_end_of_turn(
                         ObjectSelector::each_you_control(CardPredicate::creature()),
                         Modification::pump(1, 0),
-                    )],
+                    )]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),
@@ -11224,7 +11380,7 @@ fn zuko_conflicted() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::FirstMain, Actor::You),
                 intervening_if: None,
-                effects: vec![Effect::TriggerModes(Modes {
+                program: TriggerProgram::Modes(Modes {
                     min: 0,
                     up_to: None,
                     unchosen: true,
@@ -11255,7 +11411,7 @@ fn zuko_conflicted() -> CardDefinition {
                             },
                         ]),
                     ],
-                })],
+                }),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -11281,11 +11437,12 @@ fn zuko_exiled_prince() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::AddMana {
+                program: vec![Effect::AddMana {
                     mana: Mana::parse("RRR"),
                     amount: EffectValue::Fixed(1),
                     until_end_of_combat: true,
-                }],
+                }]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}"),

@@ -22,6 +22,7 @@ use crate::support::{
         spend_colorless, target_opponent,
     },
 };
+use managym::state::ability::TriggerProgram;
 use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
     experience::PresentationKind,
@@ -31,13 +32,17 @@ use managym::{
     },
     state::{
         ability::{
-            Ability, Actor, DayNight, Effect, EffectValue, ObjectSelector, PlayerSelector,
+            Ability, Actor, DayNight, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope,
             TargetRequirement, TargetSpec, TriggerCondition, TurnStep,
         },
-        card::{CardType, Keyword, Keywords, SpellProfile, StaticAbility},
+        card::{
+            CardType, EntryCopyScope, EntryScope, Keyword, Keywords, ReplacementEffect,
+            SpellProfile, StaticAbility, StaticScope,
+        },
         effect::{EffectDuration, Modification},
         game_object::{AttachmentTarget, ObjectId, PermanentId, PlayerId, Target},
         mana::Color,
+        payment::How,
         permanent::CounterKind,
         predicate::CardPredicate,
         stack_object::StackObject,
@@ -626,9 +631,9 @@ fn volatile_arsonist_chooses_each_optional_target_independently() {
 }
 
 /// Kessig Wolfrider's ability needs three cards in its controller's
-/// graveyard. The three are chosen one at a time, interchangeable copies
-/// folded into one offer, reserved while the mana is paid, then exiled
-/// together; it makes a 3/2 red Wolf.
+/// graveyard. Once the mana is paid, the three are chosen one at a time,
+/// interchangeable copies folded into one offer, then exiled together; it
+/// makes a 3/2 red Wolf.
 #[test]
 fn kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf() {
     let mut s = five_color_setup(&["Kessig Wolfrider", "Gray Ogre", "Hill Giant"]);
@@ -652,12 +657,13 @@ fn kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf() {
                 predicate: CardPredicate::default(),
                 per: managym::state::ability::Per::Batch,
             },
-            effects: vec![Effect::gain_life(1)],
+            program: vec![Effect::gain_life(1)].into(),
         },
     );
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_activate(&s, wolfrider));
     activate(&mut s, wolfrider, 0);
+    spend_colorless(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
     assert_eq!(offered_cards(&s).len(), 2, "the two Gray Ogres fold");
     assert_eq!(offered_cards_with_aliases(&s).len(), 3);
@@ -670,8 +676,6 @@ fn kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf() {
         let card = offered_cards(&s)[0];
         select_card(&mut s, card);
     }
-    s.assert_zone_size(0, ZoneType::Graveyard, 3);
-    spend_colorless(&mut s);
     s.assert_zone_size(0, ZoneType::Graveyard, 0);
     s.assert_zone_size(0, ZoneType::Exile, 3);
     settle(&mut s);
@@ -685,6 +689,105 @@ fn kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf() {
             .unwrap()
             .tapped
     );
+}
+
+/// Mana abilities come before the graveyard exile (CR 601.2g-h): a Clone
+/// copying a Sculpture Treasure is a card, so sacrificing it for the {R}
+/// puts the third card into the graveyard. Priority offers the ability on
+/// two lands, the Clone and two graveyard cards, and the Clone pays twice.
+#[test]
+fn kessig_wolfrider_exiles_the_clone_it_sacrificed_for_mana() {
+    let mut s = five_color_setup(&["Kessig Wolfrider", "Clone", "Gray Ogre"]);
+    let wolfrider = s.force_permanent_on_battlefield(0, "Kessig Wolfrider");
+    clear_summoning_sickness(&mut s, wolfrider);
+    let sculpture = s
+        .game_mut()
+        .create_token("token.sculpture_treasure", PlayerId(1))
+        .unwrap();
+    let clone = cast(&mut s, "Clone");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(sculpture)));
+    settle(&mut s);
+    let clone = permanent_of(&s, clone).unwrap();
+    clear_summoning_sickness(&mut s, clone);
+    s.set_player_mana_pool(0, "");
+    force_lands(&mut s, 0, "Swamp", 2);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        can_activate(&s, wolfrider),
+        "the Clone's mana ability supplies the third card"
+    );
+
+    let mut two_treasures = s.clone();
+    let token = two_treasures
+        .game_mut()
+        .create_token("token.sculpture_treasure", PlayerId(0))
+        .unwrap();
+    clear_summoning_sickness(&mut two_treasures, token);
+    let mut redirected = two_treasures.clone();
+    until_end_of_turn(&mut redirected, clone, Modification::ExileIfWouldDie);
+    redirected.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !can_activate(&redirected, wolfrider),
+        "both Treasures can make red, but neither supplies a graveyard card"
+    );
+
+    // Either Treasure can supply the red. The first one can still make any color.
+    activate(&mut two_treasures, wolfrider, 0);
+    activate(&mut two_treasures, token, 0);
+    let modes: Vec<_> = two_treasures
+        .action_space()
+        .actions
+        .iter()
+        .map(|action| {
+            let Action::ChooseMode { mode, .. } = action else {
+                panic!("expected a mana color")
+            };
+            *mode
+        })
+        .collect();
+    assert_eq!(modes, [0, 1, 2, 3, 4]);
+
+    s.assert_exact_restore(|s| {
+        activate(s, wolfrider, 0);
+        let clone_card = s.game().state.card_of(card_of(s, clone)).unwrap();
+        activate(s, clone, 0);
+        while s.action_space().kind == ActionSpaceKind::Modal {
+            choose_mode(s, 3);
+        }
+        while s.action_space().kind != ActionSpaceKind::LookAndSelect {
+            let pay = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|action| matches!(action, Action::PayCost { .. }))
+                .unwrap_or_else(|| panic!("pay the rest: {:?}", s.action_space()));
+            s.step_action(pay);
+        }
+        let clone_object = s.game().state.object_of(clone_card);
+        assert_eq!(
+            s.game().state.zones.zone_of(clone_object),
+            Some(ZoneType::Graveyard)
+        );
+        assert!(offered_cards_with_aliases(s).contains(&clone_object));
+        let mut chosen = Vec::new();
+        while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            s.assert_zone_size(0, ZoneType::Graveyard, 3);
+            let card = offered_cards(s)[0];
+            chosen.push(card);
+            select_card(s, card);
+        }
+        let receipt = &inspect::top_activation(s).paid;
+        assert_eq!(receipt.mana().len(), 3);
+        assert_eq!(receipt.paid_as(How::Exiled).collect::<Vec<_>>(), chosen);
+        s.assert_zone_size(0, ZoneType::Graveyard, 0);
+        s.assert_zone_size(0, ZoneType::Exile, 3);
+        settle(s);
+        only(s, 0, "Wolf Token");
+    });
 }
 
 /// Resolve Voltaic Visionary's ability with `top` on top of the library and
@@ -1302,6 +1405,192 @@ fn a_token_copy_made_at_night_enters_front_face_up_then_transforms() {
     );
 }
 
+fn transforms(s: &Scenario, id: PermanentId) -> u32 {
+    s.game().state.permanents[id].as_ref().unwrap().transforms as u32
+}
+
+/// A board-wide static over creatures, as if printed on a Forest that
+/// player 1 controls.
+fn creature_static(s: &mut Scenario, modification: Modification<EffectValue>) {
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    let card = card_of(s, forest);
+    s.game_mut().state[card]
+        .statics
+        .push(StaticAbility::continuous(
+            StaticScope::All(CardPredicate::creature()),
+            None,
+            vec![modification],
+        ));
+}
+
+/// Fearful Villager given Clone's copy replacement, resolving at night with
+/// a Gray Ogre to copy: suspended at the copy choice.
+fn villager_copying_at_night() -> (Scenario, PermanentId) {
+    let mut s = five_color_setup(&["Fearful Villager", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    let villager = cast(&mut s, "Fearful Villager");
+    s.game_mut().state[villager]
+        .replacement_effects
+        .push(ReplacementEffect::EntersAsCopy {
+            on: EntryCopyScope::This {
+                scope: Scope::BATTLEFIELD,
+                predicate: CardPredicate::creature(),
+            },
+            exceptions: vec![],
+            additional_counters: None,
+        });
+    while s.action_space().kind == ActionSpaceKind::Modal {
+        s.step_action(0); // spend the pool's mana for the generic part
+    }
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    (s, ogre)
+}
+
+fn decline(s: &mut Scenario) {
+    let i = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::Decline { .. }))
+        .expect("decline the copy");
+    s.step_action(i);
+}
+
+/// The copy replacement applies before the entering face is chosen
+/// (CR 616.1c-d): the front face's copy ability is offered at night, and a
+/// copy of a creature without daybound enters as that creature.
+#[test]
+fn a_daybound_copy_entrant_chooses_ogre_at_night_and_enters_front_face_up() {
+    let (mut s, ogre) = villager_copying_at_night();
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let copy = only(&s, 0, "Gray Ogre");
+    assert_eq!(transforms(&s, copy), 0);
+    assert!(s
+        .battlefield_permanents_named(0, "Fearsome Werewolf")
+        .is_empty());
+}
+
+/// Declining the copy leaves a daybound card, which then enters
+/// transformed at night without having transformed (CR 616.1d, 712.11a).
+#[test]
+fn a_daybound_copy_entrant_declining_enters_fearsome_werewolf_untransformed() {
+    let (mut s, _) = villager_copying_at_night();
+    decline(&mut s);
+    settle(&mut s);
+    let werewolf = only(&s, 0, "Fearsome Werewolf");
+    assert_eq!(transforms(&s, werewolf), 0);
+}
+
+/// A native restore at the copy choice plays out both answers alike.
+#[test]
+fn a_daybound_copy_entrant_restores_at_the_copy_choice() {
+    let (s, ogre) = villager_copying_at_night();
+    let snapshot = s.snapshot();
+    let outcome = |s: &Scenario| {
+        let names = |player| -> Vec<String> {
+            s.game()
+                .state
+                .permanents
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| p.as_ref().is_some_and(|p| p.controller.0 == player))
+                .map(|(id, _)| s.game().characteristics(PermanentId(id)).name.clone())
+                .collect()
+        };
+        (names(0), names(1), s.game().state.turn.day_night)
+    };
+    for choose_ogre in [true, false] {
+        let mut live = s.clone();
+        let mut restored = s.clone();
+        restored.restore(&snapshot);
+        assert_eq!(live.action_space(), restored.action_space());
+        for game in [&mut live, &mut restored] {
+            if choose_ogre {
+                assert!(game.choose_target(Target::Permanent(ogre)));
+            } else {
+                decline(game);
+            }
+            settle(game);
+        }
+        assert_eq!(outcome(&live), outcome(&restored));
+    }
+}
+
+/// Whether a card enters with daybound is read with the abilities it would
+/// have on the battlefield (CR 614.12): under a static removing creatures'
+/// abilities, Fearful Villager enters front face up at night.
+#[test]
+fn an_ability_removal_static_makes_fearful_villager_enter_front_face_up_at_night() {
+    let mut s = five_color_setup(&["Fearful Villager", "Forest"]);
+    creature_static(&mut s, Modification::LoseAllAbilities);
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    cast(&mut s, "Fearful Villager");
+    settle(&mut s);
+    let villager = only(&s, 0, "Fearful Villager");
+    assert_eq!(transforms(&s, villager), 0);
+}
+
+/// Ability changes apply in timestamp order (CR 613.7): daybound granted
+/// after the loss of all abilities survives it, so the Villager still
+/// enters transformed at night.
+#[test]
+fn daybound_granted_after_an_ability_loss_still_enters_transformed() {
+    let mut s = five_color_setup(&["Fearful Villager", "Forest"]);
+    creature_static(&mut s, Modification::LoseAllAbilities);
+    creature_static(
+        &mut s,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Daybound])),
+    );
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    cast(&mut s, "Fearful Villager");
+    settle(&mut s);
+    let werewolf = only(&s, 0, "Fearsome Werewolf");
+    assert_eq!(transforms(&s, werewolf), 0);
+}
+
+/// CR 616.1d is asked again after each applied replacement, reading the
+/// entrant with the counters it will enter with (CR 614.12): under a loss
+/// of all abilities, daybound granted to creatures with a +1/+1 counter
+/// reaches Fearful Villager only once another permanent's replacement gives
+/// it one, and then it enters transformed at night.
+#[test]
+fn an_entry_counter_that_grants_daybound_enters_transformed_at_night() {
+    let mut s = five_color_setup(&["Fearful Villager", "Forest"]);
+    creature_static(&mut s, Modification::LoseAllAbilities);
+    let granted = s.force_permanent_on_battlefield(1, "Forest");
+    let granted = card_of(&s, granted);
+    s.game_mut().state[granted]
+        .statics
+        .push(StaticAbility::continuous(
+            StaticScope::All(CardPredicate {
+                with_counter: Some(CounterKind::PlusOnePlusOne),
+                ..CardPredicate::creature()
+            }),
+            None,
+            vec![Modification::AddKeywords(Keywords::of(&[
+                Keyword::Daybound,
+            ]))],
+        ));
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let forest = card_of(&s, forest);
+    s.game_mut().state[forest]
+        .replacement_effects
+        .push(ReplacementEffect::EntersWithCounters {
+            on: EntryScope::OtherYouControl(Box::new(CardPredicate::creature())),
+            kind: CounterKind::PlusOnePlusOne,
+            count: 1.into(),
+            condition: None,
+        });
+    s.game_mut().scenario_set_day_night(DayNight::Night);
+    cast(&mut s, "Fearful Villager");
+    settle(&mut s);
+    let werewolf = only(&s, 0, "Fearsome Werewolf");
+    assert_eq!(transforms(&s, werewolf), 0);
+}
+
 /// A copy of a spell is not cast (CR 707.10), so a night turn with one cast
 /// spell and its copy stays night.
 #[test]
@@ -1315,7 +1604,7 @@ fn a_copied_spell_does_not_count_toward_day() {
         Ability::Triggered {
             intervening_if: None,
             condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
-            effects: vec![Effect::CopyTriggeringObject],
+            program: vec![Effect::CopyTriggeringObject].into(),
         },
     );
     s.game_mut().scenario_set_day_night(DayNight::Night);
@@ -1337,7 +1626,7 @@ fn on_cast(s: &mut Scenario, id: PermanentId, effects: Vec<Effect>) {
         Ability::Triggered {
             intervening_if: None,
             condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
-            effects,
+            program: effects.into(),
         },
     );
 }
@@ -2878,8 +3167,7 @@ fn olivia_returns_a_creature_tapped_and_attacking_that_leaves_with_the_last_lege
     assert_eq!(waiting.acquired, grant.acquired);
     assert_eq!(waiting.ability_index, grant.ability_index);
     assert_eq!(waiting.program, grant.program);
-    assert_eq!(waiting.inline_effects.as_deref(), Some(rule.effects));
-    assert_eq!(waiting.intervening_if.as_deref(), rule.intervening_if);
+    assert_eq!(waiting.inline.as_ref().unwrap().body, rule.shown(None));
 
     let mut bounced = s.clone();
     for line in [&mut s, &mut bounced] {
@@ -2897,8 +3185,7 @@ fn olivia_returns_a_creature_tapped_and_attacking_that_leaves_with_the_last_lege
         assert_eq!(exile.acquired, waiting.acquired);
         assert_eq!(exile.ability_index, waiting.ability_index);
         assert_eq!(exile.program, waiting.program);
-        assert_eq!(exile.inline_effects, waiting.inline_effects);
-        assert_eq!(exile.intervening_if, waiting.intervening_if);
+        assert_eq!(exile.inline, waiting.inline);
     }
     // Only the original appearance can be exiled (CR 400.7).
     move_card(&mut bounced, ogre_now, ZoneType::Hand);
@@ -2976,9 +3263,9 @@ fn olivias_granted_state_trigger_waits_until_suspended_resolution_finishes() {
     };
     let id = trigger.id;
     let grant = trigger.acquired.expect("Olivia's grant");
-    // Keep the grant identity and leave the source in play so the condition
-    // still holds when the new instruction completes.
-    trigger.inline_effects = Some(vec![Effect::Scry { count: 1 }]);
+    // Replace only the instructions. The state event and grant still identify
+    // the same ability while the new instruction leaves its source in play.
+    trigger.inline.as_mut().unwrap().body.program = vec![Effect::Scry { count: 1 }].into();
     resolve_top(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Scry);
     s.assert_exact_restore(|line| {
@@ -3110,7 +3397,7 @@ fn olivias_distinct_grants_survive_a_choice_restore_and_ability_loss() {
     assert_eq!(first.acquired, acquired);
     assert!(second.acquired.is_some());
     assert_ne!(first.acquired, second.acquired);
-    assert_eq!(first.inline_effects, second.inline_effects);
+    assert_eq!(first.inline, second.inline);
     let ids = [first.id, second.id];
 
     s.assert_exact_restore(|line| {
@@ -3238,7 +3525,7 @@ fn returning_attacking_outside_combat_just_enters() {
                 managym::state::ability::Actor::You,
             ),
             intervening_if: None,
-            effects: vec![Effect::TargetClause {
+            program: vec![Effect::TargetClause {
                 requirement: TargetRequirement::one(spec.clone()),
                 effects: vec![Effect::Move {
                     unrevealed: false,
@@ -3255,7 +3542,8 @@ fn returning_attacking_outside_combat_just_enters() {
                     linked: None,
                     attach_to: None,
                 }],
-            }],
+            }]
+            .into(),
         },
     );
     s.advance_to_active_step(0, StepKind::End);
@@ -3373,10 +3661,11 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
         Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
             intervening_if: None,
-            effects: vec![select(
+            program: vec![select(
                 ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(2))),
                 inner,
-            )],
+            )]
+            .into(),
         },
     );
     let [_, wurm] = pin_top(&mut s, &["Wind Drake", "Craw Wurm"])[..] else {
@@ -5738,7 +6027,10 @@ fn radiant_restraints_returned_without_an_attachment_chooses_a_player() {
         settle(&mut s);
         let aura = permanent_of(&s, grace).expect("Radiant Grace resolves");
         let object = permanent(&s, aura).object;
-        for Ability::Triggered { effects, .. } in &mut s.game_mut().state[object].abilities {
+        for Ability::Triggered { program, .. } in &mut s.game_mut().state[object].abilities {
+            let TriggerProgram::Effects(effects) = program else {
+                panic!("expected a non-modal trigger");
+            };
             for effect in effects {
                 if let Effect::Move { attach_to, .. } = effect {
                     *attach_to = None;
@@ -9173,6 +9465,40 @@ fn chandra_ultimate_casts_red_spells_and_emblem_deals_mana_spent() {
     s.assert_life(1, 20 - 3 - 1);
 }
 
+#[test]
+fn chandra_emblem_is_colorless_not_red_or_a_planeswalker() {
+    use managym::state::{card::SourceQuality, mana::Color, player::ManaPayment};
+
+    let mut s = five_color_setup(&["Chandra, Dressed to Kill", "Boltwave", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let chandra = s.force_permanent_on_battlefield(0, "Chandra, Dressed to Kill");
+    set_counters(&mut s, chandra, CounterKind::Loyalty, 7);
+    let targets: Vec<_> = [
+        (SourceQuality::Color(Color::Colorless), false),
+        (SourceQuality::Color(Color::Red), true),
+        (SourceQuality::CardType(CardType::Planeswalker), true),
+        (SourceQuality::Everything, false),
+    ]
+    .into_iter()
+    .map(|(quality, legal)| {
+        let creature = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, creature);
+        s.game_mut().state[card]
+            .statics
+            .push(StaticAbility::Protection(quality));
+        (Target::Permanent(creature), quality, legal)
+    })
+    .collect();
+    activate(&mut s, chandra, 2);
+    settle(&mut s);
+    cast(&mut s, "Boltwave");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let offered = inspect::offered_targets_with_aliases(&s);
+    for (target, quality, legal) in targets {
+        assert_eq!(offered.contains(&target), legal, "{quality:?}");
+    }
+}
+
 /// Foreboding Statue's omen counter is part of its mana ability, so paying
 /// with it puts the counter on at once (CR 605.3b). With three, its
 /// controller's end step untaps and transforms it.
@@ -9396,10 +9722,20 @@ fn witness_the_future_shuffles_the_target_players_cards_then_takes_one_of_four()
         "{offered:?}"
     );
     assert!(s.choose_target(Target::GraveyardCard(now(&s, theirs))));
+    let announced = s.snapshot();
     settle(&mut s);
     assert_eq!(zone_of(&s, theirs), Some(ZoneType::Library));
     assert_eq!(zone_of(&s, ours), Some(ZoneType::Graveyard));
     assert_eq!(hand(&s, 0).len(), 1);
+
+    // The graveyard card is unchanged, but its host player is now illegal.
+    // Even the untargeted library instruction must not resolve (CR 608.2b).
+    s.restore(&announced);
+    player_effect(&mut s, 1, Modification::Hexproof, EffectDuration::EndOfTurn);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ours), Some(ZoneType::Graveyard));
+    assert!(hand(&s, 0).is_empty());
 }
 
 /// Sorin's +1 takes the top card at the cost of its mana value; −2 makes a
@@ -9725,10 +10061,11 @@ fn boarded_window_exiles_after_four_damage_not_life_loss() {
                     Ability::Triggered {
                         condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                         intervening_if: None,
-                        effects: vec![Effect::LoseLife {
+                        program: vec![Effect::LoseLife {
                             player: PlayerSelector::EachOpponent,
                             amount: EffectValue::Fixed(4),
-                        }],
+                        }]
+                        .into(),
                     },
                 )
             }
@@ -10889,7 +11226,7 @@ fn copy_of_disturbed_aura_is_a_double_faced_token() {
         Ability::Triggered {
             condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
             intervening_if: None,
-            effects: vec![Effect::CopyTriggeringObject],
+            program: vec![Effect::CopyTriggeringObject].into(),
         },
     );
     let card = move_from_library(&mut s, 0, "Drogskol Infantry", ZoneType::Graveyard);

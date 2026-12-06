@@ -268,6 +268,7 @@ def test_evaluation_child_modules_import_without_array_framework() -> None:
         import manabot.eval.agents
         import manabot.eval.credit_assignment_probe
         import manabot.eval.timing_drift
+        import manabot.eval.value_lens
         import manabot.eval.vector
         import manabot.eval.workers
         heavy = sorted(
@@ -705,6 +706,7 @@ _TORCH_FREE_IMPORTS = (
     "manabot.belief.deck_mixture",
     "manabot.belief.deck_data",
     "manabot.belief.deck_eval",
+    "manabot.belief.deck_stats",
     "manabot.belief.demo",
     "manabot.belief.hand_checkpoint",
     "manabot.belief.hand_prediction",
@@ -744,3 +746,161 @@ assert 'torch' not in sys.modules
         text=True,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_no_variant_suffix_modules_or_top_level_symbols() -> None:
+    """Use git for history rather than _new, _old, or _backup variants."""
+    import re
+
+    suffix = re.compile(r"_(new|old|backup)$")
+    violations: list[str] = []
+    for path in sorted((REPO_ROOT / "manabot").rglob("*.py")):
+        rel = path.relative_to(REPO_ROOT)
+        if suffix.search(path.stem):
+            violations.append(f"{rel}: variant filename")
+        tree = ast.parse(path.read_text(), str(path))
+        for node in tree.body:
+            if isinstance(
+                node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+            ) and suffix.search(node.name):
+                violations.append(f"{rel}:{node.lineno}: {node.name}")
+    assert violations == []
+
+
+def test_package_init_files_stay_empty() -> None:
+    """Package __init__.py files re-export nothing outside explicit facades."""
+    allowlist = {
+        Path("manabot/backends/__init__.py"),
+        Path("manabot/backends/mlx/__init__.py"),
+        Path("manabot/backends/torch/__init__.py"),
+        Path("manabot/belief/__init__.py"),
+        Path("manabot/managym/__init__.py"),
+    }
+    violations: list[str] = []
+    for path in sorted((REPO_ROOT / "manabot").rglob("__init__.py")):
+        rel = path.relative_to(REPO_ROOT)
+        if rel in allowlist:
+            continue
+        tree = ast.parse(path.read_text(), str(path))
+        body = tree.body
+        if len(body) > 1 or (
+            len(body) == 1
+            and not (
+                isinstance(body[0], ast.Expr)
+                and isinstance(body[0].value, ast.Constant)
+                and isinstance(body[0].value.value, str)
+            )
+        ):
+            violations.append(str(rel))
+    assert violations == [], f"Unexpected non-empty __init__.py files: {violations}"
+
+
+def test_eval_sim_llm_never_spawn_multiprocessing() -> None:
+    """Evaluation/simulation/LLM children launch via ChildProcess, not multiprocessing."""
+    violations: list[str] = []
+    for sub in ("eval", "sim", "llm"):
+        for path in sorted((REPO_ROOT / "manabot" / sub).rglob("*.py")):
+            rel = path.relative_to(REPO_ROOT)
+            if rel == Path("manabot/sim/child.py"):
+                continue
+            tree = ast.parse(path.read_text(), str(path))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        if alias.name == "multiprocessing" or (
+                            alias.name.startswith("multiprocessing.")
+                            and alias.name != "multiprocessing.connection"
+                        ):
+                            violations.append(f"{rel}:{node.lineno}: import {alias.name}")
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    if node.module == "multiprocessing" or (
+                        node.module.startswith("multiprocessing.")
+                        and node.module != "multiprocessing.connection"
+                    ):
+                        violations.append(
+                            f"{rel}:{node.lineno}: from {node.module} import ..."
+                        )
+    assert violations == []
+
+
+def test_no_string_matching_observation_capacity_or_git_rev_parse() -> None:
+    """Catch ObservationCapacity by type and read source_commit instead of git rev-parse."""
+    violations: list[str] = []
+    for root_dir in ("manabot", "managym"):
+        for path in sorted((REPO_ROOT / root_dir).rglob("*.py")):
+            rel = path.relative_to(REPO_ROOT)
+            if "tests" in rel.parts:
+                continue
+            text = path.read_text()
+            if "observation capacity exceeded" in text.lower():
+                violations.append(f"{rel}: string-matches observation capacity error")
+    for path in sorted((REPO_ROOT / "manabot/training").rglob("*.py")):
+        if "rev-parse" in path.read_text():
+            violations.append(f"{path.relative_to(REPO_ROOT)}: invokes git rev-parse")
+    assert violations == []
+
+
+def test_active_training_configs_serialize_without_exclude_if() -> None:
+    """Active model/training fields serialize explicitly; exclude_if stays on wire allowlist."""
+    from manabot.infra.config import ModelConfig, ObservationConfig
+    from manabot.training.learning import DampedPolicyLearning, Kickstart, Learning
+    from manabot.training.loops.self_play import SelfPlay
+
+    active_configs = (
+        ModelConfig,
+        ObservationConfig,
+        DampedPolicyLearning,
+        Learning,
+        Kickstart,
+        SelfPlay,
+    )
+    violations: list[str] = []
+    for cls in active_configs:
+        for name, field in cls.model_fields.items():
+            if cls is SelfPlay and name == "world":
+                continue
+            if field.exclude_if is not None:
+                violations.append(f"{cls.__name__}.{name}")
+    assert violations == [], f"Active training fields must not use exclude_if: {violations}"
+
+    allowed_exclude_if = {
+        "AuthoredMatchup",
+        "BaselineReport",
+        "Counts",
+        "Deal",
+        "DecisionInput",
+        "DeckMatchup",
+        "EvaluationKey",
+        "EvaluationResult",
+        "GameAttempt",
+        "GameErrorPolicy",
+        "GameErrorState",
+        "GameInputs",
+        "LocalSearchConfig",  # Historical receipt and registration fields.
+        "MatchConfig",
+        "MatchRow",
+        "MonitorProtocol",
+        "MonitorResult",
+        "OpponentDeckHypothesizerMetadata",
+        "PlayerRegistration",
+        "RunSettings",
+        "SelfPlay",
+        "SelfPlayRecipe",
+        "SnapshotRecipe",
+        "StreamRootState",
+        "TrainingCoordinates",
+        "UniformDecks",
+    }
+    unexpected: list[str] = []
+    for path in sorted((REPO_ROOT / "manabot").rglob("*.py")):
+        tree = ast.parse(path.read_text(), str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ClassDef):
+                for sub in ast.walk(node):
+                    if isinstance(sub, ast.keyword) and sub.arg == "exclude_if":
+                        if node.name not in allowed_exclude_if:
+                            unexpected.append(
+                                f"{path.relative_to(REPO_ROOT)}:{node.lineno}: {node.name}"
+                            )
+                        break
+    assert unexpected == [], f"Unexpected exclude_if outside wire/identity allowlist: {unexpected}"

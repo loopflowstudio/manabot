@@ -1,0 +1,93 @@
+# Compact `use_when` knowledge index (Marin Echo-lite pattern).
+# Query with: uv run --no-sync python scripts/repo_index.py search "<topic>"
+schema_version: 1
+entries:
+  - id: gpu-packing-defaults
+    path: experiments/reports/gpu_packing_bench.md
+    use_when: Choosing a GPU rental, slot packing, or `--rent` flag for training
+    summary: Default to packed RunPod L40S (4-6 slots, 49.5k g/$) or RTX PRO 6000 Blackwell G4 (6-8 slots, 118.8k g/h); never rent L4 for new tla-v3 runs.
+    tags: [gpu, rent, l40s, g4, blackwell, l4, packing, cost, training]
+
+  - id: tla-trial-template
+    path: experiments/tla_trial_template.py
+    use_when: Creating a new TLA self-play experiment with training_jobs, eval_jobs, and report
+    summary: Canonical template for standing tla-v3 (w384l8) trials with tla_trophy.Config, control_evaluations, control_report, and --rent l40s launch command.
+    tags: [experiment, template, tla, tla-v3, etude, training_jobs, eval_jobs, report]
+
+  - id: experiment-ledger
+    path: experiments/ledger.tsv
+    use_when: Checking what levers, hyperparameters, or optimizations were already tested, promoted, or rejected
+    summary: TSV ledger of every scored experiment with verdict (promoted/kept/rejected/inconclusive/deferred), effect, and report path.
+    tags: [experiment, ledger, history, minibatch, epochs, bf16, compile, research]
+
+  - id: standing-tla-recipe
+    path: manabot/recipes/tla_trophy.py
+    use_when: Inspecting or overriding standing tla-v3 model/learning defaults (w384l8, bf16, epochs=1, minibatch_rows=256)
+    summary: Authoritative tla-v3 recipe builder, Config, preset_config, smoke_config, and training_job helpers.
+    tags: [recipe, tla, tla-v3, w384l8, minibatch_rows, training]
+
+  - id: experiment-file-tests
+    path: tests/eval/test_experiment_files.py
+    use_when: Adding a new file under experiments/ or verifying Etude declarations and canonical eval callbacks
+    summary: Registers every active experiment in DECLARED and enforces canonical importable eval callbacks and JSON-consistent seatings.
+    tags: [experiment, test, etude, callbacks, declared, eval]
+
+  - id: checkpoint-metadata-torch-free
+    path: manabot/policy/checkpoint.py
+    use_when: Reading checkpoint metadata, policy_input_version, or architecture without importing torch or manabot.backends
+    summary: Pure Python read_safetensor_metadata() and read_metadata() inspect .safetensors containers via struct+json with zero Torch or backend imports; validate_policy_input in manabot.model.world checks v11 and raises UnsupportedPolicyInput.
+    tags: [checkpoint, metadata, safetensors, v11, policy_input, torch-free, eval]
+
+  - id: package-boundaries
+    path: tests/test_package_boundaries.py
+    use_when: Adding imports or new modules under manabot/, managym/, or academy/
+    summary: Enforces that library code never imports manabot.backends.* outside composition roots, manabot never imports academy, eval/sim never imports training or spawns multiprocessing, and package __init__.py stays empty.
+    tags: [boundaries, imports, backends, torch, academy, training, eval]
+
+  - id: public-api-contract
+    path: scripts/public_api.py
+    use_when: Adding modules, __all__ exports, or modifying published types in manabot or managym
+    summary: Only the 15 PUBLIC_MODULES may define __all__; exploratory/internal modules must not define __all__ or modify tests/public_api.json.
+    tags: [public-api, __all__, exports, contract]
+
+  - id: run-record-schema
+    path: manabot/training/state/run_record.py
+    use_when: Reading or writing training run config.json or attempts/*.json records
+    summary: Run directories store attempts/<start_update>.json and config.json with top-level settings.{model, observation, learning}.
+    tags: [run_record, config.json, training, checkpoint, schema]
+
+  - id: rust-extension-builds
+    path: managym/AGENTS.md
+    use_when: Editing Rust code under managym/ or rebuilding the _managym Python extension
+    summary: Use maturin build --release + atomic mv to avoid macOS codesign SIGKILL; validate Rust in debug with CARGO_BUILD_JOBS=2 cargo nextest.
+    tags: [rust, managym, maturin, nextest, build]
+
+  - id: card-authoring-rules
+    path: managym/cards/AGENTS.md
+    use_when: Implementing or testing Magic card definitions under managym/cards/
+    summary: First-printing file placement, Effect/TriggerCondition verb-over-selector design, additive vs modal mana abilities, Scryfall curl+append rules, and test-support traps.
+    tags: [cards, managym, scryfall, mana, triggers, effects]
+
+  - id: academy-ui-rules
+    path: academy/AGENTS.md
+    use_when: Editing Academy frontend (academy/ui) or backend (managym/academy)
+    summary: Shared decision surface philosophy, Sepia Etude visual separation, and finishing svelte-kit sync/build before Playwright runs.
+    tags: [academy, ui, svelte, playwright, browser]
+
+  - id: agent-eval-harness
+    path: scripts/agent_eval/README.md
+    use_when: Running or extending blinded agent-context ablation evals on Manabot
+    summary: Pre-registered 3x3 isolated clone runner, hidden holdout probes, transcript leak auditor, and separate-family blinded judge.
+    tags: [eval, ablation, agents, context, benchmark]
+
+  - id: research-overview
+    path: manabot/RESEARCH.md
+    use_when: Checking current research goals, standing hardware/cost baselines, and open scientific questions
+    summary: Standing TLA/FDN research direction, L40S/G4 defaults, key ledger takeaways, and skill rating contract.
+    tags: [research, tla, fdn, baselines, rating]
+
+  - id: value-lens
+    path: manabot/eval/value_lens.py
+    use_when: Measuring critic calibration, value accuracy, or Brier/GapMSE on real games
+    summary: Real-Game Value Lens (`scripts/run_value_lens.py`, `docs/evaluation.md#real-game-value-lens`). Use split-half GapMSE on pilot-selected contested held-out roots (15-85% win rate) for critic evaluation and game-weighted progress-decile `fresh_critic_brier` online; raw single-game elapsed-turn Brier/ECE mixes critic error with future-draw variance and game-length confounding.
+    tags: [value, critic, calibration, brier, ece, gapmse, value-lens, eval]

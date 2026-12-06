@@ -35,3 +35,7 @@ class SceneConfig:
             raise ValueError("Scene mlp_mult must be positive")
         if self.encoder == "transformer" and (self.width // self.heads) % 2:
             raise ValueError("Scene program Transformer requires an even head width")
+
+    @property
+    def feedforward_dim(self) -> int:
+        return (self.heads if self.mlp_mult is None else self.mlp_mult) * self.width

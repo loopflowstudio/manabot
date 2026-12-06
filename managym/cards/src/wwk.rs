@@ -44,7 +44,7 @@ fn kalastria_highborn() -> CardDefinition {
                 intervening_if: None,
                 // The target is chosen as the ability is put on the stack
                 // (CR 603.3d); the payment is offered as it resolves.
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::player()),
                     effects: vec![Effect::OptionalPayment {
                         cost: PaymentCost::Mana(ManaCost::parse("{B}")),
@@ -57,7 +57,8 @@ fn kalastria_highborn() -> CardDefinition {
                         ],
                         if_declined: vec![],
                     }],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -85,7 +86,7 @@ fn dragonmaster_outcast() -> CardDefinition {
                         .count(),
                     6,
                 )),
-                effects: vec![Effect::create_tokens("token.dragon_5_5_r_flying", 1)],
+                program: vec![Effect::create_tokens("token.dragon_5_5_r_flying", 1)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -135,10 +136,11 @@ fn pulse_tracker() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![Effect::LoseLife {
+                program: vec![Effect::LoseLife {
                     player: PlayerSelector::EachOpponent,
                     amount: 1.into(),
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

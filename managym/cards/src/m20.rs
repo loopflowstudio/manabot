@@ -79,13 +79,14 @@ fn agent_of_treachery() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::GainControl {
+                    program: vec![Effect::GainControl {
                         player: PlayerSelector::You,
                         what: ObjectSelector::Target(TargetSpec::permanent(
                             CardPredicate::default(),
                         )),
                         duration: EffectDuration::Indefinite,
-                    }],
+                    }]
+                    .into(),
                 },
                 Ability::Triggered {
                     intervening_if: Some(Condition::at_least(
@@ -100,7 +101,7 @@ fn agent_of_treachery() -> CardDefinition {
                         3,
                     )),
                     condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                    effects: vec![Effect::draw_cards(EffectValue::Fixed(3))],
+                    program: vec![Effect::draw_cards(EffectValue::Fixed(3))].into(),
                 },
             ],
             text_box: text_box.into(),
@@ -157,11 +158,12 @@ fn brineborn_cutthroat() -> CardDefinition {
                     )),
                 },
                 intervening_if: None,
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
                     1,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -195,7 +197,7 @@ fn gnarlback_rhino() -> CardDefinition {
                     },
                 },
                 intervening_if: None,
-                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -401,7 +403,7 @@ fn drakuseth_maw_of_flames() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                effects: vec![
+                program: vec![
                     Effect::TargetClause {
                         requirement: TargetRequirement::one(TargetSpec::any_target()),
                         effects: vec![],
@@ -418,7 +420,8 @@ fn drakuseth_maw_of_flames() -> CardDefinition {
                             ],
                         }],
                     },
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

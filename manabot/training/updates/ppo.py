@@ -38,7 +38,11 @@ from manabot.training.updates.health import (
     failure_tensors,
     minibatch_evidence,
 )
-from manabot.training.updates.selection import UpdateDiagnostics, selection_diagnostics
+from manabot.training.updates.selection import (
+    UpdateDiagnostics,
+    selection_diagnostics,
+    source_diagnostics,
+)
 from manabot.training.updates.targets import BatchTargets, compute_batch_targets
 
 
@@ -85,9 +89,9 @@ def update_iteration(
         diagnostics: UpdateDiagnostics = {
             "rows": len(advantages),
             "retained": len(retained),
-            "source_selection": {
-                s.source: s.diagnostics() for s in targets.source_selection
-            },
+            "source_selection": source_diagnostics(
+                targets.source_selection, batch.episode_source, training_rows
+            ),
             "optimizer_exposures": 0,
             "actor_exposures": 0,
             "critic_exposures": 0,
@@ -123,9 +127,8 @@ def update_iteration(
             batch.action_data,
             advantage_rows,
             actor_rows,
-            actor_only=learning.filter_scope == "actor",
+            critic_rows=len(training_rows),
         )
-        health["critic_rows"] = len(training_rows)
         diagnostics["numerical"] = health
     observer = OptimizerHealth(health, iteration, learner.profiler)
     if not len(training_rows):

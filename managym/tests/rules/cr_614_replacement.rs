@@ -237,6 +237,7 @@ fn cr_614_1c_enters_tapped_and_with_counters_before_card_moved_commits() {
         controller: PlayerId(0),
         face_down: false,
         discarded: false,
+        public_source: true,
         visible: true,
     }));
 }
@@ -421,6 +422,35 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
         branch.step_action(index);
         assert_eq!(zone_of(&branch, card), Some(zone));
     }
+}
+
+/// CR 614.12: a static that would remove an entering land's abilities
+/// removes its own enters-tapped replacement before it applies, so Maze's
+/// End enters untapped under a board-wide loss of abilities.
+#[test]
+fn an_enters_tapped_land_under_a_loss_of_all_abilities_enters_untapped() {
+    use crate::support::{inspect::tapped, play::play_land};
+    use managym::state::{
+        card::{CardType, StaticAbility, StaticScope},
+        effect::Modification,
+        predicate::CardPredicate,
+    };
+    let mut s = five_color_unfunded_setup(&["Maze's End", "Gray Ogre"]);
+    let mut control = s.clone();
+    let maze = play_land(&mut control, "Maze's End");
+    assert!(tapped(&control, maze));
+
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    s.game_mut().state[card]
+        .statics
+        .push(StaticAbility::continuous(
+            StaticScope::All(CardPredicate::card_type(CardType::Land)),
+            None,
+            vec![Modification::LoseAllAbilities],
+        ));
+    let maze = play_land(&mut s, "Maze's End");
+    assert!(!tapped(&s, maze));
 }
 
 #[test]

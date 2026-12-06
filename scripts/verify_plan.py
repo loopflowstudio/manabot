@@ -13,21 +13,21 @@ import os
 from pathlib import Path
 import re
 import shlex
-from shutil import copyfileobj, which
+from shutil import which
 import stat
 import subprocess
 import sys
-import sysconfig
 from tempfile import TemporaryDirectory
 import time
 import tomllib
 from typing import Literal
 from xml.etree import ElementTree
-from zipfile import BadZipFile, ZipFile
 
 if __package__:
     from . import card_tests
+    from .build_managym_extension import install_extension_from_wheel
 else:
+    from build_managym_extension import install_extension_from_wheel
     import card_tests
 
 
@@ -286,7 +286,10 @@ PYTHON_WITHOUT_EXTENSION = {
     "tests/infra/test_release.py",
     "tests/infra/test_verify_plan.py",
 }
+SCRYFALL_CHECK = "tests/infra/test_check_scryfall.py"
 PYTHON_CHECKS = {
+    "managym/cards/tests/cards/check_scryfall.py": (SCRYFALL_CHECK,),
+    "managym/academy/card_faces.py": (SCRYFALL_CHECK, "tests/academy/test_card_faces.py"),
     "managym/src/python/bindings.rs": (VECTOR_SNAPSHOTS, GAME_SNAPSHOTS),
     "managym/src/python/layout_bindings.rs": OBSERVATION_PYTHON,
     "manabot/env/observation.py": ("tests/env/test_observation.py", NAMED_LAYOUT),
@@ -298,6 +301,7 @@ PYTHON_CHECKS = {
         "tests/infra/test_bench_card_rebuild.py",
         "tests/infra/test_verify_plan.py",
     ),
+    "scripts/build_managym_extension.py": ("tests/infra/test_verify_plan.py",),
     "scripts/bench_card_rebuild.py": ("tests/infra/test_bench_card_rebuild.py",),
     "scripts/verify_plan.py": ("tests/infra/test_verify_plan.py",),
     "scripts/release/prepare.py": ("tests/infra/test_release.py",),
@@ -422,7 +426,10 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             path.endswith(".rs")
             or path.startswith(("managym/state/", "managym/tests/support/"))
             or CURATED_EXAMPLE_INPUTS in changed_inputs[path]
-            or Path(path).is_relative_to(card_tests.CARD_ROOT)
+            or (
+                Path(path).is_relative_to(card_tests.CARD_ROOT)
+                and path not in PYTHON_CHECKS
+            )
             for path in changed_inputs
             if path not in ALLOCATION_TARGET.inputs
         )
@@ -445,7 +452,9 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     active_roots = set(card_sources.values())
     for path in ordinary_paths:
         file = Path(path)
-        if file.is_relative_to(card_tests.CARD_ROOT) or root / file in active_roots:
+        if path in PYTHON_CHECKS:
+            python.update(PYTHON_CHECKS[path])
+        elif file.is_relative_to(card_tests.CARD_ROOT) or root / file in active_roots:
             cards.append(file)
         elif path in {
             "managym/src/agent/vector_env.rs",
@@ -454,8 +463,6 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         }:
             rust.add(VECTOR)
             python.update((VECTOR_SNAPSHOTS, NATIVE_CAPACITIES))
-        elif path in PYTHON_CHECKS:
-            python.update(PYTHON_CHECKS[path])
         elif path in {
             "managym/src/agent/env/snapshot.rs",
             "managym/src/agent/env/snapshot/replay.rs",
@@ -602,31 +609,12 @@ def checkout_changes(root: Path, head: str) -> str:
 
 
 def build_extension(root: Path, command: Command, env: dict[str, str]) -> Command:
-    package = Path("managym")
-    extension = package / f"_managym{sysconfig.get_config_var('EXT_SUFFIX')}"
-    # Stage the wheel and its extension on the checkout filesystem so the
-    # final rename preserves any existing process's memory-mapped extension.
     with TemporaryDirectory(
         dir=root / ".cache", prefix="verify-plan-extension-"
     ) as tmp:
         command = command.with_args("--out", tmp)
         run_command(root, command, env)
-        wheels = list(Path(tmp).glob("*.whl"))
-        if len(wheels) != 1:
-            raise ValueError(
-                "The dev build must produce one wheel for this interpreter."
-            )
-        staged = Path(tmp) / extension.name
-        try:
-            with (
-                ZipFile(wheels[0]) as wheel,
-                wheel.open(extension.as_posix()) as source,
-            ):
-                with staged.open("wb") as target:
-                    copyfileobj(source, target)
-        except (BadZipFile, KeyError) as error:
-            raise ValueError(f"Cannot read {extension} from the dev wheel.") from error
-        staged.replace(root / extension)
+        install_extension_from_wheel(root, Path(tmp))
     return command
 
 

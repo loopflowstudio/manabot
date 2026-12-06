@@ -72,14 +72,13 @@ Local verification and CI require that test to pass in their nextest JUnit repor
 - Engine rules that are not about one card — injected abilities, fixture cards
   such as Crossroads of Destiny, token mechanics — stay in the engine's
   `managym/tests/rules/`.
-- Single-card tests referenced by the
-  [Comprehensive Rules example ledger](../../../README.md#comprehensive-rules-example-ledger)
-  (`cards::<set>::<fn>` in `managym/tests/fixtures/cr_examples.jsonl`) or the
-  [external-engine rules scenarios ledger](../../../README.md#external-engine-rules-scenarios-ledger)
-  (`managym/tests/fixtures/external_scenarios.jsonl`) live in their card's set
-  file; update the ledger if you rename one so `cr_examples_ledger` and
-  `external_scenarios_ledger` stay green. An ignored referenced test must carry
-  `#[ignore = "MTG-<n>: …"]` and needs no ledger edit when un-ignored.
+- Single-card ledger witnesses live in their card's set file. If you rename a
+  `cards::<set>::<test>`, update its references in the
+  [CR example](../../../tests/fixtures/cr_examples.jsonl),
+  [external scenario](../../../tests/fixtures/external_scenarios.jsonl), and
+  [judge Q&A](../../../tests/fixtures/judge_qa.jsonl) ledgers. An ignored
+  witness needs a bug Task in `#[ignore = "<id>: <reason>"]` (legacy
+  `MTG-<n>` or six lowercase hex digits).
 - A set file is flat and in the card order of its set file's `cards()`. A
   setup used by one card's tests sits just before them; tests that exercise a
   mechanic across many cards follow at the end.
@@ -249,6 +248,47 @@ uv run python scripts/cards/coverage.py refresh \
   --bulk .cache/scryfall/default-cards.jsonl.gz \
   --cube elemental=.cache/cubes/elemental.txt
 ```
+
+## Scryfall printing check
+
+Compare non-fixture cards, tokens and meld results in the world catalog with
+their exact Scryfall printing IDs. Rebuild the native extension after changing
+definitions. [Extension rebuild instructions](../../../AGENTS.md#rust-commands-and-bindings)
+
+Check selected keys live, with 0.1 s between requests:
+
+```sh
+uv run python managym/cards/tests/cards/check_scryfall.py \
+  --key tdm.disruptive_stormbrood --key msh.monica_rambeau \
+  --key fin.esper_origins --key token.jace
+```
+
+Check a set offline using the same Default Cards archive as
+`refresh_printings.py`. [Scryfall bulk downloads](https://scryfall.com/docs/api/bulk-data)
+
+```sh
+uv run python managym/cards/tests/cards/check_scryfall.py \
+  --bulk .cache/scryfall/default-cards.jsonl.gz --set tla
+```
+
+Repeat `--key` and `--set` to check their union. Sets match the prefix before
+the dot, so `--set token` selects token printings. Omit both filters to check
+the whole catalog, including unkeyed meld results (reported by registry name).
+
+The check verifies the set for cards and the layout for each kind of printing.
+It pairs transform and modal backs, selects the Adventure, Omen or Prepare
+inset, and for double-faced tokens compares faces with the same CR 111.4 name.
+Unsupported multi-face layouts are reported. Each face comparison covers name,
+type line, mana symbols (including repeated pips and `{0}`), colors, power and
+toughness (including `*` and `N+*`), loyalty and defense.
+
+Each mismatch names the definition, face when applicable, field and both values.
+Unknown keys and sets, missing printings and fetch failures also count toward the final
+`checked <N> definitions, <M> problems` summary. Any problem gives exit status 1.
+
+CI checks printing IDs and set tables in the Rust catalog tests and compares
+card faces against the name-keyed fixture in `conformance_tests.rs`. The exact
+printing check is a maintenance command and also covers tokens and inset faces.
 
 ## Effect vocabulary checks
 

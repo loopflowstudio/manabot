@@ -1,17 +1,13 @@
-# Narrow code fork for ML model/observation architecture, belief, and search research:
-# kickoff + ml-review + realign + write-docs, then sliced ml-implement loop with
-# ml-review + realign, final compress, ship-review and deliver.
+# Code fork for model and observation architecture, belief, and search research.
 - kickoff
 - ml-review
-- realign
 - write-docs
 - loop:
     - loop:
         - loop:
             - cmd: sync
             - ml-implement              # one ML/architecture/experiment slice; updates scratch/plan.md and decides: next slice or review
-        - ml-review                     # read-only ML/RL parity, architecture & curve-diagnosis review (extends concept-review)
-        - realign                       # reconciles findings into scratch/plan.md and decides: fix pass or advance
+        - ml-review
     - compress
     - review-and-publish
     - interactive: ship-review
