@@ -101,6 +101,7 @@ fn austere_command() -> CardDefinition {
                 min: 2,
                 up_to: Some(2.into()),
                 unchosen: false,
+                when_kicked: None,
             })],
             text_box: text_box.into(),
             ..Default::default()

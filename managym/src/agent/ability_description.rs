@@ -168,6 +168,7 @@ fn modes_description(triggering: TriggerText, rule: &Modes) -> String {
         min,
         up_to,
         unchosen,
+        ..
     } = rule;
     format!(
         "Choose {} — {}",

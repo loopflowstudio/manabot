@@ -1266,13 +1266,13 @@ impl Game {
         if self.cast_source_prohibited(player, object) {
             return None;
         }
+        let cast = self.cast_with_available_targets(player, object, cast)?;
         if matches!(
             self.spell_mode_selection(player, object, cast, &[]),
             super::modes::ModeSelection::Impossible
         ) {
             return None;
         }
-        let cast = self.cast_with_available_targets(player, object, cast)?;
         if !prohibitions.is_empty() {
             self.check_cast_prohibitions(player, object, cast, prohibitions)
                 .ok()?;

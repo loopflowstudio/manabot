@@ -1827,6 +1827,7 @@ fn wardens_of_the_cycle() -> CardDefinition {
                     ],
                     up_to: None,
                     unchosen: false,
+                    when_kicked: None,
                 }),
             }],
             text_box: text_box.into(),
@@ -3379,6 +3380,7 @@ fn apothecary_stomper() -> CardDefinition {
                     min: 0,
                     up_to: None,
                     unchosen: false,
+                    when_kicked: None,
                     modes: vec![
                         vec![Effect::put_counters(
                             ObjectSelector::Target(TargetSpec::creature_you_control()),
@@ -4103,6 +4105,7 @@ fn kykar_zephyr_awakener() -> CardDefinition {
                 program: TriggerProgram::Modes(Modes {
                     min: 0,
                     unchosen: false,
+                    when_kicked: None,
                     up_to: None,
                     modes: vec![
                         vec![Effect::TargetClause {
@@ -4717,6 +4720,7 @@ fn sylvan_scavenging() -> CardDefinition {
                     min: 0,
                     up_to: None,
                     unchosen: false,
+                    when_kicked: None,
                     modes: vec![
                         vec![Effect::put_counters(
                             ObjectSelector::Target(TargetSpec::creature_you_control()),

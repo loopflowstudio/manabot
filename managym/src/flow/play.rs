@@ -1506,8 +1506,18 @@ impl Game {
             || card.bargain()
             || card.gift().is_some()
             || card.teamwork().is_some();
-        if (alternative || optional) && self.can_pay_cast(player, object, kicked) {
+        let modes_possible = |cast| {
+            !matches!(
+                self.spell_mode_selection(player, object, cast, &[]),
+                ModeSelection::Impossible
+            )
+        };
+        if (alternative || optional)
+            && self.can_pay_cast(player, object, kicked)
+            && modes_possible(kicked)
+        {
             if self.can_pay_cast(player, object, cast)
+                && modes_possible(cast)
                 && self
                     .cast_with_available_targets(player, object, cast)
                     .is_some_and(|available| !available.kicked)
@@ -1560,6 +1570,15 @@ impl Game {
         mut cast: CastChoices,
     ) -> Option<CastChoices> {
         let spell = cast.spell(&self.state[object]);
+        if spell.teamwork().is_some()
+            && !cast.kicked
+            && matches!(
+                self.spell_mode_selection(player, object, cast, &[]),
+                ModeSelection::Impossible
+            )
+        {
+            cast.kicked = true;
+        }
         let requirements = spell.target_requirements();
         for index in 0..requirements.len() {
             if !self.clause_has_targets(player, object, cast, &requirements, index) {
@@ -1666,11 +1685,28 @@ impl Game {
         let Some(rule) = spell.spell_modes() else {
             return ModeSelection::Complete;
         };
-        self.mode_selection(player, rule, chosen, |mode| {
+        let mode_legal = |mode| {
             let requirements = spell.target_requirements_for_modes(&[mode]);
             (0..requirements.len())
                 .all(|index| self.clause_has_targets(player, object, cast, &requirements, index))
-        })
+        };
+        match rule.fixed_for(cast.kicked) {
+            Some(fixed) if chosen.is_empty() => {
+                if fixed.into_iter().all(mode_legal) {
+                    ModeSelection::Complete
+                } else {
+                    ModeSelection::Impossible
+                }
+            }
+            _ => self.mode_selection(player, rule, chosen, mode_legal),
+        }
+    }
+
+    /// The bullets a kicked or unkicked cast fixes without a choice.
+    fn fixed_spell_modes(&self, object: ObjectId, cast: CastChoices) -> Option<Vec<usize>> {
+        cast.spell(&self.state[object])
+            .spell_modes()?
+            .fixed_for(cast.kicked)
     }
 
     fn begin_mode_selection(
@@ -1730,6 +1766,10 @@ impl Game {
         cast: CastChoices,
         chosen_modes: Vec<usize>,
     ) -> Result<(), AgentError> {
+        let chosen_modes = match chosen_modes.is_empty() {
+            true => self.fixed_spell_modes(object, cast).unwrap_or(chosen_modes),
+            false => chosen_modes,
+        };
         match self.spell_mode_selection(player, object, cast, &chosen_modes) {
             ModeSelection::Impossible => Err(AgentError("no legal spell modes".into())),
             ModeSelection::Complete => self.advance_target_selection(SpellTargeting::new(

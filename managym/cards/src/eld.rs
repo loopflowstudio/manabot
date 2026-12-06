@@ -459,6 +459,7 @@ fn charming_prince() -> CardDefinition {
                 program: TriggerProgram::Modes(Modes {
                     min: 0,
                     unchosen: false,
+                    when_kicked: None,
                     up_to: None,
                     modes: vec![
                         vec![Effect::Scry { count: 2 }],

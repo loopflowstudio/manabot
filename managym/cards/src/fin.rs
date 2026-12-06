@@ -2916,6 +2916,7 @@ fn qutrub_forayer() -> CardDefinition {
                 min: 1,
                 up_to: Some(1.into()),
                 unchosen: false,
+                when_kicked: None,
             }))],
             text_box: text_box.into(),
             ..Default::default()
@@ -3326,6 +3327,7 @@ fn gaius_van_baelsar() -> CardDefinition {
                 min: 1,
                 up_to: Some(1.into()),
                 unchosen: false,
+                when_kicked: None,
             }))],
             text_box: text_box.into(),
             ..Default::default()
@@ -3746,6 +3748,7 @@ fn clash_of_the_eikons() -> CardDefinition {
                 min: 1,
                 up_to: Some(3.into()),
                 unchosen: false,
+                when_kicked: None,
             })],
             text_box: text_box.into(),
             ..Default::default()
@@ -3779,6 +3782,7 @@ fn coliseum_behemoth() -> CardDefinition {
                 min: 1,
                 up_to: Some(1.into()),
                 unchosen: false,
+                when_kicked: None,
             }))],
             text_box: text_box.into(),
             ..Default::default()

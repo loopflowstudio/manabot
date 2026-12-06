@@ -2603,9 +2603,33 @@ pub struct Modes {
     pub up_to: Option<EffectValue>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub unchosen: bool,
+    /// What a kicked cast (teamwork) does to the choice of bullets.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub when_kicked: Option<WhenKicked>,
+}
+
+/// How a kicked cast changes which bullets a spell chooses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum WhenKicked {
+    /// "If this spell was cast using teamwork, choose both instead": every
+    /// bullet is chosen.
+    ChooseAll,
+    /// "...instead [do the second thing]": an unkicked cast takes only the
+    /// first bullet and a kicked cast only the second.
+    Instead,
 }
 
 impl Modes {
+    /// The bullets chosen without a choice, when a kicked or unkicked cast
+    /// fixes them (`WhenKicked`).
+    pub fn fixed_for(&self, kicked: bool) -> Option<Vec<usize>> {
+        match (self.when_kicked?, kicked) {
+            (WhenKicked::ChooseAll, true) => Some((0..self.modes.len()).collect()),
+            (WhenKicked::ChooseAll, false) => None,
+            (WhenKicked::Instead, kicked) => Some(vec![usize::from(kicked)]),
+        }
+    }
+
     pub fn selected<'a, 'm>(
         &'a self,
         chosen: &'m [usize],
