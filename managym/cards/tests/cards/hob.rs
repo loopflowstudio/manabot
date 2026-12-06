@@ -766,7 +766,7 @@ fn silvan_rally_takes_up_to_two_milled_lands_and_thranduil_buffs_the_elf() {
     use crate::support::{
         game::{move_from_library, pin_top},
         inspect::{hand, offered_cards, permanent_of},
-        play::{cast_profile, choose, choose_mode, play_land, resolve_top, select_card},
+        play::{cast_profile, choose, play_land, resolve_top, select_card},
     };
     use managym::{agent::action::Action, state::zone::ZoneType};
     let mut s = five_color_setup(&["Thranduil, Sindarin Liege", "Gray Ogre"]);
@@ -774,9 +774,6 @@ fn silvan_rally_takes_up_to_two_milled_lands_and_thranduil_buffs_the_elf() {
     pin_top(&mut s, &["Gray Ogre", "Mountain", "Forest", "Island"]);
     s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
     cast_profile(&mut s, ruler, SpellProfile::Adventure);
-    for _ in 0..2 {
-        choose_mode(&mut s, 1); // {U} for {G/U}
-    }
     resolve_top(&mut s);
     let choices = offered_cards(&s);
     assert_eq!(choices.len(), 3);
@@ -791,9 +788,6 @@ fn silvan_rally_takes_up_to_two_milled_lands_and_thranduil_buffs_the_elf() {
         settle(&mut branch);
         assert_eq!(hand(&branch, 0).len(), count);
         cast_profile(&mut branch, ruler, SpellProfile::Front);
-        for _ in 0..2 {
-            choose_mode(&mut branch, 1); // {U} for {G/U}
-        }
         settle(&mut branch);
         play_land(&mut branch, "Forest");
         settle(&mut branch);
