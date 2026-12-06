@@ -994,7 +994,7 @@ impl ReadSet {
             } => self.state.life = true,
             EffectValue::TurnHistory { .. }
             | EffectValue::Player {
-                quantity: PlayerQuantity::CreaturesAttackedThisTurn,
+                quantity: PlayerQuantity::CreaturesAttackedThisTurn | PlayerQuantity::TurnsTaken,
                 ..
             } => self.state.history = true,
             _ => {}
@@ -1530,6 +1530,7 @@ impl<N> Operation<N> {
                 Modification::SetName(_) => NAME,
                 Modification::SetCreatureTypes(_)
                 | Modification::AddSubtypes(_)
+                | Modification::LoseLandTypes
                 | Modification::AllCreatureTypes => SUBTYPES,
                 Modification::AddTypes(_) | Modification::BecomeCreature => CARD_TYPES,
                 Modification::SetTypes { .. } => CARD_TYPES | SUBTYPES,
@@ -1737,6 +1738,7 @@ fn layer<N>(modification: &Modification<N>) -> Option<Layer> {
         Modification::SetName(_) => Layer::Name,
         Modification::SetCreatureTypes(_)
         | Modification::AddSubtypes(_)
+        | Modification::LoseLandTypes
         | Modification::AllCreatureTypes
         | Modification::AddTypes(_)
         | Modification::SetTypes { .. }
@@ -3731,6 +3733,17 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     details.subtypes.extend(types.iter().cloned());
                     details.added_subtypes.retain(|s| !is_creature_type(s));
                     self.object_mut(id).dirty |= DIRTY_TYPES;
+                }
+                Modification::LoseLandTypes => {
+                    let is_land_type = |s: &String| {
+                        subtype_category(s) == Some(crate::state::subtype::SubtypeCategory::Land)
+                    };
+                    if self.view(id).subtypes.iter().any(is_land_type) {
+                        let details = self.view_mut(id).details_mut();
+                        details.subtypes.retain(|s| !is_land_type(s));
+                        details.added_subtypes.retain(|s| !is_land_type(s));
+                        self.object_mut(id).dirty |= DIRTY_TYPES;
+                    }
                 }
                 Modification::AddSubtypes(types) => {
                     let view = self.view(id);

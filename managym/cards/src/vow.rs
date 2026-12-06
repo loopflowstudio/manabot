@@ -5547,6 +5547,7 @@ fn mischievous_catgeist() -> CardDefinition {
 /// of this turn's end of combat step (CR 511.2) for the remembered object.
 fn sacrifice_at_end_of_combat(remember: ObjectSelector) -> Effect {
     Effect::CreateDelayedTrigger {
+        intervening_if: None,
         x: None,
         remember: Some(remember),
         event: DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
@@ -6678,6 +6679,7 @@ fn heron_of_hope() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             replacement_effects: vec![ReplacementEffect::ModifyLifeGain {
                 who: Actor::You,
+                multiplier: 1,
                 additional: 1,
             }],
             activated_abilities: vec![gains_until_end_of_turn("{1}{W}", Keyword::Lifelink)],
@@ -7559,6 +7561,7 @@ fn alchemists_gambit() -> CardDefinition {
         )];
         if lose {
             during.push(Effect::CreateDelayedTrigger {
+                intervening_if: None,
                 x: None,
                 event: DelayedEvent::EndStep { your_turn: true },
                 frequency: DelayedFrequency::Once,

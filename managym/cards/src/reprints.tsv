@@ -201,18 +201,26 @@ fdn.vanguard_seraph	fdc
 fdn.zimone_paradox_sculptor	pfdn
 fdn.zul_ashur_lich_lord	fdc pfdn
 fin.a_realm_reborn	pfin
+fin.absolute_virtue	pfin
 fin.aerith_gainsborough	pfin ppro
+fin.aettir_and_priwen	pfin
+fin.ancient_adamantoise	pfin
 fin.ardyn_the_usurper	pfin
+fin.astrologians_planisphere	pfin
 fin.balamb_garden_seed_academy	pfin
 fin.balthier_and_fran	pfin
 fin.bartz_and_boko	pfin
+fin.buster_sword	pfin
 fin.cecil_dark_knight	pfin
 fin.choco_seeker_of_paradise	pfin
 fin.clive_ifrits_dominant	pfin
 fin.cloud_midgar_mercenary	pfin pmei ppro pspl
+fin.cloud_planets_champion	pmei
 fin.dion_bahamuts_dominant	pfin
+fin.edgar_king_of_figaro	pfin
 fin.emet_selch_unsundered	pfin
 fin.esper_origins	pfin
+fin.excalibur_ii	pfin
 fin.firion_wild_rose_warrior	pfin
 fin.genji_glove	pfin
 fin.gilgamesh_master_at_arms	pfin
@@ -227,17 +235,21 @@ fin.jumbo_cactuar	pfin
 fin.kain_traitorous_dragoon	pfin
 fin.kefka_court_mage	pfin
 fin.kuja_genome_sorcerer	pfin
+fin.lightning_army_of_one	pfin
+fin.machinists_arsenal	pfin
 fin.matoya_archon_elder	pfin
 fin.memories_returning	pfin
 fin.minwu_white_mage	pfin
 fin.moogles_valor	pfin
 fin.nibelheim_aflame	pfin
+fin.ninjas_blades	pfin
 fin.sazh_katzroy	pfin
 fin.sazh_s_chocobo	pmei
 fin.sephiroth_fabled_soldier	pfin
 fin.sephiroth_planets_heir	pmei
 fin.serah_farron	pfin
 fin.sin_spiras_punishment	pfin
+fin.starting_town	pfin
 fin.stiltzkin_moogle_merchant	pfin
 fin.summon_bahamut	pfin
 fin.summon_brynhildr	pfin
@@ -246,18 +258,28 @@ fin.summon_knights_of_round	pfin
 fin.summon_leviathan	pfin
 fin.summon_primal_odin	pfin
 fin.summon_titan	pfin
+fin.summoners_grimoire	pfin
 fin.tellah_great_sage	pfin
 fin.terra_magical_adept	pfin
+fin.the_darkness_crystal	pfin
+fin.the_earth_crystal	pfin
 fin.the_fire_crystal	pfin
+fin.the_masamune	pfin
 fin.the_regalia	pfin
+fin.the_wandering_minstrel	pfin
+fin.the_water_crystal	pfin
+fin.the_wind_crystal	pfin
 fin.tifa_lockhart	pf25 pfin
 fin.ultima	pfin pss5
+fin.ultima_origin_of_oblivion	pfin
 fin.ultimecia_temporal_threat	pmei
 fin.venat_heart_of_hydaelyn	pfin
 fin.vincent_valentine	pfin
 fin.vivi_ornitier	pfin
 fin.yshtola_rhul	pfin
+fin.zack_fair	pmei
 fin.zenos_yae_galvus	pfin
+fin.zidane_tantalus_thief	pmei
 fin.zodiark_umbral_god	pfin
 fra.aerid_konstrari	pfra
 fra.ajani_resolute	pfra

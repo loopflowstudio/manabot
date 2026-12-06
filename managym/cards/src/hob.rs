@@ -697,7 +697,9 @@ fn eagles_rescue() -> CardDefinition {
                     under: None,
                     with_counter: None,
                     linked: None,
-                    attach_to: Some(AttachHost::Permanent(ObjectSelector::Target(small))),
+                    attach_to: Some(AttachHost::Permanent(Box::new(ObjectSelector::Target(
+                        small,
+                    )))),
                     library_end: None,
                     face_down: false,
                     unrevealed: false,
@@ -2005,6 +2007,7 @@ fn roads_go_ever_ever_on() -> CardDefinition {
                 Ability::chapter(
                     4,
                     vec![Effect::CreateDelayedTrigger {
+                        intervening_if: None,
                         x: None,
                         event: DelayedEvent::Whenever(Box::new(TriggerCondition::attacks(
                             TriggerSubject::you_control(CardPredicate::creature()),
@@ -3690,6 +3693,7 @@ fn the_eagles_are_coming() -> CardDefinition {
                 // CR 603.7c: the count is fixed now; returned tokens count
                 // even after they cease to exist.
                 Effect::CreateDelayedTrigger {
+                    intervening_if: None,
                     event: DelayedEvent::Upkeep,
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::Never,
@@ -3789,6 +3793,8 @@ fn head_of_the_hunt() -> CardDefinition {
                 controlled_by: Actor::Opponent,
                 predicate: CardPredicate::creature(),
                 then: vec![Effect::create_tokens("token.wolf_2_2_g", 1)],
+                linked: false,
+                gain_life: 0,
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -5113,8 +5119,8 @@ fn bifur_melodic_rider() -> CardDefinition {
                 .into(),
             }],
             statics: vec![StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
-                scope: StaticScope::you_control(dwarf()),
                 condition: Some(Condition::HasEnduringStory),
+                ..AdditionalTriggers::of(StaticScope::you_control(dwarf()))
             })],
             ..Default::default()
         },

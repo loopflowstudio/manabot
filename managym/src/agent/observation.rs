@@ -719,7 +719,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 56] = [
+pub const MODIFICATION_NAMES: [&str; 59] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -775,6 +775,9 @@ pub const MODIFICATION_NAMES: [&str; 56] = [
     "EntersWithCounters",
     "PreventDamageTo",
     "CantActivatePowerUp",
+    "DoubleDamageReceived",
+    "ProtectionFromOpponents",
+    "LoseLandTypes",
     "Harnessed",
 ];
 
@@ -839,6 +842,7 @@ impl ContinuousEffectData {
             Modification::LoyaltyAtInstantSpeed(_)
             | Modification::CantCast(_)
             | Modification::PreventDamageTo(_)
+            | Modification::DoubleDamageReceived
             | Modification::SetName(_)
             | Modification::AddTypes(_)
             | Modification::SetTypes { .. }
@@ -859,6 +863,7 @@ impl ContinuousEffectData {
                     Modification::LoyaltyAtInstantSpeed(_) => "LoyaltyAtInstantSpeed",
                     Modification::CantCast(_) => "CantCast",
                     Modification::PreventDamageTo(_) => "PreventDamageTo",
+                    Modification::DoubleDamageReceived => "DoubleDamageReceived",
                     Modification::SetName(_) => "SetName",
                     Modification::AddTypes(_) => "AddTypes",
                     Modification::SetTypes { .. } => "SetTypes",
@@ -876,6 +881,7 @@ impl ContinuousEffectData {
                 data.subtypes = subtypes.clone();
                 "AddSubtypes"
             }
+            Modification::LoseLandTypes => "LoseLandTypes",
             Modification::BecomeCreature => "BecomeCreature",
             Modification::AllCreatureTypes => "AllCreatureTypes",
             Modification::Nonlegendary => "Nonlegendary",
@@ -924,6 +930,7 @@ impl ContinuousEffectData {
             Modification::CantActivatePowerUp => "CantActivatePowerUp",
             Modification::Hexproof => "Hexproof",
             Modification::ProtectionFromEverything => "ProtectionFromEverything",
+            Modification::ProtectionFromOpponents => "ProtectionFromOpponents",
             Modification::PhasedOut => "PhasedOut",
             Modification::Control => "Control",
             Modification::ModeChosen { mode } => {
@@ -1265,7 +1272,9 @@ impl crate::flow::game::PendingChoice {
                 ..
             } => match parent.chosen().get(slots[*next])? {
                 Target::Permanent(id) => game.permanent_object(*id),
-                Target::StackSpell(object) | Target::GraveyardCard(object) => Some(*object),
+                Target::StackSpell(object)
+                | Target::GraveyardCard(object)
+                | Target::ExiledCard(object) => Some(*object),
                 Target::Player(_) | Target::StackAbility(_) => None,
             },
             Self::ActivatedTarget(targeting) => game.activation_object(targeting.source),
@@ -2406,7 +2415,7 @@ impl Observation {
                     card_id: None,
                 })
             }
-            Target::GraveyardCard(object) => Some(StackTargetData {
+            Target::GraveyardCard(object) | Target::ExiledCard(object) => Some(StackTargetData {
                 kind: StackTargetKindData::Card,
                 player_id: None,
                 permanent_id: None,
@@ -2633,6 +2642,7 @@ impl Observation {
             | GameEvent::PermanentTapped { .. }
             | GameEvent::PermanentUntapped { .. }
             | GameEvent::PermanentTransformed { .. }
+            | GameEvent::ControlChanged { .. }
             | GameEvent::DayNightChanged { .. }
             | GameEvent::PermanentTargeted { .. }
             | GameEvent::CardsLeftGraveyard { .. }
@@ -2917,7 +2927,8 @@ impl Observation {
                     .as_ref()
                     .map(|perm| vec![perm.id])
                     .unwrap_or_default(),
-                crate::state::target::Target::GraveyardCard(object) => {
+                crate::state::target::Target::GraveyardCard(object)
+                | crate::state::target::Target::ExiledCard(object) => {
                     vec![game.state[object].id]
                 }
                 crate::state::target::Target::StackSpell(object_id) => {

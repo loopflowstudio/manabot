@@ -484,6 +484,15 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         or_enters: bool,
     },
+    /// A permanent's control passes from one player to another (CR 108.4).
+    /// `from` and `to` are relative to the ability's controller; the subject
+    /// is matched as the permanent now is, so "a permanent you control" is
+    /// written `from: You` over an unrestricted subject.
+    ControlChanged {
+        subject: TriggerSubject,
+        from: Actor,
+        to: Actor,
+    },
     /// "When [subject] dies." — battlefield to graveyard (CR 700.4): once
     /// for each matching permanent (`Object`), or once for one or more
     /// matching permanents that die simultaneously (`Batch`), each matched
@@ -919,6 +928,14 @@ pub enum Condition {
     ObjectsShareColor {
         of: Box<ObjectSelector>,
     },
+    /// Resolution only: every object `attachment` selects (and at least one)
+    /// is attached to a permanent `host` allows that matches `predicate`
+    /// ("if it's attached to a creature you control").
+    AttachedTo {
+        attachment: Box<ObjectSelector>,
+        host: Whose,
+        predicate: CardPredicate,
+    },
     /// Resolution only: the spell whose casting triggered the ability
     /// matches [predicate] ("If that spell is a Lesson").
     TriggeringSpellMatches(CardPredicate),
@@ -1153,6 +1170,7 @@ impl Condition {
         match self {
             Self::Compare { left, right, .. } => left.reads(read) || right.reads(read),
             Self::ObjectsShareColor { of } => of.reads(read),
+            Self::AttachedTo { attachment, .. } => attachment.reads(read),
             Self::AllOf(items) | Self::AnyOf(items) => items.iter().any(|item| item.reads(read)),
             Self::TriggeringHadCounters
             | Self::TriggeringMatches(_)
@@ -1175,6 +1193,7 @@ impl Condition {
                 .fold(Needs::default(), Needs::union),
             Self::Not(condition) => condition.needs(),
             Self::ObjectsShareColor { of } => Needs::FRAME.union(of.needs()),
+            Self::AttachedTo { attachment, .. } => Needs::FRAME.union(attachment.needs()),
             Self::Kicked
             | Self::OwnsMeldPair { .. }
             | Self::SourceUnprepared
@@ -1490,6 +1509,10 @@ pub enum TriggerSubject {
     /// source tapped to pay a crew cost this turn (CR 702.122a, d). A new
     /// appearance of either has no crew history (CR 400.7).
     CrewedByThis { predicate: Box<CardPredicate> },
+    /// An object a delayed trigger captured when it was created. The
+    /// watcher admits only events about those exact objects, so a printed
+    /// trigger never uses it.
+    Remembered,
     /// "the chosen creature": a permanent this source's linked choosing
     /// ability recorded on it (CR 607.2).
     ChosenBySource,
@@ -1825,6 +1848,9 @@ pub enum PlayerQuantity {
     LifeTotal,
     StartingLife,
     CardsInHand,
+    /// Turns this player has begun, including the current one ("your first,
+    /// second, or third turn of the game").
+    TurnsTaken,
     /// Distinct creatures this player declared as attackers this turn (CR 508.1, 508.4).
     CreaturesAttackedThisTurn,
 }
@@ -2282,6 +2308,9 @@ pub enum ObjectSelector {
     /// The permanent whose event fired the trigger ("that creature", "that
     /// token"), which the trigger keeps as its context.
     Triggering,
+    /// The player the trigger concerns ("that player" damaged), as an
+    /// `ApplyContinuous` recipient.
+    TriggeringPlayer,
     /// Objects captured when a delayed trigger was created, still in the same
     /// incarnation; separate from the object supplied by its triggering event.
     Remembered,
@@ -2556,6 +2585,7 @@ impl ObjectSelector {
             | Self::ClauseTarget(_)
             | Self::AllTargets
             | Self::Triggering
+            | Self::TriggeringPlayer
             | Self::Attached
             | Self::CreatedThisWay
             | Self::Amassed
@@ -2855,6 +2885,11 @@ pub enum Effect {
         what: ObjectSelector,
     },
     Unprepare {
+        what: ObjectSelector,
+    },
+    /// Unattach each permanent `what` names from what it is attached to
+    /// (CR 701.3d); a permanent attached to nothing is unchanged.
+    Unattach {
         what: ObjectSelector,
     },
     /// Harness each permanent `what` names (CR 701.64a); one already
@@ -3398,6 +3433,11 @@ pub enum Effect {
     /// `effects` trigger from this spell or ability's source. Their targets
     /// are chosen as the delayed ability is put on the stack.
     CreateDelayedTrigger {
+        /// Checked when the watcher would trigger and again on resolution
+        /// (CR 603.4); a false check at trigger time leaves a `Once`
+        /// watcher waiting.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        intervening_if: Option<Box<Condition>>,
         event: DelayedEvent,
         frequency: DelayedFrequency,
         expiry: DelayedExpiry,
@@ -3891,6 +3931,10 @@ pub struct TargetSpec {
     /// Require a stack object with exactly one target.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub single_target: bool,
+    /// Admit only exile cards exiled with the targeting ability's source
+    /// (CR 607.2a); the exile branch of `objects` carries their predicate.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub exiled_with_source: bool,
 }
 
 impl From<ObjectClause> for TargetSpec {
@@ -3949,6 +3993,21 @@ impl TargetSpec {
 
     pub fn graveyard_card_opponent_owns(predicate: CardPredicate) -> Self {
         ObjectClause::graveyard_card_by(Actor::Opponent, predicate).into()
+    }
+
+    /// "Target card exiled with this permanent" (CR 607.2a).
+    pub fn exiled_with_source(predicate: CardPredicate) -> Self {
+        Self {
+            objects: ObjectClause::new(ZoneSet::single(ZoneType::Exile), predicate),
+            exiled_with_source: true,
+            ..Self::default()
+        }
+    }
+
+    pub fn exile_predicates(&self) -> impl Iterator<Item = &CardPredicate> {
+        self.object_clause(ZoneType::Exile)
+            .into_iter()
+            .flat_map(|clause| clause.branches_in(ZoneType::Exile).map(|b| &b.predicate))
     }
 
     pub fn player() -> Self {
@@ -4159,7 +4218,7 @@ impl TargetSpec {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum AttachHost {
     Player(PlayerSelector),
-    Permanent(ObjectSelector),
+    Permanent(Box<ObjectSelector>),
 }
 
 impl AttachHost {
@@ -4281,7 +4340,7 @@ impl ObjectSelector {
         match self {
             Self::This | Self::ExactSource | Self::Attached => Needs::SOURCE,
             Self::Affected => Needs::AFFECTED,
-            Self::Triggering => Needs::TRIGGERING,
+            Self::Triggering | Self::TriggeringPlayer => Needs::TRIGGERING,
             Self::Zone(_) => Needs::default(),
             Self::Matching { of, predicate } => of.needs().union(Needs::predicate(predicate)),
             Self::AttachedTo(of) => of.needs(),
@@ -4705,6 +4764,7 @@ impl Effect {
             | Effect::Harness { what: selector }
             | Effect::Tap { what: selector }
             | Effect::Untap { what: selector }
+            | Effect::Unattach { what: selector }
             | Effect::Destroy { what: selector }
             | Effect::Airbend { what: selector }
             | Effect::GainControl { what: selector, .. }
@@ -4919,6 +4979,7 @@ impl Effect {
             | Effect::Unprepare { .. }
             | Effect::Harness { .. }
             | Effect::Untap { .. }
+            | Effect::Unattach { .. }
             | Effect::RemoveCounters { .. }
             | Effect::RemoveAllCounters { .. }
             | Effect::Destroy { .. }
@@ -5150,6 +5211,7 @@ impl Effect {
     /// Copy the next matching spell its controller casts this turn.
     pub fn copy_next_spell_this_turn(predicate: CardPredicate) -> Self {
         Self::CreateDelayedTrigger {
+            intervening_if: None,
             remember: None,
             x: None,
             event: DelayedEvent::YouCastSpell(Box::new(predicate)),
@@ -5565,6 +5627,7 @@ impl Effect {
     /// Bind the objects now for the first subsequent occurrence (CR 603.7).
     pub fn when_next(event: DelayedEvent, remember: ObjectSelector, effects: Vec<Effect>) -> Self {
         Self::CreateDelayedTrigger {
+            intervening_if: None,
             event,
             remember: Some(remember),
             x: None,
@@ -5645,6 +5708,10 @@ impl Effect {
             what,
             optional: false,
         }
+    }
+
+    pub fn unattach(what: ObjectSelector) -> Self {
+        Effect::Unattach { what }
     }
 
     pub fn untap(what: ObjectSelector) -> Self {
@@ -5990,6 +6057,7 @@ impl TriggerCondition {
             | Self::SpellTargetsOnlyThis { .. }
             | Self::EntersTheBattlefield { .. }
             | Self::Transforms { .. }
+            | Self::ControlChanged { .. }
             | Self::Dies { .. }
             | Self::LeavesTheBattlefield { .. }
             | Self::Attacks { .. }

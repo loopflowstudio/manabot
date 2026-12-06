@@ -269,6 +269,7 @@ fn splinter_twin() -> CardDefinition {
                         tapped_and_attacking: false,
                     },
                     Effect::CreateDelayedTrigger {
+                        intervening_if: None,
                         x: None,
                         remember: Some(ObjectSelector::CreatedThisWay),
                         event: DelayedEvent::EndStep { your_turn: false },

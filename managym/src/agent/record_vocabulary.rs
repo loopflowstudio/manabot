@@ -383,7 +383,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, Restriction;
         CantActivateNonmanaAbilities, CantAttackOrBlock, DoesntUntap, CantBeBlocked,
         CantBeBlockedByMoreThanOne, CantBeAttackedByMoreThanOne, AttacksEachCombat,
-        CantBlock, BlocksEachCombat, CantAttackAlone, CantAttack,
+        CantBlock, BlocksEachCombat, CantAttackAlone, CantAttack, CantActivateAbilities, MustBeBlocked,
     );
 
     witnesses!(out, LibraryEnd;
@@ -468,6 +468,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Add(Box::new(EffectValue::Fixed(1))),
         Prevent(1),
         PreventAll,
+        RedirectToSource,
         PreventAndRemoveCounters { kind: counter, then: vec![] },
     );
     witnesses!(out, PlayDuration;
@@ -604,6 +605,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         LoyaltyAtInstantSpeed(predicate()),
         CantCast(predicate()),
         PreventDamageTo(predicate()),
+        DoubleDamageReceived,
         EntersWithCounters { kind: counter, count: Box::new(EffectValue::Fixed(1)) },
         // Other modifications are projected as fact rows or their own fields.
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,
@@ -614,7 +616,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             MaxHandSize, DamageCantBePrevented, PreventDamageDealtBy, AdditionalLandPlay,
             NextCreatureCastFlash, CantBeCountered, SkipsCombatPhasesNextTurn, LifeTotalCantChange,
             CantActivatePowerUp,
-            ProtectionFromEverything, Hexproof, PhasedOut, Control, ModeChosen, Prepared,
+            ProtectionFromEverything, ProtectionFromOpponents, LoseLandTypes, Hexproof, PhasedOut, Control, ModeChosen, Prepared,
             HasAbilitiesOfSource, AllCreatureTypes, MultiplyTokens,
     );
     witnesses!(out, ReplacementEffect;
@@ -626,6 +628,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             controlled_by: Actor::You,
             predicate: creature(),
             then: vec![Effect::gain_life(1)],
+            linked: true,
+            gain_life: 2,
         },
         GraveyardInstead { what: GraveyardMover::This, to: Redirect::Exile },
         DiscardedInstead { by: Actor::You, to: ZoneType::Exile },
@@ -633,7 +637,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         DrawInstead { who: Actor::You, except_first_in_draw_step: true, effects: vec![] },
         ConniveInstead { controlled_by: Actor::You, predicate: creature(), effects: vec![] },
         PreventCombatDamage,
-        ModifyLifeGain { who: Actor::You, additional: 1 },
+        ModifyLifeGain { who: Actor::You, multiplier: 1, additional: 1 },
+        ModifyMill { who: Actor::Opponent, multiplier: 1, additional: 4 },
         ModifyDamage {
             source: DamageSource::any(Actor::You),
             recipient: DamageRecipient::any(Actor::You),
@@ -641,6 +646,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             transform: DamageTransform::Prevent(1),
         },
         EntersTapped { on: EntryScope::This },
+        EntersUntapped,
         EntersTappedUnless(EntryUnless::Condition(Condition::YourTurn)),
         EntersWithCounters {
             on: EntryScope::This, kind: counter, count: EffectValue::Fixed(1), condition: Some(Condition::YourTurn),
@@ -651,6 +657,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             effects_only: true, kind: Some(counter), predicate: creature(), multiplier: 2, additional: 1,
         },
         MultiplyTokens { multiplier: 2 },
+        AddTokens { predicate: creature(), token: "token.spirit".into(), count: 1 },
         ReplaceTokenCreation { predicate: creature(), token: "token.spirit".into() },
         EntersAsCopy {
             on: EntryCopyScope::This(ObjectClause::creature()),

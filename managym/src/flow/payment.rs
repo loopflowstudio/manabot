@@ -1375,11 +1375,22 @@ impl Game {
 
     /// Whether `player`'s graveyard holds the cards `cost` exiles.
     pub(crate) fn graveyard_holds(&self, player: PlayerId, cost: &GraveyardExile) -> bool {
+        self.graveyard_shortfall_count(player, cost) == 0
+    }
+
+    /// How many additional matching cards `player`'s graveyard still needs to
+    /// satisfy `cost`.
+    pub(crate) fn graveyard_shortfall_count(
+        &self,
+        player: PlayerId,
+        cost: &GraveyardExile,
+    ) -> usize {
         let count = usize::from(cost.count);
-        self.graveyard_exile_matches(player, cost.source, cost.excluded, &cost.predicate)
+        let have = self
+            .graveyard_exile_matches(player, cost.source, cost.excluded, &cost.predicate)
             .take(count)
-            .count()
-            == count
+            .count();
+        count - have
     }
 
     /// What `player` may choose next for a pending graveyard-exile cost,

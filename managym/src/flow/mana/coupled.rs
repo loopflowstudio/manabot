@@ -611,6 +611,42 @@ impl CoupledSearch<'_, '_> {
             .is_none_or(|need| game.graveyard_holds(self.payment.player, need))
     }
 
+    /// Whether remaining mana activations can still put enough cards into
+    /// `player`'s graveyard to meet a pending graveyard-exile cost (CR 111.7).
+    fn graveyard_reachable(&self, game: &Game, model: &PaymentModel<'_>) -> bool {
+        let Some(need) = &self.payment.graveyard else {
+            return true;
+        };
+        let player = self.payment.player;
+        let shortfall = game.graveyard_shortfall_count(player, need);
+        if shortfall == 0 {
+            return true;
+        }
+        let mut potential = 0usize;
+        for source in model.sources.iter() {
+            let mut sacrifices_self = false;
+            for ability in &source.abilities {
+                if ability.facts.unverified_suffix
+                    || ability
+                        .chosen
+                        .as_ref()
+                        .is_some_and(|c| c.how == How::Sacrificed)
+                {
+                    return true;
+                }
+                sacrifices_self |= ability.facts.sacrifices;
+            }
+            if sacrifices_self {
+                let object = &game.state[source.object];
+                if object.is_card() && object.owner == player {
+                    // A melded permanent separates into two cards in the graveyard.
+                    potential += 2;
+                }
+            }
+        }
+        potential >= shortfall
+    }
+
     fn after(
         &mut self,
         mut game: Game,
@@ -856,6 +892,9 @@ impl CoupledSearch<'_, '_> {
             return self.graveyard_holds(&game).then(Vec::new);
         }
         let (model, profile) = self.reserved_model(&game, obligations);
+        if !funding && !self.graveyard_reachable(&game, &model) {
+            return None;
+        }
         let loses_rules = model
             .sources
             .iter()
@@ -899,11 +938,42 @@ impl CoupledSearch<'_, '_> {
             }
         }
 
-        // An invariant source only needs a native transition while funding a
-        // native activation. Else the pure finish accounts for its supply.
+        // Invariant steps — and sensitive steps when nothing left can mutate the
+        // board — only need native transitions while funding a native activation.
+        // Else the pure finish already accounted for their supply.
         let mut classes = SourceClassCache::new(&model, obligations, fee_purpose);
         let prefix_taps = self.prefix_taps;
         let all_sources = self.policy == SourcePolicy::All && prefix_taps.is_none();
+        let life_mutates = profile.activation_mutates(
+            ActivationFacts {
+                life: true,
+                ..Default::default()
+            },
+            Help::default(),
+        );
+        let can_mutate = model
+            .sources
+            .iter()
+            .zip(&roles)
+            .any(|(source, (fixed, abilities))| {
+                source.fixed.is_some() && *fixed == PaymentCoupling::Mutator
+                    || all_sources
+                        && abilities
+                            .iter()
+                            .any(|&role| role == PaymentCoupling::Mutator)
+            })
+            || obligations.iter().any(|obligation| match obligation {
+                Obligation::Helped(helped) => {
+                    profile.stateful_delve()
+                        && helped.permissions.help.delve.is_some()
+                        && helped.cost.generic() > 0
+                        || profile.stateful_tap()
+                            && (helped.permissions.help.convoke || helped.permissions.waterbend > 0)
+                        || helped.life > 0 && life_mutates
+                }
+                Obligation::PayLife(amount) => *amount > 0 && life_mutates,
+                _ => false,
+            });
         let production_allowed = funding
             || match obligations.first() {
                 Some(Obligation::Pay { cost, .. }) => cost.mana_value > 0,
@@ -929,7 +999,11 @@ impl CoupledSearch<'_, '_> {
                         .filter_map(|(ability, &role)| all_sources.then_some((role, ability.kind))),
                 );
             let mut steps = steps
-                .filter(|(role, _)| *role != PaymentCoupling::Invariant || funding)
+                .filter(|(role, _)| {
+                    funding
+                        || *role == PaymentCoupling::Mutator
+                        || (*role == PaymentCoupling::Sensitive && can_mutate)
+                })
                 .peekable();
             if steps.peek().is_none() || !classes.first_transition(&game, index) {
                 continue;

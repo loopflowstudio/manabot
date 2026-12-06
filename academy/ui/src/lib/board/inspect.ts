@@ -27,7 +27,9 @@ const DURATIONS: Record<string, string> = {
 };
 
 export function effectLabel(effect: ContinuousEffect): string {
-  const duration = DURATIONS[effect.duration];
+  const duration = effect.duration.startsWith('WhileAffectedHasCounter(')
+    ? 'while it has the counter'
+    : DURATIONS[effect.duration];
   return [effect.source ?? 'An effect', duration].filter(Boolean).join(', ');
 }
 

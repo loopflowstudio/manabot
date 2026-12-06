@@ -111,6 +111,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         heartwood(),
         forest_tentacle(),
         blue_red_elemental(),
+        all_colors_elemental(),
         inkling(),
         red_white_spirit(),
         rat(),
@@ -119,6 +120,16 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
             "token.hero",
             "d0657ce1-bf75-4007-ac1b-0623eb263357",
             creature(face([CardType::Creature], &["Hero"], ""), 1, 1, []),
+        ),
+        token(
+            "token.frog",
+            "e3c84944-23b8-40d7-9b25-c746b08b4dc4",
+            creature(
+                face([CardType::Creature], &["Frog"], ""),
+                1,
+                1,
+                [Color::Green],
+            ),
         ),
         token(
             "token.moogle",
@@ -1638,6 +1649,29 @@ fn angel_3_3_u_flying() -> TokenDefinition {
                 [Color::Blue],
             )
         },
+    )
+}
+
+fn all_colors_elemental() -> TokenDefinition {
+    token(
+        "token.all_colors_elemental",
+        "fe592a5c-5e6e-40ed-8818-f4651bcf2fe8",
+        creature(
+            face(
+                [CardType::Creature],
+                &["Elemental"],
+                "This token is all colors.",
+            ),
+            2,
+            2,
+            [
+                Color::White,
+                Color::Blue,
+                Color::Black,
+                Color::Red,
+                Color::Green,
+            ],
+        ),
     )
 }
 
