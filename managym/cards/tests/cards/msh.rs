@@ -621,6 +621,49 @@ fn teamwork_does_not_offer_the_last_mana_creature_after_selected_ones() {
     assert!(offers_tap(&s, card_of(&s, bear)));
 }
 
+#[test]
+fn teamwork_keeps_folded_elves_selectable_and_reserves_the_last_green_source() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::offered_cards,
+        play::{pay_rest, selection_command},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Go Nuts!", "Llanowar Elves", "Runeclaw Bear"]);
+    let bears = [(); 2].map(|_| s.force_permanent_on_battlefield(0, "Runeclaw Bear"));
+    let ready = [(); 3].map(|_| {
+        let elf = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        clear_summoning_sickness(&mut s, elf);
+        card_of(&s, elf)
+    });
+    let sick = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let sick = card_of(&s, sick);
+    go_nuts_at_tap_choice(&mut s, bears[0]);
+
+    // Go Nuts! targets one Bear, so both Bears retain distinct offers.
+    let [target, other] = bears.map(|id| card_of(&s, id));
+    assert_eq!(offered_cards(&s), [target, other, ready[0], sick]);
+    assert_eq!(s.game().action_aliases(), &[(2, ready[1]), (2, ready[2])]);
+    for &elf in &ready[..2] {
+        let command = selection_command(&s, elf);
+        s.game_mut().execute_semantic_command(&command).unwrap();
+    }
+    // The second tap used the former alias. Only the sick Elf can still
+    // contribute power while leaving a source of {G} for the spell.
+    assert_eq!(offered_cards(&s), [target, other, sick]);
+    assert!(s.game().action_aliases().is_empty());
+    let command = selection_command(&s, sick);
+    s.game_mut().execute_semantic_command(&command).unwrap();
+    pay_rest(&mut s);
+    assert_eq!(
+        top_spell(&s)
+            .spent
+            .contributed(How::Tapped, Toward::Teamwork)
+            .collect::<Vec<_>>(),
+        [ready[0], ready[1], sick],
+    );
+}
+
 /// A 1/1 mana creature cannot be chosen when the power it leaves behind is
 /// still short because the remaining creatures must pay the mana.
 #[test]

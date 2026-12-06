@@ -2598,17 +2598,39 @@ impl Game {
         // still be covered by the creatures left untapped.
         if source.is_none() && payment.owes_mana() {
             let mana = payment.mana().0;
-            let chosen: Vec<_> = selected
+            let mut tapped: Vec<_> = selected
                 .iter()
                 .filter_map(|object| self.state.permanent_of(*object))
                 .collect();
-            candidates.retain(|(id, power)| {
-                let mut tapped = chosen.clone();
-                tapped.push(*id);
-                self.any_teamwork_board(player, owed - power, &tapped, &mut |board| {
-                    board.can_pay_mana_cost(player, mana)
-                })
-            });
+            let mut can_finish = |&(id, power): &(PermanentId, i64)| {
+                tapped.push(id);
+                let payable =
+                    self.any_teamwork_board(player, owed - power, &tapped, &mut |board| {
+                        board.can_pay_mana_cost(player, mana)
+                    });
+                tapped.pop();
+                payable
+            };
+            // Swapping interchangeable creatures leaves the same power and mana
+            // available. Share the answer, keeping each physical tap in order.
+            if let Some(reps) =
+                self.interchangeable_permanent_reps(candidates.iter().map(|&(id, _)| Some(id)))
+            {
+                let mut answers = Vec::with_capacity(candidates.len());
+                candidates.retain(|candidate| {
+                    let payable = match reps[answers.len()] {
+                        Some(rep) => {
+                            debug_assert_eq!(answers[rep], can_finish(candidate));
+                            answers[rep]
+                        }
+                        None => can_finish(candidate),
+                    };
+                    answers.push(payable);
+                    payable
+                });
+            } else {
+                candidates.retain(can_finish);
+            }
         }
         candidates
     }
