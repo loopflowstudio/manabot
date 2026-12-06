@@ -431,6 +431,9 @@ impl Game {
     /// Save the lower bounds at a visibility boundary. Explicit reveals
     /// join the current evidence before their objects move or are shuffled.
     pub(crate) fn remember_decklist(&mut self, owner: PlayerId, revealed: &[ObjectId]) {
+        if !self.record_viewer_history {
+            return;
+        }
         let viewer = PlayerId(1 - owner.0);
         let empty = SeenLedger::default();
         let seen = self.seen.as_ref().map_or(&empty, |seen| &seen[viewer.0]);
@@ -468,6 +471,9 @@ impl Game {
     }
 
     pub(crate) fn remember_sideboard_card(&mut self, owner: PlayerId, definition: CardDefId) {
+        if !self.record_viewer_history {
+            return;
+        }
         self.remember_decklist(owner, &[]);
         let viewer = PlayerId(1 - owner.0);
         let seen = self.seen.get_or_insert_with(Default::default);

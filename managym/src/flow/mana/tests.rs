@@ -2618,8 +2618,11 @@ fn indexed_filter_fees_and_useful_tap_offers_preserve_exact_semantics() {
         player,
         payment: Box::new(payment),
     });
-    let actions =
-        game.compute_announced_mana_actions(player, game.pending_payment(player).unwrap());
+    let actions = game.compute_announced_mana_actions(
+        player,
+        game.pending_payment(player).unwrap(),
+        Some(&game.state.help_taps),
+    );
     let taps: Vec<_> = actions
         .into_iter()
         .filter(|action| matches!(action, Action::TapForMana { .. }))

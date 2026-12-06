@@ -738,6 +738,9 @@ pub(crate) struct Revisions {
 pub struct TrackedState {
     state: GameState,
     revisions: Revisions,
+    // Exact forks may share this immutable answer. Keep it with the state
+    // it describes so replacing the whole state replaces the answer too.
+    pub(super) help_taps: super::payment::RetainedHelpTaps,
     #[cfg(debug_assertions)]
     writes: std::num::NonZeroU32,
 }
@@ -747,6 +750,7 @@ impl TrackedState {
         Self {
             state,
             revisions: Revisions::default(),
+            help_taps: Default::default(),
             #[cfg(debug_assertions)]
             writes: std::num::NonZeroU32::MIN,
         }
@@ -765,6 +769,12 @@ impl TrackedState {
 
     #[inline(always)]
     fn note_write(&mut self) {
+        self.help_taps.take();
+        self.note_debug_write();
+    }
+
+    #[inline(always)]
+    fn note_debug_write(&mut self) {
         #[cfg(debug_assertions)]
         {
             self.writes = self
@@ -779,12 +789,12 @@ impl TrackedState {
     // Viewer knowledge changes neither legality nor layered characteristics or
     // mana production. Keep rule caches when only these projections change.
     pub(crate) fn known_hand_mut(&mut self, player: PlayerId) -> &mut BTreeMap<CardDefId, u32> {
-        self.note_write();
+        self.note_debug_write();
         &mut self.state.players[player.0].known_hand
     }
 
     pub(crate) fn known_library_mut(&mut self, player: PlayerId) -> &mut LibraryKnowledge {
-        self.note_write();
+        self.note_debug_write();
         &mut self.state.players[player.0].known_library
     }
 
@@ -841,8 +851,19 @@ impl TrackedState {
         &mut self.state.priority
     }
 
+    pub(super) fn clear_loop_watch(&mut self) {
+        self.note_debug_write();
+        self.state.priority.clear_loop_watch();
+    }
+
+    pub(super) fn require_sba_check(&mut self) {
+        self.note_debug_write();
+        self.state.priority.sba_done = false;
+    }
+
     pub(crate) fn rng_mut(&mut self) -> &mut ChaCha8Rng {
-        self.note_write();
+        // The independent mana solver has no random transitions.
+        self.note_debug_write();
         &mut self.state.rng
     }
 
@@ -864,7 +885,7 @@ impl TrackedState {
     }
 
     pub(crate) fn observation_events_mut(&mut self) -> &mut Vec<GameEvent> {
-        self.note_write();
+        self.note_debug_write();
         &mut self.state.observation_events
     }
 
@@ -1432,6 +1453,8 @@ pub struct Game {
     /// hashing like other projections. Ordinary observation reads share it.
     pub(crate) decision_memory_enabled: bool,
     pub(crate) decision_memory_include_own: bool,
+    /// Only the private, winner-only Monte Carlo playout may omit viewer history.
+    pub(crate) record_viewer_history: bool,
     /// Viewer who supplied the opponent deck for this hypothesized branch.
     pub(crate) hypothesized_for: crate::known_decklist::HypothesisSeat,
     /// Monotone opponent deck evidence indexed by `viewer.0` (copy-on-write).
@@ -1498,6 +1521,7 @@ impl Clone for Game {
             // Search branches retain past facts but never record hypothetical choices.
             decision_memory_enabled: false,
             decision_memory_include_own: self.decision_memory_include_own,
+            record_viewer_history: self.record_viewer_history,
             hypothesized_for: self.hypothesized_for,
             seen: self.seen.clone(),
             skip_trivial: self.skip_trivial,
