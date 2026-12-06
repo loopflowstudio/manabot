@@ -60,6 +60,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         vincent_valentine(),
         garland_knight_of_cornelia(),
         balamb_garden_seed_academy(),
+        sidequest_catch_a_fish(),
+        sidequest_card_collection(),
+        sidequest_hunt_the_mark(),
+        sidequest_raise_a_chocobo(),
         sidequest_play_blitzball(),
         the_emperor_of_palamecia(),
         the_fire_crystal(),
@@ -5367,6 +5371,270 @@ fn balamb_garden_seed_academy() -> CardDefinition {
                 )],
                 ..Default::default()
             }],
+            text_box: back_text.into(),
+            ..Default::default()
+        })),
+    }
+}
+
+fn sidequest_catch_a_fish() -> CardDefinition {
+    let text_box = "At the beginning of your upkeep, look at the top card of your library. If it's an artifact or creature card, you may reveal it and put it into your hand. If you put a card into your hand this way, create a Food token and transform this enchantment.";
+    let back_text = "{T}: Add {W}.\n{3}, {T}, Sacrifice an artifact: Put a +1/+1 counter on each creature you control. Activate only as a sorcery.";
+    let eligible = CardPredicate {
+        card_types_any: vec![CardType::Artifact, CardType::Creature],
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "fin.sidequest_catch_a_fish",
+        scryfall_id: "bdb5452e-d97f-409b-91d0-2664f39b09b8",
+        printed: PrintedCharacteristics {
+            name: "Sidequest: Catch a Fish".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                intervening_if: None,
+                program: vec![Effect::select_cards(
+                    ObjectSelector::LibraryTop(Box::new(1.into())),
+                    eligible,
+                    0,
+                    1.into(),
+                    vec![
+                        Effect::Reveal {
+                            what: ObjectSelector::Selected,
+                        },
+                        Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                        Effect::if_you_do(vec![
+                            Effect::create_tokens("token.food", 1),
+                            Effect::TransformSource,
+                        ]),
+                    ],
+                    vec![],
+                )]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Cooking Campsite".into(),
+            types: CardTypes::new([CardType::Land]),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: tap_source(),
+                    effects: vec![Effect::add_mana(Mana::parse("W"))],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{3}"),
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::Sacrifice(SacrificeCost {
+                            predicate: CardPredicate::card_type(CardType::Artifact),
+                            another: false,
+                            count: 1,
+                        }),
+                    ],
+                    restrictions: ActivationRestrictions::sorcery(),
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::each_you_control(CardPredicate::creature()),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
+                    ..Default::default()
+                },
+            ],
+            color_override: Some(Colors::from_iter([Color::White])),
+            text_box: back_text.into(),
+            ..Default::default()
+        })),
+    }
+}
+
+fn sidequest_card_collection() -> CardDefinition {
+    let text_box = "When this enchantment enters, draw three cards, then discard two cards.\nAt the beginning of your end step, if eight or more cards are in your graveyard, transform this enchantment.";
+    let back_text = "Flying\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)";
+    CardDefinition {
+        key: "fin.sidequest_card_collection",
+        scryfall_id: "8ac3d2c9-5978-4cfb-a746-c901decff093",
+        printed: PrintedCharacteristics {
+            name: "Sidequest: Card Collection".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![
+                Ability::enters(vec![
+                    Effect::draw_cards(3.into()),
+                    Effect::Discard {
+                        what: ObjectSelector::You,
+                        count: 2,
+                    },
+                ]),
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                    intervening_if: Some(Condition::at_least(
+                        ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count(),
+                        8,
+                    )),
+                    program: vec![Effect::TransformSource].into(),
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Magicked Card".into(),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: subtypes(&["Vehicle"]),
+            power: Some(4),
+            toughness: Some(4),
+            color_override: Some(Colors::from_iter([Color::Blue])),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::crew(1)],
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::BecomeCreature,
+                )],
+                ..Default::default()
+            }],
+            text_box: back_text.into(),
+            ..Default::default()
+        })),
+    }
+}
+
+fn sidequest_hunt_the_mark() -> CardDefinition {
+    let text_box = "When this enchantment enters, destroy up to one target creature.\nAt the beginning of your end step, if a creature died under an opponent's control this turn, create a Treasure token. Then if you control three or more Treasures, transform this enchantment.";
+    let back_text = "{1}{B}, Sacrifice another creature or artifact: Yiazmat gains indestructible until end of turn. Tap it.";
+    let target = TargetSpec::creature();
+    CardDefinition {
+        key: "fin.sidequest_hunt_the_mark",
+        scryfall_id: "c3eb2ae5-10de-4c3d-91c8-8734befc80b2",
+        printed: PrintedCharacteristics {
+            name: "Sidequest: Hunt the Mark".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}{B}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![
+                Ability::enters(vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(1, target.clone()),
+                    effects: vec![Effect::destroy(ObjectSelector::Targets(target))],
+                }]),
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                    intervening_if: Some(Condition::at_least(
+                        EffectValue::TurnHistory {
+                            who: PlayerSelector::EachOpponent,
+                            count: TurnCount::CreaturesDied,
+                            turn: HistoryTurn::ThisTurn,
+                            aggregate: Aggregate::Sum,
+                        },
+                        1,
+                    )),
+                    program: vec![
+                        Effect::create_tokens("token.treasure", 1),
+                        Effect::If {
+                            condition: Condition::at_least(
+                                ObjectSelector::each_you_control(CardPredicate::subtype(
+                                    "Treasure",
+                                ))
+                                .count(),
+                                3,
+                            ),
+                            then: vec![Effect::TransformSource],
+                            otherwise: Vec::new(),
+                        },
+                    ]
+                    .into(),
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Yiazmat, Ultimate Mark".into(),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: subtypes(&["Dragon"]),
+            power: Some(5),
+            toughness: Some(6),
+            color_override: Some(Colors::from_iter([Color::Black])),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}{B}"),
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
+                    predicate: CardPredicate {
+                        card_types_any: vec![CardType::Creature, CardType::Artifact],
+                        ..Default::default()
+                    },
+                    another: true,
+                    count: 1,
+                })],
+                effects: vec![
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+                    ),
+                    Effect::tap(ObjectSelector::This),
+                ],
+                ..Default::default()
+            }],
+            text_box: back_text.into(),
+            ..Default::default()
+        })),
+    }
+}
+
+fn sidequest_raise_a_chocobo() -> CardDefinition {
+    let text_box = "When this enchantment enters, create a 2/2 green Bird creature token with \"Whenever a land you control enters, this token gets +1/+0 until end of turn.\"\nAt the beginning of your first main phase, if you control four or more Birds, transform this enchantment.";
+    let back_text = "When this permanent transforms into Black Chocobo, search your library for a land card, put it onto the battlefield tapped, then shuffle.\nLandfall \u{2014} Whenever a land you control enters, Birds you control get +1/+0 until end of turn.";
+    let birds = || ObjectSelector::each_you_control(CardPredicate::subtype("Bird"));
+    CardDefinition {
+        key: "fin.sidequest_raise_a_chocobo",
+        scryfall_id: "0cbf911c-a721-4b84-8645-d83a0966be18",
+        printed: PrintedCharacteristics {
+            name: "Sidequest: Raise a Chocobo".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![
+                Ability::enters(vec![Effect::create_tokens("token.bird_2_2_g_landfall", 1)]),
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::FirstMain, Actor::You),
+                    intervening_if: Some(Condition::at_least(birds().count(), 4)),
+                    program: vec![Effect::TransformSource].into(),
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Black Chocobo".into(),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: subtypes(&["Bird"]),
+            power: Some(2),
+            toughness: Some(2),
+            color_override: Some(Colors::from_iter([Color::Green])),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::Transforms {
+                        subject: TriggerSubject::This,
+                        into: Some(CardPredicate {
+                            named: Some("Black Chocobo".into()),
+                            ..Default::default()
+                        }),
+                        or_enters: false,
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::search_library(
+                        CardPredicate::card_type(CardType::Land),
+                        1.into(),
+                        vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                    )]
+                    .into(),
+                },
+                Ability::when_enters(
+                    TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+                    vec![Effect::until_end_of_turn(birds(), Modification::pump(1, 0))],
+                ),
+            ],
             text_box: back_text.into(),
             ..Default::default()
         })),

@@ -7151,3 +7151,200 @@ fn balamb_garden_costs_one_less_per_other_town_and_flies_as_a_vehicle() {
     assert_eq!(name_of(&s, garden), "Balamb Garden, Airborne");
     assert!(keywords(&s, garden).has(Keyword::Flying));
 }
+
+fn food_count(s: &Scenario) -> usize {
+    battlefield_tokens(s, 0).len()
+}
+
+#[test]
+fn catch_a_fish_takes_an_artifact_or_creature_and_transforms() {
+    for (top, take) in [
+        ("Gray Ogre", true),
+        ("Gray Ogre", false),
+        ("Lightning Bolt", true),
+    ] {
+        let mut s = five_color_setup(&["Sidequest: Catch a Fish", "Gray Ogre", "Lightning Bolt"]);
+        let quest = s.force_permanent_on_battlefield(0, "Sidequest: Catch a Fish");
+        let card = pin_top(&mut s, &[top])[0];
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        resolve_top(&mut s);
+        let eligible = top == "Gray Ogre";
+        if eligible {
+            assert_eq!(offered_cards(&s), vec![card]);
+            if take {
+                select_card(&mut s, card);
+            } else {
+                command(&mut s, |a| matches!(a, Action::Decline { .. }));
+            }
+        }
+        settle(&mut s);
+        let taken = eligible && take;
+        assert_eq!(
+            name_of(&s, quest) == "Cooking Campsite",
+            taken,
+            "{top} {take}"
+        );
+        assert_eq!(food_count(&s), usize::from(taken));
+        assert_eq!(
+            zone_of(&s, card),
+            Some(if taken {
+                ZoneType::Hand
+            } else {
+                ZoneType::Library
+            })
+        );
+    }
+}
+
+#[test]
+fn card_collection_loots_three_two_and_transforms_at_eight_cards() {
+    let mut s = five_color_setup(&["Sidequest: Card Collection", "Forest", "Mountain", "Island"]);
+    let quest = cast(&mut s, "Sidequest: Card Collection");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 3 - 2, "drew three, discarded two");
+    assert_eq!(
+        name_of(&s, permanent_of(&s, quest).unwrap()),
+        "Sidequest: Card Collection"
+    );
+}
+
+#[test]
+fn card_collection_transforms_into_a_vehicle_with_eight_cards_in_the_graveyard() {
+    let mut s = five_color_setup(&["Sidequest: Card Collection", "Forest"]);
+    let quest = s.force_permanent_on_battlefield(0, "Sidequest: Card Collection");
+    for name in ["Forest", "Forest", "Forest"] {
+        plant_in_graveyard(&mut s, 0, name);
+    }
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(
+        name_of(&s, quest),
+        "Sidequest: Card Collection",
+        "three cards"
+    );
+    for name in ["Mountain", "Mountain", "Mountain", "Island", "Island"] {
+        plant_in_graveyard(&mut s, 0, name);
+    }
+    s.advance_to_active_step(0, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(name_of(&s, quest), "Magicked Card");
+}
+
+#[test]
+fn hunt_the_mark_pays_treasure_for_opposing_deaths_and_transforms_at_three() {
+    let mut s = five_color_setup(&["Sidequest: Hunt the Mark", "Gray Ogre"]);
+    let quest = s.force_permanent_on_battlefield(0, "Sidequest: Hunt the Mark");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(battlefield_tokens(&s, 0).len(), 0, "nothing died");
+
+    for turn in 1..=3 {
+        s.advance_to_active_step(0, StepKind::Main);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre = card_of(&s, ogre);
+        move_and_settle(&mut s, ogre, ZoneType::Graveyard);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(battlefield_tokens(&s, 0).len(), turn);
+        assert_eq!(
+            name_of(&s, quest) == "Yiazmat, Ultimate Mark",
+            turn == 3,
+            "turn {turn}"
+        );
+    }
+}
+
+#[test]
+fn hunt_the_mark_ignores_deaths_under_your_control() {
+    let mut s = five_color_setup(&["Sidequest: Hunt the Mark", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Sidequest: Hunt the Mark");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre = card_of(&s, ogre);
+    move_and_settle(&mut s, ogre, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(battlefield_tokens(&s, 0).len(), 0);
+}
+
+#[test]
+fn yiazmat_sacrifices_another_permanent_to_become_indestructible_and_tap() {
+    let mut s = five_color_setup(&["Sidequest: Hunt the Mark", "Gray Ogre", "Cargo Ship"]);
+    let yiazmat = s.force_permanent_on_battlefield(0, "Sidequest: Hunt the Mark");
+    s.game_mut()
+        .transform_permanent(yiazmat, TransformCause::Instruction);
+    let ship = s.force_permanent_on_battlefield(0, "Cargo Ship");
+    let ship = card_of(&s, ship);
+    assert_eq!(name_of(&s, yiazmat), "Yiazmat, Ultimate Mark");
+    activate(&mut s, yiazmat, 0);
+    spend_colorless(&mut s);
+    select_card(&mut s, ship);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ship), Some(ZoneType::Graveyard));
+    assert!(keywords(&s, yiazmat).has(Keyword::Indestructible));
+    assert!(permanent(&s, yiazmat).tapped);
+}
+
+#[test]
+fn raise_a_chocobo_transforms_with_four_birds_and_fetches_a_land() {
+    let mut s = five_color_setup(&["Sidequest: Raise a Chocobo", "Sazh's Chocobo", "Forest"]);
+    let quest = cast(&mut s, "Sidequest: Raise a Chocobo");
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let quest = permanent_of(&s, quest).expect("enchantment resolved");
+    assert_eq!(battlefield_tokens(&s, 0).len(), 1, "the 2/2 Bird token");
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    assert_eq!(name_of(&s, quest), "Sidequest: Raise a Chocobo", "one Bird");
+
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Sazh's Chocobo");
+    }
+    let lands = |s: &Scenario| {
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Battlefield, PlayerId(0))
+            .iter()
+            .filter(|o| s.game().state[**o].types.is_land())
+            .count()
+    };
+    let before = lands(&s);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    resolve_top(&mut s);
+    assert_eq!(name_of(&s, quest), "Black Chocobo");
+    resolve_top(&mut s);
+    select_any_card(&mut s);
+    settle(&mut s);
+    assert_eq!(lands(&s), before + 1);
+}
+
+fn select_any_card(s: &mut Scenario) {
+    if s.action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard { .. }))
+    {
+        command(s, |a| matches!(a, Action::SelectCard { .. }));
+    }
+}
+
+#[test]
+fn cooking_campsite_sacrifices_an_artifact_for_counters_on_every_creature() {
+    let mut s = five_color_setup(&["Sidequest: Catch a Fish", "Gray Ogre", "Cargo Ship"]);
+    let camp = s.force_permanent_on_battlefield(0, "Sidequest: Catch a Fish");
+    s.game_mut()
+        .transform_permanent(camp, TransformCause::Instruction);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ship = s.force_permanent_on_battlefield(0, "Cargo Ship");
+    let ship = card_of(&s, ship);
+    activate(&mut s, camp, 1);
+    spend_colorless(&mut s);
+    select_card(&mut s, ship);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ship), Some(ZoneType::Graveyard));
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+}
