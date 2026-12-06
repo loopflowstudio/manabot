@@ -1,0 +1,1 @@
+- Darkness Crystal activation uses non-targeting SelectCards over ExiledWithSource (no Target::ExiledCard): new target kind would touch retarget/hash/observation; difference is only that the card is chosen on resolution, not targeted. Reversible.
