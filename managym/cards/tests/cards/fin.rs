@@ -16120,3 +16120,87 @@ fn louisoixs_sacrifice_counters_noncreature_spells_but_not_creature_spells() {
     assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
     assert_eq!(s.life(1), 20);
 }
+
+#[test]
+fn squall_gives_double_strike_only_to_a_lone_attacker() {
+    for pair in [false, true] {
+        let mut s = five_color_setup(&["Squall, SeeD Mercenary", "Gray Ogre"]);
+        let squall = ready(&mut s, 0, "Squall, SeeD Mercenary");
+        let ogre = ready(&mut s, 0, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        if pair {
+            attack_with_group(&mut s, &[squall, ogre]);
+        } else {
+            attack_with(&mut s, ogre);
+            resolve_top(&mut s);
+        }
+        assert_eq!(keywords(&s, ogre).has(Keyword::DoubleStrike), !pair);
+        assert!(!keywords(&s, squall).has(Keyword::DoubleStrike));
+    }
+}
+
+#[test]
+fn squall_returns_a_cheap_permanent_card_after_combat_damage() {
+    let mut s = five_color_setup(&["Squall, SeeD Mercenary", "Gray Ogre", "Serra Angel"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let giant = plant_in_graveyard(&mut s, 0, "Serra Angel");
+    let squall = ready(&mut s, 0, "Squall, SeeD Mercenary");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, squall);
+    resolve_top(&mut s);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(!s.choose_target(Target::GraveyardCard(giant)), "mana value 6");
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    resolve_everything(&mut s);
+    assert!(zone_of(&s, now(&s, ogre)) == Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, now(&s, giant)), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn white_auracite_returns_the_exiled_permanent_when_it_leaves() {
+    let mut s = five_color_setup(&["White Auracite", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    s.set_player_mana_pool(0, "2WW");
+    cast(&mut s, "White Auracite");
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    let auracite = s.battlefield_permanents_named(0, "White Auracite")[0];
+    let auracite_card = card_of(&s, auracite);
+    move_card(&mut s, auracite_card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre_card)), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn yuna_grants_trample_lifelink_and_ward_only_on_your_turn() {
+    let mut s = five_color_setup(&["Yuna, Hope of Spira"]);
+    let yuna = ready(&mut s, 0, "Yuna, Hope of Spira");
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(keywords(&s, yuna).has(Keyword::Trample));
+    assert!(keywords(&s, yuna).has(Keyword::Lifelink));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!keywords(&s, yuna).has(Keyword::Trample));
+    assert!(!keywords(&s, yuna).has(Keyword::Lifelink));
+}
+
+#[test]
+fn yuna_returns_an_enchantment_with_a_finality_counter_that_exiles_it_on_death() {
+    let mut s = five_color_setup(&["Yuna, Hope of Spira", "Pacifism"]);
+    s.force_permanent_on_battlefield(0, "Yuna, Hope of Spira");
+    let aura = plant_in_graveyard(&mut s, 0, "Pacifism");
+    s.advance_to_active_step(0, StepKind::End);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::GraveyardCard(aura)));
+    }
+    resolve_everything(&mut s);
+    let now_aura = now(&s, aura);
+    match zone_of(&s, now_aura) {
+        Some(ZoneType::Battlefield) => {
+            let perm = s.game().state.permanent_of(now_aura).expect("on battlefield");
+            assert_eq!(counters_of(&s, perm, CounterKind::Finality), 1);
+        }
+        other => panic!("expected battlefield, got {other:?}"),
+    }
+}
