@@ -5693,9 +5693,277 @@ fn gogo_copies_an_activated_ability_x_times_with_new_targets() {
     mimic(&mut s, gogo, 2, ping);
     keep_copy_targets(&mut s);
     assert!(s.choose_target(Target::Player(PlayerId(0))));
-    assert_eq!(s.game().state.stack_objects.len(), 3);
+    let stack = &s.game().state.stack_objects;
+    assert_eq!(stack.len(), 3);
+    assert_eq!(stack[0].id(), ping);
+    assert!(stack
+        .iter()
+        .all(|item| matches!(item, StackObject::ActivatedAbility(_))));
+    assert_eq!(s.game().characteristics(gogo).activated_abilities.len(), 1);
     settle(&mut s);
     assert_eq!((s.life(0), s.life(1)), (19, 18));
+}
+
+#[test]
+fn gogo_copies_abilities_without_repeating_activation_or_triggers() {
+    gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power();
+    gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay();
+}
+
+fn gogo_copies_x_divided_shares_and_the_sacrificed_creatures_power() {
+    use managym::state::{
+        ability::{
+            Ability, Actor, Aggregate, EffectValue, ObjectProperty, PaymentCost, TriggerCondition,
+        },
+        card::ActivatedAbilityDefinition,
+        mana::ManaCost,
+        payment::How,
+    };
+
+    for counters in [false, true] {
+        let mut s = five_color_setup(&[
+            "Gogo, Master of Mimicry",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Serra Angel",
+            "Shivan Dragon",
+        ]);
+        let gogo = ready_gogo(&mut s);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let creatures = ["Craw Wurm", "Serra Angel", "Shivan Dragon"]
+            .map(|name| s.force_permanent_on_battlefield(1, name));
+        let [first, second, third] = creatures.map(Target::Permanent);
+        let targets = TargetSpec::creature_opponent_controls();
+        let recipients = ObjectSelector::Targets(targets.clone());
+        let plus_one = CounterKind::PlusOnePlusOne;
+        let divided = if counters {
+            Effect::put_counters(recipients, plus_one, EffectValue::TargetDivision)
+        } else {
+            Effect::deal_damage(EffectValue::TargetDivision, recipients)
+        };
+        s.game_mut().state[ogre_card].activated_abilities = vec![ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("{X}"),
+            costs: vec![PaymentCost::source(How::Sacrificed)],
+            effects: vec![
+                Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        max: 2,
+                        division: Some(EffectValue::X),
+                        ..TargetRequirement::one(targets)
+                    },
+                    effects: vec![divided],
+                },
+                Effect::gain_life(
+                    ObjectSelector::Paid(How::Sacrificed)
+                        .property(ObjectProperty::Power, Aggregate::Sum),
+                ),
+            ],
+            ..Default::default()
+        }];
+        let gogo_card = card_of(&s, gogo);
+        s.game_mut().state[gogo_card]
+            .abilities
+            .push(Ability::Triggered {
+                condition: TriggerCondition::ActivatesAbility {
+                    who: Actor::You,
+                    source: CardPredicate::subtype("Ogre"),
+                },
+                intervening_if: None,
+                program: vec![Effect::draw_cards(1.into())].into(),
+            });
+
+        activate(&mut s, ogre, 0);
+        choose_mode(&mut s, 3);
+        assert!(s.choose_target(first));
+        assert!(s.choose_target(second));
+        choose_mode(&mut s, 2);
+        spend_colorless(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            2,
+            "one real activation trigger"
+        );
+        resolve_top(&mut s);
+        assert_eq!(hand(&s, 0).len(), 1);
+        let original = top_ability(&s);
+        let mana = s.game().state.players[0].mana_pool.total();
+
+        if !counters {
+            let mut branch = s.clone();
+            for creature in creatures {
+                let card = card_of(&branch, creature);
+                move_card(&mut branch, card, ZoneType::Graveyard);
+            }
+            mimic(&mut branch, gogo, 1, original);
+            assert_eq!(branch.action_space().kind, ActionSpaceKind::Priority);
+            let [_, StackObject::ActivatedAbility(copy)] =
+                branch.game().state.stack_objects.as_slice()
+            else {
+                panic!("expected the original and a copy");
+            };
+            assert_eq!(copy.targets, [first, second]);
+            resolve_top(&mut branch);
+            assert_eq!(top_ability(&branch), original);
+            resolve_top(&mut branch);
+            assert!(branch.game().state.stack_objects.is_empty());
+            assert_eq!(branch.life(0), 20, "neither ability resolved");
+        }
+
+        mimic(&mut s, gogo, 1, original);
+        for (chosen, amounts) in [
+            ([first, second], [2, 1, 0]),
+            ([third, second], [0, 1, 2]),
+            ([third, first], [1, 0, 2]),
+        ] {
+            let mut branch = s.clone();
+            assert!(!branch.choose_target(Target::Permanent(gogo)));
+            for (old, new) in [first, second].into_iter().zip(chosen) {
+                if old == new {
+                    keep_copy_targets(&mut branch);
+                } else {
+                    assert!(branch.choose_target(new));
+                }
+            }
+            assert_eq!(branch.action_space().kind, ActionSpaceKind::Priority);
+            let [_, StackObject::ActivatedAbility(copy)] =
+                branch.game().state.stack_objects.as_slice()
+            else {
+                panic!("expected original and copy, with no activation trigger");
+            };
+            assert_eq!(copy.targets, chosen);
+            assert_eq!(copy.x, 3);
+            assert_eq!(copy.target_divisions, [2, 1]);
+            assert_eq!(branch.game().state.players[0].mana_pool.total(), mana - 2);
+            resolve_top(&mut branch);
+            assert_eq!(branch.life(0), 22, "the copy reads the original sacrifice");
+            assert_eq!(hand(&branch, 0).len(), 1);
+            for (creature, amount) in creatures.into_iter().zip(amounts) {
+                let actual = if counters {
+                    counters_of(&branch, creature, plus_one)
+                } else {
+                    permanent(&branch, creature).damage
+                };
+                assert_eq!(actual, amount);
+            }
+            assert_eq!(top_ability(&branch), original);
+            resolve_top(&mut branch);
+            assert_eq!(branch.life(0), 24);
+        }
+    }
+}
+
+fn gogo_copies_the_announced_mode_but_each_trigger_decides_whether_to_pay() {
+    use managym::state::{
+        ability::{Ability, Modes, PaymentCost, TriggerProgram, TriggerSubject},
+        mana::ManaCost,
+    };
+
+    for doubler in ["Bifur, Melodic Rider", "Wizard's Staff"] {
+        let mut s = five_color_setup(&[
+            "Gogo, Master of Mimicry",
+            doubler,
+            "Ori, Keeper of Songs",
+            "Thorin Oakenshield",
+            "Gray Ogre",
+            "Craw Wurm",
+        ]);
+        let gogo = ready_gogo(&mut s);
+        let ori = s.force_permanent_on_battlefield(0, "Ori, Keeper of Songs");
+        let other = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let source = s.force_permanent_on_battlefield(0, doubler);
+        if doubler == "Wizard's Staff" {
+            activate(&mut s, source, 1);
+            assert!(s.choose_target(Target::Permanent(ori)));
+            spend_colorless(&mut s);
+            resolve_everything(&mut s);
+        } else {
+            s.force_permanent_on_battlefield(0, "Thorin Oakenshield");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert!(s.game().state.players[0].enduring_story);
+        }
+
+        let plus_one = CounterKind::PlusOnePlusOne;
+        let ori_card = card_of(&s, ori);
+        s.game_mut().state[ori_card]
+            .abilities
+            .push(Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::creature()),
+                TriggerProgram::Modes(Modes {
+                    min: 1,
+                    up_to: Some(1.into()),
+                    unchosen: false,
+                    modes: [1, 2]
+                        .map(|count| {
+                            vec![Effect::TargetClause {
+                                requirement: TargetRequirement::one(TargetSpec::creature()),
+                                effects: vec![Effect::OptionalPayment {
+                                    cost: PaymentCost::Mana(ManaCost::parse("{1}")),
+                                    if_paid: vec![Effect::put_counters(
+                                        ObjectSelector::Target(TargetSpec::creature()),
+                                        plus_one,
+                                        count,
+                                    )],
+                                    if_declined: vec![],
+                                }],
+                            }]
+                        })
+                        .to_vec(),
+                }),
+            ));
+        cast(&mut s, "Gray Ogre");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+        while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        }
+        for (mode, target) in [(0, gogo), (1, ori)] {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+            choose_mode(&mut s, mode);
+            assert!(s.choose_target(Target::Permanent(target)));
+        }
+        assert_eq!(s.game().state.stack_objects.len(), 2);
+        let original = top_ability(&s);
+        mimic(&mut s, gogo, 1, original);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(other)));
+        let [_, StackObject::TriggeredAbility(stacked), StackObject::TriggeredAbility(copy)] =
+            s.game().state.stack_objects.as_slice()
+        else {
+            panic!("expected the two real triggers and just one copy");
+        };
+        assert_eq!(copy.chosen_modes, [1]);
+        assert_eq!(stacked.targets, [Target::Permanent(ori)]);
+        assert_eq!(copy.targets, [Target::Permanent(other)]);
+
+        for pay in [true, false, true] {
+            resolve_top(&mut s);
+            assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+            choose(&mut s, |a| match a {
+                Action::PayCost { .. } => pay,
+                Action::Decline { .. } => !pay,
+                _ => false,
+            });
+            spend_colorless(&mut s);
+        }
+        assert_eq!(
+            counters_of(&s, other, plus_one),
+            2,
+            "copied mode, separately paid"
+        );
+        assert_eq!(
+            counters_of(&s, ori, plus_one),
+            0,
+            "original payment declined"
+        );
+        assert_eq!(
+            counters_of(&s, gogo, plus_one),
+            1,
+            "the other original mode"
+        );
+    }
 }
 
 /// A copied trigger resolves as that ability resolving again, so three copies
@@ -7766,37 +8034,169 @@ fn primal_odin_hall_of_sorrow_draws_two_and_costs_each_player_two_life() {
     assert_eq!((s.life(0), s.life(1)), (18, 18));
 }
 
+fn cerberus_ready(chapter: i32, extra: &[&str]) -> Scenario {
+    use managym::state::player::ManaPayment;
+
+    let name = "Summon: G.F. Cerberus";
+    let mut s = five_color_setup(&[&[name, "Lightning Bolt"], extra].concat());
+    let saga = s.force_permanent_on_battlefield(0, name);
+    reach_chapter(&mut s, saga, chapter);
+    resolve_everything(&mut s);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s
+}
+
 #[test]
-fn gf_cerberus_copies_your_next_instant_once_in_double_and_twice_in_triple() {
-    for (chapter, copies) in [(2, 1), (3, 2)] {
-        let mut s = five_color_setup(&["Summon: G.F. Cerberus", "Lightning Bolt"]);
-        let saga = s.force_permanent_on_battlefield(0, "Summon: G.F. Cerberus");
-        reach_chapter(&mut s, saga, chapter);
-        resolve_everything(&mut s);
-        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
-        s.set_player_mana_pool(0, "R");
-        s.game_mut().scenario_refresh_priority().unwrap();
-        cast_card(&mut s, bolt);
-        target_opponent(&mut s);
-        spend_colorless(&mut s);
+fn gf_cerberus_keeps_announced_x_and_shares_when_retargeting() {
+    for (chapter, change_last) in [(2, false), (3, false), (3, true)] {
+        let mut s = cerberus_ready(chapter, &["Rolling Thunder", "Shivan Dragon"]);
+        let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+        s.set_player_mana_pool(0, "3RR");
+
+        let you = Target::Player(PlayerId(0));
+        let opponent = Target::Player(PlayerId(1));
+        let creature = Target::Permanent(dragon);
+        cast(&mut s, "Rolling Thunder");
+        choose_mode(&mut s, 3);
+        assert!(s.choose_target(opponent));
+        assert!(s.choose_target(creature));
+        keep_copy_targets(&mut s); // No third target.
+        choose_mode(&mut s, 2);
+
         resolve_top(&mut s);
-        // Each copy takes its own targets: the first keeps the Bolt's, any later
-        // one comes back to you.
-        for index in 0..copies {
-            assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
-            if index == 0 {
-                choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        keep_copy_targets(&mut s);
+        keep_copy_targets(&mut s);
+        if chapter == 3 {
+            assert!(s.choose_target(you));
+            assert!(
+                !s.choose_target(you),
+                "the same slot group can't target you twice"
+            );
+            if change_last {
+                assert!(s.choose_target(opponent));
             } else {
-                assert!(s.choose_target(Target::Player(PlayerId(0))));
+                keep_copy_targets(&mut s);
             }
         }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(s.game().state.stack_objects.len(), chapter as usize);
+        for (index, item) in s.game().state.stack_objects.iter().enumerate() {
+            let StackObject::Spell(spell) = item else {
+                panic!("expected spell and copies");
+            };
+            assert_eq!(spell.x, 3);
+            assert_eq!(spell.target_divisions, [2, 1]);
+            assert_eq!(
+                spell.targets,
+                if index == 2 {
+                    [you, if change_last { opponent } else { creature }]
+                } else {
+                    [opponent, creature]
+                }
+            );
+        }
+        resolve_everything(&mut s);
+        assert_eq!(s.life(0), if chapter == 3 { 18 } else { 20 });
+        assert_eq!(s.life(1), if change_last { 15 } else { 16 });
+        assert_eq!(
+            permanent(&s, dragon).damage,
+            if chapter == 3 && !change_last { 3 } else { 2 }
+        );
+    }
+}
+
+#[test]
+fn gf_cerberus_copies_the_first_targetless_sorcery_only() {
+    for (chapter, copies) in [(2, 1), (3, 2)] {
+        let mut s = cerberus_ready(chapter, &["Divination"]);
+
+        if chapter == 3 {
+            let mut next_turn = s.clone();
+            next_turn.advance_to_active_step(1, StepKind::Main);
+            next_turn.advance_to_active_step(0, StepKind::Main);
+            next_turn.set_player_mana_pool(0, "2U");
+            cast(&mut next_turn, "Divination");
+            assert_eq!(
+                next_turn.game().state.stack_objects.len(),
+                1,
+                "the grant expired"
+            );
+        }
+
+        s.set_player_mana_pool(0, "2U");
+        cast(&mut s, "Divination");
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(s.game().state.stack_objects.len(), 1 + copies);
+        resolve_everything(&mut s);
+        assert_eq!(hand(&s, 0).len(), 2 * (1 + copies));
+
+        let before = hand(&s, 0).len();
+        s.set_player_mana_pool(0, "2U");
+        let divination = force_new_card_in_hand(&mut s, 0, "Divination");
+        cast_card(&mut s, divination);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        resolve_top(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 2);
+    }
+}
+
+#[test]
+fn gf_cerberus_copies_the_eagles_with_the_original_kicker_and_no_new_payment() {
+    for kicked in [false, true] {
+        let mut s = cerberus_ready(
+            2,
+            &[
+                "The Eagles Are Coming!",
+                "Gray Ogre",
+                "Hill Giant",
+                "Craw Wurm",
+                "Serra Angel",
+            ],
+        );
+        let creatures = ["Gray Ogre", "Hill Giant", "Craw Wurm", "Serra Angel"]
+            .map(|name| s.force_permanent_on_battlefield(0, name));
+        let cards = creatures.map(|creature| card_of(&s, creature));
+        let [first, second, third, fourth] = creatures.map(Target::Permanent);
+        s.set_player_mana_pool(0, "3WWW");
+
+        cast(&mut s, "The Eagles Are Coming!");
+        choose(&mut s, |a| match a {
+            Action::PayCost { .. } => kicked,
+            Action::Decline { .. } => !kicked,
+            _ => false,
+        });
+        assert!(s.choose_target(first));
+        if kicked {
+            assert!(s.choose_target(second));
+            keep_copy_targets(&mut s);
+        }
+        let mana = if kicked { 0 } else { 4 };
+        assert_eq!(s.game().state.players[0].mana_pool.total(), mana);
+        resolve_top(&mut s);
+        assert!(s.choose_target(third));
+        if kicked {
+            assert!(s.choose_target(fourth));
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(s.game().state.stack_objects.len(), 2);
+        assert_eq!(top_spell(&s).kicked, kicked);
+        assert!(top_spell(&s).spent.is_empty());
+        assert_eq!(s.game().state.players[0].mana_pool.total(), mana);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, cards[2]), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, cards[3]) == Some(ZoneType::Hand), kicked);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, cards[1]) == Some(ZoneType::Hand), kicked);
+        s.advance_to_active_step(1, StepKind::Upkeep);
         resolve_everything(&mut s);
         assert_eq!(
-            s.life(1),
-            20 - 3 * (1 + (copies > 0) as i32),
-            "chapter {chapter}"
+            s.battlefield_permanents_named(0, "Bird Soldier Token")
+                .len(),
+            if kicked { 4 } else { 2 }
         );
-        assert_eq!(s.life(0), 20 - 3 * (copies - 1).max(0), "chapter {chapter}");
     }
 }
 
