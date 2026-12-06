@@ -327,9 +327,12 @@ impl Game {
                     let subject = match &modifier.subject {
                         CostSubject::Activated {
                             source: predicate,
-                            equip,
+                            ability: kind,
+                            other,
                         } => {
-                            (!*equip || ability.equip) && {
+                            kind.is_none_or(|kind| ability.is_kind(kind))
+                                && !(*other && source.object == object)
+                                && {
                                 let asker = self.object_predicate_source(
                                     Asker::Source(source.object),
                                     predicate,
@@ -338,8 +341,9 @@ impl Game {
                                 matches_view(self, id, predicate, view, asker)
                             }
                         }
-                        CostSubject::ThisActivated { equip } => {
-                            source.object == object && (!*equip || ability.equip)
+                        CostSubject::ThisActivated { ability: kind } => {
+                            source.object == object
+                                && kind.is_none_or(|kind| ability.is_kind(kind))
                         }
                         CostSubject::This | CostSubject::Spells { .. } => false,
                     };
@@ -395,9 +399,11 @@ impl Game {
         let subject = match &source.modifier.subject {
             CostSubject::Activated {
                 source: predicate,
-                equip,
+                ability: kind,
+                other,
             } => {
-                (!*equip || ability.equip)
+                kind.is_none_or(|kind| ability.is_kind(kind))
+                    && !(*other && source.object == object)
                     && (predicate.is_default()
                         || self.object_matches_predicate(
                             object,
@@ -405,8 +411,8 @@ impl Game {
                             Asker::Source(source.object),
                         ))
             }
-            CostSubject::ThisActivated { equip } => {
-                source.object == object && (!*equip || ability.equip)
+            CostSubject::ThisActivated { ability: kind } => {
+                source.object == object && kind.is_none_or(|kind| ability.is_kind(kind))
             }
             CostSubject::This | CostSubject::Spells { .. } => false,
         };

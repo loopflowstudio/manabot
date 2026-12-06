@@ -1,5 +1,5 @@
 use crate::ability::Modes;
-use crate::cost_modification::CostModification;
+use crate::cost_modification::{ActivatedKind, CostModification};
 use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
 
 use super::{
@@ -1023,6 +1023,14 @@ fn is_mana_output(effect: &Effect) -> bool {
 }
 
 impl ActivatedAbilityDefinition {
+    /// Whether this is an ability of the given keyword kind.
+    pub fn is_kind(&self, kind: ActivatedKind) -> bool {
+        match kind {
+            ActivatedKind::Equip => self.equip,
+            ActivatedKind::PowerUp => self.restrictions.power_up,
+        }
+    }
+
     /// Cycling (CR 702.29a). Discard this card to draw a card.
     pub fn cycling(mana_cost: ManaCost) -> Self {
         Self::discard_from_hand(mana_cost, vec![Effect::draw_cards(1.into())])

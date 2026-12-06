@@ -3,7 +3,7 @@ use managym_state::ability::{
     Aggregate, CompareOp, HistoryTurn, Modes, ObjectProperty, PlayerQuantity, TargetsTogether,
     TriggerProgram, TurnCount,
 };
-use managym_state::cost_modification::{CostModification, CostSubject};
+use managym_state::cost_modification::{ActivatedKind, CostModification, CostSubject};
 use managym_state::payment::How;
 use managym_state::{
     ability::{
@@ -1321,7 +1321,9 @@ fn firion_wild_rose_warrior() -> CardDefinition {
                         count: EffectValue::Fixed(1),
                         of: ObjectSelector::Triggering,
                         exceptions: vec![CopyException::GrantStatic(Box::new(
-                            CostModification::reduce(CostSubject::ThisActivated { equip: true }, 2)
+                            CostModification::reduce(CostSubject::ThisActivated {
+                                ability: Some(ActivatedKind::Equip),
+                            }, 2)
                                 .into(),
                         ))],
                         tapped: false,

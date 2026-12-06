@@ -873,3 +873,27 @@ fn wonder_man_allows_one_more_power_up_activation_per_copy() {
     );
     assert!(wonder != quick);
 }
+
+/// Hulk makes other creatures' power-up abilities cost {3} less, not his own.
+#[test]
+fn hulk_discounts_other_creatures_power_up_only() {
+    use crate::support::{game::enter_battlefield, play::activate};
+    let mut s = five_color_unfunded_setup(&["Hulk, Gamma Goliath", "Quicksilver, Brash Blur"]);
+    let quick = enter_battlefield(&mut s, "Quicksilver, Brash Blur");
+    let hulk = enter_battlefield(&mut s, "Hulk, Gamma Goliath");
+    let can = |s: &Table, id: PermanentId| {
+        has_action(
+            s,
+            |action| matches!(action, Action::ActivateAbility { permanent, .. } if *permanent == id),
+        )
+    };
+    s.set_player_mana_pool(0, "1R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can(&s, quick), "{{4}}{{R}} minus {{3}} is payable with {{1}}{{R}}");
+    assert!(!can(&s, hulk), "his own power-up is not discounted");
+    activate(&mut s, quick, 0);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can(&s, quick), "once per object without a Wonder Man");
+}

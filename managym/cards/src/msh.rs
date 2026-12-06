@@ -13,6 +13,7 @@ use managym_state::{
         ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
         Keywords, PrintedCharacteristics, StaticAbility,
     },
+    cost_modification::{CostModification, CostSubject},
     mana::ManaCost,
     predicate::CardPredicate,
 };
@@ -31,7 +32,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 }
 
 fn power_up_cards() -> Vec<CardDefinition> {
-    vec![wonder_man_hollywood_hero()]
+    vec![wonder_man_hollywood_hero(), hulk_gamma_goliath()]
 }
 
 fn power_up() -> ActivationRestrictions {
@@ -59,6 +60,37 @@ fn wonder_man_hollywood_hero() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: "Flying\nEach power-up ability of permanents you control can be activated an additional time.\nPower-up — {5}{R}{R}: Put two +1/+1 counters on Wonder Man. (Activate each power-up ability only . . . once? Reduce the cost by his mana cost if he entered this turn.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn hulk_gamma_goliath() -> CardDefinition {
+    CardDefinition {
+        key: "msh.hulk_gamma_goliath",
+        scryfall_id: "682b9f91-18bb-4113-9d5c-a381c191def9",
+        printed: PrintedCharacteristics {
+            name: "Hulk, Gamma Goliath".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Gamma".into(), "Berserker".into(), "Hero".into()],
+            power: Some(6),
+            toughness: Some(5),
+            keywords: Keywords::of(&[Keyword::Reach, Keyword::Trample]),
+            statics: vec![CostModification::reduce(
+                CostSubject::other_power_up(CardPredicate::creature()),
+                3,
+            )
+            .into()],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                restrictions: power_up(),
+                mana_cost: ManaCost::parse("{6}{R}{G}"),
+                effects: vec![Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 5)],
+                ..Default::default()
+            }],
+            text_box: "Reach, trample\nPower-up abilities of other creatures you control cost {3} less to activate.\nPower-up — {6}{R}{G}: Put five +1/+1 counters on Hulk. (Activate each power-up ability only once. Reduce the cost by his mana cost if he entered this turn.)".into(),
             ..Default::default()
         },
         ..Default::default()
