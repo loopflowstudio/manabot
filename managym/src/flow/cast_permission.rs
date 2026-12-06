@@ -396,7 +396,7 @@ impl Game {
         });
         self.let_look_at_face_down(exiled, owner, None);
         self.complete_announcement(Announcement::Foretell);
-        self.restart_priority_round();
+        self.state.priority_mut().on_non_pass_action();
     }
 
     /// Whether `object` is a foretold card: cast for its foretell cost, and

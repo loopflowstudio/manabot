@@ -3168,6 +3168,13 @@ both kinds of opposing counters removed in that batch (CR 704.8). Departures
 commit in `ObjectId` order; a stale id is rejected rather than followed after
 a zone change.
 
+A player who casts a spell, activates an ability, or takes a special action
+while holding priority keeps it and resets the pass count (CR 117.3c).
+Placing waiting triggers on the stack keeps the holder and restarts the pass
+count, since earlier passes were over a smaller stack (CR 117.4, 117.5). The
+active player receives priority first in steps that grant priority and after a
+spell or non-mana ability resolves (CR 117.3a–b).
+
 Time Stop and Sundial of the Infinite end the turn during resolution. The
 engine drops earlier waiting triggers, exiles the stack, and checks state-based
 actions while still in the interrupted step. A required legend choice pauses

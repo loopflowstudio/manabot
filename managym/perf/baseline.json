@@ -1,37 +1,37 @@
 {
   "tolerance": 0.1,
   "reference": {
-    "commit": "a829c334d116fc19afaf574333f2024eb2cd35ce",
+    "commit": "12d8532fb7428f3aca83e0c5b3774eb5a8b1a891",
     "date": "2026-12-06",
-    "run": "https://github.com/loopflowstudio/manabot/actions/runs/47606942225",
-    "runner": "GitHub-hosted ubuntu-24.04, AMD EPYC 7763 64-Core Processor (4 vCPU), release",
-    "reason": "pay costs in CR 601.2a/g/h order: the spell moves to the stack when announced, which changes search and step trajectories (search total 131.3 -> 143.0 s, +8.9%; worst reply 3.11 -> 3.56 s, +14.5%; steps 15,839 -> 15,188/s). On matched work against merge base beced745d4 the per-decision cost is +1.5% retired instructions on 10 identical search decisions and +1.0% on 501 identical games; the rest is trajectory change (+3.7% simulations)"
+    "run": "https://github.com/loopflowstudio/manabot/actions/runs/47637862441",
+    "runner": "GitHub-hosted ubuntu-24.04, Intel(R) Xeon(R) 6975P-C (4 vCPU), release",
+    "reason": "CR 117.3c retains priority for the player who acted, and CR 117.4/117.5 restart passes when a trigger joins the stack. The corrected trajectories change all three search digests and the step digest (116,086 to 115,786 decisions over 512 games). All paired timing checks pass at the unchanged 10% tolerance."
   },
   "bench_search": {
-    "worst_s": 3.5608416625,
-    "total_s": 142.993,
+    "worst_s": 2.0383218495,
+    "total_s": 80.868,
     "seeds": {
       "1": {
-        "worst_s": 3.5608416625,
-        "total_s": 63.201702077499995,
-        "digest": 3723209139142183562
+        "worst_s": 2.0383218495,
+        "total_s": 35.976874747,
+        "digest": 15641904907352139763
       },
       "2": {
-        "worst_s": 1.943564247,
-        "total_s": 36.85659870399999,
-        "digest": 9101894497523163061
+        "worst_s": 1.114637309,
+        "total_s": 20.417219201500004,
+        "digest": 10141666698545399321
       },
       "3": {
-        "worst_s": 2.2960336745000003,
-        "total_s": 42.9345793845,
-        "digest": 5706382521542547007
+        "worst_s": 1.2955098390000002,
+        "total_s": 24.4739127715,
+        "digest": 398319304588649812
       }
     }
   },
   "bench_steps": {
-    "steps_per_s": 15187.835447828735,
-    "steps": 116086,
+    "steps_per_s": 27342.645024508594,
+    "steps": 115786,
     "games": 512,
-    "digest": 17242418957217220417
+    "digest": 14678627282055845808
   }
 }

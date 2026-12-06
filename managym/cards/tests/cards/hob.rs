@@ -8314,6 +8314,7 @@ fn azog_reads_boosted_power_and_amasses_even_if_destruction_fails() {
         enter_until_decision(&mut s, "Azog, Moria's Ruin");
         assert!(s.choose_target(Target::Permanent(giant)));
         if !indestructible {
+            s.pass_priority(); // the caster holds priority until they pass (CR 117.3c)
             cast(&mut s, "Giant Growth");
             assert!(s.choose_target(Target::Permanent(giant)));
             resolve_top(&mut s);
@@ -8352,6 +8353,7 @@ fn azog_does_nothing_with_no_target_or_after_the_target_blinks() {
         enter_until_decision(&mut s, "Azog, Moria's Ruin");
         if blink {
             assert!(s.choose_target(Target::Permanent(giant)));
+            s.pass_priority(); // the caster holds priority until they pass (CR 117.3c)
             flicker_permanent(&mut s, giant);
             assert_ne!(now(&s, object), object);
         } else {
