@@ -42,7 +42,7 @@ fn corrupt_court_official() -> CardDefinition {
                 },
                 program: vec![Effect::Discard {
                     what: ObjectSelector::Target(TargetSpec::opponent()),
-                    count: 1,
+                    count: 1.into(),
                 }]
                 .into(),
             }],

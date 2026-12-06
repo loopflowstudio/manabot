@@ -7117,7 +7117,7 @@ fn ozai_s_cruelty() -> CardDefinition {
                 Effect::deal_damage(2, ObjectSelector::Target(TargetSpec::player())),
                 Effect::Discard {
                     what: ObjectSelector::Target(TargetSpec::player()),
-                    count: 2,
+                    count: 2.into(),
                 },
             ],
             text_box: text_box.into(),

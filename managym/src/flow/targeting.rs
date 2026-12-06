@@ -20,6 +20,7 @@ use crate::{
         ability::{TargetRelation, TargetRequirement},
         card::ActivatedAbilityDefinition,
         game_object::{AbilitySource, ObjectId, PlayerId, PublicId, Target},
+        payment::PaymentReceipt,
     },
 };
 
@@ -132,26 +133,29 @@ struct TargetContext<'a> {
     controller: PlayerId,
     identity: Option<AbilitySource>,
     x: i32,
+    spent: &'a PaymentReceipt,
     kicked: bool,
     producer: TargetProducer<'a>,
 }
 
-impl TargetContext<'_> {
+impl<'a> TargetContext<'a> {
     fn spell(controller: PlayerId, object: ObjectId, cast: CastChoices) -> Self {
         Self {
             controller,
             identity: Some(AbilitySource::new(object, None)),
             x: i32::from(cast.x),
+            spent: PaymentReceipt::none(),
             kicked: cast.kicked,
             producer: TargetProducer::Spell { object, cast },
         }
     }
 
-    fn trigger(trigger: &PendingTrigger) -> Self {
+    fn trigger(trigger: &'a PendingTrigger) -> Self {
         Self {
             controller: trigger.controller,
             identity: Some(trigger.source_identity),
             x: trigger.x,
+            spent: &trigger.spent,
             kicked: trigger.kicked,
             producer: TargetProducer::Trigger,
         }
@@ -247,6 +251,7 @@ impl Game {
                 .activation_object(source)
                 .map(|object| AbilitySource::new(object, Some(object))),
             x,
+            spent: PaymentReceipt::none(),
             kicked: false,
             producer: TargetProducer::Activation {
                 source,
@@ -283,7 +288,7 @@ impl Game {
             None => self.targeting_source(player, identity.object()),
         };
         let raw = |requirement| {
-            self.targets_for_characteristics(requirement, identity, targeting, context.x)
+            self.targets_for_characteristics(requirement, identity, targeting, context.x, context.spent)
                 .filter(|target| {
                     spell.is_none_or(|(object, _)| *target != Target::StackSpell(object))
                 })

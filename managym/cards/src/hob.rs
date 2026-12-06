@@ -5578,7 +5578,7 @@ fn uncover_the_moon_letters() -> CardDefinition {
                     ),
                     Effect::Discard {
                         what: ObjectSelector::You,
-                        count: 2,
+                        count: 2.into(),
                     },
                 ],
                 vec![],

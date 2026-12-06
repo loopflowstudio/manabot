@@ -2376,7 +2376,7 @@ fn garruk_veiled_butcher() -> CardDefinition {
                             player: PlayerSelector::EachOpponent,
                             effects: vec![Effect::Discard {
                                 what: ObjectSelector::You,
-                                count: 2,
+                                count: 2.into(),
                             }],
                         },
                         Effect::If {

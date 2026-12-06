@@ -249,6 +249,11 @@ impl ZoneEntry {
             source_identity: Some(AbilitySource::exact(source)),
             kicked: self.spell.as_ref().is_some_and(|spell| spell.kicked),
             x: self.spell.as_ref().map_or(0, |spell| i32::from(spell.x)),
+            spent: self
+                .spell
+                .as_ref()
+                .and_then(|spell| spell.payment.clone())
+                .unwrap_or_default(),
             ..EffectFrame::new(controller, Vec::new())
         }
     }

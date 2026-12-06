@@ -540,7 +540,7 @@ fn careful_study() -> PrintedCharacteristics {
             Effect::draw_cards(2.into()),
             Effect::Discard {
                 what: ObjectSelector::You,
-                count: 2,
+                count: 2.into(),
             },
         ],
         ..Default::default()
@@ -635,7 +635,7 @@ fn jadzi_steward_of_fate() -> CardDefinition {
                     Effect::draw_cards(2.into()),
                     Effect::Discard {
                         what: ObjectSelector::You,
-                        count: 2,
+                        count: 2.into(),
                     },
                 ]
                 .into(),

@@ -31,7 +31,7 @@ fn cr_609_3_discard_and_library_moves_do_as_much_as_possible() {
         spell,
         Effect::Discard {
             what: ObjectSelector::You,
-            count: 2,
+            count: 2.into(),
         },
     );
     if s.action_space().kind == ActionSpaceKind::Discard {

@@ -317,6 +317,16 @@ impl StackObject {
         }
     }
 
+    /// The mana spent to cast the spell, or to cast the permanent whose
+    /// entering triggered this ability; empty for an activated ability.
+    pub fn spent(&self) -> &PaymentReceipt {
+        match self {
+            Self::Spell(spell) => &spell.spent,
+            Self::TriggeredAbility(trigger) => &trigger.spent,
+            Self::ActivatedAbility(_) => PaymentReceipt::none(),
+        }
+    }
+
     pub fn x(&self) -> i32 {
         match self {
             Self::Spell(spell) => i32::from(spell.x),

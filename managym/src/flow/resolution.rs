@@ -1520,7 +1520,14 @@ impl Game {
                     target: *target,
                     requirement,
                     legal: requirements.get(requirement).is_some_and(|req| {
-                        self.target_fits_clause(*target, req, &targeting, source, stacked.x())
+                        self.target_fits_clause(
+                            *target,
+                            req,
+                            &targeting,
+                            source,
+                            stacked.x(),
+                            stacked.spent(),
+                        )
                     }),
                     division: divisions.get(index).copied().unwrap_or(0),
                 }
@@ -2764,7 +2771,8 @@ impl Game {
                 let [Affected::Player(player)] = self.resolve_affected(what, frame)[..] else {
                     return None;
                 };
-                let remaining = (*count).min(self.state.zone_cards(ZoneType::Hand, player).count());
+                let count = self.effect_value(count, frame).max(0) as usize;
+                let remaining = count.min(self.state.zone_cards(ZoneType::Hand, player).count());
                 (remaining > 0).then_some(Decision::Discard {
                     player,
                     remaining,
@@ -5229,6 +5237,7 @@ impl Game {
         source: AbilitySource,
         targeting: TargetingSource,
         x: i32,
+        spent: &'a PaymentReceipt,
     ) -> impl Iterator<Item = Target> + 'a {
         self.target_candidates(&requirement.spec, targeting.controller)
             .filter(self.target_clause_filter(
@@ -5237,6 +5246,7 @@ impl Game {
                 Asker::Source(source.object()),
                 Some(source),
                 x,
+                spent,
             ))
     }
 
@@ -5248,6 +5258,7 @@ impl Game {
         targeting: &TargetingSource,
         source: AbilitySource,
         x: i32,
+        spent: &PaymentReceipt,
     ) -> bool {
         self.target_clause_filter(
             requirement,
@@ -5255,6 +5266,7 @@ impl Game {
             Asker::Source(source.object()),
             Some(source),
             x,
+            spent,
         )(&target)
     }
 
@@ -5266,9 +5278,14 @@ impl Game {
         face: &PrintedCharacteristics,
         x: i32,
     ) -> bool {
-        self.target_clause_filter(requirement, *targeting, Asker::PendingSpell(face), None, x)(
-            &target,
-        )
+        self.target_clause_filter(
+            requirement,
+            *targeting,
+            Asker::PendingSpell(face),
+            None,
+            x,
+            PaymentReceipt::none(),
+        )(&target)
     }
 
     fn target_clause_filter<'a>(
@@ -5278,6 +5295,7 @@ impl Game {
         asker: Asker<'a>,
         source: Option<AbilitySource>,
         x: i32,
+        spent: &'a PaymentReceipt,
     ) -> impl FnMut(&Target) -> bool + 'a {
         // Every candidate sees the same board. A later target choice or resolution
         // creates its own filter and reads the limit from that position.
@@ -5297,7 +5315,10 @@ impl Game {
                     Target::Player(_) | Target::StackAbility(_) => return false,
                 };
                 let limit = mana_value_limit.get_or_insert_with(|| {
-                    let frame = EffectFrame::at_announcement(targeting.controller, source, x);
+                    let frame = EffectFrame {
+                        spent: spent.clone(),
+                        ..EffectFrame::at_announcement(targeting.controller, source, x)
+                    };
                     self.effect_value_in(max, &frame, None, asker)
                 });
                 return i64::from(mana_value) <= i64::from(*limit);

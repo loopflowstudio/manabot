@@ -202,7 +202,7 @@ fn kiora_the_rising_tide() -> CardDefinition {
                         Effect::draw_cards(EffectValue::Fixed(2)),
                         Effect::Discard {
                             what: ObjectSelector::You,
-                            count: 2,
+                            count: 2.into(),
                         },
                     ]
                     .into(),
@@ -2512,7 +2512,7 @@ fn seekers_folly() -> CardDefinition {
             spell_effects: vec![Effect::choose_one(vec![
                 vec![Effect::Discard {
                     what: ObjectSelector::Target(TargetSpec::opponent()),
-                    count: 2,
+                    count: 2.into(),
                 }],
                 vec![Effect::until_end_of_turn(
                     ObjectSelector::each(ObjectClause::creature_opponent_controls()),
@@ -4769,7 +4769,7 @@ fn arbiter_of_woe() -> CardDefinition {
                         player: PlayerSelector::EachOpponent,
                         effects: vec![Effect::Discard {
                             what: ObjectSelector::You,
-                            count: 1,
+                            count: 1.into(),
                         }],
                     },
                     Effect::LoseLife {

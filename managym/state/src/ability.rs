@@ -2945,8 +2945,8 @@ pub enum Effect {
     /// them, as one event; `count` is not read.
     Discard {
         what: ObjectSelector,
-        #[serde(skip_serializing_if = "is_one")]
-        count: usize,
+        #[serde(skip_serializing_if = "is_fixed_one")]
+        count: EffectValue,
     },
     /// Discard the selected hands as one simultaneous event.
     DiscardHand {
@@ -4521,6 +4521,7 @@ impl Effect {
             | Self::GainLife { amount }
             | Self::PutCounters { amount, .. }
             | Self::DrawCards { count: amount, .. }
+            | Self::Discard { count: amount, .. }
             | Self::MillCards { count: amount, .. }
             | Self::Earthbend { count: amount, .. }
             | Self::DrainLife { amount }
@@ -5272,7 +5273,7 @@ impl Effect {
     pub fn discard() -> Self {
         Effect::Discard {
             what: ObjectSelector::You,
-            count: 1,
+            count: 1.into(),
         }
     }
 

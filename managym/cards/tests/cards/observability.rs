@@ -1229,7 +1229,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Discard {
             what: ObjectSelector::Target(TargetSpec::opponent()),
-            count: 2,
+            count: 2.into(),
         },
         Effect::Reveal {
             what: ObjectSelector::Selected,
